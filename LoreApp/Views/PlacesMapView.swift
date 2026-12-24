@@ -346,11 +346,13 @@ struct PlaceCallout: View {
             Text(pin.visits == 1 ? "1 visit" : "\(pin.visits) visits")
                 .scaledFont(size: 12.5, weight: .semibold)
                 .foregroundColor(Theme.text)
-            Text(nightLine)
-                .scaledFont(size: 11.5)
-                .foregroundColor(Theme.textSecondary)
-                .lineLimit(Self.lineLimit(at: typeSize))
-                .fixedSize(horizontal: false, vertical: true)
+            OnlyMeDated(nightId: showsOwner ? nil : pin.bestNight.id) {
+                Text(nightLine)
+                    .scaledFont(size: 11.5)
+                    .foregroundColor(Theme.textSecondary)
+                    .lineLimit(Self.lineLimit(at: typeSize))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 

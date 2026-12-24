@@ -523,6 +523,15 @@ protocol EditNightServer {
     func syncNight(id: String, title: String, person: String, date: String, score: Double?,
                    bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
                    taggedFromNightId: String?) async throws -> [String]
+    /// The same, saved as "Only me" from its first write when `onlyMe`: never public, even for a
+    /// moment. Throws, and the night waits on the phone, when the server can't take it that way.
+    func syncNight(id: String, title: String, person: String, date: String, score: Double?,
+                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                   taggedFromNightId: String?, onlyMe: Bool) async throws -> [String]
+    /// Switches a saved night. Returns only once the server has said the row changed.
+    func setNightPrivate(nightId: String, _ isPrivate: Bool) async throws
+    /// Nil when it can't tell.
+    func nightIsPrivate(nightId: String) async -> Bool?
     func updateNight(id: String, title: String, person: String, date: String) async throws
     func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws
     /// The same, deleting only the stops in `removed`: one the server has that is in neither was
@@ -543,6 +552,19 @@ protocol EditNightServer {
 extension SupabaseAPI: EditNightServer {}
 
 extension EditNightServer {
+    /// Tests' stand-ins that know nothing of Only me: a shared night saves as ever, an Only me one is
+    /// refused, never saved shared.
+    func syncNight(id: String, title: String, person: String, date: String, score: Double?,
+                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                   taggedFromNightId: String?, onlyMe: Bool) async throws -> [String] {
+        guard !onlyMe else { throw SupabaseAPI.Err.api("This server can't keep a night to Only me.") }
+        return try await syncNight(id: id, title: title, person: person, date: date, score: score, bucket: bucket,
+                                   rankIndex: rankIndex, stops: stops, taggedFromNightId: taggedFromNightId)
+    }
+    func setNightPrivate(nightId: String, _ isPrivate: Bool) async throws {
+        throw SupabaseAPI.Err.api("This server can't switch a night to Only me.")
+    }
+    func nightIsPrivate(nightId: String) async -> Bool? { nil }
     /// Tests' stand-ins that don't look at what was removed.
     func saveEditedStops(nightId: String, ordered: [SyncStop], removed: Set<String>) async throws {
         try await saveEditedStops(nightId: nightId, ordered: ordered)
@@ -852,7 +874,8 @@ func buildLibraryDatabase(_ nights: [SBNight]) -> AppDatabase {
 
         db.evenings[n.id] = Evening(id: n.id, title: n.title, person: n.person, date: n.date,
                                     stopIds: stopIds, serverScore: bucket == nil ? n.score : nil,
-                                    loggedAt: supabaseDate(n.createdAt))
+                                    loggedAt: supabaseDate(n.createdAt),
+                                    privacy: n.visibility == "private" ? .onlyMe : nil)
         if let b = bucket { db.eveningBucket[n.id] = b }
     }
 
@@ -3026,6 +3049,17 @@ final class SupabaseAPI {
         return row.isPrivate
     }
 
+    /// Whether anyone but you added photos to your night. False when it can't tell.
+    func friendsAddedPhotos(nightId: String) async -> Bool {
+        struct Row: Decodable { let id: String }
+        guard let uid = userId, isServerUUID(nightId),
+              let data = try? await call("/rest/v1/night_photos", params: [
+                  "night_id": "eq.\(nightId)", "user_id": "neq.\(uid)", "select": "id", "limit": "1",
+              ]),
+              let rows = try? decode([Row].self, data) else { return false }
+        return !rows.isEmpty
+    }
+
     /// Switches your night between "Only me" and public: `PATCH nights?id=eq.<id>` with
     /// `{"visibility": ...}`, the switch #132 documents. Only the owner's row changes; if none
     /// did (not yours, or gone), it throws.
@@ -3130,6 +3164,16 @@ final class SupabaseAPI {
     func syncNight(id: String, title: String, person: String, date: String, score: Double?,
                    bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
                    taggedFromNightId: String? = nil) async throws -> [String] {
+        try await syncNight(id: id, title: title, person: person, date: date, score: score, bucket: bucket,
+                            rankIndex: rankIndex, stops: stops, taggedFromNightId: taggedFromNightId, onlyMe: false)
+    }
+
+    /// `onlyMe`: the night's first write already says "visibility":"private", so no push, no feed row
+    /// and no friend ever sees it. Nothing here falls back to a shared save.
+    @discardableResult
+    func syncNight(id: String, title: String, person: String, date: String, score: Double?,
+                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                   taggedFromNightId: String?, onlyMe: Bool) async throws -> [String] {
         let staged = await StopPhotoUploads.shared.claim(nightId: id)
         let tags = NightTagQueue.shared.take(nightId: id)
         let ownsPass = !staged.isEmpty
@@ -3168,9 +3212,12 @@ final class SupabaseAPI {
             // Your own ranking of a night a friend tagged you in; compare_night() joins on it.
             let source = taggedFromNightId.flatMap { SupabaseAPI.isUUID($0) ? $0 : nil }
             if let source { nb["tagged_from_night_id"] = source }
+            if onlyMe { nb["visibility"] = "private" }
             do {
                 var copy: RankedCopyRow? = nil
-                if let source { copy = try await saveRankedCopy(nb, source: source) }
+                // `save_ranked_copy` has no way to say Only me and would save it shared: an Only me
+                // copy goes in as a row of its own (its insert trigger still allows one link a night).
+                if let source, !onlyMe { copy = try await saveRankedCopy(nb, source: source) }
                 if let copy, copy.nightId.lowercased() == id.lowercased() {
                     // There from an earlier try: bring it up to date, as below.
                     if !copy.created { try await updateNight(id: id, title: title, person: person, date: date) }
@@ -3187,6 +3234,9 @@ final class SupabaseAPI {
                 // Sent again after a try whose reply never arrived: the night made it last time.
                 // Its id is a UUID made on this phone, so it can't be someone else's night. The row
                 // there is as it was then, so bring it up to date with edits made since.
+                // Only me first: that earlier try may have saved it shared, and nothing more goes
+                // on it until the server has it private.
+                if onlyMe { try await setNightPrivate(nightId: id, true) }
                 try await updateNight(id: id, title: title, person: person, date: date)
             }
             nightSaved = true
@@ -3391,29 +3441,31 @@ final class SupabaseAPI {
         func missingColumn(_ error: Error) -> Bool {
             (error as? Err)?.isMissingColumn == true || isMissingRankingColumn(error.localizedDescription)
         }
-        var available = true
-        var linksAsked = true
+        /// Richest first; each step leaves out columns an older database doesn't have.
+        let steps = [withLinks, withRanks, ranksOnly, withoutRanks]
+        var step = 0
+        // Who can see each night (#132), asked for on its own, so a database without it loses only that.
+        var asksVisibility = true
         /// The columns this database has, for the pages after the first.
-        var settled = withLinks
-        let data: Data
-        do {
-            data = try await call("/rest/v1/nights", params: params(withLinks))
-        } catch let err0 where missingColumn(err0) {
-            linksAsked = false
-            settled = withRanks
+        var settled = ""
+        var answer: Data?
+        while answer == nil {
+            settled = asksVisibility ? "visibility," + steps[step] : steps[step]
             do {
-                data = try await call("/rest/v1/nights", params: params(withRanks))
-            } catch let err where missingColumn(err) {
-                settled = ranksOnly
-                do {
-                    data = try await call("/rest/v1/nights", params: params(ranksOnly))
-                } catch let err2 where missingColumn(err2) {
-                    available = false
-                    settled = withoutRanks
-                    data = try await call("/rest/v1/nights", params: params(withoutRanks))
+                answer = try await call("/rest/v1/nights", params: params(settled))
+            } catch let error where missingColumn(error) {
+                if asksVisibility, error.localizedDescription.lowercased().contains("visibility") {
+                    asksVisibility = false
+                } else if step + 1 < steps.count {
+                    step += 1
+                } else {
+                    throw error
                 }
             }
         }
+        let available = step < steps.count - 1
+        let linksAsked = step == 0
+        let data = answer ?? Data()
         var nights = try decode([SBNight].self, data)
         // The server hands out at most `libraryPageSize` rows at a time, oldest first, so a longer
         // library was missing its newest nights. A full page means there may be more.
@@ -7337,6 +7389,9 @@ extension SupabaseAPI {
     /// of their E.164 number, never the number. Throws `Err.missingTable` until the migration
     /// is applied; callers then send the plain invite link.
     func createPendingNightTag(nightId: String, displayName: String, phoneHash: String?) async throws -> String {
+        // No invite is ever made for an Only me night, wherever it is asked for.
+        let isHidden = await MainActor.run { OwnNightVisibility.shared.hidesSharing(nightId) }
+        guard !isHidden else { throw Err.api("An Only me night can't invite anyone.") }
         guard isLoggedIn else { throw Err.api("Not signed in.") }
         var body: [String: Any] = ["night_id": nightId, "display_name": displayName]
         if let phoneHash { body["phone_hash"] = phoneHash }

@@ -411,8 +411,10 @@ struct NightView: View {
     private func header(_ night: LinkedNight, with: String?) -> some View {
         HStack(alignment: .top, spacing: Theme.spaceMD) {
             VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                Text(formatShareCardDate(night.date))
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                OnlyMeDated(nightId: night.isOwner(viewerId) ? night.id : nil) {
+                    Text(formatShareCardDate(night.date))
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
                 Text(night.title)
                     .font(Theme.display).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)

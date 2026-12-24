@@ -217,6 +217,17 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// Only me (Dec 23): a private night's page and its switch are shot on PRs, light and dark.
+    func testOnlyMeIsInTheTour() throws {
+        let screens = try defaultScreens()
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("OnlyMeShotScreen.screens.contains(name)"))
+        let harness = try text("LoreApp/Views/OnlyMe.swift")
+        for name in ["night-only-me", "night-only-me-dark", "edit-only-me", "edit-only-me-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
     /// Loading (Dec 23): the feed, Explore and Lore opening are shot on PRs, light and dark.
     func testLoadingIsInTheTour() throws {
         let screens = try defaultScreens()

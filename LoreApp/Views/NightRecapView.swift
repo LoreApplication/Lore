@@ -61,6 +61,9 @@ struct NightRecapView: View {
     @State private var commentsFailed = false
     /// Redraws "who ranked what" when the copies cache changes (your nights finish loading).
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    /// Only me: while it is on, or switching, everything that would send this night is gone.
+    @ObservedObject private var visibility = OwnNightVisibility.shared
+    @State private var onlyMe: OnlyMeRequest?
     /// The friend's night you left, if this one was your copy of it: offers the way back.
     @ObservedObject private var leftNights = LeftNightsStore.shared
     /// The night's tags from the server. `model.db.nightTags` only has tags added on this
@@ -126,13 +129,14 @@ struct NightRecapView: View {
 
     private var ev: Evening? { model.db.evenings[eveningId] }
     private var onServer: Bool { isServerUUID(eveningId) }
+    private var hidesSharing: Bool { visibility.hidesSharing(eveningId) }
 
     /// `LaunchFlags.overlappingNights`, or on for a screenshot preview.
     private var overlapOn: Bool { sharedPreview || LaunchFlags.overlappingNights }
 
     /// Overlapping nights (flag on): the linked shared night, when there is one to show.
     private var sharedDisplay: SharedNightDisplay? {
-        OverlapUI.showsSharedSection(shared.display, flag: overlapOn) ? shared.display : nil
+        !hidesSharing && OverlapUI.showsSharedSection(shared.display, flag: overlapOn) ? shared.display : nil
     }
 
     /// The evening this night is about, so a New Year's Eve logged at 2 AM (dated Jan 1) still
@@ -164,6 +168,7 @@ struct NightRecapView: View {
 
     /// The original night "who ranked what" opens on, or nil when nobody else could have ranked it.
     private var compareSourceId: String? {
+        if hidesSharing { return nil }
         if let fixture { return fixture.canCompare ? eveningId : nil }
         return compareSource(nightId: eveningId, rankedFrom: RankedCopies.source(of: eveningId),
                              tagFetch: tagFetch, localTags: model.db.nightTags[eveningId] ?? [])
@@ -296,8 +301,9 @@ struct NightRecapView: View {
                     }
                 }
             }
+            .onlyMeSwitch($onlyMe, model: model)
             .task {
-                guard opensShareCard else { return }
+                guard opensShareCard, !hidesSharing else { return }
                 // Let the page finish appearing (and its photos start loading) first.
                 try? await Task.sleep(nanoseconds: 450_000_000)
                 guard !Task.isCancelled else { return }
@@ -366,7 +372,7 @@ struct NightRecapView: View {
             if let line = nudge.message {
                 ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
                                onMakePublic: { Task { await nudge.makePublic { id in
-                                   try await SupabaseAPI.shared.setNightPrivate(nightId: id, false)
+                                   if let problem = await model.setOnlyMe(id, false) { throw SupabaseAPI.Err.api(problem) }
                                } } },
                                onDismiss: { nudge.dismiss() })
                     .padding(.top, Theme.spaceLG)
@@ -392,7 +398,7 @@ struct NightRecapView: View {
                 NightTakesPanel(nightId: eveningId, role: .owner, topPadding: Theme.spaceLG)
             }
             // E1: one quiet row, "Who was there?" or, with someone on the night, "Anyone else?".
-            if UntaggedNight.showsAddPeopleRow(ev, tagsKnown: tagsChecked || fixture != nil) {
+            if !hidesSharing, UntaggedNight.showsAddPeopleRow(ev, tagsKnown: tagsChecked || fixture != nil) {
                 AnyoneElseRow(model: model, nightId: eveningId, tagged: tagged)
                     .padding(.top, Theme.spaceLG)
             }
@@ -475,9 +481,11 @@ struct NightRecapView: View {
                 .disabled(deleting)
             Spacer(minLength: 0)
             if ev != nil {
-                Button { Task { await openShareCard() } } label: { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Share this night")
+                if !hidesSharing {
+                    Button { Task { await openShareCard() } } label: { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Share this night")
+                }
                 moreMenu
             }
         }
@@ -560,9 +568,11 @@ struct NightRecapView: View {
         let rows = details
         return VStack(alignment: .leading, spacing: 0) {
             if let kicker = NightHeaderLines.kicker(rows) {
-                Text(kicker)
-                    .font(Self.kickerFont).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                OnlyMeDated(nightId: eveningId) {
+                    Text(kicker)
+                        .font(Self.kickerFont).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Text(ev.title)
                 .font(Self.titleFont).kerning(-0.9)
@@ -772,7 +782,7 @@ struct NightRecapView: View {
                 HallOfFameFriendsLine(people: friends, youToo: marked && !friends.isEmpty, mine: marked,
                                       me: (id: fixture?.myId ?? SupabaseAPI.shared.userId ?? "me",
                                            initial: fixture?.myInitial ?? MyNightsSnapshot.shared.initial ?? "Y"))
-                if marked {
+                if marked, !hidesSharing {
                     SecondaryPill(title: HallOfFame.sendTitle(hallOfFameNames), systemImage: "square.and.arrow.up") {
                         hallOfFameSend = HallOfFameSendRequest(data: shareData)
                     }
@@ -813,6 +823,7 @@ struct NightRecapView: View {
             Button { run(item) } label: { Label(item.title, systemImage: item.systemImage) }
         }
         hallOfFameMenuItem
+        if onServer { OnlyMeMenuItem(nightId: eveningId, ask: { onlyMe = $0 }) }
         // The ways out (main's #243), last and apart from the edits.
         Divider()
         // Your copy of a friend's night: take yourself off theirs. Yours stays.
@@ -893,6 +904,7 @@ struct NightRecapView: View {
             try? await Task.sleep(nanoseconds: 100_000_000)
             guard !Task.isCancelled else { return }
         }
+        guard !hidesSharing else { return }
         showShareCard = true
     }
 
@@ -1215,6 +1227,10 @@ extension NightRecapView {
 
     /// The night's grey line on the sky: "Sat, Dec 19 · 3 stops · #2 of 40", in the mono.
     private var skyDate: some View {
+        OnlyMeDated(nightId: eveningId, color: skyInk(NightSkyInk.date)) { skyDateText }
+    }
+
+    private var skyDateText: some View {
         let m = meta
         return (Text(m.lead)
                 + Text(m.rank == nil || m.lead.isEmpty ? "" : nightMetaSeparator)

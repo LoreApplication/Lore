@@ -102,6 +102,9 @@ struct AddFlowView: View {
             start.date = defaultLogNightDate(loggedNightDates: LastNightReminderScheduler.loggedNightDates(
                 model.db.evenings.values, calendar: .current))
         }
+        if prefill != nil, Self.keepsOnlyMe(start, typed: (draftStore ?? LogDraftStore.shared).restorableDraft) {
+            start.onlyMe = true
+        }
         _flow = State(initialValue: start)
         _sunOpening = State(initialValue: prefill == nil)
         self.sunFolded = sunFolded
@@ -140,11 +143,12 @@ struct AddFlowView: View {
             case "reveal":
                 if let result = flow.result {
                     // A friend's night you ranked already says who you were with.
+                    // An Only me night ends here: there is nobody to ask about, invite or send it to.
                     RevealStepView(result: result, onDone: {
-                        if flow.taggedFromNightId == nil { flow.phase = "who" } else { finish() }
-                    }, offersShareLink: ShareEnding.revealOffersShareLink(asksWhoWasThere: flow.taggedFromNightId == nil),
+                        if asksWhoWasThere { flow.phase = "who" } else { finish() }
+                    }, offersShareLink: !flow.onlyMe && ShareEnding.revealOffersShareLink(asksWhoWasThere: asksWhoWasThere),
                     nightTitle: { id in model.db.evenings[id]?.title },
-                    doneTitle: flow.taggedFromNightId == nil ? RevealTier.next : nil)
+                    doneTitle: asksWhoWasThere ? RevealTier.next : nil)
                 }
             case "who":
                 // Faces first (Dec 23), one tap each, and Done always works.
@@ -263,7 +267,7 @@ struct AddFlowView: View {
                 if opensDraftOnRanking { draftStore.nightLogged(date: flow.date) }
             }
             // Read during the reveal, so they're usually in when "Who was there?" opens.
-            if phase == "reveal", flow.taggedFromNightId == nil, planJoinersRead == nil {
+            if phase == "reveal", asksWhoWasThere, planJoinersRead == nil {
                 let date = flow.result.map { $0.date.isEmpty ? flow.date : $0.date } ?? flow.date
                 planJoinersRead = Task { await PlanJoinersFetch.load(nightDate: date) }
             }
@@ -408,6 +412,18 @@ struct AddFlowView: View {
         var auto: Set<String> = [autoTitle(date: date, username: username)]
         if askedAboutNewYearsEve { auto.insert(LogNightView.newYearsEveName) }
         return auto.contains(title) ? "" : title
+    }
+
+    /// Whether "Who was there?" and what follows it come after the reveal.
+    private var asksWhoWasThere: Bool { Self.asksWhoWasThere(flow) }
+
+    static func asksWhoWasThere(_ flow: FlowState) -> Bool { flow.taggedFromNightId == nil && !flow.onlyMe }
+
+    /// A night you typed as Only me and then opened another way (the morning draft of the same night)
+    /// is still Only me.
+    static func keepsOnlyMe(_ flow: FlowState, typed: LogDraft?) -> Bool {
+        guard flow.taggedFromNightId == nil, !flow.isImport else { return false }
+        return typed?.onlyMe == true && typed?.date == flow.date
     }
 
     private var opensOnRanking: Bool { flow.taggedFromNightId != nil || flow.isImport }
@@ -699,6 +715,7 @@ struct LogNightView: View {
                         nameBlock
                         if showsMap { LogStopsMap(stops: ordered, shown: shownPins) }
                         stopRows
+                        if !flow.stops.isEmpty { onlyMeRow }
                     }
                 }
                 .padding(.horizontal, LN.edge)
@@ -831,6 +848,15 @@ struct LogNightView: View {
             }
         }
         .id(Self.stopsSectionID)
+    }
+
+    /// The one quiet choice about who sees it. Off is shared, as ever.
+    private var onlyMeRow: some View {
+        OnlyMeRow(isOn: Binding(get: { flow.onlyMe }, set: { on in
+            FaceliftHaptics.answer(adds: on)
+            flow.onlyMe = on
+        }))
+        .padding(.top, Theme.spaceSM)
     }
 
     /// Nothing yet: "Add a stop" first, then that day's photos, or the permission that would have helped.
@@ -2582,7 +2608,7 @@ final class LogDraftStore {
                          photosInLibrary: s.photosInLibrary > 0 ? s.photosInLibrary : nil)
         }
         let draft = LogDraft(ownerId: ownerId(), title: flow.title, date: flow.date, stops: stops,
-                             savedAt: now())
+                             savedAt: now(), onlyMe: flow.onlyMe ? true : nil)
         do {
             try JSONEncoder().encode(draft).write(to: draftURL, options: .atomic)
         } catch {
@@ -2620,6 +2646,7 @@ final class LogDraftStore {
         var flow = FlowState()
         flow.title = draft.title
         flow.date = draft.date
+        flow.onlyMe = draft.onlyMe ?? false
         flow.stops = draft.stops.map { s in
             var stop = StopDraft(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
                                  subtype: s.subtype, area: s.area, price: s.price, pending: false,
@@ -2733,6 +2760,7 @@ final class LogDraftSession: ObservableObject {
             flow.title = saved.title
             flow.date = saved.date
             flow.stops = saved.stops
+            flow.onlyMe = saved.onlyMe
             restored = hasContent(flow)
             // Already on disk as it is: saving it again would restart its 7 days without an edit.
             if restored {
@@ -2833,10 +2861,12 @@ struct LogDraftSignature: Equatable {
     }
     let title: String
     let date: String
+    let onlyMe: Bool
     let stops: [Stop]
 
     init(_ flow: FlowState) {
         title = flow.title
+        onlyMe = flow.onlyMe
         date = flow.date
         stops = flow.stops.map { s in
             Stop(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,

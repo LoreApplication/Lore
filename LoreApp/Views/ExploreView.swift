@@ -1030,8 +1030,10 @@ struct ExploreView: View {
             Text(ExplorePeekCopy.crowdLabel(explore.window) + (r.note.map { " · " + $0 } ?? ""))
                 .font(Self.smallFont).foregroundColor(Color(uiColor: ExploreInk.crowdText(scheme == .dark)))
         case .friend, .mine:
-            Text(exploreCardByline(route: r, now: explore.now()))
-                .font(Self.smallFont).foregroundColor(Theme.textSecondary)
+            OnlyMeDated(nightId: r.kind == .mine ? r.nightId : nil) {
+                Text(exploreCardByline(route: r, now: explore.now()))
+                    .font(Self.smallFont).foregroundColor(Theme.textSecondary)
+            }
         }
     }
 

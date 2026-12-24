@@ -968,7 +968,9 @@ struct RevealStepView: View {
 
     private func header(besideMoon: Bool) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(dayLine).lnMono(12).foregroundColor(LN.nightText2)
+            OnlyMeDated(nightId: result.nightId, color: LN.nightText2) {
+                Text(dayLine).lnMono(12).foregroundColor(LN.nightText2)
+            }
                 .padding(.trailing, besideMoon ? CGFloat(RevealSky.moonColumn) : 0)
             Text(result.title)
                 .lnSerif(31).tracking(-0.47).foregroundColor(LN.nightText)
@@ -983,7 +985,7 @@ struct RevealStepView: View {
                              revealSubtitle(dateLabel: result.date.isEmpty ? "" : formatDateLabelLong(result.date),
                                             person: result.person).replacingOccurrences(of: " · ", with: ", "),
                              result.stopCount > 0 ? "\(result.stopCount) stop\(result.stopCount == 1 ? "" : "s")" : ""]
-            .filter { !$0.isEmpty }.joined(separator: ", "))
+            .filter { !$0.isEmpty }.joined(separator: ", ") + OwnNightVisibility.shared.spokenSuffix(result.nightId))
         .accessibilityAddTraits(.isHeader)
     }
 

@@ -193,7 +193,9 @@ struct ActivityView: View {
     /// Your nights, for the night each invite is about (the same read the People tab's Invite uses).
     private var inviteNights: () -> [InviteInbox.NightRef] {
         let model = self.model
-        return { model.db.evenings.values.map { (id: $0.id, date: $0.date, title: $0.title, person: $0.person) } }
+        // Never an Only me night: an invite names its night.
+        return { model.db.evenings.values.filter { $0.privacy == nil }
+            .map { (id: $0.id, date: $0.date, title: $0.title, person: $0.person) } }
     }
 
     /// The inbox under the requests: everything but follow requests, which are answered above.

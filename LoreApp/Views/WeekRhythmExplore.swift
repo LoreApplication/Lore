@@ -26,6 +26,8 @@ final class WeekNightIndex {
     /// (`WeekNightIndexing`).
     func record(_ posts: [FeedPost], me: String?) {
         let blocked = SupabaseAPI.shared.blockedIds
+        // An Only me night never finds its way into a plan.
+        let posts = posts.filter { !FeedPostCard.hidesSharing($0) }
         let kept = WeekNightIndexing.nights(posts.map { $0.weekNight(me: me) }, blocked: blocked)
         let keptIds = Set(kept.map { $0.id.lowercased() })
         var photos: [String: String] = [:]

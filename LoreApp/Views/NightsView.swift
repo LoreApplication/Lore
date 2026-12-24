@@ -39,6 +39,7 @@ struct NightsView: View {
     var topRows: NightsTopRows? = nil
     @State private var editingId: String? = nil
     @State private var recapId: String? = nil
+    @State private var onlyMe: OnlyMeRequest?
     @State private var shareData: ShareCardData? = nil
     @State private var showShareCard = false
     @State private var preparingShare = false
@@ -159,7 +160,8 @@ struct NightsView: View {
                 // Under Lately on Profile v2's Nights tab: a section's gap above it.
                 .padding(.top, topRows == nil ? 0 : NightsTabLook.sectionGap)
                 .sheet(isPresented: $showWeekRecap) {
-                    WeeklyRecapView(recap: recap, streak: streak, isPresented: $showWeekRecap)
+                    WeeklyRecapView(recap: recap, streak: streak, isPresented: $showWeekRecap,
+                                    toShare: model.recapToShare())
                 }
             }
             listHeading(tabbed)
@@ -212,6 +214,7 @@ struct NightsView: View {
                             set: { if !$0 { editingId = nil } }
                           ))
         }
+        .onlyMeSwitch($onlyMe, model: model)
         .sheet(isPresented: $showShareCard) {
             if let data = shareData {
                 ShareCardEditor(nightId: shareNightId, data: data, isPresented: $showShareCard,
@@ -365,10 +368,12 @@ struct NightsView: View {
                 NightsHallOfFameMark().padding(.top, Theme.spaceSM)
             }
             NightCardActions(rank: nil, likes: counts?.likes ?? 0, comments: counts?.comments ?? 0,
-                             onShare: { prepareShare(ev) }, onEdit: { editingId = ev.id },
+                             onShare: ownVisibility.hidesSharing(ev.id) ? nil : { prepareShare(ev) },
+                             onEdit: { editingId = ev.id },
                              onRerank: model.rerankEnabled ? { rerankId = ev.id } : nil,
                              onAddPeople: asksWhoWasThere(ev) ? { addPeopleId = ev.id } : nil,
-                             hasPeople: !UntaggedNight.isUntagged(taggedCount: taggedFriends(ev).count, person: ev.person))
+                             hasPeople: !UntaggedNight.isUntagged(taggedCount: taggedFriends(ev).count, person: ev.person),
+                             onlyMe: OnlyMeMenu(nightId: ev.id, ask: { onlyMe = $0 }))
         }
     }
 
@@ -380,12 +385,13 @@ struct NightsView: View {
                          photoURLs: photosByNight[ev.id] ?? [],
                          cover: coverControls[ev.id],
                          tagged: taggedFriends(ev),
-                         onShare: { prepareShare(ev) },
+                         onShare: ownVisibility.hidesSharing(ev.id) ? nil : { prepareShare(ev) },
                          onEdit: { editingId = ev.id },
                          onRerank: model.rerankEnabled ? { rerankId = ev.id } : nil,
                          likes: counts?.likes ?? 0, comments: counts?.comments ?? 0,
                          onAddPeople: asksWhoWasThere(ev) ? { addPeopleId = ev.id } : nil,
-                         hallOfFame: hallOfFameIds.contains(ev.id.lowercased()))
+                         hallOfFame: hallOfFameIds.contains(ev.id.lowercased()),
+                         onlyMe: OnlyMeMenu(nightId: ev.id, ask: { onlyMe = $0 }))
             // Layout spruce-up 2: 6 pt from the screen's edge.
             .spruceCardBleed(containerEdge: Theme.spaceLG)
             .contentShape(Rectangle())
@@ -418,7 +424,7 @@ struct NightsView: View {
                                    score: simpleRowScore(scores[ev.id], scoresVisible: showScores,
                                                          bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }),
                                    fresh: model.justAdded == ev.id,
-                                   widestRank: model.db.eveningRank.count)
+                                   widestRank: model.db.eveningRank.count, ownNightId: ev.id)
                         .onTapGesture { recapId = ev.id }
                         // Dips under a finger like the cards do (it never completes, so the tap and
                         // the long-press menu below still win).
@@ -431,7 +437,10 @@ struct NightsView: View {
                                     Label(TryThisNight.title, systemImage: "paperplane")
                                 }
                             }
-                            Button { prepareShare(ev) } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                            if !ownVisibility.hidesSharing(ev.id) {
+                                Button { prepareShare(ev) } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                            }
+                            OnlyMeMenuItem(nightId: ev.id, ask: { onlyMe = $0 })
                             Button { editingId = ev.id } label: { Label("Edit night", systemImage: "pencil") }
                             if model.rerankEnabled {
                                 Button { rerankId = ev.id } label: { Label("Re-rank", systemImage: "arrow.up.arrow.down") }
@@ -441,8 +450,8 @@ struct NightsView: View {
                             if let route = tryRouteIfOffered(ev) {
                                 Button(TryThisNight.title) { TryThisNightSharer.present(route) }
                             }
+                            if !ownVisibility.hidesSharing(ev.id) { Button("Share") { prepareShare(ev) } }
                         }
-                        .accessibilityAction(named: "Share") { prepareShare(ev) }
                         .accessibilityAction(named: "Edit night") { editingId = ev.id }
                         // The rows on screen when Nights opens rise in together, like the cards.
                         .riseIn(0, scope: "nights")
@@ -456,7 +465,7 @@ struct NightsView: View {
     /// E1: every night of yours gets the quiet row, "Who was there?" or "Anyone else?". A night not on
     /// the server has only the phone's tags, so it never waits for the fetch.
     private func asksWhoWasThere(_ ev: Evening) -> Bool {
-        UntaggedNight.showsAddPeopleRow(ev, tagsKnown: tagsChecked || !SupabaseAPI.isUUID(ev.id))
+        !ownVisibility.hidesSharing(ev.id) && UntaggedNight.showsAddPeopleRow(ev, tagsKnown: tagsChecked || !SupabaseAPI.isUUID(ev.id))
     }
 
     /// "Try this night" on a night of yours: only a saved, public night with stops.
@@ -566,6 +575,8 @@ struct NightCard: View {
     var onAddPeople: (() -> Void)? = nil
     /// The night is in your Hall of Fame: the orb sits under its date.
     var hallOfFame: Bool = false
+    /// "Only me" in the •••.
+    var onlyMe: OnlyMeMenu? = nil
 
     /// Where most of the night was ("East Village"), by the night page's own rule
     /// (`NightDetails.neighbourhood`). Nil when no stop has an area.
@@ -585,11 +596,12 @@ struct NightCard: View {
                                          starred: db.highlights.contains($0.id)) },
             stub: ScorePillContent.night(score: score, bucket: bucket, scoresVisible: showScore),
             photoURLs: photoURLs, cover: cover, fresh: fresh,
-            area: Self.area(of: stops.map { $0.venue }), hallOfFame: hallOfFame
+            area: Self.area(of: stops.map { $0.venue }), hallOfFame: hallOfFame, ownNightId: ev.id
         ) {
             NightCardActions(rank: rank, likes: likes, comments: comments, onShare: onShare, onEdit: onEdit,
                              onRerank: onRerank, onAddPeople: onAddPeople,
-                             hasPeople: !UntaggedNight.isUntagged(taggedCount: tagged.count, person: ev.person))
+                             hasPeople: !UntaggedNight.isUntagged(taggedCount: tagged.count, person: ev.person),
+                             onlyMe: onlyMe)
         }
     }
 }
@@ -607,6 +619,7 @@ struct NightCardActions: View {
     var onAddPeople: (() -> Void)? = nil
     /// Someone is on the night: the row says "Anyone else?".
     var hasPeople = false
+    var onlyMe: OnlyMeMenu? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -639,6 +652,7 @@ struct NightCardActions: View {
                         if let onRerank {
                             Button { onRerank() } label: { Label("Re-rank", systemImage: "arrow.up.arrow.down") }
                         }
+                        if let onlyMe { OnlyMeMenuItem(nightId: onlyMe.nightId, ask: onlyMe.ask) }
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(Theme.body).fontWeight(.semibold)
@@ -674,6 +688,8 @@ struct NightCardLayout<Footer: View>: View {
     var area: String? = nil
     /// The night is in its owner's Hall of Fame: the orb, under the date.
     var hallOfFame: Bool = false
+    /// One of your own nights: the lock by its date when it is Only me.
+    var ownNightId: String? = nil
     @ViewBuilder var footer: () -> Footer
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -754,8 +770,10 @@ struct NightCardLayout<Footer: View>: View {
             }
             spoken = NightsTab.cardMetaParts(with: with, dateLabel: dateLabel, area: place)
         }
-        return ChoiceCardView.MetaLine(segments: segments, spokenLabel: spoken.joined(separator: ", "))
-            .font(Theme.caption)
+        return OnlyMeDated(nightId: ownNightId) {
+            ChoiceCardView.MetaLine(segments: segments, spokenLabel: spoken.joined(separator: ", "))
+                .font(Theme.caption)
+        }
     }
 
     /// Tagged friends and the route.

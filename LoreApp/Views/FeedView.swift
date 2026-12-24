@@ -869,7 +869,13 @@ extension FeedView {
             if let row = week.dayRow {
                 WeekLeadRow(kicker: row.kicker, title: row.title, line: row.line, photos: weekPhotos(row)) {
                     if row.photosAreNights, let id = row.photoKeys.first {
-                        weekShare = posts.first { $0.id == id } ?? weekMine.first { $0.id == id }
+                        let night = posts.first { $0.id == id } ?? weekMine.first { $0.id == id }
+                        // Your own Only me night opens instead: there is nobody to send it to.
+                        if let night, FeedPostCard.hidesSharing(night) {
+                            lastNight = LastNightRequest(nightDate: night.nightDate ?? "", posts: [night])
+                        } else {
+                            weekShare = night
+                        }
                     } else {
                         openOnMap(row.plan?.start)
                     }
@@ -1317,6 +1323,14 @@ struct FeedPostCard: View {
         return post.ownerId?.lowercased() == me
     }
 
+    /// Your own night while it is Only me, or on its way there or back: nothing on it may be sent.
+    static func hidesSharing(_ post: FeedPost) -> Bool {
+        guard isOwn(post) else { return false }
+        let visibility = OwnNightVisibility.shared
+        // Before your nights have loaded, the feed's own word.
+        return visibility.hidesSharing(post.nightId) || (post.onlyMe && visibility.isPrivate(post.nightId) != false)
+    }
+
     /// Who a tap on the byline opens.
     static func authorRef(_ post: FeedPost) -> FriendRef? {
         guard let ownerId = post.ownerId else { return nil }
@@ -1386,10 +1400,11 @@ struct FeedNightFooter: View {
     /// "+ Add to my night" (overlapping nights, behind the flag).
     @State private var showAddToMyNight = false
     @State private var confirmLeave = false
+    @State private var onlyMe: OnlyMeRequest?
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
-    /// Whether your own nights are private, for "Try this night" on a night of yours.
+    /// Whether your own nights are private: what their ••• offers.
     @ObservedObject private var ownVisibility = OwnNightVisibility.shared
     /// "You left this night." and the way back.
     @ObservedObject private var leftNights = LeftNightsStore.shared
@@ -1430,6 +1445,7 @@ struct FeedNightFooter: View {
                              onAdded: { NotificationCenter.default.post(name: .overlapAddedToNight, object: nil) })
         }
         .leaveNight(post.nightId ?? "", isPresented: $confirmLeave) { showMeTagged(false) }
+        .onlyMeSwitch($onlyMe)
     }
 
     /// You were tagged: rank the night as your own, then compare ranks. With overlapping nights
@@ -1464,8 +1480,11 @@ struct FeedNightFooter: View {
             }
             Spacer(minLength: 0)
             // Leave this night too, on a night you're tagged on.
-            ModerationMenu(target: moderationTarget, circled: false, onShare: { showShareCard = true },
+            // Nothing to send from a night of yours that is Only me.
+            ModerationMenu(target: moderationTarget, circled: false,
+                           onShare: FeedPostCard.hidesSharing(post) ? nil : { showShareCard = true },
                            onTry: tryAction,
+                           onOnlyMe: isOwnPost && post.isServerNight ? { onlyMe = $0 } : nil,
                            confirmLeave: taggedSourceId == nil ? nil : $confirmLeave)
                 // The dots, not their 44 pt tap area, end at the card's edge. Large dots
                 // already fill the area.
@@ -1560,6 +1579,8 @@ struct FeedNightSkyPage: View {
     /// The top bar's chrome, from the words' frame. The frame itself isn't kept: it changes on
     /// every scrolled frame, and storing it redrew the whole page each time.
     @State private var headerChrome = NightHeaderChrome.state(titleMinY: 10_000, titleMaxY: 10_000, barBottom: 0)
+    /// Redraws the bar's Share when your own night is switched.
+    @ObservedObject private var ownVisibility = OwnNightVisibility.shared
 
     static let scrollSpace = "feed-night-sky-scroll"
     /// The page's text edge, and the stops card's.
@@ -1682,7 +1703,7 @@ struct FeedNightSkyPage: View {
 
     private func bar(width: CGFloat) -> some View {
         FeedNightSkyBar(title: post.title, state: headerChrome, width: width, onClose: onClose,
-                        onShare: { showShareCard = true })
+                        onShare: FeedPostCard.hidesSharing(post) ? nil : { showShareCard = true })
     }
 }
 
@@ -1748,7 +1769,8 @@ private struct FeedNightSkyHeader: View {
                                    face: NightCardFace(key: post.ownerId ?? post.who, name: post.who,
                                                        photoURL: post.avatarURL),
                                    who: content.who, with: content.with, ownerRef: FeedPostCard.authorRef(post),
-                                   skySpoken: NightSkyV4Words.skySpoken(sky, moment: moment), style: .page)
+                                   skySpoken: NightSkyV4Words.skySpoken(sky, moment: moment), style: .page,
+                                   nightId: post.nightId)
             // The top bar gets its chrome once the words scroll up to it.
             .background {
                 GeometryReader { g in
@@ -1766,7 +1788,8 @@ private struct FeedNightSkyBar: View {
     let state: NightHeaderChrome.State
     let width: CGFloat
     let onClose: () -> Void
-    let onShare: () -> Void
+    /// Nil on your own Only me night.
+    let onShare: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -1774,9 +1797,11 @@ private struct FeedNightSkyBar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(NightSkyV4Words.closeLabel)
             Spacer(minLength: 0)
-            Button(action: onShare) { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Share this night")
+            if let onShare {
+                Button(action: onShare) { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Share this night")
+            }
         }
         .overlay { compactTitle }
         .padding(.horizontal, 16)

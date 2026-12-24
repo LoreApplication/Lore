@@ -369,9 +369,9 @@ enum InvitePreviewLoader {
         var isPrivate: Bool?
         if let nightId, SupabaseAPI.isServerNightId(nightId) {
             // This answer only, never the shared cache: a failed read leaves the cache as it was
-            // (`OwnNightVisibility.load`), and Only me doesn't update it, so a night loaded as
-            // public and then made private went out with its title and stops on a flaky
-            // connection.
+            // (`OwnNightVisibility.load`), and a night made private on another phone isn't in it, so
+            // a night loaded as public and then made private went out with its title and stops on a
+            // flaky connection.
             isPrivate = await visibility.fetch([nightId])?[nightId.lowercased()]
         }
         return InviteNightPreview(title: preview.title, date: preview.date, isPrivate: isPrivate, stops: preview.stops)

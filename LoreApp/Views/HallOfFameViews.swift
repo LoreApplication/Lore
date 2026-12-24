@@ -823,9 +823,11 @@ struct HallOfFameShelf: View {
                         .font(HallOfFameFont.serif(15, relativeTo: .subheadline)).foregroundColor(.white)
                         .lineSpacing(1).lineLimit(3).multilineTextAlignment(.leading)
                         .padding(.trailing, 10)
-                    Text(ProfileShelf.shortDay(night.day) ?? "")
-                        .font(HallOfFameFont.mono(11)).foregroundColor(.white.opacity(0.72))
-                        .padding(.top, 6)
+                    OnlyMeDated(nightId: night.id, font: .caption2, color: .white.opacity(0.72)) {
+                        Text(ProfileShelf.shortDay(night.day) ?? "")
+                            .font(HallOfFameFont.mono(11)).foregroundColor(.white.opacity(0.72))
+                    }
+                    .padding(.top, 6)
                 }
                 .padding(.leading, 11).padding(.bottom, 11)
             }
@@ -839,7 +841,8 @@ struct HallOfFameShelf: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(HallOfFame.tileAccessibilityLabel(title: night.title, day: night.day))
+        .accessibilityLabel(HallOfFame.tileAccessibilityLabel(title: night.title, day: night.day)
+                            + OwnNightVisibility.shared.spokenSuffix(night.id))
         .accessibilityAddTraits(.isButton)
     }
 
@@ -850,8 +853,10 @@ struct HallOfFameShelf: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(night.title).font(HallOfFameFont.serif(17, relativeTo: .body)).foregroundColor(HallOfFameInk.text)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(ProfileShelf.shortDay(night.day) ?? "").font(HallOfFameFont.mono(12)).foregroundColor(HallOfFameInk.text2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    OnlyMeDated(nightId: night.id, color: HallOfFameInk.text2) {
+                        Text(ProfileShelf.shortDay(night.day) ?? "").font(HallOfFameFont.mono(12)).foregroundColor(HallOfFameInk.text2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -863,7 +868,8 @@ struct HallOfFameShelf: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(HallOfFame.tileAccessibilityLabel(title: night.title, day: night.day))
+        .accessibilityLabel(HallOfFame.tileAccessibilityLabel(title: night.title, day: night.day)
+                            + OwnNightVisibility.shared.spokenSuffix(night.id))
         .accessibilityAddTraits(.isButton)
     }
 }

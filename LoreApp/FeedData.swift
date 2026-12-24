@@ -59,6 +59,8 @@ struct FeedPost: Identifiable {
     var nightDate: String? = nil
     /// The Supabase night id. `SBNight.toFeedPost()` sets it.
     var nightId: String? = nil
+    /// The server said this night of yours is Only me. Never set on anyone else's: nobody else gets one.
+    var onlyMe = false
     /// Likes from Supabase. Kept on the post, not in the card, so they outlive
     /// any one card view.
     var likes: Int = 0
@@ -163,6 +165,7 @@ extension SBNight {
                         comments: 0, ownerId: userId, nightDate: date, nightId: id)
         post.coverURL = cover?.url
         post.rankPosition = FriendRank.position(rankIndex: rankIndex)
+        post.onlyMe = visibility == "private"
         return post
     }
 }

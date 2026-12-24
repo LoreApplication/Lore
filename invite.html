@@ -61,14 +61,15 @@ footer{max-width:720px;margin:0 auto;padding:0 24px 48px;color:#6F675F;font-size
 <p>Lore is where your nights out become a story: log a night stop by stop, rank it against the rest, and see your friends' nights too.</p>
 <div class="code" id="code-box" hidden><div class="label">Your invite code</div><div class="value" id="code"></div><button class="btn btn-light" id="copy" type="button">Copy code</button></div>
 <p id="no-code" hidden>This invite link is missing its code.</p>
-<p id="join-invited" hidden>Get Lore, then come back to this page and tap <strong>Open in Lore</strong>: your code fills in, and the night is yours once you sign up. Or tap <strong>Copy invite</strong> and paste it into Lore's invite code box.</p>
-<p id="join-with-code">Lore is invite-only. Download Lore, tap <strong>Sign up</strong>, and enter this code.</p>
-<p id="join-without-code" hidden>Lore is invite-only. Ask your friend for their invite code, then download Lore and tap <strong>Sign up</strong>.</p>
+<p id="join-invited" hidden>Get Lore with the button below and the night comes with you: tap <strong>Allow Paste</strong> if iPhone asks. You can also come back to this page and tap <strong>Open in Lore</strong>.</p>
+<p id="join-with-code">Anyone can join. Download Lore, then come back to this page and tap <strong>Open in Lore</strong> so your friend is credited.</p>
+<p id="join-night" hidden>Were you there? Get Lore with the button below and your friend's night comes with you: tap <strong>Allow Paste</strong> if iPhone asks. You can also come back to this page and tap <strong>Open in Lore</strong>.</p>
+<p id="join-without-code" hidden>Anyone can join. Download Lore and tap <strong>Sign up</strong>.</p>
 <div class="actions">
 <a class="btn btn-dark" id="app-store" href="https://apps.apple.com/app/id6844849858">Download on the App Store</a>
 <a class="btn btn-light" id="open-app" href="#" hidden>Open in Lore</a>
 </div>
-<p class="hint" id="open-with-code">Already have Lore? Tap <strong>Open in Lore</strong> and the code fills in for you.</p>
+<p class="hint" id="open-with-code">Already have Lore? Tap <strong>Open in Lore</strong> and your invite comes with you.</p>
 </main><footer>© 2026 Noah Butler · New York, NY</footer>
 <script>
 (function () {
@@ -303,6 +304,9 @@ footer{max-width:720px;margin:0 auto;padding:0 24px 48px;color:#6F675F;font-size
   // the app, which claims the night for them after sign-up.
   var rawToken = query.get("t") || "";
   var token = /^[0-9a-f]{32}$/i.test(rawToken) ? rawToken.toLowerCase() : "";
+  // A share token (`s`): whoever holds this night's link can ask to be added to it.
+  var rawShare = query.get("s") || "";
+  var share = /^[0-9a-f]{32}$/i.test(rawShare) ? rawShare.toLowerCase() : "";
   // A broken night id next to a good code is still a good invite.
   if (night && !night.id && code) night = null;
   if (night) showNight(night);
@@ -313,7 +317,7 @@ footer{max-width:720px;margin:0 auto;padding:0 24px 48px;color:#6F675F;font-size
     document.getElementById("join-with-code").hidden = true;
     document.getElementById("join-without-code").hidden = false;
     document.getElementById("open-with-code").hidden = true;
-    if (night && night.id) { open.href = "lore://night/" + night.id; open.hidden = false; }
+    if (night && night.id) { open.href = "lore://night/" + night.id + (share ? "?s=" + share : ""); open.hidden = false; }
     return;
   }
   document.getElementById("code").textContent = code;
@@ -322,16 +326,29 @@ footer{max-width:720px;margin:0 auto;padding:0 24px 48px;color:#6F675F;font-size
   var invited = !night && token ? readInvited(window.location.hash) : null;
   if (invited) showInvited(invited);
   // The app reads ?code= from any link, so a night link with a code still fills it in.
-  var deepLink = night ? "lore://night/" + night.id + "?code=" + encodeURIComponent(code)
+  var deepLink = night ? "lore://night/" + night.id + "?code=" + encodeURIComponent(code) + (share ? "&s=" + share : "")
                        : "lore://invite/" + encodeURIComponent(code) + (invited ? "?t=" + token : "");
   open.href = deepLink;
   open.hidden = false;
   var copy = document.getElementById("copy");
-  // With a spot on a night, the whole invite is copied (code and token, no night details), so the
-  // night survives installing the app: Lore's invite code box reads a pasted invite link.
-  var copyText = invited ? INVITE_PAGE + "?code=" + encodeURIComponent(code) + "&t=" + token : code;
-  var copyLabel = invited ? "Copy invite" : "Copy code";
-  if (invited) {
+  // With a night, the whole invite is copied (its ids and tokens, no night details), so the night
+  // survives installing the app: on its first launch Lore reads a copied invite link.
+  var copyText = invited ? INVITE_PAGE + "?code=" + encodeURIComponent(code) + "&t=" + token
+               : night ? INVITE_PAGE + "?night=" + night.id + "&code=" + encodeURIComponent(code) + (share ? "&s=" + share : "")
+               : code;
+  var copyLabel = invited || night ? "Copy invite" : "Copy code";
+  if (night) {
+    document.getElementById("join-with-code").hidden = true;
+    document.getElementById("open-with-code").hidden = true;
+    document.getElementById("join-night").hidden = false;
+  }
+  // Getting the app copies it too, so nobody has to know to. The link opens either way.
+  if (invited || night) {
+    document.getElementById("app-store").addEventListener("click", function () {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(copyText).catch(function () {});
+    });
+  }
+  if (invited || night) {
     copy.textContent = copyLabel;
     copy.setAttribute("data-copy", copyText);
   }

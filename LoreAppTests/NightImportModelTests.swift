@@ -261,6 +261,21 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(m.phase, .done)
     }
 
+    /// Dec 24: a calendar night whose photos have no location came up with "No photos will be added".
+    func testACalendarNightComesUpWithItsPhotosChecked() async throws {
+        let taken = [20, 21].map { ImportPhoto(id: "p\($0)", takenAt: at(5, $0), latitude: 0, longitude: 0) }
+            + [ImportPhoto(id: "clip", takenAt: at(5, 20, 30), latitude: 0, longitude: 0, isVideo: true)]
+        let m = model(FakeCalendar(.allowed, [event("Dinner", 5, location: "Dante, New York, NY")]),
+                      FakePhotos(.allowed, taken), places(dante))
+        await m.scan()
+        let night = try card(m)
+        XCTAssertEqual(night.stops.map(\.photoIds), [["p20", "clip", "p21"]])
+        XCTAssertEqual(night.allAddedPhotoIds, ["p20", "p21"], "a clip still waits to be checked")
+        XCTAssertEqual(night.addedPhotosLine, "2 photos will be added")
+        m.togglePhoto("p20")
+        XCTAssertEqual(try card(m).allAddedPhotoIds, ["p21"], "and any can be left out before Keep")
+    }
+
     func testANightWithNoPlacesIsSuggestedAsSomeonesPlace() async throws {
         let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante)), places(westlight))
         await m.scan()

@@ -243,6 +243,26 @@ final class LaunchAuditWave3AppTests: XCTestCase {
         XCTAssertEqual(card.missedPhotoCount(in: [:]), 3)
     }
 
+    private struct StuckImages: ImportPhotoImages {
+        func thumbnail(_ id: String) async -> UIImage? { nil }
+        func image(_ id: String) async -> UIImage? {
+            guard id != "here" else { return UIImage() }
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            return nil
+        }
+    }
+
+    /// Keep waited for every photo, however long iCloud took. The ones left are counted and said.
+    func testPhotosThatDontArriveNeverHoldUpAKeptNight() async {
+        let dante = ImportPlace(name: "Dante", category: .drinks, latitude: 40.7288, longitude: -74.0018)
+        let stop = MatchedStop(id: "s1", place: dante, alternatives: [], arrivedAt: Date(timeIntervalSince1970: 1_796_432_400),
+                               photoCount: 3, eventTitle: nil, photoIds: ["here", "away1", "away2"])
+        let card = ImportCard(date: "2026-12-05", stops: [stop])
+        let photos = await card.loadAddedPhotos(from: StuckImages(), within: 0.5)
+        XCTAssertEqual(photos.mapValues(\.count), ["s1": 1])
+        XCTAssertEqual(card.missedPhotoCount(in: photos), 2)
+    }
+
     // MARK: A library longer than one answer from the server
 
     func testNightsPastTheFirstThousandLoadToo() async throws {

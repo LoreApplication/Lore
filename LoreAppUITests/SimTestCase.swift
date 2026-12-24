@@ -245,15 +245,18 @@ class SimTestCase: XCTestCase {
     // MARK: First run
 
     /// Steps 2 to 6 for a new account: Make it yours, the photo scan, and each permission, however
-    /// iOS answers. There's no way to close or skip them, so this walks every one to the tabs.
-    func walkFirstRun(shots: String) {
+    /// iOS answers. There's no way to close or skip them, so this walks every one to the tabs, or to
+    /// `ending` when first run opens something over them (New Year's Eve, January 1 to 7).
+    func walkFirstRun(shots: String, ending: XCUIElement? = nil) {
         wait(button("firstRun.next"), "Make it yours", timeout: 40)
         shot(shots)
         let end = Date().addingTimeInterval(180)
         let steps = ["firstRun.quiet", "perm.notNow", "perm.next", "perm.cta", "firstRun.next"]
         while Date() < end {
             if handleSystemAlerts(force: true) { continue }
-            if button("tab.feed").exists, button("tab.feed").isHittable { return }
+            if let ending, ending.exists { return }
+            // Going there: the tabs show for a moment first.
+            if ending == nil, button("tab.feed").exists, button("tab.feed").isHittable { return }
             if let next = steps.map({ button($0) }).first(where: { $0.exists && $0.isEnabled }) {
                 tap(next, "a first-run step")
             }

@@ -178,7 +178,7 @@ final class PendingTokenMaker {
                 } catch let error as SupabaseAPI.Err {
                     if case .missingTable = error { self.unavailable = true }
                     if case .http(let status, _, _) = error, status == 404 { self.unavailable = true }
-                    guard error.isRefused else { return nil }
+                    guard Self.meansNoNightYet(error) else { return nil }
                     guard let wait = waits.popFirst() else {
                         self.notHeld.insert(person.key)
                         return nil
@@ -204,6 +204,13 @@ final class PendingTokenMaker {
     /// server won't make a row at all, the plain link still goes.)
     @MainActor
     func holdUp(for person: PendingPerson) -> String? { notHeld.contains(person.key) ? Self.notHeldLine : nil }
+
+    /// Not your night (42501) or no such night (23503): how the server answers about one it doesn't have.
+    private static func meansNoNightYet(_ error: SupabaseAPI.Err) -> Bool {
+        if case .http(_, let code, _) = error { return code == "42501" || code == "23503" }
+        return false
+    }
+
     static let notHeldLine = "Your night is still saving, so their link isn't ready. Try again in a moment."
 
     /// Takes them off the night on the server too (their row), if one was made.

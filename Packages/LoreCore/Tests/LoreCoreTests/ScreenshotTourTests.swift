@@ -184,7 +184,8 @@ final class ScreenshotTourTests: XCTestCase {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
-        XCTAssertFalse(harness.contains("import MapKit"), "a live map would go in every card of the feed")
+        XCTAssertNil(harness.range(of: #"\b(Map|MKMapView)\("#, options: .regularExpression),
+                     "a live map would go in every card of the feed: it shows a picture of one")
     }
 
     /// The place page (with photos, without, never been, only a name) and Want to try are shot on

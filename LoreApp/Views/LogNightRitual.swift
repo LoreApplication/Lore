@@ -485,9 +485,10 @@ struct NightRibbonView: View {
 // MARK: - The sun opens into last night
 
 /// Tapping + flares the sun: it grows to fill the screen, fades into the night ground and last
-/// night's stars come out. It starts at once and covers the screen in 440 ms, the dusk in from
-/// 340 ms, the stars from 440 ms, gone by about 0.9 s (it was 1.3 s after a 140 ms beat, which
-/// felt slow). Haptic: medium, then soft (played by the nav's
+/// night's stars come out. One smooth move that starts at once: the sun turns to night as it
+/// grows, so the screen is never filled with a bright color (going bright then dark that fast
+/// flickered). It covers the screen at about 0.55 s, the stars come up as it does, and it's gone by
+/// about 1.1 s. Haptic: medium, then soft (played by the nav's
 /// sun when + opened it, by this otherwise). Reduce Motion: a plain fade, with the same haptics. It never takes a tap.
 struct SunOpeningOverlay: View {
     var reduceMotionOverride: Bool? = nil
@@ -539,11 +540,12 @@ struct SunOpeningOverlay: View {
                 if reduce {
                     LN.bg.opacity(gone ? 0 : 1)
                 } else {
-                    ForEach(0..<2, id: \.self) { i in
+                    // One soft ring. The nav's own two are under this.
+                    ForEach(0..<1, id: \.self) { i in
                         Circle().stroke(LN.g1, lineWidth: 2)
                             .frame(width: Self.sunSize * startScale, height: Self.sunSize * startScale)
                             .scaleEffect(wave ? 2.3 : 1)
-                            .opacity(wave ? 0 : 0.8)
+                            .opacity(wave ? 0 : 0.4)
                             .animation(.timingCurve(0.2, 0.7, 0.3, 1, duration: 0.8).delay(Double(i) * 0.15), value: wave)
                             .position(center)
                     }
@@ -603,15 +605,16 @@ struct SunOpeningOverlay: View {
         wave = true
         if flipsPlus {
             plusTaps += 1
-            withAnimation(.easeOut(duration: 0.12).delay(0.28)) { plusShown = false }
+            withAnimation(.easeInOut(duration: 0.22).delay(0.2)) { plusShown = false }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.48) { onCovered() }
-        withAnimation(.easeInOut(duration: 0.05)) { scale = 0.9 }
-        withAnimation(.timingCurve(0.55, 0, 0.25, 1, duration: 0.39).delay(0.05)) { scale = k }
-        withAnimation(.easeIn(duration: 0.25).delay(0.34)) { dusk = 1 }
-        withAnimation(.easeOut(duration: 0.3).delay(0.44)) { stars = 1 }
-        withAnimation(.easeOut(duration: 0.3).delay(0.6)) { gone = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.92) { onDone() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) { onCovered() }
+        withAnimation(.timingCurve(0.45, 0, 0.2, 1, duration: 0.6)) { scale = k }
+        // Night before it's big: over half dark by a third of the way out, all dark by the time it
+        // reaches the edges.
+        withAnimation(.easeInOut(duration: 0.3).delay(0.04)) { dusk = 1 }
+        withAnimation(.easeInOut(duration: 0.4).delay(0.34)) { stars = 1 }
+        withAnimation(.easeInOut(duration: 0.42).delay(0.68)) { gone = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.12) { onDone() }
     }
 }
 

@@ -34,7 +34,7 @@ DEFAULT_SCREENS="log-draft log-reopen log-discard log-keep-editing log-discard-r
 log-empty-close log-discard-close tap-targets tap-targets-plain who who-search who-add who-selected
 who-contacts who-match who-contacts-ask who-contacts-limited edit-night-people edit-night-people-dark
 night-only-me night-only-me-dark edit-only-me edit-only-me-dark
-who-faster who-faster-dark who-invite-batch autodraft-card autodraft-photo-ask autodraft-fallback autodraft-log
+who-faster who-faster-dark who-invite-batch autodraft-card autodraft-photo-ask autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
 overlap-settings overlap-settings-failed
 login-failed signup-after-failed-login age-gate-signup age-gate-ask-again age-gate-confirm
@@ -113,8 +113,8 @@ week-sat-feed-dark
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
 week-mon-feed week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
 feed-mix feed-mix-dark feed-mix@2
-guide-feed guide-plan guide-people guide-lit guide-sky guide-sky-new
-guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark
+guide-feed guide-plan guide-people guide-lit guide-sky guide-sky-new guide-log guide-log-first
+guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark guide-log-dark guide-log-first-dark
 night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
 share-card-sky share-card-sky-dark
 story-card story-card-bright story-card-none story-card-many story-card-long story-card-solo

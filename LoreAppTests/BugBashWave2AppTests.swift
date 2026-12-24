@@ -39,17 +39,16 @@ final class BugBashWave2AppTests: XCTestCase {
         AutoDraftModel(nightDate: night, readyStops: stops, sources: FixtureNightDraftSources())
     }
 
-    func testTheDraftOnScreenKeepsItsAnswers() {
+    /// Closed with an answer on it, the draft is kept for the next time (RootView's `leftDraft`).
+    func testADraftWithAnAnswerIsEdited() {
         let open = draft([reviewStop("a", sure: true), reviewStop("b", sure: false)])
-        XCTAssertTrue(open.staysOnScreen(asking: night), "the same night: nothing to replace")
-        XCTAssertFalse(open.staysOnScreen(asking: "2026-12-13"), "another night, nothing answered")
+        XCTAssertFalse(open.isEdited)
         open.answer("b", wasThere: true)
-        XCTAssertTrue(open.staysOnScreen(asking: "2026-12-13"), "an answer would be lost")
+        XCTAssertTrue(open.isEdited, "an answer would be lost")
 
         let trimmed = draft([reviewStop("a", sure: true), reviewStop("b", sure: true)])
         trimmed.remove("a")
-        XCTAssertTrue(trimmed.staysOnScreen(asking: "2026-12-13"), "so would a stop taken off")
-        XCTAssertFalse(draft([]).staysOnScreen(asking: night), "a draft with nothing to offer can be made again")
+        XCTAssertTrue(trimmed.isEdited, "so would a stop taken off")
     }
 
     /// The phone has moved on to another time zone by morning; the draft still reads as the night did.
@@ -149,7 +148,7 @@ final class BugBashWave2AppTests: XCTestCase {
         XCTAssertFalse(AutoDraftShotScreen.debrief(AutoDraftShots.draft(), auth: AuthModel()).isEvening)
         let evening = AutoDraftShots.morning.addingTimeInterval(9 * 3600)   // 6 PM
         let debrief = MorningDebriefView(model: AppModel(), auth: AuthModel(), isPresented: .constant(true),
-                                         onEditNight: { _ in }, onStartNight: {}, now: { evening })
+                                         onEditNight: { _ in }, now: { evening })
         XCTAssertTrue(debrief.isEvening, "the app still goes by the hour")
     }
 

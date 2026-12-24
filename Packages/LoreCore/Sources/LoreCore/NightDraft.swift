@@ -423,11 +423,9 @@ public enum NightDraftRules {
         return night
     }
 
-    /// The night "+" opens as a draft at `now`, or nil for New night out as usual: last night
-    /// (`promptNight`; asked about before or not, since "+" is you asking), when New night out
-    /// would open on it anyway (`defaultLogNightDate`, so not from 5 PM, when "+" is for tonight).
-    /// The app then checks the phone has something to draft it from, as for "Log last night".
-    public static func plusDraftNight(now: Date, calendar: Calendar, loggedNightDates: Set<String>) -> String? {
+    /// Last night, while the feed may ask about it (`LogNightCard`), or nil: over, not logged, and still
+    /// the night New night out opens on (`defaultLogNightDate`, so not from 5 PM, when it's for tonight).
+    public static func lastNightToLog(now: Date, calendar: Calendar, loggedNightDates: Set<String>) -> String? {
         guard let night = promptNight(now: now, calendar: calendar, loggedNightDates: loggedNightDates,
                                       debriefShownNight: nil),
               night == defaultLogNightDate(now: now, calendar: calendar, loggedNightDates: loggedNightDates)

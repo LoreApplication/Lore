@@ -238,6 +238,24 @@ final class PhotoSuggestTests: XCTestCase {
         }
     }
 
+    /// "+" goes straight to this screen (Noah, Dec 24), so what only the morning's draft used to offer has
+    /// to be here: with photos off, a night from the calendar or the places Lore noticed fills it in.
+    func testWithPhotosOffTheCalendarStillFillsItIn() throws {
+        let box = LiveBox()
+        box.flow.date = saturday
+        let from = FixtureNightDraftSources(photoAccess: .denied, places: [
+            DraftPlaceCandidate(name: "Employees Only", category: .drinks, latitude: 40.7339, longitude: -74.0055)])
+        let start = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 23)))
+        from.eventList = [ImportEvent(id: "e1", title: "WV Holiday Bar Crawl", startsAt: start,
+                                      endsAt: start.addingTimeInterval(7_200), location: "Employees Only, 510 Hudson St",
+                                      latitude: 40.7339, longitude: -74.0055)]
+        try ScreenElements.read(XLLayoutProbe.flowPage(LiveScreen(box: box, from: from))) { _ in
+            let wait = Date().addingTimeInterval(5)
+            while box.flow.stops.isEmpty, Date() < wait { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+            XCTAssertEqual(box.flow.stops.map(\.name), ["Employees Only"])
+        }
+    }
+
     /// No photos that day, photos off, or not asked yet: it says so, offers your own places under
     /// their own name, and "Add a stop" is there every time.
     func testWithNothingFromThePhotosYouCanStillLog() throws {

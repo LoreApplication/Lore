@@ -324,6 +324,8 @@ struct LoreApp: App {
 /// - `feed-quiet`: following two people who haven't posted, no nights of your own: "Lore's better
 ///   with your people." over Invite. `feed-quiet-own`: the same with your one night under it.
 /// - `empty-…`: the other new-user empty states (`EmptyStateShots.screens`, EmptyStateScreenshots.swift).
+/// - `loading-feed`, `loading-explore`, `loading-launch` (each `-dark`): the feed and Explore while
+///   their first load is slow, and the feed as Lore opens, its period lit (`LoadingShots.screens`).
 /// - `login-failed`: Log in with an email and a password typed and "That email and password
 ///   don't match." under them.
 /// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
@@ -407,6 +409,7 @@ struct ScreenshotHarness: View {
     /// own night in it.
     private static func showsRealTabs(_ screen: String) -> Bool {
         screen == "log-empty-close" || screen == "log-discard-close" || ownFeedScreens.contains(screen)
+            || LoadingShots.showsTabs(screen)
     }
     /// The feed with the made-up account's own night in it (#270), at the top and scrolled to that
     /// night: following two people, and following nobody (the first-run screen, then your night).
@@ -817,6 +820,9 @@ struct ScreenshotHarness: View {
                 if EmptyStateShots.screens.contains(screen) {
                     // New-user empty states (EmptyStateScreenshots.swift).
                     EmptyStateShotScreen(name: screen, auth: auth)
+                } else if LoadingShots.screens.contains(screen) {
+                    // Loading (`LoadingShots.screens`, LoreLoader.swift).
+                    LoadingShotScreen(name: screen, auth: auth)
                 } else if screen.hasPrefix("profile-v2-") {
                     // Profile v2, drawn as if `LaunchFlags.profileV2` were on (ProfileV2Screenshots.swift).
                     ProfileV2ShotScreen(name: screen, auth: auth)

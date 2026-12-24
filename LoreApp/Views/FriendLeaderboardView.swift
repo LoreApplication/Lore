@@ -41,6 +41,7 @@ struct FriendLeaderboardView: View {
                 }
                 .padding(18)
             }
+            .loaderFades(!board.hasLoaded && !board.failed)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Friend leaderboard")
             .navigationBarTitleDisplayMode(.inline)

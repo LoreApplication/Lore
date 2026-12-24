@@ -156,18 +156,13 @@ struct StoryRouteLine: View {
         .frame(width: CGFloat(StoryCardSpec.width), height: height, alignment: .topLeading)
     }
 
-    /// A gentle curve through every point.
+    /// A gentle curve through every point (`RouteLeg`, the loader's too).
     static func path(_ points: [CGPoint]) -> Path {
         var path = Path()
         guard let first = points.first else { return path }
         path.move(to: first)
-        let pull: CGFloat = 1.0 / 7.0
-        for i in 0..<(points.count - 1) {
-            let before = points[max(0, i - 1)], from = points[i]
-            let to = points[i + 1], after = points[min(points.count - 1, i + 2)]
-            let c1 = CGPoint(x: from.x + (to.x - before.x) * pull, y: from.y + (to.y - before.y) * pull)
-            let c2 = CGPoint(x: to.x - (after.x - from.x) * pull, y: to.y - (after.y - from.y) * pull)
-            path.addCurve(to: to, control1: c1, control2: c2)
+        for leg in RouteLeg.through(points) {
+            path.addCurve(to: leg.to, control1: leg.control1, control2: leg.control2)
         }
         return path
     }

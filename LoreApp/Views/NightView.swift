@@ -314,6 +314,7 @@ struct NightView: View {
                     .padding(18)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .loaderFades(model.state == .loading)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Night")
             .navigationBarTitleDisplayMode(.inline)

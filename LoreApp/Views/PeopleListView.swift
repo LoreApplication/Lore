@@ -157,7 +157,7 @@ struct OwnPeopleSection: View {
     @ObservedObject private var firstSteps = FirstStepsStore.shared
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 0) {
             if !model.loaded {
                 ScreenLoading(screen: .people)
             } else if tier != nil, !model.isFixture, firstSteps.showsPeopleSky, !model.hasNightPeople {
@@ -181,6 +181,7 @@ struct OwnPeopleSection: View {
                 }
             }
         }
+        .loaderFades(!model.loaded)
         .sheet(item: $invite) { invite in
             PeopleInviteSheet(invite: invite)
         }
@@ -529,7 +530,7 @@ struct FriendPeopleSection: View {
 
     var body: some View {
         let list = PeopleList.friend(circle: circle, myId: myId)
-        Group {
+        VStack(alignment: .leading, spacing: 0) {
             if !loaded {
                 ScreenLoading(screen: .people)
             } else if !list.isEmpty {
@@ -542,6 +543,7 @@ struct FriendPeopleSection: View {
                 }
             }
         }
+        .loaderFades(!loaded)
         .sheet(item: $pair) { pair in
             CircleNightsSheet(pair: pair)
         }

@@ -235,7 +235,12 @@ struct ExploreView: View {
     }
 
     /// Where the first load stands. Screenshots hand their nights in, so they're loaded.
-    private var loadPhase: ExploreLoadPhase { skipsLoad ? .loaded : explore.phase }
+    private var loadPhase: ExploreLoadPhase {
+        #if DEBUG
+        if LoadingShots.isOn { return .loading }
+        #endif
+        return skipsLoad ? .loaded : explore.phase
+    }
 
     private var peekCopy: ExplorePeekCopy {
         ExplorePeekCopy.make(window: explore.window, friendRoutes: friendRoutes.count,
@@ -1022,6 +1027,7 @@ struct ExploreView: View {
                     .padding(.top, 30).padding(.horizontal, 40)
             }
         }
+        .loaderFades(loadPhase == .loading)
     }
 
     private var tagRow: some View {

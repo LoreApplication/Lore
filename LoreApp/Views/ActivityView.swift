@@ -124,6 +124,7 @@ struct ActivityView: View {
             }
             .padding(.bottom, TabBarClearance.bottom)
         }
+        .loaderFades(activity.loading && loads && activity.rows.isEmpty)
         .refreshable {
             await activity.refresh()
             await prompts.load(model)

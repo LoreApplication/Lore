@@ -386,6 +386,7 @@ struct CircleNightsSheet: View {
                     .padding(.horizontal, Theme.pageEdge).padding(.vertical, Theme.spaceLG)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .loaderFades(phase == .loading)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle(pair.title)
             .navigationBarTitleDisplayMode(.inline)

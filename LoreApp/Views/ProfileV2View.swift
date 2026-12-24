@@ -1152,6 +1152,7 @@ struct FriendProfileV2Page: View {
                 }
             }
         }
+        .loaderFades(model.loading)
         .background(Facelift.Colors.background.ignoresSafeArea())
         .task(id: "mutuals|\(model.userId)") {
             if let extrasFixture { mutuals.useFixture(extrasFixture.mutuals, owner: model.userId); cityRank.useFixture(extrasFixture.cityRank); return }
@@ -1246,6 +1247,7 @@ struct FollowingListSheet: View {
                     .padding(.horizontal, Theme.pageEdge).padding(.vertical, Theme.spaceLG)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .loaderFades(people == nil && !failed)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Following")
             .navigationBarTitleDisplayMode(.inline)
@@ -1391,6 +1393,7 @@ struct FriendSharedSection: View {
         VStack(alignment: .leading, spacing: 0) {
             if status == .ready { answer } else { waiting }
         }
+        .loaderFades(status == .loading)
     }
 
     /// Still loading, or it couldn't load: who it's about, and Try again.

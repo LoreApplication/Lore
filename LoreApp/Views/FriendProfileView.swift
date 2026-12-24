@@ -449,6 +449,12 @@ final class FriendProfileModel: ObservableObject {
 
     var initial: String { String((username.isEmpty ? shownName : username).prefix(1)).uppercased() }
 
+    /// Nothing of theirs to show yet: the profile, then their first nights, are on their way.
+    var isWaiting: Bool {
+        if blocked { return false }
+        return loading || (!loadFailed && canSeeNights && nightsLoading && posts.isEmpty)
+    }
+
     /// First appearance only. Coming back from a pushed profile doesn't reload.
     func load() async {
         guard !didLoad else { return }
@@ -838,6 +844,7 @@ struct FriendProfileView: View {
                 }
             }
         }
+        .loaderFades(model.isWaiting)
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.scrollFriendProfileNotification)) { _ in
             proxy.scrollTo(FriendSimpleNights.togetherAnchor, anchor: .top)
@@ -1007,8 +1014,9 @@ struct FriendProfileView: View {
     private var nights: some View {
         if model.blocked {
             blockedNote
-        } else if model.loading {
-            ScreenLoading(screen: .profile, padding: 40)
+        } else if model.isWaiting {
+            // One loader for both, so it doesn't start again between them.
+            ScreenLoading(screen: model.loading ? .profile : .nights, padding: 40)
         } else if model.loadFailed {
             note(icon: "person.slash", text: "Couldn't load this profile.") {
                 Task { await model.reload() }
@@ -1020,8 +1028,6 @@ struct FriendProfileView: View {
             } else {
                 note(icon: "heart", text: lockedText)
             }
-        } else if model.nightsLoading && model.posts.isEmpty {
-            ScreenLoading(screen: .nights, padding: 40)
         } else if model.nightsFailed && model.posts.isEmpty {
             note(icon: "heart", text: "Couldn't load their nights.") {
                 Task { await model.loadNights() }

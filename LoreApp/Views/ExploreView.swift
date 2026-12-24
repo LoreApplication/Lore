@@ -1,15 +1,17 @@
 import SwiftUI
 import LoreCore
 
-// Explore (behind `LaunchFlags.exploreTab`): where have my friends been going? (Noah, Dec 23 2026.)
-// A full-bleed night map with one floating search bar and a bottom sheet (low, or the whole screen;
-// ExplorePanelView.swift).
+// Explore (behind `LaunchFlags.exploreTab`): where your friends have been going, and somewhere to go
+// yourself (Noah, Dec 23 2026). A full-bleed night map with one floating search bar and a bottom sheet
+// (low, or the whole screen; ExplorePanelView.swift).
 //
-// - The low sheet is a title and one friend's night at a time, big (`ExploreNightCard`). Lore picks how
-//   far back to look and the title says it: "last night", "this week" (`ExploreLatest`). Swiping moves
-//   the map to each night and draws its route; a tap opens it.
-// - Pulled up: your open plans, the places your friends go (`ExploreFriendPlace`), then one quiet row of
-//   suggested spots. With no friend's night, that row leads, under what Explore becomes.
+// - The low sheet stays low: a title and one row of small night cards. Your friends' nights lead, and
+//   Lore picks how far back to look and says so: "last night", "this week" (`ExploreLatest`). With too
+//   few of them the row goes on with suggested nights, each labelled. Swiping moves the map to each
+//   night and draws its route; a tap opens it.
+// - Pulled up: your open plans, then `ExploreSection`: your friends' nights, where they go, what's
+//   popular around here, places to try and your own nights. An empty one isn't shown, and with no
+//   friends there is still plenty to open.
 // - The map: a bright glow where you've logged nights, a dim one where others have, the areas' names
 //   and up to 4 of your friends' faces. Tapping one opens that neighbourhood: its places as type badges,
 //   and the sheet a pager of its nights. ✕ or a tap outside: back.
@@ -68,17 +70,19 @@ struct ExploreView: View {
     /// The find-friends sheet, from the page with no friends' nights.
     @State private var findingFriends = false
     @State private var recapId: String?
-    @State private var peekHeight: CGFloat = 340
+    @State private var peekHeight: CGFloat = 200
     @State private var peekMeasured = false
     /// The open night's own height, once it's laid out.
     @State private var focusHeight: CGFloat?
     /// The search bar, measured from the top: the sheet's handle stops below it.
     @State private var topBarHeight: CGFloat = 0
-    /// The room the big card's words need at this text size.
-    @ScaledMetric(relativeTo: .title2) private var cardWords: CGFloat = ExploreView.standardWords
-    /// Your saved places (the map's dots and the bookmarks), the open draft night ("Try this night")
-    /// and the toast.
-    @StateObject private var weekSaved = WeekSavedPlaces()
+    /// How far the title's dot sits above its baseline: the middle of the small letters.
+    @ScaledMetric(relativeTo: .title3) private var titleDotLift: CGFloat = 6
+    /// Your saved places (the map's dots, the bookmarks and the plans), the start picked for a plan,
+    /// the plans added as drafts, the open draft night and the toast.
+    @StateObject private var weekSaved: WeekSavedPlaces
+    @State private var weekStart: String?
+    @State private var weekAdded: Set<String> = []
     @State private var weekDraft: WeekDraft?
     @State private var weekToast: String?
     @State private var weekMessage: WeekMessage?
@@ -89,12 +93,16 @@ struct ExploreView: View {
     @ObservedObject private var blocks = BlockList.shared
     /// Whether your own nights are private, for "Try this night" on a night of yours.
     @ObservedObject private var ownVisibility = OwnNightVisibility.shared
+    /// The photos the feed already loaded, for the cards' photo counts.
+    @ObservedObject private var photoIndex = ExplorePhotoIndex.shared
     /// The map was sent to a place (not an area or a night): a load landing leaves it there.
     @State private var atPlace = false
     /// The place that's open: its pin on the map and its card in the sheet.
     @State private var openSpot: ExploreOpenPlace?
     /// Only the newest place lookup may move the map.
     @State private var placeLookup = LatestRequest<String>()
+    /// The open night, when it's a Pick: it stays open when the server's layers land and Picks step back.
+    @State private var openPick: ExploreRoute?
     /// The person has moved the map: a load that lands afterwards leaves it where it is.
     @State private var movedByHand = false
     /// Only the newest toast's timer may hide it.
@@ -111,7 +119,7 @@ struct ExploreView: View {
 
     init(model: AppModel, explore: ExploreModel, loads: Bool = true,
          selected: String? = nil, area: String? = nil, detent: ExploreDetent = .low,
-         stoppedAt: Double? = nil, search: PeopleSearchFixture? = nil) {
+         stoppedAt: Double? = nil, search: PeopleSearchFixture? = nil, saved: [SBWantToTry]? = nil) {
         self._model = ObservedObject(wrappedValue: model)
         self._explore = ObservedObject(wrappedValue: explore)
         self.initialSelection = selected
@@ -121,6 +129,7 @@ struct ExploreView: View {
         self._listReady = State(initialValue: detent == .full || stoppedAt != nil)
         self.initialSearch = search
         self.skipsLoad = !loads
+        self._weekSaved = StateObject(wrappedValue: saved.map { WeekSavedPlaces(rows: $0, live: false) } ?? WeekSavedPlaces())
     }
 
     // MARK: What's on the map
@@ -139,13 +148,15 @@ struct ExploreView: View {
     /// Every list on the screen (`ExploreRouteLists`), rebuilt only when what it's made from changes.
     private var lists: ExploreRouteLists { cache.lists(listsKey, model: model, explore: explore) }
 
-    /// Every night the map can draw.
-    private var allRoutes: [ExploreRoute] { lists.all }
+    /// Every night the map can draw, the open one always.
+    private var allRoutes: [ExploreRoute] {
+        ExploreBrowse.withSelected(lists.all, from: openPick.map { [$0] } ?? [], selectedId: selectedId)
+    }
     private var selected: ExploreRoute? {
         guard let selectedId else { return nil }
         return allRoutes.first { $0.id == selectedId }
     }
-    /// The friends' nights Explore shows: the big cards, and the pager.
+    /// The low sheet's row of nights.
     private var browseRoutes: [ExploreRoute] { lists.browse }
     private var locationAllowed: Bool { LocationManager.shared.hasPermission }
 
@@ -161,7 +172,7 @@ struct ExploreView: View {
         return cache.areaRoutes(focusKey) { ExploreHighlights.routes(in: h, from: lists.all) }
     }
     /// What the pager swipes through.
-    private var pagerRoutes: [ExploreRoute] { areaPaging ? areaRoutes : browseRoutes }
+    private var pagerRoutes: [ExploreRoute] { areaPaging ? areaRoutes : lists.pager(for: selectedId) }
     /// A night, an area or a place is open: the map is in focus mode and the sheet shows it.
     private var focusOpen: Bool { selected != nil || focusArea != nil || openSpot != nil }
 
@@ -208,11 +219,13 @@ struct ExploreView: View {
 
     // The sheet's type (Facelift v2): Gelasio for the title, the sections and the names, DM Mono for
     // the small lines.
-    static let titleFont = Facelift.Fonts.serif(32, relativeTo: .title)
-    static let focusTitleFont = Facelift.Fonts.serif(22, relativeTo: .title3)
-    static let sectionFont = Facelift.Fonts.serif(26, relativeTo: .title2)
+    static let titleFont = Facelift.Fonts.serif(22, relativeTo: .title3)
+    static let sectionFont = Facelift.Fonts.serif(24, relativeTo: .title2)
     static let nameFont = Facelift.Fonts.card(17, relativeTo: .body)
     static let smallFont = Facelift.Fonts.label
+    /// A night's width in the list, and the side of a place's square picture.
+    static let nightCardWidth: CGFloat = 320
+    static let placeTileWidth: CGFloat = 200
 
     var body: some View {
         watched(screen)
@@ -227,7 +240,7 @@ struct ExploreView: View {
     private func watched<Content: View>(_ content: Content) -> some View {
         content
             .onChange(of: reach, initial: true) { _, area in explore.look(at: area) }
-            .onChange(of: lists.lead?.id) { old, new in leadChanged(from: old, to: new) }
+            .onChange(of: lists.opening?.id) { old, new in leadChanged(from: old, to: new) }
             .onChange(of: explore.requestedPlace, initial: true) { _, asked in
                 guard asked != nil, let place = explore.takeRequestedPlace() else { return }
                 searchOpen = false
@@ -378,7 +391,7 @@ struct ExploreView: View {
                         .allowsHitTesting(false)
                 }
 
-                sheet(total: total, width: geo.size.width, safeTop: geo.safeAreaInsets.top)
+                sheet(total: total, safeTop: geo.safeAreaInsets.top)
                     // The open search is all there is to hear, as it's all there is to see.
                     .accessibilityHidden(searchOpen)
 
@@ -425,7 +438,7 @@ struct ExploreView: View {
             if skipsLoad {
                 // Screenshots hand their nights in, and remember nothing.
                 explore.leadStore = ExploreLeadStore(defaults: nil)
-                explore.chooseLead()
+                if loadPhase == .loaded { explore.chooseLead() }
             } else {
                 // Open where the map will stay: your home area is known before anything loads.
                 if ExploreFirstFrame.framesBeforeLoad(
@@ -554,19 +567,11 @@ struct ExploreView: View {
     static let peekBottomRoom: CGFloat = 30
     static let footerBottomRoom: CGFloat = 34
 
-    /// The big card in a panel this wide: with another after it, 28 pt of that one shows.
-    static func cardWidth(panel: CGFloat, count: Int) -> CGFloat {
-        max(0, panel - 2 * Theme.spaceLG - (count > 1 ? 24 : 0))
-    }
-
-    /// The part of the big card that is only picture: less on a small phone, so there's map left, and
-    /// less as the words grow, so the low sheet still shows the last of them.
-    static func cardPicture(total: CGFloat, accessibility: Bool, words: CGFloat = standardWords) -> CGFloat {
-        accessibility ? 60 : max(min(max(total * 0.16, 60), 120) - max(0, words - standardWords), 60)
-    }
-
-    /// The room the big card's words need at the standard text size.
-    static let standardWords: CGFloat = 154
+    /// A small card's picture.
+    static let cardPhotoSide: CGFloat = 72
+    /// A small card: wide enough for "WV Holiday Bar Crawl" beside its picture, narrow enough that the
+    /// next one's picture shows too.
+    static func compactCardWidth(accessibility: Bool) -> CGFloat { accessibility ? 300 : 272 }
 
     /// The low sheet's height, or the open night's.
     private func lowHeight(total: CGFloat) -> CGFloat {
@@ -586,12 +591,12 @@ struct ExploreView: View {
     /// The raised sheet is all there is to see and touch: the map is behind it.
     private var coversMap: Bool { detent == .full && !focusOpen }
 
-    private func sheet(total: CGFloat, width: CGFloat, safeTop: CGFloat) -> some View {
+    private func sheet(total: CGFloat, safeTop: CGFloat) -> some View {
         let bounds = panelBounds(total: total)
         let measured = topBarHeight > 0 && peekMeasured
         return ExplorePanelView(motion: panel, bounds: bounds, total: total, safeTop: safeTop, detent: detent) {
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 0) { peek(width: width, total: total) }
+                VStack(alignment: .leading, spacing: 0) { peek }
                     .loaderFades(loadPhase == .loading && browseRoutes.isEmpty)
                     // Always there, so nothing under it moves as the sheet is raised.
                     .padding(.bottom, Self.peekBottomRoom)
@@ -647,40 +652,56 @@ struct ExploreView: View {
 
     // MARK: Peek
 
-    /// The title and one friend's night at a time; nothing else until it's pulled up.
-    @ViewBuilder private func peek(width: CGFloat, total: CGFloat) -> some View {
-        Group {
+    /// The title, a line under it and the row of nights; nothing else until it's pulled up.
+    @ViewBuilder private var peek: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
             headline
-            if loadPhase == .failed { retryRow }
+            if loadPhase == .failed {
+                retryRow
+            } else if let line = ExplorePeekCopy.subtitle(row: browseRoutes) {
+                Text(line)
+                    .font(Self.smallFont).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .tabSkyScrim()
         .padding(.horizontal, Theme.spaceXL)
         if !browseRoutes.isEmpty {
-            nightRow(width: width, total: total)
+            nightRow
                 .padding(.top, Theme.spaceMD)
         } else if loadPhase == .loading {
             ScreenLoading(screen: .explore, padding: Theme.spaceXL)
-        } else {
-            if loadPhase == .loaded { becomesThis }
-            suggestionRow.padding(.top, Theme.spaceXL)
+        } else if loadPhase == .loaded {
+            findFriends
         }
     }
 
-    /// "last night": when the nights in front of you were. VoiceOver hears whose, too.
+    /// "last night": when the nights in front of you were, in the facelift's lowercase Gelasio italic.
+    /// VoiceOver hears whose, too.
     private var headline: some View {
-        Text(SpruceTitle.text(ExplorePeekCopy.title(lists.latest, phase: loadPhase)))
-            .font(Self.titleFont)
-            .foregroundColor(Theme.text)
-            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-            .minimumScaleFactor(0.7)
-            .fixedSize(horizontal: false, vertical: true)
-            .tabSkyScrim()
-            .accessibilityLabel(ExplorePeekCopy.spokenTitle(lists.latest, phase: loadPhase))
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("explore.title")
+        let glow = Color(uiColor: ExploreInk.glow(scheme == .dark))
+        let first = lists.lead?.kind
+        return HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+            // Beside the first line, also when the line wraps.
+            Circle().fill(glow)
+                .frame(width: 8, height: 8)
+                .shadow(color: glow, radius: 4)
+                .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + titleDotLift }
+            Text(SpruceTitle.text(ExplorePeekCopy.title(lists.latest, first: first, phase: loadPhase)))
+                .font(Self.titleFont)
+                .foregroundColor(Theme.text)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(ExplorePeekCopy.spokenTitle(lists.latest, first: first, phase: loadPhase))
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("explore.title")
     }
 
     /// No friend's night around here: what this page becomes, and the way to get there.
-    private var becomesThis: some View {
+    private var findFriends: some View {
         VStack(alignment: .leading, spacing: Theme.spaceLG) {
             Text(ExplorePeekCopy.emptyLine)
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
@@ -710,27 +731,23 @@ struct ExploreView: View {
         .accessibilityIdentifier("explore.retry")
     }
 
-    /// Your friends' nights, one at a time with the next one peeking. Swiping moves the map to each;
-    /// a tap opens it.
-    private func nightRow(width: CGFloat, total: CGFloat) -> some View {
-        let card = Self.cardWidth(panel: width, count: browseRoutes.count)
-        let height = cardWords + Self.cardPicture(total: total, accessibility: typeSize.isAccessibilitySize, words: cardWords)
-        return ScrollViewReader { row in
+    /// The night browser: one row of small cards. Swiping moves the map to each; a tap opens it.
+    private var nightRow: some View {
+        ScrollViewReader { row in
             ScrollView(.horizontal, showsIndicators: false) {
                 if typeSize.isAccessibilitySize {
                     // Every card as tall as the tallest: their words wrap to different heights here.
-                    HStack(alignment: .top, spacing: Theme.spaceMD) { nightCards(width: card, height: height) }
+                    HStack(alignment: .top, spacing: Theme.spaceMD) { nightRowCards }
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, Theme.spaceLG)
-                        .background(settleProbe(card: card))
+                        .background(settleProbe)
                 } else {
-                    LazyHStack(spacing: Theme.spaceMD) { nightCards(width: card, height: height) }
-                        .frame(height: height)
+                    LazyHStack(spacing: Theme.spaceMD) { nightRowCards }
                         .padding(.horizontal, Theme.spaceLG)
-                        .background(settleProbe(card: card))
+                        .background(settleProbe)
                 }
             }
-            .scrollTargetBehavior(ExploreCardSnap(count: browseRoutes.count, card: card))
+            .scrollTargetBehavior(ExploreCardSnap(count: browseRoutes.count, card: compactCardWidth))
             .onChange(of: browseRoutes.map(\.id)) { _, ids in
                 guard let id = ExploreBrowse.rowCard(stopped: stoppedCard, in: ids) else { return }
                 row.scrollTo(id, anchor: .center)
@@ -745,17 +762,19 @@ struct ExploreView: View {
         .accessibilityLabel("Browse nights")
     }
 
-    private func settleProbe(card: CGFloat) -> some View {
-        ExploreRowSettleProbe { offset, viewport in rowStopped(at: offset, viewport: viewport, card: card) }
+    private var compactCardWidth: CGFloat { Self.compactCardWidth(accessibility: typeSize.isAccessibilitySize) }
+
+    private var settleProbe: some View {
+        ExploreRowSettleProbe { offset, viewport in rowStopped(at: offset, viewport: viewport) }
     }
 
     /// A swipe stopped on another card in the low sheet: a light tick, and the map glides to its
     /// night and draws its route. Nothing opens; that's still a tap. Over the raised sheet the map
     /// waits until it can be seen.
-    private func rowStopped(at offset: CGFloat, viewport: CGFloat, card: CGFloat) {
+    private func rowStopped(at offset: CGFloat, viewport: CGFloat) {
         guard !focusOpen else { return }
         let routes = browseRoutes
-        let row = ExploreCardRow(count: routes.count, card: card, viewport: viewport)
+        let row = ExploreCardRow(count: routes.count, card: compactCardWidth, viewport: viewport)
         guard let i = row.index(at: Double(offset)), routes.indices.contains(i) else { return }
         let route = routes[i]
         guard route.id != (stoppedCard ?? routes.first?.id) else { return }
@@ -802,16 +821,14 @@ struct ExploreView: View {
 
     /// The cards on screen when Explore opens rise in one after another, as on the feed; each
     /// dips under a finger, and opening one taps lightly (the mockups' "open").
-    private func nightCards(width: CGFloat, height: CGFloat) -> some View {
+    private var nightRowCards: some View {
         ForEach(Array(browseRoutes.enumerated()), id: \.element.id) { i, r in
-            Button(action: { openNightCard(r.id) }) {
-                ExploreNightCard(route: r, now: explore.now(), height: height, saysWhen: lists.latest.cardsSayWhen)
-                    .frame(width: width)
-            }
-            .buttonStyle(.pressResponse)
-            .accessibilityHint("Opens the night on the map")
-            .accessibilityIdentifier("explore.card.\(i)")
-            .riseIn(i, scope: "explore")
+            Button(action: { openNightCard(r.id) }) { compactCard(r) }
+                .buttonStyle(.pressResponse)
+                .accessibilityLabel(spokenCard(r))
+                .accessibilityHint("Opens the night on the map")
+                .accessibilityIdentifier("explore.card.\(i)")
+                .riseIn(i, scope: "explore")
         }
     }
 
@@ -819,6 +836,40 @@ struct ExploreView: View {
     private func openNightCard(_ id: String) {
         FaceliftHaptics.play(.open)
         select(id)
+    }
+
+    /// The low sheet's card: the picture, then the title, who and when, and where it went. Small, so the
+    /// sheet leaves the map most of the screen.
+    private func compactCard(_ r: ExploreRoute) -> some View {
+        let large = typeSize.isAccessibilitySize
+        let shape = RoundedRectangle(cornerRadius: Facelift.Radius.tile, style: .continuous)
+        return HStack(spacing: Theme.spaceMD) {
+            if !large {
+                ExploreNightPhoto(route: r)
+                    .frame(width: Self.cardPhotoSide, height: Self.cardPhotoSide)
+                    .clipShape(RoundedRectangle(cornerRadius: Facelift.Radius.chip, style: .continuous))
+                    .overlay(alignment: .bottomTrailing) { scoreBadge(r) }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(r.title).font(Self.nameFont).foregroundColor(Theme.text)
+                kindLine(r, small: true)
+                Text(ExploreNightWords.stopsLine(r)).font(Self.smallFont).foregroundColor(Theme.textSecondary)
+            }
+            .lineLimit(large ? 3 : 1)
+            .minimumScaleFactor(0.9)
+            .multilineTextAlignment(.leading)
+        }
+        .padding(Theme.spaceSM)
+        .frame(width: compactCardWidth, alignment: .leading)
+        .frame(maxHeight: large ? .infinity : nil, alignment: .topLeading)
+        .background(Theme.surface, in: shape)
+        .overlay(shape.strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
+        .contentShape(shape)
+    }
+
+    /// A night's card in one sentence, for VoiceOver.
+    private func spokenCard(_ r: ExploreRoute) -> String {
+        cardContent(r).spoken + ownVisibility.spokenSuffix(r.kind == .mine ? r.nightId : nil)
     }
 
     @ViewBuilder private func scoreBadge(_ r: ExploreRoute) -> some View {
@@ -831,15 +882,19 @@ struct ExploreView: View {
         }
     }
 
-    /// "Sam · Last night · with Kemi", or a crowd route's label.
-    @ViewBuilder private func kindLine(_ r: ExploreRoute) -> some View {
+    /// "Sam · Last night · with Kemi", or a Pick's or a crowd route's label. `small`: on the low sheet's
+    /// card, where a crowd route's whole line doesn't fit and "last night" has said when for all of them.
+    @ViewBuilder private func kindLine(_ r: ExploreRoute, small: Bool = false) -> some View {
         switch r.kind {
+        case .pick:
+            Text(ExplorePeekCopy.pickShortLabel)
+                .font(Self.smallFont).foregroundColor(Color(uiColor: ExploreInk.pickText(scheme == .dark)))
         case .crowd:
-            Text(ExplorePeekCopy.crowdLabel + (r.note.map { " · " + $0 } ?? ""))
+            Text(ExplorePeekCopy.crowdLabel + (small ? "" : r.note.map { " · " + $0 } ?? ""))
                 .font(Self.smallFont).foregroundColor(Color(uiColor: ExploreInk.crowdText(scheme == .dark)))
         case .friend, .mine:
             OnlyMeDated(nightId: r.kind == .mine ? r.nightId : nil) {
-                Text(exploreCardByline(route: r, now: explore.now()))
+                Text(ExploreNightWords.byline(r, saysWhen: !small || lists.latest.cardsSayWhen, now: explore.now()))
                     .font(Self.smallFont).foregroundColor(Theme.textSecondary)
             }
         }
@@ -847,22 +902,20 @@ struct ExploreView: View {
 
     // MARK: Raised
 
-    /// Your open plans, where your friends go, and the suggested spots last.
+    /// Your open plans, then the sections that have something in them (`ExploreSection`).
     @ViewBuilder private var list: some View {
         let sent = plans(weekPlans.sent) { $0.isActive(at: explore.now()) }
         let joined = plans(weekPlans.joined) { $0.isActive(at: explore.now()) }
+        let hasFriends = !lists.people.isEmpty
         VStack(alignment: .leading, spacing: 0) {
             if !sent.isEmpty || !joined.isEmpty {
                 WeekPlansSection(sent: sent, joined: joined, onOpen: { weekOpenPlan = $0 })
                     .padding(.top, Theme.spaceMD)
             }
-            if !lists.places.isEmpty {
-                section(ExplorePeekCopy.placesTitle)
-                ForEach(lists.places.prefix(Self.placeLimit)) { place in
-                    ExploreFriendPlaceRow(place: place) { openPlace(place.place) }
-                }
+            // Not while your friends' nights are still coming: they'd push the rest down.
+            if hasFriends || loadPhase != .loading {
+                ForEach(ExploreSection.order(hasFriends: hasFriends), id: \.self) { listSection($0) }
             }
-            if !browseRoutes.isEmpty { suggestionRow.padding(.top, Theme.spaceXL) }
             Text(ExplorePeekCopy.foot)
                 .font(Self.smallFont).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -873,35 +926,88 @@ struct ExploreView: View {
         }
     }
 
+    @ViewBuilder private func listSection(_ which: ExploreSection) -> some View {
+        switch which {
+        case .people:
+            if !lists.people.isEmpty {
+                section(which.title)
+                nightTiles(lists.people)
+            } else if loadPhase == .loaded && !browseRoutes.isEmpty {
+                // Not after a failed load: an empty map then isn't "nobody posted". (With no row at
+                // all it's on the low sheet.)
+                section(ExplorePeekCopy.placesTitle)
+                findFriends
+            }
+        case .friendPlaces:
+            if !lists.places.isEmpty {
+                section(which.title)
+                ForEach(lists.places.prefix(Self.placeLimit)) { place in
+                    ExploreFriendPlaceRow(place: place) { openPlace(place.place) }
+                }
+            }
+        case .nearby:
+            nearbySection
+        case .places:
+            placesSection
+        case .yours:
+            if !lists.yours.isEmpty {
+                section(which.title)
+                nightTiles(lists.yours)
+            }
+        }
+    }
+
+    /// What the area has been up to: its popular places, busiest first in buckets (not a ranking, so no
+    /// numbers), and the crowd's favorite nights.
+    @ViewBuilder private var nearbySection: some View {
+        let spots = explore.modules.listedHotPlaces()
+        if !spots.isEmpty || !lists.crowd.isEmpty {
+            section(ExploreSection.nearby.title)
+            if !spots.isEmpty {
+                placeTiles(spots, id: \.id) { spot in
+                    ExploreSuggestion(place: WeekPlace(name: spot.name, area: spot.area, latitude: spot.coordinate?.latitude,
+                                                       longitude: spot.coordinate?.longitude), type: spot.placeType)
+                } photo: { spot in
+                    ExplorePlacePhoto(coordinate: spot.coordinate, type: spot.placeType)
+                }
+            }
+            if !lists.crowd.isEmpty { nightTiles(lists.crowd).padding(.top, spots.isEmpty ? 0 : Theme.spaceLG) }
+        }
+    }
+
+    /// A night built from your saved places, Lore's picks, and the first of the curated shelves, led by
+    /// your own neighborhood's.
+    @ViewBuilder private var placesSection: some View {
+        let shelves = ExploreShelves.make(catalog: explore.nearbyRecommendations, area: reach.center.nearestNeighborhood)
+            .prefix(Self.shelfLimit)
+        let built = savedPlans
+        let plan = built.plan(from: weekStart)
+        if plan != nil || !lists.picks.isEmpty || !shelves.isEmpty {
+            section(ExploreSection.places.title)
+            if let plan { planPiece(plan, of: built) }
+            if !lists.picks.isEmpty {
+                ExploreSubhead(text: ExplorePeekCopy.picksTitle)
+                nightTiles(lists.picks)
+            }
+            ForEach(shelves) { shelf in
+                ExploreSubhead(text: shelf.title)
+                placeTiles(shelf.places, id: \.id) { rec in
+                    ExploreSuggestion(place: WeekPlace(name: rec.name, area: rec.neighborhood), type: ExplorePlaceType(rec.category))
+                } photo: { rec in
+                    ExploreRecPhoto(rec: rec)
+                }
+            }
+        }
+    }
+
+    /// Enough to browse without burying your own nights under them.
+    static let shelfLimit = 3
+
     /// The most places listed: the ones most friends have been to.
     static let placeLimit = 12
 
     private func plans<Plan>(_ all: [Plan], isOpen: (Plan) -> Bool) -> [Plan] {
         LaunchFlags.weekRhythm && !skipsLoad ? all.filter(isOpen) : []
-    }
-
-    /// The one row of suggestions: popular places and Lore's list, your own neighborhood's first.
-    @ViewBuilder private var suggestionRow: some View {
-        let spots = ExploreSuggestions.make(popular: explore.modules.listedHotPlaces(), catalog: explore.nearbyRecommendations,
-                                            area: reach.center.nearestNeighborhood,
-                                            leaving: Set(lists.places.map(\.place.key)))
-        if !spots.isEmpty {
-            VStack(alignment: .leading, spacing: Theme.spaceMD) {
-                Text(SpruceTitle.text(ExplorePeekCopy.suggestionsTitle))
-                    .font(Self.nameFont).foregroundColor(Theme.textSecondary)
-                    .tabSkyScrim()
-                    .padding(.horizontal, Theme.spaceXL)
-                    .accessibilityLabel(ExplorePeekCopy.suggestionsTitle)
-                    .accessibilityAddTraits(.isHeader)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Theme.spaceSM) {
-                        ForEach(spots) { spot in ExploreSuggestionCard(spot: spot) { openPlace(spot.place) } }
-                    }
-                    .padding(.horizontal, Theme.spaceLG)
-                }
-                .environment(\.isScrollEnabled, true)
-            }
-        }
     }
 
     /// A section's name, big and lowercase (Gelasio italic). VoiceOver reads it as it's written.
@@ -910,12 +1016,203 @@ struct ExploreView: View {
             .font(Self.sectionFont).foregroundColor(Theme.text)
             .fixedSize(horizontal: false, vertical: true)
             .tabSkyScrim()
-            .padding(.horizontal, Theme.spaceXL).padding(.top, Theme.spaceXL).padding(.bottom, Theme.spaceSM)
+            .padding(.horizontal, Theme.spaceXL).padding(.top, Theme.spaceXL).padding(.bottom, Theme.spaceMD)
             .accessibilityLabel(title)
             .accessibilityAddTraits(.isHeader)
     }
 
+    /// A row of nights, 6 pt from the screen's edge so its words line up with the section's name; plain
+    /// rows at the accessibility sizes.
+    @ViewBuilder private func nightTiles(_ routes: [ExploreRoute]) -> some View {
+        if typeSize.isAccessibilitySize {
+            ForEach(routes) { routeRow($0) }
+        } else {
+            photoRow(routes, id: \.id, edge: CGFloat(SpruceCard.screenEdge)) { r in nightTile(r) }
+        }
+    }
+
+    /// One night, whole: the card opens it on the map. It dips under a finger, taps lightly as it opens,
+    /// and rises in with the sheet.
+    private func nightTile(_ r: ExploreRoute) -> some View {
+        Button(action: { openNightCard(r.id) }) {
+            ExploreNightCard(content: cardContent(r), route: r, face: cardFace(r))
+                .frame(width: Self.nightCardWidth, alignment: .leading)
+        }
+        .buttonStyle(.pressResponse)
+        .accessibilityLabel(spokenCard(r))
+        .accessibilityHint("Opens the night on the map")
+        .riseIn(0, scope: "explore")
+    }
+
+    /// What a card says for a route (`NightCardContent`).
+    private func cardContent(_ r: ExploreRoute) -> NightCardContent {
+        NightCardContent.explore(route: r, scoreVisible: scoreVisible(r), photoCount: photoCount(r), now: explore.now())
+    }
+
+    /// The night's photos the feed already loaded.
+    private func photoCount(_ r: ExploreRoute) -> Int {
+        guard let id = r.nightId else { return 0 }
+        return photoIndex.photos[id.lowercased()]?.count ?? 0
+    }
+
+    private func cardFace(_ r: ExploreRoute) -> NightCardFace? {
+        switch r.kind {
+        case .friend:
+            return NightCardFace(key: r.ownerId ?? r.id, name: r.ownerShortName, photoURL: r.ownerAvatarURL)
+        case .mine:
+            return NightCardFace(key: SupabaseAPI.shared.userId ?? "me",
+                                 name: SupabaseAPI.shared.storedUsername ?? "You")
+        case .pick, .crowd:
+            return nil
+        }
+    }
+
+    /// A sideways row of tiles that scrolls on its own inside the sheet.
+    private func photoRow<Data: RandomAccessCollection, ID: Hashable, Tile: View>(
+        _ data: Data, id: KeyPath<Data.Element, ID>, edge: CGFloat = Theme.spaceXL,
+        @ViewBuilder tile: @escaping (Data.Element) -> Tile
+    ) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: Theme.spaceMD) {
+                ForEach(data, id: id) { tile($0) }
+            }
+            .padding(.horizontal, edge)
+        }
+        .environment(\.isScrollEnabled, true)
+    }
+
+    /// A sideways row of places, each a big picture; rows at the accessibility sizes.
+    @ViewBuilder private func placeTiles<Place, ID: Hashable, Photo: View>(
+        _ places: [Place], id: KeyPath<Place, ID>, spot: @escaping (Place) -> ExploreSuggestion,
+        @ViewBuilder photo: @escaping (Place) -> Photo
+    ) -> some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                ForEach(places.prefix(6), id: id) { place in
+                    let shown = spot(place)
+                    ExploreSuggestionCard(spot: shown) { openPlace(shown.place) }
+                }
+            }
+            .padding(.horizontal, Theme.spaceXL)
+        } else {
+            photoRow(places, id: id) { place in
+                let shown = spot(place)
+                placeTile(name: shown.place.name, line: shown.place.area, type: shown.type) { photo(place) } action: {
+                    openPlace(shown.place)
+                }
+            }
+        }
+    }
+
+    /// A place tile: its picture with the name and the area under it.
+    @ViewBuilder private func placeTile<Photo: View>(name: String, line: String?, type: ExplorePlaceType,
+                                                     @ViewBuilder photo: () -> Photo,
+                                                     action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                photo()
+                    .frame(width: Self.placeTileWidth, height: Self.placeTileWidth)
+                    .clipShape(RoundedRectangle(cornerRadius: Facelift.Radius.tile, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        if type != .other { ExplorePlaceGlyph(type: type, size: 28).padding(Theme.spaceSM) }
+                    }
+                Text(name).font(Self.nameFont)
+                    .foregroundColor(Theme.text).lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let line {
+                    Text(line).font(Self.smallFont).foregroundColor(Theme.textSecondary).lineLimit(1)
+                }
+            }
+            .frame(width: Self.placeTileWidth, alignment: .leading)
+            .tabSkyScrim()
+            .contentShape(Rectangle())
+        }
+        // A tile dips under a finger.
+        .buttonStyle(.pressResponse)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Shows it on the map")
+    }
+
+    private func routeRow(_ r: ExploreRoute) -> some View {
+        Button(action: { select(r.id) }) {
+            HStack(spacing: Theme.spaceMD) {
+                routeBadge(r, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(r.title).font(Self.nameFont)
+                        .foregroundColor(Theme.text)
+                    Text(r.kind == .pick || r.kind == .crowd ? (r.note ?? r.stopsLine)
+                                                             : exploreCardByline(route: r, now: explore.now()))
+                        .font(Self.smallFont).foregroundColor(Theme.textSecondary)
+                }
+                .multilineTextAlignment(.leading)
+                .tabSkyScrim()
+                Spacer(minLength: 0)
+                if let s = scoreText(r) {
+                    Text(s).font(Self.nameFont).foregroundColor(Theme.text)
+                        .accessibilityLabel("Score \(s)")
+                }
+            }
+            .padding(.horizontal, Theme.spaceXL).padding(.vertical, Theme.spaceSM)
+            .frame(minHeight: Facelift.minTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+
     // MARK: Saved places and the draft night
+
+    /// The nights that can start at one of your saved places, from the nights you can read in the area:
+    /// the feed's cards and Explore's own.
+    private var savedPlans: SavedPlacePlans {
+        guard LaunchFlags.weekRhythm, !weekSaved.rows.isEmpty else { return SavedPlacePlans() }
+        let indexed = cache.weekNights(WeekNightIndex.shared.nights, in: reach)
+            .filter { !blocks.ids.contains($0.ownerId.lowercased()) }
+        let ids = Set(indexed.map { $0.id.lowercased() })
+        let routes = explore.nearbyFriendRoutes.map(\.weekNight).filter { !ids.contains($0.id.lowercased()) }
+        let crowd = explore.modules.hotPlaces.map {
+            WeekPlace(name: $0.name, area: $0.area, latitude: $0.coordinate?.latitude, longitude: $0.coordinate?.longitude)
+        }
+        return SavedPlacePlans.make(saved: weekSaved.places, nights: indexed + routes, places: crowd)
+    }
+
+    /// "Build your night": where to start, and where people often go next.
+    private func planPiece(_ plan: NightPlan, of built: SavedPlacePlans) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ExploreSubhead(text: WeekCopy.buildTitle)
+            WeekStartChips(starts: built.starts, photos: WeekNightIndex.shared.placePhotos, selected: plan.start.key) { p in
+                withAnimation(Facelift.Motion.resolved(Facelift.Motion.bouncy, reduceMotion: reduceMotion)) { weekStart = p.key }
+            }
+            WeekPlanBox(plan: plan, favorites: built.favorites, photos: WeekNightIndex.shared.placePhotos,
+                        added: weekAddedNow.contains(plan.start.key), onAdd: { addWeekPlan(plan, favorites: built.favorites) })
+                .id(plan.start.key)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 10)))
+        }
+    }
+
+    /// The plans in your draft night: none once that draft was discarded or logged, so a plan can be
+    /// added again.
+    private var weekAddedNow: Set<String> { LogDraftStore.shared.hasDraft ? weekAdded : [] }
+
+    @MainActor
+    private func addWeekPlan(_ plan: NightPlan, favorites: [String: String]) {
+        let now = explore.now()
+        let draft = WeekDraft.tonight(plan, favorites: favorites, photos: WeekNightIndex.shared.placePhotos, now: now)
+        let again = weekAddedNow.contains(plan.start.key)
+        if !again {
+            let kept = LogDraftStore.shared.hasDraft
+            guard WeekDraftWriter.save(draft, date: WeekRhythm.dayString(now, calendar: .current)) else {
+                // Nothing was added: say so, and don't mark the plan as in your night.
+                FaceliftHaptics.error()
+                showWeekToast(kept ? WeekCopy.draftKeptToast : WeekCopy.planFailedToast)
+                return
+            }
+            weekAdded.insert(plan.start.key)
+            showWeekToast(WeekCopy.addedToast)
+        }
+        openDraft(draft)
+    }
 
     /// Everywhere Explore already knows the spot of.
     private var knownPlaces: [WeekPlace] {
@@ -959,12 +1256,13 @@ struct ExploreView: View {
         }
     }
 
-    /// A friend's score shows once yours unlock; your own by your own setting; a crowd route has none.
+    /// A friend's score shows once yours unlock; your own by your own setting; a Pick or a
+    /// crowd route has none.
     private func scoreVisible(_ r: ExploreRoute) -> Bool {
         switch r.kind {
         case .friend: return friendScoresVisible
         case .mine: return model.nightScoresVisible
-        case .crowd: return false
+        case .pick, .crowd: return false
         }
     }
 
@@ -974,6 +1272,11 @@ struct ExploreView: View {
             AvatarView(url: r.ownerAvatarURL,
                        initial: String(r.ownerShortName.first.map(String.init) ?? "?").uppercased(),
                        size: size, bg: Color(uiColor: ExploreInk.face(for: r.ownerId ?? r.id)))
+        case .pick:
+            Circle().fill(Color(uiColor: ExploreInk.pick(scheme == .dark)).opacity(0.18))
+                .overlay(Image(systemName: "sparkle").foregroundColor(Color(uiColor: ExploreInk.pickText(scheme == .dark))))
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
         case .crowd:
             Circle().fill(Color(uiColor: ExploreInk.crowd(scheme == .dark)).opacity(0.18))
                 .overlay(Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
@@ -1070,7 +1373,7 @@ struct ExploreView: View {
     private func focusTitleBlock(_ r: ExploreRoute?, ids: [String], lines: Int?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(SpruceTitle.text(focusTitle))
-                .font(Self.focusTitleFont).foregroundColor(Theme.text)
+                .font(Self.titleFont).foregroundColor(Theme.text)
                 .lineLimit(lines)
                 .multilineTextAlignment(.leading)
                 .accessibilityLabel(focusTitle)
@@ -1084,7 +1387,7 @@ struct ExploreView: View {
         .tabSkyScrim()
     }
 
-    /// Whether the open night offers "Try this night": a crowd route or a friend's
+    /// Whether the open night offers "Try this night": a Pick, a crowd route or a friend's
     /// night always; your own only once it's known to be public, as on the feed. Explore used
     /// to offer it on a night you'd marked Only me. (Screenshots hand in their nights: public.)
     private func offersTry(_ r: ExploreRoute) -> Bool {
@@ -1101,7 +1404,7 @@ struct ExploreView: View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack(alignment: .top, spacing: Theme.spaceMD) {
                 if !typeSize.isAccessibilitySize {
-                    ExploreNightPicture(route: r)
+                    ExploreNightPhoto(route: r)
                         .frame(width: 104, height: 104)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
                         .overlay(alignment: .bottomTrailing) { scoreBadge(r) }
@@ -1244,6 +1547,7 @@ struct ExploreView: View {
         }
         if route.kind == .friend { explore.leadStore.opened(route.nightId, now: explore.now()) }
         glidedId = nil
+        openPick = route.kind == .pick ? route : nil
         selectedId = id
         if pageId != id { pageId = id }
         let areaId = area?.id ?? focusArea?.id
@@ -1280,6 +1584,7 @@ struct ExploreView: View {
         areaPaging = false
         atPlace = false
         openSpot = nil
+        openPick = nil
     }
 
     /// ✕, a tap outside the area, or a drag down: back to the area Explore is about.
@@ -1289,8 +1594,8 @@ struct ExploreView: View {
         frameMap(animated: true)
     }
 
-    /// Every place opens here, from the feed, search, a friend's place or a suggestion: the map goes to it at street
-    /// level, with its pin and its card. Whatever was open closes first. A place with no spot known
+    /// Every place opens here, from the feed, search, a row or a tile: the map goes to it at street level,
+    /// with its pin and its card. Whatever was open closes first. A place with no spot known
     /// on the phone is looked up once; its neighborhood shows meanwhile, and stays if that fails.
     private func openPlace(_ place: WeekPlace) {
         let known = place.coordinate ?? ExplorePlaceFinder.coordinate(name: place.name, area: place.area,
@@ -1343,10 +1648,10 @@ struct ExploreView: View {
         camera = ExploreCameraRequest(id: cameraCounter, region: region.clamped, animated: animated && !still)
     }
 
-    /// Explore as it opens: the map on the night it leads with, its route drawn, as a swipe to its
-    /// card would leave it. The night is in your home area. With none, the area.
+    /// Explore as it opens: the map on the night it leads with (`ExploreRouteLists.opening`), its route
+    /// drawn, as a swipe to its card would leave it. The night is in your home area. With none, the area.
     private func frameOpening(animated: Bool) {
-        guard scope == .home, let lead = lists.lead else {
+        guard scope == .home, let lead = lists.opening else {
             glidedId = nil
             return frameMap(animated: animated)
         }
@@ -1357,7 +1662,7 @@ struct ExploreView: View {
     }
 
     /// The map is on the night the row leads with, and nothing is open.
-    private var showsLead: Bool { !focusOpen && glidedId != nil && glidedId == lists.lead?.id }
+    private var showsLead: Bool { !focusOpen && glidedId != nil && glidedId == lists.opening?.id }
 
     /// The first load brought a night to lead with, or another leads now (its person was blocked, or
     /// it's another day): the map follows, unless it's in use.

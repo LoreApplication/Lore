@@ -251,7 +251,7 @@ final class ExploreSyncTests: XCTestCase {
         XCTAssertFalse(ExploreTryOffer.isOffered(kind: .mine, stopCount: 2, ownNightIsPrivate: nil),
                        "not until it's known to be public")
         XCTAssertTrue(ExploreTryOffer.isOffered(kind: .mine, stopCount: 2, ownNightIsPrivate: false))
-        for kind in [ExploreRouteKind.friend, .crowd] {
+        for kind in [ExploreRouteKind.friend, .pick, .crowd] {
             XCTAssertTrue(ExploreTryOffer.isOffered(kind: kind, stopCount: 2, ownNightIsPrivate: nil), "\(kind)")
             XCTAssertFalse(ExploreTryOffer.isOffered(kind: kind, stopCount: 0, ownNightIsPrivate: nil), "\(kind)")
         }

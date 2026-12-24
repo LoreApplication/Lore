@@ -1,8 +1,7 @@
 import SwiftUI
 import LoreCore
 
-// Explore's pieces (Noah, Dec 23 2026): one friend's night at a time, big; the places your friends go;
-// and one quiet row of suggested spots.
+// Explore's pieces: a night's card in the list, the places your friends go, and a suggested spot.
 
 /// The face beside a name on a night's card, here and on the feed's (`NightBriefCard`).
 struct NightCardFace {
@@ -11,143 +10,135 @@ struct NightCardFace {
     var photoURL: String? = nil
 }
 
-/// A night's picture: its photo, over its own night sky, so with no photo, offline or while one loads
-/// there is always something to look at. Fills the frame it's given.
-struct ExploreNightPicture: View {
-    let route: ExploreRoute
-    @ObservedObject private var index = ExplorePhotoIndex.shared
-
-    /// Where the moon hangs: clear of the words at the foot of the card.
-    private static let moon = NightSkySlot(x: 0.62, y: 52, xIsFraction: true)
-
-    /// The sky over the night's last stop. Nil when its date can't be read.
-    static func moment(of route: ExploreRoute) -> NightSkyMoment? {
-        NightSkyV4Words.moment(nightDate: route.nightDate, stops: route.stops.map {
-            (name: $0.name, minutes: $0.timeMinutes, latitude: Optional($0.coordinate.latitude),
-             longitude: Optional($0.coordinate.longitude))
-        })
-    }
-
-    var body: some View {
-        sky
-            .overlay {
-                if let link = index.cover(nightId: route.nightId), let url = URL(string: link) {
-                    AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
-                        if let image = phase.image {
-                            image.resizable().scaledToFill()
-                        } else if phase.error != nil {
-                            // A link that ran out: Explore signs its photos again.
-                            Color.clear.onAppear { SignedPhotoFailure.report(link) }
-                        } else {
-                            Color.clear
-                        }
-                    }
-                }
-            }
-            .clipped()
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var sky: some View {
-        if let moment = Self.moment(of: route) {
-            NightSkyView(sky: NightSkyCache.sky(moment), slot: Self.moon)
-        } else {
-            NightCoverSky()
-        }
-    }
-}
-
-/// One friend's night, nearly the panel's width: the picture is the whole card, with whose night it
-/// was, who with, when, its name and where it went on a dark fade at its foot.
+/// A night in Explore's list, top to bottom: the cover (4:3, inset 6 pt, the score at its top left and
+/// the photo count at its top right), the title in Gelasio, who it was and when, then the route in mono.
+/// What it says comes from LoreCore's `NightCardContent`. The whole card is one button (`ExploreView`).
 struct ExploreNightCard: View {
+    let content: NightCardContent
     let route: ExploreRoute
-    let now: Date
-    let height: CGFloat
-    /// False under "last night", which says it already (`ExploreLatest.cardsSayWhen`).
-    var saysWhen = true
+    var face: NightCardFace? = nil
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
+    /// Grows with the name beside it, up to 44 pt.
     @ScaledMetric(relativeTo: .body) private var faceBase: CGFloat = 32
 
     private var large: Bool { typeSize.isAccessibilitySize }
-
-    /// How dark the fade is behind the top of the words, and at the card's foot: enough for the
-    /// words on a white photo.
-    static let shadeTop = 0.68
-    static let shadeFoot = 0.84
-    private static let shadeInk = skyInk(NightSkyInk.textShadow)
-    /// The fade's run-in above the words.
-    private static let runIn: CGFloat = 56
+    private var textInset: CGFloat { CGFloat(SpruceCard.textInset) }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Facelift.Radius.card, style: .continuous)
-        words
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Theme.spaceLG)
-            .padding(.top, Self.runIn)
-            .background { fade }
-            .frame(minHeight: height, maxHeight: large ? .infinity : height, alignment: .bottom)
-            .background { ExploreNightPicture(route: route) }
+        VStack(alignment: .leading, spacing: 0) {
+            cover
+            Group {
+                Text(content.title)
+                    .font(FeedPostCard.titleFont)
+                    .foregroundColor(Theme.text)
+                    // Two lines, so a row's cards stay close in height.
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Theme.spaceMD)
+                whoAndWhen
+                routeLine
+            }
+            .padding(.horizontal, textInset)
+        }
+        .padding(.bottom, 12)
+        .padding(CGFloat(SpruceCard.inset))
+        .spruceNightCard()
+    }
+
+    // MARK: The cover
+
+    /// The picture big, with a soft shade at its top and bottom so the chips read on any photo.
+    private var cover: some View {
+        let shape = RoundedRectangle(cornerRadius: CGFloat(SpruceCard.coverRadius), style: .continuous)
+        return Color.clear
+            .aspectRatio(4.0 / 3.0, contentMode: .fit)
+            .overlay(ExploreNightPhoto(route: route))
+            .overlay(FeedPostCard.coverShade)
             .clipShape(shape)
-            .overlay { shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
-            .contentShape(shape)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(ExploreNightWords.spoken(route, now: now))
+            .overlay(alignment: .topLeading) { scoreChip.padding(12) }
+            .overlay(alignment: .topTrailing) { FeedPhotoCountChip(count: content.photoCount).padding(12) }
     }
 
-    private var fade: some View {
-        VStack(spacing: 0) {
-            LinearGradient(colors: [Self.shadeInk.opacity(0), Self.shadeInk.opacity(Self.shadeTop)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: Self.runIn)
-            LinearGradient(colors: [Self.shadeInk.opacity(Self.shadeTop), Self.shadeInk.opacity(Self.shadeFoot)],
-                           startPoint: .top, endPoint: .bottom)
+    /// The score where it may show; nothing on a Pick or a crowd favorite.
+    @ViewBuilder private var scoreChip: some View {
+        if case .score(let text, let visible) = content.chip {
+            FeedRankChip(rank: nil, scoreText: text, scoresVisible: visible)
         }
     }
 
-    private var words: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            whoAndWhen
-            Text(route.title)
-                .font(Facelift.Fonts.serif(26, relativeTo: .title))
-                .foregroundColor(skyInk(NightSkyInk.title))
-                .lineLimit(large ? nil : 2)
-                .minimumScaleFactor(0.85)
-            Text(FeedPostCard.routeText(route.stopNames, large: large))
-                .font(Facelift.Fonts.mono(13, relativeTo: .footnote))
-                .foregroundColor(skyInk(NightSkyInk.route))
-                .lineLimit(large ? nil : 1)
-        }
-        .multilineTextAlignment(.leading)
-    }
+    // MARK: The words
 
+    /// The face and the name, with when it happened at the row's end. At accessibility sizes the date
+    /// goes under the name; a Pick's or a crowd favorite's label is a whole line, so what follows it
+    /// always goes under it.
     private var whoAndWhen: some View {
-        let row = large
+        let stacked = large || content.label != nil
+        let row = stacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
             : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceSM))
         return row {
-            HStack(spacing: Theme.spaceSM) {
-                PastelFaceView(key: route.ownerId ?? route.id, name: ExploreNightWords.owner(route),
-                               photoURL: route.ownerAvatarURL, size: min(faceBase, 48))
-                who
-                    .font(Theme.body)
-                    .lineLimit(large ? nil : 1)
+            who
+                // All the width the date leaves.
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !content.when.isEmpty {
+                OnlyMeDated(nightId: route.kind == .mine ? route.nightId : nil) {
+                    ChoiceCardView.MetaLine(line: content.when)
+                        .font(FeedPostCard.metaFont).foregroundColor(Theme.textSecondary)
+                        .multilineTextAlignment(stacked ? .leading : .trailing)
+                }
+                .layoutPriority(1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if saysWhen, let when = exploreCardWhen(nightDate: route.nightDate, now: now) {
-                Text(when)
-                    .font(Facelift.Fonts.mono(13, relativeTo: .footnote))
-                    .foregroundColor(skyInk(NightSkyInk.route))
-                    .lineLimit(1)
-                    .layoutPriority(1)
+        }
+        .padding(.vertical, Theme.spaceXS)
+    }
+
+    /// "Sam with Jake and Maya", or a Pick's or a crowd favorite's label in its own ink.
+    @ViewBuilder private var who: some View {
+        if let label = content.label {
+            ChoiceCardView.MetaLine(line: label)
+                .font(FeedPostCard.bylineFont.weight(.semibold))
+                .foregroundColor(labelInk)
+        } else {
+            HStack(spacing: 10) {
+                if let face {
+                    PastelFaceView(key: face.key, name: face.name, photoURL: face.photoURL, size: min(faceBase, 44))
+                }
+                personWords
+                    .font(FeedPostCard.bylineFont)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(minHeight: 48)
         }
     }
 
-    private var who: Text {
-        let name = Text(ExploreNightWords.owner(route)).fontWeight(.semibold).foregroundColor(skyInk(NightSkyInk.title))
-        guard let with = route.withLine else { return name }
-        return name + Text(" with \(with)").foregroundColor(skyInk(NightSkyInk.route))
+    private var personWords: Text {
+        let name = Text(content.who).fontWeight(.semibold).foregroundColor(Theme.text)
+        guard let with = content.with else { return name }
+        return name + Text(" \(with)").foregroundColor(Theme.textSecondary)
+    }
+
+    private var labelInk: Color {
+        switch content.tone {
+        case .pick: return Color(uiColor: ExploreInk.pickText(scheme == .dark))
+        case .crowd: return Color(uiColor: ExploreInk.crowdText(scheme == .dark))
+        case .person: return Theme.textSecondary
+        }
+    }
+
+    /// "Dante → Bar Pisellino" in DM Mono 12.5.
+    @ViewBuilder private var routeLine: some View {
+        let line = FeedPostCard.routeText(content.stops, large: large)
+        if !line.isEmpty {
+            Text(line)
+                .font(FeedPostCard.routeFont).foregroundColor(Theme.textSecondary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 3)
+        }
     }
 }
 
@@ -176,6 +167,10 @@ struct ExploreFriendPlaceRow: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .tabSkyScrim()
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "chevron.right").font(Theme.caption.weight(.semibold))
+                        .foregroundColor(Theme.textSecondary)
+                }
             }
             .padding(.horizontal, Theme.spaceXL).padding(.vertical, Theme.spaceMD)
             .frame(minHeight: Facelift.minTarget)
@@ -198,8 +193,8 @@ struct ExploreFriendPlaceRow: View {
     }
 }
 
-/// A suggested spot: its kind, its name and its neighborhood. No picture, so it stays quieter than a
-/// friend's night.
+/// A suggested spot as a row: its kind, its name and its neighborhood. For an open neighborhood, and for
+/// the list's places at the accessibility sizes.
 struct ExploreSuggestionCard: View {
     let spot: ExploreSuggestion
     let action: () -> Void

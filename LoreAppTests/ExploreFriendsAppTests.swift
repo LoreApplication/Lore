@@ -41,20 +41,31 @@ final class ExploreFriendsAppTests: XCTestCase {
         XCTAssertFalse(l.browse.contains { $0.title == "Rooftop till sunrise" }, "Williamsburg is out of the area")
         XCTAssertEqual(l.places.first?.name, "Dante")
         XCTAssertEqual(l.places.first?.line, "Ava and Sam have been")
+        XCTAssertEqual(l.people.map(\.title), ["First snow on St. Marks", "Dinner at Lucien, then Attaboy"],
+                       "the list has the ones before the row's")
     }
 
     func testOneFriendWithOneNight() {
         let l = lists(ExploreModel(friendRoutes: ScreenshotHarness.demoOneNight))
-        XCTAssertEqual(l.browse.count, 1)
+        XCTAssertEqual(l.browse.first?.kind, .friend)
+        XCTAssertGreaterThan(l.browse.count, 1, "suggested nights follow it")
         XCTAssertEqual(l.latest.window, .lastNight)
         XCTAssertEqual(l.places.count, 2)
     }
 
     func testNobodyYet() {
-        let l = lists(ExploreModel())
-        XCTAssertTrue(l.browse.isEmpty)
+        let explore = ExploreModel()
+        XCTAssertTrue(lists(explore).browse.isEmpty, "not before the first load is over")
+        explore.chooseLead()
+        let l = lists(explore)
+        XCTAssertFalse(l.browse.isEmpty, "a brand-new account has nights to open")
+        XCTAssertTrue(l.browse.allSatisfy { $0.kind == .pick })
         XCTAssertTrue(l.places.isEmpty)
-        XCTAssertNil(l.lead)
+        XCTAssertTrue(l.people.isEmpty)
+        for stop in l.browse.flatMap(\.stops) {
+            XCTAssertTrue(ExploreHome.manhattan.reach.includes(stop.coordinate), stop.name)
+        }
+        XCTAssertFalse(ExploreShelves.make(catalog: explore.nearbyRecommendations, area: "West Village").isEmpty)
     }
 
     func testABlockedFriendLeavesTheCardsAndThePlaces() throws {
@@ -66,40 +77,29 @@ final class ExploreFriendsAppTests: XCTestCase {
         XCTAssertFalse(l.places.contains { $0.friends.contains { $0.id == ava.lowercased() } })
     }
 
-    // MARK: The big card
+    // MARK: The small cards
 
-    func testTheCardIsNearlyThePanelWithTheNextOnePeeking() {
-        for panel: CGFloat in [320, 375, 393, 440] {
-            let card = ExploreView.cardWidth(panel: panel, count: 3)
-            XCTAssertGreaterThan(card, panel * 0.8)
-            let peek = panel - Theme.spaceLG - card - Theme.spaceMD
-            XCTAssertGreaterThanOrEqual(peek, 20, "the next card shows")
-            XCTAssertEqual(ExploreView.cardWidth(panel: panel, count: 1), panel - 2 * Theme.spaceLG, "one night fills it")
+    /// More than one at a glance: the next card's picture shows too.
+    func testTheNextCardsPictureShows() {
+        let card = ExploreView.compactCardWidth(accessibility: false)
+        for panel: CGFloat in [375, 393, 440] {
+            let next = panel - Theme.spaceLG - card - Theme.spaceMD - Theme.spaceSM
+            XCTAssertGreaterThanOrEqual(next, ExploreView.cardPhotoSide * 0.8, "\(panel)")
         }
+        XCTAssertLessThan(card, 320 - Theme.spaceLG, "the smallest phone fits one")
     }
 
-    /// The low panel leaves room for the map and its pins on every phone.
+    /// Noah liked the old low sheet, about 30% of the screen: the handle, the title and its line, one row
+    /// of cards and the room under them.
     func testTheLowPanelLeavesTheMap() {
-        for total: CGFloat in [500, 600, 690, 760] {
-            let card = 154 + ExploreView.cardPicture(total: total, accessibility: false)
-            XCTAssertLessThanOrEqual(card, total * 0.5)
-            let tallest = ExploreView.peekCap(total: total, accessibility: false, topBar: 70)
-            XCTAssertTrue(ExploreView.showsPins(total: total, sheet: tallest, topBar: 70), "\(total)")
+        let sheet = ExplorePanelHandle.height + 27 + Theme.spaceXS + 16 + Theme.spaceMD
+            + ExploreView.cardPhotoSide + 2 * Theme.spaceSM + ExploreView.peekBottomRoom
+        for total: CGFloat in [531, 634, 700, 760] {
+            XCTAssertLessThanOrEqual(sheet, total * 0.42, "\(total)")
+            XCTAssertLessThan(sheet, ExploreView.peekCap(total: total, accessibility: false, topBar: 70), "nothing is cut off")
+            XCTAssertTrue(ExploreView.showsPins(total: total, sheet: sheet, topBar: 70), "\(total)")
         }
-    }
-
-    /// Large text used to push the card's last line under the nav bar on a small phone (531 pt is an
-    /// iPhone SE's map). The words' room at each size, and the title's, as they scale.
-    func testLargeTextKeepsTheCardInTheLowPanel() {
-        for (words, title): (CGFloat, CGFloat) in [(154, 39), (182, 45), (196, 48)] {
-            for total: CGFloat in [531, 634, 700] {
-                let picture = ExploreView.cardPicture(total: total, accessibility: false, words: words)
-                XCTAssertGreaterThanOrEqual(picture, 60, "the fade's room")
-                let cardEnds = ExplorePanelHandle.height + title + Theme.spaceMD + words + picture
-                XCTAssertLessThanOrEqual(cardEnds - Theme.spaceLG, ExploreView.peekCap(total: total, accessibility: false, topBar: 70),
-                                         "\(words) at \(total)")
-            }
-        }
+        XCTAssertLessThanOrEqual(sheet, 700 * 0.32)
     }
 
     /// The Map button is beside the search bar, never over the list, and leaves the bar its word.
@@ -111,34 +111,24 @@ final class ExploreFriendsAppTests: XCTestCase {
         }
     }
 
-    func testANightWithNoPhotoHasItsOwnSky() {
-        XCTAssertNotNil(ExploreNightPicture.moment(of: night()))
-        XCTAssertNil(ExploreNightPicture.moment(of: night(date: nil)), "the star trails stand in")
-        XCTAssertNil(ExplorePhotoIndex().cover(nightId: "n"))
+    // MARK: The list's cards
+
+    private func card(_ route: ExploreRoute) -> some View {
+        ExploreNightCard(content: .explore(route: route, scoreVisible: true), route: route,
+                         face: NightCardFace(key: "u-sam", name: "Sam"))
+            .frame(width: ExploreView.nightCardWidth)
     }
 
-    func testTheCardHoldsItsSizeWithALongNameAndGrowsForLargeText() {
+    func testAListCardKeepsItsWidthWithALongNameAndGrowsForItsWords() {
         let long = night(title: "The one where we said one drink and closed four bars on Bleecker Street",
                          name: "Bartholomew-Alexander Featherstonehaugh", with: "Maximiliana, Bartholomew and Christabelle")
-        for route in [night(), long, night(name: nil, with: nil, date: nil)] {
-            let card = ExploreNightCard(route: route, now: Date(), height: 270)
-            let standard = XLLayoutProbe.fittingSize(card, width: 337, size: .large)
-            XCTAssertEqual(standard.height, 270, accuracy: 1, "every card in the row is the same height")
-            XCTAssertLessThanOrEqual(standard.width, 338)
-        }
-        let large = XLLayoutProbe.fittingSize(ExploreNightCard(route: long, now: Date(), height: 270).fixedSize(horizontal: false, vertical: true),
-                                              width: 337, size: .accessibility3)
-        XCTAssertGreaterThan(large.height, 270, "nothing is cut at the accessibility sizes")
-        XCTAssertLessThanOrEqual(large.width, 338)
-    }
-
-    /// The words stay readable on a white photo.
-    func testTheWordsReadOnAnyPhoto() {
-        let shade = hex(NightSkyInk.textShadow)
-        func mixed(_ c: Double) -> UInt32 { UInt32((c * ExploreNightCard.shadeTop + 255 * (1 - ExploreNightCard.shadeTop)).rounded()) }
-        let behind = mixed(shade.0) << 16 | mixed(shade.1) << 8 | mixed(shade.2)
-        for ink in [NightSkyInk.title, NightSkyInk.route] {
-            XCTAssertGreaterThanOrEqual(ColorMath.contrastRatio(ink, behind), 4.5)
+        let pick = ExploreRoute(id: "p", kind: .pick, title: "Jazz, then a late plate", stops: night().stops)
+        let crowd = ExploreRoute(id: "c", kind: .crowd, title: "Dinner, then a bar", stops: night().stops,
+                                 note: "10+ people did this one this month")
+        for route in [night(), long, night(name: nil, with: nil, date: nil), pick, crowd] {
+            let size = XLLayoutProbe.fittingSize(card(route), width: ExploreView.nightCardWidth, size: .xxxLarge)
+            XCTAssertLessThanOrEqual(size.width, ExploreView.nightCardWidth + 1, route.title)
+            XCTAssertGreaterThan(size.height, ExploreView.nightCardWidth * 0.75, "the cover and the words")
         }
     }
 

@@ -67,4 +67,16 @@ final class ExploreServerDataTests: XCTestCase {
         XCTAssertNil(ExploreServerData.crowdTitle(["Dinner", nil]))
         XCTAssertNil(ExploreServerData.crowdTitle(["Drinks"]))
     }
+
+    func testPicksStepBackOnlyWhereTheLayersAre() {
+        let all = ExplorePicks.picks(night: "2026-12-13", near: nil, limit: 10)
+        let first = all[0].stops[0].coordinate
+        let m = ExploreServerModules(heat: [.init(coordinate: first, strength: 1)])
+        let stepped = ExplorePicks.picks(night: "2026-12-13", near: nil,
+                                         avoiding: m.coveredCoordinates, limit: 10)
+        XCTAssertFalse(stepped.isEmpty, "Picks stay everywhere else")
+        for p in stepped {
+            for s in p.stops { XCTAssertGreaterThanOrEqual(s.coordinate.distance(to: first), ExplorePicks.stepBackMeters) }
+        }
+    }
 }

@@ -70,6 +70,8 @@ final class ExploreModel: ObservableObject {
     @Published private(set) var leadId: String? {
         didSet { revision &+= 1 }
     }
+    /// The first load is over, landed or failed: suggested nights may fill the row (`ExploreRouteLists`).
+    private(set) var firstLoadOver = false
     /// What this phone remembers for it. Tests and screenshots keep their own.
     var leadStore = ExploreLeadStore.isTesting ? ExploreLeadStore(defaults: nil) : ExploreLeadStore.shared
     /// Nights out with each person, by lowercased id. Tests swap it.
@@ -83,6 +85,8 @@ final class ExploreModel: ObservableObject {
 
     /// Picks the first card, from the nights Explore shows now.
     func chooseLead() {
+        // Before `leadId`, which has the lists made again.
+        firstLoadOver = true
         guard let reach else {
             leadId = nil
             return
@@ -225,6 +229,17 @@ final class ExploreModel: ObservableObject {
         }
     }
 
+    /// Lore's suggested nights, from places in the area. They step back wherever real data is: near your
+    /// friends' nights and near every place a server layer covers.
+    var picks: [ExploreRoute] {
+        let tonight = storedDayString(ExploreTimeWindow.currentNight(now: now()))
+        return ExplorePicks.picks(night: tonight, near: reach?.center,
+                                  avoiding: nearbyFriendRoutes.flatMap { $0.stops.map(\.coordinate) } + modules.coveredCoordinates,
+                                  limit: ExplorePicks.templates.count,
+                                  venues: reach.map { area in ExplorePicks.newYork.filter { area.includes($0.coordinate) } }
+                                      ?? ExplorePicks.newYork)
+    }
+
     /// Server nights as routes. A night without a single placed stop isn't drawn.
     static func routes(from page: ExploreNightsPage) -> [ExploreRoute] {
         ExploreRouteFilter.visible(placedRoutes(from: page), blocked: [])
@@ -346,6 +361,20 @@ final class ExploreListsCache {
     private let keptMapFocus = LastAnswer<FocusKey, ExploreMapFocus?>()
     private let keptFaces = LastAnswer<Key, [ExploreFaceSpot]>()
     private let keptHome = LastAnswer<OwnKey, ExploreHome>()
+    private let keptWeek = LastAnswer<WeekKey, [WeekNight]>()
+
+    private struct WeekKey: Equatable {
+        let nights: [WeekNight]
+        let reach: ExploreReach
+    }
+
+    /// The feed's nights in the area, for the plans from your saved places.
+    func weekNights(_ nights: [WeekNight], in reach: ExploreReach) -> [WeekNight] {
+        keptWeek.value(for: WeekKey(nights: nights, reach: reach)) {
+            nights.filter { reach.includes($0) }
+        }
+    }
+
 
     /// How many times the lists, and your own nights' routes, were built (tests).
     var builds: (own: Int, lists: Int) { (keptOwn.builds, keptLists.builds) }
@@ -368,8 +397,8 @@ final class ExploreListsCache {
     func lists(_ key: Key, model: AppModel, explore: ExploreModel) -> ExploreRouteLists {
         keptLists.value(for: key) {
             ExploreRouteLists(friends: explore.nearbyFriendRoutes, own: own(key.own, model: model),
-                              modules: explore.modules, now: explore.now(), reach: explore.reach,
-                              leadId: explore.leadId)
+                              picks: explore.picks, modules: explore.modules, now: explore.now(), reach: explore.reach,
+                              leadId: explore.leadId, loaded: explore.firstLoadOver)
         }
     }
 

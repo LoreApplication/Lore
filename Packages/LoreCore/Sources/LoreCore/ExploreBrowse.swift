@@ -95,3 +95,33 @@ public enum ExploreBrowse {
                              latitudeDelta: delta * 1.35, longitudeDelta: delta)
     }
 }
+
+/// Explore's list, pulled up: its sections, each shown only when it has something in it.
+public enum ExploreSection: Equatable, Hashable, CaseIterable {
+    /// Your friends' nights; with none here, the way to find friends.
+    case people
+    /// The places those nights add up to (`ExploreFriendPlace`).
+    case friendPlaces
+    /// What the area has been up to: its popular places and crowd favorites.
+    case nearby
+    /// A plan from your saved places, Lore's picks and the curated shelves.
+    case places
+    /// Your own nights.
+    case yours
+
+    /// Friends first. With no friend's night here, what there is to open comes before what isn't yet.
+    public static func order(hasFriends: Bool) -> [ExploreSection] {
+        hasFriends ? [.people, .friendPlaces, .nearby, .places, .yours] : [.nearby, .people, .places, .yours]
+    }
+
+    /// None of them says when: each section's nights and places are from more than one day.
+    public var title: String {
+        switch self {
+        case .people: return "Your friends' nights"
+        case .friendPlaces: return ExplorePeekCopy.placesTitle
+        case .nearby: return "Popular around here"
+        case .places: return "Places to try"
+        case .yours: return "Your nights"
+        }
+    }
+}

@@ -2,7 +2,7 @@ import XCTest
 @testable import LoreCore
 
 /// Explore v3's city view: glowing areas from posted nights, lights at the liveliest, tapping one,
-/// and place-type glyphs.
+/// place-type glyphs, and the recommendation shelves.
 final class ExploreHighlightsTests: XCTestCase {
     private func c(_ lat: Double, _ lng: Double) -> ExploreCoordinate { ExploreCoordinate(latitude: lat, longitude: lng) }
 
@@ -14,7 +14,7 @@ final class ExploreHighlightsTests: XCTestCase {
     private lazy var lilia = ExploreStop(name: "Lilia", coordinate: c(40.7176, -73.9524), category: "Dinner")
 
     private func night(_ id: String, _ stops: [ExploreStop], kind: ExploreRouteKind = .friend) -> ExploreRoute {
-        ExploreRoute(id: id, kind: kind, title: id, nightDate: "2026-12-12", stops: stops)
+        ExploreRoute(id: id, kind: kind, title: id, nightDate: kind == .pick ? nil : "2026-12-12", stops: stops)
     }
 
     func testStopsFallInTheirNamedNeighbourhoodElseASquare() {
@@ -35,14 +35,15 @@ final class ExploreHighlightsTests: XCTestCase {
         XCTAssertNil(ExploreNeighbourhoods.area(of: night("c", [])))
     }
 
-    func testHighlightsRankAreasByNights() {
+    func testHighlightsRankAreasByNightsAndNeverCountPicks() {
         let routes = [
             night("n1", [deathAndCo, veselka]),           // one night, one area: counts once
             night("n2", [veselka]),
             night("n3", [pisellino, employeesOnly]),
+            night("pick", [lilia], kind: .pick),
         ]
         let hs = ExploreHighlights.make(routes: routes)
-        XCTAssertEqual(hs.map(\.name), ["East Village", "West Village"])
+        XCTAssertEqual(hs.map(\.name), ["East Village", "West Village"], "Picks never light an area")
         XCTAssertEqual(hs[0].routeIds, ["n1", "n2"])
         XCTAssertFalse(hs.contains(where: \.isYours), "your people's nights leave them dim")
         XCTAssertFalse(hs.contains(where: \.isLit))
@@ -86,6 +87,7 @@ final class ExploreHighlightsTests: XCTestCase {
 
     func testNoNightsNoHighlights() {
         XCTAssertTrue(ExploreHighlights.make(routes: []).isEmpty)
+        XCTAssertTrue(ExploreHighlights.make(routes: [night("p", [lilia], kind: .pick)]).isEmpty)
     }
 
     func testAnAreaKeepsItsIdAsNightsComeSoItsGlowCrossFades() {
@@ -176,7 +178,62 @@ final class ExploreHighlightsTests: XCTestCase {
         XCTAssertEqual(r.stops.map(\.placeType), [.restaurant, .wineBar])
     }
 
-    // MARK: The catalogue
+    func testPicksStopsCarryAGlyph() {
+        let picks = ExplorePicks.picks(night: "2026-12-12", near: nil)
+        XCTAssertFalse(picks.isEmpty)
+        XCTAssertTrue(picks.flatMap(\.stops).allSatisfy { $0.placeType != .other })
+    }
+
+    // MARK: Recommendation shelves
+
+    private func rec(_ id: String, _ hood: String, _ collections: [NightRecommendation.Collection]) -> NightRecommendation {
+        NightRecommendation(id: id, name: id, neighborhood: hood, address: "1 Main St", category: .cocktailBar,
+                            collections: collections, blurb: "")
+    }
+
+    func testShelvesFollowTheCatalogueWithThinOnesLast() {
+        var recs: [NightRecommendation] = []
+        for i in 0..<9 { recs.append(rec("d\(i)", "West Village", [.dateNight])) }
+        for i in 0..<3 { recs.append(rec("r\(i)", "Williamsburg", [.rooftops])) }
+        for i in 0..<9 { recs.append(rec("l\(i)", "FiDi", [.lateNight])) }
+        let catalog = NightRecommendationCatalog(city: "New York", recommendations: recs)
+        let shelves = ExploreShelves.make(catalog: catalog, area: nil)
+        XCTAssertEqual(shelves.map(\.title), ["Date night", "Late night", "Rooftops"], "Rooftops is thin: last")
+        XCTAssertTrue(ExploreShelves.make(catalog: NightRecommendationCatalog(city: "", recommendations: []), area: "SoHo").isEmpty)
+    }
+
+    func testTheOpenNeighbourhoodsShelfLeads() {
+        let catalog = NightRecommendationCatalog(city: "New York", recommendations: [
+            rec("a", "West Village", [.dateNight]), rec("b", "FiDi", [.dateNight]), rec("c", "FiDi", [.lateNight])])
+        let shelves = ExploreShelves.make(catalog: catalog, area: "Financial District")
+        XCTAssertEqual(shelves.first?.title, "Best in FiDi", "the map's name for it finds the catalogue's")
+        XCTAssertEqual(shelves.first?.places.map(\.id), ["b", "c"])
+        XCTAssertFalse(ExploreShelves.make(catalog: catalog, area: "Around here").contains { $0.title.hasPrefix("Best in") })
+    }
+
+    /// Audit #335, issue 68: "Best in Lower East Side".
+    func testASidesShelfTakesItsArticle() {
+        func title(_ area: String) -> String { ExploreShelf(kind: .bestIn(area), places: []).title }
+        XCTAssertEqual(title("Lower East Side"), "Best in the Lower East Side")
+        XCTAssertEqual(title("Upper West Side"), "Best in the Upper West Side")
+        XCTAssertEqual(title("Williamsburg"), "Best in Williamsburg")
+    }
+
+    /// Audit #335, issue 89: the label has to fit one line of a card and still say it's a suggestion.
+    func testThePicksShortLabelIsShortAndStillSaysSuggested() {
+        XCTAssertTrue(ExplorePeekCopy.pickShortLabel.contains("suggested"))
+        XCTAssertLessThanOrEqual(ExplorePeekCopy.pickShortLabel.count, 26)
+    }
+
+    func testTheBundledListFillsTheShelvesAndNeverSaysPopular() {
+        let shelves = ExploreShelves.make(catalog: .newYork, area: "West Village")
+        XCTAssertGreaterThanOrEqual(shelves.count, 5)
+        XCTAssertEqual(shelves.first?.title, "Best in West Village")
+        XCTAssertEqual(shelves.last?.title, "Rooftops")
+        XCTAssertFalse(shelves.contains { $0.title.lowercased().contains("popular") },
+                       "a bundled list never says people went")
+        XCTAssertTrue(shelves.allSatisfy { $0.places.count <= ExploreShelves.perShelf })
+    }
 
     func testEveryCatalogueNeighbourhoodIsOnTheMap() {
         // So an open glow finds its own spots.

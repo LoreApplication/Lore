@@ -72,6 +72,19 @@ public struct ExploreReach: Equatable {
         route.stops.contains { includes($0.coordinate) }
     }
 
+    /// A friend's night from the feed. One whose places have no spot on the map counts by its
+    /// neighborhood's name; one that says neither isn't shown.
+    public func includes(_ night: WeekNight) -> Bool {
+        night.stops.contains { stop in
+            if let lat = stop.latitude, let lng = stop.longitude {
+                let c = ExploreCoordinate(latitude: lat, longitude: lng)
+                if c.isValid { return includes(c) }
+            }
+            guard let area = stop.area else { return false }
+            return includes(hood: area)
+        }
+    }
+
     /// A neighborhood by name.
     public func includes(hood name: String) -> Bool {
         guard let hood = ExploreNeighbourhoods.newYork.first(where: { ExploreNeighbourhoods.matches(name, $0.name) })

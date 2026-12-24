@@ -4,8 +4,8 @@ import UIKit
 import LoreCore
 
 // Explore's pictures. A night has its own post photos, the ones the feed already loaded and signed (no
-// new server call), else its sky (`ExploreNightPicture`). A place has a Look Around picture, cached,
-// or a soft placeholder in its type's colour while that loads or when there's none.
+// new server call), else a Look Around picture of its first place (`ExploreNightPhoto`). A place has its
+// own, cached, or a soft placeholder in its type's colour while that loads or when there's none.
 
 /// The night photos the app already has, by night id: the feed records its cards' photos here
 /// as it loads them, so Explore's card for the same night can lead with them.
@@ -193,6 +193,60 @@ struct ExplorePhotoPlaceholder: View {
                 .font(.system(size: glyphSize, weight: .semibold))
                 .foregroundColor(.white.opacity(0.85))
         }
+    }
+}
+
+/// A night's picture: its own photo, else a Look Around picture of its first place (tagged
+/// "Apple Maps"), else the placeholder. Fills the frame it's given.
+struct ExploreNightPhoto: View {
+    let route: ExploreRoute
+    @ObservedObject private var index = ExplorePhotoIndex.shared
+    @Environment(\.colorScheme) private var scheme
+    @State private var lookAround: UIImage?
+
+    private var firstStop: ExploreStop? { route.stops.first }
+    private var type: ExplorePlaceType { firstStop?.placeType ?? .other }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                ExplorePhotoPlaceholder(type: type, glyphSize: min(geo.size.height * 0.28, 30))
+                if let url = index.cover(nightId: route.nightId), let u = URL(string: url) {
+                    AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFill()
+                        } else if phase.error != nil {
+                            // A link that ran out: Explore signs its photos again.
+                            Color.clear.onAppear { SignedPhotoFailure.report(url) }
+                        } else {
+                            Color.clear
+                        }
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                } else if let lookAround {
+                    Image(uiImage: lookAround).resizable().scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .transition(.opacity)
+                    if geo.size.width >= 120 { ExploreAppleMapsTag() }
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
+            .task(id: "\(route.id)|\(Int(geo.size.width))x\(Int(geo.size.height))|\(scheme == .dark)") {
+                guard index.cover(nightId: route.nightId) == nil, let stop = firstStop else { return }
+                let size = geo.size
+                if let hit = ExploreLookAround.shared.cached(stop.coordinate, size: size, dark: scheme == .dark) {
+                    lookAround = hit
+                    return
+                }
+                lookAround = nil
+                let image = await ExploreLookAround.shared.image(stop.coordinate, size: size, dark: scheme == .dark)
+                // Another night's now: this picture isn't its.
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.25)) { lookAround = image }
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

@@ -155,6 +155,133 @@ struct WeekSectionHeader: View {
     }
 }
 
+/// A name over one row inside a section of Explore's list: smaller than the section's own.
+struct ExploreSubhead: View {
+    let text: String
+    var body: some View {
+        Text(SpruceTitle.text(text))
+            .font(ExploreView.nameFont).foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .tabSkyScrim()
+            .padding(.horizontal, Theme.spaceXL).padding(.top, Theme.spaceLG).padding(.bottom, Theme.spaceSM)
+            .accessibilityLabel(text)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The saved places to start from (`.svchips`), read as a radio group.
+struct WeekStartChips: View {
+    let starts: [WeekPlace]
+    let photos: [String: String]
+    let selected: String?
+    let onSelect: (WeekPlace) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(starts, id: \.key) { p in
+                    let on = p.key == selected
+                    Button { onSelect(p) } label: {
+                        HStack(spacing: 10) {
+                            WeekPhoto(url: photos[p.key]).frame(width: 38, height: 38).clipShape(Circle())
+                            Text(p.name).font(WeekType.sans(14, .semibold)).lineLimit(1)
+                        }
+                        .foregroundColor(on ? Facelift.Colors.background : Facelift.Colors.text)
+                        .padding(.leading, 6).padding(.trailing, 18)
+                        .frame(height: 50)
+                        .background(Capsule().fill(on ? Facelift.Colors.text : Facelift.Colors.card))
+                        .overlay(Capsule().strokeBorder(on ? Facelift.Colors.text : Facelift.Colors.line, lineWidth: 1))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(WeekPressStyle(scale: 0.96))
+                    .accessibilityLabel(p.name)
+                    .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+                    .accessibilityHint("Starts the night here")
+                }
+            }
+            .padding(.horizontal, 16).padding(.bottom, 16)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Start at")
+    }
+}
+
+/// The plan (`.plan`): the stops joined by a dotted line, and Add to my night
+/// (or Open your draft night once it's added).
+struct WeekPlanBox: View {
+    let plan: NightPlan
+    let favorites: [String: String]
+    let photos: [String: String]
+    var added = false
+    let onAdd: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(plan.stops.enumerated()), id: \.offset) { i, s in
+                    HStack(spacing: 14) {
+                        WeekPhoto(url: photos[s.key]).frame(width: 56, height: 56)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(s.name).font(WeekType.serif(18)).tracking(-0.18).foregroundColor(Facelift.Colors.text)
+                            metaText(plan.listMeta(i, favorites: favorites)).font(WeekType.mono(11.5))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(minHeight: 74)
+                    .overlay(alignment: .topLeading) {
+                        if i > 0 {
+                            Line().stroke(Facelift.Colors.textSecondary.opacity(0.55), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 4]))
+                                .frame(width: 2, height: 18).offset(x: 27, y: -9)
+                        }
+                    }
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            if added {
+                WeekCTA(title: WeekCopy.openDraft, trailingChevron: true, action: onAdd).padding(.top, 16)
+                fine(WeekCopy.addedFine)
+            } else {
+                WeekCTA(title: WeekCopy.addToNight, systemImage: "plus", action: onAdd).padding(.top, 16)
+                fine(WeekCopy.addFine)
+            }
+        }
+        .padding(.top, 18).padding(.horizontal, 16).padding(.bottom, 16)
+        .weekCard(30)
+        .padding(.horizontal, 16)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("A night from \(plan.start.name)")
+    }
+
+    /// "saved · wine bar" with "saved" and a friend's favorite in the text color.
+    private func metaText(_ line: String) -> Text {
+        line.components(separatedBy: " \u{00B7} ").enumerated().reduce(Text("")) { t, part in
+            let personal = part.element == WeekCopy.saved || part.element.hasSuffix("'s favorite")
+            let piece = Text((part.offset > 0 ? " \u{00B7} " : "") ).foregroundColor(Facelift.Colors.textSecondary)
+                + Text(part.element).foregroundColor(personal ? Facelift.Colors.text : Facelift.Colors.textSecondary)
+            return t + piece
+        }
+    }
+
+    private func fine(_ s: String) -> some View {
+        Text(s).font(WeekType.mono(11.5)).foregroundColor(Facelift.Colors.textSecondary)
+            .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 10)
+    }
+}
+
+/// A vertical line, for the plan's dotted joins.
+private struct Line: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        return p
+    }
+}
+
 /// "your saved places" over the map (`.mleg`).
 struct WeekMapLegend: View {
     var body: some View {
@@ -1170,5 +1297,19 @@ struct WeekToast: View {
             .background(Facelift.Colors.glass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
             .accessibilityAddTraits(.isStaticText)
+    }
+}
+
+extension ExploreRoute {
+    /// The route as the week's rhythm reads it, each stop named with its neighbourhood.
+    var weekNight: WeekNight {
+        let name = ownerDisplayName?.split(separator: " ").first.map(String.init) ?? ownerUsername ?? ""
+        return WeekNight(id: nightId ?? id, ownerId: ownerId ?? id, ownerName: name, isMine: kind == .mine,
+                         title: title, nightDate: nightDate ?? "",
+                         stops: stops.map { s in
+                             WeekStop(name: s.name, area: ExploreNeighbourhoods.area(for: s.coordinate).name,
+                                      latitude: s.coordinate.latitude, longitude: s.coordinate.longitude)
+                         },
+                         score: score)
     }
 }

@@ -160,7 +160,7 @@ public enum ExploreHighlights {
     ///
     /// - `routes`: every night of yours, and the area's posted nights (your friends', crowd
     ///   routes). A night adds once to each area its stops touch, and a night of yours makes it
-    ///   yours. Suggested spots aren't nights, so they never light an area.
+    ///   yours. Picks are skipped: suggestions are never heat.
     /// - `heat`: the server's lit squares; each adds its strength (1...3) to its area.
     public static func make(routes: [ExploreRoute], heat: [ExploreServerModules.HeatCell] = [],
                             table: [ExploreNeighbourhood] = ExploreNeighbourhoods.newYork) -> [ExploreHighlight] {
@@ -175,7 +175,7 @@ public enum ExploreHighlights {
         var pools: [String: Pool] = [:]
         func pool(_ area: ExploreArea) -> Pool { pools[area.id] ?? Pool(area: area, order: pools.count) }
 
-        for route in routes {
+        for route in routes where route.kind != .pick {
             var touched = Set<String>()
             for stop in route.stops {
                 let area = ExploreNeighbourhoods.area(for: stop.coordinate, in: table)

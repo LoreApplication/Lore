@@ -265,6 +265,20 @@ final class WeekRhythmAppTests: XCTestCase {
         XCTAssertEqual(fits(card).width, 158)
     }
 
+    /// Explore's "Build your night": where to start, and the plan with its button.
+    func testThePlanFromYourSavedPlacesDraws() throws {
+        let nights = (WeekShots.feed("sat", quiet: false).posts + [WeekShots.myCrawl]).map { $0.weekNight(me: WeekShots.me) }
+        let made = SavedPlacePlans.make(saved: WeekShots.saved("sat"), nights: nights, places: [])
+        let plan = try XCTUnwrap(made.plan(from: nil))
+        XCTAssertEqual(plan.start.name, "Bar Pisellino")
+        for size in [DynamicTypeSize.large, .accessibility3] {
+            let box = WeekPlanBox(plan: plan, favorites: made.favorites, photos: [:], onAdd: {})
+            XCTAssertGreaterThan(fits(box, size: size).height, 200, "\(size)")
+            let chips = WeekStartChips(starts: made.starts, photos: [:], selected: plan.start.key, onSelect: { _ in })
+            XCTAssertGreaterThanOrEqual(fits(chips, size: size).height, 44, "\(size)")
+        }
+    }
+
     func testTheDraftDraws() throws {
         let plan = try XCTUnwrap(feedPlan("sat").lead?.plan)
         let draft = WeekDraft(plan: plan, favorites: [:], weekday: "Saturday", dateLabel: "Sat, Dec 19", hour: 21, photos: [:])

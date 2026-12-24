@@ -1,7 +1,8 @@
 import Foundation
 
-// What a night's card in the feed says, from the post's fields: the words, the chip and what leads it.
-// Foundation only, so each has tests (NightCardContentTests).
+// What a night's card says, from a feed post's fields or from an Explore route: the words, the chip and
+// what leads it. Explore's `SharedNightCard` draws it top to bottom: the cover (4:3) with its chip, the
+// title, who and when, the route. Foundation only, so each has tests (NightCardContentTests).
 
 public struct NightCardContent: Equatable {
     /// The chip on the cover (or beside the title on a card with no cover).
@@ -11,6 +12,16 @@ public struct NightCardContent: Equatable {
         case score(text: String, visible: Bool)
         /// A friend's place inside their top 10 with the score: "#4 · 8.9" (`FriendRank`).
         case topTen(position: Int, score: String?)
+    }
+
+    /// Whose night it is, for the colour of its label.
+    public enum Tone: String, Equatable {
+        /// A posted night: a friend's or your own.
+        case person
+        /// A Pick: a suggestion, never worded as if people went.
+        case pick
+        /// A crowd route: unnamed, no face.
+        case crowd
     }
 
     /// What leads the card.
@@ -24,10 +35,13 @@ public struct NightCardContent: Equatable {
     }
 
     public let title: String
-    /// "maya", "Sam".
+    /// "maya", "Sam", "You". Empty for a Pick or a crowd route.
     public let who: String
     /// "with Jake and Sam". Nil when nobody is named.
     public let with: String?
+    /// A Pick's or a crowd route's label, in place of a person.
+    public let label: String?
+    public let tone: Tone
     /// When it happened, parts joined by " · ": "Dec 19, 2025 · 10h", "Last night". May be empty.
     public let when: String
     /// The stops' names in order, blank ones left out.
@@ -36,13 +50,16 @@ public struct NightCardContent: Equatable {
     public let cover: Cover
     public let photoCount: Int
 
-    public init(title: String, who: String, with: String? = nil,
+    public init(title: String, who: String, with: String? = nil, label: String? = nil, tone: Tone = .person,
                 when: String = "", stops: [String] = [], chip: Chip = .none, cover: Cover = .none,
                 photoCount: Int = 0) {
         self.title = title
         self.who = who
         let trimmedWith = with?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.with = trimmedWith.isEmpty ? nil : trimmedWith
+        let trimmedLabel = label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.label = trimmedLabel.isEmpty ? nil : trimmedLabel
+        self.tone = tone
         self.when = when
         self.stops = stops.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         self.chip = chip
@@ -84,5 +101,66 @@ public struct NightCardContent: Equatable {
         return NightCardContent(title: title, who: who, with: withLine(person), when: dateLine, stops: stops,
                                 chip: chip, cover: cover(photoCount: photoCount, firstStopPlaced: firstStopPlaced),
                                 photoCount: photoCount)
+    }
+
+    // MARK: Explore
+
+    /// An Explore route's card.
+    ///
+    /// - A friend's night: their short name, "with …", and when it happened (`exploreCardWhen`:
+    ///   never "tonight" or "now"). The score shows only when `scoreVisible`.
+    /// - Your own: "You".
+    /// - A Pick: its label, no person, no score. A crowd route: its label and the server's
+    ///   bucket line, no person, no score.
+    public static func explore(route: ExploreRoute, scoreVisible: Bool,
+                               photoCount: Int = 0, now: Date = Date(),
+                               calendar: Calendar = .current) -> NightCardContent {
+        let cover = self.cover(photoCount: photoCount, firstStopPlaced: !route.stops.isEmpty)
+        let names = route.stopNames.isEmpty ? route.stops.map(\.name) : route.stopNames
+        switch route.kind {
+        case .pick:
+            return NightCardContent(title: route.title, who: "", label: ExplorePeekCopy.pickShortLabel, tone: .pick,
+                                    stops: names, cover: cover, photoCount: photoCount)
+        case .crowd:
+            return NightCardContent(title: route.title, who: "", label: ExplorePeekCopy.crowdLabel,
+                                    tone: .crowd, when: route.note ?? "", stops: names, cover: cover,
+                                    photoCount: photoCount)
+        case .friend, .mine:
+            let chip: Chip
+            if scoreVisible, let text = NightScoreText.text(route.score) {
+                chip = .score(text: text, visible: true)
+            } else {
+                chip = .none
+            }
+            return NightCardContent(title: route.title, who: route.kind == .mine ? "You" : ExploreNightWords.owner(route),
+                                    with: route.withLine.map { "with \($0)" },
+                                    when: exploreCardWhen(nightDate: route.nightDate, now: now, calendar: calendar) ?? "",
+                                    stops: names, chip: chip, cover: cover, photoCount: photoCount)
+        }
+    }
+
+    // MARK: VoiceOver
+
+    /// The chip in words: "Their number 4, score 8.9", "Score 8.9", "Loved it". Nil with no chip.
+    public var chipSpoken: String? {
+        switch chip {
+        case .none: return nil
+        case .score(let text, let visible): return visible ? "Score \(text)" : text
+        case .topTen(let position, let score):
+            return FriendRank.feedChipSpoken(position: position, score: score) ?? "Number \(position)"
+        }
+    }
+
+    /// The whole card as one sentence, for where the card is one button (Explore's rows):
+    /// "WV Holiday Bar Crawl, Sam, with Kemi, Last night, Dante then Bar Pisellino, Score 8.9".
+    public var spoken: String {
+        var parts = [title]
+        if let label { parts.append(label.replacingOccurrences(of: " · ", with: ", ")) }
+        if !who.isEmpty { parts.append(who) }
+        if let with { parts.append(with) }
+        if !when.isEmpty { parts.append(when.replacingOccurrences(of: " · ", with: ", ")) }
+        if !stops.isEmpty { parts.append(stops.joined(separator: " then ")) }
+        if let chipSpoken { parts.append(chipSpoken) }
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

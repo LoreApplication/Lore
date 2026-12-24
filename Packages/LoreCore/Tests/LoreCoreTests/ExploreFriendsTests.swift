@@ -148,7 +148,7 @@ final class ExploreFriendsTests: XCTestCase {
 
     // MARK: Suggested spots
 
-    func testOneRowOfSuggestionsYourNeighborhoodFirstWithoutWhatFriendsAlreadyShow() {
+    func testSuggestedSpotsYourNeighborhoodFirstWithoutWhatFriendsAlreadyShow() {
         let popular = [ExploreServerModules.HotPlace(name: "Attaboy", coordinate: smalls.coordinate, category: "Drinks")]
         let all = ExploreSuggestions.make(popular: popular, catalog: .newYork, area: "West Village", leaving: ["dante"])
         XCTAssertEqual(all.count, ExploreSuggestions.limit)
@@ -171,11 +171,98 @@ final class ExploreFriendsTests: XCTestCase {
         XCTAssertEqual(ExplorePeekCopy.spokenTitle(some, phase: .loaded), "Your friends' nights, last night")
         XCTAssertEqual(ExplorePeekCopy.title(none, phase: .loading), ExplorePeekCopy.loadingTitle)
         XCTAssertEqual(ExplorePeekCopy.title(none, phase: .loaded), "Where your friends go")
+        XCTAssertEqual(ExplorePeekCopy.title(none, first: .pick, phase: .loaded), "Nights to try")
+        XCTAssertEqual(ExplorePeekCopy.title(none, first: .crowd, phase: .failed), "Nights to try")
+        XCTAssertEqual(ExplorePeekCopy.title(none, first: .mine, phase: .loaded), "Your nights")
         XCTAssertEqual(ExploreTimeWindow.allCases.map(\.title), ["Last night", "This week", "This month", "Lately"])
-        for line in [ExplorePeekCopy.emptyLine, ExplorePeekCopy.placesTitle, ExplorePeekCopy.suggestionsTitle,
+        for line in [ExplorePeekCopy.emptyLine, ExplorePeekCopy.placesTitle, ExplorePeekCopy.picksTitle,
                      ExplorePeekCopy.loadingTitle, ExplorePeekCopy.loadFailedLine] + ExploreTimeWindow.allCases.map(\.title) {
             XCTAssertNil(line.range(of: #"\d|tonight|quiet|enough"#, options: [.regularExpression, .caseInsensitive]), line)
         }
+    }
+
+    /// The title is about your friends' nights, so the line under it says when the row goes on without them.
+    func testTheLineUnderTheTitleSaysWhoseNightsTheyAre() {
+        let sam = night("sam", "2026-12-22"), pick = night("pick", nil, kind: .pick), mine = night("me", "2026-12-22", kind: .mine)
+        XCTAssertEqual(ExplorePeekCopy.subtitle(row: [sam]), "Your friends' nights · tap one to open it")
+        XCTAssertEqual(ExplorePeekCopy.subtitle(row: [sam, pick]), "Your friends' nights, then some to try")
+        XCTAssertEqual(ExplorePeekCopy.subtitle(row: [pick]), "Suggested nights · tap one to open it")
+        XCTAssertEqual(ExplorePeekCopy.subtitle(row: [mine]), "Tap one to open it")
+        XCTAssertNil(ExplorePeekCopy.subtitle(row: []))
+    }
+
+    func testTheSmallCardsWords() {
+        let crawl = ExploreRoute(id: "x", kind: .friend, ownerDisplayName: "Sam Okafor", title: "WV Holiday Bar Crawl",
+                                 nightDate: "2026-12-22", stops: [dante, smalls, lilia], withLine: "Maya")
+        XCTAssertEqual(ExploreNightWords.byline(crawl, saysWhen: true, now: wednesday, calendar: nyc), "Sam · Last night · with Maya")
+        XCTAssertEqual(ExploreNightWords.byline(crawl, saysWhen: false, now: wednesday, calendar: nyc), "Sam with Maya")
+        let mine = night("me", "2026-12-22", kind: .mine)
+        XCTAssertEqual(ExploreNightWords.byline(mine, saysWhen: false, now: wednesday, calendar: nyc), "You · Last night",
+                       "only a friend's card leaves it to the title")
+        XCTAssertEqual(ExploreNightWords.stopsLine(crawl), "Dante, then Smalls")
+        XCTAssertEqual(ExploreNightWords.stopsLine(ExploreRoute(id: "x", kind: .friend, title: "", stops: [])), "")
+    }
+
+    // MARK: The row and the list
+
+    private func lists(_ friends: [ExploreRoute], own: [ExploreRoute] = [], picks: [ExploreRoute] = [], crowd: Bool = false,
+                       loaded: Bool = true) -> ExploreRouteLists {
+        let modules = crowd ? ExploreServerModules(crowdRoutes: [.init(stops: [dante, smalls], bucket: "10+", title: "Crowd")]) : .none
+        return ExploreRouteLists(friends: friends, own: own, picks: picks, modules: modules, now: wednesday,
+                                 reach: ExploreHome.manhattan.reach, loaded: loaded, calendar: nyc)
+    }
+
+    private var pick: ExploreRoute { night("pick", nil, kind: .pick, dante, smalls) }
+
+    func testEnoughFriendsNightsAreTheWholeRowAndTheListHasTheOnesBefore() {
+        let l = lists([night("a", "2026-12-22"), night("b", "2026-12-22"), night("c", "2026-12-22"), night("old", "2026-12-02"),
+                       night("older", "2026-11-28")], own: [night("me", "2026-12-20", kind: .mine)], picks: [pick], crowd: true)
+        XCTAssertEqual(l.browse.map(\.id), ["a", "b", "c"])
+        XCTAssertEqual(l.people.map(\.id), ["old", "older"], "not the row's again")
+        XCTAssertEqual(l.opening?.id, "a")
+        XCTAssertEqual(l.pager(for: "older").map(\.id), ["old", "older"])
+        XCTAssertEqual(l.pager(for: "pick").map(\.id), ["pick"])
+        XCTAssertEqual(l.pager(for: nil).map(\.id), ["a", "b", "c"])
+        for id in ["old", "pick", "me"] { XCTAssertTrue(l.allIds.contains(id), "\(id) opens on the map") }
+    }
+
+    func testAFewFriendsNightsLeadAndSuggestedOnesFollow() {
+        let l = lists([night("a", "2026-12-22")], own: [night("me", "2026-12-20", kind: .mine)], picks: [pick], crowd: true)
+        XCTAssertEqual(l.browse.map(\.kind), [.friend, .crowd, .pick])
+        XCTAssertEqual(l.people.map(\.id), ["a"])
+        XCTAssertEqual(l.latest.nights.map(\.id), ["a"], "the title is still only about hers")
+    }
+
+    func testABrandNewAccountHasNightsToOpen() {
+        let l = lists([], picks: [pick])
+        XCTAssertEqual(l.browse.map(\.id), ["pick"])
+        XCTAssertEqual(l.opening?.id, "pick")
+        XCTAssertTrue(l.people.isEmpty && l.places.isEmpty && l.yours.isEmpty)
+        XCTAssertTrue(l.highlights.isEmpty, "a suggestion never lights the map")
+        XCTAssertTrue(lists([], picks: [pick], loaded: false).browse.isEmpty, "not before your friends' nights can have come")
+        let nothing = lists([])
+        XCTAssertNil(nothing.opening)
+        XCTAssertTrue(nothing.pager(for: "gone").isEmpty)
+    }
+
+    /// The map opens on where you log nights, not on a suggestion.
+    func testWithYourOwnNightsTheMapOpensOnYourArea() {
+        let mine = [night("trip", "2026-12-21", kind: .mine, ExploreStop(name: "Broken Shaker", coordinate: ExploreCoordinate(latitude: 25.79, longitude: -80.13))),
+                    night("me", "2026-12-20", kind: .mine), night("old", "2026-10-01", kind: .mine)]
+        let l = lists([], own: mine, picks: [pick])
+        XCTAssertNil(l.opening)
+        XCTAssertEqual(l.yours.map(\.id), ["trip", "me", "old"])
+        // Where Lore has nothing to suggest, the row is your own nights around here.
+        let away = lists([], own: mine)
+        XCTAssertEqual(away.browse.map(\.id), ["me", "old"])
+        XCTAssertEqual(away.opening?.id, "me")
+    }
+
+    func testSuggestedNightsStartNearestFirst() {
+        let near = night("near", nil, kind: .pick, dante), far = night("far", nil, kind: .pick, lilia)
+        let none = ExploreRoute(id: "none", kind: .pick, title: "", stops: [])
+        XCTAssertEqual(ExploreRouteLists.nearestFirst([none, far, near], to: smalls.coordinate).map(\.id), ["near", "far", "none"])
+        XCTAssertEqual(ExploreRouteLists.nearestFirst([far, near], to: nil).map(\.id), ["far", "near"])
     }
 
     func testTheCardInOneSentence() {

@@ -62,7 +62,7 @@ final class ExploreTonightAppTests: XCTestCase {
         XCTAssertFalse(lists(model).browse.contains { $0.nightId == "n2" })
     }
 
-    func testOfflineNothingIsInvented() async {
+    func testOfflineALorePickLeadsAndNothingIsInvented() async {
         let model = ExploreModel()
         model.server = FixedExploreServer(value: .none)
         model.closeness = { nil }
@@ -70,7 +70,8 @@ final class ExploreTonightAppTests: XCTestCase {
         model.look(at: ExploreHome.manhattan.reach)
         await model.load()
         XCTAssertTrue(model.loadFailed)
-        XCTAssertNil(lists(model).lead)
+        XCTAssertEqual(lists(model).lead?.kind, .pick)
+        XCTAssertTrue(lists(model).people.isEmpty)
         XCTAssertTrue(lists(model).places.isEmpty)
         XCTAssertFalse(model.nearbyRecommendations.all.isEmpty, "the suggested spots still show")
     }

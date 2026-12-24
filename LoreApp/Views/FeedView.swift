@@ -611,7 +611,7 @@ struct FeedView: View {
         // Before the cards: their change draws the feed again, places' photos included.
         WeekNightIndex.shared.replacePhotoURLs(links)
         posts.replacePhotoURLs(links)
-        weekMine.replacePhotoURLs(links)
+        weekOwn.replacePhotoURLs(links)
     }
 
     /// Like and comment counts arrive after the cards, in their own request, so a

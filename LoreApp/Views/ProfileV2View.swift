@@ -1178,8 +1178,8 @@ struct FriendProfileV2Page: View {
         }
     }
 
-    /// Over the list of your nights together: the two of you with who came along, and the film strip.
-    private func sharedTop(_ ids: [String], open: @escaping (String) -> Void) -> AnyView {
+    /// Over the pictures of your nights together: the two of you with who came along.
+    private func sharedTop(_ ids: [String]) -> AnyView {
         let data = sharedData(ids)
         return AnyView(VStack(alignment: .leading, spacing: 0) {
             PeopleSharedWebView(people: data.people, friend: friendOwner, me: meOwner, nights: ids.count,
@@ -1190,7 +1190,6 @@ struct FriendProfileV2Page: View {
                                                                avatarURL: row.avatarUrl, opensFull: true)
                                     pair = nil
                                 })
-            if data.rows.count > 1 { NightsFilmStrip(rows: data.rows, onOpen: open).padding(.top, 4) }
         })
     }
 
@@ -1240,7 +1239,7 @@ struct FriendProfileV2Page: View {
             pendingProfile = nil
             openProfileOf(ref)
         }) { pair in
-            CircleNightsSheet(pair: pair, top: { open in sharedTop(pair.nightIds ?? [], open: open) })
+            CircleNightsSheet(pair: pair, top: { _ in sharedTop(pair.nightIds ?? []) })
         }
         .sheet(isPresented: $showRankInfo) {
             if let bucket = cityRank.bucket {

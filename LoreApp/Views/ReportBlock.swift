@@ -26,6 +26,8 @@ struct ModerationMenu: View {
     /// "Try this night", first in the menu (straight to the share sheet). Nil hides it: not
     /// offered on this night (`TryThisNight.isOffered`).
     var onTry: (() -> Void)? = nil
+    /// "Only me", on a night of your own.
+    var onOnlyMe: ((OnlyMeRequest) -> Void)? = nil
     /// Set when you're tagged on this night: adds "Leave this night" (just above Report), which
     /// turns this on. The caller shows the question with `.leaveNight(_:isPresented:onLeft:)`. A
     /// binding, not a second closure: callers pass `onBlocked` as a trailing closure.
@@ -37,7 +39,7 @@ struct ModerationMenu: View {
     @State private var errorText: String? = nil
 
     var body: some View {
-        if target.isActionable || onShare != nil || onTry != nil {
+        if target.isActionable || onShare != nil || onTry != nil || onOnlyMe != nil {
             Menu {
                 ForEach(feedCardMenuItems(canModerate: target.isActionable, canTry: onTry != nil)
                             .filter { $0 != .share || onShare != nil },
@@ -68,6 +70,7 @@ struct ModerationMenu: View {
                         }
                     }
                 }
+                if let onOnlyMe, case .night(let id, _, _) = target { OnlyMeMenuItem(nightId: id, ask: onOnlyMe) }
             } label: {
                 glyph
             }
@@ -101,10 +104,8 @@ struct ModerationMenu: View {
             .font(onShare == nil && onTry == nil ? Theme.caption : Theme.body).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
             .roundGlyph(filled: circled)
-            // The feed card's ••• gets the full 44 pt.
-            .frame(minWidth: onShare == nil && onTry == nil ? 34 : 44,
-                   minHeight: onShare == nil && onTry == nil ? 34 : 44)
-            .contentShape(Rectangle())
+            // The full 44 pt everywhere: beside a comment, a person and a request it was 34.
+            .minTapTarget()
     }
 
     private func block() {
@@ -718,6 +719,7 @@ struct BlockedUsersView: View {
                 }
                 .padding(18)
             }
+            .loaderFades(loading && users.isEmpty)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Blocked people")
             .navigationBarTitleDisplayMode(.inline)

@@ -34,6 +34,18 @@ final class LaunchAuditWave3Tests: XCTestCase {
         XCTAssertEqual(DraftRebuild.matches(old: old, new: [spot("x", from: 28, to: 62)]), ["b": "x"])
     }
 
+    /// A draft put back after Lore was closed knows only when each stop was.
+    func testAStopWithNoPlaceKeptIsFoundByWhenItBegan() {
+        func timed(_ id: String, _ from: Double, _ to: Double) -> DraftRebuild.Spot {
+            DraftRebuild.Spot(id: id, latitude: 0, longitude: 0, arrival: Date(timeIntervalSince1970: from * 60),
+                              departure: Date(timeIntervalSince1970: to * 60), hasPlace: false)
+        }
+        let new = [spot("draft-0", from: 0, to: 60), spot("draft-1", lat: 40.7600, from: 60, to: 90)]
+        XCTAssertEqual(DraftRebuild.matches(old: [timed("a", 60, 90)], new: new), ["a": "draft-1"], "not the one before it")
+        XCTAssertEqual(DraftRebuild.matches(old: [timed("a", 0, 60), timed("b", 60, 90)], new: new), ["a": "draft-0", "b": "draft-1"])
+        XCTAssertEqual(DraftRebuild.matches(old: [timed("a", 95, 120)], new: new), [:], "it's gone, and takes no other")
+    }
+
     // MARK: #18 and #19, Explore's map
 
     func testTheMapIsLeftWhereThePersonMovedIt() {

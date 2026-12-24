@@ -603,9 +603,17 @@ final class LogRankerTests: XCTestCase {
 
     func testMergeRankedOrderKeepsUnrankedIdsInPlace() {
         XCTAssertEqual(mergeRankedOrder(into: ["a", "u1", "b", "u2"], ranked: ["new2", "b", "a", "new1"]),
-                       ["new2", "b", "u2", "a", "u1", "new1"])
+                       ["new2", "b", "a", "u1", "new1", "u2"])
         XCTAssertEqual(mergeRankedOrder(into: ["u0", "a"], ranked: ["a", "n"]), ["u0", "a", "n"])
         XCTAssertEqual(mergeRankedOrder(into: [], ranked: ["n"]), ["n"])
+    }
+
+    /// "I was there" puts a stop with no rank at the end of its list. The next night's stop placed last
+    /// went in after it, and was saved and shown a place too low ("#4" of three).
+    func testAnUnrankedStopAtTheEndNeverPushesARankedOneDown() {
+        XCTAssertEqual(mergeRankedOrder(into: ["a", "b", "there"], ranked: ["a", "b", "new"]), ["a", "b", "new", "there"])
+        XCTAssertEqual(mergeRankedOrder(into: ["there"], ranked: ["new"]), ["new", "there"])
+        XCTAssertEqual(mergeRankedOrder(into: ["a", "there"], ranked: ["new", "a"]), ["new", "a", "there"])
     }
 
     func testCopy() {

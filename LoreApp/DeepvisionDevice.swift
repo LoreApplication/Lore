@@ -21,27 +21,53 @@ import LoreCore
 ///
 /// Read on the phone, used for the draft and dropped: never saved, logged or sent.
 ///
-/// On while `LaunchFlags.deepvisionMotion` is (it is). The first read makes iOS ask for
-/// Motion & Fitness (the app's NSMotionUsageDescription says why); after a No it's never read.
+/// On while `LaunchFlags.deepvisionMotion` is (it is). Reading never asks: only `ask()` puts up
+/// iOS's Motion & Fitness prompt, from first run's motion screen or a row that says what it's for
+/// (`PermissionNudgeRule`), so an account from before that screen gets a sentence first too.
 /// Core Motion keeps about a week, so this is for the morning draft, not for "Add past nights".
 enum MotionActivityReader {
     /// The phone's activity in `window`, oldest first. Empty when it isn't read: the flag is off,
-    /// the phone doesn't keep it, the person said no, or the window hasn't started.
+    /// the phone doesn't keep it, the person hasn't said yes, or the window hasn't started.
     static func samples(in window: DateInterval, now: Date = Date()) async -> [MotionSample] {
-        guard LaunchFlags.deepvisionMotion, CMMotionActivityManager.isActivityAvailable() else { return [] }
-        let status = CMMotionActivityManager.authorizationStatus()
-        guard status == .authorized || status == .notDetermined else { return [] }
+        guard LaunchFlags.deepvisionMotion, CMMotionActivityManager.isActivityAvailable(),
+              CMMotionActivityManager.authorizationStatus() == .authorized else { return [] }
         let end = min(window.end, now)
         guard end > window.start else { return [] }
+        return await query(from: window.start, to: end)
+    }
+
+    /// Core Motion's own read. Before iOS has an answer, this is what makes it ask.
+    private static func query(from start: Date, to end: Date) async -> [MotionSample] {
         let manager = CMMotionActivityManager()
         return await withCheckedContinuation { (continuation: CheckedContinuation<[MotionSample], Never>) in
-            manager.queryActivityStarting(from: window.start, to: end, to: OperationQueue()) { activities, _ in
+            manager.queryActivityStarting(from: start, to: end, to: OperationQueue()) { activities, _ in
                 // The manager has to outlive its question.
                 withExtendedLifetime(manager) {
                     continuation.resume(returning: (activities ?? []).map(MotionActivityReader.sample))
                 }
             }
         }
+    }
+
+    /// What iOS says about Motion & Fitness. Yes where there's nothing to ask: the flag is off, or
+    /// the phone doesn't keep motion.
+    static func permission() -> PermissionAnswer {
+        guard LaunchFlags.deepvisionMotion, CMMotionActivityManager.isActivityAvailable() else { return .allowed }
+        switch CMMotionActivityManager.authorizationStatus() {
+        case .authorized: return .allowed
+        case .notDetermined: return .notAsked
+        default: return .denied
+        }
+    }
+
+    /// First run's motion screen, and the row: a look at the last minute makes iOS ask. What it
+    /// reads is dropped.
+    static func ask() async -> Bool {
+        if permission() == .notAsked {
+            let now = Date()
+            _ = await query(from: now.addingTimeInterval(-60), to: now)
+        }
+        return permission().isYes
     }
 
     static func sample(_ activity: CMMotionActivity) -> MotionSample {

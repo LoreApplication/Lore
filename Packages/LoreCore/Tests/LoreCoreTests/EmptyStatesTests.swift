@@ -10,14 +10,11 @@ final class EmptyStatesTests: XCTestCase {
 
     // MARK: Feed
 
-    func testFollowingNobodyWithNoNightsShowsTheExample() {
+    func testFollowingNobodyShowsTheFirstRunCard() {
         XCTAssertEqual(feedEmptyState(isLoading: false, loadFailed: false, followedIds: [], nightOwnerIds: []),
-                       .firstRun(showsExample: true))
-    }
-
-    func testFollowingNobodyWithYourOwnNightsDropsTheExampleSoYoursShow() {
+                       .firstRun)
         XCTAssertEqual(feedEmptyState(isLoading: false, loadFailed: false, followedIds: [], nightOwnerIds: [me, me]),
-                       .firstRun(showsExample: false))
+                       .firstRun)
     }
 
     func testFollowingSomeoneWithNoNightsAnywhereAsksToInvite() {
@@ -31,7 +28,7 @@ final class EmptyStatesTests: XCTestCase {
                        .invite)
     }
 
-    /// Launch bug bash: a first page full of your own nights said "Lore's better with your people."
+    /// Launch bug bash: a first page full of your own nights asked to invite friends
     /// though friends' nights were further down.
     func testAPageOfYourOwnNightsWithMoreToLoadDoesNotAskToInvite() {
         XCTAssertEqual(feedEmptyState(isLoading: false, loadFailed: false, followedIds: [sam],
@@ -69,6 +66,16 @@ final class EmptyStatesTests: XCTestCase {
         XCTAssertEqual(EmptyStates.feedInvite.action, .inviteFriends)
         XCTAssertEqual(EmptyStateAction.logNight.buttonTitle, "Log a night")
         XCTAssertEqual(EmptyStateAction.inviteFriends.buttonTitle, "Invite friends")
+    }
+
+    func testAnEmptyScreenSaysWhatToDoInPlainWords() {
+        XCTAssertEqual(EmptyStates.feedInvite.line, "Invite the people you go out with to see their nights here.")
+        XCTAssertEqual(EmptyStates.activity.line,
+                       "When friends react to your nights, comment or add you to one, it shows up here.")
+        XCTAssertEqual(StateScreen.saved.emptyLine, "Search for a place above and it lands here.")
+        for screen in StateScreen.allCases {
+            XCTAssertNil(screen.emptyLine.range(of: #"\b(web|sky|orbit|glow)\b"#, options: .regularExpression), screen.emptyLine)
+        }
     }
 
     func testOneWarmSentenceWithNoCountsStreaksOrGuilt() {

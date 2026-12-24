@@ -497,12 +497,14 @@ public func suggestedBand(forScore score: Double, config: RankingConfig = .stand
 
 /// Puts a ranked order back into a full list that may also hold unranked ids (no bucket).
 /// The ranked ids take the order of `ranked`, including ids `full` doesn't have yet; each
-/// unranked id stays right after the id it followed in `full` (first when it led the list).
+/// unranked id stays right after the id it followed in `full` (first when it led the list). Those at
+/// the end of `full`, where a stop with no rank goes, stay at the end: nothing ranked goes after them.
 public func mergeRankedOrder(into full: [String], ranked: [String]) -> [String] {
     let rankedSet = Set(ranked)
     var out = ranked
     var previous: String? = nil
-    for id in full {
+    let end = full.lastIndex(where: rankedSet.contains).map { $0 + 1 } ?? 0
+    for id in full[..<end] {
         if rankedSet.contains(id) {
             previous = id
             continue
@@ -514,5 +516,5 @@ public func mergeRankedOrder(into full: [String], ranked: [String]) -> [String] 
         }
         previous = id
     }
-    return out
+    return out + full[end...]
 }

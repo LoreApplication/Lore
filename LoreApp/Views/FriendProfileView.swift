@@ -204,17 +204,22 @@ struct FollowPill: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            FaceliftHaptics.answer(adds: state == .none)
+            action()
+        } label: {
             Text(title)
                 .font(Theme.caption).fontWeight(.semibold)
                 // "Following" and "Requested" use `text` for the reason RequestPill gives below.
                 .foregroundColor(RequestPill.foreground(filled: state == .none))
                 .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(state == .none ? Theme.accent : Theme.border)
-                .cornerRadius(Theme.radiusLG)
+                // Ink on the pastel gradient, as RequestPill: on the accent it was about 3.3:1.
+                .background { FaceliftAccentGround(shape: Capsule(), on: state == .none, off: RequestPill.fill(filled: false)) }
                 .fixedSize()
+                .opacity(busy ? 0.6 : 1)
                 .minTapTarget()
         }
+        .buttonStyle(PressResponseStyle(scale: 0.94))
         .disabled(busy)
         .accessibilityLabel(name.map { "\(title), \($0)" } ?? title)
         .accessibilityHint(hint)
@@ -252,15 +257,20 @@ struct RequestPill: View {
     static func fill(filled: Bool) -> Color { filled ? faceliftRGB(FaceliftPalette.pastel[0].hex) : Theme.border }
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            FaceliftHaptics.answer(adds: filled)
+            action()
+        } label: {
             Text(title)
                 .font(Theme.caption).fontWeight(.semibold)
                 .foregroundColor(Self.foreground(filled: filled))
                 .padding(.horizontal, 14).padding(.vertical, 7)
                 .background { FaceliftAccentGround(shape: Capsule(), on: filled, off: Self.fill(filled: false)) }
                 .fixedSize()
+                .opacity(disabled ? 0.6 : 1)
                 .minTapTarget()
         }
+        .buttonStyle(PressResponseStyle(scale: 0.94))
         .disabled(disabled)
     }
 }
@@ -439,6 +449,12 @@ final class FriendProfileModel: ObservableObject {
 
     var initial: String { String((username.isEmpty ? shownName : username).prefix(1)).uppercased() }
 
+    /// Nothing of theirs to show yet: the profile, then their first nights, are on their way.
+    var isWaiting: Bool {
+        if blocked { return false }
+        return loading || (!loadFailed && canSeeNights && nightsLoading && posts.isEmpty)
+    }
+
     /// First appearance only. Coming back from a pushed profile doesn't reload.
     func load() async {
         guard !didLoad else { return }
@@ -578,9 +594,9 @@ final class FriendProfileModel: ObservableObject {
     func resignPhotos() async {
         let urls = posts.allPhotoURLs
         guard !urls.isEmpty else { return }
-        let fresh = await SupabaseAPI.shared.resolveNightPhotoURLs(urls)
+        let links = await SupabaseAPI.shared.refreshedPhotoLinks(urls)
         guard !Task.isCancelled else { return }
-        posts.replacePhotoURLs(fresh)
+        posts.replacePhotoURLs(links)
     }
 
     /// Like and comment counts for cards that just arrived. A failure leaves them at zero.
@@ -828,6 +844,7 @@ struct FriendProfileView: View {
                 }
             }
         }
+        .loaderFades(model.isWaiting)
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.scrollFriendProfileNotification)) { _ in
             proxy.scrollTo(FriendSimpleNights.togetherAnchor, anchor: .top)
@@ -997,8 +1014,9 @@ struct FriendProfileView: View {
     private var nights: some View {
         if model.blocked {
             blockedNote
-        } else if model.loading {
-            ScreenLoading(screen: .profile, padding: 40)
+        } else if model.isWaiting {
+            // One loader for both, so it doesn't start again between them.
+            ScreenLoading(screen: model.loading ? .profile : .nights, padding: 40)
         } else if model.loadFailed {
             note(icon: "person.slash", text: "Couldn't load this profile.") {
                 Task { await model.reload() }
@@ -1010,8 +1028,6 @@ struct FriendProfileView: View {
             } else {
                 note(icon: "heart", text: lockedText)
             }
-        } else if model.nightsLoading && model.posts.isEmpty {
-            ScreenLoading(screen: .nights, padding: 40)
         } else if model.nightsFailed && model.posts.isEmpty {
             note(icon: "heart", text: "Couldn't load their nights.") {
                 Task { await model.loadNights() }

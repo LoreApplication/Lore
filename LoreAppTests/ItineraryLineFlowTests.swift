@@ -33,10 +33,9 @@ final class ItineraryLineFlowTests: XCTestCase {
             .scaledValue(for: 3.5, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
     }
 
-    /// The example post's stops, as the example card builds them (the time on the first stop).
+    /// The example night's stops, with the time on the first one.
     private func exampleStops(withTime: Bool = true) -> [FeedStop] {
-        let post = FirstRunExamples.feedPost
-        return feedStops(post.stops, start: withTime ? post.startMinutes : nil)
+        feedStops(FirstRunExamples.nightStops, start: withTime ? 20 * 60 : nil)
     }
 
     /// The route Ben reviewed: the example post's stops before #247 made it a two-bar West Village

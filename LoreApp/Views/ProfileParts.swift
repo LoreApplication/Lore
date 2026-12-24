@@ -11,6 +11,8 @@ import LoreCore
 /// Scroll anchors on Profile.
 enum ProfileScrollID: Hashable {
     case top
+    /// Lately, on Profile v2's Nights tab.
+    case lately
     /// A night's card, or the #1 hero for the #1 night.
     case night(String)
 }
@@ -915,15 +917,9 @@ enum HeroCardCache {
         let requested = Array(data.photoURLs.prefix(ShareCardView.maxPhotos))
         let images = await loadImages(requested)
         guard !Task.isCancelled else { return nil }
-        // Night mode (#185): the background comes from the main photo (the first that loaded),
-        // made off the main thread as in the share editor.
-        let main = SendableImage(image: data.photoURLs.lazy.compactMap { images[$0] }.first)
-        let backdrop = await Task.detached(priority: .userInitiated) {
-            SendableImage(image: main.image.flatMap(NightBackdrop.make(from:)))
-        }.value.image
-        guard !Task.isCancelled else { return nil }
-        let renderer = ImageRenderer(content: ShareCardView(data: data, images: images, backdrop: backdrop,
-                                                            showsWordmark: false))
+        let main = data.photoURLs.first { images[$0] != nil }
+        let renderer = ImageRenderer(content: StoryCardView(data: data, photo: main.flatMap { images[$0] },
+                                                            prints: data.storyPrints(main: main, images: images)))
         renderer.scale = 2
         guard let image = renderer.uiImage else { return nil }
         // Kept only when every photo made it. A card drawn offline (as the no-photo receipt, or
@@ -957,7 +953,7 @@ enum HeroCardCache {
     }
 }
 
-/// The #1 night as its share card, full width, without the wordmark. A tap opens the night.
+/// The #1 night as its share card, full width. A tap opens the night.
 struct HeroNightCard: View {
     let data: ShareCardData
     let cacheKey: String
@@ -1130,6 +1126,9 @@ struct SimpleNightRow: View {
     /// The largest rank in the list this row is in, so every row's rank column is one width and
     /// the titles line up (`NightRankColumn`). Nil: this row's own rank.
     var widestRank: Int? = nil
+    /// One of your own nights: the lock by its date when it is Only me.
+    var ownNightId: String? = nil
+    @ObservedObject private var visibility = OwnNightVisibility.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .title3) private var thumb: CGFloat = 48
     @ScaledMetric(relativeTo: .subheadline) private var rankWidth: CGFloat = 24
@@ -1168,7 +1167,7 @@ struct SimpleNightRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([rank.map { "Number \($0)" }, title, meta.isEmpty ? nil : meta,
                              score.map { scoreIsNumber ? "Score \($0)" : $0 }]
-            .compactMap { $0 }.joined(separator: ", "))
+            .compactMap { $0 }.joined(separator: ", ") + visibility.spokenSuffix(ownNightId))
     }
 
     /// A number ("8.1"), not a band's words ("Loved it").
@@ -1208,9 +1207,11 @@ struct SimpleNightRow: View {
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
             if !meta.isEmpty {
-                Text(meta)
-                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                OnlyMeDated(nightId: ownNightId) {
+                    Text(meta)
+                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
@@ -1355,7 +1356,7 @@ struct NightsWithPersonSheet: View {
                                                score: simpleRowScore(model.eveningScores[id],
                                                                      scoresVisible: model.nightScoresVisible,
                                                                      bandLabel: model.db.eveningBucket[id].map { band(for: $0).label }),
-                                               widestRank: widestRank)
+                                               widestRank: widestRank, ownNightId: id)
                             }
                             .buttonStyle(.plain)
                         }

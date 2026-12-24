@@ -87,6 +87,18 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
    filled in, Sam signs up (18+) and the night is claimed. Sam sees it in his feed as a night he
    was at, adds it and finds it in his Nights. Noah opens Lore again: Sam is tagged on the night
    and in Your people. Three launches and two rankings, several minutes: nightly only.
+9. **Explore's panel** (`ExplorePanelJourneyTests.swift`): swipe the night cards sideways, raise the
+   panel to the whole screen, scroll its list, pull it back down with one finger, then the handle
+   and the Map button. A second journey opens the search and checks the nav bar stays behind the
+   keyboard. Nightly, or by name with Run workflow.
+10. **Saving a place** (`ListsPlaceJourneyTests.swift`): Lists → Want to try, saves a place, opens its
+   page (a friend's night there, Apple Maps, Saved), goes back, and opens it again from Lists.
+11. **New Year's** (`NewYearsJourneyTests.swift`): joining on December 31 at 8 PM ends on the tabs;
+   joining on January 1 with every permission refused ends on "Log your New Year's Eve"; opening Lore on
+   January 1 opens it by itself, five stops across midnight (one with no place) and six friends (two on
+   Lore) go all the way to Profile; and when a friend already built the night, theirs opens instead.
+   The clock is `-LoreNewYearsNow` (the year is 2028, so a run on a real January 1 is the same).
+   Nightly, or by name with Run workflow.
 
 Each journey saves screenshots at its key steps and a `steps.log`.
 

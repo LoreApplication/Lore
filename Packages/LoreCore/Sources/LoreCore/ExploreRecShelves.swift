@@ -45,7 +45,7 @@ public enum ExploreShelves {
     /// catalogue's order, thin ones last. Empty shelves aren't shown.
     public static func make(catalog: NightRecommendationCatalog, area: String?) -> [ExploreShelf] {
         var out: [ExploreShelf] = []
-        if let area, let name = catalog.neighborhoods.first(where: { matches($0, area) }) {
+        if let area, let name = catalog.neighborhoods.first(where: { ExploreNeighbourhoods.matches($0, area) }) {
             let places = catalog.inNeighborhood(name)
             if !places.isEmpty { out.append(ExploreShelf(kind: .bestIn(name), places: Array(places.prefix(perShelf)))) }
         }
@@ -54,19 +54,5 @@ public enum ExploreShelves {
         }
         out += collections.filter { $0.places.count >= thinShelf } + collections.filter { $0.places.count < thinShelf }
         return out
-    }
-
-    /// The catalogue's name for a neighbourhood ("FiDi" for "Financial District"), case and
-    /// accents aside.
-    public static func matches(_ catalogName: String, _ area: String) -> Bool {
-        let a = fold(catalogName), b = fold(area)
-        if a == b { return true }
-        let aliases: [String: String] = ["financial district": "fidi", "lower east side": "les"]
-        return aliases[a] == b || aliases[b] == a
-    }
-
-    private static func fold(_ s: String) -> String {
-        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 }

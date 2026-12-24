@@ -304,6 +304,12 @@ struct YearReview {
         return years.sorted(by: >)
     }
 
+    /// Whether `year` is still going: by the night it is at `now`, like `years(for:)`. At 2 AM on
+    /// January 1 the calendar's year said New Year's Eve's was already over.
+    static func isCurrent(_ year: Int, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        year == calendar.component(.year, from: nightDay(of: now, calendar: calendar))
+    }
+
     /// This year once it has a night; before that (early January), the latest year that does.
     /// "This year" follows the night it is at `now` (`nightDay`), like `years(for:)`.
     static func defaultYear(for nights: [StatNight], now: Date = Date(), calendar: Calendar = .current) -> Int {

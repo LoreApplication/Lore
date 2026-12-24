@@ -184,7 +184,7 @@ final class FaceliftApplyAppTests: XCTestCase {
         renders(NightPageStopRow(venue: venue, highlight: true, number: 1), "stop row")
     }
 
-    /// The cover's chips show on a card with photos, and the score moves into the chip.
+    /// A photo leads the card; with no photo, place or date it starts at its name.
     func testFeedCardWithACoverIsTallerThanWithout() {
         let base = FeedPost(id: "0de00000-0000-4000-8000-000000000032", who: "ben", initials: "B", when: "10h",
                             dateLabel: "Dec 18", title: "WV Holiday Bar Crawl", person: "", score: 9.6,
@@ -195,8 +195,8 @@ final class FaceliftApplyAppTests: XCTestCase {
         let width: CGFloat = 381
         let plain = XLLayoutProbe.fittingSize(FeedPostCard(post: .constant(base)), width: width, size: .large)
         let photo = XLLayoutProbe.fittingSize(FeedPostCard(post: .constant(covered)), width: width, size: .large)
-        // The cover is 4:3 across the card, less its 6 pt inset each side.
-        XCTAssertGreaterThan(photo.height - plain.height, (width - 12) * 0.7)
+        // No date, so no sky to leave room for either.
+        XCTAssertEqual(photo.height - plain.height, CGFloat(NightBriefLayout.photoHeight), accuracy: 1)
         XCTAssertLessThanOrEqual(photo.width, width + 1)
     }
 }

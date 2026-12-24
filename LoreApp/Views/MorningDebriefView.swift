@@ -17,7 +17,7 @@ struct MorningDebriefView: View {
     /// set, the debrief shows the draft (or, with nothing to offer, the plain prompt) instead of
     /// a recap.
     var draft: AutoDraftModel? = nil
-    /// "Rank it →" (the flow opens on ranking) or "Edit details" (New night out, filled in).
+    /// "Rank it →" (the flow opens on ranking) or "Log another night" (New night out, empty).
     var onOpenDraft: (FlowState) -> Void = { _ in }
 
     /// The time now. Screenshots pass a morning, so they come out the same at any hour.
@@ -475,12 +475,21 @@ struct MorningDebriefView: View {
 
 /// Photo library access, as the morning draft sees it.
 enum DraftPhotoAccess: Equatable {
-    /// Never asked: the draft asks in context, the first time it would use photos.
+    /// Never asked: a row asks where they'd help (`PermissionNudgeRule`).
     case notAsked
     /// All photos or a limited selection.
     case allowed
-    /// Denied or restricted: the draft works from visits alone, and says photo access is off.
+    /// Denied or restricted: the draft works from visits alone, and the row opens Settings.
     case denied
+
+    /// The same, as the permission row reads it.
+    var answer: PermissionAnswer {
+        switch self {
+        case .notAsked: return .notAsked
+        case .allowed: return .allowed
+        case .denied: return .denied
+        }
+    }
 }
 
 /// Where the morning draft reads the phone: visits, photos and nearby places. The app uses
@@ -500,6 +509,9 @@ protocol NightDraftSources: AnyObject {
     func photos(in window: DateInterval) -> [DraftPhoto]
     /// Shows iOS's photo prompt (only ever from the draft, in context).
     func requestPhotoAccess() async -> DraftPhotoAccess
+    /// What the night's permission row reads and asks (`PermissionNudgeRule`). A requirement, so a
+    /// call through the protocol reaches the device's own location and motion.
+    var nudges: PermissionNudgeServices { get }
     /// Places around a stop (`nearbyPlaces`).
     func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate]
     /// The same within `radius` meters (`NightDraftRules.lookupRadius`: wider for a vague photo
@@ -553,6 +565,14 @@ protocol NightDraftSources: AnyObject {
 }
 
 extension NightDraftSources {
+    /// Photos alone: stand-ins have nothing to say about location or motion.
+    var nudges: PermissionNudgeServices {
+        PermissionNudgeServices(
+            answers: { PermissionNudgeAnswers(photos: self.photoAccess.answer) },
+            ask: { permission in
+                if permission == .photos { _ = await self.requestPhotoAccess() }
+            })
+    }
     func motion(in window: DateInterval) async -> [MotionSample] { [] }
     func crowd(for query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd] { [:] }
     var photosLimited: Bool { false }
@@ -600,8 +620,8 @@ final class AutoDraftModel: ObservableObject {
         var area: String?
         var latitude: Double
         var longitude: Double
-        let arrival: Date
-        let departure: Date
+        var arrival: Date
+        var departure: Date
         let fromVisit: Bool
         /// The stop's photos, oldest first.
         let photoIds: [String]
@@ -631,6 +651,12 @@ final class AutoDraftModel: ObservableObject {
         /// What Lore guessed here and where the phone was, for telling Lore's crowd data what the
         /// person answered (`DeepvisionFeedbackContext`). Nil for a stop with no guess to answer.
         var asked: DeepvisionFeedbackContext? = nil
+        /// When the phone was there, once the person has moved the stop to another time.
+        var detected: DateInterval? = nil
+        /// From "Add a place": the phone has nothing from it.
+        var isAdded = false
+        /// Put back after Lore was closed (`NightDraftEdits`), until the draft finds the stop again.
+        var restored = false
 
         /// Goes into the log flow: sure, or confirmed.
         var included: Bool { isSure || confirmed }
@@ -645,6 +671,12 @@ final class AutoDraftModel: ObservableObject {
                                             latitude: latitude, longitude: longitude)
         }
 
+        /// The place it has now, as one to choose.
+        var candidate: DraftPlaceCandidate {
+            DraftPlaceCandidate(name: name, category: category, latitude: latitude, longitude: longitude, area: area,
+                                subtype: isPrivatePlace ? PrivatePlace.subtype : nil)
+        }
+
         /// Where the stop is, for the city a search stays in (`PlaceSearchCity`).
         var searchSpot: StopSearchMapModel.Spot {
             StopSearchMapModel.Spot(name: name, area: area, latitude: latitude, longitude: longitude)
@@ -654,16 +686,21 @@ final class AutoDraftModel: ObservableObject {
         func spot(id: String) -> DraftRebuild.Spot {
             DraftRebuild.Spot(id: id, latitude: stopSpot?.latitude ?? latitude,
                               longitude: stopSpot?.longitude ?? longitude,
-                              arrival: arrival, departure: departure)
+                              arrival: detected?.start ?? arrival, departure: detected?.end ?? departure,
+                              hasPlace: !restored || isAdded)
         }
     }
 
     let nightDate: String
     @Published private(set) var phase: Phase
-    @Published private(set) var stops: [ReviewStop]
+    @Published private(set) var stops: [ReviewStop] { didSet { keepEdits() } }
     @Published private(set) var photoAccess: DraftPhotoAccess
     @Published private(set) var thumbnails: [String: UIImage]
-    /// True while "Rank it" or "Edit details" loads the photos for the log flow.
+    /// The name typed for the night. Empty: `suggestedTitle`.
+    @Published var title = "" { didSet { keepEdits() } }
+    /// "Only me": the night is saved private from the start.
+    @Published var onlyMe = false { didSet { keepEdits() } }
+    /// True while "Rank it" loads the photos for the log flow.
     @Published private(set) var opening = false
     private(set) var fromVisits = false
     private(set) var fromPhotos = false
@@ -689,13 +726,19 @@ final class AutoDraftModel: ObservableObject {
     /// night is kept (`DeepvisionFeedback`). Nil: answers aren't held. Held and sent only while
     /// `LaunchFlags.deepvisionFeedback` is on, which it is.
     private let feedback: DeepvisionFeedbackOutbox?
+    /// Where the changes made here are kept, so iOS closing Lore doesn't lose them. Nil: not kept.
+    private let edits: NightDraftEditStore?
+    /// Whose draft this is: nothing is kept once someone else is signed in.
+    private let owner: String?
 
     init(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
          now: @escaping () -> Date = Date.init, loggedPlaces: @escaping () async -> [KnownPlace] = { [] },
          corrections: PlaceCorrectionStore? = nil, feedback: DeepvisionFeedbackOutbox? = nil,
-         dismissals: NightDraftDismissalStore = .shared) {
+         dismissals: NightDraftDismissalStore = .shared, edits: NightDraftEditStore? = nil) {
         self.nightDate = nightDate
         self.sources = sources
+        self.edits = edits
+        owner = edits?.userId()
         self.calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
         self.now = now
         self.dismissals = dismissals
@@ -703,9 +746,23 @@ final class AutoDraftModel: ObservableObject {
         self.corrections = corrections
         self.feedback = feedback
         phase = .drafting
-        stops = []
+        // Left part way through, and Lore was closed since: `build` puts these on the draft, as it does
+        // when photos are allowed part way through.
+        let left = edits?.load(nightDate)
+        stops = left?.stops.map(\.reviewStop) ?? []
+        takenOff = left?.takenOffSpots ?? []
         photoAccess = sources.photoAccess
         thumbnails = [:]
+        title = left?.title ?? ""
+        onlyMe = left?.onlyMe ?? false
+    }
+
+    private func keepEdits() {
+        guard let edits, let owner, edits.userId() == owner else { return }
+        guard isEdited else { return edits.clear(date: nightDate) }
+        edits.save(NightDraftEdits(ownerId: owner, date: nightDate, title: title, onlyMe: onlyMe,
+                                   stops: stops.filter(\.confirmed).map(NightDraftEdits.Stop.init),
+                                   takenOff: takenOff.map { DateInterval(start: $0.arrival, end: $0.departure) }))
     }
 
     /// A finished draft, for screenshots and layout tests.
@@ -716,6 +773,8 @@ final class AutoDraftModel: ObservableObject {
         self.sources = sources
         self.calendar = calendar
         self.dismissals = dismissals
+        edits = nil
+        owner = nil
         now = Date.init
         loggedPlaces = { [] }
         corrections = nil
@@ -768,9 +827,13 @@ final class AutoDraftModel: ObservableObject {
     /// The night "+" (`fromPlus`) or "Log last night" opens as a draft, or nil for New night out
     /// as usual: only once your nights have loaded, and never a night you said wasn't a night
     /// out (unless new photos came since). RootView's `openLastNightDraft`.
-    static func nightToDraft(fromPlus: Bool, now: Date, calendar: Calendar, loggedNightDates: Set<String>,
-                             libraryApplied: Bool, sources: NightDraftSources,
+    /// `hasTypedDraft`: a night you were in the middle of logging is saved on the phone. "+" opens
+    /// that one; what you typed comes before what the phone worked out.
+    static func nightToDraft(fromPlus: Bool, hasTypedDraft: Bool = false, now: Date, calendar: Calendar,
+                             loggedNightDates: Set<String>, libraryApplied: Bool,
+                             sources: NightDraftSources,
                              dismissals: NightDraftDismissalStore = .shared) async -> String? {
+        if fromPlus, hasTypedDraft { return nil }
         let night = fromPlus
             ? NightDraftRules.plusDraftNight(now: now, calendar: calendar, loggedNightDates: loggedNightDates)
             : NightDraftRules.promptNight(now: now, calendar: calendar, loggedNightDates: loggedNightDates,
@@ -783,13 +846,17 @@ final class AutoDraftModel: ObservableObject {
         return night
     }
 
-    /// Something on the draft was answered: a stop confirmed, changed or taken off.
-    private var isAnswered: Bool { stops.contains(where: \.confirmed) || !takenOff.isEmpty }
+    /// Something on the draft was answered or changed (a stop, the name, who sees it), so closing it
+    /// mustn't lose it. Never once it was put away.
+    var isEdited: Bool {
+        !isPutAway && (stops.contains(where: \.confirmed) || !takenOff.isEmpty || !title.isEmpty || onlyMe)
+    }
+    private var isPutAway = false
 
     /// Whether this draft, on screen, stays when `night`'s is asked for: it is that night's, or it has
     /// answers a new one would lose.
     func staysOnScreen(asking night: String) -> Bool {
-        isAnswered || (night == nightDate && phase != .nothing)
+        isEdited || (night == nightDate && phase != .nothing)
     }
 
     /// "Not a night out": kept on this phone for this night, with the photos its window has now,
@@ -839,7 +906,7 @@ final class AutoDraftModel: ObservableObject {
         let events = NightDraftRules.nightEvents(calendarEvents, nightDate: nightDate, calendar: calendar)
         let found = NightDraftRules.candidateStops(visits: visits, photos: photos, nightDate: nightDate,
                                                    now: now(), calendar: calendar)
-        // A night has a handful of stops; a long day of errands shouldn't mean dozens of lookups.
+        // Every stop of the night, and not a long day of errands before it.
         let possible = NightDraftRules.lookupStops(NightDraftRules.addingEvents(events, to: found),
                                                    nightDate: nightDate, calendar: calendar)
         let history = PlaceHistory(logged: await loggedPlaces(), corrections: corrections?.all ?? [])
@@ -873,13 +940,20 @@ final class AutoDraftModel: ObservableObject {
         // the stay was and where it came in the night and, when asked, what Lore's crowd and your
         // friends logged there (one call for the whole night).
         let heights = photos.compactMap { LocatedAltitude($0) }
-        let query = NightDraftRules.crowdQuery(for: candidates, calendar: calendar)
+        // A long crawl has more stops than Apple Maps answers for at once: the rest are kept with no
+        // place, for the person to name.
+        let lookups = NightDraftRules.lookups(candidates)
+        let query = NightDraftRules.crowdQuery(for: candidates, only: lookups, calendar: calendar)
         var answers: [String: DeepvisionCrowd] = [:]
         if !query.stops.isEmpty { answers = await sources.crowd(for: query) }
         var matches: [DraftVenueMatch?] = []
         // What the stops so far turned out to be: a night rarely has two dinners.
         var earlier: [StopStay.Earlier] = []
         for (i, stop) in candidates.enumerated() {
+            guard lookups.contains(i) else {
+                matches.append(nil)
+                continue
+            }
             // Read while the places are looked up, so the draft comes up no later.
             let media = stop.mediaIds
             let first = firstLooks[i]
@@ -948,7 +1022,8 @@ final class AutoDraftModel: ObservableObject {
             var name = assessed.match?.place.name ?? stop.eventName
             // A night at someone's place takes no name from the street it was on.
             if assessed.isSomeonesPlace { name = PrivatePlace.defaultName }
-            if name == nil { name = await sources.streetName(near: stop.latitude, stop.longitude) }
+            // Nor does a late stop that could be home.
+            if name == nil, !stop.maybeHome { name = await sources.streetName(near: stop.latitude, stop.longitude) }
             review.append(ReviewStop(id: "draft-\(i)", name: name ?? Self.unnamedStop,
                                      category: assessed.match?.place.category ?? .other,
                                      area: assessed.match?.place.area,
@@ -990,17 +1065,28 @@ final class AutoDraftModel: ObservableObject {
         var out = fresh.filter { !gone.contains($0.id) }
         for old in answered {
             if let i = out.firstIndex(where: { $0.id == matches[old.id] }) {
+                // What was put back has no list of its own: the guess made again, and its others.
+                let guess = out[i].isPrivatePlace || out[i].isUnplaced ? [] : [out[i].candidate]
+                let choices = PlaceChoices.distinct(guess + out[i].alternatives, besides: old.candidate)
                 out[i].name = old.name
                 out[i].category = old.category
                 out[i].area = old.area
                 out[i].latitude = old.latitude
                 out[i].longitude = old.longitude
-                out[i].alternatives = old.alternatives
+                out[i].alternatives = old.restored ? choices : old.alternatives
                 out[i].options = []
                 out[i].isPrivatePlace = old.isPrivatePlace
+                // A street with no place on it, often a home, still keeps no map spot.
+                out[i].isUnplaced = old.isUnplaced
                 out[i].eventTitle = old.eventTitle ?? out[i].eventTitle
-                out[i].asked = old.asked
+                if !old.restored { out[i].asked = old.asked }
                 out[i].confirmed = true
+                // A time set by hand stands too.
+                if old.detected != nil {
+                    out[i].detected = DateInterval(start: out[i].arrival, end: max(out[i].arrival, out[i].departure))
+                    out[i].arrival = old.arrival
+                    out[i].departure = old.departure
+                }
             } else {
                 // Its photos, unless another stop has them now.
                 let elsewhere = Set(out.flatMap(\.photoIds))
@@ -1009,8 +1095,9 @@ final class AutoDraftModel: ObservableObject {
                                       arrival: old.arrival, departure: old.departure, fromVisit: old.fromVisit,
                                       photoIds: old.photoIds.filter { !elsewhere.contains($0) }, isSure: old.isSure,
                                       confirmed: true, alternatives: old.alternatives,
-                                      isPrivatePlace: old.isPrivatePlace, eventTitle: old.eventTitle,
-                                      stopSpot: old.stopSpot, clipCount: old.clipCount, asked: old.asked))
+                                      isPrivatePlace: old.isPrivatePlace, isUnplaced: old.isUnplaced,
+                                      eventTitle: old.eventTitle, stopSpot: old.stopSpot, clipCount: old.clipCount, asked: old.asked,
+                                      detected: old.detected, isAdded: old.isAdded, restored: old.restored))
             }
         }
         return out.sorted { $0.arrival < $1.arrival }
@@ -1070,6 +1157,9 @@ final class AutoDraftModel: ObservableObject {
         return "\(f.string(from: day)) · \(source)"
     }
 
+    /// A stop's time on the timeline, on the night's own clock (`NightDraftRules.nightCalendar`).
+    func timelineMinutes(of stop: ReviewStop) -> Int { NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar) }
+
     /// "11 PM" for a stop.
     func time(of stop: ReviewStop) -> String { NightDraftText.time(stop.arrival, calendar: calendar) }
 
@@ -1123,6 +1213,8 @@ final class AutoDraftModel: ObservableObject {
 
     /// "Not a night out": the draft is put away, and what was answered on it is forgotten.
     func putAway() {
+        isPutAway = true
+        keepEdits()
         feedback?.discard(nightDate: nightDate)
     }
 
@@ -1179,11 +1271,49 @@ final class AutoDraftModel: ObservableObject {
     }
 
     func remove(_ id: String) {
-        if let stop = stops.first(where: { $0.id == id }) {
+        // A place the person added isn't on the phone, so there's nothing a rebuild could put back.
+        if let stop = stops.first(where: { $0.id == id }), !stop.isAdded {
             takenOff.append(stop.spot(id: "off-\(takenOff.count)"))
         }
         forgetAnswer(for: id)
         stops.removeAll { $0.id == id }
+    }
+
+    /// The stop was at another time: it takes its place in the night, as long a stay as before.
+    func setTime(_ id: String, _ minutes: Int) {
+        guard let i = stops.firstIndex(where: { $0.id == id }),
+              let moment = nightMoment(nightDate: nightDate, minutes: minutes, timeZone: calendar.timeZone) else { return }
+        let stay = max(0, stops[i].departure.timeIntervalSince(stops[i].arrival))
+        if stops[i].detected == nil {
+            stops[i].detected = DateInterval(start: stops[i].arrival, duration: stay)
+        }
+        stops[i].arrival = moment
+        stops[i].departure = moment.addingTimeInterval(stay)
+        stops[i].confirmed = true
+        stops.sort { $0.arrival < $1.arrival }
+    }
+
+    /// The night as "Add a place" sees it.
+    var placesSoFar: [StopDraft] {
+        stops.map { stop in
+            let spot = stop.savedSpot
+            return StopDraft(tmpId: stop.id, name: stop.name, category: stop.category,
+                             subtype: stop.isPrivatePlace ? PrivatePlace.subtype : nil, area: stop.area,
+                             timeMinutes: timelineMinutes(of: stop), latitude: spot.latitude, longitude: spot.longitude)
+        }
+    }
+
+    /// "Add a place": somewhere the phone has no visit or photo from, at its time in the night.
+    func add(_ place: StopDraft) {
+        guard let moment = nightMoment(nightDate: nightDate, minutes: place.timeMinutes, timeZone: calendar.timeZone)
+        else { return }
+        // No spot on the map is 0,0, which a night never keeps (`savedSpot`).
+        stops.append(ReviewStop(id: "added-\(place.tmpId)", name: place.name, category: place.category, area: place.area,
+                                latitude: place.latitude ?? 0, longitude: place.longitude ?? 0,
+                                arrival: moment, departure: moment, fromVisit: false, photoIds: [], isSure: true,
+                                confirmed: true, isPrivatePlace: PrivatePlace.isPrivate(subtype: place.subtype),
+                                isAdded: true))
+        stops.sort { $0.arrival < $1.arrival }
     }
 
     /// "Someone's place": a friend's home or a house party. Keeps its photos and time, loses the
@@ -1215,10 +1345,31 @@ final class AutoDraftModel: ObservableObject {
         stops[i].confirmed = true
     }
 
-    /// "Allow photos" on the card: iOS's prompt, then the draft again with photos.
+    /// Continue on the card's photo row: iOS's prompt, then the draft again with photos.
     func allowPhotos() async {
         photoAccess = await sources.requestPhotoAccess()
         if photoAccess == .allowed { await build() }
+    }
+
+    /// What the card's permission row reads and asks. Photos go through the draft, which reads the
+    /// night again with them.
+    var nudges: PermissionNudgeServices {
+        var services = sources.nudges
+        let ask = services.ask
+        services.ask = { permission in
+            if permission == .photos { await self.allowPhotos() } else { await ask(permission) }
+        }
+        return services
+    }
+
+    /// The row was answered, or something was turned on in Settings. Location is for the next night:
+    /// there's nothing new to read for this one.
+    func permissionAnswered(_ permission: NudgePermission) async {
+        switch permission {
+        case .photos: await refreshPhotoAccess()
+        case .motion: if sources.nudges.answers().motion.isYes { await build() }
+        case .location, .notifications: break
+        }
     }
 
     /// Back from iOS Settings ("Open Settings" on the card): photos turned on there join the draft.
@@ -1249,15 +1400,26 @@ final class AutoDraftModel: ObservableObject {
 
     // MARK: Into the log flow
 
-    /// New night out, filled in: the night's date, a name ("Le Bain, then Pacha"), and each
+    /// The night's name unless one is typed: its calendar event's, else its places ("Le Bain, then
+    /// Pacha"). An event names the night only through a stop that's kept (sure, or "Were you here?"
+    /// answered Yes): a plan the person said No to doesn't title the night.
+    var suggestedTitle: String {
+        NightDraftText.title(names: includedStops.map(\.name), eventTitles: includedStops.map(\.eventTitle))
+    }
+
+    /// The night as the log flow takes it: its date, its name (`title`, or `suggestedTitle`), and each
     /// stop kept on the card with its place, time and up to 6 photos (and how many more stayed
     /// in the library, for "+2 more in your library"). Nil with no stops left.
-    func makeFlow() async -> FlowState? {
+    ///
+    /// `photosWithin`: seconds the photos may take in all. One only in iCloud can take minutes on a
+    /// bad connection, and the night waited for it; those left stay in the library, as if over the cap.
+    func makeFlow(photosWithin: TimeInterval = DraftPhotoLoader.limit) async -> FlowState? {
         guard !includedStops.isEmpty else { return nil }
         opening = true
         defer { opening = false }
         // The card can still be edited while photos load (iCloud), so this goes on until the photos
         // of the stops as they are now are all read.
+        let loader = DraftPhotoLoader(sources, within: photosWithin)
         var images: [String: UIImage] = [:]
         var tried = Set<String>()
         while let id = includedStops.lazy.flatMap({ NightDraftRules.pickPhotos($0.photoIds) })
@@ -1265,26 +1427,154 @@ final class AutoDraftModel: ObservableObject {
             // The debrief was closed while the photos loaded: nothing opens.
             guard !Task.isCancelled else { return nil }
             tried.insert(id)
-            images[id] = await sources.image(for: id)
+            images[id] = await loader.image(id)
         }
         let kept = includedStops
         guard !Task.isCancelled, !kept.isEmpty else { return nil }
         var flow = FlowState()
         flow.date = nightDate
-        // A calendar event names the night only through a stop that's kept (sure, or "Were you
-        // here?" answered Yes): a plan the person said No to doesn't title the night.
-        flow.title = NightDraftText.title(names: kept.map(\.name), eventTitles: kept.map(\.eventTitle))
+        let typed = singleLineText(title)
+        flow.title = typed.isEmpty ? suggestedTitle : typed
+        flow.onlyMe = onlyMe
         for stop in kept {
             let subtype = stop.isPrivatePlace ? PrivatePlace.subtype : nil
             let spot = stop.savedSpot
-            let photos = NightDraftRules.pickPhotos(stop.photoIds).compactMap { images[$0] }
+            let picked = NightDraftRules.pickPhotos(stop.photoIds)
+            let photos = picked.compactMap { images[$0] }
+            let late = picked.filter(loader.late.contains).count
             flow.stops.append(StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
                                         subtype: subtype, area: stop.area, pending: false,
                                         timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),
                                         latitude: spot.latitude, longitude: spot.longitude, photos: photos,
-                                        photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count)))
+                                        photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count) + late))
         }
         return flow
+    }
+}
+
+/// What the person changed on the morning draft, kept on this phone until the night is logged or put
+/// away, so iOS closing Lore loses none of it.
+struct NightDraftEdits: Codable, Equatable {
+    /// A stop answered, changed, moved or added.
+    struct Stop: Codable, Equatable {
+        var id: String
+        var name: String
+        var category: LoreCore.Category
+        var area: String?
+        /// Nil for someone's place, or a street with none on it: where a home is isn't written down.
+        var latitude: Double?
+        var longitude: Double?
+        var arrival: Date
+        var departure: Date
+        /// When the phone was there, once it was moved to another time.
+        var detected: DateInterval?
+        var fromVisit: Bool
+        var photoIds: [String]
+        var isSure: Bool
+        var isPrivatePlace: Bool
+        var isUnplaced: Bool
+        var isAdded: Bool
+
+        init(_ stop: AutoDraftModel.ReviewStop) {
+            id = stop.id
+            name = stop.name
+            category = stop.category
+            area = stop.area
+            (latitude, longitude) = stop.savedSpot
+            arrival = stop.arrival
+            departure = stop.departure
+            detected = stop.detected
+            fromVisit = stop.fromVisit
+            photoIds = stop.photoIds
+            isSure = stop.isSure
+            isPrivatePlace = stop.isPrivatePlace
+            isUnplaced = stop.isUnplaced
+            isAdded = stop.isAdded
+        }
+
+        var reviewStop: AutoDraftModel.ReviewStop {
+            AutoDraftModel.ReviewStop(id: id, name: name, category: category, area: area, latitude: latitude ?? 0,
+                                      longitude: longitude ?? 0, arrival: arrival, departure: departure,
+                                      fromVisit: fromVisit, photoIds: photoIds, isSure: isSure, confirmed: true,
+                                      isPrivatePlace: isPrivatePlace, isUnplaced: isUnplaced, detected: detected,
+                                      isAdded: isAdded, restored: true)
+        }
+    }
+
+    var ownerId: String
+    var date: String
+    var title = ""
+    var onlyMe = false
+    var stops: [Stop] = []
+    /// When the phone was at the stops taken off.
+    var takenOff: [DateInterval] = []
+
+    var takenOffSpots: [DraftRebuild.Spot] {
+        takenOff.enumerated().map { i, time in
+            DraftRebuild.Spot(id: "off-\(i)", latitude: 0, longitude: 0, arrival: time.start, departure: time.end,
+                              hasPlace: false)
+        }
+    }
+}
+
+/// One night's changes: the morning draft is only ever last night's. Given back only to the account that
+/// made them.
+struct NightDraftEditStore {
+    static let key = "lore.nightDraft.edits"
+    var defaults: UserDefaults = .standard
+    var userId: () -> String? = { SupabaseAPI.shared.userId }
+
+    private var kept: NightDraftEdits? {
+        defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(NightDraftEdits.self, from: $0) }
+    }
+
+    func load(_ date: String) -> NightDraftEdits? {
+        kept.flatMap { $0.date == date && $0.ownerId == userId() ? $0 : nil }
+    }
+
+    func save(_ edits: NightDraftEdits) {
+        guard let data = try? JSONEncoder().encode(edits) else { return }
+        defaults.set(data, forKey: Self.key)
+    }
+
+    /// The night was logged or put away. No `date`: signed out, whatever night it was.
+    func clear(date: String? = nil) {
+        guard date == nil || kept?.date == date else { return }
+        defaults.removeObject(forKey: Self.key)
+    }
+}
+
+/// Reads a draft's photos for the log flow, one after another, for at most `limit` seconds in all.
+@MainActor
+final class DraftPhotoLoader {
+    nonisolated static let limit: TimeInterval = 20
+
+    /// Photos that weren't in when time ran out. They stay in the library.
+    private(set) var late = Set<String>()
+    private let sources: NightDraftSources
+    private let end: TimeInterval
+
+    init(_ sources: NightDraftSources, within seconds: TimeInterval = DraftPhotoLoader.limit) {
+        self.sources = sources
+        end = ProcessInfo.processInfo.systemUptime + seconds
+    }
+
+    private final class Answer { var image: UIImage? }
+
+    func image(_ id: String) async -> UIImage? {
+        let left = end - ProcessInfo.processInfo.systemUptime
+        guard left > 0 else {
+            late.insert(id)
+            return nil
+        }
+        let sources = self.sources
+        let answer = Answer()
+        let read = Task { @MainActor in answer.image = await sources.image(for: id) }
+        guard await awaitTask(read, within: left) else {
+            late.insert(id)
+            return nil
+        }
+        return answer.image
     }
 }
 
@@ -1424,6 +1714,22 @@ final class DeviceNightDraftSources: NightDraftSources {
         return await DeepvisionPlaces.shared.closerLook(ask)
     }
 
+    var nudges: PermissionNudgeServices {
+        PermissionNudgeServices(
+            answers: {
+                PermissionNudgeAnswers(photos: self.photoAccess.answer, location: LocationManager.shared.nudgeAccess,
+                                       motion: MotionActivityReader.permission())
+            },
+            ask: { permission in
+                switch permission {
+                case .photos: _ = await self.requestPhotoAccess()
+                case .location: LocationManager.shared.askFromNudge()
+                case .motion: _ = await MotionActivityReader.ask()
+                case .notifications: break
+                }
+            })
+    }
+
     func requestPhotoAccess() async -> DraftPhotoAccess {
         Self.access(await PHPhotoLibrary.requestAuthorization(for: .readWrite))
     }
@@ -1466,8 +1772,8 @@ final class DeviceNightDraftSources: NightDraftSources {
     }
 
     func image(for photoId: String) async -> UIImage? {
-        let full = await image(photoId, size: CGSize(width: 1600, height: 1600), mode: .aspectFit)
-        return full?.preparedForUpload()
+        guard let full = await image(photoId, size: CGSize(width: 1600, height: 1600), mode: .aspectFit) else { return nil }
+        return await UploadJPEGs.screenCopyInBackground(of: full)
     }
 
     private func image(_ id: String, size: CGSize, mode: PHImageContentMode) async -> UIImage? {
@@ -1500,11 +1806,12 @@ final class ResumeOnce: @unchecked Sendable {
     }
 }
 
-/// The morning draft in the debrief: drafting, then the route to check ("Change", "Were you
-/// here?"), the night's photos, the in-context photo ask (or, with photo access off, a note with
-/// "Open Settings"), then "Rank it →" (straight to ranking, so the rank is part of the post) or
-/// "Edit details" (New night out, filled in). With nothing to offer it shows `fallback`, the plain
-/// "Log last night" prompt, with the same note under it when photo access is off.
+/// The morning draft in the debrief: drafting, then the night to check and edit in one place: its name,
+/// its stops ("Change", "Were you here?"), "Add a place", its photos, the permission row when one
+/// would help (`PermissionNudgeRule`) and "Only me". Then "Rank it →" goes straight to ranking, so the
+/// rank is part of the post. "Log another night" is for when last night isn't the one to log. With
+/// nothing to offer it shows `fallback`, the plain
+/// "Log last night" prompt, with the row under it when a permission is why.
 struct NightDraftCard<Fallback: View>: View {
     @ObservedObject var draft: AutoDraftModel
     /// Opens the add flow on the draft's night (`opened`).
@@ -1512,23 +1819,18 @@ struct NightDraftCard<Fallback: View>: View {
     let onNotANightOut: () -> Void
     @ViewBuilder let fallback: () -> Fallback
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
-    /// "Rank it" or "Edit details", while its photos load.
+    /// "Rank it", while its photos load.
     @State private var openTask: Task<Void, Never>?
+    @State private var addingPlace = false
 
     static var title: String { "Your night's ready ✨" }
     static var draftingTitle: String { "Drafting last night…" }
     static var privacyNote: String { "Drafted on your phone. Nothing is shared until you post." }
-    static var photoAskTitle: String { "Add last night's photos?" }
-    static var photoAskBody: String { "Lore matches them to these stops on your phone. Limited access works too." }
-    static var photosOffTitle: String { "Photo access is off" }
-    static var photosOffBody: String { "Turn it on in Settings so Lore can match last night's photos to your stops." }
-    static var photosOffAction: String { "Open Settings" }
     /// A non-breaking space, so at XL the arrow never wraps onto a line of its own.
     static var rankAction: String { "Rank it\u{00A0}→" }
-    static var editAction: String { "Edit details" }
-    /// The gap between "Not a night out" and "Edit details" when they stack at accessibility
+    static var anotherAction: String { "Log another night" }
+    /// The gap between "Not a night out" and "Log another night" when they stack at accessibility
     /// sizes (it was 0, and the two read as one block).
     static var stackedActionSpacing: CGFloat { Theme.spaceMD }
 
@@ -1539,7 +1841,7 @@ struct NightDraftCard<Fallback: View>: View {
             case .ready: ready
             case .nothing:
                 fallback()
-                if draft.photoAccess == .denied { photosOff.padding(.top, Theme.spaceLG) }
+                permissionRow(hasStops: false)
             }
         }
         // By draft: a second one put in this card's place has to be built too, or it says
@@ -1589,21 +1891,28 @@ struct NightDraftCard<Fallback: View>: View {
         }
         .padding(.top, Theme.spaceMD)
 
+        NightNameField(title: $draft.title, placeholder: draft.suggestedTitle)
+            .padding(.top, Theme.spaceSM)
+
         VStack(spacing: Theme.spaceSM) {
             ForEach(draft.stops) { stop in
                 DraftStopRow(draft: draft, stop: stop)
             }
+            LNAddStopButton(title: AddPlaceSheet.action) { addingPlace = true }
         }
         .padding(.top, Theme.spaceLG)
+        .sheet(isPresented: $addingPlace) {
+            AddPlaceSheet(night: draft.placesSoFar) { draft.add($0) }
+        }
 
         if !draft.photoIds.isEmpty { photoStrip.padding(.top, Theme.spaceLG) }
-        if draft.photoAccess == .notAsked { photoAsk.padding(.top, Theme.spaceLG) }
-        if draft.photoAccess == .denied { photosOff.padding(.top, Theme.spaceLG) }
+        permissionRow(hasStops: true)
+        OnlyMeRow(isOn: $draft.onlyMe).padding(.top, Theme.spaceLG)
 
         VStack(spacing: Theme.spaceXS) {
             PrimaryButton(title: draft.opening ? "Getting your photos…" : Self.rankAction,
                           disabled: draft.includedStops.isEmpty || draft.opening) {
-                open(onRanking: true)
+                rank()
             }
             secondaryActions
         }
@@ -1627,28 +1936,26 @@ struct NightDraftCard<Fallback: View>: View {
                 openTask?.cancel()
                 onNotANightOut()
             })
-            secondary(Self.editAction, action: { open(onRanking: false) })
+            secondary(Self.anotherAction, action: {
+                openTask?.cancel()
+                onReview(FlowState())
+            })
         }
     }
 
-    /// The add flow for the draft: on ranking ("Rank it →"), or on its filled-in details ("Edit
-    /// details"; the night's date alone when every stop was taken off).
-    private func open(onRanking: Bool) {
+    /// The add flow for the draft, on ranking.
+    private func rank() {
         guard !draft.opening else { return }
         openTask = Task {
-            let made = await draft.makeFlow()
-            guard !Task.isCancelled else { return }
-            if onRanking, made == nil { return }
-            var flow = made ?? FlowState()
-            if made == nil { flow.date = draft.nightDate }
-            onReview(Self.opened(flow, onRanking: onRanking))
+            guard let made = await draft.makeFlow(), !Task.isCancelled else { return }
+            onReview(Self.ranked(made))
         }
     }
 
-    /// The draft's flow as the add flow opens it: on ranking, or on its details.
-    static func opened(_ flow: FlowState, onRanking: Bool) -> FlowState {
+    /// The draft's flow as the add flow opens it: straight on ranking.
+    static func ranked(_ flow: FlowState) -> FlowState {
         var opened = flow
-        opened.phase = onRanking ? "rank" : "log"
+        opened.phase = "rank"
         return opened
     }
 
@@ -1708,50 +2015,24 @@ struct NightDraftCard<Fallback: View>: View {
             .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
     }
 
-    /// Photos are asked for here, the first time the draft would use them.
-    private var photoAsk: some View {
-        photoNote(title: Self.photoAskTitle, message: Self.photoAskBody, action: "Allow photos") {
-            Task { await draft.allowPhotos() }
-        }
-    }
-
-    /// Photo access is off (denied or restricted): iOS won't ask again, so the way on is Settings.
-    private var photosOff: some View {
-        photoNote(title: Self.photosOffTitle, message: Self.photosOffBody, action: Self.photosOffAction) {
-            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-        }
-    }
-
-    private func photoNote(title: String, message: String, action: String,
-                           onTap: @escaping () -> Void) -> some View {
-        HStack(alignment: .top, spacing: Theme.spaceMD) {
-            // The circle grows with the text (capped) and the icon is sized from it: the icon
-            // grew with the text while its circle stayed 36 pt, and was clipped at XL.
-            IconInCircle(systemName: "photo.on.rectangle", base: 36, cap: 60, fill: Theme.accentWash,
-                         tint: Theme.accent)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                Text(title)
-                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(message)
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                TextLinkButton(title: action, action: onTap)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Theme.spaceLG)
-        .background(Theme.surface).cornerRadius(Theme.radiusLG)
+    /// The one permission that would have helped this draft, if any.
+    private func permissionRow(hasStops: Bool) -> some View {
+        PermissionNudgeSlot(moment: .morningDraft(hasStops: hasStops,
+                                                  unsureVisit: draft.stops.contains { $0.fromVisit && $0.asking }),
+                            services: draft.nudges, topSpacing: Theme.spaceLG,
+                            onAnswered: { permission in Task { await draft.permissionAnswered(permission) } })
     }
 }
 
-/// One stop on the draft: its time, place and photos, and "Change". A stop the draft isn't sure
+/// One stop on the draft: its time, place and photos, and "Change" (its place, its time, or off). A
+/// stop the draft isn't sure
 /// of is dashed and asks "Were you here?".
 struct DraftStopRow: View {
     @ObservedObject var draft: AutoDraftModel
     let stop: AutoDraftModel.ReviewStop
     @State private var searching = false
+    /// "Change the time" was picked.
+    @State private var editingTime = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -1776,6 +2057,11 @@ struct DraftStopRow: View {
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel(meta)
+                }
+                if editingTime {
+                    TimeStepper(minutes: Binding(get: { draft.timelineMinutes(of: stop) },
+                                                 set: { draft.setTime(stop.id, $0) }), stopName: stop.name)
+                        .padding(.top, Theme.spaceXS)
                 }
                 if !stop.options.isEmpty {
                     // Deepvision's top choices take the place of the yes/no question.
@@ -1830,7 +2116,9 @@ struct DraftStopRow: View {
         }
     }
 
-    /// The other places nearby, a house party, Search, and Remove.
+    static let timeAction = "Change the time"
+
+    /// The other places nearby, a house party, Search, the time, and Remove.
     private var changeMenu: some View {
         Menu {
             // By position: two branches can share a name.
@@ -1848,6 +2136,10 @@ struct DraftStopRow: View {
                 searching = true
             } label: {
                 Label(ImportCardView.searchAnotherAction, systemImage: "magnifyingglass")
+            }
+            // Once it's a stop: moving one that's still asking would answer "Were you here?" too.
+            if !stop.asking {
+                Button { editingTime = true } label: { Label(Self.timeAction, systemImage: "clock") }
             }
             Divider()
             Button("Remove stop", role: .destructive) { draft.remove(stop.id) }
@@ -1940,8 +2232,17 @@ final class FixtureNightDraftSources: NightDraftSources {
     var photoList: [DraftPhoto]
     var photoAccess: DraftPhotoAccess
     var photosLimited = false
-    /// What "Allow photos" grants.
+    /// What the photo row's Continue grants.
     var grants: DraftPhotoAccess
+    /// Location and motion, as the permission row reads them. Asking for one turns it on.
+    var locationAccess: NudgeLocationAccess = .always
+    var motionAccess: PermissionAnswer = .allowed
+    /// What the row asked iOS for, and how often it opened Settings.
+    private(set) var nudgeAsks: [NudgePermission] = []
+    private(set) var settingsOpened = 0
+    /// Where the row's answers are kept (nowhere unless a test says), and its clock.
+    var nudgeStore = PermissionNudgeStore(userId: { nil })
+    var clock: Date?
     /// Places by the stop they're near (any place within 250 m of the stop counts).
     var placeList: [DraftPlaceCandidate]
     var images: [String: UIImage]
@@ -2007,6 +2308,26 @@ final class FixtureNightDraftSources: NightDraftSources {
     func loadEvents(in window: DateInterval) async -> [ImportEvent] {
         backgroundEventReads += 1
         return eventList.filter { window.contains($0.startsAt) }
+    }
+    var nudges: PermissionNudgeServices {
+        let clock = self.clock
+        return PermissionNudgeServices(
+            answers: {
+                PermissionNudgeAnswers(photos: self.photoAccess.answer, location: self.locationAccess,
+                                       motion: self.motionAccess)
+            },
+            ask: { permission in
+                self.nudgeAsks.append(permission)
+                switch permission {
+                case .photos: _ = await self.requestPhotoAccess()
+                case .location: self.locationAccess = .always
+                case .motion: self.motionAccess = .allowed
+                case .notifications: break
+                }
+            },
+            openSettings: { self.settingsOpened += 1 },
+            store: nudgeStore,
+            now: { clock ?? Date() })
     }
     func requestPhotoAccess() async -> DraftPhotoAccess {
         photoAsks += 1
@@ -2109,11 +2430,13 @@ enum AutoDraftShots {
     }
 
     /// The draft as the card shows it.
-    static func draft(photoAccess: DraftPhotoAccess = .allowed, withPhotos: Bool = true) -> AutoDraftModel {
+    static func draft(photoAccess: DraftPhotoAccess = .allowed, withPhotos: Bool = true,
+                      motion: PermissionAnswer = .allowed) -> AutoDraftModel {
         let pictures = withPhotos ? Self.images : [:]
+        let sources = FixtureNightDraftSources(photoAccess: photoAccess, images: pictures)
+        sources.motionAccess = motion
         return AutoDraftModel(nightDate: nightDate, readyStops: stops(withPhotos: withPhotos),
-                              sources: FixtureNightDraftSources(photoAccess: photoAccess, images: pictures),
-                              thumbnails: pictures)
+                              sources: sources, thumbnails: pictures)
     }
 
     /// After "Change" on Le Bain: the other place nearby picked.
@@ -2156,7 +2479,7 @@ enum AutoDraftShots {
                        sources: FixtureNightDraftSources(photoAccess: .denied))
     }
 
-    /// New night out, filled in from the draft ("Edit details"), as `makeFlow` builds it.
+    /// New night out, filled in from the draft, as `makeFlow` builds it (closing its ranking goes there).
     static var flow: FlowState {
         var flow = FlowState()
         flow.date = nightDate

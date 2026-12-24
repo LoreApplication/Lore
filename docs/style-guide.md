@@ -290,7 +290,7 @@ Shared components live in `LoreApp/Views/Shared.swift` unless noted. Use them be
 | `ItineraryLine(stops:)` | The night's route: start time, the stops joined by arrows, and the highlight. Flows stop by stop (`RouteFlow`): an arrow leads a wrapped row, the dot before the highlight drops at a wrap (`FeedView.swift`) |
 | `TimelineSection(stops:)` | Editable stop list on a time rail (`TimelineSection.swift`) |
 | `NightPhotosSection(images:)` | Photo picker strip (`NightPhotosSection.swift`) |
-| `ShareCardEditor(nightId:data:isPresented:)` | The share-card sheet. Pass `nightId: nil` for a night the user does not own. |
+| `ShareCardEditor(data:isPresented:cover:)` | The share-card sheet. Pass `cover` only for a night the user owns. |
 | `ShareSheet(items:)` | The iOS share sheet (`ShareSheet.swift`) |
 | `ModerationMenu(target:circled:onBlocked:confirmLeave:)` | The "…" menu with Report and Block for someone else's night, comment or account (`ReportBlock.swift`). Hides itself on your own content. Pass `confirmLeave` on a night you're tagged on to add "Leave this night", with `.leaveNight(_:isPresented:onLeft:)` to ask first. |
 | `.question(_:message:action:isPresented:onConfirm:)` | A question before something is removed, in a sheet as tall as its text with the action and **Cancel** (`Shared.swift`). Use it instead of `confirmationDialog` when the message is more than a short line: iOS 26 cuts long ones off at the largest text sizes and shows no Cancel. |
@@ -306,7 +306,7 @@ Listed from most to least prominent. A screen has at most one primary.
 - Busy: swap the title and disable, e.g. `title: saving ? "Saving…" : "Save changes", disabled: saving`.
 - A button that advances a flow ends in an arrow: "Add the stops →", "Rank this night →".
 
-**Text link.** `accent`, semibold, `body` or `caption`, no background: "Log out", "Save to this night", "Don't have an account? Sign up".
+**Text link.** `accent`, semibold, `body` or `caption`, no background: "Log out", "Don't have an account? Sign up".
 
 **Pill.** A compact action that sits inside content.
 
@@ -370,7 +370,9 @@ VStack(alignment: .leading, spacing: Theme.spaceMD) { … }
 
 **Choice card.** The rank flow's compare and triage cards: `surface`, `radiusLG`, a `border` or band-colored stroke, `title` headline. The whole card is the button. Triage options use the band color (`loved`, `fine`, or `meh`) for the dot and the stroke, not `accent`.
 
-**Anatomy of a content card,** top to bottom, as in `FeedPostCard`: avatar and byline, then a `title` with the `ScorePill` on the trailing edge, then one or two short annotation sentences with a leading icon, then the itinerary, then photos, then a footer above a hairline. Keep the score on the trailing edge, baseline-aligned with the title.
+**A night in the feed, and in your profile's nights,** is the night page abbreviated (`NightBriefCard`): on the night's own sky, the photo beside the route's map (`NightBriefLayout`), the name with the score, who and when, then the stops in one line; under it only what the screen adds. No live MapKit view in a list.
+
+**Anatomy of a content card,** top to bottom: avatar and byline, then a `title` with the `ScorePill` on the trailing edge, then one or two short annotation sentences with a leading icon, then the itinerary, then photos, then a footer above a hairline. Keep the score on the trailing edge, baseline-aligned with the title.
 
 **Just-added state.** After logging a night the sheet closes, the app switches to Profile → Nights, and the new card gets a 2 pt `accent` stroke for a couple of seconds (`fresh` on `NightCard`). Use the same idea for new creation flows: show the result where it lives rather than a success screen.
 
@@ -463,13 +465,16 @@ VStack(spacing: Theme.spaceSM) {
 - One sentence: what is missing, then what to do about it.
 - End of a list: a single `caption` sentence in `textSecondary`, "You're all caught up."
 - Never show made-up people or nights as if they were real. With nothing real to show, show the empty state.
-- First-run screens (Nights, Spots, the feed while following nobody) may add one static example under the empty state, so a new user sees where things will go. It is visibly labeled "Example" (`ExampleTag`, or a caption that starts with "Example"), it comes from `FirstRunExamples` in LoreCore (real New York places, never from the server), it can't be tapped into or saved, and its score pill shows the band label, never a number.
+- The first You and the first feed open full once, on a made-up person's nights, and let go into the real page (`LoreIntro` in LoreCore). They're named and tagged "Example", hold nothing from the server, and nothing on them opens.
+- First-run screens (Nights, Spots) may add one static example under the empty state, so a new user sees where things will go. It is visibly labeled "Example" (`ExampleTag`, or a caption that starts with "Example"), it comes from `FirstRunExamples` in LoreCore (real New York places, never from the server), it can't be tapped into or saved, and its score pill shows the band label, never a number.
 - A missing value inside a layout is an em dash, "—", never "N/A" or 0.
 - If a section has nothing to show and nothing to ask, render nothing (`SuggestedRow` returns `EmptyView()`).
 
 ### Loading and status
 
-- Loading a list: a bare `ProgressView()`.
+- The best loading screen is none: keep what was there last time, and show nothing new for the first 0.35 s (`LoaderTiming`).
+- Loading a page: `ScreenLoading(screen:)`, a route drawing itself, with its line of words after 2 s. Put `.loaderFades(_:)` on the scroll view or stack that holds both it and the content, so it's held briefly and cross-fades.
+- A small wait in a row or a button: `ProgressView()`.
 - A busy button changes its title ("Saving…") and disables.
 - An item being enriched in the background shows a small spinner in place of its metadata until the data arrives.
 - Errors that block the task: `caption` in `Theme.accent`, inline, directly above the primary button or below the field. Use `.fixedSize(horizontal: false, vertical: true)` so it wraps, as `LoginView` does.
@@ -633,12 +638,11 @@ The shape is "Couldn't *verb* *thing*." plus a next step. The fallback is "Somet
 
 **Confirmations** are one quiet sentence.
 
-> "Saved to your night."
+> "Saved to Next bar crawl"
 
 **Privacy and permissions** state what Lore does, then what it does not do.
 
-> "Your contacts are matched privately and never posted."
-> "Matched privately. Lore never posts or keeps your contacts."
+> "Lore checks your contacts' numbers on its server to find friends. It doesn't keep or post them."
 > "Nothing is uploaded until you choose to add it."
 
 **Insight copy** (reveal, rank flow) reads like an observation from a friend.
@@ -672,7 +676,7 @@ The shape is "Couldn't *verb* *thing*." plus a next step. The fallback is "Somet
 
 These exist in the code at `65ed768`. Do not treat them as precedent, and do not fix them as a side effect of a feature job.
 
-- **Fixed point sizes.** `PlacesMapView`, `SearchView`, `SpotDetailView`, `WantToTryView`, `NightRecapView`, `ShareCardEditor`, and parts of `TimelineSection` and `RevealStep` still call `.font(.system(size:))`. New text uses `display`, `score`, `title`, `body`, or `caption`. The share card is an image and is allowed to keep fixed sizes.
+- **Fixed point sizes.** `PlacesMapView`, `SearchView`, `WantToTryView`, `NightRecapView`, `ShareCardEditor`, and parts of `TimelineSection` and `RevealStep` still call `.font(.system(size:))`. New text uses `display`, `score`, `title`, `body`, or `caption`. The share card is an image and is allowed to keep fixed sizes.
 - **Map pins ignore the score tokens.** `pinColor` returns `.red`, `.orange`, and `.gray`. The comment above it also describes the old band cutoffs. `bandForScore` is the rule (Loved from 6.8, Fine from 3.4). New score color uses `loved`, `fine`, and `meh`.
 - **Radius and spacing literals.** Strokes sometimes spell `12` or `16` instead of `radiusMD` and `radiusLG`. The debrief's secondary button uses `14`, which is not a radius token. Sheets and the header use `18`, and tab roots use a bottom padding of `90`. Neither number is a `Theme` constant.
 - **"Find Friends"** is Title Case, both as a button and as a nav title.

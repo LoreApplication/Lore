@@ -2,9 +2,11 @@ import SwiftUI
 import LoreCore
 
 /// Where Edit night opens. The night page's ••• opens it on the part it named: "Add a stop" on
-/// the add-a-stop search (focused), "Add photos" on the stops (each stop takes its photos).
+/// the add-a-stop search (focused), "Add photos" on the stops (each stop takes its photos). The
+/// shared route's Edit opens it on that stop.
 enum EditNightFocus: Equatable {
     case details, addStop, photos
+    case stop(String)
 
     static let addStopAnchor = "edit-night-add-stop"
     static let stopsAnchor = "edit-night-stops"
@@ -15,6 +17,8 @@ enum EditNightFocus: Equatable {
         case .details: return nil
         case .addStop: return Self.addStopAnchor
         case .photos: return Self.stopsAnchor
+        // Each stop's card goes by the stop's id (`TimelineSection`).
+        case .stop(let id): return id
         }
     }
 }
@@ -28,11 +32,12 @@ struct EditNightView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var title: String = ""
-    @State private var person: String = ""
     @State private var date: String = ""
     @State private var stops: [StopDraft] = []
     @State private var loading = false
     @State private var tagFetch: NightTagFetch = .idle
+    /// The night's tags have been asked for (whatever came back).
+    @State private var tagsChecked = false
     /// The night or stop being re-ranked (sheet). Re-rank saves on its own when it finishes.
     @State private var rerank: RerankTarget? = nil
     /// Set by Save when this sheet added stops. Each one is held here, unsaved, and gets the
@@ -97,16 +102,10 @@ struct EditNightView: View {
                             // Simulator tests find the field by this, not its example (LoreAppUITests).
                             .accessibilityIdentifier("night.name")
                     }
-                    VStack(alignment: .leading, spacing: 6) {
-                        FieldLabel(label: "Who with? (optional)")
-                        AppTextField(placeholder: "A name or nickname", text: $person)
-                        taggedRow
-                        // People added on "Who was there?" who haven't joined yet: their invite.
-                        if nightIsOnServer {
-                            PendingInvitesSection(nightId: eveningId, nightTitle: title,
-                                                  preview: invitePreview)
-                        }
-                    }
+                    EditNightPeople(model: model, nightId: eveningId,
+                                    tagged: model.friendsOn(eveningId, fetch: tagFetch),
+                                    tagsKnown: tagsChecked || !SupabaseAPI.isUUID(eveningId),
+                                    nightTitle: title, preview: invitePreview)
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "When?")
                         // Like the logging screen's pill: no future days, and VoiceOver says "When".
@@ -114,6 +113,7 @@ struct EditNightView: View {
                                    in: NightDate.pickable(), displayedComponents: .date)
                         .labelsHidden()
                     }
+                    if model.db.evenings[eveningId] != nil { EditNightOnlyMe(model: model, nightId: eveningId) }
 
                     if model.rerankEnabled, model.db.evenings[eveningId] != nil {
                         VStack(alignment: .leading, spacing: 6) {
@@ -134,7 +134,7 @@ struct EditNightView: View {
                                 Button(action: { rerank = .night(eveningId) }) {
                                     HStack(spacing: 5) {
                                         Image(systemName: "arrow.up.arrow.down").font(Theme.caption).fontWeight(.semibold)
-                                        Text("Re-rank night").font(Theme.caption).fontWeight(.semibold)
+                                        Text(model.db.eveningBucket[eveningId] == nil ? "Rank night" : "Re-rank night").font(Theme.caption).fontWeight(.semibold)
                                     }
                                     .foregroundColor(Theme.onAccent)
                                     .padding(.horizontal, 13).padding(.vertical, 8)
@@ -298,6 +298,7 @@ struct EditNightView: View {
         .task {
             guard SupabaseAPI.isUUID(eveningId) else { return }
             tagFetch = await NightTagFetch.load(nightIds: [eveningId])
+            tagsChecked = true
         }
         .signedPhotoReload(id: uploads.landed) { await loadPhotos() }
         // While new stops are being ranked, Edit Night can't be swiped away underneath.
@@ -332,7 +333,7 @@ struct EditNightView: View {
 
     /// The night's bucket, plus its score once night scores are unlocked.
     private var nightBandLine: String {
-        guard let b = model.db.eveningBucket[eveningId] else { return "Re-rank to place it" }
+        guard let b = model.db.eveningBucket[eveningId] else { return "See where it lands" }
         let label = band(for: b).label
         if model.nightScoresVisible, let s = model.eveningScores[eveningId] {
             return "\(label) · \(String(format: "%.1f", s))"
@@ -366,19 +367,9 @@ struct EditNightView: View {
                                      starredStopIds: photoIndex.starredStopIds[eveningId] ?? [])
     }
 
-    /// Lore accounts tagged on this night, under the typed name. Read-only here.
-    @ViewBuilder private var taggedRow: some View {
-        let tagged = tagFetch.friends(on: eveningId, local: model.db.nightTags[eveningId] ?? [])
-        if !tagged.isEmpty {
-            TaggedFriendsRow(friends: tagged, caption: "Tagged on Lore")
-                .padding(.top, 2)
-        }
-    }
-
     private func populate() {
         guard let ev = model.db.evenings[eveningId] else { return }
         title = ev.title
-        person = ev.person
         date = ev.date
         openedStopIds = ev.stopIds.filter { model.db.items[$0] != nil }
         stops = StopDraft.saved(ev.stopIds.compactMap { model.db.items[$0] }, highlights: model.db.highlights)
@@ -391,7 +382,8 @@ struct EditNightView: View {
         guard !nm.isEmpty else { return }
         let tmpId = IDGen.next()
         let chosen = newCat
-        stops.append(StopDraft(tmpId: tmpId, name: nm, category: newCat, highlight: false, pending: true))
+        stops.append(StopDraft(tmpId: tmpId, name: nm, category: newCat, highlight: false, pending: true,
+                               timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
         newName = ""; searcher.update(query: "")
         Task {
             // The stop is already on the night. Search only fills in the details, and the
@@ -407,7 +399,7 @@ struct EditNightView: View {
         let tmpId = IDGen.next()
         let chosen = newCat
         stops.append(StopDraft(tmpId: tmpId, name: r.name, category: newCat, highlight: false,
-                               pending: true))
+                               pending: true, timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
         newName = ""; searcher.update(query: "")
         Task {
             let full = await searcher.resolve(r)
@@ -443,8 +435,11 @@ struct EditNightView: View {
         // Stops this sheet added. `updateNight` saves everything else and holds these back:
         // each is saved only once it is ranked, with its rank (below).
         let added = Set(newStopIds(current: stops.map { $0.tmpId }, opened: openedStopIds))
-        let timeline = model.updateNight(eveningId: eveningId, title: title, person: person,
+        // Who was there saves on its own (`EditNightPeople`): the night keeps the people it has now.
+        let timeline = model.updateNight(eveningId: eveningId, title: title,
+                                         person: model.db.evenings[eveningId]?.person ?? "",
                                          date: date, stops: stops, opened: openedStopIds)
+        model.hallOfFame.dateChanged(nightId: eveningId, day: date)
         // Photos go against stop rows that already existed when the sheet opened. A stop added
         // here has no row until it is ranked, so its photos wait until the next edit.
         // The night itself is never inserted from here.

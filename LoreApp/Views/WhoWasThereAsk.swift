@@ -1,10 +1,12 @@
 import SwiftUI
 import LoreCore
 
-/// E1 (Noah, Dec 17): on a night of yours with nobody on it (`UntaggedNight`), one quiet row,
-/// "Who was there? · Add people", on its card in Nights and on its page. A tap opens "Who was
-/// there?" for that night. No badge, no count, no reminder; it goes once anyone is added.
+/// E1 (Noah, Dec 17; on every night since Dec 23): one quiet row on a night of yours, on its card in
+/// Nights, on its page and on Edit night: "Who was there? · Add people", or "Anyone else? · Add
+/// people" once someone is on it. A tap opens "Who was there?" for that night. No badge, no count,
+/// no reminder.
 struct WhoWasThereAskRow: View {
+    let hasPeople: Bool
     let action: () -> Void
     @ScaledMetric(relativeTo: .body) private var circle: CGFloat = 30
 
@@ -32,7 +34,7 @@ struct WhoWasThereAskRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(UntaggedNight.title) \(UntaggedNight.action)")
+        .accessibilityLabel("\(UntaggedNight.title(hasPeople: hasPeople)) \(UntaggedNight.action)")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("night.addPeople")
     }
@@ -48,7 +50,7 @@ struct WhoWasThereAskRow: View {
     }
 
     private var title: some View {
-        Text(UntaggedNight.title)
+        Text(UntaggedNight.title(hasPeople: hasPeople))
             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -60,28 +62,61 @@ struct WhoWasThereAskRow: View {
     }
 }
 
-/// "Who was there?" for a night already logged, opened from `WhoWasThereAskRow`: the add flow's
-/// own screen, then its invite step for anyone not on Lore. Save adds them to the night as the
-/// add flow does (`AppModel.addPeople`); Skip just closes.
+/// The row with its sheet, for your night's page. `tagged` are the Lore accounts on the night
+/// (`AppModel.friendsOn`). The add flow's last page has its own small button instead, back to the
+/// "Who was there?" step it came from.
+struct AnyoneElseRow: View {
+    @ObservedObject var model: AppModel
+    let nightId: String
+    let tagged: [SBFriend]
+    @State private var adding = false
+
+    var body: some View {
+        WhoWasThereAskRow(hasPeople: !UntaggedNight.isUntagged(taggedCount: tagged.count,
+                                                              person: model.db.evenings[nightId]?.person ?? "")) {
+            adding = true
+        }
+        .sheet(isPresented: $adding) {
+            WhoWasThereSheet(model: model, nightId: nightId, tagged: tagged, isPresented: $adding)
+        }
+    }
+}
+
+/// "Who was there?" for a night already logged: the add flow's own screen with everyone on the
+/// night filled in, then its invite step for anyone new who isn't on Lore. Save changes the night as
+/// the add flow does (`AppModel.addPeople`); Cancel just closes.
 struct WhoWasThereSheet: View {
     @ObservedObject var model: AppModel
     let nightId: String
     @Binding var isPresented: Bool
+    /// "Theo" from an old night, to match to a friend or contact.
+    let matching: String?
 
-    @State private var person = ""
-    @State private var tagged: [SBFriend] = []
+    /// Who was on the night when this opened.
+    @State private var opened: WhoPeople
+    @State private var person: String
+    @State private var tagged: [SBFriend]
     @State private var invitees: [PendingPerson] = []
     @State private var askFriends: [String: SBFriend] = [:]
     @State private var tokenMaker: PendingTokenMaker
     @State private var inviting = false
     /// Who joined your plan for this evening: pre-picked, unless you took them off.
     @State private var planPicks = PlanJoinPreselection()
+    @StateObject private var history = WhoHistory()
+    @StateObject private var overlap = WhoOverlapModel()
 
-    init(model: AppModel, nightId: String, isPresented: Binding<Bool>) {
+    init(model: AppModel, nightId: String, tagged: [SBFriend], matching: String? = nil, isPresented: Binding<Bool>) {
         self.model = model
         self.nightId = nightId
+        self.matching = matching
         _isPresented = isPresented
-        _tokenMaker = State(initialValue: PendingTokenMaker(nightId: nightId))
+        let people = WhoPeople(person: model.db.evenings[nightId]?.person ?? "", tagged: tagged)
+        _opened = State(initialValue: people)
+        _person = State(initialValue: people.person)
+        _tagged = State(initialValue: people.tagged)
+        let maker = PendingTokenMaker(nightId: nightId)
+        maker.usesRowsOnTheNight = true
+        _tokenMaker = State(initialValue: maker)
     }
 
     private var title: String { model.db.evenings[nightId]?.title ?? "" }
@@ -97,8 +132,8 @@ struct WhoWasThereSheet: View {
                                 onSkip: { isPresented = false },
                                 nightTitle: title,
                                 tokenMaker: tokenMaker,
-                                past: whoPastPeople(evenings: Array(model.db.evenings.values),
-                                                    nightTags: model.db.nightTags, excludingNight: nightId),
+                                past: history.past, usual: history.usual, overlap: overlap.suggestions,
+                                matching: matching, skipTitle: "Cancel",
                                 nights: Array(model.db.evenings.values),
                                 nightTags: model.db.nightTags,
                                 nightId: nightId,
@@ -110,12 +145,23 @@ struct WhoWasThereSheet: View {
         .background(Theme.background.ignoresSafeArea())
         .onChange(of: tagged.map(\.id)) { old, new in planPicks.tagsChanged(from: old, to: new) }
         .task { await pickPlanJoiners() }
+        .task {
+            await history.load(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags,
+                               excludingNight: nightId, nightDate: model.db.evenings[nightId]?.date ?? "")
+        }
+        .task {
+            await overlap.load(nightId: nightId, meId: SupabaseAPI.shared.userId,
+                               taggedIds: Set(opened.tagged.map(\.id)), blockedIds: SupabaseAPI.shared.blockedIds,
+                               isLinkPending: { model.willLink(nightId) })
+        }
     }
 
-    /// Only a suggestion: they're faces to keep or take off, and Skip leaves the night as it was.
+    /// Only a suggestion: they're faces to keep or take off, and Cancel leaves the night as it was.
+    /// Only on a night with nobody on it yet, so someone taken off earlier isn't put back.
     @MainActor
     private func pickPlanJoiners() async {
-        guard let date = model.db.evenings[nightId]?.date else { return }
+        guard matching == nil, opened.tagged.isEmpty, opened.pending.isEmpty,
+              let date = model.db.evenings[nightId]?.date else { return }
         let joiners = await PlanJoinersFetch.load(nightDate: date) ?? []
         guard !Task.isCancelled, !inviting, !joiners.isEmpty else { return }
         var people = WhoPeople(person: person, tagged: tagged)
@@ -124,28 +170,63 @@ struct WhoWasThereSheet: View {
         person = people.person
     }
 
-    /// As the add flow saves "Who was there?": the people go on the night, then anyone not on
-    /// Lore gets the invite step.
+    /// The people on screen are the night's people, then anyone new who isn't on Lore gets the invite
+    /// step. Names that were on the night already aren't offered again, unless they were just
+    /// matched to a contact's number.
     private func save(_ person: String, _ friends: [SBFriend], _ invitees: [PendingPerson]) {
-        model.addPeople(nightId: nightId, person: person, friends: friends)
-        guard !invitees.isEmpty else { isPresented = false; return }
+        model.editPeople(nightId: nightId, person: person, friends: friends, opened: opened)
+        let before = Set(opened.pending.map(whoKey))
+        let new = invitees.filter { !before.contains($0.key) || $0.phone != nil }
+        guard !new.isEmpty else { isPresented = false; return }
         askFriends = [:]
-        for p in invitees where p.phone == nil {
+        for p in new where p.phone == nil {
             askFriends[p.key] = askForNumberFriend(for: p.name, tagged: friends,
                                                    evenings: Array(model.db.evenings.values),
                                                    nightTags: model.db.nightTags, excludingNight: nightId)
         }
-        self.invitees = invitees
+        self.invitees = new
         inviting = true
     }
 }
 
+extension AppModel {
+    /// Saves "Who was there?" on a night that already had people. Everyone who was on it when the
+    /// screen opened (`opened`) can come off; anyone who arrived since stays. Nothing is written when
+    /// nothing changed, so an old night's text stays exactly as it was typed.
+    func editPeople(nightId: String, person: String, friends: [SBFriend], opened: WhoPeople,
+                    dropRows: @escaping ([String], String) async -> Void = { await PendingRows.drop($0, nightId: $1) }) {
+        guard let current = db.evenings[nightId]?.person else { return }
+        let edited = WhoPeople(person: person, tagged: friends)
+        guard edited.pending != opened.pending
+                || Set(edited.tagged.map(\.id)) != Set(opened.tagged.map(\.id)) else { return }
+        let people = whoKeepingArrivals(edited, opened: opened, current: current)
+        addPeople(nightId: nightId,
+                  person: resolvedPerson(typed: people.person, taggedNames: people.tagged.map(whoName(of:))),
+                  friends: friends,
+                  replacing: WhoSaved(person: current, friendIds: opened.tagged.map(\.id)))
+        let gone = whoNamesGone(before: opened, after: edited)
+        if !gone.isEmpty { Task { await dropRows(gone, nightId) } }
+    }
+}
+
+/// The invite rows of people taken off a night: without this, a link sent for that name would still
+/// add whoever opens it.
+enum PendingRows {
+    static func drop(_ names: [String], nightId: String) async {
+        let gone = Set(names.map(whoKey))
+        for row in await SupabaseAPI.shared.fetchPendingNightTags(nightId: nightId)
+        where gone.contains(whoKey(row.displayName)) {
+            await SupabaseAPI.shared.deletePendingNightTag(token: row.token)
+        }
+    }
+}
+
 /// Where the row shows, for the app's views: your own night (not your copy of a friend's), its
-/// tags asked for, and nobody on it.
+/// tags asked for.
 extension UntaggedNight {
-    static func showsAddPeopleRow(_ ev: Evening, tagged: [SBFriend], tagsKnown: Bool) -> Bool {
+    static func showsAddPeopleRow(_ ev: Evening, tagsKnown: Bool) -> Bool {
         showsAddPeopleRow(isOwnNight: true, isFriendsNightCopy: RankedCopies.source(of: ev.id) != nil,
-                          tagsKnown: tagsKnown, taggedCount: tagged.count, person: ev.person)
+                          tagsKnown: tagsKnown)
     }
 }
 

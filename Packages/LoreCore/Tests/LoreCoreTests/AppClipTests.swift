@@ -199,14 +199,21 @@ final class AppClipTests: XCTestCase {
         XCTAssertEqual(n.taggedNew.count, ClipRules.maxRows)
     }
 
-    func testWhichOneIsSkippedOnlyForALoneClaim() throws {
-        let only = #"[{"id":"aaaa0000-0000-4000-8000-00000000000a","name":"Sam"}]"#
-        let lone = try XCTUnwrap(ClipNight.decodeAnswer(answer(claimTag: "aaaa0000-0000-4000-8000-00000000000a",
-                                                                canAsk: false, tagged: only)))
-        XCTAssertFalse(ClipRules.needsWhichOne(lone))
-        let withAsk = try XCTUnwrap(ClipNight.decodeAnswer(answer(claimTag: "aaaa0000-0000-4000-8000-00000000000a",
-                                                                   canAsk: true, tagged: only)))
-        XCTAssertTrue(ClipRules.needsWhichOne(withAsk))
+    /// One tap on the night is the take: nobody is asked who they are first. A personal link speaks
+    /// for the person it was made for, a share asks the owner.
+    func testATapOnTheNightKnowsWhoItSpeaksFor() throws {
+        let sam = "aaaa0000-0000-4000-8000-00000000000a"
+        let personal = try XCTUnwrap(ClipNight.decodeAnswer(answer(claimTag: sam)))
+        XCTAssertEqual(ClipRules.startingChoice(personal), .person(sam))
+        XCTAssertEqual(ClipRules.notYouTitle(for: .person(sam), night: personal), "Not Sam?")
+        let shared = try XCTUnwrap(ClipNight.decodeAnswer(answer()))
+        XCTAssertEqual(ClipRules.startingChoice(shared), .ask, "a share never claims a spot")
+        XCTAssertEqual(ClipRules.request(for: .ask, night: shared, link: try link("night=\(night)&s=\(share)")), .ask)
+        XCTAssertNil(ClipRules.notYouTitle(for: .ask, night: shared))
+        let neither = try XCTUnwrap(ClipNight.decodeAnswer(answer(canAsk: false)))
+        XCTAssertNil(ClipRules.startingChoice(neither))
+        XCTAssertEqual(ClipCopy.takePrompt(.added), "How was it?")
+        XCTAssertEqual(ClipCopy.takePrompt(.shared), "I was there. It was…")
     }
 
     func testTakeResults() {
@@ -221,6 +228,13 @@ final class AppClipTests: XCTestCase {
     }
 
     // MARK: The words
+
+    /// Continue with Apple can make an account, so the terms are agreed to there, as in the app's sign-up.
+    func testTheTakeScreenLinksTheTermsAndPrivacyPolicy() {
+        XCTAssertTrue(ClipCopy.terms.hasPrefix("By continuing, you agree to the "))
+        XCTAssertTrue(ClipCopy.terms.contains("[Terms](https://loreapplication.github.io/Lore/terms.html)"))
+        XCTAssertTrue(ClipCopy.terms.contains("[Privacy Policy](https://loreapplication.github.io/Lore/privacy.html)"))
+    }
 
     func testTheMockupsWords() {
         XCTAssertEqual(ClipCopy.addedTitle(owner: "Noah"), "Noah added you to this night")
@@ -273,6 +287,14 @@ final class AppClipTests: XCTestCase {
         XCTAssertNil(ClipHandoff.decode(Data("{}".utf8), now: now))
         let empty = ClipHandoff(accessToken: "a", refreshToken: "", userId: "u", username: "s", savedAt: now)
         XCTAssertNil(ClipHandoff.decode(try empty.encoded(), now: now))
+        // The night rides along, and a hand-off written before it did still signs them in.
+        let onNight = ClipHandoff(accessToken: "a", refreshToken: "r", userId: "u", username: "s", savedAt: now, nightId: night)
+        XCTAssertEqual(ClipHandoff.decode(try onNight.encoded(), now: now)?.nightId, night)
+        let old = Data(#"{"accessToken":"a","refreshToken":"r","userId":"u","username":"s","savedAt":1800000000}"#.utf8)
+        XCTAssertNotNil(ClipHandoff.decode(old, now: now))
+        XCTAssertNil(ClipHandoff.decode(old, now: now)?.nightId)
+        XCTAssertTrue(ClipTakeResult.claimed.isOnNight)
+        XCTAssertFalse(ClipTakeResult.asked.isOnNight, "an ask isn't their night yet")
     }
 
     func testUsernames() {
@@ -301,15 +323,13 @@ final class AppClipTests: XCTestCase {
     func testANightWithNoPublicStopNeedsNoFavorite() {
         let party = clipNight([.init(name: "", isPrivatePlace: true)])
         XCTAssertEqual(ClipRules.favorites(party), [])
-        XCTAssertTrue(ClipRules.canSave(gut: .loved, favorite: nil, night: party))
-        XCTAssertFalse(ClipRules.canSave(gut: nil, favorite: nil, night: party), "still needs the gut take")
-        XCTAssertTrue(ClipRules.canSave(gut: .fine, favorite: nil, night: clipNight([])))
+        // The favorite is optional on every night, so the gut take is all a save needs.
+        XCTAssertTrue(ClipRules.canSave(gut: .loved))
+        XCTAssertFalse(ClipRules.canSave(gut: nil), "still needs the gut take")
 
         let bars = clipNight([.init(name: "Smalls"), .init(name: "", isPrivatePlace: true), .init(name: "Dante"),
                               .init(name: "Smalls")])
         XCTAssertEqual(ClipRules.favorites(bars), ["Smalls", "Dante"], "a bar gone back to is one pick")
-        XCTAssertFalse(ClipRules.canSave(gut: .loved, favorite: nil, night: bars))
-        XCTAssertTrue(ClipRules.canSave(gut: .loved, favorite: "Dante", night: bars))
     }
 
     /// The same link opened again after the night failed to load did nothing.

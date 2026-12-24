@@ -373,7 +373,7 @@ struct CoverPagerShot: View {
     }
 }
 
-/// The `feed-cards` screen: the app header, then the round 3 feed cards, as the feed lays them
+/// The `feed-cards` screen: the app header, then the feed's cards, as the feed lays them
 /// out. Nothing loads; likes and comments aren't sent anywhere.
 struct FeedCardsShot: View {
     @State var posts: [FeedPost]

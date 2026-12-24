@@ -386,6 +386,7 @@ struct CircleNightsSheet: View {
                     .padding(.horizontal, Theme.pageEdge).padding(.vertical, Theme.spaceLG)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .loaderFades(phase == .loading)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle(pair.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -428,8 +429,10 @@ struct CircleNightsSheet: View {
                                     .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
                                     .fixedSize(horizontal: false, vertical: true)
                                 if !night.date.isEmpty {
-                                    Text(formatShareCardDate(night.date))
-                                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                    OnlyMeDated(nightId: night.id) {
+                                        Text(formatShareCardDate(night.date))
+                                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                    }
                                 }
                             }
                             Spacer(minLength: 0)

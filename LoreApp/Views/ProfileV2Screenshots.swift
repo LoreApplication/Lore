@@ -7,8 +7,8 @@ import LoreCore
 // Bar Crawl, Dante, Bar Pisellino, ...), a made-up circle, and no network calls.
 //
 // - `profile-v2-people`: your profile on People: the circle web, "+2 private", the list.
-// - `profile-v2-nights`: the Nights tab: December's calendar, then every night newest first.
-// - `profile-v2-nights-untagged`: the same with the newest night untagged: its "Who was there? ·
+// - `profile-v2-nights`: the Nights tab: your #1, Lately, the next few and "All nights", then the calendar.
+// - `profile-v2-nights-untagged`: the same with the newest night untagged, so among the top nights its "Who was there? ·
 //   Add people" row (E1, `UntaggedNightShots`).
 // - `profile-v2-gallery`: the Gallery tab.
 // - `profile-v2-friend`: Sam's profile opened from your circle: "Riley › Sam", "You and Sam ·

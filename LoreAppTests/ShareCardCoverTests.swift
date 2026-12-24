@@ -249,4 +249,15 @@ final class ShareCardCoverTests: XCTestCase {
         XCTAssertTrue(data.localImages[first] === tacos)
         XCTAssertEqual(data.coverURL, first)
     }
+
+    /// The card is a public picture: a friend's score and who they were with stay off it.
+    func testAFriendsNightGoesOutWithoutTheirScoreOrPeople() throws {
+        let post = try feedNight(cover: nil)
+        XCTAssertFalse(FeedPostCard.isMine(post, me: "00000000-0000-4000-8000-000000000000"))
+        XCTAssertFalse(FeedPostCard.isMine(post, me: nil))
+        let data = FeedPostCard.shareData(for: post, showScore: true)
+        XCTAssertNil(data.score)
+        XCTAssertNil(data.bandLabel)
+        XCTAssertEqual(data.person, "")
+    }
 }

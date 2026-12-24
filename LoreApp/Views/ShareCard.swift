@@ -15,7 +15,7 @@ struct ShareCardData {
     let dateLabel: String
     /// The night's stops in timeline order. `timeMinutes` is the stop's time on the night, nil
     /// when it was logged without one (the card then shows the name alone).
-    let venues: [(name: String, category: Category, timeMinutes: Int?)]
+    var venues: [(name: String, category: Category, timeMinutes: Int?)]
     let photoURLs: [String]
     /// The stop each photo in `photoURLs` was taken at, as an index into `venues`. Night-level
     /// photos (and every photo while `night_photos.stop_id` is missing) aren't in here.
@@ -37,8 +37,10 @@ struct ShareCardData {
     var hallOfFame: Bool = false
     /// Where each of `venues` is, when known: the sky card's sky is over the last one with a place.
     var venuePlaces: [NightSkyPlace?] = []
-    /// The neighborhood most stops were in ("West Village"), for the invite card's date line.
+    /// The night's neighborhood ("West Village"), for the share card's top and the invite card's date line.
     var area: String? = nil
+    /// Which of `venues` are someone's place (`hidingPrivatePlaces`).
+    var privateStops: Set<Int> = []
 
     /// The stops as the route and the receipt see them.
     var stops: [ShareCardStop] { venues.map { ShareCardStop(name: $0.name, timeMinutes: $0.timeMinutes) } }
@@ -85,9 +87,11 @@ enum CardInk {
 
 /// A Google Maps search link for a venue name. Tappable in the live SwiftUI
 /// card; in an exported image it renders as styled text (images can't carry links).
-func mapsURL(_ name: String) -> URL {
+/// `area`: the stop's neighbourhood, so "Dante" opens the one in the West Village and not the nearest.
+func mapsURL(_ name: String, area: String? = nil) -> URL {
+    let place = area?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     // `.urlQueryAllowed` leaves "&", "+" and "=" as they are, so "Death & Co" searched for "Death ".
-    let q = SupabaseAPI.queryEncoded(name)
+    let q = SupabaseAPI.queryEncoded(place.isEmpty ? name : "\(name), \(place)")
     return URL(string: "https://www.google.com/maps/search/?api=1&query=\(q)")
         ?? URL(string: "https://maps.google.com")!
 }

@@ -17,7 +17,7 @@ struct YearInReviewView: View {
         let years = YearReview.years(for: nights, now: now, calendar: calendar)
         let year = pickedYear ?? YearReview.defaultYear(for: nights, now: now, calendar: calendar)
         let review = YearReview(year: year, nights: nights, now: now, calendar: calendar)
-        let isCurrent = year == calendar.component(.year, from: now)
+        let isCurrent = YearReview.isCurrent(year, now: now, calendar: calendar)
         let hasNights = review.stats.nightCount > 0
 
         NavigationStack {
@@ -65,6 +65,7 @@ struct YearInReviewView: View {
                 }
                 .padding(18)
             }
+            .loaderFades(history.isFirstLoad && !hasNights)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Year in review")
             .navigationBarTitleDisplayMode(.inline)
@@ -376,7 +377,7 @@ struct YearNightCard: View {
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                byline.font(Theme.caption)
+                OnlyMeDated(nightId: night.nightId) { byline.font(Theme.caption) }
                 if !night.stops.isEmpty {
                     WrapHStack(spacing: 5) {
                         ForEach(Array(night.stops.enumerated()), id: \.offset) { _, s in

@@ -47,11 +47,8 @@ struct SpotsView: View {
         .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
         .signedPhotoReload(id: "\(uploads.landed)|\(model.db.items.count)") { await loadPhotos() }
         .sheet(item: $detailSpot) { v in
-            SpotDetailView(spot: v, model: model,
-                           isPresented: Binding(
-                             get: { detailSpot != nil },
-                             set: { if !$0 { detailSpot = nil } }
-                           ))
+            PlaceSheet(place: v.placeRef, model: model, isPresented: Binding(
+                get: { detailSpot != nil }, set: { if !$0 { detailSpot = nil } }))
         }
     }
 
@@ -159,7 +156,8 @@ struct SpotRow: View {
     }
 
     private var indexLabel: some View {
-        Text("\(index)").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+        // A place you haven't ranked has no number.
+        Text(v.bucket == nil ? "" : "\(index)").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
             .lineLimit(1).fixedSize()
             .frame(minWidth: 22)
     }

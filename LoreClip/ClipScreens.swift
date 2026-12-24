@@ -205,12 +205,20 @@ struct ClipNightScreen: View {
         .scrollIndicators(.hidden)
         .ignoresSafeArea(edges: .top)
         .safeAreaInset(edge: .bottom) {
-            Button(kind == .added ? ClipCopy.addedButton : ClipCopy.sharedButton) { model.startTake() }
-                .buttonStyle(ClipGradientButtonStyle())
-                .disabled(model.starting)
-                .overlay { if model.starting { ProgressView().tint(ClipStyle.text) } }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
+            // The take is one tap, right here. Signing in comes after it.
+            VStack(spacing: 10) {
+                Text(ClipCopy.takePrompt(kind))
+                    .font(ClipStyle.font(.serif, 23, relativeTo: .title2))
+                    .foregroundStyle(ClipStyle.text)
+                    .accessibilityAddTraits(.isHeader)
+                ClipGutRow(selected: model.gut, compact: true) { model.startTake($0) }
+                    .disabled(model.starting)
+                    .overlay { if model.starting { ProgressView().tint(ClipStyle.text) } }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .frame(maxWidth: .infinity)
+            .background(ClipStyle.background.ignoresSafeArea(edges: .bottom))
         }
     }
 }
@@ -416,39 +424,9 @@ struct ClipTakeScreen: View {
                 .padding(.horizontal, 24)
                 .padding(.top, 28)
 
-                HStack(spacing: 8) {
-                    ForEach(ClipGut.allCases, id: \.self) { g in
-                        let on = model.gut == g
-                        Button { model.gut = g } label: {
-                            VStack(spacing: 6) {
-                                Text(g.title)
-                                    .font(ClipStyle.font(.serifItalic, 22, relativeTo: .title2))
-                                    .foregroundStyle(on ? ClipStyle.ink : ClipStyle.text)
-                                Text(g.detail)
-                                    .font(ClipStyle.font(.mono, 10.5, relativeTo: .caption2))
-                                    .foregroundStyle(on ? ClipStyle.ink.opacity(0.66) : ClipStyle.text2)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 104)
-                            .background {
-                                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                    .fill(on ? AnyShapeStyle(ClipStyle.gradient) : AnyShapeStyle(ClipStyle.card))
-                                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                    .strokeBorder(on ? Color.white.opacity(0.5) : ClipStyle.glassLine, lineWidth: 1)
-                                    .mask(on ? AnyView(LinearGradient(colors: [.white, .clear], startPoint: .top,
-                                                                      endPoint: .init(x: 0.5, y: 0.06)))
-                                             : AnyView(Color.white))
-                            }
-                            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                        }
-                        .buttonStyle(ClipPressStyle())
-                        .accessibilityLabel(g.title)
-                        .accessibilityAddTraits(on ? [.isSelected] : [])
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 32)
+                ClipGutRow(selected: model.gut) { model.gut = $0 }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 32)
 
                 // A night with only private places has no stop to pick.
                 if !favorites.isEmpty {
@@ -462,7 +440,7 @@ struct ClipTakeScreen: View {
                     ClipFlowLayout(spacing: 8) {
                         ForEach(favorites, id: \.self) { name in
                             let on = model.favorite == name
-                            Button { model.favorite = name } label: {
+                            Button { model.favorite = on ? nil : name } label: {
                                 Text(name)
                                     .font(ClipStyle.font(.sansSemibold, 15))
                                     .foregroundStyle(on ? ClipStyle.background : ClipStyle.text)
@@ -487,6 +465,14 @@ struct ClipTakeScreen: View {
         }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 10) {
+                if let title = ClipRules.notYouTitle(for: model.choice, night: night) {
+                    Button(title) { model.changeWho() }
+                        .font(ClipStyle.font(.sansSemibold, 14, relativeTo: .footnote))
+                        .foregroundStyle(ClipStyle.text)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                        .disabled(model.busy)
+                }
                 Text(model.isAsking ? ClipCopy.askNote(owner: night.ownerName) : ClipCopy.claimNote)
                     .font(ClipStyle.font(.mono, 11.5, relativeTo: .caption))
                     .foregroundStyle(ClipStyle.text2)
@@ -501,11 +487,62 @@ struct ClipTakeScreen: View {
                 .disabled(!model.canSignIn)
                 .opacity(model.canSignIn ? 1 : 0.35)
                 .overlay { if model.busy { ProgressView().tint(scheme == .dark ? .black : .white) } }
+                Text(LocalizedStringKey(ClipCopy.terms))
+                    .font(ClipStyle.font(.sans, 11.5, relativeTo: .caption))
+                    .foregroundStyle(ClipStyle.text2)
+                    .tint(ClipStyle.text)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
             .background(ClipStyle.background.opacity(0.001))
         }
+    }
+}
+
+/// Loved, Fine, Meh. `compact` is the row under the night (the word alone).
+struct ClipGutRow: View {
+    let selected: ClipGut?
+    var compact = false
+    let onPick: (ClipGut) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(ClipGut.allCases, id: \.self) { g in
+                Button {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    onPick(g)
+                } label: { face(g) }
+                    .buttonStyle(ClipPressStyle())
+                    .accessibilityLabel(g.title)
+                    .accessibilityAddTraits(selected == g ? [.isSelected] : [])
+            }
+        }
+    }
+
+    private func face(_ g: ClipGut) -> some View {
+        let on = selected == g
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        return VStack(spacing: 6) {
+            Text(g.title)
+                .font(ClipStyle.font(.serifItalic, 22, relativeTo: .title2))
+                .foregroundStyle(on ? ClipStyle.ink : ClipStyle.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            if !compact {
+                Text(g.detail)
+                    .font(ClipStyle.font(.mono, 10.5, relativeTo: .caption2))
+                    .foregroundStyle(on ? ClipStyle.ink.opacity(0.66) : ClipStyle.text2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, minHeight: compact ? 64 : 104)
+        .background(shape.fill(on ? AnyShapeStyle(ClipStyle.gradient) : AnyShapeStyle(ClipStyle.card)))
+        .overlay(shape.strokeBorder(on ? Color.white.opacity(0.3) : ClipStyle.glassLine, lineWidth: 1))
+        .contentShape(shape)
     }
 }
 

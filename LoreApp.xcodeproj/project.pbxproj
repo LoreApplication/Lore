@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		C11C00000000000000000021 /* SupabaseProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11C00000000000000000020 /* SupabaseProject.swift */; };
+		C11C000000000000000000A1 /* AppleSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11C000000000000000000A0 /* AppleSignIn.swift */; };
+		C11C000000000000000000A2 /* AppleSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11C000000000000000000A0 /* AppleSignIn.swift */; };
 		C11C00000000000000000022 /* SupabaseProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11C00000000000000000020 /* SupabaseProject.swift */; };
 		C11C00000000000000000023 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */; };
 		C11C00000000000000000015 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = C11C00000000000000000014 /* LoreCore */; };
@@ -32,6 +34,7 @@
 		7E2D4B6A8C1F3E5092A4B6E1 /* DeepvisionDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E2D4B6A8C1F3E5092A4B6E2 /* DeepvisionDevice.swift */; };
 		1A9B7C3E5D2F4A6880C1E3A3 /* ImportNightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A9B7C3E5D2F4A6880C1E3A4 /* ImportNightsView.swift */; };
 		B41F9D72E6A84C0D9A35C7E8 /* WantToTryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3E58A1D94B4F2B8E61A0D5 /* WantToTryModel.swift */; };
+		CB2F70022FF7504400395BE1 /* PlaceNights.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2F70012FF7504400395BE1 /* PlaceNights.swift */; };
 		C22B471D46084189B74FE545 /* RankSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */; };
 		CA95EBE50B784DB38FCC4CF3 /* AuthModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */; };
 		CB2600012FF7600100395BE1 /* ErrorReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2600022FF7600100395BE1 /* ErrorReporter.swift */; };
@@ -55,6 +58,7 @@
 		5A746ABD509501083A18E91E /* ProfileV2Screenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */; };
 		5E1F00000000000000000A03 /* ProfileShelfScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */; };
 		5E1F00000000000000000A02 /* ProfileShelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B02 /* ProfileShelf.swift */; };
+		4E504331000000000000A001 /* NightPhotoCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E504331000000000000B001 /* NightPhotoCard.swift */; };
 		4F0F00000000000000000A03 /* HallOfFameScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F0F00000000000000000B03 /* HallOfFameScreenshots.swift */; };
 		4F0F00000000000000000A02 /* HallOfFameViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F0F00000000000000000B02 /* HallOfFameViews.swift */; };
 		A7D788859F930BB3B3645304 /* PeopleListScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = C42FA46C0745AE1ECC556C06 /* PeopleListScreenshots.swift */; };
@@ -68,11 +72,31 @@
 		2E6FF5811E9DA1DD4B44EF6D /* ProfileV2View.swift in Sources */ = {isa = PBXBuildFile; fileRef = 133E76C3B111E59B40B54DE5 /* ProfileV2View.swift */; };
 		CB2300022FF7504400395BE1 /* MessageComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2300012FF7504400395BE1 /* MessageComposer.swift */; };
 		CB2400022FF7504400395BE1 /* PermissionStepsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2400012FF7504400395BE1 /* PermissionStepsView.swift */; };
+		CB2D10022FF7504400395BE1 /* FirstRunIntroView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D10012FF7504400395BE1 /* FirstRunIntroView.swift */; };
+		CB2D20022FF7504400395BE1 /* FirstRunStepsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D20012FF7504400395BE1 /* FirstRunStepsView.swift */; };
+		FD31A0022FF9100100395BE1 /* FeedMixViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD31A0012FF9100100395BE1 /* FeedMixViews.swift */; };
+		CB2D20A22FF7504400395BE1 /* RouteWereYouThereViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D20A12FF7504400395BE1 /* RouteWereYouThereViews.swift */; };
+		0E1A20022FF7504400395BE1 /* OnlyMe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E1A20012FF7504400395BE1 /* OnlyMe.swift */; };
+		CB2D70022FF7504400395BE1 /* LoreLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D70012FF7504400395BE1 /* LoreLoader.swift */; };
+		CB2D60222FF7504400395BE1 /* FirstStepsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D60212FF7504400395BE1 /* FirstStepsViews.swift */; };
+		CB2D60122FF7504400395BE1 /* FirstStepsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D60112FF7504400395BE1 /* FirstStepsStore.swift */; };
+		CB2D72022FF7504400395BE1 /* LoreIntroViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D72012FF7504400395BE1 /* LoreIntroViews.swift */; };
+		CB2D71022FF7504400395BE1 /* LoreIntroStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D71012FF7504400395BE1 /* LoreIntroStore.swift */; };
+		CB2E10022FF7504400395BE1 /* PermissionNudgeRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2E10012FF7504400395BE1 /* PermissionNudgeRow.swift */; };
+		CB2E20022FF7504400395BE1 /* AlwaysLocationPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2E20012FF7504400395BE1 /* AlwaysLocationPage.swift */; };
+		CB2D20322FF7504400395BE1 /* NewYearsLookViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D20312FF7504400395BE1 /* NewYearsLookViews.swift */; };
+		CB2D30022FF7504400395BE1 /* ExplorePanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D30012FF7504400395BE1 /* ExplorePanelView.swift */; };
+		CB2D40022FF7504400395BE1 /* ExploreCardRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D40012FF7504400395BE1 /* ExploreCardRowView.swift */; };
+		CB2D2F022FF7504400395BE1 /* PlacePicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D2F012FF7504400395BE1 /* PlacePicture.swift */; };
+		CB2D2F042FF7504400395BE1 /* ExplorePlaceCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D2F032FF7504400395BE1 /* ExplorePlaceCard.swift */; };
+		CB2D2F062FF7504400395BE1 /* TryNightPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D2F052FF7504400395BE1 /* TryNightPlan.swift */; };
 		CB2400042FF7504400395BE1 /* OnboardingBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2400032FF7504400395BE1 /* OnboardingBackdrop.swift */; };
 		E7A10F010000000000000002 /* ExploreMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000002 /* ExploreMapView.swift */; };
 		E7A30F010000000000000001 /* ExplorePhotos.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A30F020000000000000001 /* ExplorePhotos.swift */; };
 		E7A10F010000000000000003 /* ExploreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000003 /* ExploreView.swift */; };
-		B4C0DE010000000000000001 /* SharedNightCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C0DE020000000000000001 /* SharedNightCard.swift */; };
+		B4C0DE010000000000000001 /* ExploreNightCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C0DE020000000000000001 /* ExploreNightCard.swift */; };
+		E7B0A2D10000000000000001 /* KeyboardRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7B0A2D20000000000000001 /* KeyboardRoom.swift */; };
+		B4C0DE01000000000000CA4D /* NightBriefCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C0DE02000000000000CA4D /* NightBriefCard.swift */; };
 		E7A10F010000000000000004 /* PeopleSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000004 /* PeopleSearchView.swift */; };
 		E7A10F010000000000000005 /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000005 /* ActivityView.swift */; };
 		E7A10F010000000000000098 /* UpdateRequiredView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000098 /* UpdateRequiredView.swift */; };
@@ -91,15 +115,20 @@
 		C0A7AC7800000000000000A1 /* UnsentNights.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC7700000000000000A1 /* UnsentNights.swift */; };
 		UNVLNK0200000000000000A1 /* IncomingLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = UNVLNK0100000000000000A1 /* IncomingLinks.swift */; };
 		CDAA00010000000000000005 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000005 /* SearchView.swift */; };
-		CDAA00010000000000000004 /* SpotDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000004 /* SpotDetailView.swift */; };
+		CDAA00010000000000000004 /* PlacePageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000004 /* PlacePageView.swift */; };
+		CB2D30042FF7504400395BE1 /* PlaceShots.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D30032FF7504400395BE1 /* PlaceShots.swift */; };
 		CB1070010000000000000001 /* NightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1070020000000000000001 /* NightView.swift */; };
 		AB5E0B1000000000000000B1 /* AddedNightSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB5E0B1000000000000000B2 /* AddedNightSheet.swift */; };
+		5A4EDA1E00000000000000B1 /* NightTakeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4EDA1E00000000000000B2 /* NightTakeViews.swift */; };
 		AB5E0C2000000000000000C1 /* SignUpInvite.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB5E0C2000000000000000C2 /* SignUpInvite.swift */; };
 		CDAA00010000000000000003 /* NightRecapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000003 /* NightRecapView.swift */; };
 		CDAA00010000000000000002 /* ShareCardEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000002 /* ShareCardEditor.swift */; };
 		5E0A1E000000000000000001 /* ShareEndStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0A1E000000000000000002 /* ShareEndStep.swift */; };
+		5E0A1E000000000000002301 /* StoryCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0A1E000000000000002302 /* StoryCardView.swift */; };
 		7EB7E1000000000000000001 /* WebMomentViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EB7E1000000000000000002 /* WebMomentViews.swift */; };
 		1A7E2B000000000000000001 /* LogNightRitual.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7E2B000000000000000002 /* LogNightRitual.swift */; };
+		5E0A1E0000000000000000B1 /* WhoContactBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0A1E0000000000000000C1 /* WhoContactBook.swift */; };
+		5E0A1E0000000000000000B2 /* EditNightPeople.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0A1E0000000000000000C2 /* EditNightPeople.swift */; };
 		5E0A1E000000000000000003 /* WhoWasThereAsk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0A1E000000000000000004 /* WhoWasThereAsk.swift */; };
 		CDAA00010000000000000001 /* ShareCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000001 /* ShareCard.swift */; };
 		5C7A0E5B1D0000000000A001 /* NightSkyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C7A0E5B1D0000000000A002 /* NightSkyView.swift */; };
@@ -143,9 +172,11 @@
 		E1A6E0010000000000000002 /* EngagementViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A6E0020000000000000002 /* EngagementViews.swift */; };
 		E1A6E0010000000000000003 /* EngagementScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A6E0020000000000000003 /* EngagementScreenshots.swift */; };
 		3EE4A0010000000000000001 /* WeekRhythmViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EE4A0020000000000000001 /* WeekRhythmViews.swift */; };
+		5EE4A6A10000000000000001 /* SeenAgainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EE4A6A10000000000000002 /* SeenAgainStore.swift */; };
 		3EE4A0010000000000000002 /* WeekRhythmExplore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EE4A0020000000000000002 /* WeekRhythmExplore.swift */; };
 		B2A7C0DE0000000000000102 /* ProfileHeaderDrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2A7C0DE0000000000000202 /* ProfileHeaderDrop.swift */; };
 		B2A7C0DE0000000000000101 /* ActivityInviteInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2A7C0DE0000000000000201 /* ActivityInviteInbox.swift */; };
+		C5AC71B10000000000000101 /* ActivityPromptRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5AC71B10000000000000201 /* ActivityPromptRows.swift */; };
 		3EE4A0010000000000000003 /* WeekRhythmShots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EE4A0020000000000000003 /* WeekRhythmShots.swift */; };
 		5A7E0001000000000000A001 /* WhatsNewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E0002000000000000A001 /* WhatsNewView.swift */; };
 		4F1C9A2E6B7D4E0C8A3B5D24 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4F1C9A2E6B7D4E0C8A3B5D22 /* LoreCore */; };
@@ -165,7 +196,9 @@
 		FACEA771000000000000B103 /* Syne-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A103 /* Syne-OFL.txt */; };
 		FACEA771000000000000B104 /* FaceliftScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A104 /* FaceliftScreens.swift */; };
 		FACEA771000000000000B105 /* PlayfairDisplay-BoldItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A105 /* PlayfairDisplay-BoldItalic.ttf */; };
+		CAFE0B12000000000000B105 /* CaveatBrush-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CAFE0B12000000000000A105 /* CaveatBrush-Regular.ttf */; };
 		FACEA771000000000000B106 /* PlayfairDisplay-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A106 /* PlayfairDisplay-OFL.txt */; };
+		CAFE0B12000000000000B106 /* CaveatBrush-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = CAFE0B12000000000000A106 /* CaveatBrush-OFL.txt */; };
 		5A4E00000000000000000008 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E00000000000000000007 /* LoreCore */; };
 		5A4E0000000000000000000E /* LoreShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5A4E0000000000000000000C /* LoreShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -242,6 +275,7 @@
 		683A4A5C7FDF4D049C2DFABE /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		6F2E97915C464578AB37DBC6 /* FeedData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedData.swift; sourceTree = "<group>"; };
 		7C3E58A1D94B4F2B8E61A0D5 /* WantToTryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WantToTryModel.swift; sourceTree = "<group>"; };
+		CB2F70012FF7504400395BE1 /* PlaceNights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceNights.swift; sourceTree = "<group>"; };
 		86C58B142B5B46AA9D954454 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		AF2177C63AEE4339BC5A0830 /* ContactSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSync.swift; sourceTree = "<group>"; };
 		CB2600022FF7600100395BE1 /* ErrorReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorReporter.swift; sourceTree = "<group>"; };
@@ -274,6 +308,7 @@
 		16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileV2Screenshots.swift; sourceTree = "<group>"; };
 		5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelfScreenshots.swift; sourceTree = "<group>"; };
 		5E1F00000000000000000B02 /* ProfileShelf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelf.swift; sourceTree = "<group>"; };
+		4E504331000000000000B001 /* NightPhotoCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightPhotoCard.swift; sourceTree = "<group>"; };
 		4F0F00000000000000000B03 /* HallOfFameScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HallOfFameScreenshots.swift; sourceTree = "<group>"; };
 		4F0F00000000000000000B02 /* HallOfFameViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HallOfFameViews.swift; sourceTree = "<group>"; };
 		C42FA46C0745AE1ECC556C06 /* PeopleListScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleListScreenshots.swift; sourceTree = "<group>"; };
@@ -287,11 +322,31 @@
 		133E76C3B111E59B40B54DE5 /* ProfileV2View.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileV2View.swift; sourceTree = "<group>"; };
 		CB2300012FF7504400395BE1 /* MessageComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageComposer.swift; sourceTree = "<group>"; };
 		CB2400012FF7504400395BE1 /* PermissionStepsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionStepsView.swift; sourceTree = "<group>"; };
+		CB2D10012FF7504400395BE1 /* FirstRunIntroView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunIntroView.swift; sourceTree = "<group>"; };
+		CB2D20012FF7504400395BE1 /* FirstRunStepsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunStepsView.swift; sourceTree = "<group>"; };
+		FD31A0012FF9100100395BE1 /* FeedMixViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedMixViews.swift; sourceTree = "<group>"; };
+		CB2D20A12FF7504400395BE1 /* RouteWereYouThereViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteWereYouThereViews.swift; sourceTree = "<group>"; };
+		0E1A20012FF7504400395BE1 /* OnlyMe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlyMe.swift; sourceTree = "<group>"; };
+		CB2D70012FF7504400395BE1 /* LoreLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoreLoader.swift; sourceTree = "<group>"; };
+		CB2D60212FF7504400395BE1 /* FirstStepsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstStepsViews.swift; sourceTree = "<group>"; };
+		CB2D60112FF7504400395BE1 /* FirstStepsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstStepsStore.swift; sourceTree = "<group>"; };
+		CB2D72012FF7504400395BE1 /* LoreIntroViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoreIntroViews.swift; sourceTree = "<group>"; };
+		CB2D71012FF7504400395BE1 /* LoreIntroStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoreIntroStore.swift; sourceTree = "<group>"; };
+		CB2E10012FF7504400395BE1 /* PermissionNudgeRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionNudgeRow.swift; sourceTree = "<group>"; };
+		CB2E20012FF7504400395BE1 /* AlwaysLocationPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlwaysLocationPage.swift; sourceTree = "<group>"; };
+		CB2D20312FF7504400395BE1 /* NewYearsLookViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewYearsLookViews.swift; sourceTree = "<group>"; };
+		CB2D30012FF7504400395BE1 /* ExplorePanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorePanelView.swift; sourceTree = "<group>"; };
+		CB2D40012FF7504400395BE1 /* ExploreCardRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreCardRowView.swift; sourceTree = "<group>"; };
+		CB2D2F012FF7504400395BE1 /* PlacePicture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacePicture.swift; sourceTree = "<group>"; };
+		CB2D2F032FF7504400395BE1 /* ExplorePlaceCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorePlaceCard.swift; sourceTree = "<group>"; };
+		CB2D2F052FF7504400395BE1 /* TryNightPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TryNightPlan.swift; sourceTree = "<group>"; };
 		CB2400032FF7504400395BE1 /* OnboardingBackdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingBackdrop.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000002 /* ExploreMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreMapView.swift; sourceTree = "<group>"; };
 		E7A30F020000000000000001 /* ExplorePhotos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorePhotos.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000003 /* ExploreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreView.swift; sourceTree = "<group>"; };
-		B4C0DE020000000000000001 /* SharedNightCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedNightCard.swift; sourceTree = "<group>"; };
+		B4C0DE020000000000000001 /* ExploreNightCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreNightCard.swift; sourceTree = "<group>"; };
+		E7B0A2D20000000000000001 /* KeyboardRoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardRoom.swift; sourceTree = "<group>"; };
+		B4C0DE02000000000000CA4D /* NightBriefCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightBriefCard.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000004 /* PeopleSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleSearchView.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000005 /* ActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityView.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000098 /* UpdateRequiredView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateRequiredView.swift; sourceTree = "<group>"; };
@@ -310,15 +365,20 @@
 		C0A7AC7700000000000000A1 /* UnsentNights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnsentNights.swift; sourceTree = "<group>"; };
 		UNVLNK0100000000000000A1 /* IncomingLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingLinks.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000005 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
-		CDAA00020000000000000004 /* SpotDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotDetailView.swift; sourceTree = "<group>"; };
+		CDAA00020000000000000004 /* PlacePageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacePageView.swift; sourceTree = "<group>"; };
+		CB2D30032FF7504400395BE1 /* PlaceShots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceShots.swift; sourceTree = "<group>"; };
 		CB1070020000000000000001 /* NightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightView.swift; sourceTree = "<group>"; };
 		AB5E0B1000000000000000B2 /* AddedNightSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddedNightSheet.swift; sourceTree = "<group>"; };
+		5A4EDA1E00000000000000B2 /* NightTakeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightTakeViews.swift; sourceTree = "<group>"; };
 		AB5E0C2000000000000000C2 /* SignUpInvite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignUpInvite.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000003 /* NightRecapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightRecapView.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000002 /* ShareCardEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCardEditor.swift; sourceTree = "<group>"; };
 		5E0A1E000000000000000002 /* ShareEndStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareEndStep.swift; sourceTree = "<group>"; };
+		5E0A1E000000000000002302 /* StoryCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryCardView.swift; sourceTree = "<group>"; };
 		7EB7E1000000000000000002 /* WebMomentViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebMomentViews.swift; sourceTree = "<group>"; };
 		1A7E2B000000000000000002 /* LogNightRitual.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogNightRitual.swift; sourceTree = "<group>"; };
+		5E0A1E0000000000000000C1 /* WhoContactBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhoContactBook.swift; sourceTree = "<group>"; };
+		5E0A1E0000000000000000C2 /* EditNightPeople.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditNightPeople.swift; sourceTree = "<group>"; };
 		5E0A1E000000000000000004 /* WhoWasThereAsk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhoWasThereAsk.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000001 /* ShareCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCard.swift; sourceTree = "<group>"; };
 		5C7A0E5B1D0000000000A002 /* NightSkyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightSkyView.swift; sourceTree = "<group>"; };
@@ -363,9 +423,11 @@
 		E1A6E0020000000000000002 /* EngagementViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngagementViews.swift; sourceTree = "<group>"; };
 		E1A6E0020000000000000003 /* EngagementScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngagementScreenshots.swift; sourceTree = "<group>"; };
 		3EE4A0020000000000000001 /* WeekRhythmViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekRhythmViews.swift; sourceTree = "<group>"; };
+		5EE4A6A10000000000000002 /* SeenAgainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeenAgainStore.swift; sourceTree = "<group>"; };
 		3EE4A0020000000000000002 /* WeekRhythmExplore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekRhythmExplore.swift; sourceTree = "<group>"; };
 		B2A7C0DE0000000000000202 /* ProfileHeaderDrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileHeaderDrop.swift; sourceTree = "<group>"; };
 		B2A7C0DE0000000000000201 /* ActivityInviteInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityInviteInbox.swift; sourceTree = "<group>"; };
+		C5AC71B10000000000000201 /* ActivityPromptRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityPromptRows.swift; sourceTree = "<group>"; };
 		3EE4A0020000000000000003 /* WeekRhythmShots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekRhythmShots.swift; sourceTree = "<group>"; };
 		5A7E0002000000000000A001 /* WhatsNewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNewView.swift; sourceTree = "<group>"; };
 		FACE11F7000000000000A001 /* FaceliftTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceliftTheme.swift; sourceTree = "<group>"; };
@@ -382,10 +444,13 @@
 		FACEA771000000000000A102 /* Syne-ExtraBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Syne-ExtraBold.ttf; sourceTree = "<group>"; };
 		FACEA771000000000000A103 /* Syne-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Syne-OFL.txt; sourceTree = "<group>"; };
 		FACEA771000000000000A104 /* FaceliftScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceliftScreens.swift; sourceTree = "<group>"; };
+		C11C000000000000000000A0 /* AppleSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSignIn.swift; sourceTree = "<group>"; };
 		C11C00000000000000000020 /* SupabaseProject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseProject.swift; sourceTree = "<group>"; };
 		C11C00000000000000000003 /* LoreClip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LoreClip.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FACEA771000000000000A105 /* PlayfairDisplay-BoldItalic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = PlayfairDisplay-BoldItalic.ttf; sourceTree = "<group>"; };
+		CAFE0B12000000000000A105 /* CaveatBrush-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = CaveatBrush-Regular.ttf; sourceTree = "<group>"; };
 		FACEA771000000000000A106 /* PlayfairDisplay-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = PlayfairDisplay-OFL.txt; sourceTree = "<group>"; };
+		CAFE0B12000000000000A106 /* CaveatBrush-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = CaveatBrush-OFL.txt; sourceTree = "<group>"; };
 		5A4E0000000000000000000C /* LoreShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LoreShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -521,6 +586,7 @@
 				16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */,
 				5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */,
 				5E1F00000000000000000B02 /* ProfileShelf.swift */,
+				4E504331000000000000B001 /* NightPhotoCard.swift */,
 				4F0F00000000000000000B03 /* HallOfFameScreenshots.swift */,
 				4F0F00000000000000000B02 /* HallOfFameViews.swift */,
 				B3A70002000000000000A004 /* HallOfFameMoments.swift */,
@@ -536,11 +602,31 @@
 				133E76C3B111E59B40B54DE5 /* ProfileV2View.swift */,
 				CB2300012FF7504400395BE1 /* MessageComposer.swift */,
 				CB2400012FF7504400395BE1 /* PermissionStepsView.swift */,
+				CB2D10012FF7504400395BE1 /* FirstRunIntroView.swift */,
+				CB2D20012FF7504400395BE1 /* FirstRunStepsView.swift */,
+				FD31A0012FF9100100395BE1 /* FeedMixViews.swift */,
+				CB2D20A12FF7504400395BE1 /* RouteWereYouThereViews.swift */,
+				0E1A20012FF7504400395BE1 /* OnlyMe.swift */,
+				CB2D70012FF7504400395BE1 /* LoreLoader.swift */,
+				CB2D60212FF7504400395BE1 /* FirstStepsViews.swift */,
+				CB2D60112FF7504400395BE1 /* FirstStepsStore.swift */,
+				CB2D72012FF7504400395BE1 /* LoreIntroViews.swift */,
+				CB2D71012FF7504400395BE1 /* LoreIntroStore.swift */,
+				CB2E10012FF7504400395BE1 /* PermissionNudgeRow.swift */,
+				CB2E20012FF7504400395BE1 /* AlwaysLocationPage.swift */,
+				CB2D20312FF7504400395BE1 /* NewYearsLookViews.swift */,
+				CB2D30012FF7504400395BE1 /* ExplorePanelView.swift */,
+				CB2D40012FF7504400395BE1 /* ExploreCardRowView.swift */,
+				CB2D2F012FF7504400395BE1 /* PlacePicture.swift */,
+				CB2D2F032FF7504400395BE1 /* ExplorePlaceCard.swift */,
+				CB2D2F052FF7504400395BE1 /* TryNightPlan.swift */,
 				CB2400032FF7504400395BE1 /* OnboardingBackdrop.swift */,
 				E7A10F020000000000000002 /* ExploreMapView.swift */,
 				E7A30F020000000000000001 /* ExplorePhotos.swift */,
 				E7A10F020000000000000003 /* ExploreView.swift */,
-				B4C0DE020000000000000001 /* SharedNightCard.swift */,
+				B4C0DE020000000000000001 /* ExploreNightCard.swift */,
+				E7B0A2D20000000000000001 /* KeyboardRoom.swift */,
+				B4C0DE02000000000000CA4D /* NightBriefCard.swift */,
 				E7A10F020000000000000004 /* PeopleSearchView.swift */,
 				E7A10F020000000000000005 /* ActivityView.swift */,
 				E7A10F020000000000000098 /* UpdateRequiredView.swift */,
@@ -555,15 +641,20 @@
 				C0A7AC7B00000000000000B1 /* SharedRouteView.swift */,
 				C0A7AC7900000000000000B1 /* OverlapViews.swift */,
 				CDAA00020000000000000005 /* SearchView.swift */,
-				CDAA00020000000000000004 /* SpotDetailView.swift */,
+				CDAA00020000000000000004 /* PlacePageView.swift */,
+				CB2D30032FF7504400395BE1 /* PlaceShots.swift */,
 				CB1070020000000000000001 /* NightView.swift */,
 				AB5E0B1000000000000000B2 /* AddedNightSheet.swift */,
+				5A4EDA1E00000000000000B2 /* NightTakeViews.swift */,
 				AB5E0C2000000000000000C2 /* SignUpInvite.swift */,
 				CDAA00020000000000000003 /* NightRecapView.swift */,
 				CDAA00020000000000000002 /* ShareCardEditor.swift */,
 				5E0A1E000000000000000002 /* ShareEndStep.swift */,
+				5E0A1E000000000000002302 /* StoryCardView.swift */,
 				7EB7E1000000000000000002 /* WebMomentViews.swift */,
 				1A7E2B000000000000000002 /* LogNightRitual.swift */,
+				5E0A1E0000000000000000C1 /* WhoContactBook.swift */,
+				5E0A1E0000000000000000C2 /* EditNightPeople.swift */,
 				5E0A1E000000000000000004 /* WhoWasThereAsk.swift */,
 				CDAA00020000000000000001 /* ShareCard.swift */,
 				5C7A0E5B1D0000000000A002 /* NightSkyView.swift */,
@@ -588,9 +679,11 @@
 				E1A6E0020000000000000002 /* EngagementViews.swift */,
 				E1A6E0020000000000000003 /* EngagementScreenshots.swift */,
 				3EE4A0020000000000000001 /* WeekRhythmViews.swift */,
+				5EE4A6A10000000000000002 /* SeenAgainStore.swift */,
 				3EE4A0020000000000000002 /* WeekRhythmExplore.swift */,
 				B2A7C0DE0000000000000202 /* ProfileHeaderDrop.swift */,
 				B2A7C0DE0000000000000201 /* ActivityInviteInbox.swift */,
+				C5AC71B10000000000000201 /* ActivityPromptRows.swift */,
 				3EE4A0020000000000000003 /* WeekRhythmShots.swift */,
 				5A7E0002000000000000A001 /* WhatsNewView.swift */,
 			);
@@ -624,6 +717,7 @@
 				IN0100012FF7600100395BE1 /* Info.plist */,
 				PRIVINF01FF7600100395BE1 /* PrivacyInfo.xcprivacy */,
 				C11C00000000000000000020 /* SupabaseProject.swift */,
+				C11C000000000000000000A0 /* AppleSignIn.swift */,
 				FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */,
 				AF2177C63AEE4339BC5A0830 /* ContactSync.swift */,
 				C0A7AC7500000000000000A1 /* PendingNightTags.swift */,
@@ -661,6 +755,7 @@
 				7E2D4B6A8C1F3E5092A4B6D2 /* PhotoTextReader.swift */,
 				7E2D4B6A8C1F3E5092A4B6E2 /* DeepvisionDevice.swift */,
 				7C3E58A1D94B4F2B8E61A0D5 /* WantToTryModel.swift */,
+				CB2F70012FF7504400395BE1 /* PlaceNights.swift */,
 				2C1D44F9780A45FDBEA9805B /* Views */,
 				FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */,
 			);
@@ -693,7 +788,9 @@
 				FACEA771000000000000A102 /* Syne-ExtraBold.ttf */,
 				FACEA771000000000000A103 /* Syne-OFL.txt */,
 				FACEA771000000000000A105 /* PlayfairDisplay-BoldItalic.ttf */,
+				CAFE0B12000000000000A105 /* CaveatBrush-Regular.ttf */,
 				FACEA771000000000000A106 /* PlayfairDisplay-OFL.txt */,
+				CAFE0B12000000000000A106 /* CaveatBrush-OFL.txt */,
 			);
 			path = Fonts;
 			sourceTree = "<group>";
@@ -885,7 +982,9 @@
 				FACEA771000000000000B102 /* Syne-ExtraBold.ttf in Resources */,
 				FACEA771000000000000B103 /* Syne-OFL.txt in Resources */,
 				FACEA771000000000000B105 /* PlayfairDisplay-BoldItalic.ttf in Resources */,
+				CAFE0B12000000000000B105 /* CaveatBrush-Regular.ttf in Resources */,
 				FACEA771000000000000B106 /* PlayfairDisplay-OFL.txt in Resources */,
+				CAFE0B12000000000000B106 /* CaveatBrush-OFL.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -920,6 +1019,7 @@
 			files = (
 				CA95EBE50B784DB38FCC4CF3 /* AuthModel.swift in Sources */,
 				C11C00000000000000000021 /* SupabaseProject.swift in Sources */,
+				C11C000000000000000000A1 /* AppleSignIn.swift in Sources */,
 				88CF283F654A4A75B6481193 /* ContactSync.swift in Sources */,
 				CB2600012FF7600100395BE1 /* ErrorReporter.swift in Sources */,
 				CB2600032FF7600100395BE1 /* MetricKitReporter.swift in Sources */,
@@ -959,6 +1059,7 @@
 				5A746ABD509501083A18E91E /* ProfileV2Screenshots.swift in Sources */,
 				5E1F00000000000000000A03 /* ProfileShelfScreenshots.swift in Sources */,
 				5E1F00000000000000000A02 /* ProfileShelf.swift in Sources */,
+				4E504331000000000000A001 /* NightPhotoCard.swift in Sources */,
 				4F0F00000000000000000A03 /* HallOfFameScreenshots.swift in Sources */,
 				4F0F00000000000000000A02 /* HallOfFameViews.swift in Sources */,
 				A7D788859F930BB3B3645304 /* PeopleListScreenshots.swift in Sources */,
@@ -972,11 +1073,31 @@
 				2E6FF5811E9DA1DD4B44EF6D /* ProfileV2View.swift in Sources */,
 				CB2300022FF7504400395BE1 /* MessageComposer.swift in Sources */,
 				CB2400022FF7504400395BE1 /* PermissionStepsView.swift in Sources */,
+				CB2D10022FF7504400395BE1 /* FirstRunIntroView.swift in Sources */,
+				CB2D20022FF7504400395BE1 /* FirstRunStepsView.swift in Sources */,
+				FD31A0022FF9100100395BE1 /* FeedMixViews.swift in Sources */,
+				CB2D20A22FF7504400395BE1 /* RouteWereYouThereViews.swift in Sources */,
+				0E1A20022FF7504400395BE1 /* OnlyMe.swift in Sources */,
+				CB2D70022FF7504400395BE1 /* LoreLoader.swift in Sources */,
+				CB2D60222FF7504400395BE1 /* FirstStepsViews.swift in Sources */,
+				CB2D60122FF7504400395BE1 /* FirstStepsStore.swift in Sources */,
+				CB2D72022FF7504400395BE1 /* LoreIntroViews.swift in Sources */,
+				CB2D71022FF7504400395BE1 /* LoreIntroStore.swift in Sources */,
+				CB2E10022FF7504400395BE1 /* PermissionNudgeRow.swift in Sources */,
+				CB2E20022FF7504400395BE1 /* AlwaysLocationPage.swift in Sources */,
+				CB2D20322FF7504400395BE1 /* NewYearsLookViews.swift in Sources */,
+				CB2D30022FF7504400395BE1 /* ExplorePanelView.swift in Sources */,
+				CB2D40022FF7504400395BE1 /* ExploreCardRowView.swift in Sources */,
+				CB2D2F022FF7504400395BE1 /* PlacePicture.swift in Sources */,
+				CB2D2F042FF7504400395BE1 /* ExplorePlaceCard.swift in Sources */,
+				CB2D2F062FF7504400395BE1 /* TryNightPlan.swift in Sources */,
 				CB2400042FF7504400395BE1 /* OnboardingBackdrop.swift in Sources */,
 				E7A10F010000000000000002 /* ExploreMapView.swift in Sources */,
 				E7A30F010000000000000001 /* ExplorePhotos.swift in Sources */,
 				E7A10F010000000000000003 /* ExploreView.swift in Sources */,
-				B4C0DE010000000000000001 /* SharedNightCard.swift in Sources */,
+				B4C0DE010000000000000001 /* ExploreNightCard.swift in Sources */,
+				E7B0A2D10000000000000001 /* KeyboardRoom.swift in Sources */,
+				B4C0DE01000000000000CA4D /* NightBriefCard.swift in Sources */,
 				E7A10F010000000000000004 /* PeopleSearchView.swift in Sources */,
 				E7A10F010000000000000005 /* ActivityView.swift in Sources */,
 				E7A10F010000000000000098 /* UpdateRequiredView.swift in Sources */,
@@ -995,15 +1116,20 @@
 				C0A7AC7800000000000000A1 /* UnsentNights.swift in Sources */,
 				UNVLNK0200000000000000A1 /* IncomingLinks.swift in Sources */,
 				CDAA00010000000000000005 /* SearchView.swift in Sources */,
-				CDAA00010000000000000004 /* SpotDetailView.swift in Sources */,
+				CDAA00010000000000000004 /* PlacePageView.swift in Sources */,
+				CB2D30042FF7504400395BE1 /* PlaceShots.swift in Sources */,
 				CB1070010000000000000001 /* NightView.swift in Sources */,
 				AB5E0B1000000000000000B1 /* AddedNightSheet.swift in Sources */,
+				5A4EDA1E00000000000000B1 /* NightTakeViews.swift in Sources */,
 				AB5E0C2000000000000000C1 /* SignUpInvite.swift in Sources */,
 				CDAA00010000000000000003 /* NightRecapView.swift in Sources */,
 				CDAA00010000000000000002 /* ShareCardEditor.swift in Sources */,
 				5E0A1E000000000000000001 /* ShareEndStep.swift in Sources */,
+				5E0A1E000000000000002301 /* StoryCardView.swift in Sources */,
 				7EB7E1000000000000000001 /* WebMomentViews.swift in Sources */,
 				1A7E2B000000000000000001 /* LogNightRitual.swift in Sources */,
+				5E0A1E0000000000000000B1 /* WhoContactBook.swift in Sources */,
+				5E0A1E0000000000000000B2 /* EditNightPeople.swift in Sources */,
 				5E0A1E000000000000000003 /* WhoWasThereAsk.swift in Sources */,
 				CDAA00010000000000000001 /* ShareCard.swift in Sources */,
 				5C7A0E5B1D0000000000A001 /* NightSkyView.swift in Sources */,
@@ -1041,6 +1167,7 @@
 				CB2500010000000000000002 /* YearInReviewView.swift in Sources */,
 				RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */,
 				B41F9D72E6A84C0D9A35C7E8 /* WantToTryModel.swift in Sources */,
+				CB2F70022FF7504400395BE1 /* PlaceNights.swift in Sources */,
 				3D8B71E0C5F24A69B07E2C46 /* WantToTryView.swift in Sources */,
 				CB3700010000000000000001 /* Leaderboard.swift in Sources */,
 				CB3700010000000000000002 /* FriendLeaderboardView.swift in Sources */,
@@ -1052,9 +1179,11 @@
 				E1A6E0010000000000000002 /* EngagementViews.swift in Sources */,
 				E1A6E0010000000000000003 /* EngagementScreenshots.swift in Sources */,
 				3EE4A0010000000000000001 /* WeekRhythmViews.swift in Sources */,
+				5EE4A6A10000000000000001 /* SeenAgainStore.swift in Sources */,
 				3EE4A0010000000000000002 /* WeekRhythmExplore.swift in Sources */,
 				B2A7C0DE0000000000000102 /* ProfileHeaderDrop.swift in Sources */,
 				B2A7C0DE0000000000000101 /* ActivityInviteInbox.swift in Sources */,
+				C5AC71B10000000000000101 /* ActivityPromptRows.swift in Sources */,
 				3EE4A0010000000000000003 /* WeekRhythmShots.swift in Sources */,
 				5A7E0001000000000000A001 /* WhatsNewView.swift in Sources */,
 			);
@@ -1072,6 +1201,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C11C00000000000000000022 /* SupabaseProject.swift in Sources */,
+				C11C000000000000000000A2 /* AppleSignIn.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1209,16 +1339,15 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
-				INFOPLIST_KEY_NSContactsUsageDescription = "So you can follow friends who are already on Lore and send a night to the people you go out with. Numbers are matched privately and never stored.";
-				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So the morning after is already written for you. To name the places you stopped, Lore checks them with Apple Maps and, rounded to about 11 m, with Lore's server, which doesn't save that check.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "So Lore can name the bar you're at when you log, not the one next door.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "So you can follow friends who are already on Lore and send a night to the people you go out with. Numbers are matched to find friends and aren't kept. If you add someone who isn't on Lore to a night, Lore keeps the name you added and a hashed code of their number.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So Lore can notice the places you stop, even while it's closed, and have your night drafted the next morning. To name them, Lore checks them with Apple Maps and, rounded to about 11 m, with Lore's server, which doesn't save that check.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "So Lore can name the bar you're at when you log, note the places you stop while it's open, and show what's near you on Explore.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Lore uses whether your phone was still, walking or riding to tell a place you stopped at from one you passed on the way. Your phone reads it, and it is never uploaded.";
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past afternoon and evening plans at bars, restaurants and shows, so it can suggest nights to add. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken, and any signs in them, to suggest nights and places. It also lets you attach photos to a night. Your phone reads them, and a photo is never uploaded unless you choose to add it.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past afternoon and evening plans at bars, restaurants and shows, so it can suggest nights to add, and may remind you to take a photo on an evening with plans. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos and videos were taken, and what they show, such as a sign or a plate of food, to suggest nights and places. It also lets you attach photos to a night. Your phone reads them, and a photo is never uploaded unless you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1245,16 +1374,15 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
-				INFOPLIST_KEY_NSContactsUsageDescription = "So you can follow friends who are already on Lore and send a night to the people you go out with. Numbers are matched privately and never stored.";
-				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So the morning after is already written for you. To name the places you stopped, Lore checks them with Apple Maps and, rounded to about 11 m, with Lore's server, which doesn't save that check.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "So Lore can name the bar you're at when you log, not the one next door.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "So you can follow friends who are already on Lore and send a night to the people you go out with. Numbers are matched to find friends and aren't kept. If you add someone who isn't on Lore to a night, Lore keeps the name you added and a hashed code of their number.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So Lore can notice the places you stop, even while it's closed, and have your night drafted the next morning. To name them, Lore checks them with Apple Maps and, rounded to about 11 m, with Lore's server, which doesn't save that check.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "So Lore can name the bar you're at when you log, note the places you stop while it's open, and show what's near you on Explore.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Lore uses whether your phone was still, walking or riding to tell a place you stopped at from one you passed on the way. Your phone reads it, and it is never uploaded.";
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past afternoon and evening plans at bars, restaurants and shows, so it can suggest nights to add. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken, and any signs in them, to suggest nights and places. It also lets you attach photos to a night. Your phone reads them, and a photo is never uploaded unless you choose to add it.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past afternoon and evening plans at bars, restaurants and shows, so it can suggest nights to add, and may remind you to take a photo on an evening with plans. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos and videos were taken, and what they show, such as a sign or a plate of food, to suggest nights and places. It also lets you attach photos to a night. Your phone reads them, and a photo is never uploaded unless you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (

@@ -107,10 +107,13 @@ public struct OverlapPerson: Identifiable, Hashable {
     public var rankedNightCount: Int?
     /// They ranked it. The server sends no position outside someone's top 10, only this.
     public var ranked: Bool
+    /// Their own copy of the night, when they have one.
+    public var nightId: String?
 
     public init(id: String, name: String, avatarUrl: String? = nil, isMe: Bool = false,
                 isPrivateCopy: Bool = false, hasOwnNight: Bool = true,
-                rankPosition: Int? = nil, rankedNightCount: Int? = nil, ranked: Bool = false) {
+                rankPosition: Int? = nil, rankedNightCount: Int? = nil, ranked: Bool = false,
+                nightId: String? = nil) {
         self.id = id
         self.name = name
         self.avatarUrl = avatarUrl
@@ -120,6 +123,7 @@ public struct OverlapPerson: Identifiable, Hashable {
         self.rankPosition = rankPosition
         self.rankedNightCount = rankedNightCount
         self.ranked = ranked || rankPosition != nil
+        self.nightId = nightId
     }
 
     /// "Sam" for "Sam Kim".
@@ -169,11 +173,19 @@ public struct OverlapStop: Identifiable, Hashable {
     public var addStopId: String?
     /// You already have this stop on your night.
     public var isOnMyNight: Bool
+    /// "Cocktail bar".
+    public var subtype: String?
+    /// Where it is. Never set for a private place.
+    public var latitude: Double?
+    public var longitude: Double?
+    /// Your own stop behind this row, when you have one.
+    public var myStopId: String?
 
     public init(id: String, name: String, category: Category = .other, area: String? = nil,
                 timeMinutes: Int? = nil, peopleIds: [String] = [], addedBy: String? = nil,
                 isPrivatePlace: Bool = false, privateKind: String? = nil, addStopId: String? = nil,
-                isOnMyNight: Bool = false) {
+                isOnMyNight: Bool = false, subtype: String? = nil, latitude: Double? = nil,
+                longitude: Double? = nil, myStopId: String? = nil) {
         self.id = id
         self.name = name
         self.category = category
@@ -185,6 +197,17 @@ public struct OverlapStop: Identifiable, Hashable {
         self.privateKind = privateKind
         self.addStopId = addStopId
         self.isOnMyNight = isOnMyNight
+        self.subtype = subtype
+        self.latitude = latitude
+        self.longitude = longitude
+        self.myStopId = myStopId
+    }
+
+    /// Under the name: "Drinks", or "Private place" for one you know the name of. Nil when the name is
+    /// hidden: "A private place" has said it.
+    public var kindLine: String? {
+        guard isPrivatePlace else { return category.label }
+        return name.hasPrefix(privatePlaceLabel(area: nil)) ? nil : privateKind ?? "Private place"
     }
 }
 
@@ -242,6 +265,9 @@ public struct OverlapNight: Equatable {
             if stop.isPrivatePlace && !here.contains(me) {
                 out.name = privatePlaceLabel(area: stop.area)
                 out.area = nil
+                out.subtype = nil
+                out.latitude = nil
+                out.longitude = nil
                 out.peopleIds = []
             }
             visible.append((i, out))
@@ -259,7 +285,8 @@ public struct OverlapNight: Equatable {
         shownPeople.append(OverlapPerson(id: me, name: mePerson.name, avatarUrl: mePerson.avatarUrl, isMe: true,
                                              isPrivateCopy: false, hasOwnNight: mePerson.hasOwnNight,
                                              rankPosition: mePerson.rankPosition,
-                                             rankedNightCount: mePerson.rankedNightCount, ranked: mePerson.ranked))
+                                             rankedNightCount: mePerson.rankedNightCount, ranked: mePerson.ranked,
+                                             nightId: mePerson.nightId))
         func firstStop(_ id: String) -> Int {
             shownStops.firstIndex { $0.peopleIds.contains(id) } ?? Int.max
         }
@@ -274,7 +301,7 @@ public struct OverlapNight: Equatable {
                 return OverlapPerson(id: p.id.lowercased(), name: p.name, avatarUrl: p.avatarUrl, isMe: false,
                                          isPrivateCopy: false, hasOwnNight: p.hasOwnNight,
                                          rankPosition: p.rankPosition, rankedNightCount: p.rankedNightCount,
-                                         ranked: p.ranked)
+                                         ranked: p.ranked, nightId: p.nightId)
             }
         shownPeople.append(contentsOf: others)
         // A viewer who sees only part of the night gets a title built from their stops: the
@@ -540,7 +567,8 @@ public extension SharedNightDisplay {
     ///
     /// - The first stop, if you weren't there: who started there.
     /// - Someone whose last stop was the one before, shared with others: they headed home.
-    ///   (Someone whose last stop they went to alone just kept going.)
+    ///   (Someone whose last stop they went to alone just kept going.) Only you, when a private
+    ///   place you can't see comes later: a friend may have gone there.
     /// - A stop one person went on to alone from a shared one: they kept going.
     /// - Your first stop after the start: you got here, at its time.
     /// - Anyone else's first stop after the start: they joined.
@@ -563,7 +591,12 @@ public extension SharedNightDisplay {
         var earlier = Set<String>()
         for i in 0..<index { earlier.formUnion(at(i)) }
 
-        let home = before.subtracting(later)
+        var home = before.subtracting(later)
+        // Who went on to a private place you can't see isn't shown, so nobody else is said to have
+        // gone home before one. You know where you were.
+        if stops[index...].contains(where: { $0.isPrivatePlace && $0.peopleIds.isEmpty }) {
+            home.formIntersection([meId])
+        }
         if before.count >= 2, !home.isEmpty {
             out.append(NightStoryEvent(kind: .left, people: ordered(home)))
         }
@@ -601,7 +634,8 @@ public extension OverlapNight {
                                  isMe: x.isMe || (meKey != nil && id.lowercased() == meKey),
                                  isPrivateCopy: x.isPrivate || x.userId == nil,
                                  hasOwnNight: x.hasOwnNight || x.nightId != nil,
-                                 rankPosition: x.rankPosition, rankedNightCount: x.rankedCount, ranked: x.ranked)
+                                 rankPosition: x.rankPosition, rankedNightCount: x.rankedCount, ranked: x.ranked,
+                                 nightId: x.nightId)
         }
         let myId = people.first(where: \.isMe)?.id ?? meKey
         let stops: [OverlapStop] = p.stops.map { s in
@@ -612,7 +646,9 @@ public extension OverlapNight {
                                area: s.area, timeMinutes: s.timeMinutes, peopleIds: here,
                                addedBy: s.addedBy, isPrivatePlace: s.isPrivatePlace,
                                privateKind: s.isPrivatePlace ? "Private place" : nil,
-                               addStopId: s.addSourceStopId, isOnMyNight: s.mine)
+                               addStopId: s.addSourceStopId, isOnMyNight: s.mine,
+                               subtype: s.subtype, latitude: s.latitude, longitude: s.longitude,
+                               myStopId: s.mine ? s.stopId : nil)
         }
         self.init(nightId: p.nightId, title: p.title ?? "", date: p.date ?? "", ownerId: p.ownerId ?? "",
                   people: people, stops: stops)

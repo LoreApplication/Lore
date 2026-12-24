@@ -46,23 +46,6 @@ final class SafetyAndListHelpersTests: XCTestCase {
         XCTAssertEqual(SupabaseAPI.clampedReportNote(long).unicodeScalars.count, 1000)
     }
 
-    // MARK: Delete account
-
-    func testDeleteConfirmationIgnoresCaseSpacesAndAt() {
-        XCTAssertTrue(DeleteAccountView.matches(typed: "maya", word: "maya"))
-        XCTAssertTrue(DeleteAccountView.matches(typed: "  @Maya \n", word: "maya"))
-        XCTAssertTrue(DeleteAccountView.matches(typed: "DELETE", word: "delete"))
-    }
-
-    func testDeleteConfirmationRejectsNearMisses() {
-        XCTAssertFalse(DeleteAccountView.matches(typed: "", word: "maya"))
-        XCTAssertFalse(DeleteAccountView.matches(typed: "@", word: "maya"))
-        XCTAssertFalse(DeleteAccountView.matches(typed: "may", word: "maya"))
-        XCTAssertFalse(DeleteAccountView.matches(typed: "mayaa", word: "maya"))
-        XCTAssertFalse(DeleteAccountView.matches(typed: "@@maya", word: "maya"))
-        XCTAssertFalse(DeleteAccountView.matches(typed: "ma ya", word: "maya"))
-    }
-
     // MARK: Contacts
 
     func testPhoneVariantsCoverUSFormats() {

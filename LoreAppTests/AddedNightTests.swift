@@ -3,7 +3,7 @@ import LoreCore
 @testable import LoreApp
 
 /// "Noah added you to a night" (growth canvas B1): when it comes up, what it shows, and where
-/// "Add yours" goes. Offline: the server calls are passed in.
+/// "Add your side" goes. Offline: the server calls are passed in.
 @MainActor
 final class AddedNightTests: XCTestCase {
     private let me = "0de00000-0000-4000-8000-0000000000c1"
@@ -109,6 +109,25 @@ final class AddedNightTests: XCTestCase {
         XCTAssertEqual(p.fallbackNotice, "You were added to a night")
     }
 
+    /// A night claimed by phone number during first run: its line went up under the cover, where
+    /// iOS drops it, and nobody was told.
+    func testTheLineWaitsForWhatIsOnScreen() async {
+        let p = presenter(tags: [], night: nil)
+        var shownWhileBusy: String?
+        p.waitWhileBusy = {
+            shownWhileBusy = p.fallbackNotice
+            return true
+        }
+        await p.claimed(nightId: nil, notice: "You were added to a night")
+        XCTAssertNil(shownWhileBusy)
+        XCTAssertEqual(p.fallbackNotice, "You were added to a night")
+
+        let gone = presenter(tags: [], night: nil)
+        gone.waitWhileBusy = { false }
+        await gone.claimed(nightId: nil, notice: "You were added to a night")
+        XCTAssertNil(gone.fallbackNotice)
+    }
+
     func testAClaimedNightIsNotShownAgainByTheTagCheck() async {
         let night = AddedNightShots.demo
         let p = presenter(tags: [tag(night.nightId, by: noah)], night: night)
@@ -170,7 +189,7 @@ final class AddedNightTests: XCTestCase {
         XCTAssertEqual(night.title, "WV Holiday Bar Crawl")
         XCTAssertEqual(night.people, "Noah, Ben and jake")
         XCTAssertEqual(night.stops.map(\.name), ["Dante", "Bar Pisellino", "Employees Only"])
-        XCTAssertEqual(night.photosLine, "Noah added 2 photos. Yours go next to them, with your take.")
+        XCTAssertEqual(night.photosLine, "Noah added 2 photos. Add your side and yours go next to them.")
         let now = ISO8601DateFormatter().date(from: "2026-12-17T12:00:00Z") ?? Date()
         XCTAssertTrue(night.detailLine(now: now).hasSuffix(" · with Noah, Ben and jake"), night.detailLine(now: now))
     }
@@ -215,5 +234,77 @@ final class AddedNightTests: XCTestCase {
         let flow = FlowState(rankingTaggedNight: post)
         XCTAssertEqual(flow.taggedFromNightId, AddedNightShots.demo.nightId)
         XCTAssertEqual(flow.date, "2026-12-12")
+    }
+
+    // MARK: The morning after
+
+    private func morning(_ rows: [TaggedNightRow], night: AddedNight?) -> AddedNightPresenter {
+        let p = presenter(tags: [], night: night)
+        p.fetchTaggedNights = { rows }
+        return p
+    }
+
+    private func open(_ p: AddedNightPresenter, logged: Set<String> = [], evenIfSeen: Bool = false,
+                      asked: () -> Void = {}) async -> Bool {
+        let opened = await p.openLastNight("2026-12-12", loggedNightDates: logged, evenIfSeen: evenIfSeen,
+                                           blockedIds: [], asked: asked)
+        // The sheet is put up by a task of its own.
+        for _ in 0..<50 where p.shown == nil { await Task.yield() }
+        return opened
+    }
+
+    private var noahsLastNight: TaggedNightRow {
+        TaggedNightRow(id: AddedNightShots.demo.nightId, ownerId: noah, date: "2026-12-12")
+    }
+
+    func testAFriendsLastNightTakesTheMorningPrompt() async {
+        let p = morning([noahsLastNight], night: AddedNightShots.demo)
+        var asked = 0
+        let opened = await open(p, asked: { asked += 1 })
+        XCTAssertTrue(opened)
+        XCTAssertEqual(asked, 1, "it is the day's one prompt")
+        XCTAssertEqual(p.shown, AddedNightShots.demo)
+        XCTAssertEqual(p.lastNightId, AddedNightShots.demo.nightId)
+
+        // Seen: not opened again, and still no draft of a second one. The reminder tapped opens it.
+        p.shown = nil
+        let again = await open(p)
+        XCTAssertTrue(again)
+        XCTAssertNil(p.shown)
+        let tapped = await open(p, evenIfSeen: true)
+        XCTAssertTrue(tapped)
+        XCTAssertEqual(p.shown, AddedNightShots.demo)
+    }
+
+    /// Regression: a friend's link opened the night, and closing it brought up "Noah added you to last
+    /// night" for the same one.
+    func testANightOpenedFromItsLinkIsNotShownAgain() async throws {
+        let p = morning([TaggedNightRow(id: n1, ownerId: noah, date: "2026-12-12")], night: AddedNightShots.demo)
+        p.store.openedOnItsPage(try linkedNight(tagged: [me]), userId: me)
+        var asked = 0
+        let opened = await open(p, asked: { asked += 1 })
+        XCTAssertTrue(opened, "it had its turn, so nothing asks for a second one")
+        XCTAssertEqual(asked, 1)
+        XCTAssertNil(p.shown)
+    }
+
+    func testALinkOpenedBeforeYouWereAddedStillGetsTheNews() throws {
+        let store = AddedNightStore(defaults: defaults)
+        store.openedOnItsPage(try linkedNight(tagged: []), userId: me)
+        XCTAssertFalse(store.wasPresented(n1, userId: me))
+        store.openedOnItsPage(try linkedNight(tagged: [me]), userId: noah)
+        XCTAssertFalse(store.wasPresented(n1, userId: noah), "your own night")
+    }
+
+    func testTheMorningGoesOnAsUsualWithNothingToOpen() async {
+        var asked = 0
+        let nobody = await open(morning([], night: AddedNightShots.demo), asked: { asked += 1 })
+        XCTAssertFalse(nobody)
+        let logged = await open(morning([noahsLastNight], night: AddedNightShots.demo), logged: ["2026-12-12"],
+                                asked: { asked += 1 })
+        XCTAssertFalse(logged, "you logged yours")
+        let gone = await open(morning([noahsLastNight], night: nil), asked: { asked += 1 })
+        XCTAssertFalse(gone, "a night you can't see never uses up the prompt")
+        XCTAssertEqual(asked, 0)
     }
 }

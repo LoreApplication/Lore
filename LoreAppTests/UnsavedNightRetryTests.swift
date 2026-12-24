@@ -91,6 +91,18 @@ final class UnsavedNightRetryTests: XCTestCase {
         return m
     }
 
+    /// Logged, even if it hasn't reached the server: its morning draft has nothing left to keep.
+    func testLoggingANightClearsItsMorningDraftsChanges() async {
+        let store = NightDraftEditStore(userId: { "user-a" })
+        defer { store.clear() }
+        store.save(NightDraftEdits(ownerId: "user-a", date: "2026-12-08", title: "Monday"))
+        _ = await modelWithUnsavedNight(FakeServer())
+        XCTAssertNotNil(store.load("2026-12-08"), "another night's stay")
+        store.save(NightDraftEdits(ownerId: "user-a", date: "2026-12-09", title: "Tuesday"))
+        _ = await modelWithUnsavedNight(FakeServer())
+        XCTAssertNil(store.load("2026-12-09"))
+    }
+
     func testTryAgainSavesTheNightAsItStandsNow() async {
         let server = FakeServer()
         let m = await modelWithUnsavedNight(server)

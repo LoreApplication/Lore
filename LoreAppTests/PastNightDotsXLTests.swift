@@ -45,7 +45,7 @@ final class PastNightDotsXLTests: XCTestCase {
                         photoCount: 3, eventTitle: "Friday dinner", photoIds: ["a1", "a2", "a3"]),
         ])
         let view = ImportCardView(card: card, defaultTitle: "", title: .constant(""), onChangeStop: { _, _ in },
-                                  onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {}, onEdit: {}, onSkip: {}, onClose: {},
+                                  onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {}, onSkip: {}, onClose: {},
                                   photos: NoImages())
         let time = shortTime(card.stops[0].timeMinutes())
         // The reason is on the date line now: "Friday, Dec 4, 2026 · Friday dinner · 3 photos".
@@ -100,8 +100,7 @@ final class PastNightDotsXLTests: XCTestCase {
                             stops: [FeedStop(name: "Dante", category: .drinks, subtype: "Bar", highlight: false, repeatCount: 1)],
                             rankContext: "a great night", comments: 0)
         post.dateLabel = "Dec 19, 2025"
-        try assertNoPlainDots(FeedPostCard(post: .constant(post)), has: ["Dec 19, 2025, 10h"], "feed card")
-        try assertNoPlainDots(ExampleFeedPostCard(), has: [], "example feed card")
+        try assertNoPlainDots(FeedPostCard(post: .constant(post)), has: ["Dec 19, 2025"], "feed card")
     }
 
     /// The reveal's header is centered, so each row of its date line is too.

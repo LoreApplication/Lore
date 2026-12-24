@@ -154,11 +154,16 @@ struct OwnPeopleSection: View {
     @State private var invite: PeopleInvite?
     @State private var pair: CirclePair?
     @State private var showsPrivate = false
+    @ObservedObject private var firstSteps = FirstStepsStore.shared
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 0) {
             if !model.loaded {
                 ScreenLoading(screen: .people)
+            } else if tier != nil, !model.isFixture, firstSteps.showsPeopleSky, !model.hasNightPeople {
+                // Nobody on a night yet: the stars to light (FirstStepsViews.swift).
+                FirstPeopleSky(owner: me, people: model.shown.followed, onOpen: open,
+                               onLogNight: onLogNight, onReturn: { Task { await model.load() } })
             } else if tier == .twoOfYou, let closest = PeopleList.ranked(PeopleWeb.tierPeople(model.shown.all)).first {
                 // Two of you: one small card, "You and Sam, 9 nights together".
                 VStack(alignment: .leading, spacing: 0) {
@@ -176,6 +181,7 @@ struct OwnPeopleSection: View {
                 }
             }
         }
+        .loaderFades(!model.loaded)
         .sheet(item: $invite) { invite in
             PeopleInviteSheet(invite: invite)
         }
@@ -242,6 +248,8 @@ struct OwnPeopleSection: View {
 
     /// The night the server named for their invite, else your newest night that names them.
     private func inviteFor(_ row: PeopleRow) -> PeopleInvite {
+        // Never an Only me night: an invite names its night.
+        let nights = self.nights.filter { $0.privacy == nil }
         if let id = row.inviteNightId, let night = nights.first(where: { $0.id.lowercased() == id.lowercased() }) {
             return PeopleInvite(row: row, nightId: night.id, nightTitle: night.title)
         }
@@ -524,7 +532,7 @@ struct FriendPeopleSection: View {
 
     var body: some View {
         let list = PeopleList.friend(circle: circle, myId: myId)
-        Group {
+        VStack(alignment: .leading, spacing: 0) {
             if !loaded {
                 ScreenLoading(screen: .people)
             } else if !list.isEmpty {
@@ -537,6 +545,7 @@ struct FriendPeopleSection: View {
                 }
             }
         }
+        .loaderFades(!loaded)
         .sheet(item: $pair) { pair in
             CircleNightsSheet(pair: pair)
         }

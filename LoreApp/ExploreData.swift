@@ -3,7 +3,7 @@ import SwiftUI
 import LoreCore
 
 // Explore v1's and Activity's data on the app side (behind `LaunchFlags.exploreTab`). The rules
-// and the words live in LoreCore (ExploreMap, ExplorePicks, PeopleSearch, ActivityInbox); this
+// and the words live in LoreCore (ExploreMap, ExploreFriends, PeopleSearch, ActivityInbox); this
 // file loads from the server and turns app models into LoreCore's.
 
 // MARK: - Explore
@@ -19,20 +19,83 @@ final class ExploreModel: ObservableObject {
     /// True once a load has landed: until then an empty map is "still loading", not "none of
     /// your people posted".
     @Published private(set) var hasLoaded = false
-    @Published var window: ExploreTimeWindow = .tonight
-    /// The server layers (v2) and the request they answer. Empty in v1.
+    /// The server layers (v2) and the request they answer.
     @Published private var layers = ExploreModulesState() {
         didSet { revision &+= 1 }
     }
-    /// Goes up when your people's nights or the server layers change, for `ExploreListsCache`.
+    /// Goes up when your people's nights, the server layers or the area change, for `ExploreListsCache`.
     private(set) var revision = 0
 
-    /// The server layers for the window on screen. An answer for another window is never drawn
-    /// under this window's words: it reads as empty until this window's own answer lands.
-    var modules: ExploreServerModules { layers.visible(for: window) }
+    /// The area Explore is about (`ExploreScope.reach`): your neighborhoods, or around you after a
+    /// tap on the location button. Nil until the screen says.
+    @Published private(set) var reach: ExploreReach? {
+        didSet { revision &+= 1 }
+    }
 
-    /// False between a change of window and its answer: the layers aren't known to be empty yet.
-    var layersAnswerWindow: Bool { layers.answers(window) }
+    private let keptModules = LastAnswer<Int, ExploreServerModules>()
+    private let keptNearby = LastAnswer<Int, [ExploreRoute]>()
+    private let keptPlaces = LastAnswer<Int, NightRecommendationCatalog>()
+
+    /// The server layers in the area.
+    var modules: ExploreServerModules {
+        keptModules.value(for: revision) { reach?.layers(layers.loaded) ?? layers.loaded }
+    }
+
+    /// Your people's nights in the area. The rest stay in the home feed (Noah, Dec 23).
+    var nearbyFriendRoutes: [ExploreRoute] {
+        keptNearby.value(for: revision) {
+            guard let reach else { return friendRoutes }
+            return friendRoutes.filter { reach.includes($0) }
+        }
+    }
+
+    /// The curated places in the area.
+    var nearbyRecommendations: NightRecommendationCatalog {
+        keptPlaces.value(for: revision) { reach?.places(recommendations) ?? recommendations }
+    }
+
+    /// The screen's area, on opening and whenever it changes. The server layers follow it, never
+    /// the map as you move it.
+    func look(at next: ExploreReach) {
+        guard next != reach else { return }
+        reach = next
+        if hasLoaded || loadFailed { chooseLead() }
+        mapMoved(to: next.center)
+    }
+
+    // MARK: The night it leads with (`ExploreLead`)
+
+    /// The route id of the friend's night on the first card. Nil until the first load is over, and
+    /// when none can lead (the newest is first then).
+    @Published private(set) var leadId: String? {
+        didSet { revision &+= 1 }
+    }
+    /// The first load is over, landed or failed: suggested nights may fill the row (`ExploreRouteLists`).
+    private(set) var firstLoadOver = false
+    /// What this phone remembers for it. Tests and screenshots keep their own.
+    var leadStore = ExploreLeadStore.isTesting ? ExploreLeadStore(defaults: nil) : ExploreLeadStore.shared
+    /// Nights out with each person, by lowercased id. Tests swap it.
+    var closeness: () async -> [String: Int]? = { await ExploreModel.liveCloseness() }
+    private var nightsTogether: [String: Int] = [:]
+
+    private static func liveCloseness() async -> [String: Int]? {
+        guard let people = try? await SupabaseAPI.shared.fetchOwnPeople() else { return nil }
+        return Dictionary(people.lore.map { ($0.userId.lowercased(), $0.nightsTogether) }, uniquingKeysWith: { max($0, $1) })
+    }
+
+    /// Picks the first card, from the nights Explore shows now.
+    func chooseLead() {
+        // Before `leadId`, which has the lists made again.
+        firstLoadOver = true
+        guard let reach else {
+            leadId = nil
+            return
+        }
+        let facts = ExploreLead.Facts(now: now(), reach: reach, nightsTogether: nightsTogether,
+                                      withPhotos: Set(ExplorePhotoIndex.shared.photos.keys),
+                                      yourCopies: Set(RankedCopies.all.keys))
+        leadId = leadStore.choose(from: ExploreLatest.make(nearbyFriendRoutes, now: now()).nights, facts: facts)?.id
+    }
 
     /// Loading, loaded or failed, for the sheet's words.
     var phase: ExploreLoadPhase { ExploreLoadPhase.make(hasLoaded: hasLoaded, loadFailed: loadFailed) }
@@ -44,43 +107,54 @@ final class ExploreModel: ObservableObject {
         try await SupabaseAPI.shared.fetchExploreNights(since: since)
     }
     var now: () -> Date = { Date() }
-    /// The New here shelves' places: the bundled New York list (NightRecommendations.swift).
+    /// The suggested spots: the bundled New York list (NightRecommendations.swift).
     var recommendations: NightRecommendationCatalog = .newYork
-    private var didPickWindow = false
     /// The load that is out. Everyone who asks for one meanwhile waits for this one.
     private var loadTask: Task<Void, Never>?
     /// People unfollowed while a load is out: its answer may still have their nights.
     private var leftDuringLoad: Set<String> = []
     /// When the nights on the map landed, for coming back to Lore (`ExploreRefreshRule`).
     private var loadedAt: Date?
-    /// Only the newest request for the layers lands (two for one window used to race).
+    /// Only the newest request for the layers lands (two used to race).
     private var layerRequests = LatestRequest<ExploreModulesKey>()
     /// The request that is out or landed last, so a pan doesn't ask twice for one place.
     private var askedKey: ExploreModulesKey?
 
-    init(friendRoutes: [ExploreRoute] = [], window: ExploreTimeWindow = .tonight,
-         modules: ExploreServerModules = .none) {
+    init(friendRoutes: [ExploreRoute] = [], modules: ExploreServerModules = .none) {
         self.friendRoutes = ExploreRouteFilter.visible(friendRoutes, blocked: [])
-        self.window = window
         self.layers = ExploreModulesState(loaded: modules)
-        self.didPickWindow = !friendRoutes.isEmpty
         self.hasLoaded = !friendRoutes.isEmpty
     }
 
-    /// The person picked a window on the time control. It stays theirs: a load that lands
-    /// afterwards doesn't move them to the first window with a night.
-    func choose(_ picked: ExploreTimeWindow) {
-        didPickWindow = true
-        guard picked != window else { return }
-        window = picked
+    /// A place to open, from outside Explore (a pick on the feed). It waits here until the screen is
+    /// up, which may be a moment later.
+    @Published private(set) var requestedPlace: WeekPlace?
+
+    /// A whole night to open: the feed's trending one. Only the last thing asked for opens.
+    @Published private(set) var requestedRoute: ExploreRoute?
+
+    func open(_ place: WeekPlace) {
+        requestedRoute = nil
+        requestedPlace = place
     }
 
-    /// Something was opened: the window on screen stays, as if it had been picked. The first load
-    /// used to move to another window as it landed, which closed the night you'd just opened.
-    func settleWindow() { didPickWindow = true }
+    func open(_ route: ExploreRoute) {
+        requestedPlace = nil
+        requestedRoute = route
+    }
 
-    /// Loads a month of your people's nights. The first load opens on the first window that has
-    /// one (Tonight, then This weekend, then This month), so the map opens alive.
+    /// The place to open, once: coming back to Explore later doesn't open it again.
+    func takeRequestedPlace() -> WeekPlace? {
+        defer { requestedPlace = nil }
+        return requestedPlace
+    }
+
+    func takeRequestedRoute() -> ExploreRoute? {
+        defer { requestedRoute = nil }
+        return requestedRoute
+    }
+
+    /// Loads a month of your people's nights.
     ///
     /// The load is the model's own, not its caller's: leaving Explore cancels the page's task, and
     /// that used to land as "couldn't load" while coming straight back skipped loading at all.
@@ -102,52 +176,51 @@ final class ExploreModel: ObservableObject {
         leftDuringLoad = []
         loading = true
         loadFailed = false
-        let since = ExploreTimeWindow.month.earliestNightDate(now: now())
+        let since = ExploreTimeWindow.earliestNight(now: now())
+        // Who's close, asked at the same time. The nights wait for it a moment at most.
+        let people = Task { if let fresh = await self.closeness() { self.nightsTogether = fresh } }
         do {
             let page = try await nightsSource(since)
+            _ = await awaitTask(people, within: 1.5)
             // The server leaves blocked people out; a block made while this was out is applied here.
             friendRoutes = ExploreRouteFilter.visible(Self.routes(from: page),
                                                       blocked: SupabaseAPI.shared.blockedIds.union(leftDuringLoad))
             hasLoaded = true
             loadedAt = now()
-            let opening = ExploreWindowPick.opening(current: window, userPicked: didPickWindow,
-                                                    routes: friendRoutes, now: now())
-            didPickWindow = true
-            if opening != window { window = opening }
         } catch {
             loadFailed = true
         }
+        chooseLead()
         loading = false
         await reloadModules()
     }
 
-    /// The server layers for the current window, around `center` (New York until the map moves).
+    /// The server layers around `center` (New York until the map moves).
     func reloadModules(near center: ExploreCoordinate? = nil) async {
         if let center, center.isValid { moduleCenter = center }
-        let key = ExploreModulesKey(window: window, center: moduleCenter)
+        let key = ExploreModulesKey(center: moduleCenter)
         askedKey = key
         let ticket = layerRequests.begin(key)
         let region = ExploreRegion(center: moduleCenter, latitudeDelta: 0.1, longitudeDelta: 0.1)
-        let fresh = await server.modules(window: key.window, near: region)
-        // An older answer (another window, or the same window around another place) is dropped.
+        let fresh = await server.modules(near: region)
+        // An older answer, around another place, is dropped.
         guard layerRequests.isCurrent(ticket) else { return }
         layerRequests.finish(ticket)
         layers.land(fresh, for: key)
         // The map moved away while this was out: ask again for where it is now.
-        if layers.isLeftBehind(window: window, center: moduleCenter) { await reloadModules() }
+        if layers.isLeftBehind(center: moduleCenter) { await reloadModules() }
     }
 
     private var moduleCenter = ExploreRegion.newYork.center
 
-    /// The map settled somewhere. The layers follow it once it is far from the place they were
-    /// asked for (they used to stay around where Explore opened). Before the first answer, and
-    /// for layers handed in whole (screenshots), the centre is only remembered.
+    /// The area is somewhere else. The layers follow it once it is far from the place they were
+    /// asked for. Before the first answer, and for layers handed in whole (screenshots), the
+    /// centre is only remembered.
     func mapMoved(to center: ExploreCoordinate) {
         guard center.isValid else { return }
         moduleCenter = center
-        guard layers.key != nil, layers.needsReload(window: window, center: center) else { return }
-        if let askedKey, askedKey.window == window,
-           askedKey.center.distance(to: center) <= ExploreModulesState.reloadMeters { return }
+        guard layers.key != nil, layers.needsReload(center: center) else { return }
+        if let askedKey, askedKey.center.distance(to: center) <= ExploreModulesState.reloadMeters { return }
         Task { await reloadModules(near: center) }
     }
 
@@ -172,19 +245,15 @@ final class ExploreModel: ObservableObject {
         }
     }
 
-    /// Crowd routes (v2) for this window: unnamed, no faces.
-    var crowdRoutes: [ExploreRoute] { modules.crowdMapRoutes(window: window) }
-
-    /// Your people's nights in the time control's window.
-    var routesInWindow: [ExploreRoute] { exploreRoutes(friendRoutes, in: window, now: now()) }
-
-    /// Picks for this window. They step back wherever real data is: near your people's nights and
-    /// near every place a server layer covers (heat, crowd routes, hot places), area by area.
-    func picks(near center: ExploreCoordinate?) -> [ExploreRoute] {
+    /// Lore's suggested nights, from places in the area. They step back wherever real data is: near your
+    /// friends' nights and near every place a server layer covers.
+    var picks: [ExploreRoute] {
         let tonight = storedDayString(ExploreTimeWindow.currentNight(now: now()))
-        return ExplorePicks.picks(night: tonight, window: window, near: center,
-                                  avoiding: routesInWindow.flatMap { $0.stops.map(\.coordinate) }
-                                      + modules.coveredCoordinates)
+        return ExplorePicks.picks(night: tonight, near: reach?.center,
+                                  avoiding: nearbyFriendRoutes.flatMap { $0.stops.map(\.coordinate) } + modules.coveredCoordinates,
+                                  limit: ExplorePicks.templates.count,
+                                  venues: reach.map { area in ExplorePicks.newYork.filter { area.includes($0.coordinate) } }
+                                      ?? ExplorePicks.newYork)
     }
 
     /// Server nights as routes. A night without a single placed stop isn't drawn.
@@ -193,9 +262,12 @@ final class ExploreModel: ObservableObject {
     }
 
     private static func placedRoutes(from page: ExploreNightsPage) -> [ExploreRoute] {
-        page.nights.compactMap { night in
+        let me = SupabaseAPI.shared.userId?.lowercased()
+        return page.nights.compactMap { night in
             let owner = page.owners[night.userId.lowercased()]
-            let stops = (night.stops ?? []).map {
+            // Someone's place is never on Explore, not even by name.
+            let open = (night.stops ?? []).filter { !PrivatePlace.isPrivate(subtype: $0.subtype) && $0.placeKind != "private" }
+            let stops = open.map {
                 ExploreStopInput(name: $0.name, sortOrder: $0.sortOrder, timeMinutes: $0.timeMinutes,
                                  latitude: $0.latitude, longitude: $0.longitude,
                                  category: ExplorePlaceType.from(category: $0.category, subtype: $0.subtype).rawValue)
@@ -204,7 +276,10 @@ final class ExploreModel: ObservableObject {
                 id: "friend:" + night.id, kind: .friend, nightId: night.id, ownerId: night.userId,
                 ownerUsername: owner?.username, ownerDisplayName: owner?.displayName,
                 ownerAvatarURL: owner?.avatarUrl, title: night.title, score: night.score,
-                nightDate: night.date, withLine: night.person, stops: stops)
+                nightDate: night.date, withLine: night.person,
+                ownerRank: FriendRank.position(rankIndex: night.rankIndex),
+                includesYou: (night.nightTags ?? []).contains { me != nil && $0.taggedUserId?.lowercased() == me },
+                stops: stops)
         }
     }
 
@@ -214,7 +289,8 @@ final class ExploreModel: ObservableObject {
         let order = db.eveningRank + db.evenings.keys.filter { !ranked.contains($0) }.sorted()
         return order.compactMap { id in
             guard let ev = db.evenings[id] else { return nil }
-            let stops = ev.stopIds.compactMap { db.items[$0] }.map {
+            let open = ev.stopIds.compactMap { db.items[$0] }.filter { !PrivatePlace.isPrivate(subtype: $0.subtype) }
+            let stops = open.map {
                 ExploreStopInput(name: $0.name, timeMinutes: $0.timeMinutes,
                                  latitude: $0.latitude, longitude: $0.longitude,
                                  category: ExplorePlaceType.from(category: $0.category.rawValue, subtype: $0.subtype).rawValue)
@@ -223,6 +299,51 @@ final class ExploreModel: ObservableObject {
                                              score: scores[id], nightDate: ev.date, withLine: ev.person,
                                              stops: stops)
         }
+    }
+}
+
+/// What Explore's lead remembers (`ExploreLeadMemory`), on this phone only: nobody is told what you
+/// opened.
+@MainActor
+final class ExploreLeadStore {
+    static let shared = ExploreLeadStore(defaults: .standard)
+    nonisolated static let key = "explore.lead"
+    nonisolated static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
+    private(set) var memory: ExploreLeadMemory
+    /// Nil keeps nothing (tests and screenshots).
+    private let defaults: UserDefaults?
+
+    init(defaults: UserDefaults?) {
+        self.defaults = defaults
+        let kept = defaults?.data(forKey: Self.key)
+        memory = kept.flatMap { try? JSONDecoder().decode(ExploreLeadMemory.self, from: $0) } ?? ExploreLeadMemory()
+    }
+
+    func choose(from nights: [ExploreRoute], facts: ExploreLead.Facts) -> ExploreRoute? {
+        let before = memory
+        let chosen = ExploreLead.choose(from: nights, facts: facts, memory: &memory)
+        if memory != before { save() }
+        return chosen
+    }
+
+    /// A friend's night was opened, on Explore or as its full page: it won't lead for a while.
+    func opened(_ nightId: String?, now: Date = Date()) {
+        guard let nightId else { return }
+        let before = memory
+        memory.open(nightId, on: WeekRhythm.dayString(now, calendar: .current))
+        if memory != before { save() }
+    }
+
+    /// Signing out: this was the last account's.
+    func clear() {
+        memory = ExploreLeadMemory()
+        defaults?.removeObject(forKey: Self.key)
+    }
+
+    private func save() {
+        guard let defaults, let data = try? JSONEncoder().encode(memory) else { return }
+        defaults.set(data, forKey: Self.key)
     }
 }
 
@@ -239,11 +360,8 @@ final class ExploreListsCache {
     struct Key: Equatable {
         let own: OwnKey
         let exploreRevision: Int
-        let window: ExploreTimeWindow
-        /// The windows move on with the night.
+        /// "Last night" moves on with the night.
         let night: ExploreDay
-        let center: ExploreCoordinate?
-        let near: ExploreCoordinate?
     }
 
     /// What an open area or night adds.
@@ -258,24 +376,45 @@ final class ExploreListsCache {
     private let keptAreaRoutes = LastAnswer<FocusKey, [ExploreRoute]>()
     private let keptMapFocus = LastAnswer<FocusKey, ExploreMapFocus?>()
     private let keptFaces = LastAnswer<Key, [ExploreFaceSpot]>()
+    private let keptHome = LastAnswer<OwnKey, ExploreHome>()
+    private let keptWeek = LastAnswer<WeekKey, [WeekNight]>()
+
+    private struct WeekKey: Equatable {
+        let nights: [WeekNight]
+        let reach: ExploreReach
+    }
+
+    /// The feed's nights in the area, for the plans from your saved places.
+    func weekNights(_ nights: [WeekNight], in reach: ExploreReach) -> [WeekNight] {
+        keptWeek.value(for: WeekKey(nights: nights, reach: reach)) {
+            nights.filter { reach.includes($0) }
+        }
+    }
+
 
     /// How many times the lists, and your own nights' routes, were built (tests).
     var builds: (own: Int, lists: Int) { (keptOwn.builds, keptLists.builds) }
 
-    static func key(model: AppModel, explore: ExploreModel, center: ExploreCoordinate?,
-                    near: ExploreCoordinate?) -> Key {
+    static func key(model: AppModel, explore: ExploreModel) -> Key {
         Key(own: OwnKey(dbRevision: model.dbRevision, today: ExploreDay(Date())),
-            exploreRevision: explore.revision, window: explore.window,
-            night: ExploreDay(explore.now()), center: center, near: near)
+            exploreRevision: explore.revision, night: ExploreDay(explore.now()))
+    }
+
+    private func own(_ key: OwnKey, model: AppModel) -> [ExploreRoute] {
+        keptOwn.value(for: key) { ExploreModel.ownRoutes(model.db, scores: model.eveningScores) }
+    }
+
+    /// Where Explore opens, from your own nights (`ExploreHome.make`).
+    func home(model: AppModel, now: Date) -> ExploreHome {
+        let key = OwnKey(dbRevision: model.dbRevision, today: ExploreDay(Date()))
+        return keptHome.value(for: key) { ExploreHome.make(nights: own(key, model: model), now: now) }
     }
 
     func lists(_ key: Key, model: AppModel, explore: ExploreModel) -> ExploreRouteLists {
         keptLists.value(for: key) {
-            let mine = keptOwn.value(for: key.own) { ExploreModel.ownRoutes(model.db, scores: model.eveningScores) }
-            return ExploreRouteLists(allFriends: explore.friendRoutes, own: mine,
-                                     picks: explore.picks(near: key.center), modules: explore.modules,
-                                     layersAnswerWindow: explore.layersAnswerWindow, window: key.window,
-                                     now: explore.now(), near: key.near)
+            ExploreRouteLists(friends: explore.nearbyFriendRoutes, own: own(key.own, model: model),
+                              picks: explore.picks, modules: explore.modules, now: explore.now(), reach: explore.reach,
+                              leadId: explore.leadId, loaded: explore.firstLoadOver)
         }
     }
 
@@ -294,15 +433,15 @@ final class ExploreListsCache {
 
 /// Explore's v2 layers from the server (#240).
 struct LiveExploreServer: ExploreServerSource {
-    func modules(window: ExploreTimeWindow, near region: ExploreRegion) async -> ExploreServerModules {
-        await SupabaseAPI.shared.fetchExploreModules(center: region.center, window: window)
+    func modules(near region: ExploreRegion) async -> ExploreServerModules {
+        await SupabaseAPI.shared.fetchExploreModules(center: region.center)
     }
 }
 
 /// Fixed layers, for tests and screenshots.
 struct FixedExploreServer: ExploreServerSource {
     let value: ExploreServerModules
-    func modules(window: ExploreTimeWindow, near region: ExploreRegion) async -> ExploreServerModules { value }
+    func modules(near region: ExploreRegion) async -> ExploreServerModules { value }
 }
 
 // MARK: - Search inputs from your library
@@ -347,13 +486,6 @@ enum RecentSearchStore {
     }
 }
 
-/// The first-run line on Explore's sheet, dismissed once per account on this phone.
-enum ExploreFirstRun {
-    private static var key: String { "explore.firstRunNoteDismissed.\(SupabaseAPI.shared.userId ?? "")" }
-    static var noteDismissed: Bool { UserDefaults.standard.bool(forKey: key) }
-    static func dismissNote() { UserDefaults.standard.set(true, forKey: key) }
-}
-
 // MARK: - Activity
 
 /// Activity's rows and the bell's dot. One shared instance, so the tab bar and the tab agree.
@@ -381,6 +513,10 @@ final class ActivityModel: ObservableObject {
     init(events: [ActivityEvent] = []) {
         self.events = events
     }
+
+    /// Activity is on screen, so what a refresh brings (a pull down, coming back to Lore) is seen as it
+    /// lands. The bell's dot used to stay on for rows you were looking at.
+    var isOnScreen = false
 
     private var lastSeenKey: String { "activity.lastSeen.\(SupabaseAPI.shared.userId ?? "")" }
 
@@ -450,6 +586,7 @@ final class ActivityModel: ObservableObject {
             events = page.events
             cursor = ActivityInbox.nextCursor(after: page)
             hasUnread = ActivityInbox.hasUnread(newest: page.events.first?.createdAt, lastSeen: lastSeen)
+            if isOnScreen { markSeen() }
         } catch {
             guard started == generation else { return }
             loadFailed = events.isEmpty
@@ -457,6 +594,9 @@ final class ActivityModel: ObservableObject {
     }
 
     func loadMore() async {
+        // The first page is being read again: its end is where the next one starts. Turned away here,
+        // the end of the list never asked again while the page came back the same length.
+        if let refreshTask { await refreshTask.value }
         guard !loading, cursor != nil else { return }
         let started = generation
         loading = true

@@ -42,6 +42,7 @@ struct ProfileView: View {
     /// Your name font (Make it yours), kept on this phone for this account. Edit profile's Name font
     /// writes the same key, so the header changes as soon as one is picked.
     @AppStorage(NameFontPicker.storageKey) private var nameFontRaw = NameFontChoice.standard.rawValue
+    @AppStorage(ProfileAccentPicker.storageKey) private var accentRaw = ProfileAccent.standard.rawValue
     @State private var showEdit = false
     /// The profile photo, full screen (a tap on the avatar when there is one).
     @State private var showAvatarViewer = false
@@ -179,7 +180,11 @@ struct ProfileView: View {
         }
         .task(id: visit) { if fixture == nil { await profile.load() } }
         .task(id: visit) { if fixture == nil { await history.load() } }
-        .task(id: visit) { if fixture == nil { await privacy.load() } }
+        .task(id: visit) {
+            guard fixture == nil else { return }
+            privacy.watchRequests()
+            await privacy.load()
+        }
         // The gear's dot: the same count the Settings row shows, loaded with the privacy model
         // (here and again when Settings' follow requests close). Gone as soon as it's 0.
         .onChange(of: fixture?.followRequests ?? privacy.incomingCount, initial: true) { _, count in
@@ -191,7 +196,7 @@ struct ProfileView: View {
         .task(id: serverNightIds) { if fixture == nil { await loadSocial() } }
         .task(id: serverNightIds) {
             guard fixture == nil, !serverNightIds.isEmpty else { return }
-            peopleTags = await NightTagFetch.load(nightIds: serverNightIds)
+            peopleTags = await NightTagFetch.load(nightIds: serverNightIds).keeping(peopleTags)
         }
         // Unhide in Settings (or a hide anywhere) shows here straight away.
         .onReceive(NotificationCenter.default.publisher(for: HiddenPeopleStore.didChange)) { _ in
@@ -236,7 +241,7 @@ struct ProfileView: View {
         .sheet(item: $headerSheet) { sheet in
             let shown = Binding(get: { headerSheet != nil }, set: { if !$0 { headerSheet = nil } })
             switch sheet {
-            case .wantToTry: WantToTryView(isPresented: shown)
+            case .wantToTry: WantToTryView(library: model, isPresented: shown)
             // Blocked users, follow requests, the Private account switch, Log out, Delete
             // account and the rest live in Settings.
             case .settings: SettingsView(model: model, auth: auth, profile: profile, privacy: privacy, isPresented: shown,
@@ -280,7 +285,8 @@ struct ProfileView: View {
                          social: fixture?.social ?? social, scrollRequest: $scrollRequest,
                          fixture: fixture?.v2, visit: visit, onLogNight: onLogLastNight,
                          pinned: ProfileHeaderPinInfo(name: shownName, initial: avatarInitial,
-                                                      photoURL: shownAvatarURL, stats: tileStats(st)))
+                                                      photoURL: shownAvatarURL, stats: tileStats(st),
+                                                      nameFont: ownNameChoice, accent: ownAccent))
             .sheet(isPresented: $showFollowing) {
                 FollowingListSheet(isPresented: $showFollowing)
             }
@@ -295,6 +301,8 @@ struct ProfileView: View {
     /// Year in review once earned. Your #1 and Lately are on the Nights tab.
     private func v2Header(_ st: NightStats, nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
         VStack(alignment: .leading, spacing: 0) {
+            // "What's yours?", only right after the full page let go (LoreIntroViews.swift).
+            YouIntroQuestion()
             // Launch 1.1: the tile drops in from the top of the screen each time Profile opens
             // (ProfileHeaderDrop.swift); Reduce Motion, and the screenshots, have it in place.
             ProfileHeaderDropIn(visit: visit, plays: fixture == nil) { v2Tile(st) }
@@ -306,7 +314,7 @@ struct ProfileView: View {
     /// and Edit profile inside it.
     private func v2Tile(_ st: NightStats) -> some View {
         FaceliftProfileTile(name: shownName, username: handle, stats: tileStats(st),
-                                 nameFont: ownNameFont) {
+                                 nameFont: ownNameFont, accent: ownAccent) {
             Button(action: tapAvatar) {
                 Group {
                     if let pending = profile.pendingAvatar {
@@ -350,6 +358,9 @@ struct ProfileView: View {
                     .font(Facelift.Fonts.meta).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .tabSkyScrim()
+            }
+            if foundNightsWaiting > 0, let onAddPastNights {
+                FoundNightsRow(count: foundNightsWaiting, action: onAddPastNights)
             }
             if !bio.isEmpty {
                 Text(bio)
@@ -664,8 +675,18 @@ struct ProfileView: View {
     private var handle: String { fixture?.username ?? auth.currentUsername }
 
     /// Your name on the header, in the name font you picked (Glam unless you picked another).
+    /// Screenshots and fixtures keep Dusk, whatever this phone picked.
+    private var ownAccent: ProfileAccent { fixture == nil ? ProfileAccent.decode(accentRaw) : .standard }
+
+    /// Nights the photo scan found that still need a take (first run's step 3).
+    private var foundNightsWaiting: Int {
+        guard fixture == nil, onAddPastNights != nil else { return 0 }
+        return FoundNightsStore().waiting(logged: Set(model.db.evenings.values.map(\.date))).dates.count
+    }
+
+    private var ownNameChoice: NameFontChoice { NameFontChoice.decode(nameFontRaw) }
     private var ownNameFont: Font {
-        Facelift.Fonts.name(NameFontChoice.decode(nameFontRaw), size: CGFloat(ProfileBannerSpec.nameSize), relativeTo: .largeTitle)
+        Facelift.Fonts.name(ownNameChoice, size: CGFloat(ProfileBannerSpec.nameSize), relativeTo: .largeTitle)
     }
     private var bio: String { fixture?.bio ?? profile.bio }
     private var tasteTags: [String] { fixture == nil ? profile.tasteTags : [] }
@@ -928,7 +949,7 @@ struct ProfileView: View {
         let now = Date()
         let year = YearReview.defaultYear(for: nights, now: now, calendar: calendar)
         let review = YearReview(year: year, nights: nights, now: now, calendar: calendar)
-        let isCurrent = year == calendar.component(.year, from: now)
+        let isCurrent = YearReview.isCurrent(year, now: now, calendar: calendar)
         let summary = review.stats.nightCount == 0
             ? "No nights logged yet this year."
             : "\(countLabel(review.stats.nightCount, "night")) · \(countLabel(review.stats.spotCount, "spot"))"

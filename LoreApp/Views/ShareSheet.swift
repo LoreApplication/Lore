@@ -110,40 +110,98 @@ func tryRoute(evening ev: Evening, db: AppDatabase) -> TryThisNightRoute? {
 
 // MARK: - Your nights' visibility
 
-/// Which of your nights are "Only me", for hiding "Try this night" on them. Loaded with one
-/// read-only select (`fetchNightVisibility`); a night not loaded yet is unknown, and an unknown
-/// night of yours doesn't offer the item.
+/// Which of your nights are "Only me": the lock by the date, and what a private night hides. It comes
+/// with your nights (`fetchMyLibrary`), or from one read-only select (`fetchNightVisibility`) where
+/// they aren't loaded. Only the server's word makes a night private here. A night not loaded yet is
+/// unknown, and an unknown night of yours doesn't offer "Try this night".
 final class OwnNightVisibility: ObservableObject {
     static let shared = OwnNightVisibility()
 
-    /// Lowercased night id → private.
+    /// Lowercased night id → private, as the server last said.
     @Published private(set) var isPrivateById: [String: Bool] = [:]
+    /// Nights being switched right now: neither one nor the other until the server answers.
+    @Published private(set) var switching: Set<String> = []
+    /// Only me asked for on a night still waiting to save: not private yet (`NightPrivacy.onlyMePending`).
+    @Published private(set) var waiting: Set<String> = []
+    /// When each night was last changed here, so an answer asked for earlier can't undo it.
+    private var changedAt: [String: Int] = [:]
+    private var clock = 0
 
     var fetch: ([String]) async -> [String: Bool]? = { await SupabaseAPI.shared.fetchNightVisibility(nightIds: $0) }
 
     func isPrivate(_ nightId: String?) -> Bool? {
-        guard let nightId else { return nil }
-        return isPrivateById[nightId.lowercased()]
+        guard let key = nightId?.lowercased(), !switching.contains(key), !waiting.contains(key) else { return nil }
+        return isPrivateById[key]
+    }
+
+    func isSwitching(_ nightId: String) -> Bool { switching.contains(nightId.lowercased()) }
+
+    /// Nothing about it may be sent to anyone: private, or on its way there or back.
+    func hidesSharing(_ nightId: String?) -> Bool {
+        guard let key = nightId?.lowercased() else { return false }
+        return isPrivateById[key] == true || switching.contains(key) || waiting.contains(key)
+    }
+
+    @MainActor
+    func beginSwitch(_ nightId: String) { switching.insert(nightId.lowercased()) }
+
+    @MainActor
+    func endSwitch(_ nightId: String) { switching.remove(nightId.lowercased()) }
+
+    /// What the app now knows about one night (`AppModel`, on the main thread).
+    func follow(_ nightId: String, _ privacy: NightPrivacy?) {
+        let key = nightId.lowercased()
+        clock += 1
+        changedAt[key] = clock
+        if isPrivateById[key] != (privacy == .onlyMe) { isPrivateById[key] = privacy == .onlyMe }
+        let waits = privacy == .onlyMePending
+        guard waiting.contains(key) != waits else { return }
+        if waits { waiting.insert(key) } else { waiting.remove(key) }
+    }
+
+    /// Your nights just loaded, each saying who can see it. One in `notSaved` the server doesn't have
+    /// yet, so shared is only what it will be: it stays unknown.
+    @MainActor
+    func libraryLoaded(_ nights: [String: Evening], notSaved: Set<String> = []) {
+        clock += 1
+        var next = isPrivateById
+        var waits: Set<String> = []
+        for (id, night) in nights where !isSwitching(id) && (night.privacy != nil || !notSaved.contains(id)) {
+            let key = id.lowercased()
+            changedAt[key] = clock
+            next[key] = night.privacy == .onlyMe
+            if night.privacy == .onlyMePending { waits.insert(key) }
+        }
+        if next != isPrivateById { isPrivateById = next }
+        if waits != waiting { waiting = waits }
     }
 
     /// Loads these nights again (a night can be switched to public or private at any time).
     @MainActor
     func load(_ nightIds: [String]) async {
         let ids = nightIds.filter(SupabaseAPI.isServerNightId)
+        let asked = clock
         guard !ids.isEmpty, let found = await fetch(ids) else { return }
         var next = isPrivateById
-        for (id, value) in found { next[id] = value }
+        for (id, value) in found where (changedAt[id] ?? 0) <= asked && !switching.contains(id) { next[id] = value }
         if next != isPrivateById { isPrivateById = next }
     }
 
     /// Signed out: forget everything.
     @MainActor
-    func reset() { isPrivateById = [:] }
+    func reset() {
+        isPrivateById = [:]
+        switching = []
+        waiting = []
+    }
 
     #if DEBUG
     /// Screenshot screens and tests only.
     @MainActor
-    func setForTesting(_ values: [String: Bool]) { isPrivateById = values }
+    func setForTesting(_ values: [String: Bool]) {
+        reset()
+        isPrivateById = values
+    }
     #endif
 }
 

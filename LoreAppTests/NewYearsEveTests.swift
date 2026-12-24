@@ -3,7 +3,7 @@ import SwiftUI
 import LoreCore
 @testable import LoreApp
 
-/// The app's side of the Jan 1 prompt and "Our NYE, ranked". The date window, time zones and the
+/// The app's side of the New Year's Eve card, the look and "Our NYE, ranked". The date window, time zones and the
 /// card's wording are tested in LoreCore (NewYearsEvePromptTests, OurNYETests).
 @MainActor
 final class NewYearsEveTests: XCTestCase {
@@ -32,6 +32,46 @@ final class NewYearsEveTests: XCTestCase {
         XCTAssertNil(store.dismissedNight(userId: "b2"))
         store.dismiss(night: "2026-12-31", userId: nil)
         XCTAssertNil(store.dismissedNight(userId: nil))
+    }
+
+    func testOpeningOnTheNightIsRememberedPerAccount() {
+        let store = NewYearsEvePromptStore(defaults: defaults)
+        store.markOpened(night: "2026-12-31", userId: "A1")
+        XCTAssertEqual(store.openedNight(userId: "a1"), "2026-12-31")
+        XCTAssertNil(store.openedNight(userId: "b2"))
+        XCTAssertNil(store.dismissedNight(userId: "a1"), "opened isn't closed: the card stays")
+        store.forgetOpened(userId: "a1")
+        XCTAssertNil(store.openedNight(userId: "a1"))
+    }
+
+    // MARK: The look
+
+    /// It follows the clock both ways, and holds nothing of its own.
+    func testTheLookGoesOffWithTheClock() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/New_York")!
+        func at(_ year: Int, _ month: Int, _ day: Int, _ hour: Int) -> Date {
+            cal.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+        }
+        var time = at(2026, 12, 30, 12)
+        let calendar = cal
+        let model = NewYearsModel(now: { time }, calendar: { calendar })
+        XCTAssertNil(model.look)
+        time = at(2026, 12, 31, 20)
+        model.refresh()
+        XCTAssertEqual(model.look?.moment, .eve)
+        time = at(2027, 1, 1, 9)
+        model.refresh()
+        XCTAssertEqual(model.look?.moment, .day)
+        time = at(2027, 1, 2, 9)
+        model.refresh()
+        XCTAssertNil(model.look)
+    }
+
+    /// Tests and journeys run on an ordinary day, whatever day CI runs.
+    func testTheTestClockIsAnOrdinaryDay() {
+        XCTAssertNil(NewYearsLook.at(NewYearsClock.now(), calendar: .current))
+        XCTAssertNil(newYearsEveToAskAbout(now: NewYearsClock.now(), calendar: .current))
     }
 
     /// The nights in the app's database hide the prompt, through the rule the reminder uses.

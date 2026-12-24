@@ -295,6 +295,7 @@ final class VisibilityStub: URLProtocol {
 
     static func start() {
         lock.withLock { seen = []; handler = { _ in (200, "[]") } }
+        NoNetwork.on
         URLProtocol.registerClass(VisibilityStub.self)
     }
 

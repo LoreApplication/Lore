@@ -44,9 +44,9 @@ final class InviteLoopTests: XCTestCase {
                                                      nightDate: "2026-12-19", onNight: WhoPeople(person: "", tagged: [])))
         XCTAssertEqual(Set(s.firstNames), ["Sam", "Ava"])
         XCTAssertEqual(s.notOnLore.map(\.name), ["Sam"], "Sam isn't on Lore: a quiet Send")
-        XCTAssertEqual(notOnLoreSendLine(["Sam"]), "Sam isn't on Lore yet. Send the night and they can add their take.")
+        XCTAssertEqual(notOnLoreSendLine(["Sam"]), "Sam isn't on Lore yet. Send the night and they can add their side.")
         XCTAssertEqual(notOnLoreSendLine(["Sam Park", "Jules"]),
-                       "Sam and Jules aren't on Lore yet. Send the night and they can add their take.")
+                       "Sam and Jules aren't on Lore yet. Send the night and they can add their side.")
     }
 
     func testANewUserGetsNoUsualPeople() {
@@ -135,16 +135,13 @@ final class InviteLoopTests: XCTestCase {
 
     // MARK: Layout
 
-    func testANewUserSeesTheShareOptionAndPickFromContacts() {
-        let first = WhoSuggestionLayout(hasUsual: false, overlapCount: 0)
+    func testTheShareOptionIsBigOnlyWithNobodyToSuggest() {
+        let first = WhoSuggestionLayout(faceCount: 0)
         XCTAssertTrue(first.isFirstTime)
-        XCTAssertTrue(first.showsPickFromContacts)
         XCTAssertEqual(first.shareTitle, "Share the night")
-        let back = WhoSuggestionLayout(hasUsual: true, overlapCount: 1)
-        XCTAssertFalse(back.showsPickFromContacts)
+        let back = WhoSuggestionLayout(faceCount: 3)
+        XCTAssertFalse(back.isFirstTime)
         XCTAssertEqual(back.shareTitle, "Anyone else? Share the night")
-        XCTAssertFalse(WhoSuggestionLayout(hasUsual: false, overlapCount: 0, planJoinerCount: 1).isFirstTime,
-                       "someone joined your plan, so there is somebody to suggest")
         XCTAssertEqual(WhoSuggestionLayout.withLine(["Sam Park", "Ava", "Jake"]), "with Sam, Ava and Jake")
         XCTAssertNil(WhoSuggestionLayout.withLine([]))
     }

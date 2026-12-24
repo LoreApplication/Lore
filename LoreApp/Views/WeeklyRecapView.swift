@@ -33,6 +33,19 @@ extension AppModel {
     /// `today` is the night it is now (`currentNightDate`), so until 7 AM on Monday Sunday's night
     /// is still going and the week it ends isn't recapped yet.
     func lastWeekRecap(today: String = currentNightDate(now: Date(), calendar: .current)) -> WeeklyRecap? {
+        Self.recap(of: db, today: today)
+    }
+
+    /// The recap as Share sends it: without your Only me nights, and without their weeks in the
+    /// streak. Nil when they were all that week had.
+    func recapToShare(today: String = currentNightDate(now: Date(), calendar: .current)) -> WeeklyRecapShared? {
+        let shared = db.withoutOnlyMe
+        guard let recap = Self.recap(of: shared, today: today) else { return nil }
+        return WeeklyRecapShared(recap: recap, streak: recapWeekStreak(nightDates: shared.evenings.values.map(\.date),
+                                                                       weekEnd: recap.weekEnd))
+    }
+
+    private static func recap(of db: AppDatabase, today: String) -> WeeklyRecap? {
         let tagged = db.nightTags.mapValues { tags in tags.map { $0.friend.shownName } }
         return weeklyRecap(db: db, today: today, extraPeople: tagged)
     }
@@ -43,6 +56,12 @@ extension AppModel {
     func recapStreak(for recap: WeeklyRecap) -> Int {
         recapWeekStreak(nightDates: db.evenings.values.map(\.date), weekEnd: recap.weekEnd)
     }
+}
+
+/// What the recap's Share sends.
+struct WeeklyRecapShared: Equatable {
+    let recap: WeeklyRecap
+    let streak: Int
 }
 
 /// The card at the top of Nights.
@@ -222,6 +241,22 @@ struct WeeklyRecapView: View {
     /// Shown in the card's footer from 2 weeks on (`WeeklyRecapCard.streakLine`).
     let streak: Int?
     @Binding var isPresented: Bool
+    /// What Share sends (`AppModel.recapToShare`). Nil: nothing of the week is shared, so no Share.
+    let toShare: WeeklyRecapShared?
+
+    init(recap: WeeklyRecap, streak: Int?, isPresented: Binding<Bool>, toShare: WeeklyRecapShared?) {
+        self.recap = recap
+        self.streak = streak
+        _isPresented = isPresented
+        self.toShare = toShare
+    }
+
+    /// A week with no Only me night: what shows is what is sent.
+    init(recap: WeeklyRecap, streak: Int?, isPresented: Binding<Bool>) {
+        self.init(recap: recap, streak: streak, isPresented: isPresented,
+                  toShare: WeeklyRecapShared(recap: recap, streak: streak ?? 0))
+    }
+
     /// Set by Share; presents the share sheet with the rendered card.
     @State private var sharing: SharedImage? = nil
     @Environment(\.displayScale) private var displayScale
@@ -260,8 +295,10 @@ struct WeeklyRecapView: View {
 
     private var actionButtons: some View {
         VStack(spacing: Theme.spaceSM) {
-            PrimaryButton(title: "Share") {
-                sharing = SharedImage(render())
+            if let toShare {
+                PrimaryButton(title: "Share") {
+                    sharing = SharedImage(render(toShare))
+                }
             }
             Button { isPresented = false } label: {
                 Text("Not now").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
@@ -272,8 +309,8 @@ struct WeeklyRecapView: View {
 
     /// The card as an image, on the page background so its edges show in a story or chat.
     @MainActor
-    private func render() -> UIImage? {
-        Self.shareImage(recap: recap, streak: streak, colorScheme: colorScheme, scale: displayScale)
+    private func render(_ shared: WeeklyRecapShared) -> UIImage? {
+        Self.shareImage(recap: shared.recap, streak: shared.streak, colorScheme: colorScheme, scale: displayScale)
     }
 
     /// The shared image: the card 360pt wide at its full height, streak line included.

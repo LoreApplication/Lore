@@ -2,111 +2,100 @@
 
 > **Draft for review.** Engineering prep to speed up App Store Connect setup. Fill `[bracketed]` items. Pair with `docs/privacy-policy.md` and `docs/terms.md`.
 
-## Listing copy (final draft; promotional text and description updated Dec 16 for the new share card)
-Counts are characters (keywords: bytes), checked with Python. Limits are from App Store Connect Help (see "Sources" at the end).
-
-**Dec 16 (Ben's call, 11:54 AM ET): new promotional text for the share card redesign (#185).** The old text said "pick the better of two" and "share the best ones as a torn-paper collage". The collage card is gone since #185, and since #213 ranking starts with a gut take per stop before the face-offs. Recounted Dec 16: subtitle 24/30 (unchanged, still accurate), promotional text 166/170 (was 156), description 1682/4000 (was 1569). Keywords are unchanged at 97/100 bytes (see the note on "collage" below).
+## Listing copy
+Counted with Python (keywords in bytes). Ben saved his Dec 23 wording (#401) in App Store Connect. The text below starts from it. **Nothing here is in App Store Connect yet**: Noah and Ben agree on the changes below first.
 
 | Field | Limit | Count | Value |
 |---|---|---|---|
 | App name | 30 | 4 | Lore |
 | Subtitle | 30 | 24 | Every night out, ranked. |
-| Promotional text | 170 | 166 | Your nights out with friends, ranked. Log each stop, settle a few face-offs, and share the night as a card: your best photo, the route you took and the night's score. |
-| Keywords | 100 bytes | 97 | restaurant,bar,cocktail,night out,diary,journal,places,timeline,collage,friends,map,dinner,review |
-| Description | 4000 | 1795 | below (updated Dec 16 for #185 and #213, Dec 20 for open sign-up, Dec 23 for who can see a night) |
+| Promotional text | 170 | 140 | Your nights out with friends, ranked. One of you builds the night, everyone adds their side, and the best ones become a card for your story. |
+| Keywords | 100 bytes | 99 | restaurant,bar,cocktail,night out,diary,journal,places,timeline,nightlife,friends,map,dinner,review |
+| Description | 4000 | 2299 | below |
 
-Old promotional text (Dec 9, 156): "Every night out deserves a rank. Log where you went, pick the better of two, and watch your scores unlock. Then share the best ones as a torn-paper collage."
-
-**Keyword "collage" (not changed here, for Ben or Noah):** the card is no longer a collage, so this keyword now points at something the app doesn't do. Keywords need a new version to change, unlike promotional text.
-
-**Positioning:** nights out with friends (never date night or couples). The subtitle is Ben's pick from #88. Promotional text can be changed any time without a new build. Everything else needs a new version.
-
-**Keyword rules applied:**
-- No other app or company names. "beli" is removed, because Apple says "Names of other apps or companies aren't allowed".
-- No words that are already in the name or subtitle (lore, rank). "night out" is kept on purpose (Ben's call in #88). Apple already indexes those.
-- No spaces after commas.
-- Every keyword is longer than two characters.
-
-- **Category:** Primary: Lifestyle. Secondary: Social Networking.
+- **Check the app name in App Store Connect.** This file has always said "Lore". Noah has also used "Lore: Nights Out, Ranked" (24). With that name the approved subtitle repeats it. A subtitle that doesn't: "One night, everyone's take" (26).
+- **Category:** Primary: Lifestyle. Secondary: Social Networking. **Price:** free. **Availability:** United States only.
 - **Support URL:** https://loreapplication.github.io/Lore/
-- **Marketing URL:** optional, leave empty.
-- **Privacy Policy URL (required):** https://loreapplication.github.io/Lore/privacy.html
+- **Marketing URL:** leave empty. **Privacy Policy URL:** https://loreapplication.github.io/Lore/privacy.html
 - **Copyright:** © 2026 Noah Butler
+- **Keyword rules:** no other app or company names, no words already in the name or subtitle ("night out" is kept on purpose, Ben's call in #88), no spaces after commas. Only change from the first set: "collage" became "nightlife".
+- **Positioning:** nights out with friends, never date night or couples.
 
-**Description** (1795/4000; 1657 before Dec 23, 1682 on Dec 16, 1569 on Dec 9, 1251 before that).
+**Description** (2299/4000)
 
-Dec 16 changes, checked against code on `main` (c682824d):
-- **RANK IT** is rewritten for #213's flow (`RankFunCopy`): a gut take per stop (Loved it, Good or Meh), a few "Which was better?" face-offs, then the night's own place. The heading is now "RANK IT IN A FEW TAPS", since a log is capped at 12 taps. Scores still unlock at 10 ranked (`RankingConfig.minRankedBeforeScores`).
-- **SHARE IT** describes #185's card instead of the torn-paper collage: the main photo you pick, a background made from its colors, "The route" and the "Night score" ticket. The ticket shows the verdict instead of the number while scores are locked. The card is story-sized (1080×1920), and Share opens the system share sheet.
-- **PRIVATE BY DESIGN:** Report and Block are now in the menu on a night, a friend's profile and a comment (`ModerationMenu` in `NightView`, `FriendProfileView`, `NightSocial`). The old line said "on their night or in Find Friends". Since Explore, finding people mostly happens in search, so the profile is the clearer place to name.
-- The other paragraphs are unchanged. The features they name are still on `main`: Want to try, Year in review, Search nights, private accounts, invite codes and Delete account. The paths they name are unchanged since the Dec 9 audit.
-- **Dec 23, who can see a night:** PRIVATE BY DESIGN no longer says nights are shown "only to people who follow you". People tagged on a night see it too, and anyone with a night's link can see a short version of it, unless the owner's account is private (`public_night`, `docs/night-link.md`). The live privacy page (#400) says the same. `README.md` and `docs/support-faq.md` are updated to match. The App Store Connect description needs the same edit.
-- **Dec 20, open sign-up (#361, in launch-1.1):** PRIVATE BY DESIGN no longer says invite-only. Sign-up has no invite code box, and a friend's invite link only credits the friend (and follows them). The server side is `20261220050000_open_signup.sql`, which must be applied before this description ships.
-
-Dec 9 changes (consultant audit, see [consultant-audit.md](consultant-audit.md)):
-- Private accounts and follow requests (#43, live) are now mentioned.
-- Two wrong paths are fixed. Report and block are in the ••• menu on a night and in Find Friends, not on a profile page. Delete account is in Settings, not on Profile itself.
-- The morning suggestion is described as what it is: a screen shown when you open the app, not a reminder notification.
-- The verdicts use the app's fixed labels (Loved it, It was fine, Not great), and stops are ranked as well as nights.
-- Two accurate lines from the Consultant draft were folded in: "Was last night better than your birthday?" and "The best recommendations come from people you actually know."
-- Leaderboards are still left out. The earlier note said they were hidden in the app. Only the feed leaderboard is hidden; Profile → Friend leaderboard is live. Adding a line for it is Noah's call.
-
-**Ranking rework:** rechecked Dec 16 after #213, and the "RANK IT" paragraph was rewritten (above). A suggested past night (Add past nights) and the re-rank sheet still use the older Loved it / It was fine / Not great labels. The paragraph describes the flow for a night you log yourself.
-
-  Lore turns your nights out into a story you can rank, relive and share.
+  Lore turns your nights out into a story you can rank, relive and share. One of you builds the night, and everyone who was there adds their side.
 
   LOG A NIGHT, STOP BY STOP
-  Dinner, drinks, a show, the late-night slice: add each place you went and Lore lays it out on a timeline. Search real places from Apple Maps as you type, tag the friends who were there, and add photos to each stop.
+  Dinner, drinks, a show, the late-night slice: add each place you went and Lore lays it out on a timeline. Search real places from Apple Maps as you type, tag the friends who were there, and add photos to each stop. If you allow location, Lore can notice where you spent the evening and have the night drafted for you the next morning when you open the app.
+
+  ONE NIGHT, EVERYONE'S SIDE
+  Tag your friends and the night is on their Lore too. They add their side in one tap, and their own photos and stops if they like. Not on Lore yet? Send them the night's link.
 
   RANK IT IN A FEW TAPS
   Was last night better than your birthday? No star ratings. Give each stop a quick gut take (Loved it, Good or Meh), settle a few face-offs (which was better?), and watch where it lands on your list. Then the night gets its own place among your nights. Once you've ranked 10, real scores unlock.
 
   RELIVE THE GOOD ONES
-  Open any night as a full recap, see every night at a favorite spot, search your whole history, and look back with your year in review. If you allow location, Lore can notice where you spent the evening and ask about it the next morning when you open the app.
+  Open any night as a full recap, see every night at a favorite spot, search your whole history, and look back with your year in review.
 
   SHARE IT
-  Turn a night into a share card for your story or the group chat: the photo you pick up front, a background in its colors, the route you took and the night's score. Follow friends to see their nights in your feed, and like or comment on them. The best recommendations come from people you actually know.
+  Turn a night into a share card for your story or the group chat: one full-screen photo you pick, the night's name, its stops and the route you took. Follow friends to see their nights in your feed, and react to or comment on them. The best recommendations come from people you actually know.
 
-  YOUR LIST OF PLACES TO GO
-  Save spots to Want to try, and Lore checks them off when you log a night there.
+  WHERE TO NEXT
+  Explore shows where your friends have been going, and places to try. Open a night, tap Try this night, and its stops become a plan you can send. Save spots to Want to try, or share them to Lore from Apple Maps or Google Maps, and Lore checks them off when you log a night there.
 
   PRIVATE BY DESIGN
-  Anyone can join Lore, no invite code needed. Your nights are shown to people who follow you and people tagged on them. If you share a night's link, anyone who has it can see a short version of the night, unless your account is private. Keep them to friends you choose with a private account: new followers need your OK first. Report or block anyone from the menu on their night, profile or comment, and delete your account anytime in Settings.
+  Anyone 18 or over can join Lore, no invite code needed. Your nights are shown to people who follow you and people tagged on them. If you share a night's link, anyone who has it can see a short version of the night. Set a night to Only me and nobody else sees it. Keep your nights to friends you choose with a private account: new followers need your OK first. Report or block anyone from the menu on their night, profile or comment, and delete your account anytime in Settings.
 
-**Alternates from the Consultant draft** (accurate and within limits; for Noah's pick, not applied). Promotional text can be swapped any time without a build.
+### What changes against Ben's saved version
+Everything not in this table stays word for word.
 
-| Field | Count | Alternate |
-|---|---|---|
-| Subtitle | 23 | Your nights out, ranked |
-| Subtitle | 29 | Go out. Rank it. Remember it. |
-| Subtitle | 24 | Nights worth remembering |
-| Promotional text | 128 | Dinner turned into drinks turned into a story. Keep every stop, rank the whole night, and see what your friends have been up to. |
+| Where | Ben's version (saved now) | Proposed | Why |
+|---|---|---|---|
+| Opening | (one sentence) | adds "One of you builds the night, and everyone who was there adds their side." | What makes Lore different, in the lines people see before "more" |
+| LOG A NIGHT | ends at "add photos to each stop." | adds "If you allow location, Lore can notice where you spent the evening and have the night drafted for you the next morning when you open the app." | The morning draft. Replaces the RELIVE sentence below |
+| ONE NIGHT, EVERYONE'S SIDE | (not there) | new paragraph, three short points | Tagging, one tap to add your side (`NightTakesPanel`; "side" is the app's word), the night's link |
+| RELIVE | "If you allow location, Lore can notice where you spent the evening and ask about it the next morning when you open the app." | removed | Moved to LOG A NIGHT |
+| SHARE IT | "the photo you pick up front, a background in its colors, the route you took and the night's score" | "one full-screen photo you pick, the night's name, its stops and the route you took" | **No longer true.** Today's card has no background made from colors, and the score is only on a night you Loved (`StoryCardView`) |
+| SHARE IT | "and like or comment on them" | "and react to or comment on them" | Likes became reactions with a word |
+| YOUR LIST OF PLACES TO GO | "Save spots to Want to try, and Lore checks them off when you log a night there." | headed WHERE TO NEXT, with two sentences on Explore and Try this night first, and "or share them to Lore from Apple Maps or Google Maps" | Explore wasn't mentioned, and guideline 4.4 wants extensions disclosed in the listing |
+| PRIVATE | "Anyone can join Lore" | "Anyone 18 or over can join Lore" | Sign-up is 18+ |
+| PRIVATE | "anyone who has it can see a short version of the night, unless your account is private." | "anyone who has it can see a short version of the night." | **Not true today, and it promises privacy.** `LinkedNight.shareURL` checks the night, not the account, and the link itself carries the title, date and stops. `clip_night` doesn't check the owner's account either. Only `public_night`, inside the app, does |
+| PRIVATE | (not there) | "Set a night to Only me and nobody else sees it." | Only me is in this build (••• on your own night, Edit night, and while logging) |
+| PRIVATE | "Keep them to friends you choose" | "Keep your nights to friends you choose" | After the link sentence, "them" could mean the links |
 
-The Consultant's other promo lines and its keyword set weren't used. They claim a "top ten" the app doesn't have, a New York-only scope the app doesn't have, and keywords that repeat the subtitle. See [consultant-audit.md](consultant-audit.md).
+`README.md` and `docs/support-faq.md` carried the same "unless your account is private" line and are corrected here. If Ben would rather keep the promise, the fix is in code: no link for a private account in `LinkedNight.shareURL`, and an owner check in `clip_night` (a migration).
 
-## App Privacy "nutrition label" map
-Fill this into App Store Connect → App Privacy. Lore does **not** track users (no IDFA, no cross-app or cross-site tracking, no ad or data-broker SDKs), so answer **"No"** to tracking for every type. Answers below were checked against the code on `main` (Dec 8) and match `LoreApp/PrivacyInfo.xcprivacy`; change both together.
+**The promotional text also needs replacing.** The saved one says the card shows "the night's score", which is only true of a night you Loved. It can be changed any time without a build.
 
-**Data Linked to You** (all purpose: App Functionality; none used for tracking)
+## App Privacy answers
+App Store Connect → App Privacy. **Tracking: No** for every type: no advertising identifier, no third-party packages, no analytics or ad code. **Everything is linked to the person.** Purpose is App Functionality unless the table says more. Checked against the app and every migration on Dec 23. `LoreApp/PrivacyInfo.xcprivacy` says the same, and `PrivacyManifestTests` holds it to that: change them together.
 
-| App Store category → type | What Lore actually collects | Where it comes from |
-|---|---|---|
-| Contact Info → **Name** | Display name, username | Profile (`users`) |
-| Contact Info → **Email Address** | Sign-in email | Supabase Auth signup / login |
-| Contact Info → **Phone Number** | Your own phone number | Signup profile (`users.phone`), used so friends can find you |
-| Contacts → **Contacts** | Phone numbers from your address book (hashed in first run), sent to the server only to look up which friends are on Lore; not stored | `ContactSync` → `match_contacts`, `match_contact_hashes` |
-| Location → **Coarse Location** | The middle of the Explore map, rounded to about 1 km, sent to read-only queries (`popular_spots`, `heat_cells`, `hot_routes`, `trend_lines`) when Explore opens, moves or changes its time window. With Near me it is roughly where you are. Not saved to your account | `ExploreServerRequest.coordinate`, `SupabaseAPI.fetchExploreModules` (#287) |
-| Location → **Precise Location** | Coordinates of the places you log (stored on each stop), of places saved to Want to try, and of places saved to your own lists (Lists v2). Visit detection runs on the device. Sent but not stored: where each stop of a night being guessed was (rounded to about 11 m, with the night's date and the time there), for Deepvision's crowd and friends hints | MapKit venue search, `stops.latitude/longitude`, `want_to_do.lat/lng`, `list_items.lat/lng`; `LocationManager` (CLVisit); `SupabaseAPI.fetchDeepvisionSignals` (`deepvision_signals`) |
-| User Content → **Photos or Videos** | Photos you attach to nights, stops, avatars and share cards | Photo picker → Storage buckets |
-| User Content → **Other User Content** | Nights (including the free-text "Who with?" names), stops, ratings/rankings, Hall of Fame marks, notes, comments, reactions (likes with their word), tags, saved places (Want to try), plans you send and who joined them (the week's rhythm), lists you make and the places and nights saved to them (private to you), bio and taste tags, follows and follow requests, blocks and reports | `nights`, `stops`, `night_comments`, `night_likes`, `night_tags`, `want_to_do`, `night_plans`, `plan_joins`, `lists`, `list_items`, `users.bio/taste_tags`, `follows`, `follow_requests`, `blocks`, `reports` |
-| Identifiers → **User ID** | Account id | Supabase Auth |
-| Identifiers → **Device ID** | APNs push token | `device_tokens` (#17) |
-| Diagnostics → **Crash Data** | Crash reports from MetricKit, saved with the signed-in user id | `app_errors` (#22) |
-| Diagnostics → **Other Diagnostic Data** | App and request error reports, saved with the signed-in user id | `app_errors` (#22) |
-| Diagnostics → **Performance Data** | MetricKit hangs, CPU and disk-write limit hits, slow launches and abnormal exit counts, saved with the signed-in user id | `app_errors` via `MetricKitReporter` (#104) |
+| Type | What Lore collects | Proof in the code | Against the last version of this file |
+|---|---|---|---|
+| Contact Info → **Name** | Display name, username, the name Apple shares | `users`; `updateProfile`; `signInWithApple` | Same type |
+| Contact Info → **Email Address** | Sign-in email, or the one Apple shares | `/auth/v1/signup`, `/auth/v1/token` | Same type |
+| Contact Info → **Phone Number** | Your own number, optional, and a hash of it for matching | `users.phone`, `user_phone_hashes` | Same type; the hash wasn't listed |
+| Contacts → **Contacts** | Numbers sent to find friends (hashed in setup, plain after), not stored. Stored: the name and a keyed hash of the number of someone not on Lore whom you add to a night | `match_contact_hashes`, `match_contacts`, `pending_night_tags` | Same |
+| Location → **Precise Location** | Map spots of places you log and save. The draft's stops, to about 11 m: sent, not stored. For a kept night, where its photos or visit were, stored | `stops`, `want_to_do`, `list_items`, `deepvision_signals`, `deepvision_feedback` | Same type; the stored `deepvision_feedback` was only in the notes |
+| Location → **Coarse Location** | The middle of Explore's area, to about 1 km, on opening Explore, and for the feed's trending night. Not stored | `fetchExploreModules`, `fetchCrowdRoutes` | Same |
+| User Content → **Photos or Videos** | Photos you add to nights, stops, your profile and saved cards | Storage buckets `night-photos`, `night-cards`, `avatars` | Same |
+| User Content → **Other User Content** | Nights, stops, rankings, takes, comments, reactions, tags, plans and joins, asks, lists, saved places, bio, taste tags, follows, blocks, reports | The matching tables | **Different: add the purpose Product Personalization.** The feed's order (`ranked_feed`) and who to follow (`suggested_follows`) are worked out from it |
+| Identifiers → **User ID** | Account id | Supabase Auth | Same |
+| Identifiers → **Device ID** | Push token | `device_tokens` | Same |
+| Usage Data → **Product Interaction** | When you last opened the feed, updated at most once an hour, kept up to 120 days | `lore_private.engagement_seen` | **New. The old file said "Not collected: Usage data"** |
+| Diagnostics → **Crash Data** | MetricKit crash reports | `app_errors` | Same |
+| Diagnostics → **Performance Data** | Hangs, CPU and disk limits, slow launches | `app_errors` | Same |
+| Diagnostics → **Other Diagnostic Data** | Failed requests and app errors, with tokens, emails and numbers taken out | `app_errors`, `ErrorReporter` | Same |
 
-**Not collected today:** Health, Financial, Purchases, Browsing/Search history, Sensitive info, Audio, Gameplay, Advertising data, Usage data.
+**Not collected:** Health, Financial, Purchases, Browsing or Search History, Sensitive Info, Audio, Gameplay, Advertising Data. Read on the phone and never sent: calendar, motion, the words and scenes in photos, the 18+ answer.
 
+**Flags**
+1. In App Store Connect, add **Usage Data → Product Interaction** and tick **Product Personalization** on Other User Content. The app's manifest already has both.
+2. The live privacy page needs two changes: its Explore paragraph is out of date (it says Explore opens on Near me and follows the map; it now opens on your usual neighborhoods, and on where you are only after a tap), and the new "last opened your feed" line is missing. `docs/privacy-policy.md` is right on both.
+3. `invite_activation_stats` (20261223120000, not applied) counts who invited whom and who became active, for payouts. If it's applied and used, tick **Analytics** on User ID and Other User Content.
+4. Night photos still sit at web addresses that open for anyone with the exact link, until `20261217220000_night_photos_bucket_private` is applied. The privacy page says so.
+
+### Earlier checks
 
 **Checked again Dec 9 against recently merged PRs. No new data types:**
 - #37 report and block: reports are Other User Content, and blocks are Other User Content. Both are already declared.
@@ -137,29 +126,30 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 - `night_asks` (who asked, which night, when, where the link was shared, the owner's answer) and `night_share_links` (a random share token per night and kind of share). Both are **Other User Content**, already declared; RLS on with no direct grants, only the owner sees an ask (7 days), deleted with the night or either account. `PrivacyInfo.xcprivacy` doesn't change. `docs/privacy-policy.md` changed, so update the published page before this ships.
 - "Add to your story" hands the card image and two colours to Instagram on the phone (the pasteboard); nothing is sent to Meta by Lore. It stays hidden until a Meta app ID is set (`LoreMetaAppID`).
 **Checked Dec 20 for the week's rhythm. New data type: plan joins:**
-- `night_plans` (a plan's title, start time, place names and a server-made link code, kept 3 days) and `plan_joins` (who joined a plan, and when), in supabase/migrations/20261220120100_plan_joins.sql. 20261222120000_plan_expiry_cleanup.sql deletes a plan and its joins once the 3 days are up (hourly with pg_cron, and whenever anyone makes, opens or lists plans). Owner-only plans; a join is seen only by its plan's owner and the person who joined, and only people the owner follows can join (`join_plan`). Both are Other User Content, already declared under Data Linked to You, so the label's categories and `PrivacyInfo.xcprivacy` don't change. The table above names them. `LaunchFlags.weekRhythm` is on in Release now, so before a Release build ships both migrations must be applied to the live Supabase project (until they are, plans go out as text with no link) and the published privacy page must name them too. Saved-place dots and the feed's "seen" nights stay on the phone and aren't collected.
+- `night_plans` (a plan's title, start time, place names and a server-made link code, kept 3 days) and `plan_joins` (who joined a plan, and when), in supabase/migrations/20261220120100_plan_joins.sql. 20261222120000_plan_expiry_cleanup.sql deletes a plan and its joins once the 3 days are up (hourly with pg_cron, and whenever anyone makes, opens or lists plans). Owner-only plans; a join is seen only by its plan's owner and the person who joined, and only people the owner follows can join (`join_plan`). Both are Other User Content, already declared under Data Linked to You, so the label's categories and `PrivacyInfo.xcprivacy` don't change. The table above names them. `LaunchFlags.weekRhythm` is on in Release now, so before a Release build ships both migrations must be applied to the live Supabase project (until they are, plans go out as text with no link) and the published privacy page must name them too. Saved-place dots and the feed's "seen" nights (which, on what day, and how many comments, reactions and photos each had) stay on the phone and aren't collected.
 - The Maps share extension (LoreShare) keeps and sends nothing: it only opens Lore with the link. Its `PrivacyInfo.xcprivacy` declares no collected data and one required-reason API (`UserDefaults`, `CA92.1`), because LoreCore is linked into it.
 **Checked again Dec 20 for the App Clip (LoreClip, docs/app-clip.md). New data type: a clip take:**
 - `clip_takes` (a gut, Loved / Fine / Meh, and a favorite stop, per person per night) is Other User Content, already declared. Sign in with Apple gives the name and email Apple shares: Name and Email Address, already declared. The App Clip shares the app's App Privacy answers. `LoreClip/PrivacyInfo.xcprivacy` declares the four types the clip collects and its one required-reason API (`UserDefaults`, `CA92.1`). `docs/privacy-policy.md` changed, so update the published page before the clip ships.
 
-**Privacy manifest:** `LoreApp/PrivacyInfo.xcprivacy` declares no tracking, the collected types above, and the one required-reason API the app uses (`UserDefaults`, reason `CA92.1`). Apple rejects uploads that use required-reason APIs without it.
+**Privacy manifest:** `LoreApp/PrivacyInfo.xcprivacy` declares no tracking, the collected types above, and the two required-reason APIs the app uses: `UserDefaults` (reason `CA92.1`) and system boot time (`ProcessInfo.systemUptime`, reason `35F9.1`: time between two events in the app). Apple rejects uploads that use required-reason APIs without it; `PrivacyManifestTests` (LoreCore) checks each target's code against its manifest.
 
 ## Review-readiness checklist (Apple commonly checks)
-- [x] Public Privacy Policy URL live and matching the App Privacy answers (loreapplication.github.io/Lore/privacy.html).
+- [ ] Public Privacy Policy URL live (loreapplication.github.io/Lore/privacy.html). It needs two changes to match: see "Flags" above.
 - [x] In-app **account deletion**: Profile → Settings (gear) → Delete account (`DeleteAccountView`, `delete_my_account`).
 - [x] **Report & block** (#37): the ••• menu on a friend's night (Feed, and the map's night sheet) has Report night and Block; the ••• on a person in Find Friends has Report account and Block. Unblock in Profile → Settings → Blocked people. Reports land in `public.reports`. (Corrected Dec 9: this line used to say comments could be reported and people could be blocked from profiles. Neither is in the app.)
+- [x] **Two more gaps closed (Dec 23).** A friend's night open on Explore and "Noah added you to a night" had no •••. Both have Report night and Block now.
 - [x] **Reporting gaps closed (Dec 20, `claude/report-block`).** A comment has Report comment and Block in its ••• and on a long press anywhere on the row (`moderationContextMenu` in `NightSocial`). A friend's or anyone else's profile has Report account and Block in the ••• at the top right (`FriendProfileView`). A block takes that person's comments off the open thread at once, and the profile switches to "You blocked @name." No server change: `public.reports` already takes `comment` and `user` targets.
 - [x] **Terms agreed at signup** (guideline 1.2): the signup screen links the Terms and Privacy Policy and states there's no tolerance for objectionable content or abusive users.
 - [x] Clear permission usage strings: contacts, calendar (read, for Add past nights), location (when-in-use + always), photos (read) and photos (add, for Save Image on share cards). No `location` background mode: visit detection (CLVisit) wakes the app without it, so declaring it would invite a rejection for unused continuous background location.
 - [x] Privacy manifest (`PrivacyInfo.xcprivacy`) in the app target.
 - [x] App icon: 1024×1024 PNG, no transparency (#44).
 - [x] Export compliance: `ITSAppUsesNonExemptEncryption = NO` in Info.plist (HTTPS only), so App Store Connect won't ask on every upload.
-- [ ] Demo account for the reviewer. Noah creates it and puts the login in App Review → Sign-in information. Sign-up is open (20261220050000_open_signup.sql), so it needs no invite code: sign up in the app like anyone else. Have it follow two or three accounts that have nights, so the feed, a friend's profile and tagging all have content.
-- [x] **Decide: "Always" location.** Decided (BB-25, Ben): ask for Always. Visits only arrive in the background with Always. After While Using is allowed, a short sheet ("Let Lore notice your nights out") explains Always, and **Continue** shows iOS's prompt. "Not now" waits 7 days, then asks once more at most. Never shown when location is already Always or denied. Logic and tests: `AlwaysLocationAsk` in `LocationManager.swift`, `AlwaysLocationAskTests`.
-- [ ] Support page (gh-pages `index.html`, not in this repo's `main`) says "open Profile and tap Delete account under Log out". The real path is Profile → gear (Settings) → Delete account. Fixed on gh-pages in PR `claude/pages-launch` (also fixes the same path on `privacy.html`); tick once it's merged.
-- [ ] **Open sign-up.** #361 opens it (`20261220050000_open_signup.sql`, not applied yet): invite codes only credit the friend, and the demo account item above already assumes it. The description and the review notes now say anyone can join, so apply the migration before submitting, and update the support page's "Joining Lore" section with it.
-- [ ] Screenshots: iPhone (Dynamic Island) only; the app is iPhone-only since #64. See "Screenshots" below; Ben's #33 captures them.
-- [ ] Age rating questionnaire: answers below. Lore is now 18+ at sign up (Ben, Dec 13); decide whether the App Store rating should be 18+ to match.
+- [ ] Demo account for the reviewer. Noah creates it and puts the login in App Review → Sign-in information. Sign-up is open (20261220050000_open_signup.sql), so it needs no invite code: sign up in the app like anyone else. Have it follow two or three accounts that have nights, so the feed, a friend's profile and tagging all have content. Give it at least 10 ranked nights of its own from this year: scores and Year in review, both in the description, stay hidden until then.
+- [x] **Decide: "Always" location.** Decided (BB-25, Ben): ask for Always. Visits only arrive in the background with Always. First run asks for While Using, then Always. Someone on While Using whom iOS hasn't asked gets one page that explains Always after a saved night, once ever, whose only button opens iOS's prompt; later, a small row on a night Lore couldn't fill in. Logic and tests: `PermissionNudgeRule` in LoreCore, `PermissionNudgeTests`.
+- [ ] **Still live as of Dec 23, evening:** support page (gh-pages `index.html`, not in this repo's `main`) says "open Profile and tap Delete account under Log out". The real path is Profile → gear (Settings) → Delete account. Fixed on gh-pages in PR `claude/pages-launch` (also fixes the same path on `privacy.html`); tick once it's merged.
+- [x] **Open sign-up** (`20261220050000_open_signup.sql`): applied, says Ben (Dec 22). The support page's "Joining Lore" still says invite-only; see the item above.
+- [ ] Screenshots: the seven in "Screenshots" below.
+- [ ] Age rating questionnaire: answers below, then choose 18+.
 - [ ] Someone checks `public.reports` daily: the Terms promise review within 24 hours.
 
 ## Age rating answers (App Store Connect → App Information → Age Rating)
@@ -185,46 +175,102 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 
 **Medical or Wellness, Sexuality or Nudity, Violence, Chance-Based Activities (gambling, simulated gambling, contests, loot boxes):** all **None** or **No**.
 
-**Expected result: 13+** from the content answers. The Terms' minimum age is now 18, so consider choosing 18+ as the rating. If App Store Connect shows something higher, check the Alcohol and Dating answers first.
+**Expected result: 13+** from the content answers. **Then choose 18+**: the Terms and sign-up both require it. The form should offer a higher rating than the calculated one; confirm that on the screen. If App Store Connect shows something higher, check the Alcohol and Dating answers first.
 
 ## Screenshots
-Requirements (App Store Connect Help, "Screenshot specifications"): at least 1 and up to 10 per size, PNG or JPEG with **no transparency**, portrait.
-- **iPhone (required):** iPhone with Dynamic Island, medium display: **1206 × 2622** (or 1179 × 2556). Recommended: also upload the large Dynamic Island display set, **1320 × 2868** (or 1290 × 2796), so the biggest phones don't get scaled-down art.
-- **iPad 13":** not needed. `TARGETED_DEVICE_FAMILY = 1` (iPhone-only) is on main since #64, so Apple shows the iPhone app on iPad in compatibility mode.
+**Nobody has to take these by hand.** Two ways, both with made-up nights and no real people:
+- GitHub → Actions → Screenshots → Run workflow, with device `iPhone 17 Pro Max` and the seven names below in `screens`. Download the `screenshots` artifact and use the `large` folder.
+- On a Mac, with a Debug simulator build: `scripts/store-screenshots.sh <LoreApp.app>`. It takes exactly these, checks the size and saves JPEGs (App Store Connect refuses transparency).
 
-The 6 screens to capture, in this order, using the demo account with real-looking nights (Ben's #33 screenshot tour can produce them):
-1. **Nights list with scores unlocked.** Caption: "Every night out, ranked."
-2. **The "Which was better?" comparison.** Caption: "No stars. Just pick the better night."
-3. **Night recap with timeline and photos.** Caption: "Relive it, stop by stop."
-4. **Share card editor** (the Night mode card from #185, with its main photo; the collage editor is gone). Caption: "Turn a great night into a keepsake."
-5. **Feed with a friend's night, likes and comments.** Caption: "See where your friends went."
-6. **Year in review.** Caption: "Your year in nights out."
+6.9-inch, **1320 x 2868**, dark, portrait. Up to 10 allowed. iPad isn't needed (iPhone-only). Apple's page says a size with no pictures of its own may borrow from another, so if App Store Connect asks for the medium size too (1206 x 2622), run the script's list again with `iPhone 17 Pro`.
 
-Alternate captions from the Consultant draft that match a real screen (Noah's pick): "Every stop. One story." (3), "Some stories need sharing." (4), "Good taste runs in the group." (5). Its other headlines were not used: "Did it make the top ten?" (the app has no top ten), "Good nights deserve good lore." (see the tagline note in [competitive-teardown.md](competitive-teardown.md)) and "Quite the reputation." (no matching screen).
+| # | Harness screen | Caption |
+|---|---|---|
+| 1 | `night-page-sky-dark` | One of you builds the night. Everyone adds their side. |
+| 2 | `lognight-named-dark` | Add each stop, with the photos you took there. |
+| 3 | `lognight-faceoff-dark` | No stars. Which was better? |
+| 4 | `lognight-reveal-dark` | See where the night lands. |
+| 5 | `explore-friends-dark` | See where your friends have been going. |
+| 6 | `nav-orbit-you-dark` | Your nights, all in one place. |
+| 7 | `lognight-end-dark` | One photo, ready for your story. |
+
+App Store Connect has no caption field: captions have to be drawn above the picture. Plain screens are fine to submit with. Look at all seven before uploading. #5 needs the network for its map.
 
 ## Reviewer notes (paste into App Review → Notes)
-Updated Dec 9 in the consultant audit. Every path below was checked against `SettingsView.swift`, `FeedView.swift`, `FindFriendsView.swift` and `ReportBlock.swift` on `main`, but not tapped through in a running build. Changes:
-- The opening summary and the suggested path come from the Consultant draft, corrected.
-- Report and block now point at the ••• menus that exist. The old note said "block from a profile", and profile pages have no menu.
-- Location now says what the app asks for (While Using, then an explained ask for Always, BB-25).
-- Notifications are a new line.
+3686/4000 with the App Clip, 3321/4000 without. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [launch-friday.md](launch-friday.md) does that.
 
-Dec 20: comments and profiles now have Report and Block too (the note below says where).
+```
+Lore is an iPhone app for logging nights out with friends. One person adds each stop of a night and ranks it; friends tagged on it add their side. Sign-up is open, 18+, no invite code. The demo account in Sign-in Information follows accounts with nights and has nights of its own.
 
-"Lore is an iPhone app for logging nights out with friends: you add each stop of a night, rank it against your earlier nights, and follow friends to see theirs. Anyone can sign up; no invite code is needed. The demo account in Sign-in Information follows a few accounts and has nights logged, so every screen has content.
-Suggested path: tap + to log a night with two stops, rank it ('Which was better?'), see where it lands, then open the Feed and tap a friend's name to see their profile.
-• Location: Lore asks for 'While Using' after sign-in. Once that's allowed, a short screen explains 'Always' before iOS asks: with it, Lore can notice a place you stopped at even when the app is closed and offer to log it the next morning. It only looks for places you stop at (visit detection), never your route. Both are optional, and everything works with location off.
-• Contacts are read in first run's "Your people" step (after a screen that explains it, then iOS's prompt) and in Feed → Find Friends. First run sends only SHA-256 hashes of the numbers; Find Friends sends phone numbers. Either way they're matched on the server and not stored.
-• Photos you add to a stop come from the picker. Saving a share card to Photos uses the add-only permission.
-• Add past nights (after Find friends in the intro, on Nights while it's empty, or Profile → the gear button (Settings) → Add past nights) suggests nights out from the past few months, going back up to two years. Calendar and full photo access are asked for there, each from its own Allow button, and either one is enough. The calendar and the time and place of photos are read on the phone and never sent to our server, except that a night the person keeps starts with its calendar event's name, which they can change. To tell which place a stop was, the phone reads signs in a few of its photos (Apple's Vision, on the phone); neither the pictures nor the words are sent to our server. Place names come from Apple Maps. A night is saved only after you keep it and rank it.
-• Notifications are offered from a card in the Feed (and in Find Friends once you follow someone), never at launch, and are only about people you follow.
-• Report and block: on a friend's night in the Feed, tap ••• → Report night or Block. On a comment, tap its ••• or press and hold it → Report comment or Block. On anyone's profile, tap ••• at the top right → Report account or Block. In Find Friends, tap ••• next to a person → Report account or Block. Unblock in Profile → the gear button (Settings) → Blocked people. Reports are reviewed within 24 hours.
-• Account deletion: Profile → the gear button (Settings) → Delete account, at the bottom."
+FIRST SIGN-IN: tap "Already on Lore? Log in". The first time on a phone, a short setup follows: profile look, photos, contacts, location, motion, notifications. Each explains itself, then iOS asks. Everything works after Don't Allow. A new account's first profile, and its feed while empty, open for a few seconds on a made-up page marked Example. From January 1 to 7 it ends on logging New Year's Eve; X closes that.
 
----
-*Still to fill: reviewer demo login (in App Store Connect, not this file), Noah's subtitle and promo picks, and screenshots.*
+SUGGESTED PATH: 1) Tap + > Add a stop, search a bar, add a second. 2) Rank this night: a gut take per stop, then "Which was better?", tapping to continue. 3) After the reveal, Who was there? > Done, then Done. 4) Feed: open a friend's night. 5) Explore: open a night > Try this night makes a plan to send. Scores and Year in review show from 10 nights.
+
+PERMISSIONS (all optional)
+- Photos: setup looks at when and where recent photos were taken to find past nights, on the phone. Add past nights and the morning draft also read signs and scenes in a few (Apple Vision, on the phone). A photo uploads only if the person adds it.
+- Contacts: to find friends. Setup sends SHA-256 hashes of numbers; Find friends and Who was there? send numbers. Neither is stored. If you add a contact who isn't on Lore to a night, we keep the name you added and a keyed hash of the number with that night.
+- Location: While Using, then Always, in setup. Always lets Lore notice places you stop (visit detection, no route, no background mode) and draft the night for the next morning. Someone never offered Always gets one page about it after saving a night, once. The draft sends each stop's spot, rounded to about 11 m, to our server to compare with places logged on Lore; that check isn't stored. If the person keeps the night, the confirmed place and rounded spot are stored to improve guesses.
+- Motion: tells a stop from the ride there. Read on the phone only.
+- Calendar: asked only from Add past nights (also in Settings); once allowed, the morning draft reads it too. Read on the phone only.
+- Notifications: the morning after a night out, friends' activity, and two optional reminders with their own switches in Settings.
+Explore and the feed send the usual area, rounded to about 1 km. Google Places gets a place's name and pin for opening hours, nothing about the person.
+
+SAFETY
+- 18+: sign-up asks Apple's Declared Age Range, or asks the person to confirm. Under 18 can't join.
+- Report and Block: ••• on a friend's night (Feed, Explore, its own page), on a comment (or press and hold it), and at the top right of a profile. Unblock: Profile > gear > Blocked people. Slurs are refused in comments, names and bios. Reports are reviewed within 24 hours. Contact: Profile > gear > Send feedback.
+- Delete account: Profile > gear > Delete account, the last row. Tap Delete my account, then Delete forever. It takes a few seconds. If the account uses Sign in with Apple, Apple's sheet comes up first so we can revoke the token.
+
+SHARE EXTENSION: share a place from Apple Maps or Google Maps and pick Lore; it opens Lore on "Save to Want to try".
+
+APP CLIP: a friend's night link opens the night with no install (use the link in App Clip URLs). Tap Loved, Fine or Meh, then Continue with Apple: this makes a Lore account, 18+ as above. All of it is in the app too. In the app, Log in > Continue with Apple opens the same account, where it can be deleted.
+
+There are no purchases, ads or tracking.
+```
+
+**If the App Clip is left out**, delete the APP CLIP paragraph. If Sign in with Apple is left out too, also delete the last sentence of the Delete account line.
+
+The demo login goes in App Review → Sign-in information, never in this file.
+
+## Review risks, most likely first
+
+| # | Risk | Guideline | What the code does | Smallest fix | Before Friday? |
+|---|---|---|---|---|---|
+| 1 | **The App Clip and Sign in with Apple aren't set up in time** | 2.1 | The code is done. It needs Apple's App IDs, group and key, Supabase's Apple provider, `clip-night` and `apple-revoke`. A Continue with Apple button that fails is a rejection | The go/no-go in [launch-friday.md](launch-friday.md), 8 PM December 24. If it's no, leave them out (below) | **Yes** |
+| 2 | **Deleting an Apple account** | 5.1.1(v) | Apple is asked for a fresh code, `apple-revoke` revokes, then the account goes. If Apple can't be told, the person can still delete and is told how to finish in iOS Settings | Deploy the function with its three secrets and delete one real Apple account | **Yes** |
+| 3 | **The live support page contradicts the app** | 1.5, 2.1 | It says Lore is invite-only and points to the wrong place for Delete account. Fixed on `claude/pages-launch`, never published | Publish `index.html` from that branch | **Yes** |
+| 4 | **Asks before iOS's prompts** | 5.1.1(iv) | Every button of ours right before an iOS permission prompt says "Continue", with what is asked and why above it. No setup screen that explains a permission can be skipped before the prompt. A test holds the words | Done. Tap through on a build | Done |
+| 5 | **"Select all" and "Invite all" on people from contacts** | 5.1.2(v) | Apple: no Select All when contacting people from Contacts. Setup's button is now "Follow all" and only follows accounts. "Invite all" is gone: invites go one person at a time | Done | Done |
+| 6 | **A filter for what people post** | 1.2 | There was none. **Added on this branch:** `PostFilter` refuses slurs in comments, usernames, names and bios. Night names and photos aren't filtered; Report, Block and the 24-hour promise cover them | Done. Someone must read `public.reports` every day | Done |
+| 7 | **Missing server parts** | 2.1 | Three migrations on #399 aren't applied. Without them some features are quiet | Apply them before the reviewer opens the app | Yes |
+| 7b | **The password reset page isn't on the site** | 2.1 | "Forgot password?" emails a link to `reset-password.html`, which no `gh-pages` branch has. When iOS doesn't open Lore from the email, the person gets a 404 | Copy `docs/password-reset-site/reset-password.html` to `gh-pages`, then reset a password on a phone ([password-reset.md](password-reset.md)) | **Yes** |
+| 7c | **The plan page says invite-only** | 2.1, 2.3 | `plan.html` on `gh-pages` still reads "Lore is invite-only, so ask your friend for their invite code too". The reviewer reaches it by sending a plan | Replace that sentence with "Anyone can join." | **Yes** |
+| 8 | **Share extension opens the app** | 4.4, 2.5.1 | It finds `UIApplication` up the responder chain, because Apple gives share extensions no call for this. Public API, unusual use | Keep it. If rejected, remove the extension; pasting a Maps link in Lore still works | No |
+| 9 | **Permission text** | 5.1.1(ii) | Location left out Explore and noticing stops; Calendar left out the photo reminder. **Fixed on this branch**, and since Dec 23 Always says it works while Lore is closed, and Photos says videos and what they show | Done | Done |
+| 10 | **Always location** | 2.5.4, 5.1.1 | Visit detection only, no background mode. Asked in setup straight after While Using, not only after a first night | Explained in the notes | No |
+| 11 | **Age** | 2.3.6 | 18+ at sign-up, but the questionnaire alone gives 13+ | Choose 18+ in App Store Connect | Yes |
+| 12 | **Alcohol** | 1.4.3 | Bars and bar crawls, nothing that pushes drinking | Keep it out of captions | No |
+
+**Not checked:** state app store age laws (Texas, Utah and others). Ask Apple or a lawyer if in doubt.
+
+### Without the App Clip
+**The fallback, if the 8 PM go/no-go is a no.** What it costs: a night's link opens the web page instead of the clip. The page shows the night and leads to the App Store, and the link still opens the app for people who have it.
+
+**Leave out the clip only**, when Continue with Apple works in the app but the clip doesn't:
+1. `project.pbxproj`, LoreApp target: take `Embed App Clips` out of its build phases and the LoreClip `PBXTargetDependency` out of its dependencies.
+2. `LoreApp.entitlements`: remove `com.apple.developer.associated-appclip-app-identifiers` and the `appclips:` domain.
+3. `.github/workflows/swift.yml`: remove the `LoreApp.app/AppClips/LoreClip.app` check. `screenshots.yml` builds the clip through the app, so skip its clip step.
+4. Delete the APP CLIP paragraph from the review notes.
+
+**Leave out both**, when Continue with Apple doesn't work: do the four above, then remove `if appleSignUp == nil { appleButton }` from `LoginView` and `com.apple.developer.applesignin` and the App Group from `LoreApp.entitlements` (and the app's line in `AppClipPackagingTests`). Email sign-in is unchanged. The rest can stay: nothing reaches it.
+
+Either way the clip can come in 1.1. Once a version with the clip is out, every later one has to carry it.
 
 ## Sources
+- App Review Guidelines: https://developer.apple.com/app-store/review/guidelines/
+- Human Interface Guidelines, Privacy (screens before an iOS prompt): https://developer.apple.com/design/human-interface-guidelines/privacy
+- Offering account deletion in your app: https://developer.apple.com/support/offering-account-deletion-in-your-app/
+- TN3194, account deletion and revoking Sign in with Apple tokens: https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple
+- App Store Connect Help, Overview of App Clips (required experience, review URLs): https://developer.apple.com/help/app-store-connect/offer-app-clip-experiences/overview-of-app-clips
 - App Store Connect Help, App information (name and subtitle are 30 characters each): https://developer.apple.com/help/app-store-connect/reference/app-information/app-information
 - App Store Connect Help, Platform version information (promotional text 170, description 4000, keywords 100 bytes, no other app names): https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information
 - App Store Connect Help, Screenshot specifications: https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications

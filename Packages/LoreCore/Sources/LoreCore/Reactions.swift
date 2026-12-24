@@ -107,5 +107,10 @@ public enum Reactions {
         mine.map { "Your reaction: \($0.word)" } ?? "React"
     }
 
+    /// The words beside the two buttons while they have nothing else to show, so neither is a bare
+    /// icon or a "0". Your own reaction's words need the row, so "Comment" gives way to them.
+    public static let react = "React"
+    public static let comment = "Comment"
+
     public static let saveFailed = "Couldn't save your reaction. Try again."
 }

@@ -5,12 +5,12 @@ import ContactsUI
 import UserNotifications
 import LoreCore
 
-// MARK: - First run, steps 4 to 6 of 6: your people, your places, one a day
+// MARK: - First run, steps 4 to 6 of 6: your people, your places, the morning after
 //
 // The approved mockup: onboarding-perms (Dec 19 2026), drawn on a 393 x 852 phone. This file
 // draws it at the mockup's own coordinates, sizes, colors and timings on that canvas, scaled to
 // fit other phones. The decisions are LoreCore's (`PermissionStepsFlow`, `GoToPick`,
-// `FoundOnLore`, `ContactHashRequest`, `NotificationReAsk`); the copy is `PermissionStepsCopy`.
+// `FoundOnLore`, `ContactHashRequest`); the copy is `PermissionStepsCopy`.
 // The living backdrop behind it is pluggable (OnboardingBackdrop.swift).
 
 // MARK: - The mockup's tokens
@@ -481,6 +481,12 @@ struct PermissionStepsServices {
         } catch { return false }
     }
     var inviteCode: () async -> String? = { await SupabaseAPI.shared.fetchMyInviteCode() }
+    var locationStatus: @MainActor () -> PermissionAnswer = {
+        FirstRunLocationAsk.answer(LocationManager.shared.visits.authorizationStatus)
+    }
+    var motionStatus: () -> PermissionAnswer = MotionActivityReader.permission
+    /// Asks for Motion & Fitness if iOS hasn't answered. True when Lore can read it.
+    var requestMotion: () async -> Bool = MotionActivityReader.ask
 }
 
 /// The go-to pick, kept on this phone per account. Nobody is told they were picked.
@@ -533,14 +539,21 @@ final class PermissionStepsModel: ObservableObject {
     @Published var backdrop = OnboardingBackdropState()
     @Published var toast: String? = nil
     @Published private(set) var busy = false
+    /// The contact check failed (offline, say): the step offers a way on, so nobody is stuck here.
+    @Published private(set) var matchFailed = false
     /// Step 5 asked iOS and waits for its answer.
     @Published private(set) var awaitingLocation = false
+    /// "I changed my mind" opened Settings: coming back reads the answer again.
+    private(set) var awaitingSettings = false
 
     let flow: PermissionStepsFlow
     let services: PermissionStepsServices
     /// The latest night's link, for Send. Nil: the plain invite.
     var latestNightLink: () async -> String? = { nil }
     var userId: () -> String? = { SupabaseAPI.shared.userId }
+    /// First run ends on your profile, so its last button says so. Else it's just "Next".
+    var endsOnProfile = true
+    var lastAction: String { endsOnProfile ? PermissionStepsCopy.openProfile : PermissionStepsCopy.next }
     private var toastTask: Task<Void, Never>?
     /// People with a follow or unfollow on its way: two at once could land in either order.
     private var writing: Set<String> = []
@@ -620,7 +633,7 @@ final class PermissionStepsModel: ObservableObject {
             return
         }
         limited = answer == .limited
-        // Couldn't check: stay here, where the button tries again and Not now moves on.
+        // Couldn't check: stay here, where the button tries again (and, after one try, goes on).
         guard await loadMatches() else { return }
         send(.contactsAnswered(answer, onLore: foundPeople.count, contacts: everyone.count))
     }
@@ -638,6 +651,7 @@ final class PermissionStepsModel: ObservableObject {
         } catch {
             // Couldn't ask is not "nobody is on Lore".
             show("Couldn't check your contacts. Try again.")
+            matchFailed = true
             return false
         }
         let cards = Dictionary(contacts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -652,11 +666,22 @@ final class PermissionStepsModel: ObservableObject {
             people.append(PermPerson(key: m.id.lowercased(), name: name, detail: "@\(m.username)",
                                      userId: m.id, phone: nil, avatarUrl: m.avatarUrl))
         }
-        let followed = await services.followingAmong(people.compactMap(\.userId))
-        found = FoundOnLore(ids: people.map(\.key), followed: followed)
+        let followed = Set(await services.followingAmong(people.compactMap(\.userId)).map { $0.lowercased() })
+        // Read again after Add more or Back: what was tapped here stands. The server doesn't list a
+        // request to a private account, or a follow still on its way, so its answer alone took
+        // those back.
+        var on = Set<String>()
+        for key in people.map(\.key) {
+            if found.isFollowed(key) {
+                on.insert(key)
+            } else if followed.contains(key), !writing.contains(key) {
+                on.insert(key)
+                onServer[key] = .following
+            }
+        }
+        found = FoundOnLore(ids: people.map(\.key), followed: on)
         foundPeople = people
-        landed = found.ids.filter { found.isFollowed($0) }
-        onServer = Dictionary(uniqueKeysWithValues: landed.map { ($0, FollowState.following) })
+        landed = landed.filter { on.contains($0) } + found.ids.filter { on.contains($0) && !landed.contains($0) }
         let others = contacts.filter { !matchedCards.contains($0.id) }.map {
             PermPerson(key: "contact:\($0.id)", name: $0.name, detail: PermissionStepsCopy.goToInviteDetail,
                        userId: nil, phone: $0.phone)
@@ -682,11 +707,11 @@ final class PermissionStepsModel: ObservableObject {
         await settle(id, key: person.key)
     }
 
-    /// Select all: follows everyone here not followed yet, and their faces land one after another.
+    /// Follow all: follows everyone here not followed yet, and their faces land one after another.
     /// The success moment comes as the last face lands (it flies there unless `reduceMotion`); the
     /// follows don't wait for it.
-    func selectAll(reduceMotion: Bool) async {
-        let targets = found.selectAllTargets
+    func followAll(reduceMotion: Bool) async {
+        let targets = found.followAllTargets
         guard !targets.isEmpty else {
             show("Tap Following on anyone to undo")
             return
@@ -816,6 +841,9 @@ final class PermissionStepsModel: ObservableObject {
 
     func skipGoTo() { send(.goToDone) }
 
+    /// On from "Find my people" when the check couldn't reach Lore.
+    func goOnWithoutMatches() { send(.contactsAnswered(.allowed, onLore: 0, contacts: 0)) }
+
     /// Send: Messages with the latest night's link (or the plain invite), to this person.
     func draft(for person: PermPerson) async -> PermMessageDraft? {
         guard let phone = person.phone else { return nil }
@@ -834,11 +862,12 @@ final class PermissionStepsModel: ObservableObject {
 
     // MARK: 5 · Your places
 
+    /// "Turn on location". `asked` is false when iOS had answered already, so nothing came up.
     func turnOnLocation(asked: Bool) {
         if asked {
             awaitingLocation = true
         } else {
-            send(.locationAnswered)
+            send(.locationAnswered(granted: services.locationStatus().isYes))
         }
     }
 
@@ -846,16 +875,44 @@ final class PermissionStepsModel: ObservableObject {
     func locationAnswered() {
         guard awaitingLocation else { return }
         awaitingLocation = false
-        send(.locationAnswered)
+        send(.locationAnswered(granted: services.locationStatus().isYes))
     }
 
-    func placesNotNow() {
-        LocationFirstRunNotNow.record(userId: userId())
-        show("All good. You can log by hand any time.")
-        send(.notNow)
+    func turnOnMotion() async {
+        guard !busy else { return }
+        busy = true
+        let granted = await services.requestMotion()
+        busy = false
+        send(.motionAnswered(granted: granted))
     }
 
-    // MARK: 6 · One a day
+    // MARK: After a no
+
+    /// "I changed my mind". iOS asks only once, so this opens Lore's page in Settings.
+    func changeMind(openSettings: () -> Void) {
+        awaitingSettings = true
+        openSettings()
+    }
+
+    /// Back from Settings: what they turned on moves the step on; anything else leaves it here.
+    func returnedFromSettings(notificationsAllowed: Bool) async {
+        guard awaitingSettings else { return }
+        awaitingSettings = false
+        switch screen {
+        case .peopleLater:
+            if Self.answer(services.contactsStatus()).isYes { await findMyPeople() }
+        case .placesLater:
+            if services.locationStatus().isYes { send(.locationAnswered(granted: true)) }
+        case .motionLater:
+            if services.motionStatus().isYes { send(.motionAnswered(granted: true)) }
+        case .notifyDone(on: false):
+            if notificationsAllowed { notificationsAnswered(granted: true) }
+        default:
+            break
+        }
+    }
+
+    // MARK: 6 · The morning after
 
     func notificationsAnswered(granted: Bool) {
         send(.notificationsAnswered(granted: granted))
@@ -863,12 +920,6 @@ final class PermissionStepsModel: ObservableObject {
             OnboardingHaptics.play(.saved)
             backdrop.pulses += 1
         }
-    }
-
-    /// Not now: the feed's card comes back after the next night logged.
-    func notificationsNotNow(nightCount: Int) {
-        NotificationFirstRunNotNow.record(nightCount: nightCount, userId: userId())
-        send(.notNow)
     }
 }
 
@@ -1259,8 +1310,6 @@ struct PermissionStepsView: View {
     @ObservedObject private var location = LocationManager.shared
     /// Your first name or username, for the face in the middle of your web.
     let myName: String
-    /// Your own nights, for Not now on notifications.
-    let nightCount: Int
     /// People already known before contacts (the friend whose invite you used): on the web first.
     var knownFaces: [PermPerson] = []
     /// False for screenshots: every screen shows its final frame.
@@ -1272,6 +1321,8 @@ struct PermissionStepsView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @State private var arrived: Set<String> = []
     @State private var scales: [String: CGFloat] = [:]
     /// On "Already on Lore": the followed faces that are on your web; the rest are still flying
@@ -1287,11 +1338,10 @@ struct PermissionStepsView: View {
     @State private var searching = false
     @State private var addingMore = false
 
-    init(model: PermissionStepsModel, myName: String, nightCount: Int, knownFaces: [PermPerson] = [],
+    init(model: PermissionStepsModel, myName: String, knownFaces: [PermPerson] = [],
          animates: Bool = true, onBack: @escaping () -> Void = {}, onFinish: @escaping () -> Void = {}) {
         _model = StateObject(wrappedValue: model)
         self.myName = myName
-        self.nightCount = nightCount
         self.knownFaces = knownFaces
         self.animates = animates
         self.onBack = onBack
@@ -1342,6 +1392,9 @@ struct PermissionStepsView: View {
         .animation(.easeOut(duration: 0.3), value: model.toast)
         .task(id: screenKey) { await play() }
         .onChange(of: location.authorizationAnswers) { _, _ in model.locationAnswered() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await returned() } }
+        }
         .onChange(of: model.landed) { old, new in launch(old: old, new: new) }
         // From the start too: opened with nothing left to ask, it's an empty screen with no way out.
         .onChange(of: model.screen, initial: true) { _, s in if s == .finished { onFinish() } }
@@ -1369,6 +1422,9 @@ struct PermissionStepsView: View {
         case .peopleFound: return "found"
         case .peopleGoTo: return "goto"
         case .placesPrime: return "places"
+        case .placesLater: return "places-later"
+        case .motionPrime: return "motion"
+        case .motionLater: return "motion-later"
         case .notifyPrime: return "notify"
         case .notifyDone(let on): return on ? "notify-on" : "notify-off"
         case .finished: return "finished"
@@ -1382,6 +1438,13 @@ struct PermissionStepsView: View {
         case .peopleFound: found
         case .peopleGoTo: goTo
         case .placesPrime: places
+        case .placesLater:
+            withoutPlaces(title: PermissionStepsCopy.placesLaterTitle, sub: PermissionStepsCopy.placesLaterSubtitle,
+                          symbols: Self.placesLaterSymbols, rows: PermissionStepsCopy.placesLaterRows)
+        case .motionPrime: motion
+        case .motionLater:
+            withoutPlaces(title: PermissionStepsCopy.motionLaterTitle, sub: PermissionStepsCopy.motionLaterSubtitle,
+                          symbols: Self.motionLaterSymbols, rows: PermissionStepsCopy.motionLaterRows)
         case .notifyPrime: notify
         case .notifyDone(let on): notifyDone(on: on)
         case .finished: EmptyView()
@@ -1546,7 +1609,9 @@ struct PermissionStepsView: View {
                 Task { await model.findMyPeople() }
             }
             .permAt(24, 716)
-            PermLater(title: PermissionStepsCopy.notNow) { model.send(.notNow) }.permAt(24, 782)
+            if model.matchFailed {
+                PermLater(title: PermissionStepsCopy.goOnWithout) { model.goOnWithoutMatches() }.permAt(24, 782)
+            }
         }
     }
 
@@ -1558,7 +1623,20 @@ struct PermissionStepsView: View {
             PermTrust(symbol: "person.2", lead: PermissionStepsCopy.laterLead, bold: PermissionStepsCopy.laterBold,
                       tail: PermissionStepsCopy.laterTail)
                 .permAt(24, 620)
-            PermCTA(title: PermissionStepsCopy.next, identifier: "perm.next") { model.send(.next) }.permAt(24, 716)
+            changedMindButtons
+        }
+    }
+
+    /// After a no: change your mind (Settings, as iOS asks only once), or go on.
+    @ViewBuilder private var changedMindButtons: some View {
+        PermCTA(title: PermissionStepsCopy.changedMind, identifier: "perm.changedMind") { changeMind() }.permAt(24, 716)
+        PermLater(title: PermissionStepsCopy.goOnWithout) { model.send(.next) }.permAt(24, 782)
+    }
+
+    private func changeMind() {
+        model.changeMind {
+            guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+            openURL(url)
         }
     }
 
@@ -1627,7 +1705,7 @@ struct PermissionStepsView: View {
             PermSub(text: model.limited ? PermissionStepsCopy.foundSubtitleLimited : PermissionStepsCopy.foundSubtitle)
                 .permAt(24, 150)
             foundOrbit.permAt(0, Self.miniTop)
-            selectAllButton.permAt(24, 306)
+            followAllButton.permAt(24, 306)
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
                     ForEach(Array(model.foundPeople.enumerated()), id: \.element.id) { i, p in
@@ -1649,18 +1727,18 @@ struct PermissionStepsView: View {
         }
     }
 
-    private var selectAllButton: some View {
+    private var followAllButton: some View {
         let done = model.found.allFollowed
         return Button {
-            Task { await model.selectAll(reduceMotion: still) }
+            Task { await model.followAll(reduceMotion: still) }
         } label: {
             HStack(spacing: 10) {
                 if done {
                     Image(systemName: "checkmark").font(.system(size: 18, weight: .heavy)).foregroundColor(PermStyle.check)
                     Text(PermissionStepsCopy.allFollowed).font(PermStyle.sans(19, .bold))
                 } else {
-                    Text(PermissionStepsCopy.selectAll).font(PermStyle.sans(19, .bold))
-                    Text(PermissionStepsCopy.selectAllDetail).font(PermStyle.mono(12.5)).opacity(0.78)
+                    Text(PermissionStepsCopy.followAll).font(PermStyle.sans(19, .bold))
+                    Text(PermissionStepsCopy.followAllDetail).font(PermStyle.mono(12.5)).opacity(0.78)
                 }
             }
             .foregroundColor(done ? PermStyle.text : PermStyle.ink)
@@ -1676,8 +1754,8 @@ struct PermissionStepsView: View {
         }
         .buttonStyle(PermPress(scale: 0.97))
         .disabled(model.foundPeople.isEmpty)
-        .accessibilityIdentifier("perm.selectAll")
-        .accessibilityLabel(done ? "Everyone here is followed" : "Select all: follow everyone here")
+        .accessibilityIdentifier("perm.followAll")
+        .accessibilityLabel(done ? "Everyone here is followed" : "Follow all: follow everyone here")
     }
 
     private func foundRow(_ p: PermPerson, first: Bool) -> some View {
@@ -1849,9 +1927,19 @@ struct PermissionStepsView: View {
     private func allowNotifications() {
         Task {
             await PushManager.shared.requestPermission()
-            let s = PushManager.shared.status
-            model.notificationsAnswered(granted: s == .authorized || s == .provisional || s == .ephemeral)
+            model.notificationsAnswered(granted: Self.allowed(PushManager.shared.status))
         }
+    }
+
+    private static func allowed(_ s: UNAuthorizationStatus?) -> Bool {
+        s == .authorized || s == .provisional || s == .ephemeral
+    }
+
+    /// Back from Settings after "I changed my mind".
+    private func returned() async {
+        guard model.awaitingSettings else { return }
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        await model.returnedFromSettings(notificationsAllowed: Self.allowed(settings.authorizationStatus))
     }
 
     // MARK: 5 · Your places
@@ -1870,11 +1958,44 @@ struct PermissionStepsView: View {
                 model.turnOnLocation(asked: LocationManager.shared.requestForFirstRun())
             }
             .permAt(24, 716)
-            PermLater(title: PermissionStepsCopy.notNow) { model.placesNotNow() }.permAt(24, 782)
         }
     }
 
-    // MARK: 6 · One a day
+    /// Without location, or without motion: the map with nothing on it, and what you'd go without.
+    private func withoutPlaces(title: String, sub: String, symbols: [String],
+                               rows: [(title: String, detail: String)]) -> some View {
+        ZStack(alignment: .topLeading) {
+            PermTitle(plain: title).permAt(24, 108)
+            PermSub(text: sub).permAt(24, 156)
+            PermMapCard(dropped: [], labeled: [], skyShown: false).permAt(20, 196)
+            PermBullets(rows: Self.bullets(symbols, rows)).permAt(24, 520)
+            changedMindButtons
+        }
+    }
+
+    static func bullets(_ symbols: [String], _ rows: [(title: String, detail: String)]) -> [(symbol: String, title: String, detail: String)] {
+        zip(symbols, rows).map { (symbol: $0, title: $1.title, detail: $1.detail) }
+    }
+
+    static let placesLaterSymbols = ["moon", "mappin"]
+    static let motionSymbols = ["figure.walk", "lock"]
+    static let motionLaterSymbols = ["car"]
+
+    private var motion: some View {
+        ZStack(alignment: .topLeading) {
+            PermTitle(plain: PermissionStepsCopy.motionTitle + "\n", emphasis: PermissionStepsCopy.motionTitleEmphasis)
+                .permAt(24, 108)
+            PermSub(text: PermissionStepsCopy.motionSubtitle).permAt(24, 192)
+            PermMapCard(dropped: [0, 1, 2], labeled: [0, 1, 2], skyShown: false).permAt(20, 222)
+            PermBullets(rows: Self.bullets(Self.motionSymbols, PermissionStepsCopy.motionRows)).permAt(24, 520)
+            PermCTA(title: PermissionStepsCopy.motionAction, look: model.busy ? .disabled : .gradient) {
+                Task { await model.turnOnMotion() }
+            }
+            .permAt(24, 716)
+        }
+    }
+
+    // MARK: 6 · The morning after
 
     private var notify: some View {
         ZStack(alignment: .topLeading) {
@@ -1886,7 +2007,6 @@ struct PermissionStepsView: View {
                 .permAt(24, 566)
             PermCTA(title: PermissionStepsCopy.notifyAction) { allowNotifications() }
             .permAt(24, 716)
-            PermLater(title: PermissionStepsCopy.notNow) { model.notificationsNotNow(nightCount: nightCount) }.permAt(24, 782)
         }
     }
 
@@ -1899,7 +2019,11 @@ struct PermissionStepsView: View {
                                 on ? PermissionStepsCopy.tooMuchTitle : PermissionStepsCopy.settingsTitle,
                                 PermissionStepsCopy.settingsDetail)])
                 .permAt(24, 566)
-            PermCTA(title: PermissionStepsCopy.openProfile, identifier: "perm.next") { model.send(.next) }.permAt(24, 716)
+            if on {
+                PermCTA(title: model.lastAction, identifier: "perm.next") { model.send(.next) }.permAt(24, 716)
+            } else {
+                changedMindButtons
+            }
         }
     }
 }
@@ -1982,6 +2106,16 @@ extension PermissionStepsView {
         case .peopleFound: largeFound
         case .peopleGoTo: largeGoTo
         case .placesPrime: largePlaces
+        case .placesLater:
+            largeRows(PermLargeHeader(title: PermissionStepsCopy.placesLaterTitle, sub: PermissionStepsCopy.placesLaterSubtitle),
+                      Self.placesLaterSymbols, PermissionStepsCopy.placesLaterRows)
+        case .motionPrime:
+            largeRows(PermLargeHeader(title: PermissionStepsCopy.motionTitle, emphasis: PermissionStepsCopy.motionTitleEmphasis,
+                                      sub: PermissionStepsCopy.motionSubtitle),
+                      Self.motionSymbols, PermissionStepsCopy.motionRows)
+        case .motionLater:
+            largeRows(PermLargeHeader(title: PermissionStepsCopy.motionLaterTitle, sub: PermissionStepsCopy.motionLaterSubtitle),
+                      Self.motionLaterSymbols, PermissionStepsCopy.motionLaterRows)
         case .notifyPrime: largeNotify
         case .notifyDone(let on): largeNotifyDone(on: on)
         case .finished: EmptyView()
@@ -1995,8 +2129,17 @@ extension PermissionStepsView {
             PermLargeButton(title: PermissionStepsCopy.peopleAction, disabled: model.busy) {
                 Task { await model.findMyPeople() }
             }
-            PermLargeQuietButton(title: PermissionStepsCopy.notNow) { model.send(.notNow) }
-        case .peopleLater, .peopleFound:
+            if model.matchFailed {
+                PermLargeQuietButton(title: PermissionStepsCopy.goOnWithout) { model.goOnWithoutMatches() }
+            }
+        case .peopleLater, .placesLater, .motionLater, .notifyDone(on: false):
+            PermLargeButton(title: PermissionStepsCopy.changedMind, identifier: "perm.changedMind") { changeMind() }
+            PermLargeQuietButton(title: PermissionStepsCopy.goOnWithout) { model.send(.next) }
+        case .motionPrime:
+            PermLargeButton(title: PermissionStepsCopy.motionAction, disabled: model.busy) {
+                Task { await model.turnOnMotion() }
+            }
+        case .peopleFound:
             PermLargeButton(title: PermissionStepsCopy.next, identifier: "perm.next") { model.send(.next) }
         case .peopleGoTo:
             PermLargeButton(title: model.pick.buttonTitle, identifier: "perm.next", disabled: !model.pick.canFinish) {
@@ -2007,12 +2150,10 @@ extension PermissionStepsView {
             PermLargeButton(title: PermissionStepsCopy.placesAction, disabled: model.awaitingLocation) {
                 model.turnOnLocation(asked: LocationManager.shared.requestForFirstRun())
             }
-            PermLargeQuietButton(title: PermissionStepsCopy.notNow) { model.placesNotNow() }
         case .notifyPrime:
             PermLargeButton(title: PermissionStepsCopy.notifyAction) { allowNotifications() }
-            PermLargeQuietButton(title: PermissionStepsCopy.notNow) { model.notificationsNotNow(nightCount: nightCount) }
         case .notifyDone:
-            PermLargeButton(title: PermissionStepsCopy.openProfile, identifier: "perm.next") { model.send(.next) }
+            PermLargeButton(title: model.lastAction, identifier: "perm.next") { model.send(.next) }
         case .finished:
             EmptyView()
         }
@@ -2047,11 +2188,11 @@ extension PermissionStepsView {
         PermLargeHeader(title: PermissionStepsCopy.foundTitle,
                         sub: model.limited ? PermissionStepsCopy.foundSubtitleLimited : PermissionStepsCopy.foundSubtitle)
         largeDrawing(393, 120) { foundOrbit }
-        PermLargeButton(title: done ? PermissionStepsCopy.allFollowed : PermissionStepsCopy.selectAll,
-                        identifier: "perm.selectAll", disabled: model.foundPeople.isEmpty) {
-            Task { await model.selectAll(reduceMotion: still) }
+        PermLargeButton(title: done ? PermissionStepsCopy.allFollowed : PermissionStepsCopy.followAll,
+                        identifier: "perm.followAll", disabled: model.foundPeople.isEmpty) {
+            Task { await model.followAll(reduceMotion: still) }
         }
-        .accessibilityLabel(done ? "Everyone here is followed" : "Select all: follow everyone here")
+        .accessibilityLabel(done ? "Everyone here is followed" : "Follow all: follow everyone here")
         ForEach(model.foundPeople) { p in largeFoundRow(p) }
         if model.foundPeople.isEmpty {
             PermLargeLine(symbol: "person.2", text: PermissionStepsCopy.foundNone)
@@ -2133,6 +2274,14 @@ extension PermissionStepsView {
                       text: PermissionStepsCopy.whileUsingTitle + ". " + PermissionStepsCopy.whileUsingDetail)
         PermLargeLine(symbol: "moon", text: PermissionStepsCopy.alwaysTitle + ". " + PermissionStepsCopy.alwaysDetail)
         PermLargeLine(symbol: "lock", text: PermissionStepsCopy.placesTrust)
+    }
+
+    @ViewBuilder private func largeRows(_ header: PermLargeHeader, _ symbols: [String],
+                                        _ rows: [(title: String, detail: String)]) -> some View {
+        header
+        ForEach(Array(zip(symbols, rows).enumerated()), id: \.offset) { _, row in
+            PermLargeLine(symbol: row.0, text: row.1.title + ". " + row.1.detail)
+        }
     }
 
     @ViewBuilder private var largeNotify: some View {
@@ -2397,7 +2546,8 @@ private struct PermContactSearch: View {
 struct PermissionStepsShot: View {
     static let bases = ["perm-people", "perm-people-later", "perm-people-found", "perm-people-all",
                         "perm-people-limited", "perm-people-goto", "perm-people-goto-picked",
-                        "perm-places", "perm-notify", "perm-notify-on", "perm-notify-off"]
+                        "perm-places", "perm-places-later", "perm-motion", "perm-motion-later",
+                        "perm-notify", "perm-notify-on", "perm-notify-off"]
     static let screens = bases + bases.map { $0 + "-dark" }
 
     let name: String
@@ -2441,14 +2591,14 @@ struct PermissionStepsShot: View {
         s.unfollow = { _ in true }
         s.cancelRequest = { _ in true }
         s.inviteCode = { "MAYA2345" }
-        let flow = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, notifications: .notAsked)
+        let flow = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, motion: .notAsked, notifications: .notAsked)
         let m = PermissionStepsModel(flow: flow, services: s)
         m.userId = { nil }
         return m
     }
 
     var body: some View {
-        PermissionStepsView(model: model, myName: "noah", nightCount: 1, animates: false)
+        PermissionStepsView(model: model, myName: "noah", animates: false)
             .preferredColorScheme(name.hasSuffix("-dark") ? .dark : .light)
             .task { await arrange() }
     }
@@ -2457,7 +2607,7 @@ struct PermissionStepsShot: View {
         let base = name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
         switch base {
         case "perm-people-later":
-            model.send(.notNow)
+            refuseContacts()
         case "perm-people-found", "perm-people-all", "perm-people-limited":
             await model.findMyPeople()
         case "perm-people-goto", "perm-people-goto-picked":
@@ -2471,14 +2621,24 @@ struct PermissionStepsShot: View {
                 if let dana = model.gridPeople.first(where: { $0.name == "Dana Cole" }) { model.togglePick(dana) }
             }
         case "perm-places":
-            model.send(.notNow); model.send(.next)
+            refuseContacts(); model.send(.next)
+        case "perm-places-later":
+            refuseContacts(); model.send(.next); model.send(.locationAnswered(granted: false))
+        case "perm-motion":
+            refuseContacts(); model.send(.next); model.send(.locationAnswered(granted: true))
+        case "perm-motion-later":
+            refuseContacts(); model.send(.next); model.send(.locationAnswered(granted: true))
+            model.send(.motionAnswered(granted: false))
         case "perm-notify", "perm-notify-on", "perm-notify-off":
-            model.send(.notNow); model.send(.next); model.send(.notNow)
+            refuseContacts(); model.send(.next); model.send(.locationAnswered(granted: true))
+            model.send(.motionAnswered(granted: true))
             if base == "perm-notify-on" { model.send(.notificationsAnswered(granted: true)) }
             if base == "perm-notify-off" { model.send(.notificationsAnswered(granted: false)) }
         default:
             break
         }
     }
+
+    private func refuseContacts() { model.send(.contactsAnswered(.denied, onLore: 0, contacts: 0)) }
 }
 #endif

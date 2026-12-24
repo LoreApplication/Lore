@@ -1,13 +1,13 @@
 import Foundation
 
 // The invite inbox on Activity (Launch 1.1, Noah): everyone you tagged on a night who isn't on
-// Lore yet and hasn't been sent an invite, with Invite for one person and Invite all.
+// Lore yet and hasn't been sent an invite, with Invite for one person at a time.
 //
 // Nothing new on the server: the people come from `own_people` (the People tab's "Not on Lore
 // yet" names; `PeopleList.sections` leaves out the ones you hid), and an invite is the one the
 // People tab and "Send the night" already send (`BatchInviteView`, `pendingInviteAction`), so each
-// person gets their own claim link for their own night. Invites can't go out before the App Store
-// listing is live, which is why Invite all is here: the whole list in one go once it is.
+// person gets their own claim link for their own night. There is no
+// invite for the whole list at once: these are people from contacts too (App Review 5.1.2(v)).
 //
 // Emotion guardrails (Activity: being seen, never guilt): it names people and says nothing about
 // how many there are, and never that anyone is waiting. Quiet and optional; nothing here is a
@@ -85,9 +85,6 @@ public enum InviteInbox {
     /// Nobody to invite: the section isn't there at all.
     public static func isHidden(_ entries: [InviteInboxEntry]) -> Bool { entries.isEmpty }
 
-    /// Invite all needs two or more; with one person it would say the same as their own Invite.
-    public static func offersInviteAll(_ entries: [InviteInboxEntry]) -> Bool { entries.count >= 2 }
-
     /// The rows to draw: the first `collapsedLimit` until "More people" is tapped.
     public static func shown(_ entries: [InviteInboxEntry], expanded: Bool) -> [InviteInboxEntry] {
         expanded ? entries : Array(entries.prefix(collapsedLimit))
@@ -104,7 +101,6 @@ public enum InviteInbox {
     /// Under the heading: the People tab's own line, "Only you see this" (it is allowlisted there).
     public static let note = PeopleListCopy.notOnLoreNote
     public static let inviteTitle = "Invite"
-    public static let inviteAllTitle = "Invite all"
     public static let moreTitle = "More people"
     public static let lessTitle = "Fewer"
 
@@ -118,14 +114,6 @@ public enum InviteInbox {
         "Invite \(entry.firstName) to Lore"
     }
 
-    /// "Invite Maya and Leo to Lore", every name in full (never "and 2 more").
-    public static func inviteAllLabel(_ entries: [InviteInboxEntry]) -> String {
-        "Invite \(sharedNightNameList(entries.map(\.firstName))) to Lore"
-    }
-
-    /// The sheet's title: the names for up to three people (as "Send the night to Jess and Theo"),
-    /// else a line with no count.
-    public static func sheetTitle(_ names: [String]) -> String {
-        names.count <= 3 ? batchInviteTitle(names) : "Invite everyone you tagged"
-    }
+    /// The sheet's title: "Send the night to Jess".
+    public static func sheetTitle(_ name: String) -> String { batchInviteTitle([name]) }
 }

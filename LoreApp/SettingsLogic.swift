@@ -94,7 +94,7 @@ enum NotificationRowState: Equatable {
         case .checking: return ""
         case .on: return "On"
         case .off: return "Off"
-        case .ask: return "Turn on"
+        case .ask: return "Continue"
         }
     }
 

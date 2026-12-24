@@ -129,6 +129,18 @@ final class NightOutboxTests: XCTestCase {
         XCTAssertTrue(after.contains { $0.hasPrefix("outbox.unreadable-") }, "still kept: \(after)")
     }
 
+    /// The nights in the file set aside still name their photos, so the sweep leaves them.
+    func testPhotosOfAFileSetAsideAreNotSwept() throws {
+        var n = night(n1, owner: a)
+        n.photos = [OutboxPhoto(id: "kept-photo")]
+        XCTAssertTrue(outbox.writePhoto(Data([1]), photoId: "kept-photo", ownerId: a))
+        outbox.save(n)
+        try Data("not json".utf8).write(to: XCTUnwrap(outbox.fileURL(a)))
+        XCTAssertTrue(outbox.nights(for: a).isEmpty)
+        outbox.removeOrphanPhotos(ownerId: a)
+        XCTAssertNotNil(outbox.photoData(OutboxPhoto(id: "kept-photo"), ownerId: a))
+    }
+
     func testAFileFromANewerAppIsSetAsideNotRead() throws {
         let url = try XCTUnwrap(outbox.fileURL(a))
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

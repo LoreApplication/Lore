@@ -73,7 +73,9 @@ struct PeopleSearchView: View {
                 }
                 .padding(.bottom, 40)
             }
+            .loaderFades(syncing || (searching && results.isEmpty))
             .scrollDismissesKeyboard(.interactively)
+            .keyboardRoom()
         }
         .background(Theme.background.ignoresSafeArea())
         .friendProfileHost()
@@ -110,6 +112,7 @@ struct PeopleSearchView: View {
             setState(change.state, for: change.userId)
         }
         .task { await start() }
+        .task { await showContactsOnLore() }
         .failureHaptic(failure ?? inviteNote)
     }
 
@@ -170,7 +173,10 @@ struct PeopleSearchView: View {
                 if !query.isEmpty {
                     Button(action: { query = "" }) {
                         Image(systemName: "xmark.circle.fill").foregroundColor(Theme.textSecondary)
+                            .minTapTarget()
                     }
+                    // 44 pt to tap, reaching into the field's own padding so the field keeps its size.
+                    .padding(.vertical, -11).padding(.trailing, -14)
                     .accessibilityLabel("Clear search")
                 }
             }
@@ -182,20 +188,31 @@ struct PeopleSearchView: View {
     // MARK: Before typing
 
     @ViewBuilder private var beforeTyping: some View {
-        let coldStart = suggestionsLoaded && suggestions.isEmpty && recent.isEmpty
+        let coldStart = suggestionsLoaded && suggestions.isEmpty && recent.isEmpty && contactMatches.isEmpty
+        let mayKnow = suggestions.filter { s in !contactMatches.contains { $0.id == s.id } }
         if coldStart {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Find the people you go out with")
                     .font(Theme.title).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("See their nights on your map and in your feed.")
+                Text(contactState == .notDetermined
+                     ? "See which of your contacts are on Lore, and follow their nights."
+                     : "See their nights on your map and in your feed.")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                PrimaryButton(title: "Check my contacts") { openContacts() }
+                    .fixedSize(horizontal: false, vertical: true)
+                // Before iOS has asked, the tap brings up its prompt (App Review 5.1.1(iv)).
+                PrimaryButton(title: contactState == .notDetermined ? FirstRunCopy.continueAction
+                                                                    : "Check my contacts") { openContacts() }
                     .padding(.top, 8)
             }
             .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 12)
             inviteRow(title: "Invite friends to Lore", detail: nil, contact: nil)
         } else {
+            // Your contacts who are here already, first and with nothing to tap (Noah, Dec 23).
+            if !contactMatches.isEmpty {
+                header("On Lore")
+                ForEach(contactMatches) { personRow($0, highlight: nil) }
+            }
             if !recent.isEmpty {
                 header("Recent", trailing: "Clear") {
                     RecentSearchStore.clear()
@@ -203,9 +220,9 @@ struct PeopleSearchView: View {
                 }
                 ForEach(recent) { recentRow($0) }
             }
-            if !suggestions.isEmpty {
+            if !mayKnow.isEmpty {
                 header("People you may know")
-                ForEach(suggestions) { personRow($0, highlight: nil) }
+                ForEach(mayKnow) { personRow($0, highlight: nil) }
             }
             contactsRow
             inviteRow(title: "Invite friends to Lore", detail: nil, contact: nil)
@@ -287,7 +304,9 @@ struct PeopleSearchView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             highlighted(night.title, query: trimmed)
                                 .font(.system(.body, design: .serif, weight: .semibold))
-                            Text(nightLine(night)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            OnlyMeDated(nightId: night.id) {
+                                Text(nightLine(night)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            }
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 0)
@@ -359,7 +378,11 @@ struct PeopleSearchView: View {
                     Text("Matched privately, never posted").font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                if contactState == .notDetermined {
+                    Text(FirstRunCopy.continueAction).font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                } else {
+                    Image(systemName: "chevron.right").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
             }
         }
         .buttonStyle(.plain)
@@ -377,7 +400,7 @@ struct PeopleSearchView: View {
         .accessibilityLabel("Back to search")
         // Nothing is matched while contact access is off.
         if contactState != .denied {
-            Text("Matched privately. Lore never posts or keeps your contacts. [Privacy Policy](https://loreapplication.github.io/Lore/privacy.html)")
+            Text(LocalizedStringKey(ContactsCopy.matching))
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .padding(.horizontal, 24).padding(.bottom, 8)
                 .fixedSize(horizontal: false, vertical: true)
@@ -386,10 +409,10 @@ struct PeopleSearchView: View {
         switch contactState {
         case .notDetermined:
             VStack(alignment: .leading, spacing: 10) {
-                Text("Find friends already on Lore, and invite the ones who aren't.")
+                Text("Find friends already on Lore from your contacts, and invite the ones who aren't.")
                     .font(Theme.body).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                PrimaryButton(title: "Check my contacts") { Task { await requestAndSync() } }
+                PrimaryButton(title: FirstRunCopy.continueAction) { Task { await requestAndSync() } }
             }
             .padding(.horizontal, 24).padding(.vertical, 12)
         case .denied:
@@ -550,7 +573,12 @@ struct PeopleSearchView: View {
             Text(title).font(Theme.caption).foregroundColor(Theme.textSecondary)
             Spacer()
             if let trailing, let action {
-                Button(trailing, action: action).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                Button(action: action) {
+                    Text(trailing).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .minTapTarget(alignment: .trailing)
+                }
+                // The tap area reaches past the row, which keeps its height.
+                .padding(.vertical, -14)
             }
         }
         .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 4)
@@ -592,6 +620,22 @@ struct PeopleSearchView: View {
                          avatarURL: $0.avatarUrl, reason: $0.reason)
         }
         suggestionsLoaded = true
+    }
+
+    /// With contacts already on, the ones on Lore show before you type. Never asks.
+    private func showContactsOnLore() async {
+        guard fixture == nil, !startWithContacts, ContactSync.permissionStatus().canRead else { return }
+        await WhoContactBook.shared.load()
+        let found = WhoContactBook.shared.accounts.filter { !SupabaseAPI.shared.isBlocked($0.id) }
+        // The contacts list may have been opened, and matched, meanwhile.
+        guard !Task.isCancelled, !found.isEmpty, contactMatches.isEmpty, !syncing else { return }
+        let states = await SupabaseAPI.shared.followStates(among: found.map(\.id))
+        states.apply(following: &following, requested: &requested)
+        guard contactMatches.isEmpty, !syncing else { return }
+        contactMatches = found.map {
+            SearchPerson(id: $0.id, username: $0.username, displayName: $0.displayName, avatarURL: $0.avatarUrl,
+                         reason: "In your contacts")
+        }
     }
 
     private func runSearch(_ q: String) {

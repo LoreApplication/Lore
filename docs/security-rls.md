@@ -70,7 +70,7 @@ Invite codes were a name prefix plus four digits. That is only 10,000 possibilit
 - `avatars` and `night-photos`: a logged-in user can upload only inside a folder named with their own user id. Only avatars can be overwritten. Anonymous users can't upload.
 - The migration drops write policies on those two buckets that allow anyone (`true`) or anonymous users. That includes catch-all policies with no bucket check, because those apply to every bucket. It also drops open read policies on `night-photos`. It lists anything it dropped or kept in NOTICE and WARNING lines. Policies for other buckets aren't dropped.
 - Reading from `night-photos` is allowed for the folder owner, or for anyone who can see the night named by the second folder. A second folder that isn't a night id can only be read by its owner.
-- **While the bucket is public, the read rule does nothing.** A public bucket serves every file to anyone with the URL and ignores read policies. See the manual step below.
+- **While the bucket is public, the read rule does nothing.** A public bucket serves every file to anyone with the URL and ignores read policies. See "make night photos private" below.
 
 ## What breaks for older app builds
 
@@ -148,15 +148,47 @@ where table_schema = 'public' and table_name = 'users' and column_name = 'invite
 
 ### Separate manual step: make night photos private
 
-Do this **only after the app build from this PR is the one you're shipping.** Older builds load photos by public URL, so their photos break once the bucket is private.
+`supabase/migrations/20261217220000_night_photos_bucket_private.sql`, by hand, in the SQL editor as postgres. Tests: `supabase/tests/night_photos_bucket_private.sql`. Avatars stay public; `night-cards` is private already.
+
+The app asks for signed links that last an hour, signs them again while a screen is open, and leaves out a photo Storage won't sign. Builds made from main after #159 (merged Dec 17 2026) sign on every screen, so the step works before or after they are installed. Older ones load photos outside the feed (those from before Dec 9, the feed too) by public link, and show grey tiles there afterwards. The App Clip gets its cover from `clip-night`, which signs it. The web pages, notifications and the share extension show no night photos.
+
+**1. Check the read rules first.** Both queries only read. All six rows must say `ok`:
 
 ```sql
-update storage.buckets set public = false where id = 'night-photos';
+select w.name,
+       case when p.policyname is null then 'MISSING'
+            when p.permissive <> w.kind then 'WRONG KIND'
+            else 'ok' end as status
+from (values
+  ('lore_night_photos_select',                'PERMISSIVE'),
+  ('lore_blocks_hide_night_photos',           'RESTRICTIVE'),   -- 20261208091000
+  ('lore_private_accounts_hide_night_photos', 'RESTRICTIVE'),   -- 20261208120000
+  ('lore_private_nights_hide_files',          'RESTRICTIVE'),   -- 20261210205340
+  ('lore_private_nights_hide_files_anon',     'RESTRICTIVE'),   -- 20261210205340
+  ('lore_night_owner_hides_night_photos',     'RESTRICTIVE')    -- 20261217230000
+) as w(name, kind)
+left join pg_policies p
+  on p.schemaname = 'storage' and p.tablename = 'objects' and p.policyname = w.name;
 ```
 
-Until you run this, anyone with a photo URL can open it, because a public bucket ignores read policies. The new app asks for signed URLs that last one hour and falls back to the public URL, so it works before and after this step. Avatars stay public.
+If one is missing, stop and apply the migration named beside it (`lore_night_photos_select` is from `20261208050000`; don't re-run that file, create only that policy from it).
 
-This step is now the migration `supabase/migrations/20261217220000_night_photos_bucket_private.sql` (privacy audit, Dec 17 2026), with tests in `supabase/tests/night_photos_bucket_private.sql`.
+This lists every other rule that lets someone read files. None may cover `night-photos`, beyond a person's own folder:
+
+```sql
+select policyname, cmd, roles, qual from pg_policies
+where schemaname = 'storage' and tablename = 'objects'
+  and permissive = 'PERMISSIVE' and cmd in ('SELECT', 'ALL')
+  and policyname <> 'lore_night_photos_select';
+```
+
+**2. Run the migration file.**
+
+**3. Check it.** `select id, public from storage.buckets;` says `night-photos` false, `night-cards` false, `avatars` true, and any other bucket is one you know. Then, in the app: your own photos, a friend's, a new upload, Share. A photo's old public link with `?check=1` on the end answers with an error in a signed-out browser. (Without it, a cached copy can answer for a while.)
+
+**Undo:** `update storage.buckets set public = true where id = 'night-photos';`. No file, row or rule changes either way.
+
+**What a signed link doesn't do:** one already handed out works until its hour is up, even if the night goes private meanwhile.
 
 ## How to test
 

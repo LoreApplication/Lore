@@ -66,6 +66,8 @@ struct FlowState {
     var taggedFromNightId: String? = nil
     /// A suggested past night from "Add past nights" (`FlowState.init(importing:)`).
     var isImport: Bool = false
+    /// "Only me": the night is saved private from the start. Shared unless it's turned on.
+    var onlyMe: Bool = false
 }
 
 struct RevealResult {
@@ -246,7 +248,7 @@ final class RankSession: ObservableObject {
             stopIds.append(id)
         }
         work.evenings[eveningId] = Evening(id: eveningId, title: flow.title, person: flow.person, date: flow.date, stopIds: stopIds,
-                                           loggedAt: Date())
+                                           loggedAt: Date(), privacy: flow.onlyMe ? .onlyMe : nil)
         // No stops to rank ("Rank it too" on a friend's night whose stops never saved):
         // go straight to the night, instead of a blank "Stop 1 of 0" card.
         oneTake = flow.isImport
@@ -317,7 +319,8 @@ final class RankSession: ObservableObject {
     /// Night): it is only appended to its list, so its index there isn't a rank.
     var currentPositionText: String? {
         guard isValid, originalBucket != nil else { return nil }
-        let list = listFor()
+        // A stop with no rank is in its category's list too, and isn't one of the "of 5".
+        let list = curCategory == nil ? listFor() : listFor().filter { bucketOf($0) != nil }
         guard let i = list.firstIndex(of: curId) else { return nil }
         if let cat = curCategory { return "#\(i + 1) of \(list.count) in \(cat.label)" }
         return "#\(i + 1) of \(list.count)"
@@ -406,7 +409,12 @@ final class RankSession: ObservableObject {
         return list.compactMap { id in bucketOf(id).map { RankedItem(id: id, bucket: $0) } }
     }
 
-    var canUndo: Bool { ranker?.canUndo ?? engine?.canUndo ?? false }
+    /// Never once it's finished: the night is saved by then.
+    var canUndo: Bool { !finished && (ranker?.canUndo ?? engine?.canUndo ?? false) }
+
+    /// The X. Not once ranking has finished: the night is saved, while the last climb is still on
+    /// screen or its photos are being prepared, and going back to rank it again saved it twice.
+    var canLeave: Bool { !finished }
 
     func beginSearch(_ bucket: Bucket) {
         if ranker != nil {

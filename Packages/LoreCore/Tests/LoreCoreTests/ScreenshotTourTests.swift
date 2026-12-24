@@ -51,6 +51,24 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// The App Store set (scripts/store-screenshots.sh, docs/app-store.md): 6 to 8 dark harness
+    /// screens, all of them also shot on PRs, so a broken one is seen before it's in the store.
+    func testTheStoreScreenshotsAreInTheTour() throws {
+        let standard = try defaultScreens()
+        let script = try text("scripts/store-screenshots.sh")
+        let start = try XCTUnwrap(script.range(of: "\nSCREENS=\""))
+        let end = try XCTUnwrap(script.range(of: "\"", range: start.upperBound..<script.endIndex))
+        let store = script[start.upperBound..<end.lowerBound]
+            .split(whereSeparator: { $0 == " " || $0 == "\n" }).map(String.init)
+        XCTAssertTrue((6...8).contains(store.count), "\(store)")
+        XCTAssertEqual(Set(store).subtracting(standard), [], "not shot on PRs")
+        let listing = try text("docs/app-store.md")
+        for name in store {
+            XCTAssertTrue(name.hasSuffix("-dark"), name)
+            XCTAssertTrue(listing.contains("`\(name)`"), "\(name) has no caption in docs/app-store.md")
+        }
+    }
+
     /// Each XL-only shot is a further page (`@2`) of a screen that is also shot from the top, and
     /// no screen is shot twice.
     func testXLPagesAreOfScreensInTheTour() throws {
@@ -62,6 +80,61 @@ final class ScreenshotTourTests: XCTestCase {
             let parts = name.split(separator: "@")
             XCTAssertEqual(parts.count, 2, "\(name) has no page")
             XCTAssertTrue(standard.contains(String(parts[0])), "\(name)'s first page isn't shot")
+        }
+    }
+
+    /// A suggested night, the one page it's edited on, and the same with a place added.
+    func testTheSuggestedNightsPageIsInTheTour() throws {
+        let screens = try defaultScreens()
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("\"import-one-page\""))
+        for name in ["import-one-page", "import-one-page-added"] {
+            XCTAssertTrue(screens.contains(name) && screens.contains("\(name)-dark"), "\(name) isn't shot on PRs")
+        }
+    }
+
+    /// Explore in each of its states, on made-up nights, light and dark.
+    func testExploreIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/LoreApp.swift")
+        for name in ["explore-friends", "explore-friends-up", "explore-one-night", "explore-no-friends",
+                     "explore-no-friends-up", "explore-sheet-mid", "explore-try", "explore-try-plan"] {
+            XCTAssertTrue(screens.contains(name) && screens.contains(name + "-dark"), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// Takes on a night, and the morning a friend built last night, light and dark.
+    func testTheTakesAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/NightTakeViews.swift") + text("LoreApp/Views/AddedNightSheet.swift")
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("NightTakeShotScreen.screens.contains(name)"))
+        for name in ["night-take", "night-take-dark", "night-take-in", "night-take-in-dark", "night-takes-own",
+                     "night-takes-own-dark", "added-last-night", "added-last-night-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// The permission row in each of its places, light and dark.
+    func testThePermissionRowIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/PermissionNudgeRow.swift")
+        for name in ["nudge-location", "nudge-location-off", "nudge-motion", "nudge-notifications",
+                     "nudge-always"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// Lore picks on the feed, and Explore opened on one of them (Dec 23), light and dark.
+    func testThePicksAndTheirPlaceAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/LoreApp.swift")
+        for name in ["feed-picks", "explore-place"] {
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
         }
     }
 
@@ -87,6 +160,51 @@ final class ScreenshotTourTests: XCTestCase {
         XCTAssertTrue(nightPage.contains("\"night-page-details\""), "night-page-details isn't a harness screen")
     }
 
+    /// The Nights tab from the #1 down (Dec 23): with photos, without, one night, a hidden #1 and a
+    /// friend's, plus the pages below the fold.
+    func testTheNightsTabIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/ProfileShelfScreenshots.swift")
+        for name in ["shelf-own", "shelf-own-dark", "shelf-own-hidden", "shelf-own-card", "shelf-own-plain",
+                     "shelf-own-plain-dark", "shelf-friend", "shelf-friend-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+        for name in ["profile-v2-nights@2", "profile-v2-nights@3", "profile-v2-nights@4", "shelf-own-plain@2"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+        }
+    }
+
+    /// The short night card (Dec 23) is shot on PRs with photos and without, light and dark.
+    func testTheShortNightCardIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/NightBriefCard.swift")
+        for name in ["night-card", "night-card-dark", "night-card-plain", "night-card-plain-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+        XCTAssertNil(harness.range(of: #"\b(Map|MKMapView)\("#, options: .regularExpression),
+                     "a live map would go in every card of the feed: it shows a picture of one")
+    }
+
+    /// The place page (with photos, without, never been, only a name) and Want to try are shot on
+    /// PRs, light and dark, and each is a harness screen.
+    func testThePlacePageAndWantToTryAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let places = try text("LoreApp/Views/PlaceShots.swift")
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("PlaceShots.screens.contains(screen)"))
+        for name in ["place-photos", "place-map", "place-new", "place-unknown"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
+            XCTAssertTrue(places.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+        let lists = try text("LoreApp/Views/ListsHomeView.swift")
+        for name in ["lists-want-to-try", "lists-want-to-try-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(lists.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
     /// The new-user empty states (Dec 17) are shot on PRs at standard and XL text, and each is a
     /// harness screen.
     func testTheEmptyStatesAreInTheTour() throws {
@@ -95,6 +213,29 @@ final class ScreenshotTourTests: XCTestCase {
         for name in ["feed-quiet", "feed-quiet-own", "empty-profile-nights", "empty-profile-gallery",
                      "empty-profile-gallery-solo", "empty-activity", "empty-contacts-none", "empty-contacts-off"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// Only me (Dec 23): a private night's page and its switch are shot on PRs, light and dark.
+    func testOnlyMeIsInTheTour() throws {
+        let screens = try defaultScreens()
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("OnlyMeShotScreen.screens.contains(name)"))
+        let harness = try text("LoreApp/Views/OnlyMe.swift")
+        for name in ["night-only-me", "night-only-me-dark", "edit-only-me", "edit-only-me-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// Loading (Dec 23): the feed, Explore and Lore opening are shot on PRs, light and dark.
+    func testLoadingIsInTheTour() throws {
+        let screens = try defaultScreens()
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("LoadingShots.screens.contains(screen)"))
+        let harness = try text("LoreApp/Views/LoreLoader.swift")
+        for name in ["loading-feed", "loading-explore", "loading-launch"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
     }
@@ -145,7 +286,7 @@ final class ScreenshotTourTests: XCTestCase {
         XCTAssertTrue(harness.contains("HallOfFameShots.screens.contains(name)"), "the harness doesn't open them")
         for name in ["hof-reveal-ask", "hof-reveal-ask-dark", "hof-reveal-marked", "hof-reveal-marked-dark",
                      "hof-reveal-full", "hof-reveal-full-dark", "hof-swap", "hof-swap-dark", "hof-orbs-dark", "hof-night", "hof-night-dark", "hof-profile", "hof-profile-dark", "hof-profile-friend",
-                     "hof-card", "hof-card-plain", "hof-feed", "hof-feed-dark", "hof-orbs"] {
+                     "hof-card", "hof-feed", "hof-feed-dark", "hof-orbs"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
@@ -156,8 +297,100 @@ final class ScreenshotTourTests: XCTestCase {
     func testTheInviteLoopIsInTheTour() throws {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/Views/WhoSuggestions.swift") + text("LoreApp/Views/NightAsks.swift")
-        for name in ["invite-who", "invite-who-dark", "invite-who-light", "invite-who-added", "invite-who-new", "invite-who-new-picked", "invite-who-new-dark", "invite-who-story-hint", "invite-card", "invite-activity-ask", "invite-activity-ask-light", "invite-night-ask", "invite-night-asked", "invite-night-ask-light"] {
+        for name in ["invite-who", "invite-who-dark", "invite-who-light", "invite-who-added", "invite-who-new", "invite-who-new-picked", "invite-who-new-dark", "invite-who-new-contacts", "invite-who-new-contacts-dark", "invite-who-story-hint", "invite-card", "invite-activity-ask", "invite-activity-ask-light", "invite-night-ask", "invite-night-asked", "invite-night-ask-light"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// Adding people (Dec 23): matching an old night's name, the contacts row and Edit night's faces.
+    func testAddingPeopleIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/EditNightPeople.swift")
+        for name in ["who-match", "who-contacts-ask", "who-contacts-limited", "edit-night-people", "edit-night-people-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// The share card (Dec 23) and the page after logging are shot on PRs, and each is a harness screen.
+    func testTheShareCardIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/StoryCardView.swift") + text("LoreApp/Views/ShareEndStep.swift")
+        for name in ["story-card", "story-card-bright", "story-card-none", "story-card-many", "story-card-long",
+                     "story-card-solo", "share-end", "share-end-dark", "share-end-solo"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("StoryCardShotScreen(name: name)"), "not in the harness")
+    }
+
+    /// The two older card designs (the polaroids with the ticket, the sky card) are drawn only by the
+    /// editor, and only when a debug screen asks for one (Noah, Dec 23: "These look terrible").
+    func testTheOlderCardsAreOnlyOnDebugScreens() throws {
+        let views = CopyLintTests.repoRoot.appendingPathComponent("LoreApp/Views")
+        let own: Set<String> = ["ShareCard.swift", "NightSkyView.swift", "ShareCardEditor.swift"]
+        for file in try FileManager.default.contentsOfDirectory(atPath: views.path)
+        where file.hasSuffix(".swift") && !own.contains(file) {
+            let code = try text("LoreApp/Views/\(file)")
+            for old in ["ShareCardView(", "ShareCardView.render", "NightSkyCardView", "style: .sky", "style: .polaroids"] {
+                XCTAssertFalse(code.contains(old), "\(file) draws an older share card: \(old)")
+            }
+        }
+    }
+
+    /// Activity's own rows (Dec 23) are shot on PRs, light and dark, and each is a harness screen.
+    func testActivitysOwnRowsAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/ActivityPromptRows.swift")
+        for name in ["prompts-activity", "prompts-activity-dark", "prompts-activity-more", "prompts-activity-more-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// "I was there" on a shared route (Dec 23), before and after the tap, light and dark.
+    func testIWasThereOnTheRouteIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/RouteWereYouThereViews.swift")
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("RouteWereYouThereShots.screens.contains(name)"))
+        for name in ["route-were-you-there", "route-were-you-there-dark", "route-added", "route-added-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// First run's intro is shot on PRs at each of its moments, light and dark.
+    func testTheFirstRunIntroIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/FirstRunIntroView.swift")
+        for name in ["intro-stack", "intro-ranked", "intro-fold", "intro-faces", "intro-end", "intro-reduced"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// The first You and the first feed, already full, light and dark.
+    func testTheFullFirstPagesAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/LoreIntroViews.swift")
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("LoreIntroShot.screens.contains(name)"))
+        for name in ["intro-full", "intro-fading", "intro-yours", "intro-feed"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// New Year's: the look, the week's card and first run's photos step, light and dark.
+    func testNewYearsIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/NewYearsLookViews.swift")
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("NewYearsShot.screens.contains(name)"))
+        for name in ["nye-feed", "nye-midnight", "nye-day", "nye-later", "nye-photos-eve", "nye-photos-after"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
     }
@@ -168,7 +401,7 @@ final class ScreenshotTourTests: XCTestCase {
         let harness = try text("LoreApp/Views/PermissionStepsView.swift")
         for name in ["perm-people", "perm-people-later", "perm-people-found", "perm-people-all",
                      "perm-people-limited", "perm-people-goto", "perm-people-goto-picked",
-                     "perm-places", "perm-notify", "perm-notify-on", "perm-notify-off"] {
+                     "perm-places", "perm-places-later", "perm-motion", "perm-motion-later", "perm-notify", "perm-notify-on", "perm-notify-off"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
@@ -200,16 +433,37 @@ final class ScreenshotTourTests: XCTestCase {
     func testTheWeeksRhythmIsInTheTour() throws {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/Views/WeekRhythmShots.swift")
-        let names = ["week-mon-feed-dark", "week-mon-feed-quiet-dark", "week-mon-explore-dark", "week-mon-trending-dark",
-                     "week-thu-feed-dark", "week-thu-explore-dark", "week-thu-ideas-dark", "week-sat-feed-dark",
-                     "week-sat-explore-dark", "week-sat-tonight-dark", "week-sat-plan-dark", "week-sat-send-dark",
-                     "week-thu-send-dark", "week-sat-caught-up-dark", "week-mon-story-row-dark",
-                     "week-mon-feed", "week-mon-explore", "week-sat-explore", "week-sat-send", "week-sat-memory"]
+        let names = ["week-mon-feed-dark", "week-mon-feed-quiet-dark", "week-thu-feed-dark", "week-sat-feed-dark",
+                     "week-sat-plan-dark", "week-sat-send-dark", "week-thu-send-dark", "week-sat-caught-up-dark",
+                     "week-mon-story-row-dark", "week-mon-feed", "week-sat-send", "week-sat-memory",
+                     "week-sat-seen", "week-sat-seen-dark"]
         for name in names {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
         XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("WeekShotScreen(name: name)"), "the harness doesn't route week- screens")
+    }
+
+    /// What's mixed in among the feed's nights, light and dark.
+    func testTheFeedsMixIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let views = try text("LoreApp/Views/FeedMixViews.swift")
+        for name in ["feed-mix", "feed-mix-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(views.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("FeedMixShot.screens.contains(name)"))
+    }
+
+    /// The feed's guide and the unlit pieces, light and dark.
+    func testTheGuideIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let views = try text("LoreApp/Views/FirstStepsViews.swift")
+        for name in ["guide-feed", "guide-plan", "guide-people", "guide-lit", "guide-sky", "guide-sky-new"] {
+            XCTAssertTrue(screens.contains(name) && screens.contains(name + "-dark"), "\(name) isn't shot on PRs")
+            XCTAssertTrue(views.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("FirstStepsShot(name: name)"))
     }
 
     /// #396: `hof-profile` scrolled once, 1.5 s after it appeared, and was captured 4 s after

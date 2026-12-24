@@ -204,10 +204,18 @@ struct LNButton: View {
     var style: Style = .gradient
     var disabled = false
     var glow = true
+    /// Plays the plus's haptic as a finger lands. Only for a button that never sits in a scroll view.
+    var answersOnTouch = false
     let action: () -> Void
+    /// A finger is on it, and it has already answered.
+    @State private var held = false
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            // VoiceOver and Switch Control never press, so they get it here.
+            if answersOnTouch && !held { FaceliftHaptics.answer() }
+            action()
+        } label: {
             Text(title)
                 .ln(17, .bold)
                 .foregroundColor(style == .gradient ? LN.ink : LN.bg)
@@ -226,14 +234,27 @@ struct LNButton: View {
                 .opacity(disabled ? 0.45 : 1)
                 .contentShape(Capsule())
         }
-        .buttonStyle(LNPressStyle())
+        .buttonStyle(LNPressStyle(onPress: pressed))
         .disabled(disabled)
+    }
+
+    private func pressed(_ down: Bool) {
+        guard answersOnTouch else { return }
+        if down {
+            FaceliftHaptics.answer()
+            held = true
+        } else {
+            // After the tap's own action, which reads `held`, whichever comes first.
+            DispatchQueue.main.async { held = false }
+        }
     }
 }
 
 /// The mockup's press: a quick squeeze. Reduce Motion dims instead of moving.
 struct LNPressStyle: ButtonStyle {
     var scale: CGFloat = 0.97
+    /// Told as a finger lands on it and as it leaves.
+    var onPress: ((Bool) -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
@@ -241,6 +262,7 @@ struct LNPressStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
             .opacity(configuration.isPressed && reduceMotion && scale < 1 ? 0.7 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, down in onPress?(down) }
     }
 }
 
@@ -463,8 +485,10 @@ struct NightRibbonView: View {
 // MARK: - The sun opens into last night
 
 /// Tapping + flares the sun: it grows to fill the screen, fades into the night ground and last
-/// night's stars come out. 620 ms to cover the screen after a 140 ms beat, the dusk in from
-/// 560 ms, the stars from 700 ms, gone by about 1.3 s. Haptic: medium, then soft (played by the nav's
+/// night's stars come out. One smooth move that starts at once: the sun turns to night as it
+/// grows, so the screen is never filled with a bright color (going bright then dark that fast
+/// flickered). It covers the screen at about 0.55 s, the stars come up as it does, and it's gone by
+/// about 1.1 s. Haptic: medium, then soft (played by the nav's
 /// sun when + opened it, by this otherwise). Reduce Motion: a plain fade, with the same haptics. It never takes a tap.
 struct SunOpeningOverlay: View {
     var reduceMotionOverride: Bool? = nil
@@ -516,11 +540,12 @@ struct SunOpeningOverlay: View {
                 if reduce {
                     LN.bg.opacity(gone ? 0 : 1)
                 } else {
-                    ForEach(0..<2, id: \.self) { i in
+                    // One soft ring. The nav's own two are under this.
+                    ForEach(0..<1, id: \.self) { i in
                         Circle().stroke(LN.g1, lineWidth: 2)
                             .frame(width: Self.sunSize * startScale, height: Self.sunSize * startScale)
                             .scaleEffect(wave ? 2.3 : 1)
-                            .opacity(wave ? 0 : 0.8)
+                            .opacity(wave ? 0 : 0.4)
                             .animation(.timingCurve(0.2, 0.7, 0.3, 1, duration: 0.8).delay(Double(i) * 0.15), value: wave)
                             .position(center)
                     }
@@ -555,7 +580,7 @@ struct SunOpeningOverlay: View {
     private func start(k: CGFloat) {
         if playsHaptics {
             LNHaptics.play(.medium)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.56) { LNHaptics.play(.soft) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) { LNHaptics.play(.soft) }
         }
         if let stillAt {
             scale = stillAt <= 0 ? 1 : k
@@ -580,15 +605,16 @@ struct SunOpeningOverlay: View {
         wave = true
         if flipsPlus {
             plusTaps += 1
-            withAnimation(.easeOut(duration: 0.18).delay(0.44)) { plusShown = false }
+            withAnimation(.easeInOut(duration: 0.22).delay(0.2)) { plusShown = false }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.78) { onCovered() }
-        withAnimation(.easeInOut(duration: 0.075).delay(0.14)) { scale = 0.9 }
-        withAnimation(.timingCurve(0.55, 0, 0.25, 1, duration: 0.545).delay(0.215)) { scale = k }
-        withAnimation(.easeIn(duration: 0.36).delay(0.56)) { dusk = 1 }
-        withAnimation(.easeOut(duration: 0.45).delay(0.7)) { stars = 1 }
-        withAnimation(.easeOut(duration: 0.42).delay(0.9)) { gone = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.35) { onDone() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) { onCovered() }
+        withAnimation(.timingCurve(0.45, 0, 0.2, 1, duration: 0.6)) { scale = k }
+        // Night before it's big: over half dark by a third of the way out, all dark by the time it
+        // reaches the edges.
+        withAnimation(.easeInOut(duration: 0.3).delay(0.04)) { dusk = 1 }
+        withAnimation(.easeInOut(duration: 0.4).delay(0.34)) { stars = 1 }
+        withAnimation(.easeInOut(duration: 0.42).delay(0.68)) { gone = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.12) { onDone() }
     }
 }
 
@@ -1100,6 +1126,7 @@ struct LNStopRow: View {
 /// "Add a stop": the way to put any place on the night, at the top of the stops. It looks like the
 /// search it opens, in Lore's pink with a solid + (it was a faint dashed pill under the place tiles).
 struct LNAddStopButton: View {
+    var title = LNAddStopButton.title
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -1112,7 +1139,7 @@ struct LNAddStopButton: View {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .bold)).foregroundColor(LN.pink)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(Self.title).ln(16.5, .bold).foregroundColor(LN.text).lineLimit(lines)
+                    Text(title).ln(16.5, .bold).foregroundColor(LN.text).lineLimit(lines)
                     Text(Self.hint).lnMono(11.5).foregroundColor(LN.text2).lineLimit(lines).minimumScaleFactor(0.8)
                 }
                 .multilineTextAlignment(.leading)
@@ -1126,7 +1153,7 @@ struct LNAddStopButton: View {
             .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
         }
         .buttonStyle(LNPressStyle())
-        .accessibilityLabel(Self.title)
+        .accessibilityLabel(title)
         .accessibilityHint("Search for a place")
         .accessibilityIdentifier("log.addAStop")
     }
@@ -1226,7 +1253,7 @@ final class PhotoSuggestModel: ObservableObject {
 }
 
 /// "from your photos · sat, dec 19": the places that day's photos were taken, one tap each, or the
-/// ask, the note or the quiet line when there are none. This view is only how they look: what's in
+/// quiet line when there are none. This view is only how they look: what's in
 /// it comes from `PhotoSuggestModel`, and adding a stop is `LogNightView.add`.
 struct LNPhotoSuggestions: View {
     let date: String
@@ -1241,26 +1268,13 @@ struct LNPhotoSuggestions: View {
     /// The night has stops, so these are the rest, and a day with nothing says nothing.
     var hasStops = false
     let onAdd: (PhotoPlaceSuggestion) -> Void
-    /// "Allow photos", or "Open Settings" when they're off.
-    let onAccess: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         switch access {
-        case nil:
+        // Photos off, or not asked yet: the screen's permission row says so (`PermissionNudgeSlot`).
+        case nil, .notAsked?, .denied?:
             EmptyView()
-        case .notAsked?:
-            if !hasStops {
-                LNPhotoAskCard(icon: "photo.on.rectangle", title: PhotoSuggestText.askTitle,
-                               detail: PhotoSuggestText.askBody(date: date), button: PhotoSuggestText.askButton,
-                               action: onAccess)
-            }
-        case .denied?:
-            if !hasStops {
-                LNPhotoAskCard(icon: "photo.on.rectangle", title: PhotoSuggestText.offTitle,
-                               detail: PhotoSuggestText.offBody(date: date), button: PhotoSuggestText.settingsButton,
-                               action: onAccess)
-            }
         case .allowed?:
             if !suggestions.isEmpty {
                 VStack(alignment: .leading, spacing: 7) {
@@ -1557,41 +1571,6 @@ struct LNTileCard: View {
     }
 }
 
-/// `.perm`: one line on why the photos help, and the button that asks (in context) or, with photos
-/// off, opens Settings. Quieter than "Add a stop": photos are never needed to log a night.
-struct LNPhotoAskCard: View {
-    let icon: String
-    let title: String
-    let detail: String
-    let button: String
-    let action: () -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon).font(.system(size: 18, weight: .regular)).foregroundColor(LN.text)
-                .frame(width: 40, height: 40).background(Circle().fill(LN.fill))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).ln(15.5, .semibold).foregroundColor(LN.text)
-                    Text(detail).ln(13).foregroundColor(LN.text2).fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityElement(children: .combine)
-                Button(action: action) {
-                    Text(button).ln(14.5, .bold).foregroundColor(LN.pink)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(LNPressStyle())
-            }
-        }
-        .padding(.horizontal, 14).padding(.top, 13).padding(.bottom, 3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(LN.card))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(LN.glassline, lineWidth: 1))
-    }
-}
-
 /// "Where were you?": a best guess's place cards, the guess first. Picking one is the Check.
 struct BestGuessSheet: View {
     let stop: StopDraft
@@ -1796,103 +1775,8 @@ struct StopEditSheet: View {
 
 // MARK: - Who was there: one tap each
 
-/// `.fc`: a person's face: their initial on a matte color.
-struct LNFaceDot: View {
-    let name: String
-    var size: CGFloat = 36
-    var ringed = false
-
-    private static let mattes: [UInt32] = [0xC27C93, 0xC4835E, 0x6F977D, 0x8E7DB6, 0xBB9553, 0xBC7272, 0x5F9095, 0x8DA05E]
-
-    var body: some View {
-        let key = name.unicodeScalars.reduce(UInt32(0)) { ($0 &* 31) &+ $1.value }
-        let hex = Self.mattes[Int(key % UInt32(Self.mattes.count))]
-        Text(name.first.map { String($0).uppercased() } ?? "?")
-            .font(.system(size: size * 0.38, weight: .semibold))
-            .foregroundColor(Color(red: 1, green: 0xF8 / 255, blue: 0xF1 / 255))
-            .frame(width: size, height: size)
-            .background(Circle().fill(Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
-                                             blue: Double(hex & 0xFF) / 255)))
-            .overlay(Circle().stroke(ringed ? AnyShapeStyle(LN.gradient) : AnyShapeStyle(LN.card), lineWidth: ringed ? 2.2 : 1.5).padding(-2))
-            .accessibilityHidden(true)
-    }
-}
-
 // Launch 1.1: #366's own "Who was there?" (`WhoQuickView`) is replaced by #357's
 // (`WhoSuggestionsView`, in AddFlow), which goes on to the end page below.
-
-// MARK: - The end: the web moment and anything earned, above the card
-
-/// One row of the end page's moment card (`.emr`): the mini web or a badge, a title and a line.
-struct LogEndMoment: Identifiable, Equatable {
-    enum Kind: Equatable { case web(names: [String]), badge }
-    var id: String { title }
-    let kind: Kind
-    let title: String
-    let sub: String
-}
-
-/// `.emo`: "Ava moved closer" with a small web, and "Night owl · silver" with its badge.
-struct LogEndMomentsCard: View {
-    let moments: [LogEndMoment]
-    var animatesIn = true
-    @State private var settled = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(moments.enumerated()), id: \.element.id) { i, m in
-                HStack(spacing: 12) {
-                    switch m.kind {
-                    case .web(let names): miniWeb(names)
-                    case .badge:
-                        Image(systemName: "moon").font(.system(size: 17, weight: .regular)).foregroundColor(LN.ink)
-                            .frame(width: 40, height: 40).background(Circle().fill(LN.gradient))
-                            .padding(.horizontal, 10)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(m.title).lnSerif(17).foregroundColor(LN.text).lineLimit(2)
-                        Text(m.sub).lnMono(11).foregroundColor(LN.text2).lineLimit(2)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .frame(minHeight: 64)
-                .overlay(alignment: .top) { if i > 0 { Rectangle().fill(LN.line).frame(height: 1) } }
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .padding(.leading, 8).padding(.trailing, 14).padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(LN.card))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(LN.glassline, lineWidth: 1))
-        .onAppear {
-            guard animatesIn, !reduceMotion, !MotionEnv.still else { settled = true; return }
-            withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.95).delay(0.3)) { settled = true }
-            for i in 0..<3 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.9 + Double(i) * 0.15) { LNHaptics.play(.soft) } }
-        }
-    }
-
-    /// You in the middle and tonight's people, gliding one ring in.
-    private func miniWeb(_ names: [String]) -> some View {
-        let rings: [CGFloat] = [11, 19, 27]
-        let spots: [(CGFloat, CGFloat, Int)] = [(0.05, -1, 0), (0.87, 0.5, 1), (-0.87, 0.5, 1)]
-        return ZStack {
-            ForEach(0..<3, id: \.self) { i in
-                Circle().stroke(i == 0 ? LN.g1.opacity(0.7) : LN.line, lineWidth: 1)
-                    .frame(width: rings[i] * 2, height: rings[i] * 2)
-            }
-            LNFaceDot(name: "You", size: 20, ringed: true)
-            ForEach(Array(names.prefix(3).enumerated()), id: \.offset) { k, n in
-                let s = spots[k]
-                let r = settled ? rings[s.2] : rings[min(2, s.2 + 1)]
-                LNFaceDot(name: n, size: 17)
-                    .offset(x: s.0 * r, y: s.1 * r)
-                    .opacity(settled ? 1 : 0.2)
-            }
-        }
-        .frame(width: 60, height: 60)
-        .accessibilityHidden(true)
-    }
-}
 
 #if DEBUG
 // MARK: - Screenshots: every step of the mockup, made-up data, no network
@@ -1972,11 +1856,9 @@ struct LogNightShotScreen: View {
                            doneTitle: RevealTier.next, reduceMotionOverride: true)
         case "end":
             ShareEndView(data: RevealStepView.shareData(for: Self.result(.loved, position: 1), person: "Sam, Ava and Jake"),
-                         savedLine: ShareEnding.savedLine(position: 1, total: 15), onClose: {}, animatesIn: false,
-                         moments: [LogEndMoment(kind: .web(names: ["Sam", "Ava", "Jake"]), title: "Ava moved closer",
-                                                sub: "you and Ava · 5 nights · on your web"),
-                                   LogEndMoment(kind: .badge, title: "Night owl · silver", sub: "your 5th stop after midnight")],
-                         showsTitle: false)
+                         headline: ShareEnding.headline(position: 1, total: 15, bucket: .loved,
+                                                        passed: "Smalls until close", moment: LogEnd.nightsWith("Ava", 5)),
+                         onClose: {}, onWho: {}, animatesIn: false)
                 .padding(.horizontal, LN.edge).padding(.top, 6)
         default:
             EmptyView()

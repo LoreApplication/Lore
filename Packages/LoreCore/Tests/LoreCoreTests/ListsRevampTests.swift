@@ -37,7 +37,7 @@ final class ListsRevampTests: XCTestCase {
     func testEmptyAndFilledUseTheSavedCopy() {
         let empty = ListsSavedState.make(loaded: true, failed: false, openCount: 0, knownCount: 0)
         XCTAssertEqual(empty, .empty)
-        XCTAssertEqual(empty.subtitle, "Save places for a night out")
+        XCTAssertEqual(empty.subtitle, "Places you want to go")
         XCTAssertNil(ListsSaved.wantToTryCount(empty.count), "no \"0\" on the card")
         let filled = ListsSavedState.make(loaded: true, failed: false, openCount: 18, knownCount: 20)
         XCTAssertEqual(filled.count, 18)

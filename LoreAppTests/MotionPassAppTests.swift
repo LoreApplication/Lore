@@ -73,10 +73,13 @@ final class MotionPassAppTests: XCTestCase {
         OverlapHaptics.success()
         FaceliftHaptics.play(RevealHaptic.light)
         FaceliftHaptics.play(.hallOfFame)
+        FaceliftHaptics.answer()
+        FaceliftHaptics.answer(adds: false)
     }
 
     func testThePressesDipALittle() {
         XCTAssertEqual(LNPressStyle().scale, 0.97)
+        XCTAssertNil(LNPressStyle().onPress, "a press reports itself only where a button asks")
         XCTAssertLessThan(PermPress(scale: 0.95).scale, 1)
     }
 

@@ -1167,8 +1167,6 @@ struct RankClimbView: View {
     let images: [String: UIImage]
     let urls: [String: String]
     let onDone: () -> Void
-    /// Screenshots keep the screen still.
-    var autoAdvance: Bool = true
     /// Screenshots of the Reduce Motion version (the environment value can't be set).
     var reduceMotionOverride: Bool? = nil
     /// False draws the end of the entrance at once (the row landed, the confetti out), so a
@@ -1176,13 +1174,13 @@ struct RankClimbView: View {
     var animatesIn: Bool = true
     @State private var landed = false
     @State private var confetti: Double = 0
-    @State private var timer: Double = 0
     @State private var finished = false
+    /// Taps count from here on: once the row has landed, so the tap that picked the last face-off
+    /// can't also skip this page.
+    @State private var readyAt = Double.infinity
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     private var reduceMotion: Bool { reduceMotionOverride ?? systemReduceMotion }
-
-    static let autoAdvanceSeconds: Double = 1.2
 
     var body: some View {
         let p = climb.placement
@@ -1221,21 +1219,20 @@ struct RankClimbView: View {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 Text(RankFunCopy.nextLine(climb.nextName))
                     .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Rectangle().fill(Theme.border)
-                        Rectangle().fill(Theme.textSecondary).frame(width: geo.size.width * timer)
-                    }
-                }
-                .frame(height: 2)
-                Text(RankFunCopy.autoAdvanceHint).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                Text(RankFunCopy.tapToContinue).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
             }
             .padding(.top, Theme.spaceMD)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { advance() }
+            .accessibilityIdentifier("rank.climb.continue")
         }
         .contentShape(Rectangle())
-        .onTapGesture { advance() }
-        .accessibilityAction(named: "Continue") { advance() }
+        .onTapGesture {
+            guard ProcessInfo.processInfo.systemUptime >= readyAt else { return }
+            advance()
+        }
         .onAppear(perform: start)
     }
 
@@ -1314,10 +1311,8 @@ struct RankClimbView: View {
         }
         LNHaptics.play([ClimbMotion.landHaptic(isNewNumberOne: climb.placement.isNewNumberOne)],
                        after: ClimbMotion.hapticDelay(reduceMotion: reduceMotion, animatesIn: animates))
-        // With VoiceOver on, the screen waits for "Continue" instead of moving on by itself.
-        guard autoAdvance, !UIAccessibility.isVoiceOverRunning else { return }
-        withAnimation(.linear(duration: Self.autoAdvanceSeconds)) { timer = 1 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.autoAdvanceSeconds) { advance() }
+        // It stays until a tap (Noah, Dec 23: moving on by itself was too fast to read).
+        readyAt = ProcessInfo.processInfo.systemUptime + (animates && !reduceMotion ? ClimbMotion.landTime : 0)
     }
 
     private func advance() {

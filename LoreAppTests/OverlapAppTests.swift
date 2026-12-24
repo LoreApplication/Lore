@@ -32,7 +32,7 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertTrue(OverlapUI.showsSharedSection(OverlapDemo.diverging.display(for: me)))
         XCTAssertTrue(OverlapUI.showsMorningSuggestions())
         XCTAssertTrue(OverlapUI.showsAutoLinkSetting())
-        XCTAssertEqual(OverlapUI.claimedNightMessage(), "It's in your feed. Add it to your night when you're ready.")
+        XCTAssertEqual(OverlapUI.claimedNightMessage(), "It's in your feed. Add your side when you're ready.")
         XCTAssertTrue(AppModel().overlapLinkingOn)
     }
 
@@ -56,7 +56,7 @@ final class OverlapAppTests: XCTestCase {
 
     func testFlagOnUsesTheNewViews() {
         XCTAssertEqual(OverlapUI.taggedNightLink(ranked: false, flag: true), .addToMyNight)
-        XCTAssertEqual(OverlapUI.title(.addToMyNight), "+ Add to my night")
+        XCTAssertEqual(OverlapUI.title(.addToMyNight), "You were there. Add your side →")
         XCTAssertEqual(OverlapUI.taggedNightLink(ranked: true, flag: true), .compare)
         XCTAssertTrue(OverlapUI.offersNewGroup(stopCount: 2, flag: true))
         XCTAssertFalse(OverlapUI.offersNewGroup(stopCount: 1, flag: true), "one stop has nothing to split")

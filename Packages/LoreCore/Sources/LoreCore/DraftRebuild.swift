@@ -11,8 +11,13 @@ public enum DraftRebuild {
         public let longitude: Double
         public let arrival: Date
         public let departure: Date
+        /// False when only the time is known: a draft put back after Lore was closed keeps no record of
+        /// where the phone was. Found again by when it began.
+        public let hasPlace: Bool
 
-        public init(id: String, latitude: Double, longitude: Double, arrival: Date, departure: Date) {
+        public init(id: String, latitude: Double, longitude: Double, arrival: Date, departure: Date,
+                    hasPlace: Bool = true) {
+            self.hasPlace = hasPlace
             self.id = id
             self.latitude = latitude
             self.longitude = longitude
@@ -39,6 +44,12 @@ public enum DraftRebuild {
             for (j, b) in new.enumerated() {
                 let gap = a.gap(to: b)
                 guard gap <= sameStopGap else { continue }
+                if !a.hasPlace {
+                    // On the same phone's visits and photos, the same stop begins when it did.
+                    let apart = abs(a.arrival.timeIntervalSince(b.arrival))
+                    if gap == 0, apart <= sameStopGap { pairs.append((i, j, gap, apart)) }
+                    continue
+                }
                 let meters = distanceMeters(a.latitude, a.longitude, b.latitude, b.longitude)
                 if meters <= sameStopMeters { pairs.append((i, j, gap, meters)) }
             }

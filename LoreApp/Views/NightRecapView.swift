@@ -61,19 +61,22 @@ struct NightRecapView: View {
     @State private var commentsFailed = false
     /// Redraws "who ranked what" when the copies cache changes (your nights finish loading).
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    /// Only me: while it is on, or switching, everything that would send this night is gone.
+    @ObservedObject private var visibility = OwnNightVisibility.shared
+    @State private var onlyMe: OnlyMeRequest?
     /// The friend's night you left, if this one was your copy of it: offers the way back.
     @ObservedObject private var leftNights = LeftNightsStore.shared
     /// The night's tags from the server. `model.db.nightTags` only has tags added on this
     /// phone since launch, so a tagged night loaded from the server needs these.
     @State private var tagFetch: NightTagFetch = .idle
-    /// The server's tags have been asked for, so E1's row doesn't flash while they load.
+    /// The server's tags have been asked for, so E1's row knows who is on the night.
     @State private var tagsChecked = false
-    /// E1: "Who was there?" opened from the night's quiet row.
-    @State private var addingPeople = false
     /// "Everyone else shared this night. Make yours public?" on your private copy.
     @StateObject private var nudge: ShareNudgeModel
     /// Overlapping nights (flag on): friends' linked copies of this night. Nil keeps the page as today.
     @StateObject private var shared: SharedNightModel
+    /// "I was there" on the shared route, and what it added while this page is open.
+    @StateObject private var wereThere: RouteWereYouThereModel
     /// PR screenshots only: the shared night is already loaded (on a fake service) and the page is
     /// drawn with the flag on, whatever it is set to. Nil everywhere else.
     private let sharedPreview: Bool
@@ -104,7 +107,8 @@ struct NightRecapView: View {
     @ScaledMetric(relativeTo: .subheadline) private var skyPeopleSize: CGFloat = 14.5
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
-         sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false) {
+         sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false,
+         wereThere: RouteWereYouThereModel? = nil) {
         self.eveningId = eveningId
         self.opensShareCard = opensShareCard
         self._model = ObservedObject(wrappedValue: model)
@@ -112,6 +116,7 @@ struct NightRecapView: View {
         self.fixture = fixture
         _nudge = StateObject(wrappedValue: ShareNudgeModel(nightId: eveningId))
         _shared = StateObject(wrappedValue: sharedPreview ?? SharedNightModel())
+        _wereThere = StateObject(wrappedValue: wereThere ?? RouteWereYouThereModel())
         self.sharedPreview = sharedPreview != nil
         let ev = model.db.evenings[eveningId]
         _commentsPost = State(initialValue: FeedPost(
@@ -128,13 +133,35 @@ struct NightRecapView: View {
 
     private var ev: Evening? { model.db.evenings[eveningId] }
     private var onServer: Bool { isServerUUID(eveningId) }
+    private var hidesSharing: Bool { visibility.hidesSharing(eveningId) }
 
     /// `LaunchFlags.overlappingNights`, or on for a screenshot preview.
     private var overlapOn: Bool { sharedPreview || LaunchFlags.overlappingNights }
 
-    /// Overlapping nights (flag on): the linked shared night, when there is one to show.
+    /// Overlapping nights (flag on): the linked shared night, when there is one to show, with your
+    /// own stops as they are on this phone now.
     private var sharedDisplay: SharedNightDisplay? {
-        OverlapUI.showsSharedSection(shared.display, flag: overlapOn) ? shared.display : nil
+        guard !hidesSharing, OverlapUI.showsSharedSection(shared.display, flag: overlapOn) else { return nil }
+        return wereThere.route(shared.display, mine: orderedStops)
+    }
+
+    /// What the shared route's rows can do: your own saved night, signed in.
+    @MainActor
+    private func routeActions(_ display: SharedNightDisplay) -> SharedRouteActions {
+        let mine = orderedStops
+        let canSave = onServer && !deleting && (sharedPreview || SupabaseAPI.shared.userId != nil)
+        return SharedRouteActions(
+            keepsFaces: !wereThere.added.isEmpty,
+            offers: { RouteWereYouThere.offers($0, on: display, mine: mine, canSave: canSave) },
+            justAdded: { wereThere.justAdded($0) },
+            canUndo: { wereThere.canUndo($0, in: model.db) },
+            failure: { wereThere.failures[$0.id] },
+            add: { wereThere.add($0, on: display, nightId: eveningId, app: model) },
+            edit: { stop in
+                guard let id = stop.myStopId else { return }
+                editing = EditNightOpen(focus: .stop(id))
+            },
+            undo: { wereThere.undo($0, nightId: eveningId, app: model) })
     }
 
     /// The evening this night is about, so a New Year's Eve logged at 2 AM (dated Jan 1) still
@@ -166,13 +193,14 @@ struct NightRecapView: View {
 
     /// The original night "who ranked what" opens on, or nil when nobody else could have ranked it.
     private var compareSourceId: String? {
+        if hidesSharing { return nil }
         if let fixture { return fixture.canCompare ? eveningId : nil }
         return compareSource(nightId: eveningId, rankedFrom: RankedCopies.source(of: eveningId),
                              tagFetch: tagFetch, localTags: model.db.nightTags[eveningId] ?? [])
     }
 
     private var tagged: [SBFriend] {
-        fixture?.tagged ?? tagFetch.friends(on: eveningId, local: model.db.nightTags[eveningId] ?? [])
+        fixture?.tagged ?? model.friendsOn(eveningId, fetch: tagFetch)
     }
 
     private var people: NightPeople {
@@ -283,8 +311,9 @@ struct NightRecapView: View {
             .task {
                 guard fixture == nil, onServer else { return }
                 await hallOfFame.load()
-                let found = await SupabaseAPI.shared.fetchHallOfFamePeople(nightIds: [eveningId])
-                hallOfFamePeople = found[eveningId.lowercased()] ?? []
+                if let found = await SupabaseAPI.shared.fetchHallOfFamePeople(nightIds: [eveningId]) {
+                    hallOfFamePeople = found[eveningId.lowercased()] ?? []
+                }
             }
             .hallOfFameSend($hallOfFameSend)
             .sheet(item: $hallOfFameSwap) { swap in
@@ -297,15 +326,16 @@ struct NightRecapView: View {
                     }
                 }
             }
+            .onlyMeSwitch($onlyMe, model: model)
             .task {
-                guard opensShareCard else { return }
+                guard opensShareCard, !hidesSharing else { return }
                 // Let the page finish appearing (and its photos start loading) first.
                 try? await Task.sleep(nanoseconds: 450_000_000)
                 guard !Task.isCancelled else { return }
                 await openShareCard()
             }
             .sheet(isPresented: $showShareCard) {
-                ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard,
+                ShareCardEditor(data: shareData, isPresented: $showShareCard,
                                 cover: shareCover)
             }
             .sheet(isPresented: $showCompare) {
@@ -319,9 +349,6 @@ struct NightRecapView: View {
                 EditNightView(eveningId: eveningId, model: model,
                               isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }),
                               focus: opened.focus)
-            }
-            .sheet(isPresented: $addingPeople) {
-                WhoWasThereSheet(model: model, nightId: eveningId, isPresented: $addingPeople)
             }
             .sheet(isPresented: $showRerank) {
                 RerankView(target: .night(eveningId), model: model, isPresented: $showRerank)
@@ -370,7 +397,7 @@ struct NightRecapView: View {
             if let line = nudge.message {
                 ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
                                onMakePublic: { Task { await nudge.makePublic { id in
-                                   try await SupabaseAPI.shared.setNightPrivate(nightId: id, false)
+                                   if let problem = await model.setOnlyMe(id, false) { throw SupabaseAPI.Err.api(problem) }
                                } } },
                                onDismiss: { nudge.dismiss() })
                     .padding(.top, Theme.spaceLG)
@@ -391,10 +418,13 @@ struct NightRecapView: View {
                     .faceliftCard(radius: 24)
                     .padding(.top, 22)
             }
-            // E1: nobody on this night yet. One quiet row; it goes once anyone is added.
-            if sharedDisplay == nil,
-               UntaggedNight.showsAddPeopleRow(ev, tagged: tagged, tagsKnown: tagsChecked || fixture != nil) {
-                WhoWasThereAskRow { addingPeople = true }
+            // Your friends' takes, when they've added some.
+            if fixture == nil, onServer, RankedCopies.source(of: eveningId) == nil {
+                NightTakesPanel(nightId: eveningId, role: .owner, topPadding: Theme.spaceLG)
+            }
+            // E1: one quiet row, "Who was there?" or, with someone on the night, "Anyone else?".
+            if !hidesSharing, UntaggedNight.showsAddPeopleRow(ev, tagsKnown: tagsChecked || fixture != nil) {
+                AnyoneElseRow(model: model, nightId: eveningId, tagged: tagged)
                     .padding(.top, Theme.spaceLG)
             }
             // "You left this shared night · Undo", or "Couldn't leave yet."
@@ -412,16 +442,26 @@ struct NightRecapView: View {
             // `#nMap`: the route on a map card, when the stops have places.
             if NightRouteMapCard.hasPlaces(orderedStops) {
                 NightRouteMapCard(stops: orderedStops, drawn: fixture?.drawsMap == true)
+                    // Drawn again around the stops when one is added or taken off.
+                    .id(orderedStops.map(\.id))
                     .padding(.top, Theme.spaceMD)
             }
-            Group {
-                if let display = sharedDisplay, display.pathsDiffer {
-                    SharedRouteList(display: display)
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                // A stop just added stays on the list it was added from, even if that means everyone
+                // was everywhere.
+                if let display = sharedDisplay, display.pathsDiffer || !wereThere.added.isEmpty {
+                    SharedRouteList(display: display, actions: routeActions(display))
                         .padding(.horizontal, Self.textEdge - Self.cardEdge)
                 } else {
                     route
                 }
+                RouteAddStopButton { editing = EditNightOpen(focus: .addStop) }
+                    .padding(.horizontal, Self.textEdge - Self.cardEdge)
+                    .disabled(deleting)
             }
+            .onAppear { wereThere.note(orderedStops) }
+            .onReceive(uploads.$items) { wereThere.notePhotos($0.map(\.localStopId)) }
+            .onChange(of: orderedStops.map(\.id)) { _, _ in wereThere.note(orderedStops) }
             .padding(.top, Theme.spaceXL)
             .background(alignment: .top) { scrollMarker(NightPageAnchor.route, barBottom: barBottom) }
             // Layout spruce-up 3's "the details", kept, after the stops.
@@ -476,9 +516,11 @@ struct NightRecapView: View {
                 .disabled(deleting)
             Spacer(minLength: 0)
             if ev != nil {
-                Button { Task { await openShareCard() } } label: { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Share this night")
+                if !hidesSharing {
+                    Button { Task { await openShareCard() } } label: { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Share this night")
+                }
                 moreMenu
             }
         }
@@ -561,9 +603,11 @@ struct NightRecapView: View {
         let rows = details
         return VStack(alignment: .leading, spacing: 0) {
             if let kicker = NightHeaderLines.kicker(rows) {
-                Text(kicker)
-                    .font(Self.kickerFont).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                OnlyMeDated(nightId: eveningId) {
+                    Text(kicker)
+                        .font(Self.kickerFont).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Text(ev.title)
                 .font(Self.titleFont).kerning(-0.9)
@@ -773,7 +817,7 @@ struct NightRecapView: View {
                 HallOfFameFriendsLine(people: friends, youToo: marked && !friends.isEmpty, mine: marked,
                                       me: (id: fixture?.myId ?? SupabaseAPI.shared.userId ?? "me",
                                            initial: fixture?.myInitial ?? MyNightsSnapshot.shared.initial ?? "Y"))
-                if marked {
+                if marked, !hidesSharing {
                     SecondaryPill(title: HallOfFame.sendTitle(hallOfFameNames), systemImage: "square.and.arrow.up") {
                         hallOfFameSend = HallOfFameSendRequest(data: shareData)
                     }
@@ -814,6 +858,7 @@ struct NightRecapView: View {
             Button { run(item) } label: { Label(item.title, systemImage: item.systemImage) }
         }
         hallOfFameMenuItem
+        if onServer { OnlyMeMenuItem(nightId: eveningId, ask: { onlyMe = $0 }) }
         // The ways out (main's #243), last and apart from the edits.
         Divider()
         // Your copy of a friend's night: take yourself off theirs. Yours stays.
@@ -873,8 +918,8 @@ struct NightRecapView: View {
             coverURL: sharePhotoURLs.isEmpty ? photoURLs.first : shareCoverURL,
             hallOfFame: hallOfFame.isMarked(eveningId),
             venuePlaces: orderedStops.map(Self.skyPlace),
-            area: orderedStops.last?.area
-        )
+            area: orderedStops.last { !PrivatePlace.isPrivate(subtype: $0.subtype) }?.area
+        ).hidingPrivatePlaces(orderedStops.map(\.subtype))
     }
 
     // MARK: Loading
@@ -894,6 +939,7 @@ struct NightRecapView: View {
             try? await Task.sleep(nanoseconds: 100_000_000)
             guard !Task.isCancelled else { return }
         }
+        guard !hidesSharing else { return }
         showShareCard = true
     }
 
@@ -1216,6 +1262,10 @@ extension NightRecapView {
 
     /// The night's grey line on the sky: "Sat, Dec 19 · 3 stops · #2 of 40", in the mono.
     private var skyDate: some View {
+        OnlyMeDated(nightId: eveningId, color: skyInk(NightSkyInk.date)) { skyDateText }
+    }
+
+    private var skyDateText: some View {
         let m = meta
         return (Text(m.lead)
                 + Text(m.rank == nil || m.lead.isEmpty ? "" : nightMetaSeparator)
@@ -1420,7 +1470,7 @@ struct NightPageStopRow: View {
     static let metaFont = Facelift.Fonts.mono(12, relativeTo: .caption)
 
     var body: some View {
-        Link(destination: mapsURL(venue.name)) {
+        Link(destination: mapsURL(venue.name, area: venue.area)) {
             // The facelift's stop card (`.srow`): a 58 x 62 photo, the number, the name in
             // Gelasio with the gradient star on the highlight, and the meta in mono.
             HStack(spacing: 12) {

@@ -39,7 +39,7 @@ final class OnboardingLayoutXLTests: XCTestCase {
 
     private func permissionSteps() -> PermissionStepsView {
         let flow = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, notifications: .notAsked)
-        return PermissionStepsView(model: PermissionStepsModel(flow: flow), myName: "maya", nightCount: 1,
+        return PermissionStepsView(model: PermissionStepsModel(flow: flow), myName: "maya",
                                    animates: false)
     }
 
@@ -69,7 +69,8 @@ final class OnboardingLayoutXLTests: XCTestCase {
         for size in [DynamicTypeSize.xLarge, .xxLarge, .xxxLarge] {
             XCTAssertTrue(PermissionStepsView.usesLargeText(size), "\(size)")
             XCTAssertTrue(PermissionStepsView.showsDrawings(size), "\(size)")
-            XLLayoutProbe.assertButtonsBelowScroll(permissionSteps(), size: size, buttonArea: 100, "step 4 at \(size)")
+            // One button since "Not now" went (every step is answered in iOS's own prompt).
+            XLLayoutProbe.assertButtonsBelowScroll(permissionSteps(), size: size, buttonArea: 50, "step 4 at \(size)")
         }
         XCTAssertFalse(PermissionStepsView.showsDrawings(.accessibility1))
     }

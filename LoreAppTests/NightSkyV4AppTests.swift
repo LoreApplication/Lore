@@ -4,8 +4,8 @@ import UIKit
 import LoreCore
 @testable import LoreApp
 
-/// V4 on the Feed, drawn: a dated night's card carries the sky and its print and fits its width
-/// at every text size; an undated one keeps the classic card; the full night page lays out; and
+/// The night on the Feed, drawn: its card is short, carries the sky and fits its width at every
+/// text size, dated or not; the full night page lays out; and
 /// the drifting sky is the still sky when it rests, moves with its moon, never shows an edge, and
 /// holds still under test. Offline: made-up nights only.
 @MainActor
@@ -39,7 +39,7 @@ final class NightSkyV4AppTests: XCTestCase {
         XCTAssertEqual(moment.stopName, "Smalls")
         XCTAssertEqual(moment.minutes, 80)
         XCTAssertEqual(moment.place, smalls)
-        // No date, or one that can't be read: the classic card.
+        // No date, or one that can't be read: a card with no stars.
         XCTAssertNil(FeedPostCard.skyMoment(post(date: nil)))
         XCTAssertNil(FeedPostCard.skyMoment(post(date: "last week")))
     }
@@ -62,12 +62,39 @@ final class NightSkyV4AppTests: XCTestCase {
         XCTAssertGreaterThan(fit(long).height, fit(post()).height)
     }
 
-    /// The photo is a print on the sky: the card is taller by the print (361:276 inside the sky's
-    /// 10 pt margins) and the room under it.
-    func testThePrintSitsOnTheCardsSky() {
-        let printWidth = cardWidth - 2 * CGFloat(SpruceCard.inset) - 2 * CGFloat(NightSkyV4Layout.cardPrintInset)
-        let printHeight = printWidth / CGFloat(NightSkyV4Layout.printAspect)
-        XCTAssertEqual(fit(post()).height - fit(post(photos: [])).height, printHeight, accuracy: 28)
+    /// The feed shows about two nights at a time: under half of what a 393 x 852 phone has left
+    /// between the header and the tab bar, give or take the gap.
+    func testAboutTwoCardsFitOnAPhone() {
+        XCTAssertLessThan(fit(post()).height, 370)
+        XCTAssertLessThan(fit(post(photos: [])).height, 340)
+        // Hall of Fame is one line on the card, and the whole line with its faces on the page.
+        var marked = post()
+        marked.hallOfFame = true
+        XCTAssertLessThan(fit(marked).height - fit(post()).height, 60)
+        XCTAssertGreaterThan(fit(marked).height, fit(post()).height)
+    }
+
+    func testHallOfFameInOneLine() {
+        let jake = HallOfFamePerson(userId: "jake", name: "Jake")
+        func words(_ people: [HallOfFamePerson] = [], mine: Bool = false, owner: String? = nil, youToo: Bool = false) -> String? {
+            HallOfFameShortLine.words(people: people, mine: mine, ownerName: owner, youToo: youToo)
+        }
+        XCTAssertNil(words())
+        XCTAssertEqual(words(owner: "maya"), "maya put this in their Hall of Fame")
+        XCTAssertEqual(words([jake], owner: "maya", youToo: true), "maya and Jake put this in their Hall of Fame. You did too.")
+        XCTAssertEqual(words(mine: true), "You put this in your Hall of Fame")
+        XCTAssertEqual(words([jake], mine: true), "Jake put this in their Hall of Fame. You did too.")
+    }
+
+    /// Everything people do from the card is still on it, by the names VoiceOver uses.
+    func testTheCardKeepsWhatPeopleDoFromIt() throws {
+        try ScreenElements.read(FeedPostCard(post: .constant(post(photos: ["file:///a.png", "file:///b.png"])))) { elements in
+            let labels = ScreenElements.labels(elements)
+            for button in ["WV Holiday Bar Crawl", "Photos, 2", Reactions.buttonLabel(mine: nil), "Comments",
+                           "More options"] {
+                XCTAssertTrue(labels.contains { $0.hasPrefix(button) }, "no \"\(button)\" in \(labels)")
+            }
+        }
     }
 
     func testTheCardDrawsInLightAndDarkWithAndWithoutAPhoto() {

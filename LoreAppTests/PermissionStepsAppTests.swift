@@ -5,7 +5,7 @@ import LoreCore
 @testable import LoreApp
 
 /// First run's steps 4 to 6 in the app: the real SHA-256 test vectors, the people step on fake
-/// contacts and a fake server (only hashes are sent), Select all, the five-pick limit, step 5's
+/// contacts and a fake server (only hashes are sent), Follow all, the five-pick limit, step 5's
 /// While Using then Always, no location ask at a first run's sign-up, and Not now on
 /// notifications. All offline.
 @MainActor
@@ -92,7 +92,7 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertEqual(model.gridPeople.last?.phone, "555-201-0009")
     }
 
-    func testSelectAllFollowsEveryoneNotFollowedYet() async {
+    func testFollowAllFollowsEveryoneNotFollowedYet() async {
         let rec = Recorder()
         let model = PermissionStepsModel(flow: fresh, services: services(rec, following: [sam]))
         model.userId = { nil }
@@ -100,19 +100,19 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertTrue(model.found.isFollowed(sam))
         XCTAssertFalse(model.found.allFollowed)
 
-        await model.selectAll(reduceMotion: true)
+        await model.followAll(reduceMotion: true)
         XCTAssertTrue(model.found.allFollowed)
         XCTAssertEqual(rec.followed, [ava], "Sam was already followed")
         XCTAssertEqual(Set(model.landed), [sam, ava])
         XCTAssertGreaterThan(model.backdrop.pulses, 0)
 
         // A second tap follows nobody twice.
-        await model.selectAll(reduceMotion: true)
+        await model.followAll(reduceMotion: true)
         XCTAssertEqual(rec.followed, [ava])
     }
 
-    /// Undone while Select all is still sending: they aren't followed after all.
-    func testSomeoneUndoneDuringSelectAllStaysUnfollowed() async {
+    /// Undone while Follow all is still sending: they aren't followed after all.
+    func testSomeoneUndoneDuringFollowAllStaysUnfollowed() async {
         let rec = Recorder()
         var fakes = services(rec)
         var undo: (() async -> Void)?
@@ -128,7 +128,7 @@ final class PermissionStepsAppTests: XCTestCase {
         let people = model.foundPeople
         // While Sam's follow is out, both Sam and Ava are tapped back to Follow.
         undo = { for p in people { await model.toggleFollow(p) } }
-        await model.selectAll(reduceMotion: true)
+        await model.followAll(reduceMotion: true)
         XCTAssertFalse(model.found.isFollowed(sam))
         XCTAssertFalse(model.found.isFollowed(ava))
         XCTAssertEqual(rec.followed, [sam], "Ava's follow never went out")
@@ -188,12 +188,44 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertFalse(model.found.isFollowed(person.key))
     }
 
+    /// Regression: on New Year's Day the last button said "Open my profile" and opened a new night.
+    func testTheLastButtonOnlyNamesTheProfileWhenItGoesThere() {
+        let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
+        XCTAssertEqual(model.lastAction, "Open my profile")
+        model.endsOnProfile = false
+        XCTAssertEqual(model.lastAction, "Next")
+    }
+
     func testDontAllowGoesToNoRush() async {
         let model = PermissionStepsModel(flow: fresh, services: services(Recorder(), status: .denied))
         await model.findMyPeople()
         XCTAssertEqual(model.screen, .peopleLater)
         model.send(.next)
         XCTAssertEqual(model.screen, .placesPrime)
+    }
+
+    /// "I changed my mind" opens Settings; what was turned on there moves the step on.
+    func testChangingYourMindInSettings() async {
+        var allowed = false
+        var s = services(Recorder())
+        s.locationStatus = { allowed ? .allowed : .denied }
+        let model = PermissionStepsModel(flow: fresh, services: s)
+        model.send(.contactsAnswered(.denied, onLore: 0, contacts: 0)); model.send(.next)
+        model.turnOnLocation(asked: false)
+        XCTAssertEqual(model.screen, .placesLater)
+
+        var opened = 0
+        model.changeMind { opened += 1 }
+        await model.returnedFromSettings(notificationsAllowed: false)
+        XCTAssertEqual(opened, 1)
+        XCTAssertEqual(model.screen, .placesLater, "nothing was turned on")
+
+        allowed = true
+        await model.returnedFromSettings(notificationsAllowed: false)
+        XCTAssertEqual(model.screen, .placesLater, "only after the button")
+        model.changeMind {}
+        await model.returnedFromSettings(notificationsAllowed: false)
+        XCTAssertEqual(model.screen, .notifyPrime)
     }
 
     func testLimitedAccessShowsResultsWithAddMore() async {
@@ -235,31 +267,57 @@ final class PermissionStepsAppTests: XCTestCase {
     func testBackStepsThroughHistory() {
         let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
         XCTAssertFalse(model.back(), "the first screen hands back to step 3")
-        model.send(.notNow)
+        model.send(.contactsAnswered(.denied, onLore: 0, contacts: 0))
         XCTAssertEqual(model.screen, .peopleLater)
         XCTAssertTrue(model.back())
         XCTAssertEqual(model.screen, .peoplePrime)
     }
 
-    // MARK: Notifications: Not now, and the re-ask
+    // MARK: Notifications
 
-    func testNotificationsNotNowRemembersTheNightCount() {
-        let uid = "perm-steps-test-user"
-        defer { UserDefaults.standard.removeObject(forKey: NotificationFirstRunNotNow.key(userId: uid)) }
+    /// Add more read who you follow from the server alone, which doesn't list a request: a private
+    /// account you had asked went back to Follow.
+    func testAddMoreKeepsARequest() async throws {
+        var fakes = services(Recorder(), status: .limited)
+        fakes.follow = { _ in .requested }
+        let model = PermissionStepsModel(flow: fresh, services: fakes)
+        model.userId = { nil }
+        await model.findMyPeople()
+        let person = try XCTUnwrap(model.foundPeople.first { $0.userId == ava })
+        await model.toggleFollow(person)
+        await model.addedMore()
+        XCTAssertTrue(model.found.isFollowed(person.key))
+        XCTAssertTrue(model.requested.contains(person.key))
+        XCTAssertEqual(model.landed, [person.key])
+    }
+
+    /// Add more while a follow was still going out: the follow was undone as soon as it landed.
+    func testAddMoreKeepsAFollowOnItsWay() async throws {
+        let rec = Recorder()
+        var fakes = services(rec, status: .limited)
+        var reload: (() async -> Void)?
+        fakes.follow = { id in
+            rec.followed.append(id)
+            await reload?()
+            return .following
+        }
+        let model = PermissionStepsModel(flow: fresh, services: fakes)
+        model.userId = { nil }
+        await model.findMyPeople()
+        reload = { await model.addedMore() }
+        await model.followAll(reduceMotion: true)
+        XCTAssertTrue(model.found.allFollowed)
+        XCTAssertEqual(Set(rec.followed), [sam, ava])
+        XCTAssertEqual(rec.unfollowed, [])
+    }
+
+    func testRefusingNotificationsSaysWhatYouGoWithout() {
         let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
-        model.userId = { uid }
-        model.send(.notNow); model.send(.next); model.send(.notNow)
+        model.send(.contactsAnswered(.denied, onLore: 0, contacts: 0)); model.send(.next)
+        model.send(.locationAnswered(granted: true))
         XCTAssertEqual(model.screen, .notifyPrime)
-        model.notificationsNotNow(nightCount: 1)
+        model.notificationsAnswered(granted: false)
         XCTAssertEqual(model.screen, .notifyDone(on: false))
-        XCTAssertEqual(NotificationFirstRunNotNow.nights(userId: uid), 1)
-        // The feed's card waits for a night logged after this.
-        XCTAssertFalse(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
-                                                       nightsAtFirstRunNotNow: NotificationFirstRunNotNow.nights(userId: uid),
-                                                       nightCount: 1))
-        XCTAssertTrue(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
-                                                      nightsAtFirstRunNotNow: NotificationFirstRunNotNow.nights(userId: uid),
-                                                      nightCount: 2))
     }
 
     func testNotificationStatusMapping() {
@@ -278,7 +336,6 @@ final class FirstRunLocationAskTests: XCTestCase {
     private var fake: FakeVisitMonitor!
     private var realVisits: VisitMonitoring!
     private var realIsSignedIn: (() -> Bool)!
-    private var realAsks: (() -> Bool)!
     private var realStore: AlwaysLocationAskStore!
     private var store: AlwaysLocationAskStore!
     private var location: LocationManager { LocationManager.shared }
@@ -288,7 +345,6 @@ final class FirstRunLocationAskTests: XCTestCase {
         store = AlwaysLocationAskStore(defaults: UserDefaults(suiteName: suiteName)!)
         realVisits = location.visits
         realIsSignedIn = location.isSignedIn
-        realAsks = location.asksAtSessionStart
         realStore = location.alwaysAskStore
         fake = FakeVisitMonitor()
         fake.authorizationStatus = .notDetermined
@@ -300,13 +356,11 @@ final class FirstRunLocationAskTests: XCTestCase {
     override func tearDown() async throws {
         location.visits = realVisits
         location.isSignedIn = realIsSignedIn
-        location.asksAtSessionStart = realAsks
         location.alwaysAskStore = realStore
         UserDefaults().removePersistentDomain(forName: suiteName)
     }
 
     func testFirstRunSignUpDoesNotAsk() {
-        location.asksAtSessionStart = { false }
         location.sessionDidStart()
         XCTAssertEqual(fake.permissionRequests, 0, "step 5 asks, after its own screen")
     }
@@ -320,7 +374,7 @@ final class FirstRunLocationAskTests: XCTestCase {
         fake.authorizationStatus = .authorizedWhenInUse
         location.authorizationChanged(.authorizedWhenInUse)
         XCTAssertEqual(fake.alwaysRequests, 1, "Always is asked straight after While Using")
-        XCTAssertTrue(store.systemPromptShown, "so the BB-25 sheet never asks again")
+        XCTAssertTrue(store.systemPromptShown, "so the row never offers it again")
         XCTAssertGreaterThan(location.authorizationAnswers, answers)
 
         // iOS's Always answer doesn't ask a third time.

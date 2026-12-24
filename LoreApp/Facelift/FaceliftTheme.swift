@@ -303,8 +303,6 @@ extension Facelift {
                 return Font.custom(fontName, size: scaled, relativeTo: style)
             case .systemSans:
                 return Font.system(size: grown, weight: .semibold)
-            case .systemRounded:
-                return Font.system(size: grown, weight: .semibold, design: .rounded)
             }
         }
     }

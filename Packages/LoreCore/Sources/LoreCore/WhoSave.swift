@@ -5,7 +5,8 @@ import Foundation
 // The add flow can save who was there twice: "Search for someone" saves, then Done saves again.
 // The second save says who was there, not who else was: someone taken off in between has to leave
 // the night, on the phone and on the server. `WhoSaved` remembers what the first save put there, so
-// only that is ever taken off. A tag this screen didn't add (a friend's linked night) stays.
+// only that is ever taken off. A tag this screen didn't add or show (a friend's linked night) stays.
+// A night opened again later starts from everyone on it: they count as saved, so they can come off.
 
 /// What "Who was there?" has put on a night so far.
 public struct WhoSaved: Equatable {
@@ -41,9 +42,11 @@ public struct WhoSave: Equatable {
         let who = singleLineText(typed)
         let wanted = Set(friends.map { $0.id.lowercased() })
         let onNight = Set(tags.filter { $0.stopId == nil }.map { $0.friend.id.lowercased() })
-        var seen = Set<String>()
-        added = friends.filter { !onNight.contains($0.id.lowercased()) && seen.insert($0.id.lowercased()).inserted }
         let mine = replacing?.friendIds ?? []
+        // On the night already: tagged on it here, or known to be on it when the screen opened (a tag
+        // only the server had, or one on a stop). Those aren't sent again.
+        var seen = onNight.union(mine.map { $0.lowercased() })
+        added = friends.filter { seen.insert($0.id.lowercased()).inserted }
         removed = mine.filter { !wanted.contains($0.lowercased()) }
         if let replacing {
             // Nothing typed: the tagged friends' names, or nobody once an earlier text is all gone.

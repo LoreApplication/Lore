@@ -1,12 +1,12 @@
 import XCTest
 @testable import LoreCore
 
-/// Explore's auto Picks: honest suggestions from well-known spots.
+/// Explore's auto Picks: honest suggestions from well-known spots, which places also open on offline.
 final class ExplorePicksTests: XCTestCase {
     private let nyc = ExplorePicks.newYorkCenter
 
     func testPicksAreSuggestionsNeverPeople() {
-        let picks = ExplorePicks.picks(night: "2026-12-13", window: .tonight, near: nyc)
+        let picks = ExplorePicks.picks(night: "2026-12-13", near: nyc)
         XCTAssertEqual(picks.count, 3)
         for p in picks {
             XCTAssertEqual(p.kind, .pick)
@@ -20,45 +20,43 @@ final class ExplorePicksTests: XCTestCase {
                 XCTAssertFalse(words.contains(banned), "\(banned) in \(words)")
             }
         }
-        XCTAssertEqual(ExplorePeekCopy.pickLabel, "A pick · suggested from well-known spots")
+        XCTAssertEqual(ExplorePeekCopy.pickShortLabel, "A pick · suggested")
     }
 
     func testEachPickStaysInOneNeighborhoodAndNoVenueRepeats() {
         for night in ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"] {
-            for window in ExploreTimeWindow.allCases {
-                let picks = ExplorePicks.picks(night: night, window: window, near: nyc)
-                let names = picks.flatMap { $0.stops.map(\.name) }
-                XCTAssertEqual(Set(names).count, names.count, "\(night) \(window)")
-                for p in picks {
-                    let hoods = Set(p.stops.compactMap { s in ExplorePicks.newYork.first { $0.name == s.name }?.neighborhood })
-                    XCTAssertEqual(hoods.count, 1, p.title)
-                    XCTAssertTrue(p.note?.hasSuffix(" · " + hoods.first!) ?? false, p.note ?? "")
-                    // Close enough to walk: every leg under 1.5 km.
-                    for (a, b) in zip(p.stops, p.stops.dropFirst()) {
-                        XCTAssertLessThan(a.coordinate.distance(to: b.coordinate), 1500, p.title)
-                    }
+            let picks = ExplorePicks.picks(night: night, near: nyc)
+            let names = picks.flatMap { $0.stops.map(\.name) }
+            XCTAssertEqual(Set(names).count, names.count, night)
+            for p in picks {
+                let hoods = Set(p.stops.compactMap { s in ExplorePicks.newYork.first { $0.name == s.name }?.neighborhood })
+                XCTAssertEqual(hoods.count, 1, p.title)
+                XCTAssertTrue(p.note?.hasSuffix(" · " + hoods.first!) ?? false, p.note ?? "")
+                // Close enough to walk: every leg under 1.5 km.
+                for (a, b) in zip(p.stops, p.stops.dropFirst()) {
+                    XCTAssertLessThan(a.coordinate.distance(to: b.coordinate), 1500, p.title)
                 }
-                let hoodsUsed = picks.compactMap { p in ExplorePicks.newYork.first { $0.name == p.stops[0].name }?.neighborhood }
-                XCTAssertEqual(Set(hoodsUsed).count, hoodsUsed.count, "one Pick per neighborhood")
             }
+            let hoodsUsed = picks.compactMap { p in ExplorePicks.newYork.first { $0.name == p.stops[0].name }?.neighborhood }
+            XCTAssertEqual(Set(hoodsUsed).count, hoodsUsed.count, "one Pick per neighborhood")
         }
     }
 
     func testPicksAreStableForANightAndChangeAcrossNights() {
-        let a = ExplorePicks.picks(night: "2026-12-13", window: .tonight, near: nyc)
-        XCTAssertEqual(a, ExplorePicks.picks(night: "2026-12-13", window: .tonight, near: nyc))
+        let a = ExplorePicks.picks(night: "2026-12-13", near: nyc)
+        XCTAssertEqual(a, ExplorePicks.picks(night: "2026-12-13", near: nyc))
         let titles = Set((1...14).map { day in
-            ExplorePicks.picks(night: String(format: "2026-12-%02d", day), window: .tonight, near: nyc)
+            ExplorePicks.picks(night: String(format: "2026-12-%02d", day), near: nyc)
                 .map { $0.stops.map(\.name).joined() }.joined(separator: "|")
         })
         XCTAssertGreaterThan(titles.count, 1, "the map changes from night to night")
     }
 
     func testPicksStepBackWhereYourPeopleLoggedNights() {
-        let all = ExplorePicks.picks(night: "2026-12-13", window: .weekend, near: nyc, limit: 10)
+        let all = ExplorePicks.picks(night: "2026-12-13", near: nyc, limit: 10)
         XCTAssertFalse(all.isEmpty)
         let friendStop = all[0].stops[0].coordinate
-        let stepped = ExplorePicks.picks(night: "2026-12-13", window: .weekend, near: nyc, avoiding: [friendStop], limit: 10)
+        let stepped = ExplorePicks.picks(night: "2026-12-13", near: nyc, avoiding: [friendStop], limit: 10)
         for p in stepped {
             for s in p.stops {
                 XCTAssertGreaterThanOrEqual(s.coordinate.distance(to: friendStop), ExplorePicks.stepBackMeters, p.title)
@@ -66,12 +64,30 @@ final class ExplorePicksTests: XCTestCase {
         }
     }
 
+    /// Someone new to Lore has several to open every night, also with one friend's night nearby.
+    func testManhattanHasSeveralEveryNight() {
+        let reach = ExploreHome.manhattan.reach
+        let venues = ExplorePicks.newYork.filter { reach.includes($0.coordinate) }
+        let friend = [ExploreCoordinate(latitude: 40.7346, longitude: -74.0027), ExploreCoordinate(latitude: 40.7305, longitude: -74.0021)]
+        for month in 1...12 {
+            for day in 1...28 {
+                let night = String(format: "2027-%02d-%02d", month, day)
+                func count(_ avoiding: [ExploreCoordinate]) -> Int {
+                    ExplorePicks.picks(night: night, near: reach.center, avoiding: avoiding,
+                                       limit: ExplorePicks.templates.count, venues: venues).count
+                }
+                XCTAssertGreaterThanOrEqual(count([]), 3, night)
+                XCTAssertGreaterThanOrEqual(count(friend), 1, night)
+            }
+        }
+    }
+
     func testNoPicksFarFromNewYork() {
         let london = ExploreCoordinate(latitude: 51.5072, longitude: -0.1276)
-        XCTAssertTrue(ExplorePicks.picks(night: "2026-12-13", window: .tonight, near: london).isEmpty)
-        XCTAssertFalse(ExplorePicks.picks(night: "2026-12-13", window: .tonight, near: nil).isEmpty,
+        XCTAssertTrue(ExplorePicks.picks(night: "2026-12-13", near: london).isEmpty)
+        XCTAssertFalse(ExplorePicks.picks(night: "2026-12-13", near: nil).isEmpty,
                        "no location yet: the map opens on New York")
-        XCTAssertTrue(ExplorePicks.picks(night: "2026-12-13", window: .tonight, near: nyc, limit: 0).isEmpty)
+        XCTAssertTrue(ExplorePicks.picks(night: "2026-12-13", near: nyc, limit: 0).isEmpty)
     }
 
     func testNoteReadsAsLooseTimes() {

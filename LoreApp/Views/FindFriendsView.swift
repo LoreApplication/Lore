@@ -18,7 +18,7 @@ private struct InviteNote {
 
 struct FindFriendsView: View {
     /// Starts contact sync on open, asking for access if it hasn't been asked yet
-    /// ("Sync" on the empty feed). Otherwise the screen waits for "Sync contacts".
+    /// ("Sync" on the empty feed). Otherwise the screen waits for Continue.
     var syncContactsOnAppear = false
     var contacts = ContactSource()
     @Environment(\.scenePhase) private var scenePhase
@@ -75,12 +75,6 @@ struct FindFriendsView: View {
                 if let error = error {
                     Text(error).font(Theme.caption).foregroundColor(Theme.accent)
                         .padding(.horizontal, Theme.spaceLG).padding(.bottom, Theme.spaceSM)
-                }
-
-                // Following someone is when a notification starts to mean something.
-                if !following.isEmpty {
-                    NotificationPrompt(dismissible: false)
-                        .padding(.horizontal, 16).padding(.bottom, 12)
                 }
 
                 // Search results take over when typing
@@ -178,12 +172,12 @@ struct FindFriendsView: View {
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .multilineTextAlignment(.center)
                 Button(action: { Task { await requestAndSync() } }) {
-                    Text("Sync contacts")
+                    Text(FirstRunCopy.continueAction)
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.onAccent)
                         .padding(.horizontal, 20).padding(.vertical, 10)
                         .background(Theme.accent).cornerRadius(Theme.radiusLG)
                 }
-                Text("Your contacts are matched privately and never posted. [Privacy Policy](https://loreapplication.github.io/Lore/privacy.html)")
+                Text(LocalizedStringKey(ContactsCopy.matching))
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .tint(Theme.accent)
             }

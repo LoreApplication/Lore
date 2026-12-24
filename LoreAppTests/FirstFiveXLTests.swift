@@ -88,7 +88,7 @@ final class FirstFiveXLTests: XCTestCase {
         XCTAssertLessThanOrEqual(
             XLLayoutProbe.fittingSize(FeedFirstRunCard(onSync: {}, onSearch: {}), width: pageWidth).width,
             pageWidth + 1)
-        XCTAssertLessThanOrEqual(XLLayoutProbe.fittingSize(ExampleFeedPostCard(), width: pageWidth).width,
+        XCTAssertLessThanOrEqual(XLLayoutProbe.fittingSize(FeedIntroCards(stage: .two, person: .riley), width: pageWidth).width,
                                  pageWidth + 1)
     }
 }

@@ -10,8 +10,8 @@ public enum OnboardingPath {
     public enum Next: Equatable {
         /// Add past nights: connect calendar and photos.
         case pastNights
-        /// The usual: maybe ask for Always location.
-        case alwaysAsk
+        /// The usual: back to the app, where What's New may be due.
+        case whatsNew
         /// Nothing yet: another screen (the add flow) is opening, and its close decides.
         case wait
     }
@@ -20,7 +20,7 @@ public enum OnboardingPath {
     /// "Log last night" led here. `addFlowOpening`: the draft's "Review and post" is opening New
     /// night out. Logged or not doesn't matter: Add past nights comes next either way.
     public static func next(pastNightsPending: Bool, addFlowOpening: Bool = false) -> Next {
-        guard pastNightsPending else { return .alwaysAsk }
+        guard pastNightsPending else { return .whatsNew }
         return addFlowOpening ? .wait : .pastNights
     }
 }

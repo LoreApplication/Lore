@@ -270,6 +270,7 @@ struct PlaceHintCard: View {
 
     private func save() {
         guard text.namesVenue, saveState != .saving, saveState != .saved else { return }
+        FaceliftHaptics.answer()
         saveState = .saving
         let draft = WantToTryDraft(placeName: text.headline, placeId: hint.payload?.placeId,
                                    lat: hint.payload?.lat, lng: hint.payload?.lng)
@@ -390,28 +391,67 @@ struct LastNightSheet: View {
     @State var posts: [FeedPost]
     let showScores: Bool
     let onClose: () -> Void
+    /// Screenshots: the moment it is.
+    var now = Date()
+
+    /// What the sheet says about the nights on it. The weekend recap and On this day open it too: it
+    /// called your own night from last year "Last night", from "people you follow", and offered to
+    /// log that date again.
+    struct Words: Equatable {
+        let title: String
+        let line: String
+        /// "Log a night" is for last night, while none of these is yours.
+        let offersLog: Bool
+    }
+
+    static func words(nightDate: String, nights: [(date: String?, mine: Bool)], now: Date,
+                      calendar: Calendar = .current) -> Words {
+        let night = String(nightDate.prefix(10))
+        let dates = Set(nights.map { String(($0.date ?? night).prefix(10)) }).sorted()
+        let count = nights.count == 1 ? "1 night" : "\(nights.count) nights"
+        let own = nights.filter(\.mine).count
+        let allOwn = own > 0 && own == nights.count
+        let isLastNight = dates.count <= 1 && night == yesterdayNightDate(now: now, calendar: calendar)
+        let title: String
+        if allOwn {
+            title = own == 1 ? "Your night" : "Your nights"
+        } else if isLastNight {
+            title = "Last night"
+        } else {
+            let day = WeekRhythm.weekday(ofNightDate: night)
+            title = dates.count > 1 ? "The weekend" : day.isEmpty ? "Nights" : day
+        }
+        var line = formatNightDate(dates.first ?? night, now: now)
+        if let last = dates.last, dates.count > 1 { line += " to " + formatNightDate(last, now: now) }
+        if !allOwn { line += " · " + count + (own == 0 ? " from people you follow" : "") }
+        return Words(title: title, line: line, offersLog: isLastNight && own == 0)
+    }
 
     var body: some View {
+        let words = Self.words(nightDate: nightDate,
+                               nights: posts.map { (date: $0.nightDate, mine: FeedPostCard.isOwn($0)) }, now: now)
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceMD) {
-                    Text("\(formatDateLabel(nightDate)) · \(posts.count == 1 ? "1 night" : "\(posts.count) nights") from people you follow")
+                    Text(words.line)
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     ForEach($posts) { $post in
                         FeedPostCard(post: $post, showScore: showScores)
                             .spruceCardBleed(containerEdge: Theme.spaceLG)
                     }
-                    PrimaryButton(title: "Log a night →") {
-                        EngagementRouter.shared.logNight = nightDate
-                        onClose()
+                    if words.offersLog {
+                        PrimaryButton(title: "Log a night →") {
+                            EngagementRouter.shared.logNight = nightDate
+                            onClose()
+                        }
+                        .padding(.top, Theme.spaceSM)
                     }
-                    .padding(.top, Theme.spaceSM)
                 }
                 .padding(Theme.spaceLG)
             }
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Last night")
+            .navigationTitle(words.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -430,9 +470,9 @@ struct LastNightSheet: View {
     func resignPhotos() async {
         let urls = posts.allPhotoURLs
         guard !urls.isEmpty else { return }
-        let fresh = await SupabaseAPI.shared.resolveNightPhotoURLs(urls)
+        let links = await SupabaseAPI.shared.refreshedPhotoLinks(urls)
         guard !Task.isCancelled else { return }
-        posts.replacePhotoURLs(fresh)
+        posts.replacePhotoURLs(links)
     }
 }
 

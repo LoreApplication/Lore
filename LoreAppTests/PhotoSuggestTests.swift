@@ -209,6 +209,35 @@ final class PhotoSuggestTests: XCTestCase {
         }
     }
 
+    private final class LiveBox: ObservableObject { @Published var flow = FlowState() }
+    private struct LiveScreen: View {
+        @ObservedObject var box: LiveBox
+        let from: NightDraftSources
+        var body: some View {
+            LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, photoSource: from, animatesIn: false)
+        }
+    }
+
+    /// Regression: on a slow connection the photos' places take a while, and a stop added by hand
+    /// meanwhile sat under a Rank button that stayed off until they were in.
+    func testAStopYouAddCanBeRankedWhileThePhotosAreStillBeingRead() throws {
+        let box = LiveBox()
+        box.flow.date = saturday
+        let slow = HeldLookup(sources())
+        defer { slow.release() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            box.flow.stops = [StopDraft(tmpId: "mine", name: "Smalls", category: .activity, timeMinutes: 23 * 60)]
+        }
+        try ScreenElements.read(XLLayoutProbe.flowPage(LiveScreen(box: box, from: slow))) { elements in
+            let wait = Date().addingTimeInterval(5)
+            while !slow.isHolding, Date() < wait { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+            XCTAssertTrue(slow.isHolding, "the places are still being looked up")
+            let rank = try XCTUnwrap(ScreenElements.button("Rank this night\u{00A0}→", in: elements),
+                                     "\(ScreenElements.labels(elements))")
+            XCTAssertFalse(rank.accessibilityTraits.contains(.notEnabled))
+        }
+    }
+
     /// No photos that day, photos off, or not asked yet: it says so, offers your own places under
     /// their own name, and "Add a stop" is there every time.
     func testWithNothingFromThePhotosYouCanStillLog() throws {
@@ -239,7 +268,7 @@ final class PhotoSuggestTests: XCTestCase {
         }
     }
 
-    /// "Allow photos" asks, then reads that day.
+    /// Continue asks, then reads that day.
     func testAllowingPhotosBringsTheDaysPlaces() throws {
         let from = sources(access: .notAsked)
         try ScreenElements.read(screen(night(), from)) { elements in

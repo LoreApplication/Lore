@@ -83,7 +83,7 @@ func restageStopPhotos(_ night: OutboxNight, from outbox: NightOutbox, uploads: 
         uploads.restage(PendingStopPhoto(id: p.id, nightId: night.id, localStopId: localStopId,
                                          stopName: p.stopName ?? "", sortOrder: stopIndex ?? p.sortOrder ?? 0,
                                          stopId: SupabaseAPI.isUUID(localStopId) ? localStopId : nil,
-                                         url: p.uploadedURL, problem: nil),
+                                         url: p.uploadedURL, problem: nil, ownerId: night.ownerId),
                         jpeg: jpeg)
     }
 }

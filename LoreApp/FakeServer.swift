@@ -32,6 +32,9 @@ import LoreCore
 /// Launch argument, optional: `-LoreFakeContacts "Sam Okafor:+12125550177;…"`: the phone's
 /// address book, with Contacts access already on (`ContactSync`). Without it the real address
 /// book and permission are used.
+///
+/// `-LoreFakeFriendsNewYearsEve YES`, with `-LoreNewYearsNow` on January 1: Maya's newest night, with the
+/// signed-in account on it, is New Year's Eve.
 enum FakeServer {
     /// The launch argument (`-LoreFakeServer <scenario>`) and its UserDefaults key.
     static let argumentKey = "LoreFakeServer"
@@ -166,10 +169,6 @@ enum FakeServer {
             print("[FakeServer] server state from \(keptState)")
         }
         store.applySession(to: defaults)
-        // No notification sheet and no "Always" location sheet: both would cover the screen a
-        // journey is testing. Their own tests cover them.
-        defaults.set(true, forKey: "push.promptDismissed")
-        defaults.set(true, forKey: AlwaysLocationAskStore.systemPromptKey)
         if env["LORE_FAKE_OFFLINE"] == "1" { setOffline(true) }
         // Started once the app is up: a cold launch on a busy simulator is slow, not a hang.
         let watchdogDir = lock.withLock { outputDir }

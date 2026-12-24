@@ -200,8 +200,11 @@ struct WeekBandLabel: View {
 /// the header puts it behind the wordmark.
 struct WeekKicker: View {
     let text: String
+    /// What VoiceOver reads, when it isn't `text`.
+    var spoken: String? = nil
     var body: some View {
         Text(text)
+            .accessibilityLabel(spoken ?? text)
             .font(WeekType.mono(CGFloat(FeedHeaderSpec.kickerSize)))
             .foregroundColor(Facelift.Colors.textSecondary)
             .tabSkyScrim()
@@ -560,6 +563,7 @@ struct WeekPlaceCardView: View {
     /// The why line is a friend's favorite or "saved": it reads in the text color.
     let whyIsPersonal: Bool
     let photoURL: String?
+    var coordinate: ExploreCoordinate? = nil
     let saved: Bool
     let onOpen: () -> Void
     let onSave: () -> Void
@@ -570,7 +574,7 @@ struct WeekPlaceCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: onOpen) {
-                WeekPhoto(url: photoURL)
+                PlacePicture(name: name, area: area, coordinate: coordinate, photoURL: photoURL)
                     .frame(width: 158, height: 200)
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -580,6 +584,7 @@ struct WeekPlaceCardView: View {
             .accessibilityHint("Opens the place")
             .overlay(alignment: .topTrailing) {
                 Button {
+                    FaceliftHaptics.answer(adds: !saved)
                     onSave()
                     if !saved && !reduceMotion {
                         pop = true
@@ -628,6 +633,11 @@ struct WeekShelfPlace: Identifiable, Equatable {
     let why: String
     let whyIsPersonal: Bool
     let photoURL: String?
+    var coordinate: ExploreCoordinate? = nil
+
+    var place: WeekPlace {
+        WeekPlace(name: name, area: area, latitude: coordinate?.latitude, longitude: coordinate?.longitude)
+    }
 }
 
 /// A sideways shelf of place cards (`.pcards`), 16 pt in, 12 pt apart.
@@ -642,7 +652,7 @@ struct WeekPlaceShelf: View {
             LazyHStack(alignment: .top, spacing: 12) {
                 ForEach(places) { p in
                     WeekPlaceCardView(name: p.name, area: p.area, why: p.why, whyIsPersonal: p.whyIsPersonal,
-                                      photoURL: p.photoURL, saved: saved.contains(p.id),
+                                      photoURL: p.photoURL, coordinate: p.coordinate, saved: saved.contains(p.id),
                                       onOpen: { onOpen(p) }, onSave: { onSave(p) })
                 }
             }
@@ -696,9 +706,9 @@ struct WeekCaughtUp: View {
 
 // MARK: - The seen nights
 
-/// The friends' nights you've scrolled past, on this phone only (no new server data): the feed's
-/// "earlier · you haven't seen these" band leaves out older nights already seen. Keeps the most
-/// recent 1500.
+/// The friends' nights you've scrolled past, on this phone only (no new server data): older ones
+/// leave the feed's "earlier · you haven't seen these" band for "nights you've seen" at its end
+/// (`SeenAgainStore`). Keeps the most recent 1500.
 final class WeekSeenStore {
     static let shared = WeekSeenStore(defaults: .standard)
     static let key = "week.seenNights"
@@ -726,6 +736,49 @@ final class WeekSeenStore {
     func clear() {
         ids = []
         defaults.removeObject(forKey: Self.key)
+    }
+}
+
+// MARK: - Your own nights
+
+/// Your own nights as the feed's week cards read them (the weekend recap, On this day). Read again
+/// on every load of the feed: kept from the first one, the recap still said "Out this weekend?" after
+/// you added your night, and On this day offered a night you had deleted.
+@MainActor
+final class WeekOwnNights: ObservableObject {
+    @Published private(set) var posts: [FeedPost] = []
+    /// Whether the server has answered.
+    private(set) var loaded = false
+    /// Only the newest read counts.
+    private var latest = 0
+    /// Where they come from. Tests swap these.
+    var fetch: () async throws -> [SBNight] = { try await SupabaseAPI.shared.fetchMyNights() }
+    var details: ([SBNight]) async -> [SBNight] = { await SupabaseAPI.shared.withCardDetails($0) }
+
+    /// A failed read keeps what was there.
+    func refresh(now: Date = Date(), calendar: Calendar = .current) async {
+        latest += 1
+        let turn = latest
+        guard let rows = try? await fetch() else { return }
+        // Your name and the photos, only for the nights a card can show: `fetchMyNights` has neither,
+        // so On this day opened your night as "someone"'s, with no photos.
+        let full = await details(rows.filter { Self.isShown($0.date, now: now, calendar: calendar) })
+        guard turn == latest else { return }
+        let byId = Dictionary(full.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        posts = rows.map { (byId[$0.id] ?? $0).toFeedPost(now: now) }
+        loaded = true
+    }
+
+    /// The photos' links signed again, for the ones that run out while the feed is open.
+    func replacePhotoURLs(_ links: SignedPhotoLinks) { posts.replacePhotoURLs(links) }
+
+    /// Whether a week card can show a night of this date: one from this day in an earlier year, or,
+    /// Monday to Wednesday, last weekend's.
+    static func isShown(_ nightDate: String, now: Date, calendar: Calendar) -> Bool {
+        let day = String(nightDate.prefix(10)), today = WeekRhythm.dayString(now, calendar: calendar)
+        if day < today, day.dropFirst(5) == today.dropFirst(5) { return true }
+        return WeekRhythm.lens(at: now, calendar: calendar) == .yourWeekend
+            && WeekRhythm.lastWeekend(before: now, calendar: calendar).contains(nightDate: day)
     }
 }
 

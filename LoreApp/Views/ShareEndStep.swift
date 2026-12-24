@@ -1,73 +1,62 @@
 import SwiftUI
 import LoreCore
 
-/// A1 (Noah, Dec 17): the add flow's last screen, after "Who was there?" (or Skip). The night's
-/// share card, saying who was there, with one Share button (the iPhone share sheet with the card
-/// image: Instagram, Messages and Save Image are in it) and "Not now". The night is saved either
-/// way; the card can still be edited and shared from the night, as before.
+/// The add flow's last screen, after "Who was there?": the night's rank and what moved, its share
+/// card, a small "Anyone else?" and Share, and one big Done (Noah, Dec 23: most people keep their
+/// nights in Lore, so Done leads). The night is saved already; the card can still be edited and
+/// shared from the night.
 struct ShareEndView: View {
     /// The card: the reveal's (photos still on the phone) with who was there after "Who was there?".
     let data: ShareCardData
-    /// "Saved · #2 of your nights" (`ShareEnding.savedLine`).
-    let savedLine: String
+    let headline: ShareEnding.Headline
     /// Closes the add flow (to Profile → Nights, on the night).
     let onClose: () -> Void
-    /// False draws the card in place at once, so a screenshot never catches it midway.
+    /// Back to "Who was there?". Nil leaves the button out.
+    var onWho: (() -> Void)? = nil
+    /// False draws everything in place at once, with no haptic: a screenshot, or the second look
+    /// after "Anyone else?".
     var animatesIn: Bool = true
-    /// Log a night v2's one page: "Ava moved closer" and anything earned tonight, above the card.
-    var moments: [LogEndMoment] = []
-    /// The "Share the night" heading (the v2 page has none: the card is the page).
-    var showsTitle: Bool = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var shown = false
-    @State private var picks: [String] = []
-    @State private var backdrop: UIImage? = nil
     @State private var sharing: SharedImage? = nil
     @State private var status: String? = nil
+
+    private var mainPhoto: String? { Self.startingPicks(data).first }
+    private var photo: UIImage? { mainPhoto.flatMap { data.localImages[$0] } }
+    private var prints: [UIImage] { data.storyPrints(main: mainPhoto, images: data.localImages) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
             if typeSize.isAccessibilitySize {
-                // "Not now" has the top line to itself, and stays there: always a way out.
-                notNowButton.frame(maxWidth: .infinity, alignment: .trailing)
-                // Accessibility text: everything else scrolls, the card at a set size, Share after it.
+                // Accessibility text: the page scrolls and Done stays under it, always a way out.
                 ScrollView {
                     VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                        savedLabel(Self.stackedSavedLine(savedLine))
-                        if !moments.isEmpty { LogEndMomentsCard(moments: moments, animatesIn: animatesIn) }
-                        if showsTitle { title }
+                        headlineView
                         card(scale: 0.72).frame(maxWidth: .infinity)
-                        actions
+                        smallButtons
                     }
                     .padding(.bottom, Theme.spaceXL)
                 }
                 .fadesAtBottom()
             } else {
-                topRow
-                if !moments.isEmpty { LogEndMomentsCard(moments: moments, animatesIn: animatesIn) }
-                if showsTitle { title }
-                // The card takes the room left between the title and the buttons.
+                headlineView
+                // The card takes the room left between the words and the buttons.
                 GeometryReader { geo in
-                    let scale = min(geo.size.width / ShareCardView.size.width,
-                                    geo.size.height / ShareCardView.size.height)
+                    let scale = min(geo.size.width / ShareCardCanvas.size.width,
+                                    geo.size.height / ShareCardCanvas.size.height)
                     card(scale: max(scale, 0.1))
                         .frame(width: geo.size.width, height: geo.size.height)
                 }
                 .padding(.vertical, Theme.spaceSM)
-                actions
+                smallButtons
             }
+            // The night is saved already: Done answers like the plus, as the finger lands.
+            LNButton(title: LogEnd.done, answersOnTouch: true, action: onClose)
+            .accessibilityIdentifier("share.done")
         }
-        .task {
-            picks = Self.startingPicks(data)
-            if !animatesIn || reduceMotion || MotionEnv.still {
-                shown = true
-            } else {
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { shown = true }
-            }
-            await makeBackdrop()
-        }
+        .task { celebrate() }
         .sheet(item: $sharing) { shared in
             ShareSheet(items: shared.items) { sent in
                 guard sent else { return }
@@ -80,105 +69,128 @@ struct ShareEndView: View {
         .failureHaptic(status)
     }
 
-    /// "✓ Saved · #2 of your nights", and "Not now" at the top right.
-    private var topRow: some View {
-        HStack(alignment: .center, spacing: Theme.spaceSM) {
-            savedLabel(savedLine)
-            Spacer(minLength: Theme.spaceSM)
-            notNowButton
+    /// The rank and the card spring in with the reveal's own taps: medium then light for a rank,
+    /// one soft tap without one.
+    private func celebrate() {
+        guard !shown else { return }
+        guard animatesIn else { shown = true; return }
+        LNHaptics.play((headline.rank == nil ? RevealTier.meh : .good).haptics)
+        if reduceMotion || MotionEnv.still {
+            shown = true
+        } else {
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { shown = true }
         }
     }
 
-    private func savedLabel(_ line: String) -> some View {
-        Label {
-            Text(line.lowercased()).lnMono(12).foregroundColor(LN.text2)
-                .fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: "checkmark").font(.system(size: 12, weight: .heavy)).foregroundColor(LN.faceColor(.loved))
+    // MARK: The words
+
+    /// "#2 of your nights", then "Just ahead of Dinner at Dante".
+    private var headlineView: some View {
+        let stacked = typeSize.isAccessibilitySize
+        let row = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                          : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+        return VStack(alignment: .leading, spacing: 4) {
+            row {
+                if let rank = headline.rank {
+                    Text(rank).lnSerif(stacked ? 40 : 54)
+                        .foregroundStyle(LN.gradient)
+                        .lineLimit(1).minimumScaleFactor(0.5)
+                        // The italic's last letter leans past its width.
+                        .padding(.trailing, 4)
+                        .scaleEffect(shown ? 1 : 0.6, anchor: .bottomLeading)
+                }
+                Text(headline.words).lnSerif(headline.rank == nil ? 30 : 23).foregroundColor(LN.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(headline.lines, id: \.self) { line in
+                Text(line).ln(15).foregroundColor(LN.text2)
+                    .lineLimit(stacked ? nil : 1)
+            }
         }
+        .opacity(shown ? 1 : 0)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(headline.spoken)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("share.headline")
     }
 
-    private var notNowButton: some View {
-        // The only Done in the flow (Log a night v2, `.edone`).
-        Button(action: { LNHaptics.play(.success); onClose() }) {
-            Text(LogEnd.done)
-                .ln(16, .bold).foregroundColor(LN.bg)
-                .padding(.horizontal, 20).frame(minHeight: 44)
-                .background(Capsule().fill(LN.text))
-                .fixedSize()
-        }
-        .buttonStyle(LNPressStyle())
-        .accessibilityIdentifier("share.done")
-    }
-
-    /// "Saved" over "#2 of your nights", where the line is too long for one row: it breaks at the
-    /// dot and drops it, rather than leaving the dot at the end of the first line.
-    static func stackedSavedLine(_ line: String) -> String {
-        line.replacingOccurrences(of: " · ", with: "\n")
-    }
-
-    private var title: some View {
-        Text(ShareEnding.title)
-            .font(Theme.display).foregroundColor(Theme.text)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityAddTraits(.isHeader)
-    }
+    // MARK: The card
 
     /// The card as it will be shared, scaled to fit. Read as one image.
     private func card(scale: CGFloat) -> some View {
-        ShareCardView(data: data, images: data.localImages, picked: picks, backdrop: backdrop)
+        StoryCardView(data: data, photo: photo, prints: prints)
             .scaleEffect(scale)
-            .frame(width: ShareCardView.size.width * scale, height: ShareCardView.size.height * scale)
+            .frame(width: ShareCardCanvas.size.width * scale, height: ShareCardCanvas.size.height * scale)
             .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous))
             .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
             .scaleEffect(shown ? 1 : 0.94)
             .opacity(shown ? 1 : 0)
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isImage)
-            .accessibilityLabel(Self.cardLabel(data))
+            // What the clip shape cuts off would still take taps from the buttons (#385).
+            .allowsHitTesting(ShareCardCanvas.takesTaps)
     }
 
-    /// Share, then the line under it.
-    private var actions: some View {
-        VStack(spacing: Theme.spaceSM) {
-            // Log a night v2's `.cta`, as on every other page of the flow.
-            LNButton(title: ShareEnding.share, action: share)
-                .accessibilityIdentifier("share.share")
+    // MARK: The buttons
+
+    /// "Who was there?" (or "Anyone else?") and Share, side by side, or one over the other when they don't fit.
+    private var smallButtons: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
             if let status {
                 Text(status).lnMono(11.5).foregroundColor(LN.text2)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(ShareEnding.footnote)
-                .lnMono(11.5).foregroundColor(LN.text2)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.spaceSM) {
+                    whoButton
+                    Spacer(minLength: 0)
+                    shareButton
+                }
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    whoButton
+                    shareButton
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var whoButton: some View {
+        if let onWho {
+            smallButton(ShareEnding.who(person: data.person), icon: "person.badge.plus", action: onWho)
+                .accessibilityIdentifier("share.who")
         }
     }
 
-    private func share() {
-        var background = backdrop
-        if background == nil, let key = picks.first, let photo = data.localImages[key] {
-            background = NightBackdrop.make(from: photo)
+    private var shareButton: some View {
+        smallButton(ShareEnding.share, icon: "square.and.arrow.up", action: share)
+            .accessibilityIdentifier("share.share")
+    }
+
+    private func smallButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Image(systemName: icon).accessibilityHidden(true)
+                Text(title).lineLimit(1)
+            }
+            .ln(15, .semibold)
+            .foregroundColor(LN.text)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .background(Capsule().fill(LN.fill))
+            .contentShape(Capsule())
         }
-        if let shared = SharedImage(ShareCardView.render(data: data, images: data.localImages, picked: picks,
-                                                          backdrop: background)) {
+        .buttonStyle(LNPressStyle())
+    }
+
+    private func share() {
+        FaceliftHaptics.answer()
+        if let shared = SharedImage(StoryCardView.render(data: data, photo: photo, prints: prints)) {
             status = nil
             sharing = shared
         } else {
             ErrorReporter.shared.report(message: "Share card render returned no image", source: "share_end.render")
             status = "Couldn't build the card. Try again."
         }
-    }
-
-    /// The main photo's background, made off the main thread, as the share editor makes it.
-    @MainActor
-    private func makeBackdrop() async {
-        guard backdrop == nil, let key = picks.first, let photo = data.localImages[key] else { return }
-        let input = SendableImage(image: photo)
-        backdrop = await Task.detached(priority: .userInitiated) {
-            SendableImage(image: input.image.flatMap(NightBackdrop.make(from:)))
-        }.value.image
     }
 
     /// The photos the card opens with, as the share editor would pick them: the cover first, then
@@ -188,24 +200,22 @@ struct ShareEndView: View {
                                       stops: data.photoStops, cover: data.coverURL,
                                       cap: ShareCardView.maxPhotos).ids
     }
-
-    /// "Share card: WV Holiday Bar Crawl, with Ben, Jake & Sam, Sat, Dec 12, 2026".
-    static func cardLabel(_ data: ShareCardData) -> String {
-        ["Share card: \(data.title)", withLine(data.person), data.dayLine]
-            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
-    }
 }
 
 #if DEBUG
 /// `share-end`: A1, the add flow's last screen, for WV Holiday Bar Crawl with Sam and Maya and two
-/// photos on the phone. `share-end-dark` in Dark mode. Made-up data, no network.
+/// photos on the phone. `share-end-dark` in Dark mode. `share-end-solo`: nobody added. Made-up data, no network.
 struct ShareEndShotScreen: View {
-    static let screens = ["share-end", "share-end-dark"]
+    static let screens = ["share-end", "share-end-dark", "share-end-solo"]
     let name: String
 
+    private var solo: Bool { name == "share-end-solo" }
+
     var body: some View {
-        ShareEndView(data: Self.data, savedLine: ShareEnding.savedLine(position: 2, total: 12),
-                     onClose: {}, animatesIn: false)
+        ShareEndView(data: solo ? RevealStepView.shareData(for: Self.result) : Self.data,
+                     headline: ShareEnding.headline(position: 2, total: 12, bucket: .loved, passed: "Dinner at Dante",
+                                                    moment: solo ? nil : LogEnd.nightsWith("Sam", 5)),
+                     onClose: {}, onWho: {}, animatesIn: false)
             .padding(AddFlowView.edgePadding)
             .background(Theme.background.ignoresSafeArea())
             .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)

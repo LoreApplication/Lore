@@ -1,10 +1,13 @@
 import Foundation
 
-// Profile v2's shelf (mockups 4A, 4B, 4E and 5A, Dec 17; kept simple on Noah's call): under the
-// profile's buttons, one row with your #1 night ("#1 all time · Aug 2026") and Lately (your last
-// few nights). Your #1's ••• (or a long press) has two things: Hide from my profile, and Share
-// this night. Hidden means hidden for everyone, and nothing on a friend's screen says so; you
-// get one quiet line in its place to show it again.
+// A profile's Nights tab (Profile v2; Noah, Dec 23 2026: fewer, bigger photos, so it feels like
+// your best nights and not a list). From the top: your #1 as a big photo card, Lately as photo
+// cards you swipe, the next few of your ranked nights with one "All nights" row under them, your
+// Hall of Fame, and the calendar last. A friend's Nights tab has the same pieces.
+//
+// Your #1's ••• (or a long press) has two things: Hide from my profile, and Share this night.
+// Hidden means hidden for everyone, and nothing on a friend's screen says so; you get one quiet
+// line to show it again.
 //
 // Pure logic and copy only; the views are in LoreApp/Views/ProfileShelf.swift.
 
@@ -23,14 +26,27 @@ public struct ShelfCandidate: Equatable, Sendable {
     }
 }
 
-/// How the shelf is drawn.
-public enum ShelfLayout: Equatable, Sendable {
-    /// Nothing at all: no card, no heading, no placeholder.
+/// How Lately is drawn.
+public enum LatelyLook: Equatable, Sendable {
+    /// Nothing at all: no heading, no placeholder.
     case none
-    /// The #1 alone, as the small dated card (4A).
-    case card
-    /// "Top night" and "Lately" (or Lately alone) in one row (5A).
-    case row
+    /// One night: a card as wide as the page, so it never looks like a row with one missing.
+    case single
+    /// Photo cards you swipe sideways.
+    case swipe
+    /// Accessibility sizes: full-width cards, one under the other.
+    case list
+}
+
+/// The ranked nights under Lately, and whether an "All nights" row goes under them.
+public struct TopRows: Equatable, Sendable {
+    public let nightIds: [String]
+    public let hasMore: Bool
+
+    public init(nightIds: [String], hasMore: Bool) {
+        self.nightIds = nightIds
+        self.hasMore = hasMore
+    }
 }
 
 public enum ProfileShelf {
@@ -56,12 +72,38 @@ public enum ProfileShelf {
         return out
     }
 
-    public static func layout(hasTop: Bool, latelyCount: Int) -> ShelfLayout {
-        switch (hasTop, latelyCount > 0) {
-        case (false, false): return .none
-        case (true, false): return .card
-        default: return .row
+    public static func latelyLook(count: Int, accessibilitySize: Bool) -> LatelyLook {
+        if count <= 0 { return .none }
+        if count == 1 { return .single }
+        return accessibilitySize ? .list : .swipe
+    }
+
+    /// The ranked nights shown under Lately: with the #1 above them, your top 5.
+    public static let topRowsLimit = 4
+
+    /// The next nights in the ranking after the #1, in ranking order.
+    ///
+    /// - The first ranked night is never one of them: it's the big card (`topId`), or it's hidden
+    ///   (`topId` nil), and a hidden night isn't put first here instead.
+    /// - None when Lately already shows every other night (a new account): nothing is shown twice.
+    /// - `landed`, a night just logged, is always one of them unless it's already the big card or
+    ///   on a Lately that stands alone, so the page has a place to scroll to.
+    public static func topRows(rankedIds: [String], topId: String?, lately: [String], landed: String? = nil,
+                               limit: Int = topRowsLimit) -> TopRows {
+        guard let lead = (topId ?? rankedIds.first)?.lowercased() else { return TopRows(nightIds: [], hasMore: false) }
+        let onLately = Set(lately.map { $0.lowercased() })
+        let rest = rankedIds.filter { $0.lowercased() != lead }
+        var shown = Set<String>()
+        if !rest.allSatisfy({ onLately.contains($0.lowercased()) }) {
+            shown = Set(rest.prefix(max(0, limit)).map { $0.lowercased() })
         }
+        if let landed = landed?.lowercased(), landed != topId?.lowercased(),
+           !(shown.isEmpty && onLately.contains(landed)) {
+            shown.insert(landed)
+        }
+        let rows = rankedIds.filter { shown.contains($0.lowercased()) }
+        let hasMore = !rows.isEmpty && rest.contains { !shown.contains($0.lowercased()) }
+        return TopRows(nightIds: rows, hasMore: hasMore)
     }
 
     // MARK: Copy
@@ -80,13 +122,20 @@ public enum ProfileShelf {
         return formatDateLabel(day, locale: locale)
     }
 
-    /// "#1 all time · Aug 2026", or just "#1 all time" without a date.
-    public static func cardLabel(day: String, locale: Locale = .current) -> String {
-        [rankLabel, monthYear(day, locale: locale)].compactMap { $0 }.joined(separator: " · ")
+    /// The line under the #1's title: "Aug 2026 · 2 stops · West Village". Nil with nothing to say.
+    public static func topDetail(day: String, detail: String?, locale: Locale = .current) -> String? {
+        let line = [monthYear(day, locale: locale), detail].compactMap { $0 }.joined(separator: " · ")
+        return line.isEmpty ? nil : line
     }
 
-    /// "#1 all time · Aug 2026" or "2 stops · West Village" with each part on its own line, where one
-    /// line is too narrow for both (a tile, or big text), so no dot is left hanging at its end.
+    /// The line under a Lately night's title: "Dec 12 · 3 stops", "Dec 12 · With you".
+    public static func latelyLine(day: String, detail: String?, locale: Locale = .current) -> String? {
+        let line = [shortDay(day, locale: locale), detail].compactMap { $0 }.joined(separator: " · ")
+        return line.isEmpty ? nil : line
+    }
+
+    /// "Aug 2026 · 2 stops" with each part on its own line, for big text, so no dot is left
+    /// hanging at a line's end.
     public static func stacked(_ line: String) -> String {
         line.replacingOccurrences(of: " · ", with: "\n")
     }
@@ -117,10 +166,18 @@ public enum ProfileShelf {
         return "\(when): \(title)" + (withYou ? ", with you" : "")
     }
 
-    public static let topHeading = "Top night"
     public static let latelyHeading = "Lately"
-    /// The heading at accessibility sizes, where the row becomes a list.
-    public static let listHeading = "Top night and lately"
+    /// Over the next few ranked nights.
+    public static let topRowsHeading = "Top nights"
+    public static let allNights = "All nights"
+
+    /// Over the calendar: "Your year", or "Sam's year" on a friend's profile.
+    public static func calendarHeading(friendFirstName: String? = nil) -> String {
+        guard let name = friendFirstName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+            return "Your year"
+        }
+        return "\(name)'s year"
+    }
     public static let hide = "Hide from my profile"
     public static let share = "Share this night"
     public static let menuLabel = "Options for your top night"

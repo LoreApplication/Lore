@@ -38,6 +38,8 @@ struct NightSkyView: View {
     /// The words on the sky, in this view's points: the sky is dimmed behind each.
     var pockets: [NightSkyPocket] = []
     var layer: NightSkyLayer = .all
+    /// How big the Moon is drawn, when it's up: the share card's is larger.
+    var moonRadius: Double = NightSkyScene.moonRadius
 
     init(place: NightSkyPlace, time: Date, slot: NightSkySlot = NightSkyVariant.current.slot,
          pockets: [NightSkyPocket] = []) {
@@ -46,16 +48,19 @@ struct NightSkyView: View {
         self.pockets = pockets
     }
 
-    init(sky: NightSkySnapshot, slot: NightSkySlot, pockets: [NightSkyPocket] = [], layer: NightSkyLayer = .all) {
+    init(sky: NightSkySnapshot, slot: NightSkySlot, pockets: [NightSkyPocket] = [], layer: NightSkyLayer = .all,
+         moonRadius: Double = NightSkyScene.moonRadius) {
         self.sky = sky
         self.slot = slot
         self.pockets = pockets
         self.layer = layer
+        self.moonRadius = moonRadius
     }
 
     var body: some View {
         Canvas { context, size in
-            let scene = NightSkyScene(sky: sky, width: Double(size.width), height: Double(size.height), slot: slot)
+            let scene = NightSkyScene(sky: sky, width: Double(size.width), height: Double(size.height), slot: slot,
+                                      moonRadius: moonRadius)
             NightSkyPainter.paint(&context, size: size, scene: scene, pockets: pockets, layer: layer)
         }
         .allowsHitTesting(false)
@@ -527,12 +532,11 @@ struct NightSkySpokenLine: View {
     }
 }
 
-/// The sizes V4's words take: smaller on the Feed card than on the night page.
+/// The sizes V4's words take on the night page.
 struct NightSkyV4WordsStyle {
     let titleSize: Double
     let scoreSize: Double
 
-    static let card = NightSkyV4WordsStyle(titleSize: NightSkyV4Layout.cardTitleSize, scoreSize: NightSkyV4Layout.cardScoreSize)
     static let page = NightSkyV4WordsStyle(titleSize: NightSkyV4Layout.pageTitleSize, scoreSize: NightSkyV4Layout.pageScoreSize)
 }
 
@@ -552,8 +556,8 @@ struct NightSkyV4WordsView: View {
     /// "Sky over Smalls at 1:20 AM: waxing gibbous moon, Orion."
     let skySpoken: String
     let style: NightSkyV4WordsStyle
-    /// On the Feed card the name is how VoiceOver opens the night.
-    var onOpen: (() -> Void)? = nil
+    /// For the lock by the date of your own Only me night.
+    var nightId: String? = nil
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var faceBase: CGFloat = 28
@@ -571,7 +575,7 @@ struct NightSkyV4WordsView: View {
 
     @ViewBuilder private var dateText: some View {
         if !dateLine.isEmpty {
-            NightSkyV4DateText(line: dateLine)
+            OnlyMeDated(nightId: nightId, color: skyInk(NightSkyInk.date)) { NightSkyV4DateText(line: dateLine) }
         }
     }
 
@@ -584,7 +588,7 @@ struct NightSkyV4WordsView: View {
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             .onNightSky(lineHeight: NightSkyType.titleLineHeight(size))
-            .modifier(NightSkyOpenTraits(onOpen: onOpen))
+            .accessibilityAddTraits(.isHeader)
             .overlay(alignment: .bottomLeading) { NightSkySpokenLine(text: skySpoken) }
     }
 
@@ -680,7 +684,7 @@ private struct NightSkyV4ScoreView: View {
 }
 
 /// The name is a header; on the Feed card it is also how VoiceOver opens the night.
-private struct NightSkyOpenTraits: ViewModifier {
+struct NightSkyOpenTraits: ViewModifier {
     let onOpen: (() -> Void)?
 
     func body(content: Content) -> some View {
@@ -925,7 +929,4 @@ extension ShareCardData {
         }
         return NightSkyMoment.of(date: nightDate, stops: stops)
     }
-
-    /// Which share card this night gets: C1 on the sky when its date is known.
-    var usesSkyCard: Bool { NightSkyCardVariant.current == .c1 && skyMoment != nil }
 }

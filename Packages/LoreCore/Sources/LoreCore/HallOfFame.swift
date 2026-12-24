@@ -252,7 +252,7 @@ public enum HallOfFame {
 
     // The ask on the reveal, after the rank lands. It never pulses and there's nothing to dismiss.
     public static let askTitle = "Hall of Fame?"
-    public static let askLine = "Yours to call. Goes on your profile."
+    public static let askLine = "The year's best nights, on your profile."
     public static let askYes = "Yes"
     public static let markedTitle = "Hall of Fame"
     public static let markedLine = "On your profile. Tap to undo."

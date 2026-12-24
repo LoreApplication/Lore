@@ -127,6 +127,16 @@ final class PendingTokenMaker {
     private var inFlight: [String: Task<String?, Never>] = [:]
     /// People whose last try got no answer: the row may be there, with only its reply lost.
     private var unanswered: Set<String> = []
+    /// People whose spot isn't held yet: the night hasn't reached the server, or there was no answer.
+    private var notHeld: Set<String> = []
+    /// The night's own save can still be on its way when the first invite goes out, and until it lands
+    /// the server refuses the row: asked again after each of these. Tests shorten it.
+    var waitsForTheNight: [UInt64] = [1_000_000_000, 1_500_000_000, 2_500_000_000]
+    /// Set for a night saved before: a person on it may have a row already, with a link out. It's looked
+    /// for before one is made, and never taken back here (`editPeople` does that, once saved).
+    var usesRowsOnTheNight = false
+    /// People whose row was on the night already.
+    private var alreadyThere: Set<String> = []
     /// The token of a row already on the night for this name. Tests swap it.
     var find: (_ nightId: String, _ name: String) async -> String? = { night, name in
         await SupabaseAPI.shared.fetchPendingNightTags(nightId: night)
@@ -150,26 +160,38 @@ final class PendingTokenMaker {
         guard !unavailable, let nightId = person.nightId ?? self.nightId, SupabaseAPI.isUUID(nightId) else { return nil }
         let create = self.create
         let find = self.find
-        let askFirst = unanswered.contains(person.key)
+        let retrying = unanswered.contains(person.key)
+        let askFirst = retrying || usesRowsOnTheNight
         let task = Task<String?, Never> { @MainActor in
             // Asked again after a lost reply: use the row it made instead of adding them twice.
             if askFirst, let made = await find(nightId, person.name) {
                 self.unanswered.remove(person.key)
+                if !retrying { self.alreadyThere.insert(person.key) }
                 return made
             }
-            do {
-                let token = try await create(nightId, person.name, person.phoneHash)
-                self.unanswered.remove(person.key)
-                return token
-            } catch let error as SupabaseAPI.Err {
-                if case .missingTable = error { self.unavailable = true }
-                if case .http(let status, _, _) = error, status == 404 { self.unavailable = true }
-                return nil
-            } catch {
-                self.unanswered.insert(person.key)
-                return nil
+            var waits = self.waitsForTheNight[...]
+            while true {
+                do {
+                    let token = try await create(nightId, person.name, person.phoneHash)
+                    self.unanswered.remove(person.key)
+                    return token
+                } catch let error as SupabaseAPI.Err {
+                    if case .missingTable = error { self.unavailable = true }
+                    if case .http(let status, _, _) = error, status == 404 { self.unavailable = true }
+                    guard Self.meansNoNightYet(error) else { return nil }
+                    guard let wait = waits.popFirst() else {
+                        self.notHeld.insert(person.key)
+                        return nil
+                    }
+                    try? await Task.sleep(nanoseconds: wait)
+                } catch {
+                    self.unanswered.insert(person.key)
+                    self.notHeld.insert(person.key)
+                    return nil
+                }
             }
         }
+        notHeld.remove(person.key)
         inFlight[person.key] = task
         let token = await task.value
         inFlight[person.key] = nil
@@ -177,12 +199,26 @@ final class PendingTokenMaker {
         return token
     }
 
+    /// Why their invite can't go yet, or nil when it can. Sent now it would say "you were there" with a
+    /// link that has no night in it, and they'd join to an empty Lore. (Before the migration, or when the
+    /// server won't make a row at all, the plain link still goes.)
+    @MainActor
+    func holdUp(for person: PendingPerson) -> String? { notHeld.contains(person.key) ? Self.notHeldLine : nil }
+
+    /// Not your night (42501) or no such night (23503): how the server answers about one it doesn't have.
+    private static func meansNoNightYet(_ error: SupabaseAPI.Err) -> Bool {
+        if case .http(_, let code, _) = error { return code == "42501" || code == "23503" }
+        return false
+    }
+
+    static let notHeldLine = "Your night is still saving, so their link isn't ready. Try again in a moment."
+
     /// Takes them off the night on the server too (their row), if one was made.
     @MainActor
     func forget(_ name: String, delete: (String) async -> Void = { await SupabaseAPI.shared.deletePendingNightTag(token: $0) }) async {
         let key = whoKey(name)
         if let running = inFlight[key] { _ = await running.value }
-        guard let token = tokens.removeValue(forKey: key) else { return }
+        guard !alreadyThere.contains(key), let token = tokens.removeValue(forKey: key) else { return }
         await delete(token)
     }
 
@@ -192,7 +228,7 @@ final class PendingTokenMaker {
     @MainActor
     func forgetAll(keeping: Set<String> = [],
                    delete: (String) async -> Void = { await SupabaseAPI.shared.deletePendingNightTag(token: $0) }) async {
-        for key in Array(tokens.keys) where !keeping.contains(key) {
+        for key in Array(tokens.keys) where !keeping.contains(key) && !alreadyThere.contains(key) {
             if let token = tokens.removeValue(forKey: key) { await delete(token) }
         }
     }
@@ -333,9 +369,9 @@ enum InvitePreviewLoader {
         var isPrivate: Bool?
         if let nightId, SupabaseAPI.isServerNightId(nightId) {
             // This answer only, never the shared cache: a failed read leaves the cache as it was
-            // (`OwnNightVisibility.load`), and Only me doesn't update it, so a night loaded as
-            // public and then made private went out with its title and stops on a flaky
-            // connection.
+            // (`OwnNightVisibility.load`), and a night made private on another phone isn't in it, so
+            // a night loaded as public and then made private went out with its title and stops on a
+            // flaky connection.
             isPrivate = await visibility.fetch([nightId])?[nightId.lowercased()]
         }
         return InviteNightPreview(title: preview.title, date: preview.date, isPrivate: isPrivate, stops: preview.stops)

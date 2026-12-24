@@ -82,6 +82,11 @@ struct EditProfileView: View {
                     .disabled(status.fieldsDisabled)
 
                     nameFontRow
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        FieldLabel(label: "Header color")
+                        ProfileAccentPicker()
+                    }
                         .disabled(status.fieldsDisabled)
 
                     VStack(alignment: .leading, spacing: 6) {

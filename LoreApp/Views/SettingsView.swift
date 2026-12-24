@@ -132,12 +132,20 @@ struct SettingsView: View {
             FollowRequestsView(isPresented: $showRequests)
         }
         .sheet(isPresented: $showDeleteAccount) {
-            DeleteAccountView(auth: auth, isPresented: $showDeleteAccount)
+            DeleteAccountView(auth: auth, isPresented: $showDeleteAccount, closeSheets: {
+                // Settings going takes the delete page on top of it too.
+                isPresented = false
+                await SheetsClosed.wait()
+            })
         }
         .confirmationDialog("Log out of Lore?", isPresented: $confirmLogOut, titleVisibility: .visible) {
             Button("Log out", role: .destructive) {
                 isPresented = false
-                Task { await auth.logOut() }
+                Task {
+                    // The login screen replaces the app under this sheet: gone first, then log out.
+                    await SheetsClosed.wait()
+                    if auth.isLoggedIn { await auth.logOut() }
+                }
             }
             Button("Cancel", role: .cancel) {}
         }
@@ -536,6 +544,23 @@ struct SettingsView: View {
         openURL(url) { accepted in
             if !accepted { showFeedbackFallback = true }
         }
+    }
+}
+
+/// Waits for the sheets over the app to finish closing, two seconds at most, so a log out never
+/// swaps the whole app out while they are still on it.
+@MainActor
+enum SheetsClosed {
+    static func wait(limit: TimeInterval = 2, anyUp: @MainActor () -> Bool = { SheetsClosed.anyUp }) async {
+        let start = ProcessInfo.processInfo.systemUptime
+        while anyUp(), ProcessInfo.processInfo.systemUptime - start < limit {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+    }
+
+    static var anyUp: Bool {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            .contains { !$0.isHidden && $0.rootViewController?.presentedViewController != nil }
     }
 }
 

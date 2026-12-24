@@ -206,7 +206,7 @@ class SimTestCase: XCTestCase {
             let contactsPrompt = XCUIApplication(bundleIdentifier: "com.apple.ContactsUI.LimitedAccessPromptView")
             alert = contactsPrompt.alerts.firstMatch
         }
-        guard alert.exists else { return false }
+        guard alert.exists else { return answerContactsPage() }
         let labels = alert.buttons.allElementsBoundByIndex.map(\.label)
         let allow = ["Allow While Using App", "Allow", "OK", "Continue", "Allow Full Access", "Share All Contacts"]
         let deny = ["Don\u{2019}t Allow", "Don't Allow", "Not Now", "Cancel"]
@@ -223,6 +223,50 @@ class SimTestCase: XCTestCase {
             return true
         }
         return false
+    }
+
+    /// iOS 18's second contacts page, after "Continue": a page, not an alert, asking whether to
+    /// share every contact or pick some. It covers the app, so nothing under it can be tapped.
+    private func answerContactsPage() -> Bool {
+        guard allowsPermissions else { return false }
+        let page = XCUIApplication(bundleIdentifier: "com.apple.ContactsUI.LimitedAccessPromptView")
+        let all = NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "Share All", "Allow Full")
+        for host in [page, springboard] {
+            let shareAll = host.buttons.matching(all).firstMatch
+            guard shareAll.exists else { continue }
+            let label = shareAll.label
+            shareAll.tap()
+            log("contacts page: tapped \(label)")
+            return true
+        }
+        return false
+    }
+
+    // MARK: First run
+
+    /// Steps 2 to 6 for a new account: Make it yours, the photo scan, and each permission, however
+    /// iOS answers. There's no way to close or skip them, so this walks every one to the tabs, or to
+    /// `ending` when first run opens something over them (New Year's Eve, January 1 to 7).
+    func walkFirstRun(shots: String, ending: XCUIElement? = nil) {
+        wait(button("firstRun.next"), "Make it yours", timeout: 40)
+        shot(shots)
+        let end = Date().addingTimeInterval(180)
+        let steps = ["firstRun.quiet", "perm.notNow", "perm.next", "perm.cta", "firstRun.next"]
+        while Date() < end {
+            if handleSystemAlerts(force: true) { continue }
+            if let ending, ending.exists { return }
+            // Going there: the tabs show for a moment first.
+            if ending == nil, button("tab.feed").exists, button("tab.feed").isHittable { return }
+            if let next = steps.map({ button($0) }).first(where: { $0.exists && $0.isEnabled }) {
+                tap(next, "a first-run step")
+            }
+            Thread.sleep(forTimeInterval: 0.6)
+        }
+        // In the failure itself, as the job's log is often all there is to read.
+        let onScreen = app.staticTexts.allElementsBoundByIndex.prefix(8).map(\.label).joined(separator: " | ")
+        let prompt = XCUIApplication(bundleIdentifier: "com.apple.ContactsUI.LimitedAccessPromptView")
+        let asked = prompt.buttons.allElementsBoundByIndex.prefix(6).map(\.label).joined(separator: " | ")
+        XCTFail("First run never reached the tabs. On screen: \(onScreen). Contacts page: \(asked)")
     }
 
     // MARK: Finding things
@@ -328,7 +372,11 @@ class SimTestCase: XCTestCase {
         var lines: [String] = []
         func walk(_ node: XCUIElementSnapshot) {
             if lines.count >= limit { return }
-            if node.elementType == .keyboard { return }
+            if node.elementType == .keyboard {
+                // Not its keys, but where it is: it can cover a button.
+                lines.append("  keyboard @\(Int(node.frame.minX)),\(Int(node.frame.minY))")
+                return
+            }
             if !node.label.isEmpty || !node.identifier.isEmpty {
                 lines.append("  \(node.elementType.rawValue) id=\(node.identifier) \"\(node.label)\" @\(Int(node.frame.minX)),\(Int(node.frame.minY))")
             }
@@ -484,16 +532,16 @@ class SimTestCase: XCTestCase {
     /// top: it opens the night's page, whose ••• has Edit details. Every other night is a row in
     /// Your nights below it, with Edit night on a long press (NightsView `simpleRows`).
     func editNightFromProfile(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
-        // Profile v2 (People · Nights · Gallery): no #1 card and no rows. Nights opens on a month
-        // calendar whose day button is "<date>: <title>"; it opens the night's page.
+        // Profile v2 (People · Nights · Gallery): the #1 card ("#1 all time, <month>: <title>"), a
+        // Lately card or the calendar's day ("<date>: <title>"); each opens the night's page.
         let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
         if exists(gallery, within: 3) {
-            // To the tabs, then down to the calendar under them as the tap needs.
+            // To the tabs, then down the page as the tap needs.
             scrollToProfileNightsTab()
             tap(button("Nights"), "Profile's Nights tab", file: file, line: line)
             let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                        ": ", title)).firstMatch
-            tap(day, "\(title) on the Nights calendar", file: file, line: line)
+            tap(day, "\(title) on the Nights tab", file: file, line: line)
             tap(wait(button("More"), "the night page's •••", file: file, line: line), "•••", file: file, line: line)
             tap(button("Edit details"), "Edit details on \(title)", file: file, line: line)
             return
@@ -539,7 +587,7 @@ class SimTestCase: XCTestCase {
     /// Answers ranking the way someone with opinions does: a gut take on each stop and the night,
     /// then picks between two nights, until `isDone` says so (given the buttons on screen).
     /// One snapshot per answer. Works on both ranking UIs: a logged night's (RankFun.swift: gut
-    /// takes, the showdown, face-offs; its climb screens move on by themselves) and the
+    /// takes, the showdown, face-offs; its climb screens wait for a tap) and the
     /// bucket-then-compare one (RevealStep.swift: suggested past nights, re-rank). Both carry the
     /// same `rank.bucket.*` / `rank.compare.*` identifiers.
     func rankUntil(_ isDone: (Set<String>) -> Bool, timeout: TimeInterval = 240, preferNew: Bool = true) {
@@ -551,7 +599,11 @@ class SimTestCase: XCTestCase {
                 log("ranking done after \(answers) answers")
                 return
             }
-            if names.contains("rank.bucket.loved") {
+            if names.contains("rank.climb.continue") {
+                // Where the stop landed. It takes taps once the row is in place.
+                Thread.sleep(forTimeInterval: 0.9)
+                if exists(button("rank.climb.continue"), within: 1) { button("rank.climb.continue").tap() }
+            } else if names.contains("rank.bucket.loved") {
                 let pick = answers % 4 == 3 ? "rank.bucket.fine" : "rank.bucket.loved"
                 // The snapshot can catch the last card on its way out: let the transition end,
                 // and if the card is gone, look again.

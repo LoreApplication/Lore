@@ -475,6 +475,41 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
         XCTAssertNotNil(raw.refresh)
     }
 
+    /// Settings and the delete page close while the signed-in app is still under them. The login screen
+    /// used to replace the app with both still up.
+    func testADeletedAccountsSheetsCloseBeforeTheLoginScreen() async throws {
+        // The delete wipes every preference: put this test host's back.
+        let bundle = try XCTUnwrap(Bundle.main.bundleIdentifier)
+        let before = UserDefaults.standard.persistentDomain(forName: bundle) ?? [:]
+        defer { UserDefaults.standard.setPersistentDomain(before, forName: bundle) }
+        let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
+        raw.access = fresh
+        raw.refresh = "refresh-1"
+        raw.uid = uid
+        let renewed = #"{"access_token":"\#(fresh)","refresh_token":"refresh-2","user":{"id":"\#(uid)"}}"#
+        SlowStubNetwork.start { rq in
+            if (rq.url?.path ?? "").hasPrefix("/auth/v1/token") { return .init(status: 200, body: renewed) }
+            return .init(status: 200, body: "[]")
+        }
+        let model = AuthModel()
+        var loggedInAsTheyClose: Bool?
+        var sessionAsTheyClose: String?
+        var finishesNextLaunch = false
+
+        let result = await model.deleteAccount(closeSheets: {
+            loggedInAsTheyClose = model.isLoggedIn
+            sessionAsTheyClose = SupabaseAPI.shared.accessToken
+            finishesNextLaunch = UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey)
+        })
+
+        XCTAssertEqual(result, .deleted)
+        XCTAssertEqual(loggedInAsTheyClose, true, "the app under the sheets is still there")
+        XCTAssertNil(sessionAsTheyClose, "but the session is already off the phone")
+        XCTAssertTrue(finishesNextLaunch, "closed at that moment, the next launch clears the rest")
+        XCTAssertFalse(model.isLoggedIn)
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey))
+    }
+
     func testStoppedDeleteHasItsOwnSentenceNotTheOfflineOne() {
         XCTAssertNotEqual(DeleteAccountError.stopped.errorDescription,
                           DeleteAccountError.offline(filesRemoved: false).errorDescription)

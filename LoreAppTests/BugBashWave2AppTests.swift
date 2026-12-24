@@ -6,24 +6,22 @@ import LoreCore
 @MainActor
 final class BugBashWave2AppTests: XCTestCase {
 
-    // MARK: First run's steps 4 to 6
+    // MARK: First run's place
 
-    /// They were only in memory: Lore closed during first run never showed them again.
-    func testPermissionStepsLeftAreKeptPerAccount() {
+    /// It was only in memory: Lore closed during first run never showed the later steps again.
+    func testFirstRunKeepsItsStepPerAccount() {
         let ann = "0de00000-0000-4000-8000-0000000000d1", bo = "0de00000-0000-4000-8000-0000000000d2"
-        let keys = [ann, bo].map { "onboardingPermissionStepsLeft.\($0)" }
+        let keys = [ann, bo].map { "lore.firstRunStage.\($0)" }
         let session = TestSession.signedIn(ann, also: keys)
         defer { session.end() }
 
-        XCTAssertFalse(Onboarding.permissionStepsLeft, "an account from before this never gets them again")
-        Onboarding.permissionStepsLeft = true
-        XCTAssertTrue(UserDefaults.standard.bool(forKey: keys[0]), "on disk, for the next launch")
+        XCTAssertEqual(FirstRunStage.saved, .style, "a new account starts at Make it yours")
+        FirstRunStage.permissions.save()
+        XCTAssertEqual(UserDefaults.standard.string(forKey: keys[0]), "permissions", "on disk, for the next launch")
         session.signIn(bo)
-        XCTAssertFalse(Onboarding.permissionStepsLeft, "someone else's first run is their own")
+        XCTAssertEqual(FirstRunStage.saved, .style, "someone else's first run is their own")
         session.signIn(ann)
-        XCTAssertTrue(Onboarding.permissionStepsLeft)
-        Onboarding.permissionStepsLeft = false
-        XCTAssertFalse(Onboarding.permissionStepsLeft)
+        XCTAssertEqual(FirstRunStage.saved, .permissions)
     }
 
     // MARK: The draft on screen

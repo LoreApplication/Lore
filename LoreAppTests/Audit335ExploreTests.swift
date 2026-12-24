@@ -28,26 +28,21 @@ final class Audit335ExploreTests: XCTestCase {
         XCTAssertEqual(ExploreView.fullHeight(total: 700, topBar: 0), 628, accuracy: 0.01, "before it's measured")
     }
 
-    /// 192: at large text the half sheet showed no more than the peek did.
-    func testHalfIsNeverShorterThanThePeek() {
+    /// 192: at large text raising the sheet showed no more than the peek did. There's no half sheet
+    /// now (Dec 23): the raised one is always taller than the low one can be.
+    func testTheRaisedSheetIsTallerThanThePeek() {
         for total: CGFloat in [568, 680, 760] {
-            let cap = ExploreView.peekCap(total: total, accessibility: true, topBar: 90)
-            for fit: CGFloat in [200, 400, 900] {
-                let half = ExploreView.halfHeight(total: total, fit: fit, peekCap: cap, accessibility: true)
-                XCTAssertGreaterThanOrEqual(half, min(fit, cap))
-                XCTAssertLessThanOrEqual(half, ExploreView.fullHeight(total: total, topBar: 90))
+            for large in [false, true] {
+                XCTAssertGreaterThan(ExploreView.fullHeight(total: total, topBar: 90),
+                                     ExploreView.peekCap(total: total, accessibility: large, topBar: 90))
             }
         }
-        XCTAssertEqual(ExploreView.halfHeight(total: 700, fit: 200, peekCap: 434, accessibility: false), 350,
-                       accuracy: 0.01, "half the screen at the standard sizes")
     }
 
     /// 17 and 185: pins sat behind the status bar and the search bar when the sheet left no map.
     func testPinsShowOnlyWhenTheOpenMapHasRoomForThem() {
-        let resting = ExploreView.restingCap(total: 700, accessibility: false, topBar: 70)
-        XCTAssertTrue(ExploreView.showsPins(total: 700, sheet: resting, topBar: 70))
-        let openNight = ExploreView.peekCap(total: 700, accessibility: false, topBar: 70)
-        XCTAssertTrue(ExploreView.showsPins(total: 700, sheet: openNight, topBar: 70))
+        let tallest = ExploreView.peekCap(total: 700, accessibility: false, topBar: 70)
+        XCTAssertTrue(ExploreView.showsPins(total: 700, sheet: tallest, topBar: 70))
         let full = ExploreView.fullHeight(total: 700, topBar: 70)
         XCTAssertFalse(ExploreView.showsPins(total: 700, sheet: full, topBar: 70))
     }

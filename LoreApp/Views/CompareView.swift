@@ -121,6 +121,7 @@ struct CompareView: View {
                       onClose: { isPresented = false }, onShare: shareAction) {
             content
         }
+        .loaderFades(loading && sides.isEmpty)
         .padding(18)
         .background(Theme.background.ignoresSafeArea())
         .task { await load() }
@@ -132,7 +133,10 @@ struct CompareView: View {
 
     /// Nil (no share button) until there's something to compare.
     private var shareAction: (() -> Void)? {
-        guard compareCanShare(sides) else { return nil }
+        // Your side of it is Only me: your rank isn't sent to anyone.
+        let visibility = OwnNightVisibility.shared
+        guard compareCanShare(sides), !visibility.hidesSharing(sourceNightId),
+              !visibility.hidesSharing(RankedCopies.copy(of: sourceNightId)) else { return nil }
         return {
             sharing = SharedImage(render())
         }

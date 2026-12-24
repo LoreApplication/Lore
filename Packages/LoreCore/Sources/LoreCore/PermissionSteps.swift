@@ -1,9 +1,11 @@
 import Foundation
 
-// MARK: - First run, steps 4 to 6 of 6: your people, your places, one a day
+// MARK: - First run, steps 4 to 6 of 6: your people, your places, the morning after
 //
 // Mockup: onboarding-perms, "the pick" (Dec 19 2026). Each permission is one Lore screen, then
-// Apple's prompt, then something you can see. Not now is always fine and costs nothing.
+// Apple's prompt, then something you can see. Nothing can be closed or skipped (Noah, Dec 22):
+// each is answered in Apple's prompt. After a no, one screen says what you'd go without, with a
+// way to change your mind and a way to go on. Lore never requires a permission (App Review 5.1.1).
 // The views are `PermissionStepsView` in the app; everything here is pure so tests can check it.
 
 /// The three permission steps, numbered as first run counts them.
@@ -34,17 +36,23 @@ public enum PermissionAnswer: Equatable, Sendable {
 public enum PermissionScreen: Equatable, Sendable {
     /// "Lore's better with your people."
     case peoplePrime
-    /// Not now or Don't Allow: "No rush."
+    /// Don't Allow on contacts: what you'd go without.
     case peopleLater
-    /// "Already on Lore", with Select all.
+    /// "Already on Lore", with Follow all.
     case peopleFound
     /// "Who do you go out with most?"
     case peopleGoTo
     /// "Lore can fill in your night for you."
     case placesPrime
-    /// "One a day, at most."
+    /// Don't Allow on location.
+    case placesLater
+    /// Motion & Fitness, still part of step 5: a stop, or just the ride there.
+    case motionPrime
+    /// Don't Allow on motion.
+    case motionLater
+    /// "The morning after."
     case notifyPrime
-    /// "You're set." (on) or "All good." (off). Both open the profile.
+    /// "You're set." (on), or what you'd go without (off). Both open the profile.
     case notifyDone(on: Bool)
     /// The steps are over: the profile opens.
     case finished
@@ -52,7 +60,7 @@ public enum PermissionScreen: Equatable, Sendable {
     public var step: PermissionStep? {
         switch self {
         case .peoplePrime, .peopleLater, .peopleFound, .peopleGoTo: return .people
-        case .placesPrime: return .places
+        case .placesPrime, .placesLater, .motionPrime, .motionLater: return .places
         case .notifyPrime, .notifyDone: return .notifications
         case .finished: return nil
         }
@@ -61,50 +69,68 @@ public enum PermissionScreen: Equatable, Sendable {
 
 /// What happened on a screen.
 public enum PermissionEvent: Equatable, Sendable {
-    /// The quiet "Not now" under the main button.
-    case notNow
-    /// The main button on a screen that asks for nothing ("Next", "Open my profile").
+    /// On from a screen that asks for nothing ("Next", "Go on without it", "Open my profile").
     case next
     /// iOS answered the contacts ask (or had answered already). `onLore`: accounts matched;
     /// `contacts`: contacts with a number Lore can see.
     case contactsAnswered(PermissionAnswer, onLore: Int, contacts: Int)
     /// Done or Skip for now on the go-to pick.
     case goToDone
-    /// iOS answered the location ask, whichever way.
-    case locationAnswered
+    /// iOS answered the location ask, or it was changed in Settings.
+    case locationAnswered(granted: Bool)
+    /// iOS answered the motion ask, or it was changed in Settings.
+    case motionAnswered(granted: Bool)
     /// iOS answered the notifications ask.
     case notificationsAnswered(granted: Bool)
 }
 
-/// Which screen comes next. A step whose permission iOS has already answered is skipped (only
-/// Settings can change it then), except contacts that are already allowed: the matches are the
-/// payoff, so the step still runs and its button goes straight to them.
+/// Which screen comes next. A step already allowed is skipped, except contacts: the matches are the
+/// payoff, so that step still runs and its button goes straight to them. A step already refused
+/// opens on what you'd go without, as only Settings can change it then.
 public struct PermissionStepsFlow: Equatable, Sendable {
     public let contacts: PermissionAnswer
     public let location: PermissionAnswer
+    /// `.allowed` on a phone that doesn't keep motion, so nothing is asked there.
+    public let motion: PermissionAnswer
     public let notifications: PermissionAnswer
 
-    public init(contacts: PermissionAnswer, location: PermissionAnswer, notifications: PermissionAnswer) {
+    public init(contacts: PermissionAnswer, location: PermissionAnswer, motion: PermissionAnswer = .allowed,
+                notifications: PermissionAnswer) {
         self.contacts = contacts
         self.location = location
+        self.motion = motion
         self.notifications = notifications
     }
 
     /// Where the steps start.
-    public var first: PermissionScreen {
-        contacts == .denied ? afterPeople : .peoplePrime
+    public var first: PermissionScreen { contacts == .denied ? .peopleLater : .peoplePrime }
+
+    private static func screen(_ answer: PermissionAnswer, ask: PermissionScreen, refused: PermissionScreen,
+                               after: PermissionScreen) -> PermissionScreen {
+        switch answer {
+        case .notAsked: return ask
+        case .denied: return refused
+        case .allowed, .limited: return after
+        }
     }
 
-    private var afterPeople: PermissionScreen { location == .notAsked ? .placesPrime : afterPlaces }
-    private var afterPlaces: PermissionScreen { notifications == .notAsked ? .notifyPrime : .finished }
+    private var afterPeople: PermissionScreen {
+        Self.screen(location, ask: .placesPrime, refused: .placesLater, after: afterPlaces)
+    }
+    private var afterPlaces: PermissionScreen {
+        Self.screen(motion, ask: .motionPrime, refused: .motionLater, after: afterMotion)
+    }
+    private var afterMotion: PermissionScreen {
+        Self.screen(notifications, ask: .notifyPrime, refused: .notifyDone(on: false), after: .finished)
+    }
 
     /// The screen after `screen` when `event` happens there. Anything that doesn't belong to the
     /// screen leaves it where it is.
     public func next(after screen: PermissionScreen, _ event: PermissionEvent) -> PermissionScreen {
         switch (screen, event) {
-        case (.peoplePrime, .notNow):
-            return .peopleLater
-        case (.peoplePrime, .contactsAnswered(let answer, let onLore, let contacts)):
+        // From the later screen too: they changed their mind in Settings.
+        case (.peoplePrime, .contactsAnswered(let answer, let onLore, let contacts)),
+             (.peopleLater, .contactsAnswered(let answer, let onLore, let contacts)):
             switch answer {
             case .limited:
                 // The ones they shared, plus Add more, even when none of them is on Lore yet.
@@ -121,11 +147,16 @@ public struct PermissionStepsFlow: Equatable, Sendable {
             return .peopleGoTo
         case (.peopleGoTo, .goToDone):
             return afterPeople
-        case (.placesPrime, .notNow), (.placesPrime, .locationAnswered):
+        case (.placesPrime, .locationAnswered(let granted)), (.placesLater, .locationAnswered(let granted)):
+            return granted ? afterPlaces : .placesLater
+        case (.placesLater, .next):
             return afterPlaces
-        case (.notifyPrime, .notNow):
-            return .notifyDone(on: false)
-        case (.notifyPrime, .notificationsAnswered(let granted)):
+        case (.motionPrime, .motionAnswered(let granted)), (.motionLater, .motionAnswered(let granted)):
+            return granted ? afterMotion : .motionLater
+        case (.motionLater, .next):
+            return afterMotion
+        case (.notifyPrime, .notificationsAnswered(let granted)),
+             (.notifyDone(on: false), .notificationsAnswered(let granted)):
             return .notifyDone(on: granted)
         case (.notifyDone, .next):
             return .finished
@@ -135,10 +166,10 @@ public struct PermissionStepsFlow: Equatable, Sendable {
     }
 }
 
-// MARK: - Already on Lore: Select all
+// MARK: - Already on Lore: Follow all
 
 /// The people a contact match found, and which of them the person follows (or asked to).
-/// Select all follows everyone here who isn't followed yet, in one tap.
+/// Follow all follows everyone here who isn't followed yet, in one tap.
 public struct FoundOnLore: Equatable, Sendable {
     /// Account ids, lowercased, in the order shown. Each once.
     public let ids: [String]
@@ -151,11 +182,11 @@ public struct FoundOnLore: Equatable, Sendable {
         self.followed = Set(followed.map { $0.lowercased() }).intersection(unique)
     }
 
-    /// Who Select all follows: everyone here not followed yet, in order.
-    public var selectAllTargets: [String] { ids.filter { !followed.contains($0) } }
+    /// Who Follow all follows: everyone here not followed yet, in order.
+    public var followAllTargets: [String] { ids.filter { !followed.contains($0) } }
 
     /// Everyone here is followed: the button reads "All followed".
-    public var allFollowed: Bool { !ids.isEmpty && selectAllTargets.isEmpty }
+    public var allFollowed: Bool { !ids.isEmpty && followAllTargets.isEmpty }
 
     public func isFollowed(_ id: String) -> Bool { followed.contains(id.lowercased()) }
 
@@ -262,22 +293,6 @@ public struct ContactHashRequest: Equatable, Sendable {
     }
 }
 
-// MARK: - Notifications: Not now means not now
-
-/// The feed's "Turn on notifications" card after first run. Someone who tapped Not now on step 6
-/// sees it again only after they log a night after that; everyone else as before. Never once iOS
-/// has an answer, and never after the card's own Not now.
-public enum NotificationReAsk {
-    /// - `nightsAtFirstRunNotNow`: how many nights they had when they tapped Not now on step 6,
-    ///   or nil when they didn't.
-    public static func feedCardShows(notDetermined: Bool, cardDismissed: Bool,
-                                     nightsAtFirstRunNotNow: Int?, nightCount: Int) -> Bool {
-        guard notDetermined, !cardDismissed else { return false }
-        guard let before = nightsAtFirstRunNotNow else { return true }
-        return nightCount > before
-    }
-}
-
 // MARK: - The backdrop behind the steps
 
 /// One star of the placeholder backdrop, in unit coordinates (0...1 across and down).
@@ -346,25 +361,36 @@ public enum OnboardingBackdropSpec {
 
 // MARK: - Copy
 
+/// What Lore says about contacts outside first run. Find Friends and people search send the numbers
+/// themselves (`match_contacts`), and the server keeps none of them.
+public enum ContactsCopy {
+    /// Markdown, for its link.
+    public static let matching = "Lore checks your contacts' numbers on its server to find friends. "
+        + "It doesn't keep or post them. [Privacy Policy](https://loreapplication.github.io/Lore/privacy.html)"
+}
+
 /// Every line on the three steps. No emoji, no guilt, and Not now is always fine.
 public enum PermissionStepsCopy {
-    public static let notNow = "Not now"
     public static let next = "Next"
+    /// On every screen after a no.
+    public static let changedMind = "I changed my mind"
+    public static let goOnWithout = "Go on without it"
 
     // 4 · Your people
     public static let peopleTitle = "Lore's better with"
     public static let peopleTitleEmphasis = "your people."
-    public static let peopleSubtitle = "Find who's already here."
+    public static let peopleSubtitle = "See which of your contacts are here."
     /// The privacy line (PR: "New data type: contacts (hashed phone numbers)"), its second
-    /// sentence in bold on screen.
+    /// sentence in bold on screen. About this step only: later checks send the numbers
+    /// (`ContactsCopy.matching`), and adding someone who isn't on Lore to a night keeps their name.
     public static let privacyLead = "Matched privately."
-    public static let privacyBold = "Names stay on your phone."
+    public static let privacyBold = "Sends coded numbers, no names."
     public static let privacyLine = privacyLead + " " + privacyBold
     public static let privacyDetail = "Nothing is posted, and nobody is told."
-    public static let peopleAction = "Find my people"
+    public static let peopleAction = "Continue"
 
-    public static let laterTitle = "No rush."
-    public static let laterSubtitle = "Your web grows from the nights you log."
+    public static let laterTitle = "Without contacts"
+    public static let laterSubtitle = "You'd look friends up one at a time."
     public static let laterLead = "Tag people when you log a night and they show up here."
     public static let laterBold = "Find friends"
     public static let laterTail = "is there whenever you want it."
@@ -373,8 +399,8 @@ public enum PermissionStepsCopy {
     public static let foundTitle = "Already on Lore"
     public static let foundSubtitle = "From your contacts. Follow who you like."
     public static let foundSubtitleLimited = "From the contacts you shared."
-    public static let selectAll = "Select all"
-    public static let selectAllDetail = "everyone here"
+    public static let followAll = "Follow all"
+    public static let followAllDetail = "everyone here"
     public static let allFollowed = "All followed"
     public static let follow = "Follow"
     public static let following = "Following"
@@ -416,34 +442,56 @@ public enum PermissionStepsCopy {
     // 5 · Your places
     public static let placesTitle = "Lore can fill in your"
     public static let placesTitleEmphasis = "night for you."
-    public static let placesSubtitle = "Where you went, when, and the sky over it."
+    public static let placesSubtitle = "Your location: where you went, and when."
     public static let whileUsingTitle = "While using"
     public static let whileUsingDetail = "Names the bar you're at when you log."
     public static let alwaysTitle = "Always"
     public static let alwaysDetail = "Notices where you stopped, so the morning after is already written."
     public static let placesTrust = "Places you stop, never your route. Friends never see where you are."
-    public static let placesAction = "Turn on location"
+    public static let placesAction = "Continue"
     /// The three stops on the map, in the night's order.
     public static let placesStops: [(name: String, time: String)] = [
         ("Bar Pisellino", "9:10 pm"), ("Employees Only", "11:05 pm"), ("Smalls", "1:20 am"),
     ]
 
-    // 6 · One a day
-    public static let notifyTitle = "One a day,"
-    public static let notifyTitleEmphasis = "at most."
-    public static let notifySubtitle = "The morning after a night out. That's it."
+    public static let placesLaterTitle = "Without location"
+    public static let placesLaterSubtitle = "You'd fill in your nights by hand."
+    public static let placesLaterRows: [(title: String, detail: String)] = [
+        ("No night waiting for you", "Lore writes it from where you stopped."),
+        ("No bar names filled in", "You'd search for each stop yourself."),
+    ]
+    public static let motionTitle = "A stop, or just"
+    public static let motionTitleEmphasis = "the ride there."
+    public static let motionSubtitle = "Your phone's motion tells the two apart."
+    public static let motionRows: [(title: String, detail: String)] = [
+        ("Still, walking or riding", "That's all Lore looks at, and only for the night it's writing."),
+        ("Stays on your phone", "It's never saved or sent."),
+    ]
+    public static let motionAction = "Continue"
+    public static let motionLaterTitle = "Without motion"
+    public static let motionLaterSubtitle = "Lore guesses your stops from less."
+    public static let motionLaterRows: [(title: String, detail: String)] = [
+        ("More to tidy up", "A long red light can look like a stop."),
+    ]
+
+    // 6 · The morning after. iOS's prompt comes next, so it names everything Lore sends: the morning
+    // reminder, the evening photo one, and friends' nights (`push-notify`, one each). It used to say
+    // "One a day, at most", which friends' nights break.
+    public static let notifyTitle = "The morning"
+    public static let notifyTitleEmphasis = "after."
+    public static let notifySubtitle = "A reminder or two, and your friends' nights."
     public static let notifyTime = "11:00"
     public static let pushTitle = "Out last night?"
     public static let pushBody = "Your night's ready to log: Bar Pisellino, Employees Only, Smalls."
     public static let pushAlso = "Sam added his take: 9.4"
     public static let lateMorningTitle = "Late morning, after a night out"
     public static let lateMorningDetail = "Your night, half logged. Never a nudge on a night in."
-    public static let friendsTitle = "Friends ride along"
-    public static let friendsDetail = "Their takes fold into that one push."
-    public static let notifyAction = "Turn on notifications"
+    public static let friendsTitle = "Your friends' nights"
+    public static let friendsDetail = "When someone you follow logs one or tags you."
+    public static let notifyAction = "Continue"
     public static let notifyOnTitle = "You're set."
-    public static let notifyOnSubtitle = "First one: the morning after a night out."
-    public static let notifyOffTitle = "All good."
+    public static let notifyOnSubtitle = "See you the morning after a night out."
+    public static let notifyOffTitle = "Without notifications"
     public static let notifyOffSubtitle = "Your nights wait on the feed instead."
     public static let tooMuchTitle = "Too much?"
     public static let settingsTitle = "Changed your mind?"

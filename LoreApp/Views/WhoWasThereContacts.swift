@@ -1,18 +1,15 @@
 import SwiftUI
-import UIKit
-@preconcurrency import Contacts
-import ContactsUI
 import LoreCore
 
-// "From contacts" on "Who was there?": add people you aren't connected with on Lore yet.
+// A contact picked in the search on "Who was there?": add people you aren't connected with on Lore yet.
 // The decisions are pure and live in LoreCore (`contactPickOutcome`, `applyingContactPicks`,
-// `contactInviteAction`); this file reads the picked cards, matches their numbers, and draws
-// their rows.
+// `contactInviteAction`); this file matches the picked cards' numbers and draws their rows.
 
 // MARK: - A picked contact
 
-/// One card picked in the system contact picker. Kept in memory for this screen only: never
-/// uploaded or stored. Only its numbers leave the phone, normalized, for `match_contacts`.
+/// One card picked in the search. Kept in memory for this screen only. Its numbers go
+/// to `match_contacts`, normalized, and aren't stored. Someone not on Lore is added to the night by
+/// name, with a hash of their number (`pending_night_tags`).
 struct PickedContact: Identifiable, Hashable {
     let id: String
     /// What the night calls them: nickname, else first name (`contactShortName`). Can be "".
@@ -30,20 +27,6 @@ struct PickedContact: Identifiable, Hashable {
         self.fullName = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
         self.phones = phones
         self.textPhone = textPhone ?? phones.first
-    }
-
-    /// Reads a card from the picker. The picker decides which keys it fills, and reading an
-    /// unfetched key throws an Objective-C exception, so each one is checked first.
-    init(_ contact: CNContact) {
-        let nickname = contact.isKeyAvailable(CNContactNicknameKey) ? contact.nickname : ""
-        let given = contact.isKeyAvailable(CNContactGivenNameKey) ? contact.givenName : ""
-        let full = contact.areKeysAvailable([CNContactFormatter.descriptorForRequiredKeys(for: .fullName)])
-            ? (CNContactFormatter.string(from: contact, style: .fullName) ?? "") : ""
-        let numbers = contact.isKeyAvailable(CNContactPhoneNumbersKey) ? contact.phoneNumbers : []
-        let mobileLabels: Set<String> = [CNLabelPhoneNumberMobile, CNLabelPhoneNumberiPhone]
-        let best = numbers.first { mobileLabels.contains($0.label ?? "") } ?? numbers.first
-        self.init(id: contact.identifier, nickname: nickname, givenName: given, fullName: full,
-                  phones: numbers.map { $0.value.stringValue }, textPhone: best?.value.stringValue)
     }
 
     /// The row's title: the full name, else the short name, else the number.
@@ -138,59 +121,6 @@ enum ContactPickResolver {
         let sentCards = picks.filter { !$0.phones.flatMap(ContactSync.normalizeVariants).isEmpty }
         guard sentCards.count == 1, sentCards[0].id == pick.id else { return nil }
         return matches.first { $0.matchedPhone == nil }
-    }
-}
-
-// MARK: - The system contact picker
-
-/// Presents `CNContactPickerViewController`, which lets someone pick one or more cards. It
-/// runs out of process, so Lore needs no Contacts permission and only sees the cards picked.
-/// Placed in a `.background`: it presents the picker from its own (empty) view controller,
-/// because the picker shows blank when it is itself the content of a SwiftUI sheet.
-struct ContactPicker: UIViewControllerRepresentable {
-    @Binding var isPresented: Bool
-    let onPick: ([PickedContact]) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIViewController(context: Context) -> UIViewController { UIViewController() }
-
-    func updateUIViewController(_ host: UIViewController, context: Context) {
-        let coordinator = context.coordinator
-        let presented = $isPresented
-        coordinator.onPick = onPick
-        coordinator.onClose = { presented.wrappedValue = false }
-        guard isPresented, !coordinator.showing else { return }
-        coordinator.showing = true
-        DispatchQueue.main.async {
-            guard host.viewIfLoaded?.window != nil, host.presentedViewController == nil else {
-                coordinator.showing = false
-                presented.wrappedValue = false
-                return
-            }
-            let picker = CNContactPickerViewController()
-            picker.delegate = coordinator
-            picker.displayedPropertyKeys = [CNContactPhoneNumbersKey]
-            host.present(picker, animated: true)
-        }
-    }
-
-    final class Coordinator: NSObject, CNContactPickerDelegate {
-        var showing = false
-        var onPick: ([PickedContact]) -> Void = { _ in }
-        var onClose: () -> Void = {}
-
-        /// Implementing the plural form is what lets the picker take more than one card.
-        func contactPicker(_ picker: CNContactPickerViewController, didSelect contacts: [CNContact]) {
-            showing = false
-            onClose()
-            onPick(contacts.map { PickedContact($0) })
-        }
-
-        func contactPickerDidCancel(_ picker: CNContactPickerViewController) {
-            showing = false
-            onClose()
-        }
     }
 }
 

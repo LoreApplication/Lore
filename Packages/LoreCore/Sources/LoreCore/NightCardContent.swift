@@ -1,12 +1,8 @@
 import Foundation
 
-// One night card for Feed and Explore (Noah, Launch 1.1: "the same card in both places"). This
-// is what the card shows, built from a feed post's fields or from an Explore route; the app's
-// `SharedNightCard` draws it one way for both. Foundation only, so the words, the chip and the
-// cover rule have tests (NightCardContentTests).
-//
-// The card, top to bottom: the cover (4:3) with its chip, the title, who and when, the route.
-// Feed adds its own footer (reactions, the ••• menu) under it; the card itself never changes.
+// What a night's card says, from a feed post's fields or from an Explore route: the words, the chip and
+// what leads it. Explore's `SharedNightCard` draws it top to bottom: the cover (4:3) with its chip, the
+// title, who and when, the route. Foundation only, so each has tests (NightCardContentTests).
 
 public struct NightCardContent: Equatable {
     /// The chip on the cover (or beside the title on a card with no cover).
@@ -116,7 +112,7 @@ public struct NightCardContent: Equatable {
     /// - Your own: "You".
     /// - A Pick: its label, no person, no score. A crowd route: its label and the server's
     ///   bucket line, no person, no score.
-    public static func explore(route: ExploreRoute, window: ExploreTimeWindow, scoreVisible: Bool,
+    public static func explore(route: ExploreRoute, scoreVisible: Bool,
                                photoCount: Int = 0, now: Date = Date(),
                                calendar: Calendar = .current) -> NightCardContent {
         let cover = self.cover(photoCount: photoCount, firstStopPlaced: !route.stops.isEmpty)
@@ -126,7 +122,7 @@ public struct NightCardContent: Equatable {
             return NightCardContent(title: route.title, who: "", label: ExplorePeekCopy.pickShortLabel, tone: .pick,
                                     stops: names, cover: cover, photoCount: photoCount)
         case .crowd:
-            return NightCardContent(title: route.title, who: "", label: ExplorePeekCopy.crowdLabel(window),
+            return NightCardContent(title: route.title, who: "", label: ExplorePeekCopy.crowdLabel,
                                     tone: .crowd, when: route.note ?? "", stops: names, cover: cover,
                                     photoCount: photoCount)
         case .friend, .mine:
@@ -136,7 +132,7 @@ public struct NightCardContent: Equatable {
             } else {
                 chip = .none
             }
-            return NightCardContent(title: route.title, who: route.kind == .mine ? "You" : route.ownerShortName,
+            return NightCardContent(title: route.title, who: route.kind == .mine ? "You" : ExploreNightWords.owner(route),
                                     with: route.withLine.map { "with \($0)" },
                                     when: exploreCardWhen(nightDate: route.nightDate, now: now, calendar: calendar) ?? "",
                                     stops: names, chip: chip, cover: cover, photoCount: photoCount)

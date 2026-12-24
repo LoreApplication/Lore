@@ -5,17 +5,17 @@ import LoreCore
 // Profile v2's Lists tab (behind `LaunchFlags.profileV2`), layout A "Shelves" with a small map
 // (mockup ListsA.dc.html, Noah's pick on Dec 16), in the Launch 1.1 revamp's option A look: the
 // big lowercase title, mono section labels and one kind of card, 6 pt from the screen's edge.
+// - "saved" first: the Want to try card, its newest places as pictures. A picture opens its place;
+//   the card's title opens the whole list.
 // - "lists" and a + (New list), then a small map strip of the shelf in view: its top 10 as
 //   numbered pins. A glance, not a browser: no panning, no search, no sheet. Apple's Maps logo
 //   and Legal link stay in its bottom corners (nothing is drawn over them). It hides when no
 //   ranked spot has a location.
 // - "your top 10s": a shelf each for bars, restaurants and clubs (the Drinks, Dinner and Club
 //   rankings): a count, the top 3 and "See all N", which opens the whole list; each row there
-//   opens Spot detail.
-// - "saved": the Want to try card: its count, the newest three places on it and "and N more",
-//   opening the existing WantToTryView. It reads the same want-to-try rows as before.
-// - "your lists" (Lists v2): one card of the person's own lists, each with its count of places
-//   and nights and a line of what's on it, then New list.
+//   opens the place page (PlacePageView.swift).
+// - "your lists" (Lists v2): one card of the person's own lists, each with a picture from it, its
+//   count of places and nights and a line of what's on it, then New list.
 // Left out on purpose: "From friends" (friends' rankings aren't loaded anywhere without new
 // server work) and anything sponsored.
 // The pure parts (shelves, order, pins, framing, copy) are LoreCore's `ListsShelves` and
@@ -24,16 +24,17 @@ import LoreCore
 
 struct ListsHomeView: View {
     @ObservedObject var model: AppModel
-    /// "Log last night →" while every shelf is empty.
+    /// "Log a night" while every shelf is empty.
     var onLogLastNight: () -> Void = {}
-    /// Screenshots only: the Want to try count to show instead of loading it.
-    var wantToTryCountOverride: Int? = nil
     /// Screenshots only: a shelf's full list, opened on appear.
     var openOnAppear: ListShelfKind? = nil
 
-    @StateObject private var saved = WantToTryModel()
+    @StateObject private var saved: WantToTryModel
     /// Lists v2 (`LaunchFlags.listsV2`): the person's own lists.
-    @StateObject private var userLists = UserListsModel()
+    @StateObject private var userLists: UserListsModel
+    /// The nights and photos at each place.
+    @ObservedObject private var placeNights: PlaceNightsStore
+    @ObservedObject private var blocks = BlockList.shared
     /// The shelf scrolled into view; the map strip follows it.
     @State private var shelfInView: ListShelfKind? = nil
     @State private var sheet: ListsSheet? = nil
@@ -46,14 +47,30 @@ struct ListsHomeView: View {
         case wantToTry
         case newList
         case userList(String)
+        case place(PlaceRef)
+        case night(String)
         var id: String {
             switch self {
             case .shelf(let kind): return "shelf-\(kind.rawValue)"
             case .wantToTry: return "want-to-try"
             case .newList: return "new-list"
             case .userList(let listId): return "list-\(listId)"
+            case .place(let place): return "place-\(place.id)"
+            case .night(let nightId): return "night-\(nightId)"
             }
         }
+    }
+
+    /// `saved`, `userLists` and `placeNights` are for tests and screenshots.
+    @MainActor
+    init(model: AppModel, onLogLastNight: @escaping () -> Void = {}, openOnAppear: ListShelfKind? = nil,
+         saved: WantToTryModel? = nil, userLists: UserListsModel? = nil, placeNights: PlaceNightsStore? = nil) {
+        _model = ObservedObject(wrappedValue: model)
+        self.onLogLastNight = onLogLastNight
+        self.openOnAppear = openOnAppear
+        _saved = StateObject(wrappedValue: saved ?? WantToTryModel())
+        _userLists = StateObject(wrappedValue: userLists ?? UserListsModel())
+        _placeNights = ObservedObject(wrappedValue: placeNights ?? PlaceNightsStore.shared)
     }
 
     /// Cards side by side in a row that scrolls, or one under the other at accessibility sizes,
@@ -66,16 +83,32 @@ struct ListsHomeView: View {
     /// What the Want to try card knows: loading, failed, empty or its open count. Places already
     /// loaded stay up through a later failed refresh (`ListsSavedState`).
     private var savedState: ListsSavedState {
-        if let wantToTryCountOverride { return ListsSavedState.fixed(wantToTryCountOverride) }
         let open = saved.items.filter { !$0.isDone }.count
         return ListsSavedState.make(loaded: saved.loaded, failed: saved.loadError != nil,
                                     openCount: open, knownCount: saved.items.count)
     }
 
-    /// The newest open places on Want to try, for the card.
-    private var savedPreview: ListPreview {
-        let open = saved.openItems(sortedBy: .added)
-        return ListPreview.make(names: open.map(\.placeName), total: open.count)
+    /// The newest open rows on Want to try, for the card.
+    private var savedShown: [SBWantToTry] {
+        Array(saved.openItems(sortedBy: .added).prefix(ListsSavedCard.shownCount))
+    }
+
+    /// Each list's rows that can lend it a picture: its newest few.
+    private func pictured(_ list: SBUserList) -> [SBListItem] { Array(userLists.items(in: list).prefix(4)) }
+
+    private func placeIndex() -> PlaceIndex { placeNights.index(for: model, blocked: blocks.ids) }
+
+    private func face(_ place: PlaceRef, _ nightId: String?, _ index: PlaceIndex) -> PlaceFace {
+        placeNights.face(of: place, sourceNightId: nightId, index: index, blocked: blocks.ids)
+    }
+
+    /// A list's picture: its newest place with a photo, else its newest place's color and glyph.
+    private func listFace(_ list: SBUserList, _ index: PlaceIndex) -> ListPicture? {
+        let faces = pictured(list).map { item in
+            ListPicture(face: face(item.placeRef, item.sourceNightId, index),
+                        isNight: ListItemKind.of(sourceNightId: item.sourceNightId) == .night)
+        }
+        return faces.first { $0.face.url != nil } ?? faces.first
     }
 
     /// One binding for whichever sheet is up.
@@ -85,20 +118,26 @@ struct ListsHomeView: View {
 
     var body: some View {
         let shelves = ListsShelves.shelves(db: model.db, scores: model.venueScores)
+        let index = placeIndex()
+        let listItems = userLists.lists.flatMap { pictured($0) }
+        let places = savedShown.map(\.placeRef) + listItems.map(\.placeRef)
+        let nightIds = (savedShown.map(\.sourceNightId) + listItems.map(\.sourceNightId)).compactMap { $0 }
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.spaceXL) {
                 header
+                savedSection(index)
                 mapStrip(shelves)
                 topTensSection(shelves)
-                savedSection
-                if LaunchFlags.listsV2 { userListsSection }
+                if LaunchFlags.listsV2 { userListsSection(index) }
             }
             .padding(.bottom, 90)
         }
         .background { TabSkyGround(tab: .lists) }
-        .task {
-            if wantToTryCountOverride == nil { await saved.refresh() }
-            if LaunchFlags.listsV2 { await userLists.refresh() }
+        .task { await saved.refresh() }
+        .task { if LaunchFlags.listsV2 { await userLists.refresh() } }
+        .task { await placeNights.refresh() }
+        .signedPhotoReload(id: PlaceCoversKey(places: places, nightIds: nightIds, index: index)) {
+            await placeNights.loadCovers(places: places, nightIds: nightIds, index: index)
         }
         .onAppear {
             if let openOnAppear { sheet = .shelf(openOnAppear) }
@@ -110,8 +149,8 @@ struct ListsHomeView: View {
 
     // MARK: Header and map
 
-    /// Layout spruce-up 1: the big lowercase title. The facelift's + beside it opens the same
-    /// New list sheet as the "New list" row (Lists v2).
+    /// Layout spruce-up 1: the big lowercase title. No + beside it: "New list" is a row under your
+    /// lists, in words, and the one + on the screen logs a night.
     private var header: some View {
         HStack(alignment: .center, spacing: Theme.spaceSM) {
             SpruceScreenTitle(title: "Lists")
@@ -119,15 +158,8 @@ struct ListsHomeView: View {
                 // Leaving Lists lets its cards rise in again next time.
                 .riseInScope("lists")
             Spacer(minLength: 0)
-            if LaunchFlags.listsV2 { newListButton }
         }
         .padding(.leading, Theme.pageEdge).padding(.trailing, 16).padding(.top, Theme.spaceSM)
-    }
-
-    private var newListButton: some View {
-        Button { sheet = .newList } label: { FaceliftCircle(symbol: "plus") }
-            .buttonStyle(.plain)
-            .accessibilityLabel("New list")
     }
 
     @ViewBuilder
@@ -171,24 +203,39 @@ struct ListsHomeView: View {
     @ViewBuilder
     private func logLastNight(_ shelves: [ListShelf]) -> some View {
         if ListsShelves.allEmpty(shelves) {
-            PrimaryButton(title: "Log last night →", action: onLogLastNight)
+            PrimaryButton(title: EmptyStateAction.logNight.buttonTitle, action: onLogLastNight)
                 .padding(.horizontal, Theme.pageEdge)
         }
     }
 
-    private var savedSection: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+    private func savedSection(_ index: PlaceIndex) -> some View {
+        let tiles = savedShown.map { row in
+            ListsSavedTile(id: row.id, name: row.placeName,
+                           isNight: ListItemKind.of(sourceNightId: row.sourceNightId) == .night,
+                           face: face(row.placeRef, row.sourceNightId, index))
+        }
+        return VStack(alignment: .leading, spacing: Theme.spaceMD) {
             sectionTitle("Saved")
-            ListsSavedCard(state: savedState, preview: savedPreview, onOpen: { sheet = .wantToTry })
+            ListsSavedCard(state: savedState, tiles: tiles, onOpen: { sheet = .wantToTry }, onOpenTile: openSaved)
                 .padding(.horizontal, Self.cardEdge)
         }
     }
 
-    private var userListsSection: some View {
+    /// A saved place opens its page; a saved night opens that night.
+    private func openSaved(_ rowId: String) {
+        guard let row = saved.items.first(where: { $0.id == rowId }) else { return }
+        if let nightId = UserLists.nightId(row.sourceNightId) {
+            sheet = .night(nightId)
+        } else {
+            sheet = .place(row.placeRef)
+        }
+    }
+
+    private func userListsSection(_ index: PlaceIndex) -> some View {
         let count = ListsOverview.listsTrailing(count: userLists.lists.count, known: userLists.canEdit)
         return VStack(alignment: .leading, spacing: Theme.spaceMD) {
             sectionTitle("Your lists", trailing: count)
-            UserListsRows(model: userLists,
+            UserListsRows(model: userLists, picture: { listFace($0, index) },
                           onOpen: { sheet = .userList($0.id) },
                           onNew: { sheet = .newList })
                 .padding(.horizontal, Self.cardEdge)
@@ -239,12 +286,18 @@ struct ListsHomeView: View {
         case .shelf(let kind):
             ListsShelfListView(kind: kind, model: model, isPresented: sheetShown)
         case .wantToTry:
-            WantToTryView(isPresented: sheetShown, knownSpots: Array(model.db.items.values))
+            WantToTryView(library: model, isPresented: sheetShown, saved: saved, lists: userLists,
+                          placeNights: placeNights)
         case .newList:
             NewListSheet(model: userLists, isPresented: sheetShown, onCreated: openWhenClosed)
         case .userList(let listId):
-            UserListDetailView(model: userLists, listId: listId, places: placesToAdd,
-                               isPresented: sheetShown)
+            UserListDetailView(library: model, model: userLists, listId: listId, places: placesToAdd,
+                               isPresented: sheetShown, wantToTry: saved, placeNights: placeNights)
+        case .place(let place):
+            PlaceSheet(place: place, model: model, isPresented: sheetShown, wantToTry: saved, lists: userLists,
+                       placeNights: placeNights)
+        case .night(let nightId):
+            PlaceNightSheet(nightId: nightId, model: model, isPresented: sheetShown)
         }
     }
 
@@ -276,7 +329,7 @@ struct ListsHomeView: View {
     /// Want to try may have changed in its sheet (or from a row's save button), and so may the
     /// lists.
     private func refreshAfterSheet() {
-        if wantToTryCountOverride == nil { Task { await saved.refresh() } }
+        Task { await saved.refresh() }
         if LaunchFlags.listsV2 { Task { await userLists.refresh() } }
     }
 }
@@ -304,6 +357,8 @@ enum ListsRowAccessory: Equatable {
 /// line wraps, except the preview at standard sizes, which is one line.
 struct ListsCardRow: View {
     let icon: String
+    /// A picture in the icon's place.
+    var picture: ListPicture? = nil
     let title: String
     var subtitle: String? = nil
     var preview: String? = nil
@@ -312,13 +367,24 @@ struct ListsCardRow: View {
 
     var body: some View {
         HStack(spacing: Theme.spaceMD) {
-            ListsRowIcon(name: icon)
+            leading
             words
             accessoryView
         }
         .padding(.vertical, 6)
         .frame(minHeight: Theme.minTarget)
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var leading: some View {
+        if let picture {
+            PlaceThumb(face: picture.face, isNight: picture.isNight)
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
+        } else {
+            ListsRowIcon(name: icon)
+        }
     }
 
     private var words: some View {
@@ -390,24 +456,54 @@ extension View {
 
 // MARK: - Want to try
 
-/// The "saved" card: Want to try, its count, and the newest places on it. The whole card opens
-/// Want to try. While the count loads it shows a spinner (never "Save places for a night out" to
-/// someone who has saved some); a failed load says so and what to do.
+/// A picture for a list's row.
+struct ListPicture {
+    let face: PlaceFace
+    let isNight: Bool
+}
+
+/// One saved place or night on the Want to try card.
+struct ListsSavedTile: Identifiable {
+    let id: String
+    let name: String
+    let isNight: Bool
+    let face: PlaceFace
+}
+
+/// The "saved" card: Want to try, its count, and the newest places on it as pictures in a row that
+/// scrolls (one under the other at accessibility sizes). The title opens Want to try; a picture
+/// opens its place. While the count loads it shows a spinner (never "Places you want to go"
+/// to someone who has saved some); a failed load says so and what to do.
 struct ListsSavedCard: View {
     let state: ListsSavedState
-    let preview: ListPreview
+    let tiles: [ListsSavedTile]
     var onOpen: () -> Void
+    var onOpenTile: (String) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// Pictures on the card. The title opens the rest.
+    static let shownCount = 8
+    /// At accessibility sizes each is a row, so fewer.
+    static let stackedCount = 3
+    static let tileSize = CGSize(width: 124, height: 140)
+
+    static func stacks(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
     var body: some View {
-        // The same as a shelf card: a light tap as it opens, and it dips under a finger.
-        Button(action: { FaceliftHaptics.play(.open); onOpen() }) { content }
+        VStack(alignment: .leading, spacing: 0) {
+            // The same as a shelf card: a light tap as it opens, and it dips under a finger.
+            Button(action: { FaceliftHaptics.play(.open); onOpen() }) {
+                ListsCardRow(icon: "bookmark", title: "Want to try", subtitle: state.subtitle, accessory: accessory)
+            }
             .buttonStyle(.pressResponse)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(ListsSaved.wantToTrySpoken(state.count))
-            .accessibilityValue(preview.spoken ?? "")
             .accessibilityHint(state.subtitle)
             .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("lists.wantToTry")
+            if !tiles.isEmpty { pictures }
+        }
+        .listsRowsCard()
     }
 
     private var accessory: ListsRowAccessory {
@@ -416,32 +512,62 @@ struct ListsSavedCard: View {
         return .chevron
     }
 
-    private var content: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ListsCardRow(icon: "bookmark", title: "Want to try", subtitle: state.subtitle, accessory: accessory)
-            if !preview.isEmpty { previewRows }
+    @ViewBuilder
+    private var pictures: some View {
+        if Self.stacks(at: typeSize) {
+            VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                ForEach(tiles.prefix(Self.stackedCount)) { tile in button(tile) { stackedLabel(tile) } }
+            }
+            .padding(.vertical, Theme.spaceSM)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(tiles) { tile in button(tile) { tileLabel(tile) } }
+                }
+            }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+            // To the card's edges, past its rows' 16 pt.
+            .padding(.horizontal, -16)
+            .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceSM)
         }
-        .listsRowsCard()
-        .contentShape(RoundedRectangle(cornerRadius: ListShelfCard.radius, style: .continuous))
     }
 
-    /// The newest places, one to a line, under a hairline; then "and 15 more".
-    private var previewRows: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            ForEach(Array(preview.names.enumerated()), id: \.offset) { _, name in
-                Text(name)
-                    .font(Theme.meta).foregroundColor(Theme.text)
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-            }
-            if let more = preview.moreLine {
-                Text(more)
-                    .font(ListsType.count).foregroundColor(Theme.textSecondary)
-            }
+    private func button<Label: View>(_ tile: ListsSavedTile, @ViewBuilder label: () -> Label) -> some View {
+        Button { FaceliftHaptics.play(.open); onOpenTile(tile.id) } label: { label() }
+            .buttonStyle(.pressResponse)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel((tile.isNight ? ListItemKind.night : .place).spoken(name: tile.name))
+            .accessibilityHint(tile.isNight ? "Opens the night" : "Opens the place")
+            .accessibilityAddTraits(.isButton)
+    }
+
+    private func tileLabel(_ tile: ListsSavedTile) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PlaceThumb(face: tile.face, isNight: tile.isNight, looksAround: true, glyphSize: 28)
+                .frame(width: Self.tileSize.width, height: Self.tileSize.height)
+                .clipShape(RoundedRectangle(cornerRadius: Facelift.Radius.tile, style: .continuous))
+            // Two lines' room under every picture, so the row's height doesn't follow its names.
+            Text(tile.name)
+                .font(Theme.meta).foregroundColor(Theme.text)
+                .multilineTextAlignment(.leading)
+                .lineLimit(2, reservesSpace: true)
+                .frame(width: Self.tileSize.width, alignment: .topLeading)
         }
-        .padding(.leading, 44 + Theme.spaceMD)
-        .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceSM)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { ListsRowDivider() }
+        .contentShape(Rectangle())
+    }
+
+    private func stackedLabel(_ tile: ListsSavedTile) -> some View {
+        HStack(spacing: Theme.spaceMD) {
+            PlaceThumb(face: tile.face, isNight: tile.isNight)
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
+            Text(tile.name)
+                .font(Theme.meta).foregroundColor(Theme.text)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .contentShape(Rectangle())
     }
 }
 
@@ -699,12 +825,12 @@ struct ListsPin: View {
 
 // MARK: - A shelf's full list
 
-/// Every place on one shelf, best first, as Spots rows. A row opens Spot detail.
+/// Every place on one shelf, best first, as Spots rows. A row opens the place.
 struct ListsShelfListView: View {
     let kind: ListShelfKind
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
-    @State private var detailSpot: Venue? = nil
+    @State private var openedPlace: PlaceRef? = nil
     /// Lists v2: the spot being saved to a list.
     @State private var saveSpot: Venue? = nil
 
@@ -724,7 +850,7 @@ struct ListsShelfListView: View {
                             SpotRow(index: spot.rank, v: v, ev: model.db.evenings[v.eveningId],
                                     score: spot.score, showScore: model.stopScoresVisible)
                                 .contentShape(Rectangle())
-                                .onTapGesture { detailSpot = v }
+                                .onTapGesture { openedPlace = v.placeRef }
                                 .accessibilityAddTraits(.isButton)
                                 .contextMenu {
                                     if LaunchFlags.listsV2 {
@@ -746,10 +872,7 @@ struct ListsShelfListView: View {
                     Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
                 }
             }
-            .sheet(item: $detailSpot) { v in
-                SpotDetailView(spot: v, model: model, isPresented: Binding(
-                    get: { detailSpot != nil }, set: { if !$0 { detailSpot = nil } }))
-            }
+            .navigationDestination(item: $openedPlace) { PlacePageView(place: $0, model: model) }
             .sheet(item: $saveSpot) { v in
                 SaveToListSheet(placeName: v.name, lat: v.latitude, lng: v.longitude,
                                 isPresented: Binding(
@@ -770,6 +893,8 @@ final class UserListsModel: ObservableObject {
     @Published var loadError: String? = nil
     /// Saves on their way (`savingKey`), so a second tap can't send the same place twice.
     @Published var saving: Set<String> = []
+    /// Screenshots: the lists handed in are all there is.
+    var live = true
     /// Only the newest refresh's answer is kept: an older, slower one can't hide a list made since.
     private var refreshGeneration = 0
     /// Goes up when a change is saved: lists asked for before it don't have it, and used to undo
@@ -783,6 +908,7 @@ final class UserListsModel: ObservableObject {
     var canEdit: Bool { UserLists.canEdit(loaded: loaded, loadError: loadError, listCount: lists.count) }
 
     func refresh() async {
+        guard live else { return }
         refreshGeneration += 1
         let generation = refreshGeneration
         // Asked again when a change was saved meanwhile; a few times at most.
@@ -910,6 +1036,8 @@ final class UserListsModel: ObservableObject {
 /// spinner; a failed load is a row that tries again, never the "make your first list" invitation.
 struct UserListsRows: View {
     @ObservedObject var model: UserListsModel
+    /// A picture from a list, nil for an empty one.
+    var picture: (SBUserList) -> ListPicture? = { _ in nil }
     var onOpen: (SBUserList) -> Void
     var onNew: () -> Void
 
@@ -944,13 +1072,14 @@ struct UserListsRows: View {
         let items = model.items(in: list)
         let count = ListItems.countLine(sourceNightIds: items.map(\.sourceNightId))
         let preview = ListPreview.make(names: items.map(\.placeName), total: items.count)
-        return row(icon: "list.bullet", title: list.name, subtitle: count, preview: preview) { onOpen(list) }
+        return row(icon: "list.bullet", picture: picture(list), title: list.name, subtitle: count,
+                   preview: preview) { onOpen(list) }
     }
 
-    private func row(icon: String, title: String, subtitle: String, preview: ListPreview? = nil,
+    private func row(icon: String, picture: ListPicture? = nil, title: String, subtitle: String, preview: ListPreview? = nil,
                      accessory: ListsRowAccessory = .chevron, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            ListsCardRow(icon: icon, title: title, subtitle: subtitle, preview: preview?.line,
+            ListsCardRow(icon: icon, picture: picture, title: title, subtitle: subtitle, preview: preview?.line,
                          accessory: accessory)
         }
         .buttonStyle(.plain)
@@ -1039,11 +1168,17 @@ struct NewListSheet: View {
 
 /// One list: its count, "+ Add places", its places and nights (swipe to remove), and Delete list.
 struct UserListDetailView: View {
+    @ObservedObject var library: AppModel
     @ObservedObject var model: UserListsModel
     let listId: String
     /// The person's own places, for "+ Add places".
     var places: [ListPlaceSection] = []
     @Binding var isPresented: Bool
+    var wantToTry: WantToTryModel? = nil
+    @ObservedObject var placeNights: PlaceNightsStore
+    @ObservedObject private var blocks = BlockList.shared
+    @State private var openedPlace: PlaceRef? = nil
+    @State private var openedNight: OpenedNight? = nil
     @State private var adding = false
     @State private var message: String? = nil
     @State private var confirmDelete = false
@@ -1074,17 +1209,28 @@ struct UserListDetailView: View {
 
     private func listPage(_ list: SBUserList) -> some View {
         let rows = model.items(in: list)
+        let index = placeNights.index(for: library, blocked: blocks.ids)
+        let places = rows.map(\.placeRef)
+        let nightIds = rows.compactMap(\.sourceNightId)
         return List {
             if rows.isEmpty { emptyRow } else { countRow(rows) }
             addRow
-            ForEach(rows) { item in itemRow(item) }
+            ForEach(rows) { item in itemRow(item, index) }
             messageRow
             Button("Delete list", role: .destructive) { confirmDelete = true }
                 .listRowBackground(Color.clear)
         }
         .scrollContentBackground(.hidden)
+        .task { await placeNights.refresh() }
+        .signedPhotoReload(id: PlaceCoversKey(places: places, nightIds: nightIds, index: index)) {
+            await placeNights.loadCovers(places: places, nightIds: nightIds, index: index)
+        }
+        .navigationDestination(item: $openedPlace) {
+            PlacePageView(place: $0, model: library, wantToTry: wantToTry, lists: model, store: placeNights)
+        }
+        .nightSheet($openedNight, model: library)
         .sheet(isPresented: $adding) {
-            AddPlacesToListSheet(model: model, listId: listId, places: places, isPresented: $adding)
+            AddPlacesToListSheet(model: model, listId: listId, places: self.places, isPresented: $adding)
         }
         .navigationTitle(list.name)
         .confirmationDialog("Delete \(list.name)?", isPresented: $confirmDelete,
@@ -1131,19 +1277,35 @@ struct UserListDetailView: View {
         .listRowSeparator(.hidden)
     }
 
-    /// A place, or a whole night saved from the feed (a moon, and "A whole night" under it).
-    private func itemRow(_ item: SBListItem) -> some View {
+    /// A place, which opens its page, or a whole night saved from the feed ("A whole night" under
+    /// it), which opens that night.
+    private func itemRow(_ item: SBListItem, _ index: PlaceIndex) -> some View {
         let kind = ListItemKind.of(sourceNightId: item.sourceNightId)
-        return HStack(spacing: Theme.spaceMD) {
-            Image(systemName: kind == .night ? "moon.stars" : "mappin")
-                .font(Theme.body).foregroundColor(Theme.textSecondary)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            itemWords(item, kind: kind)
+        return Button {
+            FaceliftHaptics.play(.open)
+            if let nightId = UserLists.nightId(item.sourceNightId) {
+                openedNight = OpenedNight(id: nightId)
+            } else {
+                openedPlace = item.placeRef
+            }
+        } label: {
+            HStack(spacing: Theme.spaceMD) {
+                PlaceThumb(face: placeNights.face(of: item.placeRef, sourceNightId: item.sourceNightId, index: index,
+                                                  blocked: blocks.ids), isNight: kind == .night)
+                    .frame(width: 56, height: 56)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
+                itemWords(item, caption: kind.caption ?? index.filled(item.placeRef).area)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .frame(minHeight: Theme.minTarget, alignment: .leading)
-        .accessibilityElement(children: .combine)
         .accessibilityLabel(kind.spoken(name: item.placeName))
+        .accessibilityHint(kind == .night ? "Opens the night" : "Opens the place")
         .swipeActions {
             Button(role: .destructive) {
                 Task { message = await model.remove(item) }
@@ -1151,16 +1313,18 @@ struct UserListDetailView: View {
         }
     }
 
-    private func itemWords(_ item: SBListItem, kind: ListItemKind) -> some View {
+    private func itemWords(_ item: SBListItem, caption: String?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(item.placeName)
                 .font(Theme.body).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
-            if let caption = kind.caption {
+            if let caption {
                 Text(caption)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .multilineTextAlignment(.leading)
     }
 
     @ViewBuilder
@@ -1243,7 +1407,10 @@ struct AddPlacesToListSheet: View {
 
     private func row(_ place: ListPlaceCandidate, title: String) -> some View {
         let added = ListAddPlaces.isAdded(place, to: listId, entries: model.entries)
-        return Button { toggle(place) } label: {
+        return Button {
+            FaceliftHaptics.answer(adds: !added)
+            toggle(place)
+        } label: {
             HStack(spacing: Theme.spaceMD) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
@@ -1297,67 +1464,56 @@ struct AddPlacesToListSheet: View {
     }
 }
 
-/// "Save to a list" for one place: tap a list to put the place on it, or make a new one. Reusable
-/// from any screen that shows a place (the Lists tab uses it now; feed, Explore and profile rows
-/// can open it the same way).
+/// Save, the same from every screen that shows a place: Want to try first, then your lists, then a
+/// new one. A tap saves (a tick, and the haptic); another takes it off. A screen that already has
+/// the lists passes its own, so what changes here shows there at once.
 struct SaveToListSheet: View {
     let placeName: String
-    var placeId: String? = nil
-    var lat: Double? = nil
-    var lng: Double? = nil
-    var sourceNightId: String? = nil
+    let placeId: String?
+    let lat: Double?
+    let lng: Double?
+    let sourceNightId: String?
     @Binding var isPresented: Bool
-    @StateObject private var model = UserListsModel()
+    @StateObject private var model: UserListsModel
+    @StateObject private var wantToTry: WantToTryModel
     @State private var newName = ""
     @State private var message: String? = nil
+    /// What didn't work, in place of `message`.
+    @State private var failure: String? = nil
     /// One save or create at a time: a double tap used to send two inserts, and the server's
     /// refusal of the second replaced "Saved to X" with an error though the place had saved.
     @State private var saving = false
 
+    @MainActor
+    init(placeName: String, placeId: String? = nil, lat: Double? = nil, lng: Double? = nil,
+         sourceNightId: String? = nil, isPresented: Binding<Bool>, lists: UserListsModel? = nil,
+         wantToTry: WantToTryModel? = nil) {
+        self.placeName = placeName
+        self.placeId = placeId
+        self.lat = lat
+        self.lng = lng
+        self.sourceNightId = sourceNightId
+        _isPresented = isPresented
+        _model = StateObject(wrappedValue: lists ?? UserListsModel())
+        _wantToTry = StateObject(wrappedValue: wantToTry ?? WantToTryModel())
+    }
+
+    private var place: PlaceRef { PlaceRef(name: placeName, placeId: placeId, latitude: lat, longitude: lng) }
+
+    /// The open Want to try row for this place or night.
+    private var savedRow: SBWantToTry? {
+        wantToTry.items.first { row in
+            guard !row.isDone else { return false }
+            if let night = UserLists.nightId(sourceNightId) { return row.sourceNightId == night }
+            return UserLists.nightId(row.sourceNightId) == nil && PlaceMatch.same(place, row.placeRef)
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                let onIds = UserLists.listIds(containing: placeName, sourceNightId: sourceNightId,
-                                              entries: model.entries)
-                switch model.shown {
-                case .loading:
-                    ScreenLoading(screen: .lists, compact: true)
-                case .failed(let line):
-                    Button {
-                        Task { await model.refresh() }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Couldn't load your lists").font(Theme.body).foregroundColor(Theme.text)
-                            Text(line).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        }
-                        .frame(minHeight: Theme.minTarget)
-                    }
-                case .lists:
-                    EmptyView()
-                }
-                ForEach(model.lists) { list in
-                    Button {
-                        guard !saving else { return }
-                        saving = true
-                        Task {
-                            message = await model.save(placeName: placeName, placeId: placeId, lat: lat,
-                                                       lng: lng, sourceNightId: sourceNightId, to: list)
-                            saving = false
-                        }
-                    } label: {
-                        HStack {
-                            Text(list.name).font(Theme.body).foregroundColor(Theme.text)
-                            Spacer()
-                            if onIds.contains(list.id) {
-                                Image(systemName: "checkmark").foregroundColor(Theme.accent)
-                                    .accessibilityLabel("On this list")
-                            }
-                        }
-                        .frame(minHeight: Theme.minTarget)
-                    }
-                    .disabled(model.saving.contains(UserListsModel.savingKey(
-                        listId: list.id, placeName: placeName, sourceNightId: sourceNightId)))
-                }
+                saveRow(PlacePage.wantToTry, isOn: savedRow != nil) { toggleWantToTry() }
+                listRows
                 HStack {
                     TextField("New list", text: $newName).font(Theme.body)
                         .submitLabel(.done).onSubmit { makeList() }
@@ -1365,13 +1521,14 @@ struct SaveToListSheet: View {
                         .foregroundColor(Theme.accent)
                         .disabled(saving || !model.canEdit || UserLists.cleanName(newName).isEmpty)
                 }
-                if let message {
-                    Text(message).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                if let line = failure ?? message {
+                    Text(line).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Save to a list")
+            .navigationTitle("Save")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -1379,23 +1536,134 @@ struct SaveToListSheet: View {
                 }
             }
             .task { await model.refresh() }
+            .task { await wantToTry.refresh() }
+        }
+        .presentationDetents([.medium, .large])
+        .failureHaptic(failure)
+    }
+
+    @ViewBuilder
+    private var listRows: some View {
+        let onIds = UserLists.listIds(containing: placeName, sourceNightId: sourceNightId, entries: model.entries)
+        switch model.shown {
+        case .loading:
+            ScreenLoading(screen: .lists, compact: true)
+        case .failed(let line):
+            Button {
+                Task { await model.refresh() }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Couldn't load your lists").font(Theme.body).foregroundColor(Theme.text)
+                    Text(line).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
+                .frame(minHeight: Theme.minTarget)
+            }
+        case .lists:
+            EmptyView()
+        }
+        ForEach(model.lists) { list in
+            saveRow(list.name, isOn: onIds.contains(list.id)) { toggle(list) }
         }
     }
 
-    private func makeList() {
-        guard !saving, model.canEdit, !UserLists.cleanName(newName).isEmpty else { return }
+    private func saveRow(_ name: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            if !saving { FaceliftHaptics.answer(adds: !isOn) }
+            action()
+        } label: {
+            HStack {
+                Text(name).font(Theme.body).foregroundColor(Theme.text)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                if isOn {
+                    Image(systemName: "checkmark").foregroundColor(Theme.accent).accessibilityHidden(true)
+                }
+            }
+            .frame(minHeight: Theme.minTarget)
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityHint(ListAddPlaces.hint(added: isOn))
+    }
+
+    /// Runs one save at a time, with the last line cleared.
+    private func run(_ work: @escaping @MainActor () async -> Void) {
+        guard !saving else { return }
         saving = true
-        Task {
-            defer { saving = false }
+        message = nil
+        failure = nil
+        Task { @MainActor in
+            await work()
+            saving = false
+        }
+    }
+
+    private func toggleWantToTry() {
+        run {
+            if let row = savedRow {
+                // Taking it off here would lose what was written on it.
+                guard (row.note ?? "").isEmpty else {
+                    message = PlacePage.hasNoteLine
+                    return
+                }
+                if let error = await wantToTry.delete(row) { failure = "Couldn't take it off. \(error)" }
+                return
+            }
+            let draft = WantToTryDraft(placeName: placeName, placeId: placeId, lat: lat, lng: lng,
+                                       sourceNightId: sourceNightId)
+            switch await wantToTry.add(draft) {
+            case .added:
+                saved(to: PlacePage.wantToTry)
+            case .alreadyOpen(let row):
+                // The server keeps one open place per name: this can be the other bar called that.
+                if UserLists.nightId(sourceNightId) != nil || PlaceMatch.same(place, row.placeRef) {
+                    saved(to: PlacePage.wantToTry)
+                } else {
+                    failure = PlacePage.otherPlaceLine(placeName)
+                }
+            case .failed(let error):
+                failure = "\(placeName) wasn't saved. \(error)"
+            }
+        }
+    }
+
+    private func toggle(_ list: SBUserList) {
+        run {
+            let on = model.items(in: list).first { item in
+                UserLists.isOnList(list.id, placeName: placeName, sourceNightId: sourceNightId,
+                                   entries: [ListEntry(listId: item.listId, placeName: item.placeName,
+                                                       sourceNightId: item.sourceNightId)])
+            }
+            if let on {
+                if let error = await model.remove(on) { failure = "Couldn't take it off. \(error)" }
+            } else {
+                await save(to: list)
+            }
+        }
+    }
+
+    private func save(to list: SBUserList) async {
+        let line = await model.save(placeName: placeName, placeId: placeId, lat: lat, lng: lng,
+                                    sourceNightId: sourceNightId, to: list)
+        if line == UserLists.savedLine(listName: list.name) { saved(to: list.name) } else { failure = line }
+    }
+
+    private func saved(to name: String) {
+        message = UserLists.savedLine(listName: name)
+    }
+
+    private func makeList() {
+        guard model.canEdit, !UserLists.cleanName(newName).isEmpty else { return }
+        if !saving { FaceliftHaptics.answer() }
+        run {
             let result = await model.create(newName)
             if let list = result.list {
                 newName = ""
-                message = await model.save(placeName: placeName, placeId: placeId, lat: lat, lng: lng,
-                                           sourceNightId: sourceNightId, to: list)
+                await save(to: list)
             } else {
-                message = result.message
+                failure = result.message
             }
-            saving = false
         }
     }
 }
@@ -1405,9 +1673,10 @@ struct SaveToListSheet: View {
 #if DEBUG
 /// Debug builds only: the Lists tab for PR screenshots, opened with `-LoreShotScreen <name>`
 /// like the rest of `ScreenshotHarness`. Made-up nights at real places, no network calls.
-/// - `lists`: shelves for bars, restaurants and clubs, the map strip and Want to try · 18.
+/// - `lists`: Want to try's pictures, shelves for bars, restaurants and clubs, the map strip and a list.
 /// - `lists-dark`: the same in dark mode.
 /// - `lists-all`: Top bars' full list, open over it.
+/// - `lists-want-to-try`: the whole Want to try list (and `-dark`).
 /// - `lists-empty`: a new account: one warm empty shelf, no map, no count on Want to try.
 /// - `lists-bars-only`: only bars ranked so far: one shelf, then "No restaurants or clubs yet".
 /// - `lists-detail-empty-dark`: a new list's page, with "+ Add places".
@@ -1415,7 +1684,8 @@ struct SaveToListSheet: View {
 /// - `lists-add-places-dark`: the picker, with those places ticked.
 enum ListsShots {
     static let screens = ["lists", "lists-dark", "lists-all", "lists-empty", "lists-bars-only"]
-        + detailScreens
+        + detailScreens + wantToTryScreens
+    static let wantToTryScreens = ["lists-want-to-try", "lists-want-to-try-dark"]
     static let detailScreens = ["lists-detail-empty-dark", "lists-detail-dark", "lists-add-places-dark"]
 
     static let listId = "shot-list"
@@ -1431,6 +1701,14 @@ enum ListsShots {
                        lat: nil, lng: nil, sourceNightId: nil, createdAt: "2026-12-17T10:00:00Z")
         }
         model.loaded = true
+        model.live = false
+        return model
+    }
+
+    @MainActor
+    static func noLists() -> UserListsModel {
+        let model = userLists(places: [])
+        model.lists = []
         return model
     }
 
@@ -1475,12 +1753,27 @@ enum ListsShots {
 struct ListsShotScreen: View {
     let name: String
     @StateObject private var model = AppModel()
+    @StateObject private var store: PlaceNightsStore
+    @StateObject private var saved: WantToTryModel
+    @StateObject private var lists: UserListsModel
 
-    private var isEmpty: Bool { name == "lists-empty" }
+    @MainActor
+    init(name: String) {
+        self.name = name
+        let isEmpty = name == "lists-empty"
+        _store = StateObject(wrappedValue: PlaceShots.store(friends: !isEmpty))
+        _saved = StateObject(wrappedValue: PlaceShots.saved(isEmpty ? [] : PlaceShots.savedRows))
+        _lists = StateObject(wrappedValue: isEmpty ? ListsShots.noLists()
+                             : ListsShots.userLists(places: ["Attaboy", "Dante", "Bar Pisellino"]))
+    }
 
     var body: some View {
         if ListsShots.detailScreens.contains(name) {
             ListsDetailShot(name: name)
+        } else if ListsShots.wantToTryScreens.contains(name) {
+            WantToTryView(library: model, isPresented: .constant(true), saved: saved, lists: lists, placeNights: store)
+                .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)
+                .onAppear { model.db = ListsShots.database }
         } else {
             tab
         }
@@ -1488,15 +1781,15 @@ struct ListsShotScreen: View {
 
     private var tab: some View {
         VStack(spacing: 0) {
-            ListsHomeView(model: model, wantToTryCountOverride: isEmpty ? 0 : 18,
-                          openOnAppear: name == "lists-all" ? .bars : nil)
+            ListsHomeView(model: model, openOnAppear: name == "lists-all" ? .bars : nil,
+                          saved: saved, userLists: lists, placeNights: store)
             TabBarView(tab: .lists, onTab: { _ in }, onAdd: {}, profileV2: true)
         }
         .modifier(TabSkyHost(following: 5))
         .background(Theme.background.ignoresSafeArea())
         .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)
         .onAppear {
-            var db = isEmpty ? emptyDatabase() : ListsShots.database
+            var db = name == "lists-empty" ? emptyDatabase() : ListsShots.database
             if name == "lists-bars-only" {
                 db.catRanks[.dinner] = []
                 db.catRanks[.club] = []
@@ -1509,6 +1802,8 @@ struct ListsShotScreen: View {
 /// A list's page or its picker, drawn on its own from made-up rows.
 private struct ListsDetailShot: View {
     let name: String
+    @StateObject private var library = AppModel()
+    @StateObject private var store = PlaceShots.store()
     @StateObject private var lists: UserListsModel
 
     init(name: String) {
@@ -1527,10 +1822,11 @@ private struct ListsDetailShot: View {
                 AddPlacesToListSheet(model: lists, listId: ListsShots.listId, places: places,
                                      isPresented: .constant(true))
             } else {
-                UserListDetailView(model: lists, listId: ListsShots.listId, places: places,
-                                   isPresented: .constant(true))
+                UserListDetailView(library: library, model: lists, listId: ListsShots.listId, places: places,
+                                   isPresented: .constant(true), placeNights: store)
             }
         }
+        .onAppear { library.db = ListsShots.database }
         .preferredColorScheme(.dark)
     }
 }

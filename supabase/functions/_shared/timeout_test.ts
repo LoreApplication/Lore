@@ -60,7 +60,7 @@ Deno.test("timeoutFetch: a normal call goes through unchanged", async () => {
 });
 
 Deno.test("every function's Supabase client uses it, and every other fetch has its own limit", async () => {
-  for (const fn of ["push-notify", "clip-night", "deepvision-place-enrich"]) {
+  for (const fn of ["push-notify", "clip-night", "deepvision-place-enrich", "apple-revoke"]) {
     const src = await Deno.readTextFile(new URL(`../${fn}/index.ts`, import.meta.url));
     assert.match(src, /global: \{ fetch: timeoutFetch\(\) \}/, fn);
     const fetches = src.match(/\bawait fetch\(/g)?.length ?? 0;

@@ -32,7 +32,8 @@ import AppKit
 import SwiftUI
 
 /// The same rule with real clicks through SwiftUI's own hit testing: the add flow's last page as
-/// `ShareEndView` lays it out (Done, the card, Share), around a card with the app's own vignette
+/// `ShareEndView` lays it out (the card, Anyone else? and Share, then Done), and as it was with Done
+/// at the top, around a card with the app's own vignette
 /// and tap rule (`ShareCardCanvas`). The app's page needs the simulator; its journeys are in
 /// LoreAppUITests.
 @MainActor
@@ -40,16 +41,19 @@ final class ShareEndDoneTapTests: XCTestCase {
     private struct Page: View {
         let hasPhotos: Bool
         let cardTakesTaps: Bool
+        /// The page before Dec 23, where the bug was: Done over the card, Share under it.
+        let doneOnTop: Bool
         let onDone: () -> Void
         let onShare: () -> Void
 
         var body: some View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("saved")
+                    Text("#2 of your nights")
                     Spacer(minLength: 8)
-                    button("Done", width: 76, height: 44, action: onDone)
+                    if doneOnTop { button("Done", width: 76, height: 44, action: onDone) }
                 }
+                .frame(height: 44)
                 GeometryReader { geo in
                     let size = ShareCardCanvas.size
                     let scale = min(geo.size.width / size.width, geo.size.height / size.height)
@@ -60,7 +64,15 @@ final class ShareEndDoneTapTests: XCTestCase {
                         .frame(width: geo.size.width, height: geo.size.height)
                 }
                 .padding(.vertical, 8)
-                button("Share", width: nil, height: 56, action: onShare)
+                if doneOnTop {
+                    button("Share", width: nil, height: 56, action: onShare)
+                } else {
+                    HStack {
+                        Spacer(minLength: 0)
+                        button("Share", width: 76, height: 44, action: onShare)
+                    }
+                    button("Done", width: nil, height: 56, action: onDone)
+                }
             }
             .padding(EdgeInsets(top: 6, leading: 16, bottom: 8, trailing: 16))
         }
@@ -90,11 +102,11 @@ final class ShareEndDoneTapTests: XCTestCase {
 
     /// Clicks the middle of Done, then of Share, and counts what each heard.
     private func click(hasPhotos: Bool, cardTakesTaps: Bool = ShareCardCanvas.takesTaps,
-                       page: CGSize) throws -> (done: Int, share: Int) {
+                       doneOnTop: Bool = false, page: CGSize) throws -> (done: Int, share: Int) {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         var done = 0, share = 0
-        let host = NSHostingView(rootView: Page(hasPhotos: hasPhotos, cardTakesTaps: cardTakesTaps,
+        let host = NSHostingView(rootView: Page(hasPhotos: hasPhotos, cardTakesTaps: cardTakesTaps, doneOnTop: doneOnTop,
                                                 onDone: { done += 1 }, onShare: { share += 1 }))
         host.frame = CGRect(origin: .zero, size: page)
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -115,7 +127,8 @@ final class ShareEndDoneTapTests: XCTestCase {
                 RunLoop.main.run(until: Date().addingTimeInterval(0.05))
             }
         }
-        try tap(page.width - 16 - 38, fromTop: 6 + 22)
+        // The small button on the right: at the top before, now just over the big one.
+        try tap(page.width - 16 - 38, fromTop: doneOnTop ? 6 + 22 : page.height - 8 - 56 - 12 - 22)
         try tap(page.width / 2, fromTop: page.height - 8 - 28)
         return (done, share)
     }
@@ -143,14 +156,14 @@ final class ShareEndDoneTapTests: XCTestCase {
     /// Any other new night ends on the same page: Done closes it, and nothing of onboarding follows.
     func testDoneWorksOnARegularNight() throws {
         try assertDoneWorks()
-        XCTAssertEqual(OnboardingPath.next(pastNightsPending: false), .alwaysAsk)
+        XCTAssertEqual(OnboardingPath.next(pastNightsPending: false), .whatsNew)
     }
 
-    /// The bug itself, so these clicks are known to catch it: a card that takes taps swallows Done
+    /// The bug itself, so these clicks are known to catch it: with Done over the card, a card that takes taps swallows Done
     /// on a night with photos, while Share, drawn after the card, still works.
     func testACardThatTookTapsSwallowedDone() throws {
         for page in pages {
-            let heard = try click(hasPhotos: true, cardTakesTaps: true, page: page)
+            let heard = try click(hasPhotos: true, cardTakesTaps: true, doneOnTop: true, page: page)
             XCTAssertEqual(heard.done, 0, "\(page)")
             XCTAssertEqual(heard.share, 1, "\(page)")
         }

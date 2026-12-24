@@ -44,6 +44,10 @@ struct OrbitNavBar: View {
     /// Bumped by each tap, to replay that planet's press or the sun's rings.
     @State private var pressed: [MainTab: Int] = [:]
     @State private var sunTaps = 0
+    /// A finger is on the sun: it has already dipped and tapped back, before the finger lifts.
+    @State private var sunHeld = false
+    /// The planet a finger is on: it has already dipped and ticked, before the finger lifts.
+    @State private var heldTab: MainTab?
     /// The bottom safe area under the nav (34 on a phone with a home indicator, 0 with a Home button).
     @State private var bottomInset = CGFloat(OrbitNav.referenceBottomInset)
 
@@ -171,21 +175,25 @@ struct OrbitNavBar: View {
         let voiceLabel: String = opens ? OrbitCollapse.collapsedAccessibilityLabel(current: planet.accessibilityLabel)
                                        : planet.accessibilityLabel
         let hint: String = opens ? "Opens the tabs" : ""
+        let press = OrbitSunPressStyle(onPress: { down in planetPressed(planet.tab, opens: opens, down: down) })
         let traits: AccessibilityTraits = isOn && !opens ? .isSelected : []
         return Button {
             if opens {
                 onExpand()
                 return
             }
-            FaceliftHaptics.play(.tab)
-            pressed[planet.tab, default: 0] += 1
+            // The finger landing played both; VoiceOver and Switch Control never press.
+            if heldTab != planet.tab {
+                FaceliftHaptics.play(.tab)
+                pressed[planet.tab, default: 0] += 1
+            }
             onTab(planet.tab)
         } label: {
             // One column: the planet, then the label on the shared line. The whole column is the
             // tap area (66 wide, from just above the planet to under the label).
             VStack(spacing: 0) {
                 OrbitPlanetBody(planet: planet, isOn: isOn, initial: initial,
-                                presses: pressed[planet.tab] ?? 0)
+                                presses: pressed[planet.tab] ?? 0, held: heldTab == planet.tab)
                     .padding(.top, CGFloat(planetTop))
                 OrbitLabel(text: planet.label, isOn: isOn)
                     .padding(.top, CGFloat(labelTop - top - planetTop - OrbitNav.planetDiameter))
@@ -195,7 +203,7 @@ struct OrbitNavBar: View {
             .frame(width: CGFloat(OrbitNav.planetButtonWidth))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(press)
         .offset(x: CGFloat(center.x - OrbitNav.planetButtonWidth / 2), y: CGFloat(top))
         .accessibilityLabel(Text(voiceLabel))
         .accessibilityHint(Text(hint))
@@ -210,20 +218,45 @@ struct OrbitNavBar: View {
     private func sunButton(center: OrbitPoint, folded: Bool = false) -> some View {
         let sunScale: CGFloat = folded ? CGFloat(OrbitCollapse.collapsedSunScale) : 1
         return Button {
-            FaceliftHaptics.play(.logTap)
+            // The finger landing played it; VoiceOver and Switch Control never press, so they get it here.
+            if !sunHeld { FaceliftHaptics.play(.logTap) }
             sunTaps += 1
             onSun()
         } label: {
-            OrbitSun(taps: sunTaps)
+            OrbitSun(taps: sunTaps, held: sunHeld)
                 .scaleEffect(sunScale)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(OrbitSunPressStyle(onPress: sunPressed))
         .offset(x: CGFloat(center.x - OrbitNav.sunDiameter / 2), y: CGFloat(center.y - OrbitNav.sunDiameter / 2))
         .accessibilityLabel(Text(OrbitNavBar.sunLabel))
         .accessibilityIdentifier(OrbitNavBar.sunIdentifier)
         .accessibilityShowsLargeContentViewer {
             Image(systemName: "plus")
             Text(OrbitNavBar.sunLabel)
+        }
+    }
+
+    /// A planet answers as the finger lands too. Folded, it only dips: the nav opening has its own tap.
+    private func planetPressed(_ tab: MainTab, opens: Bool, down: Bool) {
+        if down {
+            if !opens { FaceliftHaptics.play(.tab) }
+            heldTab = tab
+        } else {
+            // After the tap's own action, which reads `heldTab`.
+            DispatchQueue.main.async {
+                if heldTab == tab { heldTab = nil }
+            }
+        }
+    }
+
+    /// The sun answers the moment a finger lands on it, not when it lifts (that felt late).
+    private func sunPressed(_ down: Bool) {
+        if down {
+            FaceliftHaptics.play(.logTap)
+            sunHeld = true
+        } else {
+            // After the tap's own action, which reads `sunHeld`, whichever comes first.
+            DispatchQueue.main.async { sunHeld = false }
         }
     }
 
@@ -254,8 +287,10 @@ struct OrbitPlanetBody: View {
     let planet: OrbitPlanet
     let isOn: Bool
     let initial: String
-    /// Taps so far; each one plays the press.
+    /// Taps with no finger (VoiceOver) so far; each one plays the press.
     let presses: Int
+    /// A finger is on it: it stays dipped until the finger lifts.
+    var held = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dip = false
@@ -281,6 +316,8 @@ struct OrbitPlanetBody: View {
         }
         .frame(width: d, height: d)
         .scaleEffect(dip ? CGFloat(OrbitNav.planetPressScale(reduceMotion: reduceMotion)) : 1)
+        // Reduce Motion dims instead of moving.
+        .opacity(held && reduceMotion ? 0.7 : 1)
         // `transition: background .25s, color .25s` (CSS `ease`).
         .animation(.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.25), value: isOn)
         .onChange(of: presses) { _, _ in
@@ -288,6 +325,10 @@ struct OrbitPlanetBody: View {
             // `pop2` .45s var(--spr): to 0.84 at 35%, then back.
             withAnimation(OrbitMotion.spring(0.45 * 0.35)) { dip = true }
             withAnimation(OrbitMotion.spring(0.45 * 0.65).delay(0.45 * 0.35)) { dip = false }
+        }
+        .onChange(of: held) { _, down in
+            guard !reduceMotion else { return }
+            withAnimation(OrbitMotion.spring(down ? 0.1 : 0.3)) { dip = down }
         }
         .accessibilityHidden(true)
     }
@@ -381,24 +422,40 @@ extension EnvironmentValues {
     }
 }
 
+/// Tells the nav when a finger lands on the sun or a planet and when it leaves.
+private struct OrbitSunPressStyle: ButtonStyle {
+    let onPress: (Bool) -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .onChange(of: configuration.isPressed) { _, down in onPress(down) }
+    }
+}
+
 /// Log a night: the glowing pastel sun, with its rings.
 struct OrbitSun: View {
     /// Taps so far; each one sends out the rings and flips the plus.
     let taps: Int
+    /// A finger is on it: it stays dipped until the finger lifts.
+    var held = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    /// Champagne and gold on December 31 and January 1 (`NewYearsLook`).
+    @Environment(\.newYears) private var newYears
     @State private var flare = false
     @State private var bright = false
     @State private var bursts: [Int] = []
 
     var body: some View {
         let d = CGFloat(OrbitNav.sunDiameter)
+        let glow: Color = newYears == nil ? OrbitColors.glow : NewYearsStyle.sunGlow
+        let fill: LinearGradient = newYears == nil ? Facelift.Gradients.pastel : NewYearsStyle.sun
         ZStack {
             ForEach(bursts, id: \.self) { _ in
                 ZStack {
                     ForEach(Array(OrbitNav.sunRings(reduceMotion: reduceMotion).enumerated()), id: \.offset) { _, ring in
-                        OrbitRingView(ring: ring, diameter: d)
+                        OrbitRingView(ring: ring, diameter: d, color: glow)
                     }
                 }
             }
@@ -407,15 +464,15 @@ struct OrbitSun: View {
                 // `box-shadow: 0 0 0 9px` (the halo) and `0 0 46px` (dark) or `0 10px 30px`
                 // (light): the halo ring, then the glow, both from the 74 pt circle.
                 Circle()
-                    .fill(OrbitColors.glow.opacity(colorScheme == .dark ? 0.12 : 0.18))
+                    .fill(glow.opacity(colorScheme == .dark ? 0.12 : 0.18))
                     .frame(width: d + 2 * CGFloat(OrbitNav.sunHalo), height: d + 2 * CGFloat(OrbitNav.sunHalo))
                 Circle()
-                    .fill(OrbitColors.glow)
+                    .fill(glow)
                     .frame(width: d, height: d)
-                    .shadow(color: OrbitColors.glow.opacity(colorScheme == .dark ? 0.42 : 0.45),
+                    .shadow(color: glow.opacity(colorScheme == .dark ? 0.42 : 0.45),
                             radius: colorScheme == .dark ? 23 : 15, y: colorScheme == .dark ? 0 : 10)
                 Circle()
-                    .fill(Facelift.Gradients.pastel)
+                    .fill(fill)
                     // `.grain`: the overlay noise at 0.7.
                     .faceliftGrain()
                     .clipShape(Circle())
@@ -434,13 +491,20 @@ struct OrbitSun: View {
                 withAnimation(.easeIn(duration: 0.3).delay(0.12)) { bright = false }
                 return
             }
-            // `flare` .55s var(--spr): to 0.88 at 30%, then back.
-            withAnimation(OrbitMotion.spring(0.55 * 0.3)) { flare = true }
-            withAnimation(OrbitMotion.spring(0.55 * 0.7).delay(0.55 * 0.3)) { flare = false }
+            // `flare`: to 0.88, then back. A finger already dipped it (`held`), and lifting brings
+            // it back; with none (VoiceOver) the tap plays both halves.
+            if !held {
+                withAnimation(OrbitMotion.spring(0.1)) { flare = true }
+                withAnimation(OrbitMotion.spring(0.3).delay(0.1)) { flare = false }
+            }
             if !OrbitNav.sunRings(reduceMotion: reduceMotion).isEmpty {
                 bursts.append(n)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { bursts.removeAll { $0 == n } }
             }
+        }
+        .onChange(of: held) { _, down in
+            guard !reduceMotion else { return }
+            withAnimation(OrbitMotion.spring(down ? 0.1 : 0.3)) { flare = down }
         }
         .accessibilityHidden(true)
     }
@@ -589,11 +653,12 @@ private struct FeedBellPressStyle: ButtonStyle {
 private struct OrbitRingView: View {
     let ring: OrbitRing
     let diameter: CGFloat
+    let color: Color
     @State private var out = false
 
     var body: some View {
         Circle()
-            .strokeBorder(OrbitColors.glow, lineWidth: 2)
+            .strokeBorder(color, lineWidth: 2)
             .frame(width: diameter, height: diameter)
             .scaleEffect(out ? CGFloat(ring.endScale) : 1)
             .opacity(out ? 0 : ring.startOpacity)

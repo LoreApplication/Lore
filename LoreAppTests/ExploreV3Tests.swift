@@ -4,7 +4,7 @@ import UIKit
 import LoreCore
 @testable import LoreApp
 
-/// Explore v3 on the app side: the low resting sheet, the live line, the faces on the city map,
+/// Explore v3 on the app side: the faces on the city map,
 /// the glows in focus, the place-type colours, and the feed's photos leading Explore's cards.
 /// Offline: no MapKit lookups (Look Around is off under tests).
 @MainActor
@@ -18,33 +18,6 @@ final class ExploreV3Tests: XCTestCase {
                      stops: stops.map { ExploreStop(name: $0.0, coordinate: c($0.1, $0.2)) })
     }
 
-    // MARK: The resting sheet
-
-    /// Noah, Dec 18: bottom bars covered half the map. At rest the sheet takes about 30%.
-    func testTheRestingSheetCoversAtMostAboutAThirdOfTheMap() {
-        for total: CGFloat in [568, 710, 852, 932] {
-            XCTAssertLessThanOrEqual(ExploreView.restingCap(total: total, accessibility: false, topBar: 70),
-                                     total * 0.30 + 0.01)
-        }
-        // At the accessibility sizes the words win: it may grow as the focus card can.
-        XCTAssertEqual(ExploreView.restingCap(total: 710, accessibility: true, topBar: 70),
-                       ExploreView.peekCap(total: 710, accessibility: true, topBar: 70), accuracy: 0.01)
-        XCTAssertLessThanOrEqual(ExploreView.restingShare, 0.3)
-    }
-
-    func testTheLiveLineRotatesThroughTheTrendsOnce() {
-        XCTAssertEqual(ExploreLiveLine.lines(peek: "Your people's latest nights", trends: []),
-                       ["Your people's latest nights"])
-        XCTAssertEqual(ExploreLiveLine.lines(peek: "A", trends: ["Rooftops are up this week", "A", "B", "C"]),
-                       ["A", "Rooftops are up this week"], "at most two trends, no repeats")
-    }
-
-    func testPopularIsNamedForTheWindow() {
-        XCTAssertEqual(ExploreListOrder.popularTitle(.tonight), "Popular tonight")
-        XCTAssertEqual(ExploreListOrder.popularTitle(.weekend), "Popular this weekend")
-        XCTAssertEqual(ExploreListOrder.popularTitle(.month), "Popular this month")
-    }
-
     // MARK: The city map
 
     func testFacesSitAtPostedNightsOnePerAreaAtMostFour() {
@@ -52,12 +25,12 @@ final class ExploreV3Tests: XCTestCase {
             night("a", owner: "u1", [("Death & Co", 40.7259, -73.9846)]),
             night("b", owner: "u2", [("Veselka", 40.7290, -73.9871)]),
             night("c", owner: "u3", [("Bar Pisellino", 40.7330, -74.0034)]),
-            night("p", owner: nil, kind: .pick, [("Lilia", 40.7176, -73.9524)]),
+            night("p", owner: nil, kind: .crowd, [("Lilia", 40.7176, -73.9524)]),
             night("m", owner: nil, kind: .mine, [("Westlight", 40.7221, -73.9573)]),
         ]
         let hs = ExploreHighlights.make(routes: routes)
         let faces = ExploreFaceSpot.make(highlights: hs, order: routes)
-        XCTAssertEqual(faces.map(\.routeId), ["a", "c"], "one face per area; your own nights and Picks have none")
+        XCTAssertEqual(faces.map(\.routeId), ["a", "c"], "one face per area; your own nights and the crowd's have none")
         XCTAssertTrue(faces[0].stacked, "two of your people posted in the East Village: a second ring, no count")
         XCTAssertFalse(faces[1].stacked)
         XCTAssertEqual(faces[0].coordinate, c(40.7259, -73.9846), "at the posted night's stop")
@@ -123,9 +96,4 @@ final class ExploreV3Tests: XCTestCase {
         XCTAssertNotEqual(a, ExploreLookAround.key(c(40.73301, -74.00341), size: CGSize(width: 104, height: 104), dark: false))
     }
 
-    func testNewHereShelvesComeFromTheBundledList() {
-        let model = ExploreModel()
-        XCTAssertFalse(model.recommendations.all.isEmpty)
-        XCTAssertFalse(ExploreShelves.make(catalog: model.recommendations, area: nil).isEmpty)
-    }
 }

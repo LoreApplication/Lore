@@ -3,18 +3,17 @@ import MapKit
 import UIKit
 import LoreCore
 
-// The week's rhythm on Explore (Dec 19 mockup; behind `LaunchFlags.weekRhythm`): you and your
-// friends first, the crowd second. Monday: where people went last weekend, then Trending.
-// Thursday: Build your night from a saved place, then the day's ideas. Saturday: an idea for
-// tonight, then Tonight. The draft night and "Send the plan". Saved places are dots on the map.
-// Places and neighborhoods only, never live.
+// The week's plans and saved places (Dec 19 mockup; behind `LaunchFlags.weekRhythm`): the places' photos
+// the app already has, your saved places as dots on Explore's map, the draft night, "Send the plan"
+// and your open plans. Places and neighborhoods only, never live.
 
 // MARK: - The data
 
-/// Friends' nights the app has already loaded (the feed's cards), so Explore can name the
-/// neighborhoods, favorites and "often next" without a second fetch. Only nights you can read.
+/// Places' photos from the friends' nights the app has already loaded (the feed's cards), without a
+/// second fetch. Only nights you can read.
 final class WeekNightIndex {
     static let shared = WeekNightIndex()
+    /// The nights themselves: the feed reads a saved place's neighborhood from them.
     private(set) var nights: [WeekNight] = []
     /// A place's photo (by place key), from the loaded nights' stops.
     private(set) var placePhotos: [String: String] = [:]
@@ -26,6 +25,8 @@ final class WeekNightIndex {
     /// (`WeekNightIndexing`).
     func record(_ posts: [FeedPost], me: String?) {
         let blocked = SupabaseAPI.shared.blockedIds
+        // An Only me night never finds its way into a plan.
+        let posts = posts.filter { !FeedPostCard.hidesSharing($0) }
         let kept = WeekNightIndexing.nights(posts.map { $0.weekNight(me: me) }, blocked: blocked)
         let keptIds = Set(kept.map { $0.id.lowercased() })
         var photos: [String: String] = [:]
@@ -39,86 +40,15 @@ final class WeekNightIndex {
         placePhotos = photos
     }
 
+    /// The places' photos under newly signed links; one Storage won't sign any more goes.
+    func replacePhotoURLs(_ links: SignedPhotoLinks) {
+        placePhotos = placePhotos.compactMapValues { links.link(for: $0) }
+    }
+
     /// Signing out: the next account starts with none of this one's nights.
     func clear() {
         nights = []
         placePhotos = [:]
-    }
-}
-
-/// Everything Explore's week sections show, for one day.
-struct WeekExploreData {
-    var lens: WeekLens
-    /// "Thursday".
-    var weekday: String
-    var hoods: [WeekHoodRow] = []
-    var trend: WeekTrendRow? = nil
-    var rising: [WeekShelfPlace] = []
-    /// Saved places a plan can start from, with the plan for each.
-    var starts: [WeekPlace] = []
-    var plans: [String: NightPlan] = [:]
-    var favorites: [String: String] = [:]
-    var ideas: [WeekShelfPlace] = []
-    var pillAreas: [String] = []
-    /// Place key → photo link.
-    var photos: [String: String] = [:]
-    var savedCount: Int = 0
-    /// Place keys you saved.
-    var saved: Set<String> = []
-
-    /// Builds the day's sections. `nights` are yours and the friends' nights you can read;
-    /// `crowd` the busy places from the server's aggregates (3+ people); `picks` the curated
-    /// places; `saved` your Want to try places, newest first.
-    static func make(lens: WeekLens, weekday: String, nights: [WeekNight], weekend: WeekendWindow,
-                     crowd: [WeekPlace], picks: [WeekPlace], saved: [WeekPlace], photos: [String: String],
-                     trend: WeekTrendRow? = nil) -> WeekExploreData {
-        var d = WeekExploreData(lens: lens, weekday: weekday)
-        d.photos = photos
-        d.saved = Set(saved.map(\.key))
-        d.savedCount = d.saved.count
-        d.favorites = WeekPlaces.favorites(nights)
-        let known = Dictionary((nights.flatMap { n in n.stops.map { WeekPlace(name: $0.name, area: $0.area, latitude: $0.latitude, longitude: $0.longitude) } }
-                                + crowd + picks).map { ($0.key, $0) }, uniquingKeysWith: { a, b in a.area == nil ? b : a })
-        switch lens {
-        case .yourWeekend:
-            d.hoods = WeekHoodRow.make(weekend: nights.filter { weekend.contains(nightDate: $0.nightDate) }, crowd: crowd)
-            var counts: [String: [String]] = [:]
-            var order: [String] = []
-            for p in crowd { guard let a = p.area else { continue }; if counts[a] == nil { order.append(a) }; counts[a, default: []].append(p.name) }
-            // The server's trending neighbourhood when it sends one, else the busiest of the crowd's.
-            if let trend {
-                d.trend = trend
-            } else if let top = order.max(by: { (counts[$0]?.count ?? 0) < (counts[$1]?.count ?? 0) }), (counts[top]?.count ?? 0) >= 2 {
-                d.trend = WeekTrendRow(area: top, places: Array((counts[top] ?? []).prefix(2)))
-            }
-            // The trending neighbourhood's places first, then the rest of the crowd's.
-            let up = Set((d.trend?.places ?? []).map { WeekPlace.key($0) })
-            let rising = crowd.filter { up.contains($0.key) } + crowd.filter { !up.contains($0.key) }
-            d.rising = rising.prefix(6).map { p -> WeekShelfPlace in
-                WeekShelfPlace(name: p.name, area: p.area, why: WeekCopy.rising, whyIsPersonal: false, photoURL: photos[p.key])
-            }
-        case .savedPlaces, .tonight:
-            let table = WeekPlaces.nextTable(nights)
-            for s in saved {
-                let start = WeekPlace(name: s.name, area: s.area ?? known[s.key]?.area, kind: s.kind,
-                                      latitude: s.latitude, longitude: s.longitude)
-                if let plan = NightPlan.make(start: start, next: table, places: known) {
-                    d.starts.append(start)
-                    d.plans[start.key] = plan
-                }
-            }
-            let crowdLine = WeekCopy.crowdLine(weekday: weekday, lens: lens)
-            let favoritePlaces = d.favorites.keys.sorted().compactMap { known[$0] }
-            d.ideas = WeekPlaces.friendsFirst(favoritePlaces + crowd + picks, favorites: d.favorites).prefix(8).map { p -> WeekShelfPlace in
-                // A friend's favorite, else what the crowd says (the bookmark says you saved it).
-                let why = d.favorites[p.key].map(WeekCopy.favorite) ?? crowdLine
-                return WeekShelfPlace(name: p.name, area: p.area, why: why, whyIsPersonal: why != crowdLine, photoURL: photos[p.key])
-            }
-            var areas: [String] = []
-            for p in crowd + picks { if let a = p.area, !areas.contains(a) { areas.append(a) } }
-            d.pillAreas = Array(areas.prefix(3))
-        }
-        return d
     }
 }
 
@@ -225,83 +155,17 @@ struct WeekSectionHeader: View {
     }
 }
 
-/// The small glow beside a neighbourhood (`.hg`).
-struct WeekHoodGlow: View {
-    let strength: Double
-    @Environment(\.colorScheme) private var scheme
+/// A name over one row inside a section of Explore's list: smaller than the section's own.
+struct ExploreSubhead: View {
+    let text: String
     var body: some View {
-        RoundedRectangle(cornerRadius: 15, style: .continuous)
-            .fill(scheme == .dark ? Color(red: 0x1B / 255, green: 0x1A / 255, blue: 0x21 / 255)
-                                  : Color(red: 0xF1 / 255, green: 0xED / 255, blue: 0xE7 / 255))
-            .overlay {
-                RadialGradient(stops: scheme == .dark
-                    ? [.init(color: Color(red: 1, green: 0xF1 / 255, blue: 0xC4 / 255), location: 0),
-                       .init(color: Color(red: 1, green: 0xB0 / 255, blue: 0x61 / 255), location: 0.2),
-                       .init(color: Color(red: 0xF2 / 255, green: 0x45 / 255, blue: 0x6C / 255).opacity(0.62), location: 0.46),
-                       .init(color: Color(red: 0x8A / 255, green: 0x1E / 255, blue: 0x5E / 255).opacity(0), location: 0.74)]
-                    : [.init(color: Color(red: 1, green: 0x7A / 255, blue: 0x1A / 255), location: 0),
-                       .init(color: Color(red: 1, green: 0x4A / 255, blue: 0x3D / 255).opacity(0.8), location: 0.26),
-                       .init(color: Color(red: 0xE0 / 255, green: 0x30 / 255, blue: 0x6A / 255).opacity(0.4), location: 0.52),
-                       .init(color: Color(red: 0xE0 / 255, green: 0x30 / 255, blue: 0x6A / 255).opacity(0), location: 0.76)],
-                               center: UnitPoint(x: 0.5, y: 0.56), startRadius: 0, endRadius: 30)
-                    .opacity(strength)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .frame(width: 46, height: 46)
-            .accessibilityHidden(true)
-    }
-}
-
-/// The neighbourhood rows (`.hlist`): friends' faces where they went, no counts.
-struct WeekHoodList: View {
-    let rows: [WeekHoodRow]
-    var meName: String = "you"
-    var focused: String? = nil
-    var bucket: (WeekHoodRow) -> String? = { _ in nil }
-    let onTap: (String) -> Void
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.element.area) { i, r in
-                Button { onTap(r.area) } label: {
-                    HStack(spacing: 14) {
-                        WeekHoodGlow(strength: r.glow)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(r.area).font(WeekType.serif(18)).tracking(-0.18).foregroundColor(Facelift.Colors.text)
-                            (Text(r.who.isEmpty ? "" : r.who).foregroundColor(Facelift.Colors.text)
-                             + Text((r.who.isEmpty ? "" : " \u{00B7} ") + r.places.joined(separator: ", ")).foregroundColor(Facelift.Colors.textSecondary))
-                                .font(WeekType.sans(12.5))
-                                .multilineTextAlignment(.leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        if !r.faces.isEmpty {
-                            WeekFaceStack(names: r.faces, size: 24, ring: Facelift.Colors.card, meName: meName)
-                        }
-                        if let b = bucket(r) {
-                            Text(b).font(WeekType.mono(11.5, medium: true))
-                                .foregroundColor(focused == r.area ? Facelift.Colors.ink : Facelift.Colors.text)
-                                .padding(.horizontal, 10).frame(height: 26)
-                                .background(Capsule().fill(focused == r.area ? AnyShapeStyle(Facelift.Gradients.pastel) : AnyShapeStyle(Facelift.Colors.fill)))
-                        }
-                    }
-                    .padding(.top, 10).padding(.bottom, 10).padding(.leading, 12).padding(.trailing, 14)
-                    .frame(minHeight: 72)
-                    .contentShape(Rectangle())
-                    .overlay(alignment: .top) {
-                        if i > 0 { Rectangle().fill(Facelift.Colors.line).frame(height: 1).padding(.leading, 70).padding(.trailing, 16) }
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(r.spokenLabel + (bucket(r).map { ", \($0) people" } ?? ""))
-                .accessibilityHint("Shows it on the map")
-                .accessibilityAddTraits(focused == r.area ? .isSelected : [])
-            }
-        }
-        .padding(.vertical, 4)
-        .weekCard(28)
-        .padding(.horizontal, 16)
+        Text(SpruceTitle.text(text))
+            .font(ExploreView.nameFont).foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .tabSkyScrim()
+            .padding(.horizontal, Theme.spaceXL).padding(.top, Theme.spaceLG).padding(.bottom, Theme.spaceSM)
+            .accessibilityLabel(text)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -342,13 +206,12 @@ struct WeekStartChips: View {
     }
 }
 
-/// The plan (`.plan`): an optional lead paragraph, the stops joined by a dotted line, and Add
-/// to my night (or Open your draft night once it's added).
+/// The plan (`.plan`): the stops joined by a dotted line, and Add to my night
+/// (or Open your draft night once it's added).
 struct WeekPlanBox: View {
     let plan: NightPlan
     let favorites: [String: String]
     let photos: [String: String]
-    var showsLead = false
     var added = false
     let onAdd: () -> Void
 
@@ -356,17 +219,6 @@ struct WeekPlanBox: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if showsLead {
-                plan.ideaParagraph.reduce(Text("")) { t, run in
-                    t + Text(run.text).foregroundColor(run.bold ? Facelift.Colors.text : Facelift.Colors.textSecondary)
-                        .fontWeight(run.bold ? .semibold : .regular)
-                }
-                .font(WeekType.sans(15))
-                .lineSpacing(4)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 2)
-                .padding(.bottom, 12)
-            }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(plan.stops.enumerated()), id: \.offset) { i, s in
                     HStack(spacing: 14) {
@@ -427,143 +279,6 @@ private struct Line: Shape {
         p.move(to: CGPoint(x: rect.midX, y: rect.minY))
         p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
         return p
-    }
-}
-
-/// The neighbourhood pills under the ideas (`.hpills`).
-struct WeekHoodPills: View {
-    let caption: String
-    let areas: [String]
-    let focused: String?
-    let onTap: (String) -> Void
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(caption).font(WeekType.mono(11.5)).foregroundColor(Facelift.Colors.textSecondary)
-                .tabSkyScrim()
-                .padding(.top, 18).padding(.horizontal, 24).padding(.bottom, 10)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(areas, id: \.self) { a in
-                        let on = a == focused
-                        Button { onTap(a) } label: {
-                            HStack(spacing: 9) {
-                                Circle().fill(Facelift.Gradients.pastel).frame(width: 9, height: 9)
-                                    .shadow(color: Color(red: 249 / 255, green: 168 / 255, blue: 201 / 255).opacity(0.7), radius: 4)
-                                Text(a).font(WeekType.sans(14, .semibold)).lineLimit(1)
-                            }
-                            .foregroundColor(on ? Facelift.Colors.background : Facelift.Colors.text)
-                            .padding(.leading, 14).padding(.trailing, 16).frame(height: 44)
-                            .background(Capsule().fill(on ? Facelift.Colors.text : Color.clear))
-                            .overlay(Capsule().strokeBorder(on ? Facelift.Colors.text : Facelift.Colors.line, lineWidth: 1))
-                            .contentShape(Capsule())
-                        }
-                        .buttonStyle(WeekPressStyle(scale: 0.96))
-                        .accessibilityLabel(a)
-                        .accessibilityHint("Shows it on the map")
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                    }
-                }
-                .padding(.horizontal, 16).padding(.bottom, 16)
-            }
-        }
-    }
-}
-
-/// The day's sections at the top of Explore's sheet.
-struct WeekExploreSections: View {
-    let data: WeekExploreData
-    var meName: String = "you"
-    /// The start picked on Thursday (a place key).
-    @Binding var start: String?
-    /// The plans already added, by start key.
-    var added: Set<String> = []
-    var focusedArea: String? = nil
-    var onArea: (String) -> Void = { _ in }
-    var onAdd: (NightPlan) -> Void = { _ in }
-    var onOpenPlace: (WeekShelfPlace) -> Void = { _ in }
-    var onSave: (WeekShelfPlace) -> Void = { _ in }
-    /// The plans you sent and the ones you joined, while they're open.
-    var sentPlans: [SentPlan] = []
-    var joinedPlans: [JoinedPlan] = []
-    var onOpenPlan: (WeekOpenPlan) -> Void = { _ in }
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if !sentPlans.isEmpty || !joinedPlans.isEmpty {
-                WeekPlansSection(sent: sentPlans, joined: joinedPlans, onOpen: onOpenPlan)
-            }
-            switch data.lens {
-            case .yourWeekend: weekend
-            case .savedPlaces: thursday
-            case .tonight: tonight
-            }
-            Text(WeekCopy.exploreFoot)
-                .font(WeekType.mono(11.5)).lineSpacing(5.5)
-                .foregroundColor(Facelift.Colors.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .tabSkyScrim()
-                .frame(maxWidth: .infinity)
-                .padding(.top, 30).padding(.horizontal, 40)
-        }
-    }
-
-    @ViewBuilder private var weekend: some View {
-        if !data.hoods.isEmpty {
-            WeekSectionHeader(kicker: WeekCopy.whereKicker, title: WeekCopy.whereTitle)
-            WeekHoodList(rows: data.hoods, meName: meName, focused: focusedArea, onTap: onArea)
-        }
-        if let trend = data.trend {
-            Color.clear.frame(height: 18)
-            WeekSectionHeader(kicker: WeekCopy.trendingKicker, title: WeekCopy.trendingTitle)
-            WeekHoodList(rows: [WeekHoodRow(area: trend.area, who: "", faces: [], places: [trend.line], glow: 0.8)],
-                         focused: focusedArea, bucket: { _ in trend.bucket }, onTap: onArea)
-            Color.clear.frame(height: 12)
-            WeekPlaceShelf(places: data.rising, saved: data.saved, onOpen: onOpenPlace, onSave: onSave)
-        }
-    }
-
-    private var currentPlan: NightPlan? {
-        let key = start ?? data.starts.first?.key
-        return key.flatMap { data.plans[$0] }
-    }
-
-    @ViewBuilder private var thursday: some View {
-        if let plan = currentPlan {
-            WeekSectionHeader(kicker: WeekCopy.fromSaved(count: data.savedCount), title: WeekCopy.buildTitle, line: WeekCopy.buildLine)
-            WeekStartChips(starts: data.starts, photos: data.photos, selected: plan.start.key) { p in
-                withAnimation(Facelift.Motion.resolved(Facelift.Motion.bouncy, reduceMotion: reduceMotion)) { start = p.key }
-            }
-            WeekPlanBox(plan: plan, favorites: data.favorites, photos: data.photos, added: added.contains(plan.start.key),
-                        onAdd: { onAdd(plan) })
-                .id(plan.start.key)
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 10)))
-            Color.clear.frame(height: 18)
-        }
-        ideas(title: WeekCopy.ideasTitle(weekday: data.weekday))
-    }
-
-    @ViewBuilder private var tonight: some View {
-        if let plan = currentPlan {
-            WeekSectionHeader(kicker: WeekCopy.fromSaved, title: WeekCopy.ideaTitle)
-            WeekPlanBox(plan: plan, favorites: data.favorites, photos: data.photos, showsLead: true,
-                        added: added.contains(plan.start.key), onAdd: { onAdd(plan) })
-            Color.clear.frame(height: 18)
-        }
-        ideas(title: WeekCopy.tonightTitle)
-    }
-
-    @ViewBuilder private func ideas(title: String) -> some View {
-        if !data.ideas.isEmpty {
-            WeekSectionHeader(kicker: WeekCopy.friendsFirst, title: title)
-            WeekPlaceShelf(places: data.ideas, saved: data.saved, onOpen: onOpenPlace, onSave: onSave)
-        }
-        if !data.pillAreas.isEmpty {
-            WeekHoodPills(caption: WeekCopy.pillsCaption(weekday: data.weekday, lens: data.lens), areas: data.pillAreas,
-                          focused: focusedArea, onTap: onArea)
-        }
     }
 }
 
@@ -656,6 +371,8 @@ struct WeekDraft: Identifiable, Equatable {
     let photos: [String: String]
     /// The start as a moment, for the plan's row on the server.
     var startsAt: Date? = nil
+    /// It's your draft night too. False for a night being tried while you've another draft.
+    var isKept = true
 
     var title: String { plan.title(weekday: weekday) }
     var area: String? { plan.start.area }
@@ -669,6 +386,7 @@ struct WeekDraftNightView: View {
     let draft: WeekDraft
     var startsSending = false
     let onBack: () -> Void
+    var backLabel = "Back to Explore"
     var onSendInMessages: (String) -> Void = { _ in }
     var onMore: (String) -> Void = { _ in }
     /// The plan link, when it's known already.
@@ -697,7 +415,8 @@ struct WeekDraftNightView: View {
                     .font(WeekType.mono(12.5)).foregroundColor(Facelift.Colors.textSecondary)
                     .padding(.top, 24).padding(.horizontal, 24).padding(.bottom, 10)
                     stops
-                    note
+                    PlanMapsButton(plan: draft.plan).padding(.top, 14).padding(.horizontal, 16)
+                    if draft.isKept { note }
                 }
                 .padding(.bottom, 40)
             }
@@ -708,8 +427,14 @@ struct WeekDraftNightView: View {
                     .accessibilityHidden(true)
                     .transition(.opacity)
                 WeekSendPlanSheet(draft: draft, preparing: sender.state.isMaking, onClose: close,
-                                  onSendInMessages: { send(onSendInMessages) },
-                                  onMore: { send(onMore) })
+                                  onSendInMessages: {
+                                      FaceliftHaptics.answer()
+                                      send(onSendInMessages)
+                                  },
+                                  onMore: {
+                                      FaceliftHaptics.answer()
+                                      send(onMore)
+                                  })
                     .padding(8)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
@@ -759,7 +484,7 @@ struct WeekDraftNightView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 7) {
                     Circle().fill(Facelift.Gradients.pastel).frame(width: 6, height: 6)
-                    Text(WeekCopy.draftTag).font(WeekType.mono(11, medium: true))
+                    Text(draft.isKept ? WeekCopy.draftTag : WeekCopy.planTag).font(WeekType.mono(11, medium: true))
                         .foregroundColor(Color(red: 0xED / 255, green: 0xE5 / 255, blue: 0xDD / 255))
                 }
                 .padding(.horizontal, 11).frame(height: 26)
@@ -787,7 +512,7 @@ struct WeekDraftNightView: View {
                     .background(Circle().fill(Color.white.opacity(0.1)))
             }
             .buttonStyle(WeekPressStyle(scale: 0.92))
-            .accessibilityLabel("Back to Explore")
+            .accessibilityLabel(backLabel)
             .padding(.top, 56).padding(.leading, 16)
         }
         .environment(\.colorScheme, .dark)
@@ -825,8 +550,10 @@ struct WeekDraftNightView: View {
                         .frame(width: 28, height: 28).background(Circle().fill(Facelift.Colors.fill))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(s.name).font(WeekType.sans(16, .semibold)).foregroundColor(Facelift.Colors.text)
-                        Text(draft.plan.draftMeta(i, favorites: draft.favorites)).font(WeekType.mono(11.5))
-                            .foregroundColor(Facelift.Colors.textSecondary)
+                        let meta = draft.plan.draftMeta(i, favorites: draft.favorites)
+                        if !meta.isEmpty {
+                            Text(meta).font(WeekType.mono(11.5)).foregroundColor(Facelift.Colors.textSecondary)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if i == 0 {
@@ -970,11 +697,17 @@ struct WeekSendPlanSheet: View {
 /// On the main actor, like `LogDraftStore`.
 @MainActor
 enum WeekDraftWriter {
+    /// The draft a night being tried left on this phone, as it was written.
+    private static var tried: LogDraft?
+
     /// Puts the plan on the phone as a draft night (New night out opens on it), unless a draft is
-    /// already there: a half-logged night is never replaced. Returns whether it was written.
+    /// already there: a half-logged night is never replaced. Only one a tried night left, untouched
+    /// since, gives way. Returns whether it was written.
     @discardableResult
     static func save(_ draft: WeekDraft, date: String, store: LogDraftStore = .shared) -> Bool {
-        guard !store.hasDraft else { return false }
+        if store.hasDraft {
+            guard let tried, store.savedDraft() == tried else { return false }
+        }
         var flow = FlowState()
         flow.title = draft.title
         flow.date = date
@@ -986,7 +719,9 @@ enum WeekDraftWriter {
             stop.timeMinutes = draft.hour * 60 + i * 75
             return stop
         }
-        return store.save(flow)
+        let saved = store.save(flow)
+        if saved { tried = draft.plan.isCopy ? store.savedDraft() : nil }
+        return saved
     }
 }
 
@@ -1514,13 +1249,14 @@ struct WeekExploreChrome: ViewModifier {
     @Binding var message: WeekMessage?
     @Binding var openPlan: WeekOpenPlan?
     let onBack: () -> Void
+    var backLabel = "Back to Explore"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
             .overlay {
                 if let d = draft {
-                    WeekDraftNightView(draft: d, onBack: onBack,
+                    WeekDraftNightView(draft: d, onBack: onBack, backLabel: backLabel,
                                        onSendInMessages: { message = WeekMessage(text: $0, viaMessages: true) },
                                        onMore: { message = WeekMessage(text: $0, viaMessages: false) },
                                        makeLink: { await WeekPlanLink.make(for: d) },

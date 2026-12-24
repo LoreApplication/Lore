@@ -9,11 +9,10 @@ Migration: `supabase/migrations/20261208090000_delete_account.sql`
 ## What the person sees
 
 1. Profile → the gear button (Settings) → **Delete account**, the last row, under Log out.
-2. **Step 1, "This is permanent."** A list of what goes: nights, stops and rankings, photos and share cards, follows in both directions and tags, saved places, the profile, username and login. Cancel closes it. **Continue →** goes on.
-3. **Step 2, "Last check."** They type their username. The **Delete my account** button stays grey until it matches.
-4. The button reads "Deleting…". The sheet can't be swiped away while it works.
-5. When it's done they are on the login screen, logged out, with nothing of the account left on the phone.
-6. If anything fails, they stay logged in, one sentence says what happened and whether anything is gone yet, and they can try again.
+2. **One page.** What goes, and that there's no undo. **Delete my account** asks once more, "This can't be undone.", with **Delete forever**. (Until Dec 23 it was two pages and a username to type.)
+3. A moving page, "Deleting your account", until the server answers. After 8 seconds it says it's still going. The sheet can't be swiped away while it works.
+4. When it's done the page and Settings close, then they are on the login screen, logged out, with nothing of the account left on the phone.
+5. If anything fails, they stay logged in, one sentence says what happened and whether anything is gone yet, and they can try again.
 
 ## How it works
 
@@ -25,6 +24,22 @@ The app never deletes a login itself and holds no key that could. It asks the da
 4. **The phone.** Only after step 3 succeeds, the app logs out and wipes what it kept: the session, saved preferences, photos waiting to upload, cached images, and the push registration.
 
 Because step 3 is one transaction, the database is never half deleted: it is all there or all gone. The one in-between state is "photos removed, account still there", which can only happen if step 2 is interrupted partway or step 3 fails after it. The app says so, and trying again finishes the job.
+
+### Accounts that use Sign in with Apple
+
+Apple wants its token revoked when such an account goes (guideline 5.1.1(v), [TN3194](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple)). It happens between tapping **Delete my account** and step 1:
+
+1. Apple's own sheet comes up. Its answer carries a one-time code. Asking at that moment means Lore never stores a token of Apple's.
+2. The app sends the code to the `apple-revoke` Edge Function as the signed-in person. The function checks the login token, swaps the code with Apple, checks that the Apple Account is the one on this Lore account, and revokes.
+3. The delete goes on as above.
+
+**Which client ID.** Apple ties a code to the bundle that showed the sheet. Deleting only happens in the full app, so it is always `com.noahbutler.LoreApp`, also for an account made in the clip. The clip's own ID would be refused (`invalid_client` or `invalid_grant`). The function has the ID built in and ignores any the request sends. The two App IDs should be grouped (docs/app-clip.md, step 1.2), so that Lore is one entry on the person's Apple Account. Apple doesn't document whether revoking for one bundle also ends another's token, so test it once: after deleting an account made in the clip, Lore should be gone from Settings → your name → Sign in with Apple.
+
+**If it doesn't work** (sheet closed, Apple down, function not deployed), nothing is deleted yet. "Delete without Apple?" says how to take Lore off by hand in iOS Settings and offers the delete. That is what Apple asks for when there is no token: still delete, and point the person to the manual way. Offline, it says there is no connection, as before.
+
+If the revoke worked and the delete then fails, the account is still there and Continue with Apple still opens it.
+
+This one is an Edge Function, unlike the delete itself, because it needs a private key. It holds Supabase's service key only to check who is asking.
 
 ### Why a database function and not an Edge Function
 
@@ -156,7 +171,7 @@ Use an account you don't care about. **Never test this on your own account. Ther
    select id, username from public.users where username = 'deleteme';
    ```
 5. Run the two **leftover checks** below, with that id pasted in. This is the "before": several rows show numbers above 0.
-6. In the app: Profile → gear (Settings) → **Delete account** → **Continue →** → type `deleteme` → **Delete my account**. You should land on the login screen within a few seconds.
+6. In the app: Profile → gear (Settings) → **Delete account** → **Delete my account** → **Delete forever**. You should land on the login screen within a few seconds.
 7. Run the two leftover checks again. This is the "after" (expected results are under each query).
 8. Try to log in as the throwaway. You should get "Invalid login credentials".
 9. Log in as yourself. If you followed `deleteme`, that follow is gone and its night is not in your feed.
@@ -259,6 +274,8 @@ If someone asks you to delete their account and can't do it in the app:
    commit;
    ```
    If it answers `This account still has … file(s) in Storage`, step 2 missed some. Nothing was deleted. Remove them and run it again.
+
+If they sign in with Apple, also tell them to take Lore off in iOS Settings → their name → Sign in with Apple: nothing here can revoke it without their code.
 
 Don't delete the user from Authentication → Users instead. That removes the login and may leave their nights, photos and files behind.
 

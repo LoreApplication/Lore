@@ -34,8 +34,8 @@ final class ExploreSyncTests: XCTestCase {
     /// An older answer landing after a newer one put the wrong layers on the map.
     func testOnlyTheNewestLayerRequestLands() {
         var requests = LatestRequest<ExploreModulesKey>()
-        let first = requests.begin(ExploreModulesKey(window: .weekend, center: soho))
-        let second = requests.begin(ExploreModulesKey(window: .weekend, center: williamsburg))
+        let first = requests.begin(ExploreModulesKey(center: soho))
+        let second = requests.begin(ExploreModulesKey(center: williamsburg))
         XCTAssertFalse(requests.isCurrent(first), "the slower, older answer is dropped")
         XCTAssertTrue(requests.isCurrent(second))
         requests.finish(first)
@@ -45,76 +45,26 @@ final class ExploreSyncTests: XCTestCase {
     func testALayerRequestIsKeyedByWhatIsSent() {
         // The server gets the centre rounded to 2 decimals: two points that send the same thing
         // are the same request.
-        let a = ExploreModulesKey(window: .tonight, center: ExploreCoordinate(latitude: 40.7233, longitude: -74.0030))
-        let b = ExploreModulesKey(window: .tonight, center: ExploreCoordinate(latitude: 40.7241, longitude: -74.0012))
+        let a = ExploreModulesKey(center: ExploreCoordinate(latitude: 40.7233, longitude: -74.0030))
+        let b = ExploreModulesKey(center: ExploreCoordinate(latitude: 40.7241, longitude: -74.0012))
         XCTAssertEqual(a, b)
-        XCTAssertNotEqual(a, ExploreModulesKey(window: .month, center: soho))
+        XCTAssertNotEqual(a, ExploreModulesKey(center: williamsburg))
         XCTAssertEqual(a.center.latitude, 40.72, accuracy: 0.0001)
     }
 
-    /// After a change of window the last window's places stayed under the new window's title.
-    func testLayersShowOnlyForTheWindowTheyAnswer() {
-        let tonight = ExploreServerModules(hotPlaces: [.init(name: "Westlight", coordinate: williamsburg)],
-                                           trends: ["Clubs are up this week"])
-        var state = ExploreModulesState()
-        XCTAssertTrue(state.visible(for: .tonight).isEmpty)
-        state.land(tonight, for: ExploreModulesKey(window: .tonight, center: soho))
-        XCTAssertEqual(state.visible(for: .tonight), tonight)
-        XCTAssertTrue(state.visible(for: .month).isEmpty, "tonight's places are never titled \"Popular this month\"")
-        XCTAssertTrue(state.visible(for: .weekend).isEmpty)
-    }
-
-    /// Between a change of window and its answer the layers aren't "empty", they're unknown:
-    /// the lists don't fill in from other windows and then un-fill when the answer lands.
-    func testLayersForAnotherWindowAreUnknownNotEmpty() {
-        var state = ExploreModulesState()
-        XCTAssertTrue(state.answers(.tonight), "before any request: as in v1, nothing is coming")
-        state.land(.none, for: ExploreModulesKey(window: .tonight, center: soho))
-        XCTAssertTrue(state.answers(.tonight))
-        XCTAssertFalse(state.answers(.month))
-        state.land(.none, for: ExploreModulesKey(window: .month, center: soho))
-        XCTAssertTrue(state.answers(.month))
-        XCTAssertTrue(ExploreModulesState(loaded: ExploreServerModules(trends: ["x"])).answers(.weekend))
-    }
-
-    func testLayersHandedInWholeFitEveryWindow() {
-        // Screenshots and tests build a model with its layers: no request, so no window.
-        let fixed = ExploreServerModules(trends: ["Rooftops are up this week"])
-        let state = ExploreModulesState(loaded: fixed)
-        for window in ExploreTimeWindow.allCases { XCTAssertEqual(state.visible(for: window), fixed) }
-    }
-
     /// The layers were asked for once, around where Explore opened, and never followed the map.
-    func testLayersReloadWhenTheMapMovesFarOrTheWindowChanges() {
+    func testLayersReloadWhenTheMapMovesFar() {
         var state = ExploreModulesState()
-        XCTAssertTrue(state.needsReload(window: .tonight, center: soho), "nothing has landed yet")
-        state.land(.none, for: ExploreModulesKey(window: .tonight, center: soho))
-        XCTAssertFalse(state.needsReload(window: .tonight, center: soho))
+        XCTAssertTrue(state.needsReload(center: soho), "nothing has landed yet")
+        state.land(.none, for: ExploreModulesKey(center: soho))
+        XCTAssertFalse(state.needsReload(center: soho))
         let aFewBlocks = ExploreCoordinate(latitude: soho.latitude + 0.005, longitude: soho.longitude)
-        XCTAssertFalse(state.needsReload(window: .tonight, center: aFewBlocks), "a small pan asks for nothing")
+        XCTAssertFalse(state.needsReload(center: aFewBlocks), "a small pan asks for nothing")
         let astoria = ExploreCoordinate(latitude: 40.7645, longitude: -73.9235)
         XCTAssertGreaterThan(soho.distance(to: astoria), ExploreModulesState.reloadMeters)
-        XCTAssertTrue(state.needsReload(window: .tonight, center: astoria))
-        XCTAssertTrue(state.needsReload(window: .weekend, center: soho), "a new window always asks")
-        XCTAssertFalse(state.needsReload(window: .tonight, center: ExploreCoordinate(latitude: .nan, longitude: 0)),
+        XCTAssertTrue(state.needsReload(center: astoria))
+        XCTAssertFalse(state.needsReload(center: ExploreCoordinate(latitude: .nan, longitude: 0)),
                        "a centre that isn't a place asks for nothing")
-    }
-
-    // MARK: 4. The window Explore opens on
-
-    /// Tap "This month" while the first load is out: the load landed and moved you off it.
-    func testTheFirstLoadNeverOverridesAWindowThePersonPicked() {
-        let wednesday = date("2026-12-16 20:00")
-        let lastWeekend = [night("n1", date: "2026-12-12")]
-        XCTAssertEqual(ExploreWindowPick.opening(current: .tonight, userPicked: false, routes: lastWeekend,
-                                                 now: wednesday, calendar: nyc), .weekend,
-                       "untouched, Explore opens on the first window with a night")
-        XCTAssertEqual(ExploreWindowPick.opening(current: .month, userPicked: true, routes: lastWeekend,
-                                                 now: wednesday, calendar: nyc), .month)
-        XCTAssertEqual(ExploreWindowPick.opening(current: .tonight, userPicked: true, routes: lastWeekend,
-                                                 now: wednesday, calendar: nyc), .tonight)
-        XCTAssertEqual(ExploreWindowPick.opening(current: .month, userPicked: false, routes: [],
-                                                 now: wednesday, calendar: nyc), .tonight, "nothing anywhere: Tonight")
     }
 
     // MARK: 5. Regions MapKit can show
@@ -158,7 +108,7 @@ final class ExploreSyncTests: XCTestCase {
 
     /// A block made while Explore is open left that person's nights and face on the map.
     func testABlockedPersonsNightsLeaveTheMap() {
-        let routes = [night("a", owner: "U-SAM"), night("b", owner: "u-maya"), night("c", owner: nil, kind: .pick)]
+        let routes = [night("a", owner: "U-SAM"), night("b", owner: "u-maya"), night("c", owner: nil, kind: .crowd)]
         let kept = ExploreRouteFilter.visible(routes, blocked: ["u-sam"])
         XCTAssertEqual(kept.map(\.id), ["b", "c"], "ids match in any case; a route with no owner stays")
         XCTAssertEqual(ExploreRouteFilter.visible(routes, blocked: []).map(\.id), ["a", "b", "c"])
@@ -206,22 +156,6 @@ final class ExploreSyncTests: XCTestCase {
         XCTAssertFalse(ExploreBrowse.keepsSelection("a", in: []))
     }
 
-    /// A place from search flew the map but left the last night open. A place in a glowing
-    /// area opens the area; one with no spot on the map moves nothing.
-    func testOpeningAPlace() {
-        let hood = ExploreNeighbourhoods.area(for: soho)
-        XCTAssertEqual(ExplorePlaceOpen.action(for: soho, highlightIds: [hood.id]), .area(hood.id),
-                       "inside a glowing area: that area opens")
-        guard case .region(let region) = ExplorePlaceOpen.action(for: soho, highlightIds: []) else {
-            return XCTFail("with no glow there, the map frames the place")
-        }
-        XCTAssertEqual(region.center, soho)
-        XCTAssertEqual(region.latitudeDelta, ExplorePlaceOpen.placeDelta)
-        XCTAssertEqual(ExplorePlaceOpen.action(for: nil, highlightIds: [hood.id]), .nothing)
-        XCTAssertEqual(ExplorePlaceOpen.action(for: ExploreCoordinate(latitude: 0, longitude: 0), highlightIds: []),
-                       .nothing, "zeros are a place MapKit never resolved")
-    }
-
     // MARK: 10–11. Late answers
 
     /// A recommendation's Apple Maps lookup came back after you'd opened something else and
@@ -249,7 +183,7 @@ final class ExploreSyncTests: XCTestCase {
                     PopularSpotRow(name: "Somewhere", area: nil, category: "Dinner"),
                     PopularSpotRow(name: "westlight ", area: "Brooklyn, NY", category: "Drinks", latitude: 40.722, longitude: -73.957),
                     PopularSpotRow(name: "Lilia", area: "Brooklyn, NY", category: "Dinner", latitude: 40.718, longitude: -73.952)],
-            heat: [], routes: [], trends: [])
+            heat: [], routes: [])
         XCTAssertEqual(modules.hotPlaces.count, 4, "the answer itself is kept whole")
         let listed = modules.listedHotPlaces()
         XCTAssertEqual(listed.map(\.name), ["Westlight", "Lilia"], "placed, each once, in the server's order")
@@ -309,17 +243,6 @@ final class ExploreSyncTests: XCTestCase {
         XCTAssertNil(NightScoreText.text(.infinity))
     }
 
-    func testAnUnreadableScoreSortsLastAndTheOrderHolds() {
-        let now = date("2026-12-13 21:00")
-        let routes = [night("nan", score: .nan), night("low", score: 6.1), night("none", score: nil),
-                      night("high", score: 9.2)]
-        let sorted = exploreRoutes(routes, in: .weekend, now: now, calendar: nyc)
-        XCTAssertEqual(sorted.map(\.id), ["high", "low", "nan", "none"],
-                       "same date: by score, then as given; NaN counts as no score")
-        XCTAssertEqual(exploreRoutes(routes.reversed(), in: .weekend, now: now, calendar: nyc).prefix(2).map(\.id),
-                       ["high", "low"])
-    }
-
     // MARK: 16. Try this night
 
     /// Explore offered "Try this night" on a night you'd marked Only me; the feed never did.
@@ -336,26 +259,11 @@ final class ExploreSyncTests: XCTestCase {
 
     // MARK: 17. Loading is not "nobody posted"
 
-    /// While the first load was out (or after it failed) Explore said what it says to someone
-    /// whose people haven't posted, with the "Tag your people" row.
-    func testLoadingAndAFailedLoadAreNotAnEmptyMap() {
+    func testWhereALoadStands() {
         XCTAssertEqual(ExploreLoadPhase.make(hasLoaded: false, loadFailed: false), .loading)
         XCTAssertEqual(ExploreLoadPhase.make(hasLoaded: true, loadFailed: false), .loaded)
         XCTAssertEqual(ExploreLoadPhase.make(hasLoaded: true, loadFailed: true), .failed)
         XCTAssertEqual(ExploreLoadPhase.make(hasLoaded: false, loadFailed: true), .failed)
-
-        XCTAssertFalse(ExplorePeekCopy.showsTagRow(friendRoutes: 0, phase: .loading))
-        XCTAssertFalse(ExplorePeekCopy.showsTagRow(friendRoutes: 0, phase: .failed))
-        XCTAssertTrue(ExplorePeekCopy.showsTagRow(friendRoutes: 0, phase: .loaded))
-        XCTAssertFalse(ExplorePeekCopy.showsTagRow(friendRoutes: 2, phase: .loaded))
-
-        let loading = ExplorePeekCopy.make(window: .tonight, friendRoutes: 0, ownRoutes: 3, picks: 3, phase: .loading)
-        XCTAssertEqual(loading.title, ExplorePeekCopy.loadingTitle)
-        let loaded = ExplorePeekCopy.make(window: .tonight, friendRoutes: 0, ownRoutes: 3, picks: 3, phase: .loaded)
-        XCTAssertEqual(loaded, ExplorePeekCopy.make(window: .tonight, friendRoutes: 0, ownRoutes: 3, picks: 3))
-        let refreshing = ExplorePeekCopy.make(window: .weekend, friendRoutes: 2, ownRoutes: 0, picks: 0, phase: .loading)
-        XCTAssertEqual(refreshing.title, "Your people's weekend", "nights already on the map keep their title")
-        XCTAssertTrue(ExplorePeekCopy.loadFailedLine.hasPrefix("Couldn't load"))
     }
 
     // MARK: 18. The map's redraw key
@@ -376,24 +284,4 @@ final class ExploreSyncTests: XCTestCase {
         XCTAssertNotEqual(base, ExploreMapSignature.focus(selected: nil, revealCount: 1, dark: true, venues: [("a", venue)]))
     }
 
-    // MARK: 19. A Pick keeps its id
-
-    /// A Pick's id was its position in the list, so when one ahead of it stepped back (a server
-    /// layer landed there) the open card turned into a different Pick with the same id.
-    func testAPickIsNamedForItsPlacesNotItsPosition() throws {
-        let all = ExplorePicks.picks(night: "2026-12-12", window: .tonight, near: nil)
-        XCTAssertGreaterThanOrEqual(all.count, 2)
-        XCTAssertEqual(Set(all.map(\.id)).count, all.count)
-        // The first Pick steps back: the others are the same nights, under the same ids.
-        let firstStop = try XCTUnwrap(all.first?.stops.first)
-        let after = ExplorePicks.picks(night: "2026-12-12", window: .tonight, near: nil, avoiding: [firstStop.coordinate])
-        let byId = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
-        for pick in after {
-            if let same = byId[pick.id] {
-                XCTAssertEqual(same.stops, pick.stops, "one id, one set of places")
-                XCTAssertEqual(same.title, pick.title)
-            }
-        }
-        XCTAssertFalse(after.contains { $0.id == all[0].id }, "the Pick that stepped back is gone, not replaced")
-    }
 }

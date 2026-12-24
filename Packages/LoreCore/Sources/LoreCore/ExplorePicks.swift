@@ -5,10 +5,10 @@ import Foundation
 // your people's nights do, and step back wherever your people log nights.
 //
 // Honest by construction:
-// - Every Pick is labelled "A pick · suggested from well-known spots" (`ExplorePeekCopy.pickLabel`).
+// - Every Pick is labelled "A pick · suggested" (`ExplorePeekCopy.pickShortLabel`).
 // - A Pick has no score, no person, no crowd count, and is never drawn as heat. Nothing here
 //   says or implies that anyone went.
-// - No user data goes in: only the bundled venue list, the date and the window.
+// - No user data goes in: only the bundled venue list, the date.
 
 /// A well-known public venue: a business anyone can look up. Coordinates are approximate.
 public struct PickVenue: Equatable {
@@ -132,17 +132,17 @@ public enum ExplorePicks {
     }
 
     /// Up to `limit` Picks: each template filled from one neighborhood (every stop in the same
-    /// neighborhood, no venue used twice), rotating with the night and the window so the map
-    /// changes from day to day. A Pick near one of your people's routes (`avoiding`) steps back.
+    /// neighborhood, no venue used twice), rotating with the night so the map changes from
+    /// day to day. A Pick near one of your people's routes (`avoiding`) steps back.
     /// None when the map is far from New York.
-    public static func picks(night: String, window: ExploreTimeWindow, near center: ExploreCoordinate?,
+    public static func picks(night: String, near center: ExploreCoordinate?,
                              avoiding friendStops: [ExploreCoordinate] = [], limit: Int = 3,
                              venues: [PickVenue] = newYork, templates: [PickTemplate] = templates) -> [ExploreRoute] {
         if let center, center.distance(to: newYorkCenter) > cityRadiusMeters { return [] }
         guard limit > 0, !templates.isEmpty else { return [] }
         let neighborhoods = orderedUnique(venues.map(\.neighborhood))
         guard !neighborhoods.isEmpty else { return [] }
-        let seed = stableHash(night + "|" + window.rawValue)
+        let seed = stableHash(night)
         var used = Set<String>()
         var usedHoods = Set<String>()
         var out: [ExploreRoute] = []
@@ -165,7 +165,7 @@ public enum ExplorePicks {
                 out.append(ExploreRoute(
                     // Named for its places, not its position: when a Pick ahead of it steps
                     // back, this one keeps its id, so an open card never turns into another.
-                    id: "pick:\(night):\(window.rawValue):" + stops.map(\.name).joined(separator: "|"), kind: .pick,
+                    id: "pick:\(night):" + stops.map(\.name).joined(separator: "|"), kind: .pick,
                     title: template.title,
                     stops: stops.map { ExploreStop(name: $0.name, coordinate: $0.coordinate, category: $0.kind.placeType.rawValue) },
                     note: note(for: template, venues: stops) + " · " + hood))

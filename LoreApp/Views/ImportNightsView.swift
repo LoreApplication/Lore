@@ -12,6 +12,8 @@ struct ImportNightsView: View {
     @Binding var isPresented: Bool
     /// Called each time a night is kept and ranked.
     var onKept: () -> Void = {}
+    /// From "Rank a few": photos are on already, so it goes straight to the first night.
+    var startsLooking = false
     @StateObject private var imports: NightImportModel
     /// The night's photos on the phone: shown on the card, and read at full size only after Keep.
     private let photoImages: ImportPhotoImages
@@ -37,12 +39,13 @@ struct ImportNightsView: View {
 
     /// `imports` is the phone's calendar and photos unless a test passes fakes.
     init(model: AppModel, auth: AuthModel, isPresented: Binding<Bool>, onKept: @escaping () -> Void = {},
-         imports: NightImportModel? = nil, photoImages: ImportPhotoImages = PhotoLibraryImages()) {
+         startsLooking: Bool = false, imports: NightImportModel? = nil, photoImages: ImportPhotoImages = PhotoLibraryImages()) {
         self.model = model
         self.photoImages = photoImages
         self.auth = auth
         _isPresented = isPresented
         self.onKept = onKept
+        self.startsLooking = startsLooking
         _imports = StateObject(wrappedValue: imports ?? NightImportModel())
     }
 
@@ -92,6 +95,9 @@ struct ImportNightsView: View {
             if LaunchFlags.deepvisionCrowd, imports.crowd == nil {
                 imports.crowd = { query in await SupabaseAPI.shared.fetchDeepvisionSignals(query) }
             }
+        }
+        .task {
+            if startsLooking, imports.phase == .sources, imports.canScan { await imports.scan() }
         }
         // Back from iOS Settings, where access may have been turned on.
         .onChange(of: scenePhase) { _, phase in
@@ -161,8 +167,10 @@ struct ImportNightsView: View {
                                onChangeStop: { id, place in imports.change(id, to: place) },
                                onRemoveStop: { imports.removeStop($0) },
                                onTake: { imports.setTake($0, $1) },
-                               onKeep: { rank(card, editFirst: false) },
-                               onEdit: { rank(card, editFirst: true) },
+                               onTime: { imports.setTime($0, $1) },
+                               onAddPlace: { imports.addPlace($0) },
+                               onlyMe: Binding(get: { card.onlyMe }, set: { imports.setOnlyMe($0) }),
+                               onKeep: { rank(card) },
                                onSkip: { Task { await imports.skip() } },
                                onClose: close,
                                photos: photoImages,
@@ -252,7 +260,7 @@ struct ImportNightsView: View {
     /// Nights kept here that didn't reach Lore.
     private var unsavedHere: Int { model.unsavedNights.subtracting(unsavedBefore).count }
 
-    private func rank(_ card: ImportCard, editFirst: Bool) {
+    private func rank(_ card: ImportCard) {
         // A second tap before the sheet is up would start the night over.
         guard ranking == nil, !preparing else { return }
         preparing = true
@@ -268,10 +276,10 @@ struct ImportNightsView: View {
             }
             preparing = false
             // Still the same night: it wasn't put away while the photos were read.
-            guard case .card(let shown) = imports.phase, shown.id == card.id else { return }
+            guard case .card(let shown) = imports.phase, shown.id == card.id, !shown.stops.isEmpty else { return }
             missedPhotos = shown.missedPhotoCount(in: photos)
             ranking = RankingNight(flow: FlowState(importing: shown, username: auth.currentUsername,
-                                                   editFirst: editFirst, photos: photos))
+                                                   photos: photos))
         }
     }
 
@@ -428,7 +436,8 @@ struct ImportSourcesView: View {
                     .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                     .accessibilityLabel("\(title) is on")
             case .notAsked:
-                pill("Allow", label: "Allow \(title)", action: ask)
+                // Not "Allow", which is iOS's own word for the button that comes next (App Review 5.1.1(iv)).
+                pill("Continue", label: "Continue with \(title)", action: ask)
             case .denied:
                 pill(Self.deniedAction, label: "Open Settings to allow \(title)", action: openSettings)
             case .limited:
@@ -477,23 +486,26 @@ struct ImportSourceIcon: View {
 
 // MARK: - One suggested night
 
-/// A suggested night to keep, or to say wasn't a night out. The night's photos sit on a map of its
-/// stops, and the list under it is the night's stops in order. Places are Lore's best guess, so
-/// "Not here?" opens a stop to change it, remove it, or give it its own take.
+/// A suggested night to keep, or to say wasn't a night out, and the one place it's edited. Its name is
+/// a field, its photos sit on a map of its stops, and under that are the stops in order. "Change" opens
+/// a stop: another place, another time, its own take, or off the night. "Add a place" puts on a place
+/// that has no photo. Someone who agrees with all of it taps the one button, which is always on screen.
 struct ImportCardView: View {
     static let title = "Was this a night out?"
     static let keepAction = "Keep and rank →"
-    static let editAction = "Edit first"
     /// Same as Skip was: the night isn't suggested again unless asked for.
     static let skipAction = "Not a night out"
-    static let notHereAction = "Not here?"
+    static let changeAction = "Change"
+    static let doneAction = "Done"
+    static let removeAction = "Remove"
+    static let noStops = "No stops left. Add one, or it wasn't a night out."
     static let alternativesPrompt = "Was it one of these?"
     /// Over a stop's top choices, when Lore can't tell which place the photos were at.
     static let unsurePrompt = "A few places are close by. Which was it?"
     /// On a stop from the morning after the night (brunch the next day).
     static let nextDayLabel = "Next day"
     static let searchAction = "Search"
-    /// The search on a closed card, beside the house party pill: the place isn't one of the choices.
+    /// The morning draft's search, beside its house party pill: the place isn't one of the choices.
     static let searchAnotherAction = "Search another place"
     static let mapCaption = "Tap a photo to see them all"
     static let chooseAction = "Choose"
@@ -514,8 +526,12 @@ struct ImportCardView: View {
     let onRemoveStop: (String) -> Void
     /// A stop's own take, or nil to copy the night's.
     let onTake: (String, Bucket?) -> Void
+    /// A stop's time, in minutes since midnight.
+    let onTime: (String, Int) -> Void
+    /// A place with no photo, looked up, at its time in the night.
+    let onAddPlace: (StopDraft) -> Void
+    @Binding var onlyMe: Bool
     let onKeep: () -> Void
-    let onEdit: () -> Void
     /// "Not a night out".
     let onSkip: () -> Void
     let onClose: () -> Void
@@ -527,11 +543,13 @@ struct ImportCardView: View {
     var preparing = false
     /// Screenshots: `ImportPlaceSearchSheet.searchField`.
     private let searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)?
-    /// The stop opened with "Not here?", if any.
+    /// The stop opened with "Change", if any.
     @State private var expanded: String?
     @State private var searching: SearchingStop?
     @State private var pager: PagerPhotos?
+    @State private var addingPlace = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct SearchingStop: Identifiable {
         let stop: MatchedStop
@@ -544,7 +562,9 @@ struct ImportCardView: View {
 
     init(card: ImportCard, defaultTitle: String, title: Binding<String>,
          onChangeStop: @escaping (String, ImportPlace) -> Void, onRemoveStop: @escaping (String) -> Void,
-         onTake: @escaping (String, Bucket?) -> Void, onKeep: @escaping () -> Void, onEdit: @escaping () -> Void,
+         onTake: @escaping (String, Bucket?) -> Void, onTime: @escaping (String, Int) -> Void = { _, _ in },
+         onAddPlace: @escaping (StopDraft) -> Void = { _ in }, onlyMe: Binding<Bool> = .constant(false),
+         onKeep: @escaping () -> Void,
          onSkip: @escaping () -> Void, onClose: @escaping () -> Void,
          photos: ImportPhotoImages = PhotoLibraryImages(), onTogglePhoto: @escaping (String) -> Void = { _ in },
          preparing: Bool = false, expandedStop: String? = nil,
@@ -558,7 +578,9 @@ struct ImportCardView: View {
         self.onRemoveStop = onRemoveStop
         self.onTake = onTake
         self.onKeep = onKeep
-        self.onEdit = onEdit
+        self.onTime = onTime
+        self.onAddPlace = onAddPlace
+        _onlyMe = onlyMe
         self.onSkip = onSkip
         self.onClose = onClose
         self.photos = photos
@@ -575,6 +597,14 @@ struct ImportCardView: View {
         ScreenWithActions {
             VStack(alignment: .leading, spacing: Theme.spaceLG) {
                 StepHeader(title: Self.title, sub: Self.headerLine(card), onClose: onClose)
+                VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                    NightNameField(title: $title, placeholder: defaultTitle)
+                    if card.namedFromCalendar {
+                        Text(Self.calendarNameNote)
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 if Self.showsMap(card) {
                     ImportPhotoMap(stops: card.stops, selected: expanded, photos: photos,
                                    height: typeSize.isAccessibilitySize ? Self.mapHeightXL : Self.mapHeight,
@@ -585,24 +615,16 @@ struct ImportCardView: View {
                 }
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {
                     if card.stops.isEmpty {
-                        Text("No stops left. Tap \(Self.editAction) to add your own.")
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        ForEach(Array(card.stops.enumerated()), id: \.element.id) { i, stop in
-                            stopCard(stop, number: i + 1)
-                        }
-                    }
-                }
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    FieldLabel(label: "Name the night (optional)")
-                    AppTextField(placeholder: defaultTitle, text: $title, wraps: true, label: "Name the night")
-                    if card.namedFromCalendar {
-                        Text(Self.calendarNameNote)
+                        Text(Self.noStops)
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    ForEach(Array(card.stops.enumerated()), id: \.element.id) { i, stop in
+                        stopCard(stop, number: i + 1)
+                    }
+                    LNAddStopButton(title: AddPlaceSheet.action) { addingPlace = true }
                 }
+                OnlyMeRow(isOn: $onlyMe)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, Theme.spaceLG)
@@ -610,20 +632,20 @@ struct ImportCardView: View {
             VStack(spacing: Theme.spaceXS) {
                 PrimaryButton(title: preparing ? Self.preparingAction : Self.keepAction,
                               disabled: card.stops.isEmpty || preparing, action: onKeep)
-                // One under the other at accessibility sizes: side by side, "Not a night out" broke.
-                let links = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(spacing: Theme.spaceSM))
-                    : AnyLayout(HStackLayout(spacing: Theme.spaceXL))
-                links {
-                    link(Self.editAction, color: Theme.accent, action: onEdit)
-                    link(Self.skipAction, color: Theme.textSecondary, action: onSkip)
-                }
+                link(Self.skipAction, color: Theme.textSecondary, action: onSkip)
             }
         }
         .scrollDismissesKeyboard(.interactively)
         .sheet(item: $searching) { s in
             ImportPlaceSearchSheet(stop: s.stop, night: card.stops, searchField: searchField,
                                    onPick: { place in pick(place, for: s.stop) })
+        }
+        .sheet(isPresented: $addingPlace) {
+            AddPlaceSheet(night: card.placesSoFar) { place in
+                onAddPlace(place)
+                // Open, with its time: when it was is the one thing Lore can only guess at.
+                expanded = ImportCard.addedId(place)
+            }
         }
         .fullScreenCover(item: $pager) { shown in
             PhotoPagerView(count: shown.ids.count, startIndex: 0) { i in
@@ -719,19 +741,9 @@ struct ImportCardView: View {
                 .modifier(SeePhotosAction(show: stop.photoCount > 0 && !stop.photoIds.isEmpty) {
                     openPhotos(from: stop.id)
                 })
-                if open {
-                    Button { remove(stop) } label: {
-                        Image(systemName: "xmark").font(Theme.body).foregroundColor(Theme.textSecondary)
-                            .minTapTarget(alignment: .trailing)
-                    }
-                    .accessibilityLabel("Remove \(stop.place.name)")
-                } else if !typeSize.isAccessibilitySize {
-                    notHereButton(stop)
-                }
+                if !typeSize.isAccessibilitySize { changeButton(stop, open: open) }
             }
-            if !open && typeSize.isAccessibilitySize {
-                notHereButton(stop)
-            }
+            if typeSize.isAccessibilitySize { changeButton(stop, open: open) }
             if open {
                 changeStop(stop, number: number)
             } else {
@@ -745,26 +757,27 @@ struct ImportCardView: View {
             .stroke(open ? Theme.accent : Theme.border, lineWidth: 1))
     }
 
-    private func notHereButton(_ stop: MatchedStop) -> some View {
+    /// "Change" opens the stop, and "Done" closes it again.
+    private func changeButton(_ stop: MatchedStop, open: Bool) -> some View {
         Button {
-            withAnimation(.easeInOut(duration: 0.2)) { expanded = stop.id }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { expanded = open ? nil : stop.id }
         } label: {
-            Text(Self.notHereAction)
+            Text(open ? Self.doneAction : Self.changeAction)
                 .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
                 .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
                 .minTapTarget(alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
         }
-        .accessibilityLabel("Not at \(stop.place.name)?")
-        .accessibilityHint("Change or remove this stop")
+        .accessibilityLabel(open ? "Done with \(stop.place.name)" : "Change \(stop.place.name)")
+        .accessibilityHint(open ? "" : "Its place, its time or your take, or take it off the night")
     }
 
-    /// The next likeliest places for a stop guessed from photos, as pills on the closed card:
-    /// one tap fixes a wrong guess. With the guess itself on the card, that's its top three. The rest
-    /// stay under "Not here?".
+    /// The next likeliest places for a stop Lore isn't sure of, as pills on the closed card, when it
+    /// has no `unsureChoices` to show: one tap fixes a wrong guess. A sure stop has none: the rest of
+    /// its places, a house party and Search are under "Change".
     static let quickAlternativeCount = 2
 
     static func quickAlternatives(_ stop: MatchedStop) -> [ImportPlace] {
-        stop.photoCount > 0 ? Array(listedAlternatives(stop).prefix(quickAlternativeCount)) : []
+        stop.isUnsure && stop.photoCount > 0 ? Array(listedAlternatives(stop).prefix(quickAlternativeCount)) : []
     }
 
     /// The stop's other places as pills show them: by name, so each name once and never the place
@@ -775,7 +788,7 @@ struct ImportCardView: View {
 
     /// The stop's top places when Lore isn't sure which it was (`MatchedStop.unsureOptions`): the
     /// guess first, then the next likeliest, three at most. One tap picks one; tapping the guess
-    /// confirms it. Empty for a sure stop, which keeps the two quick pills.
+    /// confirms it. Empty for a sure stop.
     static func unsureChoices(_ stop: MatchedStop) -> [DeepvisionOption<ImportPlace>] {
         Array(stop.unsureOptions.prefix(Deepvision.optionCount))
     }
@@ -786,15 +799,6 @@ struct ImportCardView: View {
         "\(option.place == stop.place ? "Keep" : "Choose") \(option.spokenLabel())"
     }
 
-    /// "Search another place" shows on a closed card guessed from photos, until the person picks. A
-    /// stop from the calendar alone was named by its event, so there's nothing to second-guess.
-    static func offersSearch(_ stop: MatchedStop) -> Bool { stop.photoCount > 0 && !stop.pickedByHand }
-
-    /// So does the house party pill, unless the stop is someone's place already.
-    static func offersHouseParty(_ stop: MatchedStop) -> Bool {
-        offersSearch(stop) && !PrivatePlace.isPrivate(subtype: stop.place.subtype)
-    }
-
     /// The open card's house party pill: unless the stop is someone's place, or "Someone's place" is on
     /// its list already (it was picked, then changed).
     static func listsHouseParty(_ stop: MatchedStop) -> Bool {
@@ -803,8 +807,7 @@ struct ImportCardView: View {
             && !stop.alternatives.contains { PlaceChoices.isSame($0, party) }
     }
 
-    /// What VoiceOver says for the closed card's two ways out. They name the stop, since every
-    /// card has them.
+    /// What VoiceOver says for the morning draft's two ways out while it asks "Were you here?".
     static func housePartyLabel(for name: String) -> String { "\(PrivatePlace.defaultName) instead of \(name)" }
     static func searchLabel(for name: String) -> String { "\(searchAnotherAction) instead of \(name)" }
 
@@ -814,8 +817,7 @@ struct ImportCardView: View {
     static func housePartyId(stop number: Int) -> String { "stop.\(number).houseParty" }
     static func searchId(stop number: Int) -> String { "stop.\(number).search" }
 
-    /// The closed card's one-tap answers: the top three places when Lore isn't sure (or the next
-    /// two when it is), then the house party pill and Search for when it was none of them.
+    /// The closed card's one-tap answers, only while Lore isn't sure of the stop: its likeliest places.
     @ViewBuilder
     private func quickFixes(_ stop: MatchedStop, number: Int) -> some View {
         let choices = Self.unsureChoices(stop)
@@ -833,22 +835,12 @@ struct ImportCardView: View {
                 }
             }
         }
-        if !quick.isEmpty || Self.offersSearch(stop) {
+        if !quick.isEmpty {
             ChipFlow(spacing: Theme.spaceSM) {
                 ForEach(Array(quick.enumerated()), id: \.offset) { i, place in
                     ImportPill(title: place.name, icon: Self.icon(for: place), label: "Change to \(place.name)") { pick(place, for: stop) }
                         // The guess, on the card already, is the first choice.
                         .accessibilityIdentifier(Self.choiceId(stop: number, rank: i + 2))
-                }
-                if Self.offersHouseParty(stop) {
-                    ImportPill(title: PrivatePlace.defaultName, icon: PrivatePlace.icon, accent: true,
-                               label: Self.housePartyLabel(for: stop.place.name)) { pickHouseParty(for: stop) }
-                        .accessibilityIdentifier(Self.housePartyId(stop: number))
-                }
-                if Self.offersSearch(stop) {
-                    ImportPill(title: Self.searchAnotherAction, icon: "magnifyingglass", accent: true,
-                               label: Self.searchLabel(for: stop.place.name)) { searching = SearchingStop(stop: stop) }
-                        .accessibilityIdentifier(Self.searchId(stop: number))
                 }
             }
         }
@@ -880,12 +872,20 @@ struct ImportCardView: View {
         onRemoveStop(stop.id)
     }
 
-    /// The open card: the other places it could have been, Search, and the stop's take.
+    /// Over an open stop's places. Nothing over a place the person added: there's no guess to fix.
+    static func changePrompt(_ stop: MatchedStop) -> String? {
+        if !listedAlternatives(stop).isEmpty { return alternativesPrompt }
+        return stop.pickedByHand && stop.photoCount == 0 ? nil : "Search for the place you were at."
+    }
+
+    /// The open card: the other places it could have been and Search, its time, its take, and Remove.
     private func changeStop(_ stop: MatchedStop, number: Int) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            Text(Self.listedAlternatives(stop).isEmpty ? "Search for the place you were at." : Self.alternativesPrompt)
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if let prompt = Self.changePrompt(stop) {
+                Text(prompt)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ChipFlow(spacing: Theme.spaceSM) {
                 ForEach(Array(Self.listedAlternatives(stop).enumerated()), id: \.offset) { i, place in
                     ImportPill(title: place.name, icon: Self.icon(for: place), label: "Change to \(place.name)") { pick(place, for: stop) }
@@ -902,7 +902,22 @@ struct ImportCardView: View {
                         .accessibilityIdentifier(Self.housePartyId(stop: number))
                 }
             }
-            takeMenu(stop)
+            TimeStepper(minutes: Binding(get: { stop.clockMinutes() }, set: { onTime(stop.id, $0) }),
+                        stopName: stop.place.name)
+            // One under the other at accessibility sizes, where both wrap.
+            let row = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
+                : AnyLayout(HStackLayout(spacing: Theme.spaceMD))
+            row {
+                takeMenu(stop)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                Button { remove(stop) } label: {
+                    Text(Self.removeAction)
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                        .minTapTarget(alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
+                }
+                .accessibilityLabel("Remove \(stop.place.name)")
+            }
         }
     }
 
@@ -940,6 +955,78 @@ struct ImportCardView: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
         }
+    }
+}
+
+/// The night's name on the page it's edited on: it reads as a headline, and a tap renames it. Empty,
+/// it shows the name the night gets by itself.
+struct NightNameField: View {
+    static let label = "Name the night"
+    @Binding var title: String
+    let placeholder: String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+            TextField("", text: $title,
+                      prompt: Text(placeholder.isEmpty ? Self.label : placeholder).foregroundColor(Theme.text),
+                      axis: .vertical)
+                .font(Theme.title).foregroundColor(Theme.text)
+                .lineLimit(1...3)
+                .focused($focused)
+                .submitLabel(.done)
+                .onChange(of: title) { _, typed in
+                    // A name is one line: Return puts the keyboard away instead.
+                    if typed.contains("\n") { title = singleLineText(typed); focused = false }
+                }
+                .accessibilityLabel(Self.label)
+                .accessibilityIdentifier("night.name")
+            Image(systemName: "pencil").font(Theme.body).foregroundColor(Theme.textSecondary)
+                .accessibilityHidden(true)
+        }
+        .frame(minHeight: Theme.minTarget)
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
+    }
+}
+
+/// "Add a place" on a night Lore suggests: Log a night's own sheet (`AddStopSheet`: the search, and
+/// places near the first and last stops), over a night that isn't being logged yet. It closes once the
+/// place has been looked up, and hands it over at its time in the night.
+struct AddPlaceSheet: View {
+    static let action = "Add a place"
+    let onAdd: (StopDraft) -> Void
+    /// The night's own stops, which the sheet starts with.
+    private let known: Set<String>
+    @State private var stops: [StopDraft]
+    @State private var added = false
+    @Environment(\.dismiss) private var dismiss
+
+    init(night: [StopDraft], onAdd: @escaping (StopDraft) -> Void) {
+        self.onAdd = onAdd
+        known = Set(night.map(\.tmpId))
+        _stops = State(initialValue: night)
+    }
+
+    /// The place that was picked, once search is done with it.
+    static func picked(from stops: [StopDraft], besides known: Set<String>) -> StopDraft? {
+        stops.first { !known.contains($0.tmpId) }.flatMap { $0.pending ? nil : $0 }
+    }
+
+    private var lookingUp: Bool { stops.contains(where: \.pending) }
+
+    var body: some View {
+        AddStopSheet(stops: $stops, onDone: {})
+            .disabled(lookingUp)
+            .overlay {
+                if lookingUp { ProgressView().accessibilityLabel("Looking up the place") }
+            }
+            .onChange(of: stops.map { "\($0.tmpId)|\($0.pending)" }) { _, _ in
+                guard !added, let place = Self.picked(from: stops, besides: known) else { return }
+                added = true
+                onAdd(place)
+                dismiss()
+            }
     }
 }
 
@@ -1092,11 +1179,18 @@ struct ImportPhotoMap: View {
                 .annotationTitles(.hidden)
             }
         }
+        // A place added or changed can be outside what the map started on, so it starts again there.
+        .id(Self.regionId(pins))
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
         .frame(height: height)
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+    }
+
+    /// The spots the map has to hold, whatever order they're in.
+    static func regionId(_ pins: [ImportMapPin]) -> Set<String> {
+        Set(pins.map { "\($0.latitude),\($0.longitude)" })
     }
 
     private func category(of pin: ImportMapPin) -> Category {

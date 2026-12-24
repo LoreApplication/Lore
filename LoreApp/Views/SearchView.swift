@@ -3,7 +3,7 @@ import LoreCore
 
 /// Search across your nights and places. Night matches scan title, person, and
 /// each stop's name/area; place matches scan name/area/subtype/category. Results
-/// tap through to the night recap or the spot detail.
+/// tap through to the night recap or the place page.
 /// The search screen's copy. The field's placeholder and the empty-state title are one string, so
 /// they can never drift apart: search matches night titles, who you went with, and places.
 enum SearchCopy {
@@ -87,10 +87,8 @@ struct SearchView: View {
                                  set: { if !$0 { recapId = nil } }))
             }
             .sheet(item: $detailSpot) { v in
-                SpotDetailView(spot: v, model: model,
-                               isPresented: Binding(
-                                 get: { detailSpot != nil },
-                                 set: { if !$0 { detailSpot = nil } }))
+                PlaceSheet(place: v.placeRef, model: model, isPresented: Binding(
+                    get: { detailSpot != nil }, set: { if !$0 { detailSpot = nil } }))
             }
         }
     }

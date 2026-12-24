@@ -1,7 +1,7 @@
 import XCTest
 @testable import LoreCore
 
-/// The one night card Feed and Explore share: what it says, its chip and what leads it.
+/// A night card's words, its chip and what leads it, on the feed and on Explore.
 final class NightCardContentTests: XCTestCase {
     private var nyc: Calendar = {
         var c = Calendar(identifier: .gregorian)
@@ -95,7 +95,7 @@ final class NightCardContentTests: XCTestCase {
                                  title: "Karaoke for Kemi", score: 8.94, nightDate: "2026-12-12",
                                  stops: [dante, pisellino], withLine: "Kemi")
         let now = date("2026-12-13 21:00")
-        let card = NightCardContent.explore(route: route, window: .weekend, scoreVisible: true, photoCount: 2,
+        let card = NightCardContent.explore(route: route, scoreVisible: true, photoCount: 2,
                                             now: now, calendar: nyc)
         XCTAssertEqual(card.who, "Sam")
         XCTAssertEqual(card.with, "with Kemi")
@@ -106,15 +106,17 @@ final class NightCardContentTests: XCTestCase {
         XCTAssertEqual(card.photoCount, 2)
         XCTAssertEqual(card.spoken, "Karaoke for Kemi, Sam, with Kemi, Last night, Dante then Bar Pisellino, Score 8.9")
 
-        let hidden = NightCardContent.explore(route: route, window: .weekend, scoreVisible: false, now: now, calendar: nyc)
+        let hidden = NightCardContent.explore(route: route, scoreVisible: false, now: now, calendar: nyc)
         XCTAssertEqual(hidden.chip, .none, "friends' scores stay hidden until they're unlocked")
         XCTAssertEqual(hidden.cover, .place, "no photo: a picture of its first place")
+        let nameless = ExploreRoute(id: "friend:n2", kind: .friend, title: "Smalls", stops: [dante])
+        XCTAssertEqual(NightCardContent.explore(route: nameless, scoreVisible: true).who, "A friend", "their profile didn't load")
     }
 
     func testYourOwnRouteSaysYou() {
         let route = ExploreRoute(id: "mine:e1", kind: .mine, nightId: "e1", title: "Wrong bar, best night",
                                  score: nil, nightDate: "2025-06-14", stops: [dante])
-        let card = NightCardContent.explore(route: route, window: .month, scoreVisible: true,
+        let card = NightCardContent.explore(route: route, scoreVisible: true,
                                             now: date("2026-12-13 21:00"), calendar: nyc)
         XCTAssertEqual(card.who, "You")
         XCTAssertEqual(card.when, "Jun 14, 2025")
@@ -124,7 +126,7 @@ final class NightCardContentTests: XCTestCase {
     func testAPickAndACrowdRouteNameNobodyAndShowNoScore() {
         let pick = ExploreRoute(id: "pick:x", kind: .pick, title: "Jazz, then a late plate", score: 9.9,
                                 stops: [dante, pisellino], note: "Music around 9, a late plate after 11 · West Village")
-        let card = NightCardContent.explore(route: pick, window: .tonight, scoreVisible: true)
+        let card = NightCardContent.explore(route: pick, scoreVisible: true)
         XCTAssertEqual(card.who, "")
         XCTAssertNil(card.with)
         XCTAssertEqual(card.label, ExplorePeekCopy.pickShortLabel)
@@ -134,10 +136,10 @@ final class NightCardContentTests: XCTestCase {
         XCTAssertEqual(card.spoken, "Jazz, then a late plate, A pick, suggested, Dante then Bar Pisellino")
 
         let crowd = ExploreRoute(id: "crowd:0", kind: .crowd, title: "Dinner, then a bar", stops: [dante, pisellino],
-                                 note: "10+ people did this one this weekend")
-        let crowdCard = NightCardContent.explore(route: crowd, window: .weekend, scoreVisible: true)
-        XCTAssertEqual(crowdCard.label, "A crowd favorite this weekend")
-        XCTAssertEqual(crowdCard.when, "10+ people did this one this weekend")
+                                 note: "10+ people did this one this month")
+        let crowdCard = NightCardContent.explore(route: crowd, scoreVisible: true)
+        XCTAssertEqual(crowdCard.label, ExplorePeekCopy.crowdLabel)
+        XCTAssertEqual(crowdCard.when, "10+ people did this one this month")
         XCTAssertEqual(crowdCard.tone, .crowd)
         XCTAssertEqual(crowdCard.chip, .none)
     }
@@ -150,7 +152,7 @@ final class NightCardContentTests: XCTestCase {
         let route = ExploreRoute(id: "friend:n1", kind: .friend, nightId: "n1", ownerId: "u-sam",
                                  ownerUsername: "sam", title: "WV Holiday Bar Crawl", score: 8.94,
                                  nightDate: "2026-12-12", stops: [dante, pisellino], withLine: "Jake and Sam")
-        let onExplore = NightCardContent.explore(route: route, window: .weekend, scoreVisible: true, photoCount: 1,
+        let onExplore = NightCardContent.explore(route: route, scoreVisible: true, photoCount: 1,
                                                  now: date("2026-12-13 21:00"), calendar: nyc)
         let onFeed = NightCardContent.feed(title: "WV Holiday Bar Crawl", who: "sam", person: "Jake and Sam",
                                            dateLine: "10h", stops: ["Dante", "Bar Pisellino"], score: 8.94,

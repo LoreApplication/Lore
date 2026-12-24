@@ -2,119 +2,13 @@ import SwiftUI
 import LoreCore
 
 // Faster tagging on "Who was there?" (growth canvas, artboard F1), in the app's current look:
-//   * "On Lore · from your contacts": contacts whose number matched a Lore account, one tap to
-//     tag. Read only when Lore already has Contacts access (this screen never asks), matched with
-//     `match_contacts` exactly as Find Friends does. Save writes the tag; the usual tag push goes
-//     out from the server.
+//   * Contacts whose number matched a Lore account are among the faces, one tap to tag
+//     (`WhoContactBook`). Save writes the tag; the usual tag push goes out from the server.
 //   * "Not on Lore yet": everyone on the night who isn't on Lore, each with a one-tap Text that
 //     opens Messages with their invite written (`pendingInviteAction`, their own claim token).
 //   * The line "Anyone you tag by number gets the night when they join.", hidden until sign-up
 //     verifies phone numbers (`whoShowsByNumberLine`).
 // The order and copy are pure (WhoFasterTagging.swift in LoreCore).
-
-// MARK: - Matching your contacts
-
-enum ContactsOnLore {
-    typealias Matcher = ([String]) async throws -> [SBProfile]
-
-    /// Your contacts' accounts on Lore. Someone you follow keeps the record their chip shows.
-    /// Empty without contacts (nothing is sent) or when matching fails.
-    static func accounts(for contacts: [WhoContact], followed: [SBFriend],
-                         match: Matcher = { try await SupabaseAPI.shared.matchContacts(phones: $0) }) async -> [SBFriend] {
-        let cards = contacts.map { DeviceContact(id: $0.id, name: $0.name, phone: $0.phone, allPhones: $0.allPhones) }
-        let phones = ContactSync.normalizedPhones(of: cards)
-        guard !phones.isEmpty, let matches = try? await match(phones) else { return [] }
-        return matches.map { found in
-            followed.first { $0.id == found.id }
-                ?? SBFriend(id: found.id, username: found.username, displayName: found.displayName,
-                            avatarUrl: found.avatarUrl)
-        }
-    }
-}
-
-// MARK: - On Lore · from your contacts
-
-/// One contact who is on Lore: their circle, name and handle, and Tag (Tagged once on the night;
-/// a second tap takes them off, with Undo). Side by side, or stacked at accessibility sizes.
-struct WhoContactOnLoreRow: View {
-    let friend: SBFriend
-    let tagged: Bool
-    let onTap: () -> Void
-    @ScaledMetric(relativeTo: .body) private var circle: CGFloat = 36
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Theme.spaceMD) {
-                who
-                Spacer(minLength: Theme.spaceSM)
-                button
-            }
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                who
-                button
-            }
-        }
-        .padding(.vertical, Theme.spaceXS)
-        .frame(minHeight: 44)
-    }
-
-    private var who: some View {
-        HStack(spacing: Theme.spaceMD) {
-            PersonCircle(icon: WhoIcon(lore: friend), size: min(circle, 64), showsBadge: false)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(whoName(of: friend)).font(Theme.body).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("@\(friend.username)").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .combine)
-        }
-    }
-
-    /// Outlined like Follow: on "Who was there?" the accent is Save's alone.
-    private var button: some View {
-        Button(action: onTap) {
-            HStack(spacing: 4) {
-                if tagged {
-                    Image(systemName: "checkmark").font(Theme.caption.weight(.semibold))
-                        .accessibilityHidden(true)
-                }
-                Text(whoTagButtonTitle(tagged: tagged)).font(Theme.caption).fontWeight(.semibold)
-                    .fixedSize()
-            }
-            .foregroundColor(tagged ? Theme.textSecondary : Theme.text)
-            .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceXS)
-            .background(Capsule().fill(tagged ? Theme.surface : Color.clear))
-            .overlay(Capsule().stroke(tagged ? Theme.border : Theme.fieldBorder, lineWidth: 1))
-            .minTapTarget(alignment: .trailing)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(whoTagButtonLabel(name: whoName(of: friend), tagged: tagged))
-        .accessibilityAddTraits(tagged ? .isSelected : [])
-    }
-}
-
-/// The section: the heading, then a row per contact on Lore (`whoContactsOnLore`).
-struct WhoContactsOnLoreSection: View {
-    let accounts: [SBFriend]
-    let taggedIds: Set<String>
-    let onTag: (SBFriend) -> Void
-    let onUntag: (SBFriend) -> Void
-
-    var body: some View {
-        if !accounts.isEmpty {
-            WhoResultGroup(title: whoContactsOnLoreTitle) {
-                ForEach(accounts) { friend in
-                    let tagged = taggedIds.contains(friend.id)
-                    WhoContactOnLoreRow(friend: friend, tagged: tagged) {
-                        tagged ? onUntag(friend) : onTag(friend)
-                    }
-                }
-            }
-        }
-    }
-}
 
 // MARK: - Not on Lore yet
 
@@ -181,8 +75,14 @@ struct WhoNotOnLoreSection: View {
                 askedSender = true
                 sender = await InviteSender.displayName()
             }
-            let shown = await InvitePreviewLoader.resolved(preview, nightId: tokenMaker.nightId)
+            // Their spot first: it waits for the night to reach the server, and the preview is read there.
             let token = await tokenMaker.token(for: person)
+            if let wait = tokenMaker.holdUp(for: person) {
+                busy = nil
+                note = WhoRowNote(rowId: person.key, text: wait)
+                return
+            }
+            let shown = await InvitePreviewLoader.resolved(preview, nightId: tokenMaker.nightId)
             if let token { sentToken[person.key] = token }
             busy = nil
             switch pendingInviteAction(code: code, senderName: sender, nightTitle: nightTitle,
@@ -295,7 +195,7 @@ struct WhoNotOnLoreRow: View {
 
 /// "Who was there?" with faster tagging, on made-up people only (no network: the contacts on
 /// Lore and the people you follow are handed in, so nothing is matched or fetched). Jess is
-/// tagged; Jake and Maya are one tap away; Dev has a number to text; Leo's invite went out.
+/// tagged; Jake and Maya are faces to tap; Dev has a number to text; Leo's invite went out.
 struct FasterTaggingShot: View {
     static let jess = SBFriend(id: "0de00000-0000-4000-8000-0000000000b3", username: "jessr",
                                displayName: "Jess Rivera", avatarUrl: nil)

@@ -30,14 +30,14 @@ public enum ListShelfKind: String, CaseIterable, Identifiable, Hashable, Sendabl
     public var title: String { "Top \(plural)" }
 
     /// What an empty shelf says: an invitation, never a failure.
-    public var emptyLine: String { "Rank a few \(plural) and your top 10 shows up here." }
+    public var emptyLine: String { "Log a few \(plural) and your top 10 shows up here." }
 }
 
 /// One place on a shelf.
 public struct ListShelfSpot: Equatable, Identifiable, Sendable {
     /// 1 for the best. Ranks are 1, 2, 3... in the list's order, even when two scores are equal.
     public let rank: Int
-    /// The local venue id of the best-ranked visit (opens Spot detail).
+    /// The local venue id of the best-ranked visit (opens the place page).
     public let venueId: String
     public let name: String
     public let area: String?
@@ -111,12 +111,15 @@ public enum ListsShelves {
 
     /// The shelf for one kind, from the user's own ranking. Order is the ranked list's
     /// (`catRanks`), best first; equal scores keep that order. A place visited on several nights
-    /// shows once, at its best-ranked visit. Ids with no stop behind them are skipped.
+    /// shows once, at its best-ranked visit. Ids with no stop behind them are skipped, and so is a
+    /// stop you haven't ranked beside ones you have: it has no place in the order yet.
     public static func shelf(_ kind: ListShelfKind, db: AppDatabase, scores: [String: Double]) -> ListShelf {
         var seen: Set<String> = []
         var spots: [ListShelfSpot] = []
-        for id in db.catRanks[kind.category] ?? [] {
-            guard let v = db.items[id] else { continue }
+        let ids = db.catRanks[kind.category] ?? []
+        let anyRanked = ids.contains { db.items[$0]?.bucket != nil }
+        for id in ids {
+            guard let v = db.items[id], v.bucket != nil || !anyRanked else { continue }
             let key = nameKey(v.name)
             guard !key.isEmpty, seen.insert(key).inserted else { continue }
             let area = v.area?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -329,7 +332,7 @@ public enum ListsSaved {
 
     /// The line under "Want to try".
     public static func wantToTrySubtitle(_ openCount: Int?) -> String {
-        guard let openCount, openCount > 0 else { return "Save places for a night out" }
+        guard let openCount, openCount > 0 else { return "Places you want to go" }
         return "Places you saved"
     }
 

@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 import UIKit
+import LoreCore
 @testable import LoreApp
 
 /// Large-text checks for the two screens in #123: the morning debrief and the notification
@@ -73,26 +74,19 @@ final class MorningDebriefXLTests: XCTestCase {
                                  "at standard text the debrief should fit without scrolling")
     }
 
-    /// Regression (#123 XL review): the prompt's body and footer used fixed 13.5pt and 11pt
-    /// fonts, so they stayed small at XL. They now use a Theme text style, which scales.
-    func testNotificationPromptCopyScalesWithDynamicType() {
-        for copy in [NotificationPrompt.bodyCopy, NotificationPrompt.footerCopy] {
-            let text = Text(copy).font(NotificationPrompt.textFont)
-                .fixedSize(horizontal: false, vertical: true)
-            let standard = UIHostingController(rootView: AnyView(text.environment(\.dynamicTypeSize, .large)))
-                .sizeThatFits(in: CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
-            let xl = UIHostingController(rootView: AnyView(text.environment(\.dynamicTypeSize, .accessibility3)))
-                .sizeThatFits(in: CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
-            XCTAssertGreaterThan(xl.height, standard.height * 1.5,
-                                 "\"\(copy)\" should grow at XL text (\(standard.height) -> \(xl.height))")
+    /// Regression (#123 XL review): the notification ask's words stayed small at XL. The row that
+    /// asks now grows with the text, on a phone's width.
+    func testThePermissionRowScalesWithDynamicType() throws {
+        let nudge = try XCTUnwrap(PermissionNudgeRule.nudge(
+            for: .addedPeople(["Sam"]), answers: PermissionNudgeAnswers(notifications: .denied),
+            log: PermissionNudgeLog(), now: Date()))
+        func size(_ type: DynamicTypeSize) -> CGSize {
+            UIHostingController(rootView: PermissionNudgeRow(nudge: nudge, onTap: {}, onClose: {})
+                .environment(\.dynamicTypeSize, type))
+                .sizeThatFits(in: CGSize(width: 343, height: CGFloat.greatestFiniteMagnitude))
         }
-        // The button labels scale too.
-        let button = Text("Turn on notifications").font(NotificationPrompt.buttonFont)
-        let standard = UIHostingController(rootView: AnyView(button.environment(\.dynamicTypeSize, .large)))
-            .sizeThatFits(in: CGSize(width: 1_000, height: 1_000))
-        let xl = UIHostingController(rootView: AnyView(button.environment(\.dynamicTypeSize, .accessibility3)))
-            .sizeThatFits(in: CGSize(width: 1_000, height: 1_000))
-        XCTAssertGreaterThan(xl.height, standard.height * 1.5)
+        XCTAssertGreaterThan(size(.accessibility3).height, size(.large).height * 1.5)
+        XCTAssertLessThanOrEqual(size(.accessibility5).width, 343.5)
     }
 
     /// The two-line greeting is one VoiceOver element. Its label must read naturally,

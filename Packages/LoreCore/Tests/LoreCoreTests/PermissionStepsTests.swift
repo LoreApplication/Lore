@@ -1,7 +1,7 @@
 import XCTest
 @testable import LoreCore
 
-/// First run's permission steps (4 to 6 of 6): order, skip paths, Select all, the go-to pick's
+/// First run's permission steps (4 to 6 of 6): order, skip paths, Follow all, the go-to pick's
 /// limit, normalising for the hashed match, the notification re-ask and the backdrop's contrast.
 final class PermissionStepsTests: XCTestCase {
 
@@ -28,7 +28,7 @@ final class PermissionStepsTests: XCTestCase {
         XCTAssertEqual(s, .peopleGoTo)
         s = fresh.next(after: s, .goToDone)
         XCTAssertEqual(s, .placesPrime)
-        s = fresh.next(after: s, .locationAnswered)
+        s = fresh.next(after: s, .locationAnswered(granted: true))
         XCTAssertEqual(s, .notifyPrime)
         s = fresh.next(after: s, .notificationsAnswered(granted: true))
         XCTAssertEqual(s, .notifyDone(on: true))
@@ -38,22 +38,41 @@ final class PermissionStepsTests: XCTestCase {
 
     // MARK: Skip paths
 
-    func testNotNowOnEveryStepStillReachesTheEnd() {
-        var s = fresh.first
-        s = fresh.next(after: s, .notNow)
+    private let all = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, motion: .notAsked,
+                                          notifications: .notAsked)
+
+    /// Lore never requires a permission: a no to every one still ends on the profile.
+    func testANoToEverythingStillReachesTheEnd() {
+        var s = all.first
+        s = all.next(after: s, .contactsAnswered(.denied, onLore: 0, contacts: 0))
         XCTAssertEqual(s, .peopleLater)
-        s = fresh.next(after: s, .next)
+        s = all.next(after: s, .next)
         XCTAssertEqual(s, .placesPrime)
-        s = fresh.next(after: s, .notNow)
+        s = all.next(after: s, .locationAnswered(granted: false))
+        XCTAssertEqual(s, .placesLater)
+        s = all.next(after: s, .next)
+        XCTAssertEqual(s, .motionPrime)
+        s = all.next(after: s, .motionAnswered(granted: false))
+        XCTAssertEqual(s, .motionLater)
+        s = all.next(after: s, .next)
         XCTAssertEqual(s, .notifyPrime)
-        s = fresh.next(after: s, .notNow)
+        s = all.next(after: s, .notificationsAnswered(granted: false))
         XCTAssertEqual(s, .notifyDone(on: false))
-        XCTAssertEqual(fresh.next(after: s, .next), .finished)
+        XCTAssertEqual(all.next(after: s, .next), .finished)
     }
 
-    func testDontAllowOnContactsIsTheSameNoRush() {
-        XCTAssertEqual(fresh.next(after: .peoplePrime, .contactsAnswered(.denied, onLore: 0, contacts: 0)), .peopleLater)
-        XCTAssertEqual(fresh.next(after: .notifyPrime, .notificationsAnswered(granted: false)), .notifyDone(on: false))
+    /// A screen that asks can't be passed without an answer from iOS.
+    func testNoAskCanBeSkipped() {
+        for s in [PermissionScreen.peoplePrime, .placesPrime, .motionPrime, .notifyPrime] {
+            XCTAssertEqual(all.next(after: s, .next), s)
+        }
+    }
+
+    func testChangingYourMindMovesTheStepOn() {
+        XCTAssertEqual(all.next(after: .peopleLater, .contactsAnswered(.allowed, onLore: 2, contacts: 9)), .peopleFound)
+        XCTAssertEqual(all.next(after: .placesLater, .locationAnswered(granted: true)), .motionPrime)
+        XCTAssertEqual(all.next(after: .motionLater, .motionAnswered(granted: true)), .notifyPrime)
+        XCTAssertEqual(all.next(after: .notifyDone(on: false), .notificationsAnswered(granted: true)), .notifyDone(on: true))
     }
 
     func testLimitedAccessAlwaysShowsResultsWithAddMore() {
@@ -71,18 +90,19 @@ final class PermissionStepsTests: XCTestCase {
         XCTAssertEqual(fresh.next(after: .peopleGoTo, .goToDone), .placesPrime)
     }
 
-    func testStepsIOSAlreadyAnsweredAreSkipped() {
-        let deniedContacts = PermissionStepsFlow(contacts: .denied, location: .notAsked, notifications: .notAsked)
-        XCTAssertEqual(deniedContacts.first, .placesPrime)
+    /// Already allowed: skipped. Already refused: what you'd go without, as iOS won't ask again.
+    func testStepsIOSAlreadyAnswered() {
+        let refused = PermissionStepsFlow(contacts: .denied, location: .denied, motion: .denied, notifications: .denied)
+        XCTAssertEqual(refused.first, .peopleLater)
+        XCTAssertEqual(refused.next(after: .peopleLater, .next), .placesLater)
+        XCTAssertEqual(refused.next(after: .placesLater, .next), .motionLater)
+        XCTAssertEqual(refused.next(after: .motionLater, .next), .notifyDone(on: false))
 
         let locationDone = PermissionStepsFlow(contacts: .notAsked, location: .allowed, notifications: .notAsked)
         XCTAssertEqual(locationDone.next(after: .peopleLater, .next), .notifyPrime)
 
-        let allDone = PermissionStepsFlow(contacts: .denied, location: .denied, notifications: .allowed)
-        XCTAssertEqual(allDone.first, .finished)
-
-        let notifyDone = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, notifications: .denied)
-        XCTAssertEqual(notifyDone.next(after: .placesPrime, .locationAnswered), .finished)
+        let allDone = PermissionStepsFlow(contacts: .allowed, location: .allowed, notifications: .allowed)
+        XCTAssertEqual(allDone.next(after: .peopleGoTo, .goToDone), .finished)
     }
 
     func testContactsAlreadyAllowedStillRunsTheStep() {
@@ -93,31 +113,31 @@ final class PermissionStepsTests: XCTestCase {
     func testEventsThatDontBelongLeaveTheScreen() {
         XCTAssertEqual(fresh.next(after: .peopleFound, .notificationsAnswered(granted: true)), .peopleFound)
         XCTAssertEqual(fresh.next(after: .finished, .next), .finished)
-        XCTAssertEqual(fresh.next(after: .peopleGoTo, .notNow), .peopleGoTo)
+        XCTAssertEqual(fresh.next(after: .peopleGoTo, .next), .peopleGoTo)
     }
 
-    // MARK: Select all
+    // MARK: Follow all
 
-    func testSelectAllFollowsEveryoneNotFollowedYet() {
+    func testFollowAllFollowsEveryoneNotFollowedYet() {
         var found = FoundOnLore(ids: ["A", "b", "c", "a"], followed: ["B", "zzz"])
         XCTAssertEqual(found.ids, ["a", "b", "c"], "lowercased, each once")
         XCTAssertEqual(found.followed, ["b"], "someone not in the list isn't counted")
-        XCTAssertEqual(found.selectAllTargets, ["a", "c"])
+        XCTAssertEqual(found.followAllTargets, ["a", "c"])
         XCTAssertFalse(found.allFollowed)
 
-        found.markFollowed(found.selectAllTargets)
+        found.markFollowed(found.followAllTargets)
         XCTAssertTrue(found.allFollowed)
-        XCTAssertTrue(found.selectAllTargets.isEmpty, "a second tap follows nobody twice")
+        XCTAssertTrue(found.followAllTargets.isEmpty, "a second tap follows nobody twice")
 
         found.markUnfollowed("C")
         XCTAssertFalse(found.allFollowed)
-        XCTAssertEqual(found.selectAllTargets, ["c"])
+        XCTAssertEqual(found.followAllTargets, ["c"])
     }
 
-    func testSelectAllWithNobodyHereIsNeverAllFollowed() {
+    func testFollowAllWithNobodyHereIsNeverAllFollowed() {
         let empty = FoundOnLore(ids: [])
         XCTAssertFalse(empty.allFollowed)
-        XCTAssertEqual(empty.selectAllTargets, [])
+        XCTAssertEqual(empty.followAllTargets, [])
     }
 
     // MARK: The go-to pick: 3 to 5
@@ -206,32 +226,6 @@ final class PermissionStepsTests: XCTestCase {
         XCTAssertTrue(ContactHashRequest(contacts: [], hash: { $0 }).batches.isEmpty)
     }
 
-    // MARK: The notification re-ask
-
-    func testFeedCardWaitsForANightLoggedAfterFirstRunNotNow() {
-        // Not now on step 6 with one night (logged in step 3): not yet.
-        XCTAssertFalse(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
-                                                       nightsAtFirstRunNotNow: 1, nightCount: 1))
-        // The next night logged brings the card back.
-        XCTAssertTrue(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
-                                                      nightsAtFirstRunNotNow: 1, nightCount: 2))
-        XCTAssertFalse(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
-                                                       nightsAtFirstRunNotNow: 0, nightCount: 0))
-        XCTAssertTrue(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
-                                                      nightsAtFirstRunNotNow: 0, nightCount: 1))
-    }
-
-    func testFeedCardOtherwiseAsBefore() {
-        XCTAssertTrue(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
-                                                      nightsAtFirstRunNotNow: nil, nightCount: 0))
-        // Answered, either way: never.
-        XCTAssertFalse(NotificationReAsk.feedCardShows(notDetermined: false, cardDismissed: false,
-                                                       nightsAtFirstRunNotNow: nil, nightCount: 9))
-        // The card's own Not now: never.
-        XCTAssertFalse(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: true,
-                                                       nightsAtFirstRunNotNow: 0, nightCount: 9))
-    }
-
     // MARK: The backdrop
 
     func testStarFieldGrowsAsFacesLandWithoutMovingStars() {
@@ -268,11 +262,53 @@ final class PermissionStepsTests: XCTestCase {
     // MARK: Copy
 
     func testPrivacyLineAndInviteText() {
-        XCTAssertEqual(PermissionStepsCopy.privacyLine, "Matched privately. Names stay on your phone.")
-        XCTAssertEqual(PermissionStepsCopy.laterSubtitle, "Your web grows from the nights you log.")
+        XCTAssertEqual(PermissionStepsCopy.privacyLine, "Matched privately. Sends coded numbers, no names.")
+        XCTAssertEqual(PermissionStepsCopy.laterSubtitle, "You'd look friends up one at a time.")
         XCTAssertEqual(PermissionStepsCopy.inviteMessage(nightLink: "https://x/invite.html?night=1", inviteCode: "ABC"),
                        "Logging our nights on Lore. Add your take on this one?\nhttps://x/invite.html?night=1")
         XCTAssertEqual(PermissionStepsCopy.inviteMessage(nightLink: nil, inviteCode: "ABC"), Invite.message(code: "ABC"))
+    }
+
+    /// iOS shows this one. Numbers from a check aren't kept, but adding someone not on Lore to a night
+    /// keeps the name and a hash of the number, and it says so.
+    func testTheContactsTextSaysWhatIsKept() throws {
+        var root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let project = try String(contentsOf: root.appendingPathComponent("LoreApp.xcodeproj/project.pbxproj"), encoding: .utf8)
+        let lines = project.components(separatedBy: "\n").filter { $0.contains("NSContactsUsageDescription") }
+        XCTAssertEqual(lines.count, 2, "Debug and Release")
+        XCTAssertEqual(Set(lines).count, 1, "the same in both")
+        XCTAssertTrue(lines.allSatisfy { $0.contains("Lore keeps the name you added and a hashed code of their number") }, "\(lines)")
+        XCTAssertFalse(lines.contains { $0.contains("never stored") }, "\(lines)")
+        XCTAssertTrue(ContactsCopy.matching.hasPrefix("Lore checks your contacts' numbers on its server to find friends. It doesn't keep or post them."))
+        let policy = try String(contentsOf: root.appendingPathComponent("docs/privacy-policy.md"), encoding: .utf8)
+        XCTAssertTrue(policy.contains("we keep the name you added and a hashed code of their number with that night"))
+    }
+
+    /// The page before iOS's notifications prompt names what Lore sends. It promised "One a day, at most"
+    /// and "That's it", while `push-notify` sends one for every night a friend logs.
+    func testTheNotificationsPageDoesNotPromiseLessThanItSends() {
+        let page = [PermissionStepsCopy.notifyTitle, PermissionStepsCopy.notifyTitleEmphasis,
+                    PermissionStepsCopy.notifySubtitle, PermissionStepsCopy.lateMorningDetail,
+                    PermissionStepsCopy.friendsTitle, PermissionStepsCopy.friendsDetail].joined(separator: " ").lowercased()
+        for promise in ["one a day", "at most", "that's it", "one push"] { XCTAssertFalse(page.contains(promise), promise) }
+        XCTAssertTrue(page.contains("friends' nights"))
+        XCTAssertTrue(page.contains("someone you follow logs one or tags you"), "the two pushes the server sends")
+    }
+
+    /// App Review 5.1.1(ii): the text on iOS's prompt says what the data is for. Always says it works
+    /// while Lore is closed; Photos says videos and what's in the picture are read too.
+    func testTheAlwaysAndPhotosTextsSayWhatIsRead() throws {
+        var root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let project = try String(contentsOf: root.appendingPathComponent("LoreApp.xcodeproj/project.pbxproj"), encoding: .utf8)
+        for (key, says) in [("NSLocationAlwaysAndWhenInUseUsageDescription", ["notice the places you stop, even while it's closed"]),
+                            ("NSPhotoLibraryUsageDescription", ["photos and videos", "what they show", "never uploaded unless"])] {
+            let lines = project.components(separatedBy: "\n").filter { $0.contains(key) }
+            XCTAssertEqual(lines.count, 2, "\(key): Debug and Release")
+            XCTAssertEqual(Set(lines).count, 1, "\(key): the same in both")
+            for words in says { XCTAssertTrue(lines.allSatisfy { $0.contains(words) }, "\(key): \(words)") }
+        }
     }
 
     func testCopyHasNoEmojiOrBannedWords() {
@@ -289,9 +325,11 @@ private enum PermissionStepsCopyStrings {
     static let all: [String] = [
         PermissionStepsCopy.peopleTitle, PermissionStepsCopy.peopleTitleEmphasis, PermissionStepsCopy.peopleSubtitle,
         PermissionStepsCopy.privacyLine, PermissionStepsCopy.privacyDetail, PermissionStepsCopy.peopleAction,
+        PermissionStepsCopy.placesLaterTitle, PermissionStepsCopy.placesLaterSubtitle, PermissionStepsCopy.motionTitle,
+        PermissionStepsCopy.motionLaterTitle, PermissionStepsCopy.motionLaterSubtitle, PermissionStepsCopy.changedMind,
         PermissionStepsCopy.laterTitle, PermissionStepsCopy.laterSubtitle, PermissionStepsCopy.laterDetail,
         PermissionStepsCopy.foundTitle, PermissionStepsCopy.foundSubtitle, PermissionStepsCopy.foundSubtitleLimited,
-        PermissionStepsCopy.selectAll, PermissionStepsCopy.allFollowed, PermissionStepsCopy.addMoreTitle,
+        PermissionStepsCopy.followAll, PermissionStepsCopy.allFollowed, PermissionStepsCopy.addMoreTitle,
         PermissionStepsCopy.addMoreDetail, PermissionStepsCopy.goToTitle, PermissionStepsCopy.goToSubtitle,
         PermissionStepsCopy.goToHonest, PermissionStepsCopy.goToFull, PermissionStepsCopy.goToSet,
         PermissionStepsCopy.nightInvite, PermissionStepsCopy.placesTitle, PermissionStepsCopy.placesSubtitle,
@@ -299,6 +337,6 @@ private enum PermissionStepsCopyStrings {
         PermissionStepsCopy.notifyTitle, PermissionStepsCopy.notifySubtitle, PermissionStepsCopy.pushTitle,
         PermissionStepsCopy.pushBody, PermissionStepsCopy.lateMorningDetail, PermissionStepsCopy.friendsDetail,
         PermissionStepsCopy.notifyOnTitle, PermissionStepsCopy.notifyOffTitle, PermissionStepsCopy.notifyOffSubtitle,
-        PermissionStepsCopy.settingsDetail, PermissionStepsCopy.openProfile, PermissionStepsCopy.notNow,
+        PermissionStepsCopy.settingsDetail, PermissionStepsCopy.openProfile, PermissionStepsCopy.goOnWithout,
     ]
 }

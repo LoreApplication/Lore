@@ -43,17 +43,19 @@ struct AddFlowView: View {
     @State private var planJoinersRead: Task<[SBFriend]?, Never>?
     /// The share option on "Who was there?": the night's link with its share token.
     @State private var sharer = NightSharer(nightId: nil)
-    /// "Sam and Ava again?", worked out once when "Who was there?" opens.
-    @State private var usual: UsualPeopleSuggestion?
+    /// The people you usually go out with, read when "Who was there?" opens.
+    @StateObject private var whoHistory = WhoHistory()
     /// The rank step's session. Made only once your nights have loaded (see `startRankingIfReady`).
     @State private var rankSession: RankSession? = nil
     /// New night out's draft on this phone. A new night only: "Rank it too" keeps none.
     @StateObject private var draft: LogDraftSession
-    /// Opened from the Jan 1 prompt: the logging screen says "Log your New Year's Eve".
+    /// Opened on New Year's Eve (the feed's card, January 1, first run): the logging screen says
+    /// "Log your New Year's Eve".
     private let newYearsEve: Bool
     /// A drafted night opened straight on ranking ("Rank it →"): ranking's X goes back to the
     /// night's details, filled in, rather than closing.
     private let opensDraftOnRanking: Bool
+    private let draftStore: LogDraftStore
     /// Log a night v2: the sun opens into last night when + is tapped (a new night only).
     @State private var sunOpening: Bool
     /// Opened from the nav's sun: nothing shows under the opening until the sun covers it.
@@ -66,11 +68,13 @@ struct AddFlowView: View {
     private var sunPlaysHaptics: Bool {
         FaceliftHapticPlan.sunOpeningPlaysOwnHaptics(openedFromNavSun: sunFolded != nil)
     }
-    /// People on your web before tonight, for "Ava moved closer" on the end page.
+    /// People on your web before tonight, for "You're up to 5 nights with Ava" on the end page.
     @State private var webBefore: [WhoPastPerson] = []
     /// Badges before tonight, and the tiers earned tonight (the end page's rewards).
     @State private var badgesBefore: [BadgeProgress]? = nil
     @State private var rewards: [BadgeProgress] = []
+    /// The end page has been shown, so it doesn't celebrate again after "Anyone else?".
+    @State private var endSeen = false
     /// Your own past places, for the stops screen when the photos have nothing to offer. Read once.
     @State private var pastPlaces: [LogPastPlace] = []
 
@@ -98,14 +102,17 @@ struct AddFlowView: View {
             start.date = defaultLogNightDate(loggedNightDates: LastNightReminderScheduler.loggedNightDates(
                 model.db.evenings.values, calendar: .current))
         }
+        if prefill != nil, Self.keepsOnlyMe(start, typed: (draftStore ?? LogDraftStore.shared).restorableDraft) {
+            start.onlyMe = true
+        }
         _flow = State(initialValue: start)
         _sunOpening = State(initialValue: prefill == nil)
         self.sunFolded = sunFolded
         _hiddenUnderSun = State(initialValue: prefill == nil && sunFolded != nil
                                 && !UIAccessibility.isReduceMotionEnabled)
-        let keepsDraft = LogDraftSession.keepsDraft(start)
-        _draft = StateObject(wrappedValue: LogDraftSession(store: keepsDraft ? draftStore ?? .shared : nil,
-                                                             encodesInBackground: true))
+        let store = draftStore ?? LogDraftStore.shared
+        self.draftStore = store
+        _draft = StateObject(wrappedValue: LogDraftSession.opening(start, store: store))
     }
 
     var body: some View {
@@ -127,31 +134,34 @@ struct AddFlowView: View {
                     // Your nights haven't loaded yet: ranking now would rank against an empty list.
                     RankWaitView(gate: model.rankGate,
                                  onRetry: { model.loadLibraryForRanking() },
-                                 onBack: flow.taggedFromNightId == nil ? backToDetails : nil,
+                                 // A suggested past night's details are its card, which closing goes back to.
+                                 onBack: opensOnRanking ? nil : backToDetails,
                                  onClose: opensOnRanking ? closeFlow : nil)
                         .padding(Self.edgePadding)
                 }
             case "reveal":
                 if let result = flow.result {
                     // A friend's night you ranked already says who you were with.
+                    // An Only me night ends here: there is nobody to ask about, invite or send it to.
                     RevealStepView(result: result, onDone: {
-                        if flow.taggedFromNightId == nil { flow.phase = "who" } else { finish() }
-                    }, offersShareLink: ShareEnding.revealOffersShareLink(asksWhoWasThere: flow.taggedFromNightId == nil),
+                        if asksWhoWasThere { flow.phase = "who" } else { finish() }
+                    }, offersShareLink: !flow.onlyMe && ShareEnding.revealOffersShareLink(asksWhoWasThere: asksWhoWasThere),
                     nightTitle: { id in model.db.evenings[id]?.title },
-                    doneTitle: flow.taggedFromNightId == nil ? RevealTier.next : nil)
+                    doneTitle: asksWhoWasThere ? RevealTier.next : nil,
+                    cardScene: placed)
                 }
             case "who":
-                // The invite loop (Dec 19): three optional one-tap ways, and Done always works.
+                // Faces first (Dec 23), one tap each, and Done always works.
                 if let result = flow.result {
                     WhoSuggestionsView(person: $flow.person, tagged: $tagged,
                                        header: WhoNightHeader.from(result),
-                                       usual: usual, overlap: overlapSuggestions, planJoiners: planJoiners,
+                                       history: whoHistory, book: .shared, overlap: overlapSuggestions, planJoiners: planJoiners,
                                        card: shareEndData(result), sharer: sharer,
                                        tokenMaker: tokenMaker,
                                        preview: InviteNightPreview(title: result.title,
                                                                    date: result.date.isEmpty ? flow.date : result.date,
                                                                    drafts: flow.stops),
-                                       picked: $whoPicked, sender: whoSender,
+                                       picked: whoPicked, sender: whoSender,
                                        onBack: { flow.phase = "reveal" },
                                        onSearch: {
                                            whoBeforeSearch = (flow.person, tagged)
@@ -186,9 +196,10 @@ struct AddFlowView: View {
                                 },
                                 nightTitle: flow.result?.title ?? "",
                                 tokenMaker: tokenMaker,
-                                past: whoPastPeople(evenings: Array(model.db.evenings.values),
-                                                    nightTags: model.db.nightTags,
-                                                    excludingNight: flow.result?.nightId),
+                                past: whoHistory.past, usual: whoHistory.usual,
+                                overlap: overlapSuggestions.suggestions,
+                                // Numbers picked earlier, and who has been sent the night already.
+                                pendingPeople: whoPending, onPending: keepPending,
                                 stops: StopPeopleDraft.from(flow.stops),
                                 onStopPeople: { writes in
                                     guard let id = flow.result?.nightId else { return }
@@ -203,14 +214,24 @@ struct AddFlowView: View {
                                                             date: flow.result?.date ?? flow.date,
                                                             drafts: flow.stops))
             case "share":
-                // #366's end page: one page, one Done: the card, the web moment ("Ava moved
-                // closer") and anything earned tonight. It follows #357's "Who was there?".
+                // The night's own page: its rank and what moved, its card, and one big Done.
+                // "Anyone else?" goes back to #357's "Who was there?", whose Done comes back here.
                 if let result = flow.result {
                     ShareEndView(data: shareEndData(result),
-                                 savedLine: ShareEnding.savedLine(position: result.position, total: result.total),
-                                 onClose: finish, moments: endMoments, showsTitle: false)
+                                 headline: ShareEnding.headline(position: result.position, total: result.total,
+                                                                bucket: result.bucket, passed: result.climb?.title,
+                                                                moment: endMoment),
+                                 onClose: finish,
+                                 onWho: {
+                                     endSeen = true
+                                     flow.phase = "who"
+                                 },
+                                 animatesIn: !endSeen)
+                        .safeAreaInset(edge: .bottom, spacing: 0) { AddedPeopleNudge(people: tagged) }
                         .padding(.horizontal, LN.edge).padding(.top, 6).padding(.bottom, 8)
                 }
+            case "always":
+                AlwaysLocationPage(onContinue: askAlways)
             case "moment":
                 if let page = momentPage {
                     RankMomentPage(data: page, onDone: {
@@ -226,7 +247,8 @@ struct AddFlowView: View {
                                 askFriends: askFriends,
                                 preview: InviteNightPreview(title: flow.result?.title ?? "",
                                                             date: flow.result?.date ?? flow.date,
-                                                            drafts: flow.stops))
+                                                            drafts: flow.stops),
+                                onSent: { whoSender.markSent(whoKey($0)) })
             default:
                 EmptyView()
             }
@@ -242,10 +264,10 @@ struct AddFlowView: View {
         .onChange(of: flow.phase) { _, phase in
             if phase == "reveal" {
                 draft.nightSaved()
-                LocationFirstRunNotNow.nightLogged(userId: SupabaseAPI.shared.userId)
+                if opensDraftOnRanking { draftStore.nightLogged(date: flow.date) }
             }
             // Read during the reveal, so they're usually in when "Who was there?" opens.
-            if phase == "reveal", flow.taggedFromNightId == nil, planJoinersRead == nil {
+            if phase == "reveal", asksWhoWasThere, planJoinersRead == nil {
                 let date = flow.result.map { $0.date.isEmpty ? flow.date : $0.date } ?? flow.date
                 planJoinersRead = Task { await PlanJoinersFetch.load(nightDate: date) }
             }
@@ -284,9 +306,11 @@ struct AddFlowView: View {
     private func startWhoSuggestions() {
         let nightId = flow.result?.nightId
         sharer = NightSharer(nightId: nightId)
-        usual = UsualPeople.suggestion(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags,
-                                       excludingNight: nightId, nightDate: flow.result?.date ?? flow.date,
-                                       onNight: WhoPeople(person: flow.person, tagged: tagged))
+        let history = whoHistory, evenings = Array(self.model.db.evenings.values), tags = self.model.db.nightTags
+        let date = flow.result?.date ?? flow.date
+        Task { @MainActor in
+            await history.load(evenings: evenings, nightTags: tags, excludingNight: nightId, nightDate: date)
+        }
         let taggedIds = Set(tagged.map(\.id))
         let overlap = overlapSuggestions
         let model = self.model
@@ -296,6 +320,22 @@ struct AddFlowView: View {
                                isLinkPending: { nightId.map { model.willLink($0) } ?? false })
         }
         pickPlanJoiners()
+    }
+
+    /// The people picked who aren't on Lore, for "Search for someone": those still on the night, with
+    /// who has been sent it.
+    private var whoPending: [PendingPerson] {
+        let onNight = WhoPeople(person: flow.person, tagged: tagged)
+        return whoPicked.filter { onNight.contains(name: $0.name) }.map { saved in
+            var p = saved
+            if whoSender.sent.contains(p.key) { p.invited = true }
+            return p
+        }
+    }
+
+    private func keepPending(_ waiting: [PendingPerson]) {
+        whoPicked = waiting
+        for p in waiting where p.invited { whoSender.markSent(p.key) }
     }
 
     /// Pre-picks who joined your plan, if you're still choosing when they arrive: after Done it's
@@ -322,7 +362,7 @@ struct AddFlowView: View {
     /// as in the mockup; the rest keep the flow's padding.
     private var phaseOwnsEdges: Bool {
         switch flow.phase {
-        case "log", "reveal", "who", "share": return true
+        case "log", "reveal", "who", "share", "always": return true
         case "rank": return rankSession != nil
         default: return false
         }
@@ -337,19 +377,11 @@ struct AddFlowView: View {
         }
     }
 
-    /// "Ava moved closer" and anything earned tonight, for the end page.
-    private var endMoments: [LogEndMoment] {
-        var out: [LogEndMoment] = []
+    /// "You're up to 5 nights with Ava", else a badge earned tonight, for the end page.
+    private var endMoment: String? {
         let after = whoPastPeople(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags)
-        if let m = LogEnd.webMoment(before: webBefore, after: after) {
-            let names = WhoPeople(person: flow.person, tagged: tagged).icons().map(\.shortName)
-            out.append(LogEndMoment(kind: .web(names: names), title: m.title, sub: m.sub))
-        }
-        for r in rewards.prefix(2) {
-            out.append(LogEndMoment(kind: .badge, title: LogEnd.rewardTitle(r, name: r.kind.displayName),
-                                    sub: r.nextThreshold.map { "next tier at \($0)" } ?? "earned tonight"))
-        }
-        return out
+        if let moved = LogEnd.webMoment(before: webBefore, after: after) { return moved.title }
+        return rewards.first.map { ShareEnding.earned(LogEnd.rewardTitle($0, name: $0.kind.displayName)) }
     }
 
     /// Makes the rank step's session once the flow is on ranking and your nights have loaded.
@@ -365,16 +397,33 @@ struct AddFlowView: View {
     private func backToDetails() {
         rankSession = nil
         flow.phase = "log"
-        flow.title = Self.titleBackOnDetails(flow.title, date: flow.date, username: auth.currentUsername)
+        flow.title = Self.titleBackOnDetails(flow.title, date: flow.date, username: auth.currentUsername,
+                                              askedAboutNewYearsEve: newYearsEve)
     }
 
     /// The name field on the way back to the details. The made-up name ("Ben's Friday night")
     /// was written in when ranking began; left in, it went stale if the date was then changed
     /// (a Saturday night saved as "Ben's Friday night"). It goes back to being the field's
     /// placeholder, which follows the date. A name the person typed is kept.
-    static func titleBackOnDetails(_ title: String, date: String, username: String) -> String {
-        let auto: Set<String> = [autoTitle(date: date, username: username), LogNightView.newYearsEveName]
+    /// "New Year's Eve" is made up only when the prompt asked about it (`askedAboutNewYearsEve`):
+    /// typed on any other opening, it came back as "Ben's Thursday night".
+    static func titleBackOnDetails(_ title: String, date: String, username: String,
+                                   askedAboutNewYearsEve: Bool) -> String {
+        var auto: Set<String> = [autoTitle(date: date, username: username)]
+        if askedAboutNewYearsEve { auto.insert(LogNightView.newYearsEveName) }
         return auto.contains(title) ? "" : title
+    }
+
+    /// Whether "Who was there?" and what follows it come after the reveal.
+    private var asksWhoWasThere: Bool { Self.asksWhoWasThere(flow) }
+
+    static func asksWhoWasThere(_ flow: FlowState) -> Bool { flow.taggedFromNightId == nil && !flow.onlyMe }
+
+    /// A night you typed as Only me and then opened another way (the morning draft of the same night)
+    /// is still Only me.
+    static func keepsOnlyMe(_ flow: FlowState, typed: LogDraft?) -> Bool {
+        guard flow.taggedFromNightId == nil, !flow.isImport else { return false }
+        return typed?.onlyMe == true && typed?.date == flow.date
     }
 
     private var opensOnRanking: Bool { flow.taggedFromNightId != nil || flow.isImport }
@@ -384,7 +433,37 @@ struct AddFlowView: View {
 
     private func finish() {
         didLogNight = true
+        guard offersAlways else {
+            isPresented = false
+            return
+        }
+        PermissionNudgeStore().update { $0.offerAlways(at: Date()) }
+        flow.phase = "always"
+    }
+
+    /// The page about Always comes after this night, once ever (`PermissionNudgeRule.offersAlways`).
+    /// Not when this night had another moment of its own, or one opens as the flow closes: What's
+    /// New, New Year's and its Hall of Fame pack.
+    private var offersAlways: Bool {
+        guard !flow.isImport else { return false }
+        let userId = SupabaseAPI.shared.userId
+        let now = NewYearsClock.now()
+        let newYears = newYearsEve || isNewYearsEve(flow.date) || NewYearsLook.at(now, calendar: .current) != nil
+        let marked = flow.result.map { HallOfFameStore.shared.isMarked($0.nightId) } ?? false
+        return PermissionNudgeRule.offersAlways(
+            location: LocationManager.shared.nudgeAccess, log: PermissionNudgeStore().log,
+            anotherMoment: endSeen || marked || newYears || WhatsNewEvaluator.live.hasPending(userId: userId),
+            now: Date())
+    }
+
+    /// Closes the flow. iOS's prompt waits for the sheet to go, so it's over the app.
+    private func askAlways() {
+        PermissionNudgeStore().update { $0.answerAlways(at: Date()) }
         isPresented = false
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            LocationManager.shared.askFromNudge()
+        }
     }
 
     /// "Who was there?"'s Done (#357) goes on to #366's end page (the card, the web moment and
@@ -475,13 +554,19 @@ struct AddFlowView: View {
 
     /// The last screen's card: the reveal's, with who was there as the night has it now.
     private func shareEndData(_ result: RevealResult) -> ShareCardData {
-        var data = Self.shareEndData(result, savedPerson: model.db.evenings[result.nightId]?.person)
+        placed(Self.shareEndData(result, savedPerson: model.db.evenings[result.nightId]?.person))
+    }
+
+    /// The card with where the logged stops are.
+    private func placed(_ card: ShareCardData) -> ShareCardData {
+        var data = card
         // The sky on the card is over the night's real last stop, and its date line names the
         // neighborhood.
         data.venuePlaces = InviteCardScene.places(
             venues: data.venues.map { $0.name },
             stops: flow.stops.map { (name: $0.name, latitude: $0.latitude, longitude: $0.longitude) })
-        data.area = InviteCardScene.area(areas: flow.stops.map(\.area), places: data.venuePlaces)
+        data.area = InviteCardScene.area(areas: flow.stops.filter { !PrivatePlace.isPrivate(subtype: $0.subtype) }.map(\.area),
+                                         places: data.venuePlaces)
         return data
     }
 
@@ -560,9 +645,11 @@ struct LogNightView: View {
         }
     }
 
-    /// Rank is on once there's a stop and nothing is being looked up. A best guess never blocks.
+    /// Rank is on once there's a stop and nothing is being looked up. A best guess never blocks, nor do
+    /// photos still being read once you've added a stop yourself: the night no longer waits for them
+    /// (on a slow connection they can take most of a minute).
     private var ready: Bool {
-        !drafting && BestGuess.canRank(flow.stops.map { LogStopState(lookingUp: $0.pending, bestGuess: $0.bestGuess) },
+        BestGuess.canRank(flow.stops.map { LogStopState(lookingUp: $0.pending, bestGuess: $0.bestGuess) },
                                        photosLoading: photoLoads > 0)
     }
 
@@ -601,8 +688,8 @@ struct LogNightView: View {
     private var kicker: String {
         let area = NightNameChips.mainArea(flow.stops.map(\.area))?.lowercased()
         if draft.restored { return LogDraftSession.restoredNote.lowercased() }
-        if isNYE { return Self.newYearsEveNote.lowercased() }
         if photoCount > 0, photoNight == flow.date { return ["from \(photoCount) photos", area].compactMap { $0 }.joined(separator: " · ") }
+        if isNYE { return Self.newYearsEveNote.lowercased() }
         let day = PhotoSuggestText.day(flow.date)
         if flow.stops.isEmpty { return "\(day) · tap where you went" }
         return [day, area].compactMap { $0 }.joined(separator: " · ")
@@ -633,6 +720,7 @@ struct LogNightView: View {
                         nameBlock
                         if showsMap { LogStopsMap(stops: ordered, shown: shownPins) }
                         stopRows
+                        if !flow.stops.isEmpty { onlyMeRow }
                     }
                 }
                 .padding(.horizontal, LN.edge)
@@ -767,7 +855,16 @@ struct LogNightView: View {
         .id(Self.stopsSectionID)
     }
 
-    /// Nothing yet: "Add a stop" first, then that day's photos (or the in-context ask for them).
+    /// The one quiet choice about who sees it. Off is shared, as ever.
+    private var onlyMeRow: some View {
+        OnlyMeRow(isOn: Binding(get: { flow.onlyMe }, set: { on in
+            FaceliftHaptics.answer(adds: on)
+            flow.onlyMe = on
+        }))
+        .padding(.top, Theme.spaceSM)
+    }
+
+    /// Nothing yet: "Add a stop" first, then that day's photos, or the permission that would have helped.
     /// Your own past places come last, and only when the photos have nothing.
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -783,6 +880,7 @@ struct LogNightView: View {
             }
             LNAddStopButton { sheet = .add }.padding(.top, 3)
             photoSuggestions
+            permissionRow
             if showsPastPlaces { LNPastPlaces(places: pastPlaces, onAdd: addPastPlace) }
         }
         .id(Self.stopsSectionID)
@@ -795,7 +893,23 @@ struct LogNightView: View {
         LNPhotoSuggestions(date: flow.date, access: suggestsPhotos ? photoAccess : nil, limited: photosLimited,
                            phase: photoSuggest.date == flow.date ? photoSuggest.phase : .reading,
                            suggestions: openSuggestions, thumbnails: photoSuggest.thumbnails,
-                           hasStops: !flow.stops.isEmpty, onAdd: add, onAccess: usePhotos)
+                           hasStops: !flow.stops.isEmpty, onAdd: add)
+    }
+
+    /// The one permission that would have filled this night in, if any (`PermissionNudgeRule`).
+    @ViewBuilder private var permissionRow: some View {
+        if let photoSource, let nudgeMoment {
+            PermissionNudgeSlot(moment: nudgeMoment, services: photoSource.nudges, onAnswered: permissionAnswered)
+        }
+    }
+
+    /// Only once the photos Lore can read have had nothing to offer for the date on the pill.
+    private var nudgeMoment: PermissionNudgeMoment? {
+        guard suggestsPhotos, flow.stops.isEmpty, let photoAccess else { return nil }
+        if photoAccess == .allowed {
+            guard photoSuggest.date == flow.date, case .nothing = photoSuggest.phase else { return nil }
+        }
+        return .emptyNight(date: flow.date)
     }
 
     /// A new night of your own. A friend's night and an imported one have their stops.
@@ -900,7 +1014,7 @@ struct LogNightView: View {
     private func addPastPlace(_ p: LogPastPlace) {
         LNHaptics.selection()
         flow.stops.append(StopDraft(tmpId: IDGen.next(), name: p.name, category: p.category, area: p.area,
-                                    pending: false, timeMinutes: defaultStopTime(flow.stops.count),
+                                    pending: false, timeMinutes: newStopTime(after: flow.stops.map(\.timeMinutes)),
                                     latitude: p.latitude, longitude: p.longitude))
     }
 
@@ -939,19 +1053,13 @@ struct LogNightView: View {
     /// Seconds an added place's photos may hold up Rank.
     static let photoLoadLimit: TimeInterval = 12
 
-    /// "Allow photos": the Photos prompt here, in context. Denied before: Settings.
-    private func usePhotos() {
-        guard let photoSource else { return }
-        if photoAccess == .denied {
-            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-            return
-        }
-        Task { @MainActor in
-            _ = await photoSource.requestPhotoAccess()
-            readPhotoAccess()
-            triedPhotos = false
-            await fillFromPhotos(photoSource)
-        }
+    /// The row was answered, or photos were turned on in Settings: that night's photos, now.
+    private func permissionAnswered(_ permission: NudgePermission) {
+        guard permission == .photos, let photoSource else { return }
+        readPhotoAccess()
+        guard photoAccess == .allowed else { return }
+        triedPhotos = false
+        Task { @MainActor in await fillFromPhotos(photoSource) }
     }
 
     /// Last night's photos as stops (`AutoDraftModel`, the morning draft's rules): every stop it
@@ -961,7 +1069,8 @@ struct LogNightView: View {
         guard !triedPhotos else { return }
         triedPhotos = true
         readPhotoAccess()
-        guard photoAccess == .allowed else { return }
+        // New Year's Eve fills in from the places Lore noticed too, with photos off.
+        guard photoAccess == .allowed || isNYE else { return }
         // A night you said wasn't a night out stays empty here too, unless new photos came (#370).
         guard !dismissals.isDismissed(nightDate: flow.date, sources: source, calendar: .current) else { return }
         let night = flow.date
@@ -969,18 +1078,22 @@ struct LogNightView: View {
         let model = AutoDraftModel(nightDate: night, sources: source, dismissals: dismissals)
         await model.build()
         guard model.phase == .ready, flow.stops.isEmpty else { draftingNight = nil; return }
+        // Rank waits for these, so never for long: one only in iCloud can take minutes.
+        let loader = DraftPhotoLoader(source)
         var drafts: [StopDraft] = []
         for s in model.stops.sorted(by: { $0.arrival < $1.arrival }) {
             var photos: [UIImage] = []
-            for id in NightDraftRules.pickPhotos(s.photoIds) {
-                if let image = await source.image(for: id) { photos.append(image) }
+            let picked = NightDraftRules.pickPhotos(s.photoIds)
+            for id in picked {
+                if let image = await loader.image(id) { photos.append(image) }
             }
+            let late = picked.filter(loader.late.contains).count
             let spot = s.savedSpot
             var d = StopDraft(tmpId: IDGen.next(), name: s.name, category: s.category,
                               subtype: s.isPrivatePlace ? PrivatePlace.subtype : nil, area: s.area, pending: false,
-                              timeMinutes: NightDraftRules.timelineMinutes(s.arrival, calendar: .current),
+                              timeMinutes: model.timelineMinutes(of: s),
                               latitude: spot.latitude, longitude: spot.longitude, photos: photos,
-                              photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count))
+                              photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count) + late)
             d.bestGuess = s.asking
             d.guessAlternatives = s.alternatives
             drafts.append(d)
@@ -1138,8 +1251,8 @@ struct DatePillLabel: View {
 
 /// "Who was there?": the people on the night as faces at the top (✕ removes, with Undo), one
 /// search field that looks through people you follow, people from your past nights and (with
-/// Contacts already allowed) your contacts, the people you go out with most as one-tap faces
-/// before you type, "From Contacts" (the system picker: no permission needed) and "+ Add" for
+/// Contacts allowed) your contacts, the people most likely to have been there as one-tap faces
+/// before you type (`whoOpeningFaces`), one row about contacts when it's needed, and "+ Add" for
 /// a name that matches nothing. Every tap adds straight away; Save keeps them.
 struct WhoWasThereView: View {
     @Binding var person: String
@@ -1155,6 +1268,15 @@ struct WhoWasThereView: View {
     /// Everyone on your past nights (`whoPastPeople`): the faces before typing and "From your
     /// nights".
     var past: [WhoPastPerson] = []
+    /// Who you usually go out with, and friends whose own night overlaps this one: the first faces.
+    var usual: [WhoPastPerson] = []
+    var overlap: [OverlapFriendSuggestion] = []
+    /// A name on an old night being matched to a friend or contact: whoever is picked takes its place.
+    @State private var matchName: String?
+    /// Everyone on the night who isn't on Lore yet, handed over on Save with their numbers.
+    var onPending: ([PendingPerson]) -> Void = { _ in }
+    /// "Cancel" on a night already saved.
+    var skipTitle: String = "Skip"
     /// The night's stops in night order, for "New group from here" (overlapping nights).
     var stops: [StopPeopleDraft] = []
     /// `LaunchFlags.overlappingNights` unless a screenshot passes its own.
@@ -1190,19 +1312,14 @@ struct WhoWasThereView: View {
 
     /// People you follow: "On Lore" results.
     @State private var friends: [SBFriend] = []
-    /// Your contacts' Lore accounts (`match_contacts`), for "On Lore · from your contacts".
-    /// Matched only when Contacts is already on.
-    @State private var contactsOnLore: [SBFriend]
     /// The night's title, date and stops, for the text a "Not on Lore yet" row's Text writes.
     var preview: InviteNightPreview? = nil
-    /// Your contacts, read only when Lore already has Contacts access (never asked for here).
-    @State private var contacts: [WhoContact]
+    /// Your contacts, and which of them are on Lore. Read only with Contacts access.
+    @StateObject private var book: WhoContactBook
     @State private var query: String
     @FocusState private var searchFocused: Bool
 
-    // From Contacts: the system picker.
-    @State private var pickingContacts = false
-    /// Picked contacts, newest last. Only their rows' data: never uploaded or stored.
+    /// Picked contacts, newest last. Only their rows' data, for this screen.
     @State private var contactResults: [ContactPickResult]
     @State private var matching = false
     @State private var contactNote: String?
@@ -1226,8 +1343,10 @@ struct WhoWasThereView: View {
          onSave: @escaping (String, [SBFriend], [PendingPerson]) -> Void, onSkip: @escaping () -> Void,
          nightTitle: String = "",
          tokenMaker: PendingTokenMaker = PendingTokenMaker(nightId: nil),
-         past: [WhoPastPerson] = [],
+         past: [WhoPastPerson] = [], usual: [WhoPastPerson] = [], overlap: [OverlapFriendSuggestion] = [],
          contactResults: [ContactPickResult] = [], pendingPeople: [PendingPerson] = [],
+         onPending: @escaping ([PendingPerson]) -> Void = { _ in },
+         matching: String? = nil, skipTitle: String = "Skip", book: WhoContactBook? = nil,
          friends: [SBFriend] = [], contacts: [WhoContact] = [], query: String = "",
          stops: [StopPeopleDraft] = [], overlapOn: Bool = LaunchFlags.overlappingNights,
          groups: NightGroups = NightGroups(),
@@ -1246,13 +1365,20 @@ struct WhoWasThereView: View {
         self.nightTitle = nightTitle
         self.tokenMaker = tokenMaker
         self.past = past
+        self.usual = usual
+        self.overlap = overlap
+        self.onPending = onPending
+        self.skipTitle = skipTitle
+        _matchName = State(initialValue: matching)
         _contactResults = State(initialValue: contactResults)
         var byKey: [String: PendingPerson] = [:]
         for p in pendingPeople { byKey[p.key] = p }
         _pendingPeople = State(initialValue: byKey)
         _friends = State(initialValue: friends)
-        _contacts = State(initialValue: contacts)
-        _query = State(initialValue: query)
+        let fixed = !contacts.isEmpty || !contactsOnLore.isEmpty
+        _book = StateObject(wrappedValue: book ?? (fixed ? WhoContactBook(fixed: contacts, accounts: contactsOnLore)
+                                                         : WhoContactBook.shared))
+        _query = State(initialValue: matching ?? query)
         self.stops = stops
         self.overlapOn = overlapOn
         self.onStopPeople = onStopPeople
@@ -1264,7 +1390,6 @@ struct WhoWasThereView: View {
         self.onUndoLink = onUndoLink
         _linkOffer = State(initialValue: linkOffer)
         _linked = State(initialValue: linked)
-        _contactsOnLore = State(initialValue: contactsOnLore)
         self.preview = preview
     }
 
@@ -1282,11 +1407,29 @@ struct WhoWasThereView: View {
     private var icons: [WhoIcon] { people.icons(invited: state.invitedKeys) }
 
     private var results: WhoSearchResults {
-        whoSearch(query, friends: friends, past: past, contacts: contacts, onNight: people,
-                  addedPhones: state.addedPhones + [myPhone].compactMap { $0 })
+        // A name being matched is looked up as if it weren't on the night: "Theo" finds Theo Lam.
+        var onNight = people
+        if let matchName { onNight.removePending(matchName) }
+        var r = whoSearch(query, friends: friends, past: past, index: book.index, accounts: book.accountByCard,
+                          onNight: onNight, addedPhones: state.addedPhones + [myPhone].compactMap { $0 },
+                          blockedIds: SupabaseAPI.shared.blockedIds, limit: 6)
+        if let matchName {
+            r.recent.removeAll { whoKey($0.name) == whoKey(matchName) }
+            r.exactRecent = nil
+            if let name = r.addName, whoKey(name) == whoKey(matchName) { r.addName = nil }
+        }
+        return r
     }
 
-    private var faces: [WhoPastPerson] { whoFrequentFaces(past, onNight: people) }
+    private var faces: [WhoFaceSuggestion] {
+        whoFacesToAdd(whoOpeningFaces(usual: usual, overlap: overlap, contactsOnLore: contactsOnLore, past: past,
+                                      blockedIds: SupabaseAPI.shared.blockedIds), people: people)
+    }
+
+    /// The row about contacts, only when it's needed (`WhoContactsRow`).
+    private func contactsRow(showing: Int) -> WhoContactsRow? {
+        WhoContactsRow.row(access: book.rowAccess, showing: showing, searching: true)
+    }
 
     /// Changes who's on the night, and writes it back to the typed person, the tags and the rest.
     private func mutate(_ change: (inout WhoNightState) -> Void) {
@@ -1310,8 +1453,9 @@ struct WhoWasThereView: View {
         // follow it, where a pinned pair took a third of the screen and cut the list off.
         ScreenWithActions {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                    StepHeader(title: "Who was there?",
-                               sub: "Optional. Anyone not on Lore yet gets the night when they join.")
+                    StepHeader(title: matchName.map(WhoMatchCopy.title) ?? "Who was there?",
+                               sub: matchName == nil ? "Optional. Anyone not on Lore yet gets the night when they join."
+                                   : WhoMatchCopy.sub)
 
                     // Overlapping nights (flag on): two groups get a heading and a row each, split
                     // at a stop.
@@ -1326,7 +1470,10 @@ struct WhoWasThereView: View {
                         groupSection(.second, title: nightGroupTitle(stops.dropFirst(at).map(\.name)))
                     } else {
                         if !icons.isEmpty {
-                            WhoIconRow(icons: icons, onRemove: { remove($0) })
+                            WhoIconRow(icons: icons, onRemove: { icon in
+                                FaceliftHaptics.answer(adds: false)
+                                remove(icon)
+                            })
                         }
                         // Overlapping nights (flag on): the stops, with "New group from here" between them.
                         if OverlapUI.offersNewGroup(stopCount: stops.count, flag: overlapOn) {
@@ -1348,22 +1495,20 @@ struct WhoWasThereView: View {
                     WhoSearchField(text: $query, focused: $searchFocused, onSubmit: submit)
 
                     if whoFold(query).isEmpty {
-                        // Faster tagging (growth F1): your contacts on Lore, one tap each.
-                        WhoContactsOnLoreSection(accounts: contactRowsOnLore, taggedIds: Set(tagged.map(\.id)),
-                                                 onTag: { add($0) }, onUntag: { remove(WhoIcon(lore: $0)) })
-                        if !faces.isEmpty {
-                            WhoResultGroup(title: "You go out with") {
-                                WhoFacesRow(people: faces, onAdd: addPast)
-                            }
+                        let shown = faces
+                        if !shown.isEmpty {
+                            WhoFacesRow(faces: shown, onAdd: { p in
+                                FaceliftHaptics.answer()
+                                addPast(p)
+                            })
                         }
+                        if let row = contactsRow(showing: shown.count) { WhoContactsNudge(row: row, book: book) }
                     } else {
-                        resultGroups(results)
-                    }
-
-                    WhoActionRow(symbol: "person.crop.circle.badge.plus", title: "From Contacts",
-                                 accessibilityLabel: "Add from Contacts") {
-                        searchFocused = false
-                        pickingContacts = true
+                        let r = results
+                        resultGroups(r)
+                        if let row = contactsRow(showing: r.onLore.count + r.recent.count + r.contacts.count) {
+                            WhoContactsNudge(row: row, book: book)
+                        }
                     }
 
                     // Faster tagging (growth F1): one tap texts each person their invite.
@@ -1378,28 +1523,23 @@ struct WhoWasThereView: View {
                 // Taking the last person off is a change to save too.
                 PrimaryButton(title: "Save", disabled: resolved.isEmpty && tagged.isEmpty && !openedWithPeople) { save() }
                 Button(action: skip) {
-                    Text("Skip").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                    Text(skipTitle).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                         .padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 44)
                 }
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(ContactPicker(isPresented: $pickingContacts) { addPicked($0) })
+        // On its own, so an offline phone can search its contacts at once.
+        .task { await book.load() }
         .task {
             if friends.isEmpty { friends = (try? await SupabaseAPI.shared.fetchTaggableFriends()) ?? [] }
             if myPhone == nil { myPhone = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone }
-            // Only when Contacts is already on: this screen never asks for it ("From Contacts"
-            // needs no permission).
-            if contacts.isEmpty { contacts = await Self.readableContacts() }
-            if contactsOnLore.isEmpty, !contacts.isEmpty {
-                contactsOnLore = await ContactsOnLore.accounts(for: contacts, followed: friends)
-            }
         }
     }
 
-    /// "On Lore · from your contacts": a few, best first (`whoContactsOnLore`).
-    private var contactRowsOnLore: [SBFriend] {
-        whoContactsOnLore(contactsOnLore, followedIds: Set(friends.map(\.id)), past: past)
+    /// Your contacts on Lore, best first (`whoContactsOnLore`).
+    private var contactsOnLore: [SBFriend] {
+        whoContactsOnLore(book.accounts, followedIds: Set(friends.map(\.id)), past: past, limit: whoOpeningFaceLimit)
     }
 
     /// A "Not on Lore yet" row's text went out: they show the paper plane, keep their token, and
@@ -1411,15 +1551,6 @@ struct WhoWasThereView: View {
         pendingPeople[person.key] = p
     }
 
-    /// Your contacts, or only the ones you picked under iOS 18's limited access. Empty when
-    /// Contacts is off. Never asks.
-    static func readableContacts(from source: ContactSource = ContactSource()) async -> [WhoContact] {
-        guard source.status().canRead else { return [] }
-        return await source.fetch().map {
-            WhoContact(id: $0.id, name: $0.name, phone: $0.phone, allPhones: $0.allPhones)
-        }
-    }
-
     // MARK: Results
 
     @ViewBuilder
@@ -1428,7 +1559,21 @@ struct WhoWasThereView: View {
             WhoResultGroup(title: "On Lore") {
                 ForEach(r.onLore) { friend in
                     WhoSearchRow(icon: WhoIcon(lore: friend), title: friend.shownName,
-                                 detail: "@\(friend.username)", spoken: "on Lore") { add(friend) }
+                                 detail: "@\(friend.username)", spoken: "on Lore") {
+                        FaceliftHaptics.answer()
+                        add(friend)
+                    }
+                }
+            }
+        }
+        if !r.recent.isEmpty {
+            WhoResultGroup(title: "From your nights") {
+                ForEach(r.recent) { p in
+                    WhoSearchRow(icon: p.icon, title: p.name, detail: whoPastNightsLine(p.nights),
+                                 spoken: "not on Lore yet", invites: true) {
+                        FaceliftHaptics.answer()
+                        addPast(p)
+                    }
                 }
             }
         }
@@ -1437,35 +1582,35 @@ struct WhoWasThereView: View {
                 ForEach(r.contacts) { contact in
                     WhoSearchRow(icon: WhoIcon(pending: contact.name), title: contact.name,
                                  detail: displayPhone(contact.phone), detailIsNumber: true,
-                                 spoken: "in your contacts") { add(contact) }
-                }
-            }
-        }
-        if !r.recent.isEmpty {
-            WhoResultGroup(title: "From your nights") {
-                ForEach(r.recent) { p in
-                    WhoSearchRow(icon: p.icon, title: p.name, detail: whoPastNightsLine(p.nights),
-                                 spoken: "not on Lore yet") { addPast(p) }
+                                 spoken: "in your contacts", invites: true) {
+                        FaceliftHaptics.answer()
+                        add(contact)
+                    }
                 }
             }
         }
         // The last resort, last and smaller: never while your own Theo matches exactly.
         if let name = r.addName {
-            WhoJustANameRow(name: name) { addTyped(name) }
+            WhoJustANameRow(name: name) {
+                FaceliftHaptics.answer()
+                addTyped(name)
+            }
         }
     }
 
     // MARK: Two groups ("New group from here")
 
     /// A group's heading, its row (the × takes someone off that group, and off the night once
-    /// they're in neither) and "Add to this group", which points search, the faces and From
-    /// Contacts at it.
+    /// they're in neither) and "Add to this group", which points search and the faces at it.
     @ViewBuilder
     private func groupSection(_ group: NightGroups.Group, title: String) -> some View {
         NewGroupHeading(title: title)
         let members = groupIcons(group)
         if !members.isEmpty {
-            WhoIconRow(icons: members, onRemove: { remove($0, from: group) })
+            WhoIconRow(icons: members, onRemove: { icon in
+                FaceliftHaptics.answer(adds: false)
+                remove(icon, from: group)
+            })
         }
         if addTarget == group {
             Text("Adding to this group").font(Theme.caption).foregroundColor(Theme.accent)
@@ -1503,8 +1648,19 @@ struct WhoWasThereView: View {
         undo = nil
     }
 
+    /// Whoever was just picked takes the matched name's place.
+    private func replaceMatched(_ s: inout WhoNightState) {
+        guard let name = matchName else { return }
+        s.people.removePending(name)
+        s.pending[whoKey(name)] = nil
+    }
+
     private func add(_ friend: SBFriend) {
-        mutate { _ = $0.people.tag(friend) }
+        mutate { s in
+            replaceMatched(&s)
+            s.people.tag(friend)
+        }
+        matchName = nil
         // Already on the night (Sam at dinner too): they join this group as well.
         groups.add(WhoIcon(lore: friend).id, to: addTarget)
         added()
@@ -1524,7 +1680,11 @@ struct WhoWasThereView: View {
             return
         }
         var problem: String?
-        mutate { problem = $0.addNameOnly(name) }
+        mutate { s in
+            replaceMatched(&s)
+            problem = s.addNameOnly(name)
+        }
+        matchName = nil
         contactNote = problem
         added()
     }
@@ -1541,7 +1701,13 @@ struct WhoWasThereView: View {
     /// typed name when that's offered.
     private func submit() {
         let r = results
-        if let mine = r.exactRecent { addPast(mine) } else if let name = r.addName { addTyped(name) }
+        if let mine = r.exactRecent {
+            FaceliftHaptics.answer()
+            addPast(mine)
+        } else if let name = r.addName {
+            FaceliftHaptics.answer()
+            addTyped(name)
+        }
     }
 
     // MARK: One Theo, linked once
@@ -1679,7 +1845,11 @@ struct WhoWasThereView: View {
             results = ContactPickResolver.unmatched(picks, myPhone: myPhone)
             note = plainMessage(error, fallback: "Couldn't check who's on Lore, so they're added by name.")
         }
-        mutate { $0.apply(results) }
+        mutate { s in
+            replaceMatched(&s)
+            s.apply(results)
+        }
+        matchName = nil
         contactNote = note
         // Theo Lam from your contacts: the Theo on your other nights can become him.
         for r in results {
@@ -1763,6 +1933,7 @@ struct WhoWasThereView: View {
     /// The existing follow call. A private account answers with a request.
     private func follow(_ result: ContactPickResult) {
         guard let friend = result.account, !followBusy.contains(friend.id) else { return }
+        FaceliftHaptics.answer()
         followBusy.insert(friend.id)
         Task { @MainActor in
             do {
@@ -1800,6 +1971,7 @@ struct WhoWasThereView: View {
             let writes = stopPeopleWrites(groups, icons: icons, stops: stops)
             if !writes.isEmpty { onStopPeople(writes) }
         }
+        onPending(waiting)
         onSave(resolvedPerson(typed: p.person, taggedNames: tagged.map(\.shownName)), tagged, invitees)
     }
 
@@ -2225,7 +2397,7 @@ struct StopSearchField: View {
     private func addSomeonesPlace() {
         stops.append(StopDraft(tmpId: IDGen.next(), name: PrivatePlace.name(typed: name), category: .other,
                                subtype: PrivatePlace.subtype, pending: false,
-                               timeMinutes: defaultStopTime(stops.count)))
+                               timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
         name = ""; searcher.update(query: "")
     }
 
@@ -2236,7 +2408,7 @@ struct StopSearchField: View {
         let chosen = cat
         let scope = self.scope
         stops.append(StopDraft(tmpId: tmpId, name: nm, category: cat, highlight: false, pending: true,
-                               timeMinutes: defaultStopTime(stops.count)))
+                               timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
         name = ""; searcher.update(query: "")
         Task {
             // The stop is already on the night. Search only fills in the details, and the
@@ -2252,7 +2424,7 @@ struct StopSearchField: View {
         let tmpId = IDGen.next()
         let chosen = r.category
         stops.append(StopDraft(tmpId: tmpId, name: r.name, category: r.category, highlight: false,
-                               pending: true, timeMinutes: defaultStopTime(stops.count)))
+                               pending: true, timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
         name = ""; searcher.update(query: "")
         Task {
             let full = await searcher.resolve(r)
@@ -2393,9 +2565,23 @@ final class LogDraftStore {
 
     var hasDraft: Bool { FileManager.default.fileExists(atPath: draftURL.path) }
 
+    /// The night of the draft `load` would put back, without reading its photos. Nil with none.
+    func savedNight() -> String? {
+        guard let data = try? Data(contentsOf: draftURL),
+              let draft = try? JSONDecoder().decode(LogDraft.self, from: data),
+              LogDraftRules.canRestore(draft, ownerId: ownerId(), now: now()) else { return nil }
+        return draft.date
+    }
+
     /// The draft as it is on disk.
     func savedDraft() -> LogDraft? {
         (try? Data(contentsOf: draftURL)).flatMap { try? JSONDecoder().decode(LogDraft.self, from: $0) }
+    }
+
+    /// The saved draft `load` would put back, without reading its photos. Nil when there is none, or
+    /// it can't be used.
+    var restorableDraft: LogDraft? {
+        savedDraft().flatMap { LogDraftRules.canRestore($0, ownerId: ownerId(), now: now()) ? $0 : nil }
     }
 
     /// The photo files in the draft's folder (for tests and the leftover sweep).
@@ -2427,7 +2613,7 @@ final class LogDraftStore {
                          photosInLibrary: s.photosInLibrary > 0 ? s.photosInLibrary : nil)
         }
         let draft = LogDraft(ownerId: ownerId(), title: flow.title, date: flow.date, stops: stops,
-                             savedAt: now())
+                             savedAt: now(), onlyMe: flow.onlyMe ? true : nil)
         do {
             try JSONEncoder().encode(draft).write(to: draftURL, options: .atomic)
         } catch {
@@ -2465,6 +2651,7 @@ final class LogDraftStore {
         var flow = FlowState()
         flow.title = draft.title
         flow.date = draft.date
+        flow.onlyMe = draft.onlyMe ?? false
         flow.stops = draft.stops.map { s in
             var stop = StopDraft(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
                                  subtype: s.subtype, area: s.area, price: s.price, pending: false,
@@ -2474,7 +2661,9 @@ final class LogDraftStore {
             stop.bestGuess = s.bestGuess ?? false
             for name in s.photoFiles {
                 let file = (name as NSString).lastPathComponent
-                if let image = UIImage(contentsOfFile: folder.appendingPathComponent(file).path) {
+                if let jpeg = try? Data(contentsOf: folder.appendingPathComponent(file)), let image = UIImage(data: jpeg) {
+                    // The file is its upload: encoding it again would lose a little more each time.
+                    UploadJPEGs.keep(jpeg, on: image)
                     stop.photos.append(image)
                     loaded.append((image, file))
                 }
@@ -2488,6 +2677,12 @@ final class LogDraftStore {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
         }
         return flow
+    }
+
+    /// That night was logged another way (the morning draft's "Rank it"): a draft of it typed earlier
+    /// has done its job, and "+" would offer to log the night again. Another night's stays.
+    func nightLogged(date: String) {
+        if savedDraft()?.date == date { clear() }
     }
 
     /// Deletes the draft and its photos.
@@ -2531,6 +2726,9 @@ final class LogDraftSession: ObservableObject {
     /// Discarded, closed or saved: nothing after this writes the draft again (a photo that
     /// finishes loading as the sheet slides away, say).
     private(set) var ended = false
+    /// The saved draft on disk is another night's, typed earlier. This opening came filled in and can be
+    /// made again from the phone, so it keeps none itself and leaves that one alone.
+    private var leavesDraftAlone = false
     /// The form as it is in the draft on disk, or nil when there is none. Putting a draft back
     /// changes the form, so the screen reports a change nobody made; this is how it's told apart
     /// from an edit.
@@ -2554,6 +2752,13 @@ final class LogDraftSession: ObservableObject {
         flow.taggedFromNightId == nil && !flow.isImport && flow.phase == "log"
     }
 
+    /// The session for a flow that opens as `start`. One that opens on ranking ("Rank it" on the morning
+    /// draft) has the store too: X goes back to its details, which are saved from there on.
+    static func opening(_ start: FlowState, store: LogDraftStore) -> LogDraftSession {
+        let isNew = start.taggedFromNightId == nil && !start.isImport
+        return LogDraftSession(store: isNew ? store : nil, encodesInBackground: true)
+    }
+
     /// Called once, when New night out first appears. Applies Morning debrief's date, then puts
     /// back a saved draft if the form is empty (the draft's own date wins). A form that opens
     /// already filled in is saved as the draft straight away.
@@ -2566,12 +2771,17 @@ final class LogDraftSession: ObservableObject {
             flow.title = saved.title
             flow.date = saved.date
             flow.stops = saved.stops
+            flow.onlyMe = saved.onlyMe
             restored = hasContent(flow)
             // Already on disk as it is: saving it again would restart its 7 days without an edit.
             if restored {
                 onDisk = LogDraftSignature(flow)
                 return
             }
+        }
+        if hasContent(flow), let other = store.restorableDraft, other.date != flow.date {
+            leavesDraftAlone = true
+            return
         }
         flowChanged(flow)
     }
@@ -2585,7 +2795,7 @@ final class LogDraftSession: ObservableObject {
     /// Saves the draft if it differs from the one on disk, or deletes it once the form is empty
     /// again (and drops the "picked up" note, which no longer describes anything on screen).
     func flowChanged(_ flow: FlowState) {
-        guard let store, startDate != nil, !ended, Self.keepsDraft(flow) else { return }
+        guard let store, startDate != nil, !ended, !leavesDraftAlone, Self.keepsDraft(flow) else { return }
         if hasContent(flow) {
             let signature = LogDraftSignature(flow)
             guard signature != onDisk else { return }
@@ -2633,14 +2843,15 @@ final class LogDraftSession: ObservableObject {
     func discard() {
         ended = true
         waiting = nil
-        store?.clear()
+        if !leavesDraftAlone { store?.clear() }
     }
 
-    /// Ranking finished and the night is committed: the draft has done its job.
+    /// Ranking finished and the night is committed: the draft has done its job. Never on New night out
+    /// (`begin`), it has none: what's on disk is another night's.
     func nightSaved() {
         ended = true
         waiting = nil
-        store?.clear()
+        if startDate != nil, !leavesDraftAlone { store?.clear() }
     }
 }
 
@@ -2662,10 +2873,12 @@ struct LogDraftSignature: Equatable {
     }
     let title: String
     let date: String
+    let onlyMe: Bool
     let stops: [Stop]
 
     init(_ flow: FlowState) {
         title = flow.title
+        onlyMe = flow.onlyMe
         date = flow.date
         stops = flow.stops.map { s in
             Stop(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,

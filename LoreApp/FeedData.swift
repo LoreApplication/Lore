@@ -59,6 +59,8 @@ struct FeedPost: Identifiable {
     var nightDate: String? = nil
     /// The Supabase night id. `SBNight.toFeedPost()` sets it.
     var nightId: String? = nil
+    /// The server said this night of yours is Only me. Never set on anyone else's: nobody else gets one.
+    var onlyMe = false
     /// Likes from Supabase. Kept on the post, not in the card, so they outlive
     /// any one card view.
     var likes: Int = 0
@@ -105,13 +107,16 @@ extension Array where Element == FeedPost {
     /// Every photo link on these cards, stop photos included.
     var allPhotoURLs: [String] { flatMap { $0.stops.flatMap(\.photoURLs) + $0.photoURLs } }
 
-    /// Swaps photo links for newly signed ones (old link -> new link). Links not in `fresh` stay,
-    /// so cards that arrived while the links were being signed are left alone.
-    mutating func replacePhotoURLs(_ fresh: [String: String]) {
+    /// Swaps photo links for newly signed ones, the cover's with them, and takes off photos
+    /// Storage won't sign any more. Links it wasn't asked about stay, so cards that arrived while
+    /// the links were being signed are left alone.
+    mutating func replacePhotoURLs(_ links: SignedPhotoLinks) {
         for i in indices {
-            self[i].photoURLs = self[i].photoURLs.map { fresh[$0] ?? $0 }
+            self[i].photoURLs = links.links(for: self[i].photoURLs)
+            // The cover is found among the photos by its link, so it has to move with them.
+            self[i].coverURL = self[i].coverURL.flatMap { links.link(for: $0) }
             for s in self[i].stops.indices {
-                self[i].stops[s].photoURLs = self[i].stops[s].photoURLs.map { fresh[$0] ?? $0 }
+                self[i].stops[s].photoURLs = links.links(for: self[i].stops[s].photoURLs)
             }
         }
     }
@@ -160,6 +165,7 @@ extension SBNight {
                         comments: 0, ownerId: userId, nightDate: date, nightId: id)
         post.coverURL = cover?.url
         post.rankPosition = FriendRank.position(rankIndex: rankIndex)
+        post.onlyMe = visibility == "private"
         return post
     }
 }

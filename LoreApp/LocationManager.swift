@@ -28,7 +28,7 @@ protocol VisitMonitoring: AnyObject {
     var authorizationStatus: CLAuthorizationStatus { get }
     func requestWhenInUseAuthorization()
     /// Asks iOS to upgrade While Using to Always. Visits are only delivered in the background
-    /// with Always (BB-25), so without it the debrief's "Looks like you were at…" never comes.
+    /// with Always (BB-25), so without it Lore only knows about stops made while it's open.
     func requestAlwaysAuthorization()
     func startMonitoringVisits()
     func stopMonitoringVisits()
@@ -43,10 +43,6 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     /// The last detected visit, as saved. Read `pendingVisit`, which leaves out a stale one.
     @Published private var savedVisit: PendingVisit? = nil
 
-    /// True when the "Let Lore notice your nights out" sheet should come up at the next calm
-    /// moment (BB-25). RootView presents it; `refreshAlwaysAsk` sets it.
-    @Published private(set) var alwaysAskDue = false
-
     /// The last detected visit, while it is fresh enough for the morning debrief to ask about.
     var pendingVisit: PendingVisit? {
         guard let visit = savedVisit, visit.isFresh() else { return nil }
@@ -60,8 +56,8 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         return status == .authorizedAlways || status == .authorizedWhenInUse
     }
 
-    /// Where the phone last was (iOS's cached fix), while location is allowed. Explore opens
-    /// there (Near me). Read on the phone only, never sent anywhere.
+    /// Where the phone last was (iOS's cached fix), while location is allowed. Explore's
+    /// location button goes there. Read on the phone only, never sent anywhere.
     var lastKnownCoordinate: ExploreCoordinate? {
         guard hasPermission, let loc = manager.location else { return nil }
         let c = ExploreCoordinate(latitude: loc.coordinate.latitude, longitude: loc.coordinate.longitude)
@@ -86,11 +82,9 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     /// on the login screen after a log out, and a visit saved then would greet the next
     /// account. Tests can replace it.
     var isSignedIn: () -> Bool = { SupabaseAPI.shared.isLoggedIn }
-    /// Whose "Not now" the Always ask remembers. Tests can replace it.
-    var currentUserId: () -> String? = { SupabaseAPI.shared.userId }
-    /// Where the Always ask is remembered. Tests pass their own suite.
+    /// Whether iOS has shown its Always prompt. Tests pass their own suite.
     var alwaysAskStore = AlwaysLocationAskStore()
-    /// The clock for the "Not now" cooldown. Tests can replace it.
+    /// The clock the visit log is trimmed by. Tests can replace it.
     var now: () -> Date = { Date() }
     private let geocoder = CLGeocoder()
     private let key = "lore.pendingVisit"
@@ -104,35 +98,17 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         loadVisitLog()
     }
 
-    /// Asks for When In Use location, once someone is signed in and only while the phone hasn't
-    /// been asked yet. Core Location answers through `authorizationChanged`, which starts visit
-    /// detection.
-    func requestPermission() {
-        guard isSignedIn(), visits.authorizationStatus == .notDetermined else { return }
-        visits.requestWhenInUseAuthorization()
-    }
-
     /// A session started: at launch with a stored session, or after a sign-in, sign-up or new
-    /// password. Asks for location if it hasn't been asked (BB-24: the launch-time ask ran only
-    /// for someone already signed in, so a person who signed up or signed in was never asked),
-    /// then starts visit detection if it's allowed.
+    /// password. Starts visit detection if location is allowed. It never asks: first run does, after
+    /// a screen that says why, and later only a row where it would have helped (`PermissionNudgeRule`).
     func sessionDidStart() {
-        // First run asks in its own step (5 of 6, `requestForFirstRun`), after a screen that says
-        // why, so a new account isn't asked at sign-up (docs/emotion-guardrails.md).
-        if asksAtSessionStart() { requestPermission() }
         startMonitoring()
-        refreshAlwaysAsk()
     }
 
-    /// False while this account's first run hasn't finished on this phone (step 5 asks instead), and
-    /// after its Not now until a night is logged. Tests can replace it.
-    var asksAtSessionStart: () -> Bool = {
-        Onboarding.isDone && !LocationFirstRunNotNow.stands(userId: SupabaseAPI.shared.userId)
-    }
-
-    /// First run's step 5, "Turn on location": While Using now, and Always straight after it is
-    /// granted (Ben's pick), when iOS shows its upgrade prompt once. False when nothing was asked
-    /// (signed out, or the phone has answered already), so the step goes straight on.
+    /// First run's step 5, "Turn on location", and the row's button (`askFromNudge`): While Using
+    /// now, and Always straight after it is granted (Ben's pick), when iOS shows its upgrade prompt
+    /// once. False when nothing was asked (signed out, or the phone has answered already), so the
+    /// step goes straight on.
     @discardableResult
     func requestForFirstRun() -> Bool {
         guard isSignedIn(), visits.authorizationStatus == .notDetermined else { return false }
@@ -155,42 +131,35 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         guard status == .authorizedAlways || status == .authorizedWhenInUse else { return }
         visits.startMonitoringVisits()
     }
-    /// Log out and delete account. Nothing is due for the next account until its session starts.
+    /// Log out and delete account.
     func stopMonitoring() {
         visits.stopMonitoringVisits()
-        alwaysAskDue = false
     }
 
-    // MARK: Always (BB-25)
+    // MARK: The row (`PermissionNudgeRule`)
 
-    /// Works out whether the Always ask is due for the signed-in account (`AlwaysLocationAsk`):
-    /// only while location is While Using, iOS hasn't been asked for Always on this phone, and
-    /// "Not now" isn't cooling down or used up.
-    func refreshAlwaysAsk() {
-        guard isSignedIn(), let uid = currentUserId(), !uid.isEmpty else {
-            alwaysAskDue = false
-            return
+    /// Location as the row sees it.
+    var nudgeAccess: NudgeLocationAccess {
+        switch visits.authorizationStatus {
+        case .notDetermined: return .notAsked
+        case .authorizedAlways: return .always
+        case .authorizedWhenInUse: return .whileUsing(canAskAlways: !alwaysAskStore.systemPromptShown)
+        default: return .denied
         }
-        let notNows = alwaysAskStore.notNows(userId: uid)
-        alwaysAskDue = AlwaysLocationAsk.shouldAsk(status: visits.authorizationStatus,
-                                                   systemPromptShown: alwaysAskStore.systemPromptShown,
-                                                   notNows: notNows, now: now())
     }
 
-    /// "Continue" on the sheet: shows iOS's Always prompt. iOS shows it once per install, so the
-    /// phone remembers it was asked and the sheet never comes back, for any account.
-    func alwaysAskContinue() {
-        alwaysAskDue = false
-        guard visits.authorizationStatus == .authorizedWhenInUse else { return }
+    /// The row's button: iOS's While Using prompt with Always straight after, as first run asks, or
+    /// just Always when While Using is on already.
+    func askFromNudge() {
+        guard isSignedIn(), !requestForFirstRun() else { return }
+        guard nudgeAccess == .whileUsing(canAskAlways: true) else { return }
+        askAlways()
+    }
+
+    /// iOS shows its Always prompt once per install, so the phone remembers that it did.
+    private func askAlways() {
         alwaysAskStore.markSystemPromptShown()
         visits.requestAlwaysAuthorization()
-    }
-
-    /// "Not now", or the sheet swiped away: no ask for 7 days, then at most once more.
-    func alwaysAskNotNow() {
-        alwaysAskDue = false
-        guard let uid = currentUserId(), !uid.isEmpty else { return }
-        alwaysAskStore.recordNotNow(userId: uid, at: now())
     }
 
     /// Log out (and tests): forgets the detected visit and the visit log, which belong to the
@@ -283,14 +252,10 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         if firstRunAlwaysPending, status != .notDetermined {
             firstRunAlwaysPending = false
             if FirstRunLocationAsk.asksAlwaysNext(after: status) {
-                // iOS shows its Always prompt once per install, so the BB-25 sheet never comes back.
-                alwaysAskStore.markSystemPromptShown()
-                visits.requestAlwaysAuthorization()
+                askAlways()
             }
         }
         if status != .notDetermined { authorizationAnswers += 1 }
-        // A While Using grant makes the Always ask due; Always or denied takes it away.
-        refreshAlwaysAsk()
     }
 
     /// Core Location reported a visit. Saved only when it was long enough and someone is
@@ -335,148 +300,16 @@ enum FirstRunLocationAsk {
     }
 }
 
-// MARK: - The ask before the Always ask (BB-25)
+// MARK: - Whether iOS has asked for Always
 
-/// When the "Let Lore notice your nights out" sheet may come up. Pure, so tests can check it.
-enum AlwaysLocationAsk {
-    /// How long "Not now" keeps the sheet away.
-    static let notNowCooldown: TimeInterval = 7 * 24 * 60 * 60
-    /// "Not now" taps before Lore stops asking: the first ask, and one more after the cooldown.
-    static let maxNotNows = 2
-
-    /// True when the sheet is due: location is While Using (never when it's Always, denied,
-    /// restricted or not asked yet), iOS hasn't shown its Always prompt on this phone, and
-    /// "Not now" (`notNows`, oldest first) was tapped fewer than twice, the last time at least
-    /// 7 days before `now`.
-    static func shouldAsk(status: CLAuthorizationStatus, systemPromptShown: Bool,
-                          notNows: [Date], now: Date) -> Bool {
-        guard status == .authorizedWhenInUse, !systemPromptShown, notNows.count < maxNotNows else {
-            return false
-        }
-        guard let last = notNows.last else { return true }
-        return now.timeIntervalSince(last) >= notNowCooldown
-    }
-
-    /// True when RootView can put the sheet up without covering anything: Lore is in front,
-    /// onboarding is done, no sheet or cover is open, and you're on a tab, not a screen pushed
-    /// from one.
-    static func isCalmMoment(appActive: Bool, onboardingDone: Bool, somethingPresented: Bool,
-                             atTabRoot: Bool) -> Bool {
-        appActive && onboardingDone && !somethingPresented && atTabRoot
-    }
-}
-
-/// Where the Always ask is remembered. `UserDefaults.standard` in the app; tests pass a suite.
-///
-/// "Not now" is per account (`lore.alwaysAsk.notNow.<user id>`), like onboarding and the
-/// morning debrief. Whether iOS's Always prompt was shown is for the whole phone
-/// (`lore.alwaysAsk.systemPromptShown`): iOS shows it once per install, so a second account's
-/// "Continue" would do nothing.
+/// Whether iOS's Always prompt was shown, for the whole phone: iOS shows it once per install, so
+/// after that only Settings can change it. `UserDefaults.standard` in the app; tests pass a suite.
 struct AlwaysLocationAskStore {
     static let systemPromptKey = "lore.alwaysAsk.systemPromptShown"
-    static func notNowKey(userId: String) -> String { "lore.alwaysAsk.notNow.\(userId)" }
 
     let defaults: UserDefaults
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     var systemPromptShown: Bool { defaults.bool(forKey: Self.systemPromptKey) }
     func markSystemPromptShown() { defaults.set(true, forKey: Self.systemPromptKey) }
-
-    /// When this account tapped "Not now", oldest first.
-    func notNows(userId: String) -> [Date] {
-        let stamps = defaults.array(forKey: Self.notNowKey(userId: userId)) as? [Double] ?? []
-        return stamps.map { Date(timeIntervalSince1970: $0) }
-    }
-
-    func recordNotNow(userId: String, at date: Date) {
-        let stamps = notNows(userId: userId).map(\.timeIntervalSince1970) + [date.timeIntervalSince1970]
-        defaults.set(stamps, forKey: Self.notNowKey(userId: userId))
-    }
-}
-
-/// The short explanation before iOS's Always prompt, in the same voice and parts as the
-/// notification ask (`NotificationPrompt`): an accent glyph, plain copy that says what Lore does
-/// and doesn't do, an accent button and a quiet "Not now". "Continue" shows iOS's prompt.
-struct AlwaysLocationAskView: View {
-    static let title = "Let Lore notice your nights out"
-    static let bodyCopy = "With location set to Always, Lore can spot the places you visit and offer to log them the next morning. It only looks for places you stop at and never tracks your route."
-    static let continueAction = "Continue"
-    static let notNowAction = "Not now"
-    /// Theme text styles, so the sheet follows Dynamic Type (tests check it scales).
-    static let titleFont = Theme.title
-    static let bodyFont = Theme.body
-
-    /// Standard text: a sheet a bit over half the screen. Accessibility sizes: the whole screen,
-    /// with the buttons after the copy (`ScreenWithActions`).
-    static func detents(at size: DynamicTypeSize) -> Set<PresentationDetent> {
-        size.isAccessibilitySize ? [.large] : [.fraction(0.6), .large]
-    }
-
-    let onContinue: () -> Void
-    let onNotNow: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        ScreenWithActions {
-            VStack(alignment: .leading, spacing: Theme.spaceMD) {
-                Image(systemName: "location.fill")
-                    .font(Theme.body).fontWeight(.semibold)
-                    .foregroundColor(Theme.accent)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.accentWash).clipShape(Circle())
-                    .accessibilityHidden(true)
-                Text(Self.title)
-                    .font(Self.titleFont).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                Text(Self.bodyCopy)
-                    .font(Self.bodyFont).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, Theme.spaceXL)
-            .padding(.bottom, Theme.spaceLG)
-        } actions: {
-            VStack(spacing: Theme.spaceSM) {
-                PrimaryButton(title: Self.continueAction, action: onContinue)
-                Button(action: onNotNow) {
-                    Text(Self.notNowAction)
-                        .font(Theme.body).fontWeight(.semibold)
-                        .foregroundColor(Theme.textSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-            }
-            .padding(.top, Theme.spaceXS)
-        }
-        .padding(.horizontal, Theme.spaceXL)
-        .padding(.vertical, Theme.spaceLG)
-        .background(Theme.background.ignoresSafeArea())
-        .presentationDetents(Self.detents(at: typeSize))
-        .presentationDragIndicator(.visible)
-    }
-}
-
-// MARK: - First run's Not now on location
-
-/// Not now on first run's step 5, per account on this phone. Not now means not now: the next launch
-/// doesn't put iOS's prompt up with no screen before it. Logging a night ends it
-/// (docs/emotion-guardrails.md: "location once a night is logged").
-enum LocationFirstRunNotNow {
-    static func key(userId: String) -> String { "location.firstRunNotNow.\(userId)" }
-
-    static func record(userId: String?, defaults: UserDefaults = .standard) {
-        guard let userId, !userId.isEmpty else { return }
-        defaults.set(true, forKey: key(userId: userId))
-    }
-
-    static func nightLogged(userId: String?, defaults: UserDefaults = .standard) {
-        guard let userId, !userId.isEmpty else { return }
-        defaults.removeObject(forKey: key(userId: userId))
-    }
-
-    static func stands(userId: String?, defaults: UserDefaults = .standard) -> Bool {
-        guard let userId, !userId.isEmpty else { return false }
-        return defaults.bool(forKey: key(userId: userId))
-    }
 }

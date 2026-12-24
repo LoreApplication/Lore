@@ -65,6 +65,19 @@ final class WhoSaveTests: XCTestCase {
         XCTAssertTrue(save.removed.isEmpty)
     }
 
+    /// A night opened again later: its people are only on the server, or on a stop. They count as on it,
+    /// so nobody is tagged twice, and whoever was taken off goes.
+    func testANightOpenedAgainStartsFromEveryoneOnIt() {
+        let opened = WhoSaved(person: "Sam and Maya", friendIds: [sam.id, maya.id])
+        let same = WhoSave(person: "Sam and Maya", friends: [sam, maya], tags: [], current: "Sam and Maya", replacing: opened)
+        XCTAssertTrue(same.isEmpty, "nothing to send")
+        let without = WhoSave(person: "Maya", friends: [maya], tags: [tag(maya, "stop")], current: "Sam and Maya",
+                              replacing: opened)
+        XCTAssertEqual(without.removed, [sam.id])
+        XCTAssertTrue(without.added.isEmpty, "Maya's tag on a stop is enough")
+        XCTAssertEqual(without.person, "Maya")
+    }
+
     // MARK: The outbox record
 
     private func record() throws -> OutboxNight {

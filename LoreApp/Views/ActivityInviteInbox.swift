@@ -2,7 +2,7 @@ import SwiftUI
 import LoreCore
 
 // The invite inbox on Activity (Launch 1.1, Noah): everyone you tagged on a night who isn't on
-// Lore yet and has no invite out, with Invite for one person and Invite all. Gone when there is
+// Lore yet and has no invite out, with Invite for one person at a time. Gone when there is
 // nobody to invite. The logic is LoreCore's `InviteInbox`; the people are `own_people`'s "not on
 // Lore yet" names (the same query the People tab reads), and an invite is the one the People tab
 // and "Send the night" send (`BatchInviteView`: a text each, their own claim link for their own
@@ -48,10 +48,10 @@ final class InviteInboxModel: ObservableObject {
     }
 }
 
-/// Who a sheet is for: one person (a row's Invite) or everyone (Invite all).
+/// Who a sheet is for: the person whose Invite was tapped.
 struct InviteInboxDraft: Identifiable {
     let id = UUID()
-    let entries: [InviteInboxEntry]
+    let entry: InviteInboxEntry
 }
 
 // MARK: - The section
@@ -101,7 +101,7 @@ struct InviteInboxSection: View {
             header
             ForEach(Array(InviteInbox.shown(model.entries, expanded: expanded).enumerated()), id: \.element.id) { i, entry in
                 if i > 0 { Rectangle().fill(Facelift.Colors.line).frame(height: 1) }
-                InviteInboxRow(entry: entry, onInvite: { draft = InviteInboxDraft(entries: [entry]) })
+                InviteInboxRow(entry: entry, onInvite: { draft = InviteInboxDraft(entry: entry) })
                     .transition(.opacity)
             }
             moreButton
@@ -111,27 +111,15 @@ struct InviteInboxSection: View {
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
     }
 
-    /// The heading, the quiet line under it, and Invite all (two or more people).
+    /// The heading and the quiet line under it.
     private var header: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Facelift.Space.sm))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: Facelift.Space.md))
-        return layout {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(InviteInbox.heading)
-                    .scaledFont(size: 17, weight: .semibold).foregroundColor(Facelift.Colors.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                Text(InviteInbox.note)
-                    .font(Facelift.Fonts.mono(11.5, relativeTo: .caption)).foregroundColor(Facelift.Colors.textSecondary)
-            }
-            if typeSize.isAccessibilitySize == false { Spacer(minLength: 0) }
-            if InviteInbox.offersInviteAll(model.entries) {
-                WhoAddButton(title: InviteInbox.inviteAllTitle, done: false, minWidth: 88,
-                             label: InviteInbox.inviteAllLabel(model.entries),
-                             action: { draft = InviteInboxDraft(entries: model.entries) })
-                    .accessibilityIdentifier("inviteInbox.all")
-            }
+        VStack(alignment: .leading, spacing: 3) {
+            Text(InviteInbox.heading)
+                .scaledFont(size: 17, weight: .semibold).foregroundColor(Facelift.Colors.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(InviteInbox.note)
+                .font(Facelift.Fonts.mono(11.5, relativeTo: .caption)).foregroundColor(Facelift.Colors.textSecondary)
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -192,9 +180,9 @@ struct InviteInboxRow: View {
 
 // MARK: - The invite
 
-/// The invite itself is `BatchInviteView`, as from the People tab: a text to each person with a
-/// number, the share sheet for a name on its own, one after another. Each carries that person's
-/// own claim token for their own night. Skip is always fine.
+/// The invite itself is `BatchInviteView`, as from the People tab: a text if they have a number,
+/// the share sheet for a name on its own, with their own claim token for their own night. Skip is
+/// always fine.
 struct InviteInboxSheet: View {
     let draft: InviteInboxDraft
     let onSent: (String) -> Void
@@ -202,12 +190,13 @@ struct InviteInboxSheet: View {
     @State private var tokenMaker = PendingTokenMaker(nightId: nil)
 
     private var invitees: [PendingPerson] {
-        draft.entries.map { PendingPerson(name: $0.name, token: $0.token, nightId: $0.nightId, nightTitle: $0.nightTitle) }
+        let e = draft.entry
+        return [PendingPerson(name: e.name, token: e.token, nightId: e.nightId, nightTitle: e.nightTitle)]
     }
 
     var body: some View {
         BatchInviteView(invitees: invitees, tokenMaker: tokenMaker, onDone: onDone,
-                        titleOverride: InviteInbox.sheetTitle(draft.entries.map(\.name)), onSent: onSent)
+                        titleOverride: InviteInbox.sheetTitle(draft.entry.name), onSent: onSent)
             .padding(Theme.pageEdge)
             .background(Theme.background.ignoresSafeArea())
             .presentationDetents([.medium, .large])

@@ -33,9 +33,9 @@ final class TryThisNightTests: XCTestCase {
     }
 
     func testDecemberTwentyNinthToThirtyFirstIsNYE() {
-        XCTAssertEqual(TryThisNight.line(at: at(2026, 12, 29, 9), calendar: calendar), "this, for NYE? 🥂") // Tue morning
-        XCTAssertEqual(TryThisNight.line(at: at(2026, 12, 30, 0), calendar: calendar), "this, for NYE? 🥂")
-        XCTAssertEqual(TryThisNight.line(at: at(2026, 12, 31, 18), calendar: calendar), "this, for NYE? 🥂") // Thu evening
+        XCTAssertEqual(TryThisNight.line(at: at(2026, 12, 29, 9), calendar: calendar), "this, for NYE?") // Tue morning
+        XCTAssertEqual(TryThisNight.line(at: at(2026, 12, 30, 0), calendar: calendar), "this, for NYE?")
+        XCTAssertEqual(TryThisNight.line(at: at(2026, 12, 31, 18), calendar: calendar), "this, for NYE?") // Thu evening
         XCTAssertEqual(TryThisNight.line(at: at(2026, 12, 28, 23), calendar: calendar), "this, this weekend? 👀") // Mon 28th
         XCTAssertEqual(TryThisNight.line(at: at(2027, 1, 1, 20), calendar: calendar), "this, tonight? 👀") // Fri Jan 1
     }
@@ -79,7 +79,7 @@ final class TryThisNightTests: XCTestCase {
         XCTAssertEqual(weekend.text, "Late jazz: Smalls. This, this weekend? 👀")
         let nye = TryThisNight.message(title: "Late jazz", stops: ["Smalls"], nightLink: nil, isPublic: true,
                                        at: at(2026, 12, 30, 12), calendar: calendar)
-        XCTAssertEqual(nye.text, "Late jazz: Smalls. This, for NYE? 🥂")
+        XCTAssertEqual(nye.text, "Late jazz: Smalls. This, for NYE?")
     }
 
     func testPublicNightGetsTheLinkOnceThePageIsLive() {

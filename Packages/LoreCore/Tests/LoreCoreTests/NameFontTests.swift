@@ -33,8 +33,7 @@ final class NameFontTests: XCTestCase {
         XCTAssertEqual(NameFontChoice.classic.face, .bundled("Gelasio-Italic"))
         XCTAssertEqual(NameFontChoice.clean.face, .systemSans)
         XCTAssertEqual(NameFontChoice.headline.face, .bundled("Gelasio-SemiBold"))
-        // No handwritten font is bundled: Scribble is the system rounded face.
-        XCTAssertEqual(NameFontChoice.scribble.face, .systemRounded)
+        XCTAssertEqual(NameFontChoice.scribble.face, .bundled("CaveatBrush-Regular"), "handwriting, not a system face")
         XCTAssertEqual(NameFontChoice.loud.face, .bundled("Syne-ExtraBold"))
     }
 

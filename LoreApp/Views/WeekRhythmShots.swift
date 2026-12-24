@@ -10,11 +10,10 @@ import LoreCore
 
 enum WeekShots {
     static let screens: [String] = [
-        "week-mon-feed-dark", "week-mon-feed-quiet-dark", "week-mon-explore-dark", "week-mon-trending-dark",
-        "week-thu-feed-dark", "week-thu-explore-dark", "week-thu-ideas-dark", "week-sat-feed-dark",
-        "week-sat-explore-dark", "week-sat-tonight-dark", "week-sat-plan-dark", "week-sat-send-dark",
-        "week-thu-send-dark", "week-sat-caught-up-dark", "week-mon-story-row-dark",
-        "week-mon-feed", "week-mon-explore", "week-sat-explore", "week-sat-send", "week-sat-memory",
+        "week-mon-feed-dark", "week-mon-feed-quiet-dark", "week-thu-feed-dark", "week-sat-feed-dark",
+        "week-sat-plan-dark", "week-sat-send-dark", "week-thu-send-dark", "week-sat-caught-up-dark",
+        "week-mon-story-row-dark", "week-mon-feed", "week-sat-send", "week-sat-memory",
+        "week-sat-seen", "week-sat-seen-dark",
     ]
 
     static var ny: Calendar = {
@@ -217,6 +216,20 @@ enum WeekShots {
         }
     }
 
+    /// Nights you've seen (`SeenAgain`), on Saturday Dec 19: Ava's has a new comment, you were on
+    /// Ben's rooftop night, and the rest are in the day's mix.
+    static let seenAgain: (lineup: [String], lines: [String: String]) = {
+        let day = WeekRhythm.dayString(saturday, calendar: ny)
+        let nights = history.map { p in
+            SeenAgainNight(id: p.id, ownerId: p.ownerId ?? "", nightDate: p.nightDate ?? "",
+                           wasThere: p.title == "Rooftop", photos: 1,
+                           news: p.title == "Crawl" ? .comments(1) : nil, daysSinceSeen: 9)
+        }
+        var lines: [String: String] = [:]
+        for n in nights { lines[n.id] = SeenAgain.line(n, day: day) }
+        return (SeenAgain.lineup(nights, day: day), lines)
+    }()
+
     static let trend = WeekTrendRow(area: "Lower East Side", places: ["Attaboy", "Double Chicken Please"], bucket: "10+")
 }
 
@@ -237,14 +250,11 @@ struct WeekShotScreen: View {
     var body: some View {
         Group {
             switch base {
-            case "week-mon-explore", "week-mon-trending", "week-thu-explore", "week-thu-ideas", "week-sat-explore", "week-sat-tonight":
-                WeekShotExplore(day: day, now: WeekShots.now(name), saved: saved,
-                                scroll: base.hasSuffix("trending") ? 330 : (base.hasSuffix("ideas") || base.hasSuffix("tonight")) ? 600 : 0)
             case "week-sat-plan", "week-sat-send", "week-thu-send":
                 WeekShotDraft(day: day, now: WeekShots.now(name), saved: saved, sending: base.hasSuffix("send"))
             default:
                 WeekShotFeed(day: day, now: WeekShots.now(name), quiet: base.contains("quiet"), saved: saved,
-                             scrollTo: base.hasSuffix("caught-up") ? "end" : base.hasSuffix("story-row") ? "day" : base.hasSuffix("memory") ? "memory" : nil)
+                             scrollTo: base.hasSuffix("-seen") ? "seen" : base.hasSuffix("caught-up") ? "end" : base.hasSuffix("story-row") ? "day" : base.hasSuffix("memory") ? "memory" : nil)
             }
         }
         .background(Facelift.Colors.background.ignoresSafeArea())
@@ -269,7 +279,10 @@ struct WeekShotFeed: View {
         let seen = Set(WeekShots.history.map { $0.id.lowercased() })
         let plan = WeekFeedPlan.make(nights: f.posts.map { $0.weekNight(me: WeekShots.me) }, mine: mine, saved: WeekShots.saved(day),
                                      seen: seen, publicNights: publics, catalog: WeekShots.catalog,
-                                     trend: quiet ? WeekShots.trend : nil, finished: true, now: now, calendar: WeekShots.ny)
+                                     trend: quiet ? WeekShots.trend : nil,
+                                     seenAgain: scrollTo == "seen" ? WeekShots.seenAgain.lineup : [],
+                                     seenLines: WeekShots.seenAgain.lines,
+                                     finished: true, now: now, calendar: WeekShots.ny)
         return (plan, all, mineRaw)
     }
 
@@ -288,7 +301,7 @@ struct WeekShotFeed: View {
                 .onAppear {
                     guard let scrollTo else { return }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                        proxy.scrollTo(scrollTo, anchor: scrollTo == "end" ? .bottom : .center)
+                        proxy.scrollTo(scrollTo, anchor: scrollTo == "end" ? .bottom : scrollTo == "seen" ? .top : .center)
                     }
                 }
             }
@@ -301,9 +314,10 @@ struct WeekShotFeed: View {
         case .caughtUp: return "end"
         case .dayRow: return "day"
         case .onThisDay: return "memory"
-        case .label(let t): return "label-" + t
+        case .label(let t): return t == SeenAgainCopy.label ? "seen" : "label-" + t
         case .night(let id, _): return id
         case .picks: return "picks"
+        case .people, .trending, .lorePick: return "mix"
         }
     }
 
@@ -339,7 +353,7 @@ struct WeekShotFeed: View {
         case .night(let id, let band):
             if let p = d.posts.first(where: { $0.id == id }) {
                 VStack(alignment: .leading, spacing: 10) {
-                    if band == .publicNights, let s = d.plan.sources[id] { WeekSourceLine(text: s) }
+                    if band == .publicNights || band == .seenAgain, let s = d.plan.sources[id] { WeekSourceLine(text: s) }
                     FeedPostCard(post: .constant(p), showScore: false)
                 }
             }
@@ -364,86 +378,10 @@ struct WeekShotFeed: View {
                 .padding(.bottom, 6)
             }
             .padding(.horizontal, -Theme.pageEdge).padding(.top, 12)
+        case .people, .trending, .lorePick:
+            EmptyView()   // `feed-mix` (FeedMixViews.swift).
         case .caughtUp:
             WeekCaughtUp(onExplore: {})
-        }
-    }
-}
-
-/// Explore for a day: the map with your saved places as dots, and the sheet with the day's
-/// sections, scrolled `scroll` points as the mockup's shots are.
-struct WeekShotExplore: View {
-    let day: String
-    let now: Date
-    @ObservedObject var saved: WeekSavedPlaces
-    let scroll: CGFloat
-    @Environment(\.colorScheme) private var scheme
-    @State private var start: String?
-
-    private var data: WeekExploreData {
-        let lens = WeekRhythm.lens(at: now, calendar: WeekShots.ny)
-        let f = WeekShots.feed(day, quiet: false)
-        let nights = (f.posts + [WeekShots.myCrawl]).map { $0.weekNight(me: WeekShots.me) }
-        let crowd: [WeekPlace]
-        switch day {
-        case "thu": crowd = ["deathco", "attaboy", "dante"].map(WeekShots.place)
-        case "sat": crowd = ["westlight", "employees", "attaboy", "dcp"].map(WeekShots.place)
-        default: crowd = ["amor", "deathco", "attaboy", "dcp", "babys", "joespub"].map(WeekShots.place)
-        }
-        return WeekExploreData.make(lens: lens, weekday: WeekRhythm.weekdayName(at: now, calendar: WeekShots.ny), nights: nights,
-                                    weekend: WeekRhythm.lastWeekend(before: now, calendar: WeekShots.ny),
-                                    crowd: crowd, picks: [], saved: WeekShots.saved(day), photos: WeekShots.placePhotos,
-                                    trend: lens == .yourWeekend ? WeekShots.trend : nil)
-    }
-
-    var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .top) {
-                ExploreMapView(routes: [], dark: scheme == .dark, revealCount: 0,
-                               camera: ExploreCameraRequest(id: 1, region: ExploreRegion(
-                                   center: ExploreCoordinate(latitude: 40.7235, longitude: -73.9850),
-                                   latitudeDelta: 0.045, longitudeDelta: 0.045), animated: false),
-                               showsUserLocation: false, savedDots: saved.dots, onSelect: { _ in })
-                    .frame(height: 420)
-                    .offset(y: -min(scroll, 330) * 0.35)
-                    .ignoresSafeArea(edges: .top)
-                WeekMapLegend()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, 16).padding(.top, 296 - geo.safeAreaInsets.top)
-                    .offset(y: -min(scroll, 330) * 0.35)
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            Color.clear.frame(height: 330 - geo.safeAreaInsets.top)
-                            VStack(spacing: 0) {
-                                Capsule().fill(Facelift.Colors.line).frame(width: 38, height: 5).padding(.top, 10)
-                                WeekExploreSections(data: data, start: $start)
-                                    .padding(.bottom, 44)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 560, alignment: .top)
-                            .background(Facelift.Colors.background,
-                                        in: UnevenRoundedRectangle(topLeadingRadius: 32, topTrailingRadius: 32, style: .continuous))
-                            .shadow(color: Color.black.opacity(scheme == .dark ? 0.32 : 0.12), radius: 17, y: -12)
-                        }
-                        .overlay(alignment: .top) { Color.clear.frame(height: 1).id("at").padding(.top, scroll) }
-                    }
-                    .onAppear {
-                        guard scroll > 0 else { return }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { proxy.scrollTo("at", anchor: .top) }
-                    }
-                }
-                // The floating search bar.
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold))
-                    Text("Search people, places, nights").font(.system(size: 16))
-                    Spacer()
-                }
-                .foregroundColor(Facelift.Colors.textSecondary)
-                .padding(.horizontal, 16).frame(height: 48)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
-                .padding(.horizontal, 16).padding(.top, 6)
-            }
         }
     }
 }

@@ -35,6 +35,13 @@ enum NightTagFetch {
         }
     }
 
+    /// This answer, or `last` when it's no answer: offline, a reload took everyone's tags off nights
+    /// that were showing them.
+    func keeping(_ last: NightTagFetch) -> NightTagFetch {
+        if case .idle = self { return last }
+        return self
+    }
+
     /// Who a night's tag row shows. A night whose id isn't a uuid only has
     /// local tags. A server-backed night shows the server's tags once they've
     /// loaded, plus local ones whose insert may still be in flight. Local tags
@@ -120,7 +127,7 @@ struct FriendPicker: View {
                 }
             }
             .listStyle(.plain)
-            .overlay { placeholder }
+            .overlay { ZStack { placeholder }.loaderFades(loading && friends.isEmpty) }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search people you follow")
             .autocorrectionDisabled()
@@ -138,7 +145,7 @@ struct FriendPicker: View {
 
     @ViewBuilder private var placeholder: some View {
         if loading && friends.isEmpty {
-            ProgressView()
+            ScreenLoading(screen: .people)
         } else if loadFailed, friends.isEmpty {
             ContentUnavailableView {
                 Label("Couldn't load who you follow", systemImage: "wifi.exclamationmark")

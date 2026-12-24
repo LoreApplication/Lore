@@ -15,7 +15,7 @@ struct OnboardingBackdropState: Equatable {
     var step: PermissionStep = .people
     /// Faces that have landed in your web so far (follows, go-to picks).
     var landedFaces = 0
-    /// Goes up on each success moment: Select all done, the inner ring set, You're set.
+    /// Goes up on each success moment: Follow all done, the inner ring set, You're set.
     var pulses = 0
 }
 
@@ -148,6 +148,8 @@ private struct StarTrailsView: View {
     /// run, where it is the whole sky.
     var pane: TabSkyPane? = nil
     @Environment(\.colorScheme) private var scheme
+    /// December 31 and January 1: the trails are gold and pastel light (`NewYearsLook`).
+    @Environment(\.newYears) private var newYears
     /// When the page opened, when each face's trail was born, and the last success moment: seconds
     /// on the timeline's clock.
     @State private var opened: Double? = nil
@@ -173,7 +175,10 @@ private struct StarTrailsView: View {
         let from = StarTrailsSpec.arc(elapsed: elapsed, pulses: max(0, drawnPulses - 1), still: still, growth: growth)
         let to = StarTrailsSpec.arc(elapsed: elapsed, pulses: drawnPulses, still: still, growth: growth)
         let ease = StarTrailsSpec.faceDraw(life: now - pulsed, still: still)
-        return Shot(arc: from + (to - from) * ease,
+        // New Year's midnight: every trail draws on, slowly, once.
+        let clock = NewYearsClock.now(at: Date(timeIntervalSinceReferenceDate: now))
+        let sweep = newYears?.sweep(at: clock, still: still) ?? 0
+        return Shot(arc: from + (to - from) * ease + sweep,
                      turn: StarTrailsSpec.turn(elapsed: elapsed, still: still, degreesPerSecond: rate),
                      faces: born.map { StarTrailsSpec.faceDraw(life: max(0, now - $0), still: still) })
     }
@@ -182,11 +187,12 @@ private struct StarTrailsView: View {
         let dark = scheme == .dark
         let count = StarTrailsSpec.faceTrailCount(landedFaces: landedFaces)
         let pane = self.pane
+        let gold = newYears != nil
         let interval: Double = pane == nil ? 1.0 / 30.0 : 1.0 / TabSkySpec.framesPerSecond
         TimelineView(.animation(minimumInterval: interval, paused: still || pane?.resting == true)) { timeline in
             let shown = shot(at: timeline.date.timeIntervalSinceReferenceDate)
             Canvas { ctx, size in
-                Self.draw(ctx, size: size, shot: shown, dark: dark, pane: pane)
+                Self.draw(ctx, size: size, shot: shown, dark: dark, gold: gold, pane: pane)
             }
         }
         .onAppear {
@@ -212,7 +218,8 @@ private struct StarTrailsView: View {
     /// Every trail in one layer at `maxOpacity`: however many cross, nothing is brighter than the
     /// brightest star the text contrast rule allows for. In a `pane` the sky is laid out on the whole
     /// screen, moved so this view shows its own part of it.
-    private static func draw(_ ctx: GraphicsContext, size canvas: CGSize, shot: Shot, dark: Bool, pane: TabSkyPane?) {
+    private static func draw(_ ctx: GraphicsContext, size canvas: CGSize, shot: Shot, dark: Bool, gold: Bool,
+                             pane: TabSkyPane?) {
         let size = pane?.screen ?? canvas
         let ink: Color = dark ? PermStyle.hexColor(0xF3EEE6) : PermStyle.hexColor(0x1A1614)
         let tints: [Color] = dark
@@ -222,10 +229,15 @@ private struct StarTrailsView: View {
         let reach = StarTrailsSpec.reach(width: Double(size.width), height: Double(size.height))
         var group = ctx
         if let pane { group.translateBy(x: -pane.origin.x, y: -pane.origin.y) }
-        group.opacity = pane?.opacity ?? StarTrailsSpec.maxOpacity
+        group.opacity = (pane?.opacity ?? StarTrailsSpec.maxOpacity) * (gold ? NewYearsLook.lift(dark: dark) : 1)
         group.drawLayer { layer in
-            for trail in sky {
-                drawTrail(layer, trail, pole: pole, reach: reach, arc: shot.arc, turn: shot.turn, color: ink)
+            for (i, trail) in sky.enumerated() {
+                if gold {
+                    drawLight(layer, trail, pole: pole, reach: reach, arc: shot.arc, turn: shot.turn,
+                              color: PermStyle.hexColor(NewYearsLook.ink(forTrail: i, dark: dark)))
+                } else {
+                    drawTrail(layer, trail, pole: pole, reach: reach, arc: shot.arc, turn: shot.turn, color: ink)
+                }
             }
             for (i, drawn) in shot.faces.enumerated() where drawn > 0 {
                 drawTrail(layer, StarTrailsSpec.faceTrail(i), pole: pole, reach: reach,
@@ -261,6 +273,32 @@ private struct StarTrailsView: View {
         let x = Double(pole.x) + radius * cos(angle), y = Double(pole.y) + radius * sin(angle)
         let r = trail.width * 0.95
         ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(ink))
+    }
+}
+
+extension StarTrailsView {
+    /// A New Year's trail: a fine line of light, quieter behind and bright at its leading end.
+    fileprivate static func drawLight(_ ctx: GraphicsContext, _ trail: StarTrail, pole: CGPoint, reach: Double,
+                                      arc: Double, turn: Double, color: Color) {
+        let radius = trail.radius * reach
+        let length = arc * trail.share
+        let tail = trail.start + turn
+        let head = tail + length
+        let bright = head - length * NewYearsLook.brightShare
+        let width = trail.width * NewYearsLook.trailWidth
+        let style = StrokeStyle(lineWidth: CGFloat(width), lineCap: .round)
+        var behind = Path()
+        behind.addArc(center: pole, radius: CGFloat(radius), startAngle: .degrees(tail), endAngle: .degrees(bright),
+                      clockwise: false)
+        ctx.stroke(behind, with: .color(color.opacity(trail.brightness * NewYearsLook.tailBrightness)), style: style)
+        var ahead = Path()
+        ahead.addArc(center: pole, radius: CGFloat(radius), startAngle: .degrees(bright), endAngle: .degrees(head),
+                     clockwise: false)
+        ctx.stroke(ahead, with: .color(color), style: style)
+        let angle = head * Double.pi / 180
+        let x = Double(pole.x) + radius * cos(angle), y = Double(pole.y) + radius * sin(angle)
+        let r = width * 1.3
+        ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(color))
     }
 }
 

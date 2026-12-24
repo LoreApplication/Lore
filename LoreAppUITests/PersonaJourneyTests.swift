@@ -42,13 +42,13 @@ extension SimTestCase {
 
     /// "+" to New night out. The morning after, "+" opens last night's draft instead when the
     /// phone has something to draft it from (visits, photos, calendar; the simulator has none
-    /// today): then "Edit details", to the form, as someone who wants to type their night does.
+    /// today): then "Log another night", to the form, as someone who wants to type their night does.
     func openNewNight() {
         tap(button("tab.add"), "+ Log a night")
         let form = text(containing: "New night out")
-        let edit = button("Edit details")
+        let edit = button("Log another night")
         if !exists(form, within: 8), exists(edit, within: 2) {
-            tap(edit, "Edit details (on last night's draft)")
+            tap(edit, "Log another night (on last night's draft)")
         }
         wait(form, "New night out")
     }
@@ -324,24 +324,31 @@ final class NewUserFirstNightTests: SimTestCase {
         log("open \(link.absoluteString)")
         handleSystemAlerts(force: true)
         wait(button("Already on Lore? Log in"), "Sign up, after the link opened Lore")
+        // Someone who has an account can still get to Log in, and back.
+        tap(button("Already on Lore? Log in"), "Log in, with an invite waiting")
+        wait(button("Forgot password?"), "the log in form stays up")
+        tap(button("Don't have an account? Sign up"), "back to Sign up")
         firstNightJourney(email: "riley@fake.lore", username: "riley", credited: true)
     }
 
     /// Sign up (no code typed), 18+, the intro, a two-stop night, the rank and the reveal, Who was
     /// there (Maya is on Lore for this account only when `credited`), the share card, and Nights.
     private func firstNightJourney(email: String, username: String, credited: Bool) {
+        // Step 1: your name, and the username fills itself in with the first free one.
+        type(username.capitalized, into: field("firstRun.name"))
+        wait(text(containing: "@\(username) is yours"), "the username filled in from the name")
+        shot(credited ? "sign-up-name-from-link" : "sign-up-name")
+        tap(button("firstRun.next"), "Continue")
         type(email, into: field("you@email.com"))
-        type(username, into: field("yourname"))
         type(Seed.password, into: field("Password"))
         shot(credited ? "sign-up-filled-from-link" : "sign-up-filled")
         tap(button("Sign up"), "Sign up")
         // 18+ at sign up (#246): on the fake server the gate shows Lore's own card.
         tap(button("I'm 18 or older"), "I'm 18 or older")
 
-        let logLastNight = button("Log last night →")
-        wait(logLastNight, "the first-run intro", timeout: 40)
-        shot(credited ? "onboarding-from-link" : "onboarding")
-        tap(logLastNight)
+        walkFirstRun(shots: credited ? "onboarding-from-link" : "onboarding")
+        tap(button("tab.feed"), "Feed")
+        tap(button("tab.add"), "+")
 
         wait(text(containing: "New night out"), "New night out")
         addStop("Taco Spot")
@@ -413,8 +420,8 @@ final class PowerUserTests: SimTestCase {
         let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
         if exists(gallery, within: 3) {
             // Profile v2 (People · Nights · Gallery): Profile opens on People once it has someone,
-            // so open Nights: a calendar, then every night's card, newest first. The #2 night's
-            // card carries its rank ("Rank 2", NightRankColumn), and the list is lazy like v1's.
+            // so open Nights: the #1, Lately, then the next few ranked nights' cards. The #2
+            // night's carries its rank ("Rank 2", NightRankColumn).
             scrollToProfileNightsTab()
             tap(button("Nights"), "Profile's Nights tab")
             firstRow = element("Rank 2")
@@ -598,11 +605,13 @@ final class PermissionsDeniedTests: SimTestCase {
 
         // With the Explore tab (LaunchFlags.exploreTab) people are found from Explore's search,
         // not a Find Friends button on the feed. Before typing, the search offers your contacts:
-        // "Check my contacts" when it has nothing else to show, else "Friends from your contacts".
+        // "Check my contacts" ("Continue" before iOS has asked) when it has nothing else to show,
+        // else "Friends from your contacts".
         goToTab("explore")
         tap(element("Search people, places, nights"), "Explore's search")
-        let contacts = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
-                                                        "Check my contacts", "Friends from your contacts")).firstMatch
+        let contacts = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@ OR label BEGINSWITH %@",
+                                                        "Check my contacts", "Continue",
+                                                        "Friends from your contacts")).firstMatch
         wait(contacts, "the search's contacts button")
         // People you may know loading can swap one for the other: tap the one that settled.
         Thread.sleep(forTimeInterval: 1)

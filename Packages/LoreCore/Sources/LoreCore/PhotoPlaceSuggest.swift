@@ -343,7 +343,8 @@ public enum PhotoSuggestText {
     public static func askBody(date: String) -> String {
         "Lore reads when and where photos from \(spokenDay(date)) were taken. They stay on your phone until you add one."
     }
-    public static let askButton = "Allow photos"
+    /// Opens iOS's prompt, so not "Allow", which is the prompt's own word (App Review 5.1.1(iv)).
+    public static let askButton = "Continue"
 
     public static let offTitle = "Photos are off for Lore"
     public static func offBody(date: String) -> String {

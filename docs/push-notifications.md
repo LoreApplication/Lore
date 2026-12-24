@@ -95,7 +95,7 @@ It's safe before step 4: without the Vault secret, the triggers do nothing. **Do
 ### 🟥 6. Check it end to end
 
 1. **Get a token stored.**
-   - **From Xcode:** run the app on a real iPhone, log in, tap **Turn on notifications** in the feed and allow. `device_tokens` gets a row with your user id and `environment` = `sandbox`.
+   - **From Xcode:** run the app on a real iPhone, log in, open Settings in Lore, tap **Notifications** (Continue) and allow. `device_tokens` gets a row with your user id and `environment` = `sandbox`.
    - **From TestFlight:** the row says `production`.
 2. **Send a test notification.** In the SQL editor (this keeps the secret out of your shell history):
 

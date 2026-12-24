@@ -55,7 +55,7 @@ struct RankStepView: View {
     var body: some View {
         Group {
             if session.ranker != nil {
-                RankFunFlowView(session: session, onClose: onClose, guesses: guesses,
+                RankFunFlowView(session: session, onClose: session.canLeave ? onClose : nil, guesses: guesses,
                                 onNotGuess: { venueId, place in replaceGuess(venueId, with: place) })
             } else {
                 // A suggested past night (#231): one take for the night, on the bucket-then-compare UI.
@@ -65,7 +65,7 @@ struct RankStepView: View {
                         sub: session.stage == "venue"
                             ? "Stop \(session.stopIdx + 1) of \(session.newStops.count) · \(session.curCategory?.label ?? "")"
                             : session.oneTake ? "The night as a whole" : "Now the night as a whole",
-                        onClose: onClose
+                        onClose: session.canLeave ? onClose : nil
                     )
                     // One take is one step, so there is no progress to show.
                     if !session.oneTake {
@@ -287,8 +287,8 @@ func draftsForStops(venues: [Venue], drafts: [StopDraft], highlights: Set<String
 /// other photos (the order the Nights tab's card uses).
 func revealPhotos(_ matched: [DraftedStop], nightPhotos: [UIImage]) -> [RevealPhoto] {
     matched.sorted { $0.order < $1.order }
-        .flatMap { m in m.draft.photos.map { RevealPhoto(image: $0, stop: m.order) } }
-        + nightPhotos.map { RevealPhoto(image: $0, stop: nil) }
+        .flatMap { m in m.draft.photos.map { RevealPhoto(image: $0.uploadSized, stop: m.order) } }
+        + nightPhotos.map { RevealPhoto(image: $0.uploadSized, stop: nil) }
 }
 
 /// The rank step before your nights have loaded (`RankStepGate`). A new night is ranked
@@ -800,6 +800,8 @@ struct RevealStepView: View {
     var nightTitle: (String) -> String? = { _ in nil }
     /// "Who was there? →" when that comes next (Log a night v2); "Done" otherwise.
     var doneTitle: String? = nil
+    /// Adds what only the add flow knows to the share card: where the stops are.
+    var cardScene: (ShareCardData) -> ShareCardData = { $0 }
     @State private var showShareCard = false
     @State private var popped = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -867,8 +869,7 @@ struct RevealStepView: View {
         .background(LN.bg)
         .onAppear(perform: enter)
         .sheet(isPresented: $showShareCard) {
-            // nightId nil: the night may not be on the server yet, so the card isn't saved to it here.
-            ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
+            ShareCardEditor(data: shareData, isPresented: $showShareCard)
         }
     }
 
@@ -968,7 +969,9 @@ struct RevealStepView: View {
 
     private func header(besideMoon: Bool) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(dayLine).lnMono(12).foregroundColor(LN.nightText2)
+            OnlyMeDated(nightId: result.nightId, color: LN.nightText2) {
+                Text(dayLine).lnMono(12).foregroundColor(LN.nightText2)
+            }
                 .padding(.trailing, besideMoon ? CGFloat(RevealSky.moonColumn) : 0)
             Text(result.title)
                 .lnSerif(31).tracking(-0.47).foregroundColor(LN.nightText)
@@ -983,7 +986,7 @@ struct RevealStepView: View {
                              revealSubtitle(dateLabel: result.date.isEmpty ? "" : formatDateLabelLong(result.date),
                                             person: result.person).replacingOccurrences(of: " · ", with: ", "),
                              result.stopCount > 0 ? "\(result.stopCount) stop\(result.stopCount == 1 ? "" : "s")" : ""]
-            .filter { !$0.isEmpty }.joined(separator: ", "))
+            .filter { !$0.isEmpty }.joined(separator: ", ") + OwnNightVisibility.shared.spokenSuffix(result.nightId))
         .accessibilityAddTraits(.isHeader)
     }
 
@@ -1233,7 +1236,7 @@ struct RevealStepView: View {
 
     /// The card, with the Hall of Fame stub once the night is in yours.
     private var shareData: ShareCardData {
-        var data = Self.shareData(for: result)
+        var data = cardScene(Self.shareData(for: result))
         data.hallOfFame = hallOfFame.isMarked(result.nightId)
         return data
     }
@@ -1268,7 +1271,7 @@ struct RevealStepView: View {
             localImages: images,
             nightDate: result.date,
             coverURL: cover
-        )
+        ).hidingPrivatePlaces(result.stops.map(\.subtype))
     }
 }
 

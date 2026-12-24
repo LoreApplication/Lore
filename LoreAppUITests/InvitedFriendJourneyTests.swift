@@ -81,12 +81,19 @@ final class InvitedFriendJourneyTests: SimTestCase {
         handleSystemAlerts(force: true)
         // Open sign-up: no code box. The link's code goes with the sign-up (Noah is credited), and
         // the spot it holds turns the button into "Sign up and get the night".
+        // Step 1 first: his name, and the username.
+        let name = field("firstRun.name")
+        wait(name, "the name page", timeout: 30)
+        type("Sam", into: name)
+        type(Self.samUsername, into: field("Username"), clearing: true)
+        wait(text(containing: "@\(Self.samUsername) is yours"), "the username is free")
+        dismissKeyboard()
+        tap(button("firstRun.next"), "Continue")
         wait(button("Sign up and get the night"), "sign-up holding Sam's spot from the link", timeout: 30)
         shot("sam-sign-up-from-link")
 
         // 3. Sign up, 18+, and the night is claimed.
         type(Self.samEmail, into: field("you@email.com"))
-        type(Self.samUsername, into: field("yourname"))
         type(Seed.password, into: field("Password"))
         dismissKeyboard()
         let signUp = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
@@ -111,7 +118,10 @@ final class InvitedFriendJourneyTests: SimTestCase {
 
         // 4. The night is in Sam's feed as one he was at; he adds it and it's in his Nights.
         goToTab("feed")
-        wait(text(containing: Self.nightTitle), "Noah's night in Sam's feed", timeout: 40)
+        // The guide's card leads a new account's feed: at large text the night can sit below what the
+        // lazy feed has built.
+        let night = text(containing: Self.nightTitle)
+        if !night.waitForExistence(timeout: 20) { scrollTo(night, "Noah's night in Sam's feed") }
         let wasThere = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
                                                         "+ Add to my night", "You were there.")).firstMatch
         // Monday to Wednesday the night is also a recap tile, and its card sits under the recap,
@@ -313,23 +323,12 @@ final class InvitedFriendJourneyTests: SimTestCase {
                 tap(later, "Later")
                 continue
             }
-            // The first-run intro (a full-screen cover), known by its own rows.
-            let logLastNight = button("Log last night →")
-            if text(containing: "Rank it, don't rate it").exists && logLastNight.exists {
-                shot("sam-first-run")
-                tap(logLastNight, "the intro's Log last night")
-                continue
-            }
-            // First run's permission steps (4 to 6): Not now on each, then Next and Open my profile.
-            // `exists`, not `isUsable`: at large text on a small phone these end the scrolling
-            // page, below the fold, and `tap` scrolls to them.
-            let permNotNow = button("perm.notNow"), permNext = button("perm.next")
-            if permNotNow.exists {
-                tap(permNotNow, "Not now on a first-run permission step")
-                continue
-            }
-            if permNext.exists {
-                tap(permNext, "Next on a first-run permission step")
+            // First run (a full-screen cover with no way out but through): the quiet way on after
+            // a no, else the step's main button. `exists`, not `isUsable`: at large text on a small
+            // phone these end the scrolling page, below the fold, and `tap` scrolls to them.
+            if let step = ["firstRun.quiet", "perm.notNow", "perm.next", "perm.cta", "firstRun.next"]
+                .map({ button($0) }).first(where: { $0.exists && $0.isEnabled }) {
+                tap(step, "a first-run step")
                 continue
             }
             let close = button("Close")
@@ -358,9 +357,9 @@ final class InvitedFriendJourneyTests: SimTestCase {
         return claimLine
     }
 
-    /// From Profile, the night's own page: the #1 card, or its row in Your nights. Profile v2
-    /// (People · Nights · Gallery) has neither: its Nights tab's calendar day ("Dec 17, 2026: West
-    /// Village crawl") opens the night, as the top-night shelf above the tabs does.
+    /// From Profile, the night's own page: the #1 card, or its row in Your nights. On Profile v2
+    /// (People · Nights · Gallery) the Nights tab's #1 card, a Lately card or the calendar's day
+    /// ("Dec 17, 2026: West Village crawl") opens it.
     private func openNightFromProfile(_ title: String) {
         let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
         if exists(gallery, within: 3) {

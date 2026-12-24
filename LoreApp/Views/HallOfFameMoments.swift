@@ -54,7 +54,7 @@ enum HallOfFameMomentData {
                                      neighborhood: OnThisDay.neighborhood(stops.map(\.area)))
     }
 
-    /// The Hall of Fame share card's data for the night (`HallOfFameSendRequest` adds the stub).
+    /// The Hall of Fame share card's data for the night.
     static func shareData(_ nightId: String, model: AppModel, photoURLs: [String]) -> ShareCardData? {
         guard let key = key(nightId, in: model), let ev = model.db.evenings[key] else { return nil }
         let stops = stops(key, model: model)
@@ -68,7 +68,9 @@ enum HallOfFameMomentData {
             nightDate: ev.date,
             coverURL: photoURLs.first,
             hallOfFame: true,
-            area: OnThisDay.neighborhood(stops.map(\.area)))
+            venuePlaces: stops.map(NightRecapView.skyPlace),
+            area: OnThisDay.neighborhood(stops.filter { !PrivatePlace.isPrivate(subtype: $0.subtype) }.map(\.area))
+        ).hidingPrivatePlaces(stops.map(\.subtype))
     }
 
     /// The night's photos (signed links), or none for a night that isn't on the server yet.
@@ -168,6 +170,7 @@ struct JanFirstPackView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var auth: AuthModel
     @ObservedObject private var store = HallOfFameStore.shared
+    @ObservedObject private var visibility = OwnNightVisibility.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var torn = false
@@ -183,6 +186,12 @@ struct JanFirstPackView: View {
 
     private var liftedNight: HallOfFameMomentNight? {
         lifted.flatMap { id in nights.first { $0.id == id } }
+    }
+
+    /// The card's night: the lifted one, else the first. Never one that is Only me.
+    private var nightToShare: HallOfFameMomentNight? {
+        if let liftedNight { return visibility.hidesSharing(liftedNight.id) ? nil : liftedNight }
+        return nights.first { !visibility.hidesSharing($0.id) }
     }
 
     var body: some View {
@@ -218,7 +227,8 @@ struct JanFirstPackView: View {
 
     @ViewBuilder private var below: some View {
         if opened {
-            JanFirstPackFooter(lifted: liftedNight, preparing: preparing, onShare: makeCard, onDone: { dismiss() })
+            JanFirstPackFooter(lifted: liftedNight, preparing: preparing,
+                               onShare: nightToShare == nil ? nil : makeCard, onDone: { dismiss() })
                 .transition(.opacity)
         } else {
             SlideToOpen(onOpen: openPack)
@@ -254,7 +264,7 @@ struct JanFirstPackView: View {
     }
 
     private func makeCard() {
-        guard !preparing, let night = liftedNight ?? nights.first else { return }
+        guard !preparing, let night = nightToShare else { return }
         preparing = true
         Task { @MainActor in
             let photos = await HallOfFameMomentData.photos(night.id)
@@ -461,10 +471,12 @@ private struct JanFirstPackCard: View {
                 .lineLimit(3)
                 .minimumScaleFactor(0.7)
                 .multilineTextAlignment(.leading)
-            Text(ProfileShelf.shortDay(night.day) ?? formatDateLabel(night.day))
-                .font(Facelift.Fonts.mono(11, relativeTo: .caption2))
-                .foregroundColor(PackInk.inkMuted)
-                .lineLimit(1)
+            OnlyMeDated(nightId: night.id, font: .caption2, color: PackInk.inkMuted) {
+                Text(ProfileShelf.shortDay(night.day) ?? formatDateLabel(night.day))
+                    .font(Facelift.Fonts.mono(11, relativeTo: .caption2))
+                    .foregroundColor(PackInk.inkMuted)
+                    .lineLimit(1)
+            }
         }
         .padding(Theme.spaceMD)
         .frame(width: 150, height: 210, alignment: .leading)
@@ -479,7 +491,8 @@ private struct JanFirstPackCard: View {
 private struct JanFirstPackFooter: View {
     let lifted: HallOfFameMomentNight?
     let preparing: Bool
-    let onShare: () -> Void
+    /// Nil when there is no night to send: the ones here are Only me.
+    let onShare: (() -> Void)?
     let onDone: () -> Void
 
     var body: some View {
@@ -496,8 +509,10 @@ private struct JanFirstPackFooter: View {
                     .font(Facelift.Fonts.mono(13, relativeTo: .caption))
                     .foregroundColor(Theme.textSecondary)
             }
-            PrimaryButton(title: JanFirstPack.makeCard, disabled: preparing, busy: preparing, action: onShare)
-                .padding(.top, Theme.spaceSM)
+            if let onShare {
+                PrimaryButton(title: JanFirstPack.makeCard, disabled: preparing, busy: preparing, action: onShare)
+                    .padding(.top, Theme.spaceSM)
+            }
             TextLinkButton(title: JanFirstPack.done, action: onDone)
                 .frame(maxWidth: .infinity)
         }
@@ -624,6 +639,7 @@ struct OnThisDayMemoryView: View {
     @State private var send: HallOfFameSendRequest?
     @State private var preparing = false
     @State private var openNight = false
+    @ObservedObject private var visibility = OwnNightVisibility.shared
 
     private var night: HallOfFameMomentNight? { HallOfFameMomentData.night(nightId, model: model) }
 
@@ -652,7 +668,11 @@ struct OnThisDayMemoryView: View {
                 }
             }
         }
-        .task { photos = await HallOfFameMomentData.photos(night?.id ?? nightId) }
+        .signedPhotoReload(id: nightId) {
+            let loaded = await HallOfFameMomentData.photos(night?.id ?? nightId)
+            // A failed reload (offline) keeps the photos already showing.
+            if !Task.isCancelled, !loaded.isEmpty { photos = loaded }
+        }
         .hallOfFameSend($send)
         .sheet(isPresented: $openNight) {
             if let key = night?.id {
@@ -663,8 +683,10 @@ struct OnThisDayMemoryView: View {
 
     private func actions(_ night: HallOfFameMomentNight) -> some View {
         VStack(spacing: Theme.spaceSM) {
-            PrimaryButton(title: HallOfFame.sendTitle(night.friends), disabled: preparing, busy: preparing) {
-                makeCard(night)
+            if !visibility.hidesSharing(night.id) {
+                PrimaryButton(title: HallOfFame.sendTitle(night.friends), disabled: preparing, busy: preparing) {
+                    makeCard(night)
+                }
             }
             TextLinkButton(title: OnThisDay.openNight) { openNight = true }
                 .frame(maxWidth: .infinity)
@@ -695,10 +717,12 @@ private struct OnThisDayDetails: View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack(spacing: Theme.spaceSM) {
                 HallOfFameOrb(size: 40)
-                Text(OnThisDay.dateLine(day: night.day, neighborhood: night.neighborhood))
-                    .font(Facelift.Fonts.mono(13, relativeTo: .caption))
-                    .foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                OnlyMeDated(nightId: night.id) {
+                    Text(OnThisDay.dateLine(day: night.day, neighborhood: night.neighborhood))
+                        .font(Facelift.Fonts.mono(13, relativeTo: .caption))
+                        .foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Text(night.title)
                 .font(Facelift.Fonts.card(28, relativeTo: .title))
@@ -749,7 +773,7 @@ private struct OnThisDayPhotoStack: View {
         .contentShape(Rectangle())
         .onTapGesture { flip() }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(shown.isEmpty ? HallOfFame.title : "Photo \(front + 1) of \(shown.count)")
+        .accessibilityLabel(shown.isEmpty ? HallOfFame.title : "Photo \(front % shown.count + 1) of \(shown.count)")
         .accessibilityHint(shown.count > 1 ? OnThisDay.photosHint : "")
         .accessibilityAddTraits(.isImage)
         .accessibilityAction { flip() }
@@ -757,7 +781,9 @@ private struct OnThisDayPhotoStack: View {
 
     /// 0 for the photo on top, then each one further back.
     private func depth(of index: Int) -> Int {
-        (index - front + shown.count) % max(shown.count, 1)
+        // `front` can be past the end after a reload that brought fewer photos.
+        let n = max(shown.count, 1)
+        return ((index - front) % n + n) % n
     }
 
     private func photo(_ url: String, depth: Int) -> some View {

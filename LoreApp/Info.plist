@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -26,6 +28,11 @@
 	</array>
 	<key>LoreMetaAppID</key>
 	<string></string>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchGround</string>
+	</dict>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Gelasio-Italic.ttf</string>
@@ -35,6 +42,7 @@
 		<string>DMMono-Medium.ttf</string>
 		<string>Syne-ExtraBold.ttf</string>
 		<string>PlayfairDisplay-BoldItalic.ttf</string>
+		<string>CaveatBrush-Regular.ttf</string>
 	</array>
 </dict>
 </plist>

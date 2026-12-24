@@ -3,10 +3,9 @@ import MapKit
 import UIKit
 import LoreCore
 
-// Explore v3's photo-led cards (Noah, Dec 18): a night's own post photos first; else a Look
-// Around picture of its first place, cached; a soft placeholder in the place type's colour only
-// while that loads or when there's none. No new server call: the photos are the ones the feed
-// already loaded and signed.
+// Explore's pictures. A night has its own post photos, the ones the feed already loaded and signed (no
+// new server call), else a Look Around picture of its first place (`ExploreNightPhoto`). A place has its
+// own, cached, or a soft placeholder in its type's colour while that loads or when there's none.
 
 /// The night photos the app already has, by night id: the feed records its cards' photos here
 /// as it loads them, so Explore's card for the same night can lead with them.
@@ -34,6 +33,20 @@ final class ExplorePhotoIndex: ObservableObject {
     func cover(nightId: String?) -> String? {
         guard let nightId else { return nil }
         return photos[nightId.lowercased()]?.first
+    }
+
+    /// Signs these photos' links again before they run out, and the week sections' place photos.
+    /// The feed does it for its own cards, but it isn't on screen, or built, while Explore is.
+    func resignPhotos(week: WeekNightIndex) async {
+        let shown: [String] = photos.values.flatMap { $0 } + Array(week.placePhotos.values)
+        guard !shown.isEmpty else { return }
+        let links = await SupabaseAPI.shared.refreshedPhotoLinks(shown)
+        guard !Task.isCancelled else { return }
+        // First: publishing `photos` below is what draws Explore again.
+        week.replacePhotoURLs(links)
+        // `photos` as it is now: signing out while the links were on their way emptied it.
+        let next = photos.mapValues { links.links(for: $0) }.filter { !$0.value.isEmpty }
+        if next != photos { photos = next }
     }
 
     /// Clears everything (signing out).
@@ -202,6 +215,9 @@ struct ExploreNightPhoto: View {
                     AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
                         if let image = phase.image {
                             image.resizable().scaledToFill()
+                        } else if phase.error != nil {
+                            // A link that ran out: Explore signs its photos again.
+                            Color.clear.onAppear { SignedPhotoFailure.report(url) }
                         } else {
                             Color.clear
                         }

@@ -181,7 +181,7 @@ final class RankFunSessionTests: XCTestCase {
     }
 
     func testRevealCopyForTheSavedScreen() {
-        XCTAssertEqual(RankClimbView.autoAdvanceSeconds, 1.2, accuracy: 0.001)
+        XCTAssertEqual(RankFunCopy.tapToContinue, "Tap to continue")
         XCTAssertEqual(RankFunCopy.savedRankSub(total: 1), "Your first night")
     }
 }

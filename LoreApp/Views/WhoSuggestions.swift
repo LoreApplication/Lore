@@ -3,15 +3,14 @@ import UIKit
 import LoreCore
 
 // "Who was there?" after ranking, as the invite loop's first step (Noah's design, Dec 19:
-// "Who was there? Invites without picking"). Three optional one-tap ways, and Done always works:
-//   * "Sam and Ava again?": your usual people (`UsualPeople`). Someone not on Lore gets a quiet Send.
-//   * "Jake was at Smalls too": a friend whose own logged night overlaps yours, from the overlap
-//     backend (`fetchSharedNight` after `link_my_night`). Never live location.
+// "Who was there? Invites without picking"). Everything is optional, and Done always works:
+//   * Faces, one tap each (`whoOpeningFaces`): your usual people, a friend whose own logged night
+//     overlaps yours ("at Smalls too", from the overlap backend, never live location), then your
+//     contacts on Lore. Whoever isn't on Lore yet gets one quiet Send.
+//   * "Search for someone": the full search (WhoWasThereView).
 //   * "Anyone else? Share the night": the share card is the invite. "Add to your story" (behind
-//     the Meta app ID) sits next to Messages.
-// Someone with nobody to suggest sees the share option big, and "Pick from contacts" (the system
-// picker: only the people they choose, no Contacts permission). "Search for someone" opens the
-// full search (WhoWasThereView). The rules are in LoreCore (InviteLoop.swift);
+//     the Meta app ID) sits next to Messages. Big when there's nobody to suggest.
+// The rules are in LoreCore (WhoOpeningFaces.swift, InviteLoop.swift);
 // docs/emotion-guardrails.md, Who was there: togetherness, no guilt, no counts.
 
 // MARK: - The overlap suggestion
@@ -238,8 +237,14 @@ final class PersonalInviteSender: ObservableObject {
         let code: String?
         if let c = SupabaseAPI.shared.myInviteCode { code = c } else { code = await SupabaseAPI.shared.fetchMyInviteCode() }
         let sender = await InviteSender.displayName()
-        let shown = await InvitePreviewLoader.resolved(preview, nightId: tokenMaker.nightId)
+        // Their spot first: it waits for the night to reach the server, and the preview is read there.
         let token = await tokenMaker.token(for: person)
+        if let wait = tokenMaker.holdUp(for: person) {
+            busy = nil
+            note = WhoRowNote(rowId: person.key, text: wait)
+            return
+        }
+        let shown = await InvitePreviewLoader.resolved(preview, nightId: tokenMaker.nightId)
         if let token { tokens[person.key] = token }
         busy = nil
         switch pendingInviteAction(code: code, senderName: sender, nightTitle: nightTitle, preview: shown, claimToken: token) {
@@ -291,9 +296,6 @@ enum WhoLook {
     static let optionsEdge: CGFloat = 12      // .opts2
     static let optionGap: CGFloat = 10
     static let optionRadius: CGFloat = 28     // .op
-    static let face: CGFloat = 36
-    static let faceOverlap: CGFloat = 9
-    static let rowMinHeight: CGFloat = 48
     static let pill: CGFloat = 44             // .add
     static let shareButton: CGFloat = 48      // .sbtn
     static let done: CGFloat = 56             // .done2
@@ -309,22 +311,23 @@ struct WhoSuggestionsView: View {
     @Binding var person: String
     @Binding var tagged: [SBFriend]
     let header: WhoNightHeader
-    let usual: UsualPeopleSuggestion?
+    /// Who you go out with, from your own nights.
+    @ObservedObject var history: WhoHistory
+    /// Your contacts, for the ones on Lore.
+    @ObservedObject var book: WhoContactBook
     @ObservedObject var overlap: WhoOverlapModel
     /// Friends who joined the plan you sent for this evening. The add flow pre-picks them; each has
-    /// a row here, so any of them can be taken off before Done.
+    /// a face here, so any of them can be taken off before Done.
     var planJoiners: [SBFriend] = []
     /// The night's card data, as the reveal had it (photos still on the phone).
     let card: ShareCardData
     @ObservedObject var sharer: NightSharer
     let tokenMaker: PendingTokenMaker
     var preview: InviteNightPreview? = nil
-    /// People you follow, so a friend from the overlap is tagged with their full record.
-    var friends: [SBFriend] = []
-    /// Contacts picked on this screen (new user), with the number their Send texts. Held by the
-    /// flow, as `sender` is: this view goes away for "Search for someone" and the reveal, and the
-    /// people picked are still on the night when it comes back.
-    @Binding var picked: [PendingPerson]
+    /// Contacts picked on the search, with the number their Send texts. Held by the flow, as `sender`
+    /// is: this view goes away for "Search for someone" and the reveal, and the people picked are
+    /// still on the night when it comes back.
+    let picked: [PendingPerson]
     /// Who has been sent the night, so nobody is offered Send twice.
     @ObservedObject var sender: PersonalInviteSender
     /// The back circle: to the reveal (the night is saved either way).
@@ -334,18 +337,25 @@ struct WhoSuggestionsView: View {
     /// False draws everything in place at once (screenshots).
     var animatesIn = true
 
-    @State private var pickingContacts = false
-    @State private var matching = false
     /// 04-share: the card full size, from a tap on the mini card.
     @State private var showingCard = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption) private var faceColumn: CGFloat = 68
 
     private var people: WhoPeople { WhoPeople(person: person, tagged: tagged) }
 
-    private var layout: WhoSuggestionLayout {
-        WhoSuggestionLayout(hasUsual: usual != nil, overlapCount: overlap.suggestions.count,
-                            planJoinerCount: planJoiners.count)
+    /// The suggested faces. Who is on the night doesn't change them, so none moves when it's tapped.
+    private var suggested: [WhoFaceSuggestion] {
+        let contacts = whoContactsOnLore(book.accounts, followedIds: [], past: history.past, limit: whoOpeningFaceLimit)
+        return whoOpeningFaces(planJoiners: planJoiners, usual: history.usual, overlap: overlap.suggestions,
+                               contactsOnLore: contacts, past: history.past,
+                               blockedIds: SupabaseAPI.shared.blockedIds)
+    }
+
+    /// Everyone on the night who isn't on Lore yet, with the number their Send texts.
+    private var pending: [PendingPerson] {
+        people.pending.map { name in picked.first { $0.key == whoKey(name) } ?? PendingPerson(name: name) }
     }
 
     /// Who the card names: "with Sam, Ava and Jake".
@@ -367,9 +377,7 @@ struct WhoSuggestionsView: View {
             footer.padding(.horizontal, Facelift.Space.pageEdge).padding(.bottom, 10)
         }
         .background(Facelift.Colors.background.ignoresSafeArea())
-        .background(ContactPicker(isPresented: $pickingContacts) { picks in
-            Task { await addPicked(picks) }
-        })
+        .task { await book.load() }
         // While the full card is up, it presents the share sheets itself.
         .sheet(item: Binding(get: { showingCard ? nil : sharer.compose }, set: { sharer.compose = $0 })) { draft in
             MessageComposer(recipients: draft.recipients, message: draft.message) { _ in sharer.compose = nil }
@@ -413,7 +421,6 @@ struct WhoSuggestionsView: View {
                         .background(Circle().fill(Facelift.Colors.fill))
                 }
                 .buttonStyle(.plain)
-                .disabled(matching)
                 .accessibilityLabel("Back to the reveal")
             } else {
                 Color.clear.frame(width: 44, height: 44)
@@ -469,89 +476,57 @@ struct WhoSuggestionsView: View {
     }
 
     private var options: some View {
-        VStack(alignment: .leading, spacing: WhoLook.optionGap) {
-            if layout.isFirstTime {
-                shareCard.rise(index: 0, reduce: reduceMotion || !animatesIn)
-                if !picked.isEmpty { pickedCard.rise(index: 1, reduce: reduceMotion || !animatesIn) }
-                pickRow.rise(index: 2, reduce: reduceMotion || !animatesIn)
-            } else {
-                if !planJoiners.isEmpty { planCard.rise(index: 0, reduce: reduceMotion || !animatesIn) }
-                if let usual { usualCard(usual).rise(index: 0, reduce: reduceMotion || !animatesIn) }
-                ForEach(Array(overlap.suggestions.enumerated()), id: \.element.id) { i, s in
-                    overlapCard(s).rise(index: 1 + i, reduce: reduceMotion || !animatesIn)
-                }
-                // Contacts picked before a suggestion arrived keep their card, with Send and ✕.
-                if !picked.isEmpty {
-                    pickedCard.rise(index: 1 + overlap.suggestions.count, reduce: reduceMotion || !animatesIn)
-                }
-                shareCard.rise(index: 1 + overlap.suggestions.count, reduce: reduceMotion || !animatesIn)
+        let suggestions = suggested
+        let faces = whoFacesWithNight(suggestions, people: people)
+        let layout = WhoSuggestionLayout(faceCount: suggestions.count)
+        let waiting = pending
+        return VStack(alignment: .leading, spacing: WhoLook.optionGap) {
+            if !faces.isEmpty {
+                WhoOptionCard(selected: false) { facesGrid(faces) }
+                    .rise(index: 0, reduce: reduceMotion || !animatesIn)
             }
+            searchCard(WhoContactsRow.row(access: book.rowAccess, showing: suggestions.count, searching: false))
+                .rise(index: 1, reduce: reduceMotion || !animatesIn)
+            if !waiting.isEmpty {
+                WhoOptionCard(selected: false) { sendRow(group: waiting) }
+            }
+            shareCard(layout).rise(index: 2, reduce: reduceMotion || !animatesIn)
+        }
+        .animation(toggleAnimation, value: suggestions.map(\.id))
+    }
+
+    /// Faces wrap in whole columns; at accessibility sizes there are fewer to a line.
+    private func facesGrid(_ faces: [WhoFaceSuggestion]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: min(faceColumn, 150)), spacing: 8, alignment: .top)], spacing: 14) {
+            ForEach(faces) { face in
+                WhoToggleFace(face: face, on: face.isOn(people)) { toggle(face) }
+            }
+        }
+    }
+
+    /// The backup, and the contacts row when it's needed.
+    private func searchCard(_ row: WhoContactsRow?) -> some View {
+        WhoOptionCard(selected: false) {
             Button(action: onSearch) {
-                Text(WhoSuggestionLayout.searchTitle)
-                    .font(Facelift.Fonts.mono(12, relativeTo: .caption))
-                    .foregroundColor(Facelift.Colors.textSecondary)
-                    .underline()
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Rectangle())
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold))
+                        .accessibilityHidden(true)
+                    Text(WhoSuggestionLayout.searchTitle).font(.system(size: 16, weight: .semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .foregroundColor(Facelift.Colors.text)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(matching)
             .accessibilityIdentifier("who.search")
-        }
-    }
-
-    private func usualCard(_ s: UsualPeopleSuggestion) -> some View {
-        let added = s.people.allSatisfy { isOn($0) }
-        let waiting = added ? s.notOnLore.map { PendingPerson(name: $0.name) } : []
-        return WhoOptionCard(selected: added) {
-            WhoOptionRow(faces: s.people.map { WhoFace(id: $0.friend?.id, name: $0.name, photo: $0.friend?.avatarUrl) },
-                         title: s.title, detail: s.detail, button: s.addTitle, selected: added,
-                         label: s.addLabel(added: added)) {
-                toggleUsual(s, added: added)
-            }
-            if !waiting.isEmpty { sendRow(group: waiting) }
-        }
-    }
-
-    /// Who joined your plan, a row each: picked already, one tap to take off or put back.
-    private var planCard: some View {
-        WhoOptionCard(selected: planJoiners.allSatisfy { isTagged($0) }) {
-            ForEach(planJoiners) { f in
-                let added = isTagged(f)
-                WhoOptionRow(faces: [WhoFace(id: f.id, name: f.shownName, photo: f.avatarUrl)],
-                             title: f.shownName, detail: PlanCopy.joinedYourPlan, button: "Add", selected: added,
-                             label: PlanCopy.pickLabel(f.shownName, picked: added)) {
-                    FaceliftHaptics.play(added ? .chip : .faceLanded)
-                    withAnimation(toggleAnimation) {
-                        var p = people
-                        if added { p.untag(id: f.id) } else { _ = p.tag(f) }
-                        write(p)
-                    }
-                }
-            }
-        }
-    }
-
-    private func isTagged(_ f: SBFriend) -> Bool { tagged.contains { $0.id.lowercased() == f.id.lowercased() } }
-
-    private func overlapCard(_ s: OverlapFriendSuggestion) -> some View {
-        let added = tagged.contains { $0.id.lowercased() == s.friendId.lowercased() }
-        return WhoOptionCard(selected: added) {
-            WhoOptionRow(faces: [WhoFace(id: s.friendId, name: s.name, photo: s.avatarUrl)], pin: true,
-                         title: s.title, detail: s.detail, button: "Add", selected: added,
-                         label: s.addLabel(added: added)) {
-                FaceliftHaptics.play(added ? .chip : .faceLanded)
-                withAnimation(toggleAnimation) {
-                    var p = people
-                    if added { p.untag(id: s.friendId) } else { _ = p.tag(friend(for: s)) }
-                    write(p)
-                }
-            }
+            if let row { WhoContactsNudge(row: row, book: book) }
         }
     }
 
     /// .op.shr: the card as the invite, its words, and Add to your story beside Messages.
-    private var shareCard: some View {
+    private func shareCard(_ layout: WhoSuggestionLayout) -> some View {
         let big = layout.isFirstTime
         let size = big ? WhoLook.bigMiniCard : WhoLook.miniCard
         return WhoOptionCard(selected: false) {
@@ -604,14 +579,14 @@ struct WhoSuggestionsView: View {
         let row = Group {
             if story {
                 WhoShareButton(kind: .story, title: StoryShare.buttonTitle) {
-                    FaceliftHaptics.play(.open)
+                    FaceliftHaptics.answer()
                     Task { await sharer.story(card: renderCard(), photo: header.photo) }
                 }
                 .layoutValue(key: WhoFlex.self, value: 1.35)
                 .accessibilityIdentifier("who.story")
             }
             WhoShareButton(kind: .messages, title: "Messages") {
-                FaceliftHaptics.play(.open)
+                FaceliftHaptics.answer()
                 Task { await sharer.messages(card: renderCard()) }
             }
             .layoutValue(key: WhoFlex.self, value: 1)
@@ -620,6 +595,7 @@ struct WhoSuggestionsView: View {
             // the 48 pt More circle (the share sheet) takes Story's place.
             if !story {
                 WhoShareButton(kind: .more, title: "More ways to share") {
+                    FaceliftHaptics.answer()
                     Task { await sharer.more(card: renderCard()) }
                 }
                 .accessibilityIdentifier("who.more")
@@ -632,70 +608,11 @@ struct WhoSuggestionsView: View {
         }
     }
 
-    /// .pickc: a dashed row, the contacts icon in a circle, and a chevron.
-    private var pickRow: some View {
-        Button { pickingContacts = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "person.badge.plus").font(.system(size: 17, weight: .medium))
-                    .foregroundColor(Facelift.Colors.text)
-                    .frame(width: 40, height: 40).background(Circle().fill(Facelift.Colors.fill))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(WhoSuggestionLayout.pickTitle).font(.system(size: 15.5, weight: .semibold))
-                        .foregroundColor(Facelift.Colors.text)
-                    Text(WhoSuggestionLayout.pickDetail).font(Facelift.Fonts.mono(11.5, relativeTo: .caption))
-                        .foregroundColor(Facelift.Colors.textSecondary)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                if matching { ProgressView() } else {
-                    Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(Facelift.Colors.textSecondary).accessibilityHidden(true)
-                }
-            }
-            .padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 8)
-            .frame(minHeight: 60)
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(Facelift.Colors.line, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(matching)
-        .padding(.top, 2)
-        .accessibilityIdentifier("who.contacts")
-    }
-
-    /// 11-who-new-picked: the picked people as chips (✕ takes one off), then one Send for those
-    /// not on Lore.
-    private var pickedCard: some View {
-        WhoOptionCard(selected: true) {
-            FlowChips(spacing: 8) {
-                ForEach(picked, id: \.key) { p in
-                    Button { unpick(p) } label: {
-                        HStack(spacing: 8) {
-                            MatteFace(id: nil, name: p.name, size: 32, ring: false)
-                            Text(p.name).font(.system(size: 15, weight: .semibold)).foregroundColor(Facelift.Colors.text)
-                            Image(systemName: "xmark").font(.system(size: 12, weight: .bold))
-                                .foregroundColor(Facelift.Colors.textSecondary)
-                        }
-                        .padding(.leading, 6).padding(.trailing, 14)
-                        .frame(minHeight: 44)
-                        .background(Capsule().fill(Facelift.Colors.fill))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(p.name), added. Remove")
-                }
-            }
-            sendRow(group: picked)
-        }
-    }
-
-    /// .sub2: a hairline, the line about who isn't on Lore yet, and a quiet Send.
+    /// .sub2: the line about who isn't on Lore yet, and a quiet Send.
     private func sendRow(group: [PendingPerson]) -> some View {
         let next = group.first { !sender.sent.contains($0.key) }
         let allSent = next == nil
         return VStack(alignment: .leading, spacing: 4) {
-            Rectangle().fill(Facelift.Colors.line).frame(height: 1).padding(.top, 12 - 12)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     sendLine(group.map(\.name))
@@ -706,7 +623,6 @@ struct WhoSuggestionsView: View {
                     sendButton(next, allSent: allSent, names: group.map(\.name))
                 }
             }
-            .padding(.top, 12)
             if let note = sender.note, group.contains(where: { $0.key == note.rowId }) {
                 Text(note.text).font(Facelift.Fonts.label).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -714,7 +630,7 @@ struct WhoSuggestionsView: View {
         }
     }
 
-    /// "**Sam** isn't on Lore yet. Send the night and they can add their take."
+    /// "**Sam** isn't on Lore yet. Send the night and they can add their side."
     private func sendLine(_ names: [String]) -> some View {
         let first = names.map(inviteFirstName)
         let rest = String(notOnLoreSendLine(names).dropFirst(sharedNightNameList(first).count))
@@ -729,6 +645,7 @@ struct WhoSuggestionsView: View {
         WhoAddButton(title: allSent ? "Sent" : "Send", done: false, busy: next.map { sender.busy == $0.key } ?? false,
                      label: allSent ? "Sent to \(sharedNightNameList(names))" : "Send \(next?.name ?? "") the night") {
             guard let next else { return }
+            FaceliftHaptics.answer()
             Task { await sender.send(next, nightTitle: header.title, tokenMaker: tokenMaker, preview: preview) }
         }
         .disabled(allSent)
@@ -746,9 +663,6 @@ struct WhoSuggestionsView: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(WhoPressStyle(scale: 0.97))
-            // The contacts just picked are still being looked up: leaving now would lose them.
-            .disabled(matching)
-            .opacity(matching ? 0.5 : 1)
             .accessibilityIdentifier("who.done")
         }
     }
@@ -780,72 +694,18 @@ struct WhoSuggestionsView: View {
         Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)
     }
 
-    private func isOn(_ p: WhoPastPerson) -> Bool {
-        if let f = p.friend { return tagged.contains { $0.id == f.id } }
-        return people.contains(name: p.name)
-    }
-
-    private func toggleUsual(_ s: UsualPeopleSuggestion, added: Bool) {
-        FaceliftHaptics.play(added ? .chip : .faceLanded)
+    private func toggle(_ face: WhoFaceSuggestion) {
+        let added = face.isOn(people)
+        FaceliftHaptics.answer(adds: !added)
         withAnimation(toggleAnimation) {
             var p = people
-            for one in s.people {
-                if let f = one.friend {
-                    if added { p.untag(id: f.id) } else { _ = p.tag(f) }
-                } else {
-                    if added { p.removePending(one.name) } else { _ = p.addPending(one.name) }
-                }
+            if let f = face.person.friend {
+                if added { p.untag(id: f.id) } else { p.tag(f) }
+            } else {
+                if added { p.removePending(face.person.name) } else { p.addPending(face.person.name) }
             }
-            write(p)
-        }
-    }
-
-    private func write(_ p: WhoPeople) {
-        tagged = p.tagged
-        person = p.person
-    }
-
-    private func friend(for s: OverlapFriendSuggestion) -> SBFriend {
-        friends.first { $0.id.lowercased() == s.friendId.lowercased() }
-            ?? SBFriend(id: s.friendId, username: s.firstName.lowercased(), displayName: s.name, avatarUrl: s.avatarUrl)
-    }
-
-    /// Picked contacts: anyone on Lore is tagged; everyone else is on the night by name, with the
-    /// number their Send texts. Each number is checked with `match_contacts`, as Find Friends does.
-    private func addPicked(_ picks: [PickedContact]) async {
-        guard !picks.isEmpty else { return }
-        matching = true
-        var answers: [(name: String, phone: String?, account: SBFriend?)] = []
-        for pick in picks {
-            let name = pick.name.isEmpty ? pick.fullName : pick.name
-            guard !name.isEmpty else { continue }
-            let card = WhoContact(id: pick.id, name: name, phone: pick.textPhone ?? pick.phones.first ?? "",
-                                  allPhones: pick.phones)
-            var found: [SBFriend] = []
-            if !card.phone.isEmpty { found = await ContactsOnLore.accounts(for: [card], followed: friends) }
-            answers.append((name: name, phone: pick.textPhone, account: found.first))
-        }
-        // Read once the lookups are back: anyone added or taken off while they were out stays so.
-        var p = people
-        for answer in answers {
-            if let account = answer.account {
-                _ = p.tag(account)
-            } else if p.addPending(answer.name) {
-                picked.removeAll { $0.key == whoKey(answer.name) }
-                picked.append(PendingPerson(name: answer.name, phone: answer.phone))
-            }
-        }
-        withAnimation(toggleAnimation) { write(p) }
-        if !picks.isEmpty { FaceliftHaptics.play(.faceLanded) }
-        matching = false
-    }
-
-    private func unpick(_ person: PendingPerson) {
-        var p = people
-        p.removePending(person.name)
-        withAnimation(toggleAnimation) {
-            write(p)
-            picked.removeAll { $0.key == person.key }
+            tagged = p.tagged
+            person = p.person
         }
     }
 
@@ -1108,13 +968,13 @@ struct NightCardShareView: View {
             WhoShareRow(spacing: 8) {
                 if sharer.storyOffered {
                     WhoShareButton(kind: .story, title: StoryShare.buttonTitle) {
-                        FaceliftHaptics.play(.open)
+                        FaceliftHaptics.answer()
                         Task { await sharer.story(card: NightInviteCard.render(data: card, withNames: withNames), photo: photo) }
                     }
                     .layoutValue(key: WhoFlex.self, value: 1.35)
                 }
                 WhoShareButton(kind: .messages, title: "Messages") {
-                    FaceliftHaptics.play(.open)
+                    FaceliftHaptics.answer()
                     Task { await sharer.messages(card: NightInviteCard.render(data: card, withNames: withNames)) }
                 }
                 .layoutValue(key: WhoFlex.self, value: 1)
@@ -1217,11 +1077,48 @@ func boldNames(_ names: [String], weight: Font.Weight, color: Color) -> Text {
     return out
 }
 
-/// A face on an option: a photo when there is one, else the matte tone.
-struct WhoFace {
-    let id: String?
-    let name: String
-    let photo: String?
+/// One face to tap: their photo or matte tone and first name. On the night, it's ringed with a check;
+/// a second tap takes them off.
+struct WhoToggleFace: View {
+    let face: WhoFaceSuggestion
+    let on: Bool
+    let action: () -> Void
+    @ScaledMetric(relativeTo: .body) private var scaled: CGFloat = 56
+
+    var body: some View {
+        let size = min(max(scaled, 56), 88)
+        Button(action: action) {
+            VStack(spacing: 5) {
+                MatteFace(id: face.person.friend?.id, name: face.person.name,
+                          photoURL: face.person.friend?.avatarUrl.flatMap(URL.init(string:)), size: size, ring: false)
+                    .padding(4)
+                    .overlay(Circle().strokeBorder(WhoLook.selectedRing, lineWidth: 2.5).opacity(on ? 1 : 0))
+                    .overlay(alignment: .bottomTrailing) {
+                        if on {
+                            Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy))
+                                .foregroundColor(Facelift.Colors.ink)
+                                .frame(width: 24, height: 24)
+                                .background(Circle().fill(Facelift.Gradients.pastel))
+                                .overlay(Circle().stroke(Facelift.Colors.card, lineWidth: 2))
+                        }
+                    }
+                Text(face.person.icon.shortName).font(.system(.footnote, weight: .semibold))
+                    .foregroundColor(Facelift.Colors.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let caption = face.caption {
+                    Text(caption).font(.system(.caption2)).foregroundColor(Facelift.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(WhoPressStyle(scale: 0.94))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(face.label(added: on))
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
 }
 
 /// .op: a card 28 pt round on the card ground, a hairline glass edge, the pink ring once chosen.
@@ -1242,74 +1139,7 @@ struct WhoOptionCard<Content: View>: View {
     }
 }
 
-/// .row1: faces (36 pt, 9 pt overlap, the pin badge for an overlap), the words, the one-tap button.
-struct WhoOptionRow: View {
-    let faces: [WhoFace]
-    var pin = false
-    let title: String
-    let detail: String
-    let button: String
-    let selected: Bool
-    let label: String
-    let action: () -> Void
-    @ScaledMetric(relativeTo: .body) private var face: CGFloat = WhoLook.face
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                facesView
-                words
-                Spacer(minLength: 4)
-                pillButton
-            }
-            .frame(minHeight: WhoLook.rowMinHeight)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) { facesView; words }
-                pillButton
-            }
-        }
-    }
-
-    private var facesView: some View {
-        let size = min(face, 56)
-        return HStack(spacing: -WhoLook.faceOverlap) {
-            ForEach(Array(faces.prefix(3).enumerated()), id: \.offset) { _, f in
-                MatteFace(id: f.id, name: f.name, photoURL: f.photo.flatMap(URL.init(string:)), size: size)
-                    .opacity(selected ? 0.55 : 1)
-            }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if pin {
-                Image(systemName: "mappin").font(.system(size: 10, weight: .bold))
-                    .foregroundColor(Facelift.Colors.text)
-                    .frame(width: 20, height: 20)
-                    .background(Circle().fill(Facelift.Colors.card))
-                    .overlay(Circle().stroke(Facelift.Colors.card, lineWidth: 1.5))
-                    .offset(x: 5, y: 4)
-            }
-        }
-        .padding(.leading, 2)
-        .accessibilityHidden(true)
-    }
-
-    private var words: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.system(size: 16, weight: .semibold)).tracking(-0.16)
-                .foregroundColor(Facelift.Colors.text)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(detail).font(Facelift.Fonts.mono(11.5, relativeTo: .caption))
-                .foregroundColor(Facelift.Colors.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var pillButton: some View {
-        WhoAddButton(title: button, done: selected, label: label, action: action)
-    }
-}
-
-/// .add: 44 pt, text-coloured, "Add both"; .add.done: a 44 pt gradient circle with a check.
+/// .add: 44 pt, text-coloured, "Send"; .add.done: a 44 pt gradient circle with a check.
 struct WhoAddButton: View {
     let title: String
     let done: Bool
@@ -1458,35 +1288,6 @@ struct WhoShareRow: Layout {
     }
 }
 
-/// Chips that wrap onto more lines (.chips2), as wide as their widest line. Measured and placed for
-/// the same width with the same maths (`chipRowLayout`): placing again for the narrower hugged
-/// width could wrap a chip the height had no room for (see `flowLayoutWidth`). A chip wider than
-/// the line is narrowed to it, so a long name can't run off the screen.
-struct FlowChips: Layout {
-    var spacing: CGFloat = 8
-
-    private func rows(width: CGFloat?, subviews: Subviews) -> ChipRowLayout {
-        let sizes = subviews.map { sub -> ChipSize in
-            let size = sub.sizeThatFits(.unspecified)
-            return ChipSize(width: Double(size.width), height: Double(size.height))
-        }
-        return chipRowLayout(sizes, maxWidth: width.map { Double($0) } ?? .infinity, spacing: Double(spacing))
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let result = rows(width: proposal.width, subviews: subviews)
-        return CGSize(width: CGFloat(result.width), height: CGFloat(result.height))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let result = rows(width: proposal.width, subviews: subviews)
-        for (sub, frame) in zip(subviews, result.frames) {
-            sub.place(at: CGPoint(x: bounds.minX + CGFloat(frame.x), y: bounds.minY + CGFloat(frame.y)),
-                      proposal: ProposedViewSize(width: CGFloat(frame.width), height: CGFloat(frame.height)))
-        }
-    }
-}
-
 private extension View {
     /// The options rise in one after another (80 ms, then 70 ms apart, 14 pt, `settle`); in place
     /// at once with Reduce Motion.
@@ -1516,7 +1317,8 @@ private struct WhoRise: ViewModifier {
 
 enum InviteWhoShots {
     static let screens = ["invite-who", "invite-who-dark", "invite-who-light", "invite-who-added", "invite-who-new",
-                          "invite-who-new-picked", "invite-who-new-dark", "invite-who-story-hint", "invite-card"]
+                          "invite-who-new-picked", "invite-who-new-dark", "invite-who-new-contacts",
+                          "invite-who-new-contacts-dark", "invite-who-story-hint", "invite-card"]
 
     static let sam = WhoPastPerson(name: "Sam", friend: nil, nights: 3, lastDate: "2026-12-12")
     static let ava = WhoPastPerson(name: "Ava Brooks", friend: SBFriend(id: "0de00000-0000-4000-8000-0000000000a2",
@@ -1525,6 +1327,12 @@ enum InviteWhoShots {
                                    nights: 3, lastDate: "2026-12-12")
     static let jake = OverlapFriendSuggestion(friendId: "0de00000-0000-4000-8000-0000000000e2", name: "Jake",
                                               avatarUrl: nil, placeName: "Smalls", timeMinutes: 80)
+
+    /// A new account's contacts who are on Lore.
+    static let contacts = [("u1", "Maya Fields"), ("u2", "Ben Wilson"), ("u3", "Leo Park"), ("u4", "Jess Rivera"),
+                           ("u5", "Nia Brooks")].map {
+        SBFriend(id: "0de00000-0000-4000-8000-0000000000" + $0.0, username: whoKey($0.1), displayName: $0.1, avatarUrl: nil)
+    }
 
     /// The mockup's night: WV Holiday Bar Crawl, Sat, Dec 19, 9.1, three stops.
     static var card: ShareCardData {
@@ -1550,14 +1358,20 @@ struct InviteWhoShotScreen: View {
     @StateObject private var overlap: WhoOverlapModel
     @StateObject private var sharer: NightSharer
     @StateObject private var sender = PersonalInviteSender()
-    @State private var picked: [PendingPerson]
+    @StateObject private var history: WhoHistory
+    @StateObject private var book: WhoContactBook
+    private let picked: [PendingPerson]
 
     init(name: String) {
         self.name = name
-        _picked = State(initialValue: name == "invite-who-new-picked"
+        picked = name == "invite-who-new-picked"
             ? [PendingPerson(name: "Sam", phone: "(555) 201-0102"), PendingPerson(name: "Ava", phone: "(555) 201-0103")]
-            : [])
+            : []
         let isNew = name.hasPrefix("invite-who-new")
+        let onLore = name.hasPrefix("invite-who-new-contacts")
+        _history = StateObject(wrappedValue: WhoHistory(fixed: isNew ? [] : [InviteWhoShots.sam, InviteWhoShots.ava]))
+        _book = StateObject(wrappedValue: WhoContactBook(fixed: [], accounts: onLore ? InviteWhoShots.contacts : [],
+                                                         access: onLore ? .granted : .notDetermined))
         _overlap = StateObject(wrappedValue: WhoOverlapModel(service: FakeOverlapService(),
                                                              preloaded: isNew ? [] : [InviteWhoShots.jake]))
         _sharer = StateObject(wrappedValue: NightSharer(
@@ -1575,15 +1389,13 @@ struct InviteWhoShotScreen: View {
     }
 
     private var who: some View {
-        let isNew = name.hasPrefix("invite-who-new")
-        return WhoSuggestionsView(
+        WhoSuggestionsView(
             person: $person, tagged: $tagged,
             header: WhoNightHeader(title: "WV Holiday Bar Crawl", date: "2026-12-19", score: 9.1,
                                    photo: ShareEndShotScreen.result.photos.first?.image),
-            usual: isNew ? nil : UsualPeopleSuggestion(people: [InviteWhoShots.sam, InviteWhoShots.ava], nightsInARow: 3),
-            overlap: overlap, card: InviteWhoShots.card, sharer: sharer,
+            history: history, book: book, overlap: overlap, card: InviteWhoShots.card, sharer: sharer,
             tokenMaker: PendingTokenMaker(nightId: nil),
-            picked: $picked, sender: sender,
+            picked: picked, sender: sender,
             onBack: {}, onSearch: {}, onDone: {}, animatesIn: false)
             .preferredColorScheme(name.hasSuffix("-light") ? .light : .dark)
             .onAppear {

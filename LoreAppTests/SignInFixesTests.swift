@@ -745,6 +745,15 @@ final class SignInFixesTests: XCTestCase {
         XCTAssertEqual(Set(stored.keys), ["token", "user"], "no access or refresh token in it")
     }
 
+    /// What was changed on the morning draft is this account's, and goes with it.
+    func testLogOutClearsTheMorningDraftsChanges() async {
+        raw.access = "old-access"
+        SlowStubNetwork.start { _ in .init(status: 204) }
+        NightDraftEditStore().save(NightDraftEdits(ownerId: uid, date: "2026-12-12", title: "Friday"))
+        await AuthModel().logOut()
+        XCTAssertNil(UserDefaults.standard.data(forKey: NightDraftEditStore.key))
+    }
+
     func testPushDeleteThatLandsLeavesNoRecord() async {
         raw.access = "old-access"
         UserDefaults.standard.set("device-token", forKey: "push.deviceToken")

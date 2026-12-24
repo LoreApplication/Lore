@@ -638,6 +638,89 @@ final class LogDraftAutosaveTests: XCTestCase {
 
     // MARK: Cleared after a successful save
 
+    /// A night opened filled in wrote over a night typed earlier.
+    func testAFilledNewNightLeavesAnotherNightsDraftAlone() {
+        let s = store()
+        let typed = LogDraftSession(store: s)
+        var friday = open(typed)
+        friday.title = "Smalls"
+        typed.flowChanged(friday)
+
+        let filled = LogDraftSession(store: s)
+        var saturday = FlowState()
+        saturday.date = "2026-12-12"
+        saturday.stops = [stop("Dante")]
+        filled.begin(&saturday, prefillDate: nil)
+        saturday.title = "Dante"
+        filled.flowChanged(saturday)
+        XCTAssertEqual(s.savedDraft()?.title, "Smalls")
+        filled.nightSaved()
+        XCTAssertEqual(s.savedDraft()?.title, "Smalls", "still there to finish")
+
+        // The same night opened again is the newer version of it.
+        let again = LogDraftSession(store: s)
+        var same = FlowState()
+        same.date = friday.date
+        same.stops = [stop("Dante")]
+        again.begin(&same, prefillDate: nil)
+        XCTAssertEqual(s.savedDraft()?.stops.map(\.name), ["Dante"])
+    }
+
+    /// "Rank it" on the morning draft, then X: its details opened with nothing kept, so what was changed
+    /// there was gone if Lore was closed.
+    func testRankItThenXKeepsTheNight() {
+        let s = store()
+        var flow = FlowState()
+        flow.phase = "rank"
+        flow.date = "2026-12-12"
+        flow.title = "Dante, then Smalls"
+        flow.stops = [stop("Dante"), stop("Smalls")]
+        let session = LogDraftSession.opening(flow, store: s)
+        XCTAssertFalse(s.hasDraft)
+        flow.phase = "log"
+        session.begin(&flow, prefillDate: nil)
+        flow.stops.append(stop("Bar Pisellino"))
+        session.flowChanged(flow)
+
+        let next = LogDraftSession(store: store())
+        XCTAssertEqual(open(next).stops.map(\.name), ["Dante", "Smalls", "Bar Pisellino"])
+        session.nightSaved()
+        XCTAssertFalse(s.hasDraft)
+    }
+
+    /// Ranked without going back, it leaves the night you were typing alone. So do "Rank it too" and a
+    /// suggested past night.
+    func testRankingAMorningDraftLeavesATypedNightAlone() {
+        let s = store()
+        let typed = LogDraftSession(store: s)
+        var friday = open(typed)
+        friday.title = "Smalls"
+        typed.flowChanged(friday)
+        var ranking = FlowState()
+        ranking.phase = "rank"
+        ranking.date = "2026-12-12"
+        LogDraftSession.opening(ranking, store: s).nightSaved()
+        XCTAssertEqual(s.savedDraft()?.title, "Smalls")
+        ranking.isImport = true
+        XCTAssertNil(LogDraftSession.opening(ranking, store: s).store)
+        ranking.isImport = false
+        ranking.taggedFromNightId = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b"
+        XCTAssertNil(LogDraftSession.opening(ranking, store: s).store)
+    }
+
+    /// Ranked from the morning draft, the night's own typed draft stayed, and "+" opened it again.
+    func testANightLoggedAnotherWayTakesItsTypedDraft() {
+        let s = store()
+        let typed = LogDraftSession(store: s)
+        var flow = open(typed)
+        flow.title = "Smalls"
+        typed.flowChanged(flow)
+        s.nightLogged(date: "2026-12-11")
+        XCTAssertTrue(s.hasDraft, "another night's stays")
+        s.nightLogged(date: flow.date)
+        XCTAssertFalse(s.hasDraft)
+    }
+
     func testSavingTheNightDeletesTheDraftAndItsPhotos() {
         let s = store()
         let session = LogDraftSession(store: s)

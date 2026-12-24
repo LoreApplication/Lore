@@ -23,6 +23,7 @@ final class SlowStubNetwork: URLProtocol {
 
     static func start(_ handler: @escaping (URLRequest) -> Reply) {
         lock.withLock { self.handler = handler; log = []; seen = [] }
+        NoNetwork.on
         URLProtocol.registerClass(SlowStubNetwork.self)
     }
 

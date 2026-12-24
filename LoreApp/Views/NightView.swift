@@ -285,7 +285,10 @@ struct NightView: View {
     @StateObject private var model: NightViewModel
     private let viewerId: String?
     @State private var shareLink: IdentifiableStr?
+    /// The night as a plan of yours, over the page.
+    @State private var trying: WeekDraft?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// One message for every night that can't be shown. It must never say, or hint, why.
     static let notAvailableMessage = "This night isn't available. Ask your friend to tell you about it."
@@ -314,6 +317,7 @@ struct NightView: View {
                     .padding(18)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .loaderFades(model.state == .loading)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Night")
             .navigationBarTitleDisplayMode(.inline)
@@ -324,9 +328,13 @@ struct NightView: View {
             }
         }
         .task { if model.state == .loading { await model.load() } }
+        .onChange(of: model.state, initial: true) { _, state in
+            if case .loaded(let night) = state { AddedNightStore().openedOnItsPage(night, userId: viewerId) }
+        }
         .sheet(item: $shareLink) { link in
             ShareSheet(items: [URL(string: link.value) ?? link.value])
         }
+        .modifier(TryNightChrome(draft: $trying))
     }
 
     @ViewBuilder private var content: some View {
@@ -364,7 +372,15 @@ struct NightView: View {
         switch night.access {
         case .full:
             VStack(alignment: .leading, spacing: Theme.spaceXL) {
-                header(night, with: nil)
+                VStack(alignment: .leading, spacing: 0) {
+                    header(night, with: nil)
+                    // Tagged: your take in one tap, before any scrolling. Your own: your friends'.
+                    NightTakesPanel(nightId: night.id,
+                                    role: NightTakes.role(viewerId: viewerId, ownerId: night.ownerId,
+                                                          taggedIds: night.tagged.map(\.id)),
+                                    hasRanked: RankedCopies.copy(of: night.id) != nil, topPadding: Theme.spaceXL)
+                }
+                tryButton(night)
                 stops(night.stops)
                 people(NightLink.list(night.names(viewerId: viewerId)))
                 ask(night)
@@ -381,11 +397,24 @@ struct NightView: View {
         }
     }
 
+    /// A friend's night to try: its stops as a plan of yours.
+    @ViewBuilder private func tryButton(_ night: LinkedNight) -> some View {
+        if !night.isOwner(viewerId), let plan = night.plan {
+            TryNightButton {
+                let draft = WeekDraft.trying(plan)
+                withAnimation(Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion)) { trying = draft }
+            }
+            .onAppear { ExploreLeadStore.shared.opened(night.id) }
+        }
+    }
+
     private func header(_ night: LinkedNight, with: String?) -> some View {
         HStack(alignment: .top, spacing: Theme.spaceMD) {
             VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                Text(formatShareCardDate(night.date))
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                OnlyMeDated(nightId: night.isOwner(viewerId) ? night.id : nil) {
+                    Text(formatShareCardDate(night.date))
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
                 Text(night.title)
                     .font(Theme.display).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
@@ -436,6 +465,7 @@ struct NightView: View {
         NightAskCard(ownerName: night.owner.isPrivate ? nil : NightLink.shownName(night.owner),
                      ownerId: night.ownerId, state: model.askState(viewerId: viewerId), busy: model.askBusy,
                      failure: model.askFailure) {
+            FaceliftHaptics.answer()
             Task { await model.askToBeAdded() }
         }
         .failureHaptic(model.askFailure)
@@ -453,6 +483,7 @@ struct NightView: View {
                 }
                 PrimaryButton(title: Self.followTitle(night.owner, state: model.followState),
                               disabled: model.followBusy || model.followState != .none) {
+                    FaceliftHaptics.answer()
                     Task { await model.followOwner() }
                 }
             }
@@ -483,6 +514,7 @@ struct NightView: View {
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 PrimaryButton(title: model.sharing ? "Making the link…" : "Share link", disabled: model.sharing) {
+                    FaceliftHaptics.answer()
                     Task {
                         let url = await model.makeShareURL(viewerId: viewerId,
                                                            blockedIds: SupabaseAPI.shared.blockedIds)

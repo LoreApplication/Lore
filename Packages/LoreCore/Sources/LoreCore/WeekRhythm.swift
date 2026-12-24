@@ -157,7 +157,6 @@ public enum WeekCopy {
     public static let fromSaved = "from your saved places"
     public static let buildTitle = "Build your night"
     public static let ideaTitle = "An idea for tonight"
-    public static let buildLine = "Pick where to start. Lore adds where people often go next."
 
     public static let storyKicker = "your weekend"
     public static let storyTitleCrawl = "Your crawl, as a card"
@@ -172,14 +171,7 @@ public enum WeekCopy {
     public static let browseExplore = "Browse nights and places in Explore"
 
     // Explore.
-    public static let whereKicker = "last weekend \u{00B7} your friends first"
-    public static let whereTitle = "Where people went this weekend"
-    public static let trendingKicker = "up from a usual weekend"
-    public static let trendingTitle = "Trending"
     public static let trendingLine = "Up this weekend"
-    public static let rising = "rising"
-    public static let friendsFirst = "your friends' favorites first"
-    public static let tonightTitle = "Tonight"
     public static let saved = "saved"
     public static let oftenNext = "often next"
     public static let then = "then"
@@ -192,11 +184,11 @@ public enum WeekCopy {
     public static let draftKeptToast = "You have a draft night already, so that one stays."
     public static let planFailedToast = "Couldn't add that plan. Try again."
     public static let mapLegend = "your saved places"
-    public static let exploreFoot = "Places and neighborhoods only, from public nights with 3+ people each. "
-        + "Never live. The dots on the map are your saved places."
 
     // The draft night and Send the plan.
     public static let draftTag = "draft \u{00B7} only you can see it"
+    /// The same, while your draft night is another one.
+    public static let planTag = "only you can see it"
     public static let sendTitle = "Send the plan"
     public static let sendLine = "only friends you send it to can join"
     public static let sendButton = "Send"
@@ -208,24 +200,6 @@ public enum WeekCopy {
     public static let stopsLabel = "stops"
     public static let readyTitle = "Ready to log afterwards."
     public static let readyLine = " The stops are already in, so tomorrow it's a few taps: the gut take, a photo."
-
-    /// "from your 9 saved places", or "from your saved places" when the count is 0 or unknown.
-    public static func fromSaved(count: Int) -> String {
-        count > 0 ? "from your \(count) saved places" : fromSaved
-    }
-
-    /// "Thursday night ideas".
-    public static func ideasTitle(weekday: String) -> String { "\(weekday) night ideas" }
-
-    /// The crowd's line on a place card: "good on Thursdays" or "loved on Saturdays".
-    public static func crowdLine(weekday: String, lens: WeekLens) -> String {
-        lens == .tonight ? "loved on \(weekday)s" : "good on \(weekday)s"
-    }
-
-    /// Over the neighbourhood pills.
-    public static func pillsCaption(weekday: String, lens: WeekLens) -> String {
-        lens == .tonight ? "neighborhoods people love on a \(weekday)" : "neighborhoods that do well on a \(weekday)"
-    }
 
     /// "Sam's favorite".
     public static func favorite(_ name: String) -> String { "\(name)'s favorite" }
@@ -436,6 +410,8 @@ public enum WeekFeedBand: String, Hashable, Sendable {
     case unseen
     /// Public nights on public accounts: friends of friends, and people who log your places.
     case publicNights
+    /// Nights you've seen, once everything new has been shown (`SeenAgain`).
+    case seenAgain
 }
 
 /// One row of the feed under the day's lead.
@@ -444,6 +420,10 @@ public enum WeekFeedItem: Hashable, Sendable {
     case night(id: String, band: WeekFeedBand)
     /// The day's row, mixed in once (`WeekDayRow`).
     case dayRow
+    /// "People you might know", a trending night and a Lore pick, mixed in (`FeedMix`).
+    case people
+    case trending
+    case lorePick
     /// One "On this day" night of your own.
     case onThisDay
     /// The Lore picks shelf (its label comes with it).
@@ -459,11 +439,11 @@ public enum WeekFeed {
     /// Splits the friends' nights into the recent band and the older ones you haven't seen. The
     /// recent band is everything since the lens began: from last Friday on Monday to Wednesday
     /// (without the recap's tiles, unless one still needs your take), from Monday on Thursday and
-    /// Friday, and from Thursday at the weekend. An older night you've already seen leaves the
-    /// feed (it's still on its owner's profile). The order inside each band is the order given.
+    /// Friday, and from Thursday at the weekend. An older night you've already seen comes back
+    /// after everything new (`SeenAgain`). The order inside each band is the order given.
     public static func bands(_ nights: [WeekNight], lens: WeekLens, now: Date, calendar: Calendar,
                              weekend: WeekendWindow?, tileIds: Set<String>, seen: Set<String>)
-        -> (recent: [WeekNight], unseen: [WeekNight]) {
+        -> (recent: [WeekNight], unseen: [WeekNight], seen: [WeekNight]) {
         let since: String
         let weekday = calendar.component(.weekday, from: WeekRhythm.lensDay(now, calendar: calendar))
         switch lens {
@@ -478,32 +458,50 @@ public enum WeekFeed {
         }
         var recent: [WeekNight] = []
         var unseen: [WeekNight] = []
+        var before: [WeekNight] = []
         var ids = Set<String>()
         for n in nights where (n.needsMyTake || !tileIds.contains(n.id)) && ids.insert(n.id).inserted {
             if String(n.nightDate.prefix(10)) >= since {
                 recent.append(n)
             } else if !seen.contains(n.id.lowercased()) {
                 unseen.append(n)
+            } else {
+                before.append(n)
             }
         }
-        return (recent, unseen)
+        return (recent, unseen, before)
     }
 
-    /// The rows under the lead: each band under its label, the day's row after the 6th post, and
-    /// once every source has run out, one "On this day", the picks and "You're all caught up".
+    /// The rows under the lead: each band under its label (the nights you've seen, `seenAgain`,
+    /// always after everything new), the day's row after the 6th post, and once every
+    /// source has run out, one "On this day", the picks and "You're all caught up".
+    ///
+    /// What's mixed in (`FeedMix`, the day's row) is never first, never two in a row, never between a
+    /// label and its first night, and keeps `FeedMix.gap` nights apart.
     public static func items(recent: [String], unseen: [String], publicNights: [String], lens: WeekLens,
-                             hasDayRow: Bool, hasOnThisDay: Bool, hasPicks: Bool, finished: Bool) -> [WeekFeedItem] {
+                             seenAgain: [String] = [], hasDayRow: Bool, hasPeople: Bool = false,
+                             extra: WeekFeedItem? = nil, hasOnThisDay: Bool, hasPicks: Bool,
+                             finished: Bool) -> [WeekFeedItem] {
         var out: [WeekFeedItem] = []
         var posts = 0
-        var dayRowPlaced = !hasDayRow
+        var waiting: [(item: WeekFeedItem, after: Int)] = []
+        if hasPeople { waiting.append((.people, FeedMix.peopleAfter)) }
+        if let extra { waiting.append((extra, FeedMix.extraAfter)) }
+        if hasDayRow { waiting.append((.dayRow, dayRowAfter)) }
+        var lastMixed: Int?
+        func mixIn() {
+            guard let next = waiting.first, posts >= next.after, lastMixed.map({ posts - $0 >= FeedMix.gap }) ?? true
+            else { return }
+            out.append(next.item)
+            waiting.removeFirst()
+            lastMixed = posts
+        }
         func add(_ ids: [String], band: WeekFeedBand, label: String) {
             guard !ids.isEmpty else { return }
+            mixIn()
             out.append(.label(label))
-            for id in ids {
-                if posts == dayRowAfter && !dayRowPlaced {
-                    out.append(.dayRow)
-                    dayRowPlaced = true
-                }
+            for (i, id) in ids.enumerated() {
+                if i > 0 { mixIn() }
                 out.append(.night(id: id, band: band))
                 posts += 1
             }
@@ -511,9 +509,11 @@ public enum WeekFeed {
         add(recent, band: .recent, label: lens == .yourWeekend ? WeekCopy.labelWeekend : WeekCopy.labelLatest)
         add(unseen, band: .unseen, label: WeekCopy.labelUnseen)
         add(publicNights, band: .publicNights, label: WeekCopy.labelPublic)
+        add(seenAgain, band: .seenAgain, label: SeenAgainCopy.label)
         guard finished else { return out }
-        // A short feed still gets its day row, after its last post (never right under the lead).
-        if !dayRowPlaced && posts > 0 { out.append(.dayRow) }
+        // A short feed still gets one of them after its last post (never right under the lead). The
+        // trending night waits for a longer one.
+        if posts > 0, lastMixed != posts, let short = waiting.first(where: { $0.item != extra }) { out.append(short.item) }
         if hasOnThisDay { out.append(.onThisDay) }
         if hasPicks { out.append(.picks) }
         out.append(.caughtUp)
@@ -629,6 +629,13 @@ public struct WeekPlace: Equatable, Hashable, Sendable {
 
     public var key: String { Self.key(name) }
 
+    /// Its spot on the map, when it has a real one.
+    public var coordinate: ExploreCoordinate? {
+        guard let latitude, let longitude else { return nil }
+        let c = ExploreCoordinate(latitude: latitude, longitude: longitude)
+        return c.isValid ? c : nil
+    }
+
     /// A name's key: lowercased, trimmed, spacing collapsed, curly apostrophes made straight.
     public static func key(_ name: String) -> String {
         name.replacingOccurrences(of: "\u{2019}", with: "'").lowercased()
@@ -708,80 +715,42 @@ public enum WeekPlaces {
         return crowd
     }
 
-    /// Friends' favorites first, then the rest, each place once.
-    public static func friendsFirst(_ places: [WeekPlace], favorites: [String: String]) -> [WeekPlace] {
-        var seen = Set<String>()
-        let unique = places.filter { seen.insert($0.key).inserted }
-        return unique.filter { favorites[$0.key] != nil } + unique.filter { favorites[$0.key] == nil }
-    }
 }
 
-// MARK: - Explore: where people went
+/// The nights that can start at one of your saved places: each start with where people went next
+/// (`WeekPlaces.nextTable`). Empty when no saved place leads anywhere yet.
+public struct SavedPlacePlans: Equatable, Sendable {
+    /// The places to start from, as you saved them.
+    public private(set) var starts: [WeekPlace] = []
+    /// By the start's key.
+    public private(set) var plans: [String: NightPlan] = [:]
+    public private(set) var favorites: [String: String] = [:]
 
-/// One neighbourhood row: your friends' faces where they went, no counts.
-public struct WeekHoodRow: Equatable, Sendable {
-    public let area: String
-    /// "You, Sam and Ava". Empty for the crowd's neighbourhoods.
-    public let who: String
-    /// The faces' names, "you" first.
-    public let faces: [String]
-    public let places: [String]
-    /// The glow's strength, 0...1, from the order (a bucket, never a count).
-    public let glow: Double
+    public init() {}
 
-    public init(area: String, who: String, faces: [String], places: [String], glow: Double) {
-        self.area = area
-        self.who = who
-        self.faces = faces
-        self.places = places
-        self.glow = glow
+    /// `nights` are yours and the friends' nights you can read; `places` the others Lore can name.
+    public static func make(saved: [WeekPlace], nights: [WeekNight], places: [WeekPlace]) -> SavedPlacePlans {
+        var made = SavedPlacePlans()
+        guard !saved.isEmpty else { return made }
+        let visited = nights.flatMap { night in
+            night.stops.map { WeekPlace(name: $0.name, area: $0.area, latitude: $0.latitude, longitude: $0.longitude) }
+        }
+        let known = Dictionary((visited + places).map { ($0.key, $0) }, uniquingKeysWith: { a, b in a.area == nil ? b : a })
+        let table = WeekPlaces.nextTable(nights)
+        made.favorites = WeekPlaces.favorites(nights)
+        for place in saved where made.plans[place.key] == nil {
+            let start = WeekPlace(name: place.name, area: place.area ?? known[place.key]?.area, kind: place.kind,
+                                  latitude: place.latitude, longitude: place.longitude)
+            guard let plan = NightPlan.make(start: start, next: table, places: known) else { continue }
+            made.starts.append(start)
+            made.plans[start.key] = plan
+        }
+        return made
     }
 
-    /// "West Village, You, Sam and Ava: Bar Pisellino, Employees Only, Smalls."
-    public var spokenLabel: String {
-        area + (who.isEmpty ? "" : ", " + who) + ": " + places.joined(separator: ", ")
-    }
-
-    /// The neighbourhoods from last weekend: where you and your friends went first (most people
-    /// first), then up to `crowdRows` busy neighbourhoods from the crowd (places only, no faces).
-    public static func make(weekend: [WeekNight], crowd: [WeekPlace], crowdRows: Int = 2, maxPlaces: Int = 3) -> [WeekHoodRow] {
-        var areas: [String] = []
-        var people: [String: [String]] = [:]
-        var places: [String: [String]] = [:]
-        for n in weekend {
-            for s in n.stops {
-                guard let a = s.area?.trimmingCharacters(in: .whitespaces), !a.isEmpty else { continue }
-                if !areas.contains(a) { areas.append(a) }
-                let who = n.isMine ? "You" : n.ownerName
-                if !(people[a] ?? []).contains(who) { people[a, default: []].append(who) }
-                if !(places[a] ?? []).contains(s.name) { places[a, default: []].append(s.name) }
-            }
-        }
-        let friendAreas = areas.enumerated().sorted { l, r in
-            let a = people[l.element]?.count ?? 0, b = people[r.element]?.count ?? 0
-            return a != b ? a > b : l.offset < r.offset
-        }.map(\.element)
-        var rows: [WeekHoodRow] = friendAreas.map { a -> WeekHoodRow in
-            var who = people[a] ?? []
-            if let i = who.firstIndex(of: "You"), i > 0 { who.insert(who.remove(at: i), at: 0) }
-            return WeekHoodRow(area: a, who: joinedNames(who), faces: who.map { $0 == "You" ? "you" : $0 },
-                               places: Array((places[a] ?? []).prefix(maxPlaces)), glow: 0)
-        }
-        var crowdAreas: [String] = []
-        var crowdPlaces: [String: [String]] = [:]
-        for p in crowd {
-            guard let a = p.area, !a.isEmpty, !areas.contains(a) else { continue }
-            if !crowdAreas.contains(a) { crowdAreas.append(a) }
-            if !(crowdPlaces[a] ?? []).contains(p.name) { crowdPlaces[a, default: []].append(p.name) }
-        }
-        for a in crowdAreas.prefix(crowdRows) {
-            rows.append(WeekHoodRow(area: a, who: "", faces: [], places: Array((crowdPlaces[a] ?? []).prefix(maxPlaces)), glow: 0))
-        }
-        let n = max(rows.count - 1, 1)
-        return rows.enumerated().map { i, r in
-            WeekHoodRow(area: r.area, who: r.who, faces: r.faces, places: r.places,
-                        glow: rows.count == 1 ? 1 : 1 - 0.45 * Double(i) / Double(n))
-        }
+    /// The plan from the start you picked, else from the first.
+    public func plan(from key: String?) -> NightPlan? {
+        key.flatMap { plans[$0] } ?? starts.first.flatMap { plans[$0.key] }
     }
 }
 
@@ -815,8 +784,11 @@ public struct WeekTrendRow: Equatable, Sendable {
 /// A night from a saved place: where to start, then where people often went next.
 public struct NightPlan: Equatable, Sendable {
     public let start: WeekPlace
-    /// Up to two more stops.
+    /// Up to two more stops, or all the rest of a night someone is copying.
     public let next: [WeekPlace]
+    /// Made from a night ("Try this night"): its stops aren't your saved places or where people
+    /// often go next, so nothing says so.
+    public private(set) var isCopy = false
 
     public init(start: WeekPlace, next: [WeekPlace]) {
         self.start = start
@@ -840,6 +812,36 @@ public struct NightPlan: Equatable, Sendable {
         return NightPlan(start: start, next: Array(named))
     }
 
+    /// "Try this night": a night's stops, in its order. Someone's place is never one of them, nor is
+    /// a stop with no name; two in a row at one place are one stop. Nil with none left.
+    public static func copy(of stops: [(place: WeekPlace, isPrivate: Bool)]) -> NightPlan? {
+        var kept: [WeekPlace] = []
+        for stop in stops where !stop.isPrivate {
+            let key = stop.place.key
+            if !key.isEmpty && key != kept.last?.key { kept.append(stop.place) }
+        }
+        // As many as a plan takes on the server.
+        kept = Array(kept.prefix(PlanJoinRules.maxStops))
+        guard let first = kept.first else { return nil }
+        var plan = NightPlan(start: first, next: Array(kept.dropFirst()))
+        plan.isCopy = true
+        return plan
+    }
+
+    /// The same, from a night on Explore. Its stops with no spot on the map are in it too, by name.
+    public static func copy(of route: ExploreRoute) -> NightPlan? {
+        var placed = route.stops
+        let names = route.stopNames.isEmpty ? route.stops.map(\.name) : route.stopNames
+        let stops: [(place: WeekPlace, isPrivate: Bool)] = names.map { name in
+            guard let i = placed.firstIndex(where: { $0.name == name }) else {
+                return (WeekPlace(name: name), false)
+            }
+            let at = placed.remove(at: i).coordinate
+            return (WeekPlace(name: name, area: at.nearestNeighborhood, latitude: at.latitude, longitude: at.longitude), false)
+        }
+        return copy(of: stops)
+    }
+
     /// The Thursday lead row: "Joe's Pub, then Jake's favorite, Amor y Amargo".
     public func buildLine(favorites: [String: String]) -> String {
         guard let a = next.first else { return start.name }
@@ -860,18 +862,6 @@ public struct NightPlan: Equatable, Sendable {
         return "then " + joinedNames(next.map(\.name))
     }
 
-    /// Saturday's idea, as runs (bold names): "Start at **Bar Pisellino**, one of your saved
-    /// places. People who went there often went to **Employees Only** after, then **Smalls**."
-    public var ideaParagraph: [(text: String, bold: Bool)] {
-        var runs: [(String, Bool)] = [("Start at ", false), (start.name, true), (", one of your saved places.", false)]
-        if let a = next.first {
-            runs += [(" People who went there often went to ", false), (a.name, true), (" after", false)]
-            if next.count > 1 { runs += [(", then ", false), (next[1].name, true)] }
-            runs.append((".", false))
-        }
-        return runs.map { (text: $0.0, bold: $0.1) }
-    }
-
     /// The plan's list lines: "saved · wine bar", "often next · Sam's favorite", "then".
     public func listMeta(_ index: Int, favorites: [String: String]) -> String {
         let place = stops[index]
@@ -881,7 +871,9 @@ public struct NightPlan: Equatable, Sendable {
     }
 
     /// The draft night's stop lines: "saved", "Sam's favorite", "often next", "then".
+    /// A copied night's say their neighborhood, or nothing.
     public func draftMeta(_ index: Int, favorites: [String: String]) -> String {
+        if isCopy { return stops[index].area ?? "" }
         if index == 0 { return WeekCopy.saved }
         if let f = favorites[stops[index].key] { return WeekCopy.favorite(f) }
         return index == 1 ? WeekCopy.oftenNext : WeekCopy.then
@@ -959,9 +951,12 @@ public enum PlanJoinRules {
         return t.isEmpty ? "A plan" : t
     }
 
+    /// The most stops `night_plans` takes.
+    public static let maxStops = 12
+
     /// A plan's stops as `night_plans` takes them: the first 12 names, without blank ones.
     public static func stopNames(_ raw: [String]) -> [String] {
-        Array(raw.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(12))
+        Array(raw.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(maxStops))
     }
 
     /// A share token is 32 lowercase hex characters (the server makes it).
@@ -1077,16 +1072,23 @@ public struct WeekFeedPlan: Equatable, Sendable {
     public let picks: [WeekPlace]
     /// A pick's line by place key: a friend's favorite, "saved" or "Lore pick".
     public let pickWhy: [String: String]
-    /// A public night's source line, by night id.
+    /// The quiet line over a night's card, by night id: a public night's source, what's new on a
+    /// night you've seen, or "Popular with your friends".
     public let sources: [String: String]
+    /// The older nights you've seen, in the feed's order: what `SeenAgain` makes the day's order from.
+    public let seenBefore: [WeekNight]
 
     /// `nights`: the feed's loaded nights in its order (friends' and yours). `mine`: your own
     /// nights with their ranks, when loaded (else the feed's own are used). `saved`: your Want to
     /// try places, newest first. `publicNights`: the third band, when a source has some.
     /// `catalog`: the curated places. `trend`: the weekend's trending neighbourhood, if known.
-    /// `finished`: every source has run out (`WeekFeedPaging.finished`).
+    /// `finished`: every source has run out (`WeekFeedPaging.finished`). `seenAgain`: the day's order
+    /// of nights you've seen (`SeenAgain.lineup`), once the friends' pages have ended, and
+    /// `seenLines` the line over each. Only nights in `nights` that aren't already above show.
+    /// `mix`: what's mixed in among the nights.
     public static func make(nights: [WeekNight], mine: [WeekNight], saved: [WeekPlace], seen: Set<String>,
                             publicNights: [WeekPublicNight], catalog: [WeekPlace], trend: WeekTrendRow?,
+                            seenAgain: [String] = [], seenLines: [String: String] = [:], mix: FeedMix = FeedMix(),
                             finished: Bool, now: Date, calendar: Calendar) -> WeekFeedPlan {
         let lens = WeekRhythm.lens(at: now, calendar: calendar)
         let weekend = WeekRhythm.lastWeekend(before: now, calendar: calendar)
@@ -1156,6 +1158,15 @@ public struct WeekFeedPlan: Equatable, Sendable {
         for s in saved { if let a = s.area ?? known[s.key]?.area { myAreas.insert(a) } }
         let near = catalog.filter { $0.area.map(myAreas.contains) ?? false }
         var seenPick = Set<String>()
+        // The pick among the nights isn't on the shelf too.
+        var extra: WeekFeedItem?
+        switch mix.extra {
+        case .crowd?: extra = .trending
+        case .pick(let place)?:
+            extra = .lorePick
+            seenPick.insert(place.key)
+        case nil: break
+        }
         let picks = Array((near.isEmpty ? catalog : near).filter { seenPick.insert($0.key).inserted }.prefix(6))
         var why: [String: String] = [:]
         // A pick says whose favorite it is, else "Lore pick" (as the mockup's cards do, even for a
@@ -1164,12 +1175,23 @@ public struct WeekFeedPlan: Equatable, Sendable {
 
         var sources: [String: String] = [:]
         for p in publicNights { sources[p.night.id] = p.source }
-        let items = WeekFeed.items(recent: bands.recent.map(\.id), unseen: bands.unseen.map(\.id),
-                                   publicNights: publicNights.map(\.night.id), lens: lens,
-                                   hasDayRow: dayRow != nil, hasOnThisDay: otd != nil, hasPicks: !picks.isEmpty,
+        // Nights you've seen, never the one "On this day" shows.
+        let seenBefore = bands.seen.filter { $0.id != otd?.id }
+        let seenIds = Set(seenBefore.map(\.id))
+        let again = seenAgain.filter { seenIds.contains($0) }
+        for id in again { if let line = seenLines[id] { sources[id] = line } }
+        let recent = FeedMix.raise(mix.popular, in: bands.recent.map(\.id))
+        let unseen = FeedMix.raise(mix.popular, in: bands.unseen.map(\.id))
+        if let popular = mix.popular, recent.contains(popular) || unseen.contains(popular) {
+            sources[popular] = FeedMixCopy.popular
+        }
+        let items = WeekFeed.items(recent: recent, unseen: unseen,
+                                   publicNights: publicNights.map(\.night.id), lens: lens, seenAgain: again,
+                                   hasDayRow: dayRow != nil, hasPeople: !mix.people.isEmpty, extra: extra,
+                                   hasOnThisDay: otd != nil, hasPicks: !picks.isEmpty,
                                    finished: finished)
         return WeekFeedPlan(lens: lens, recap: recap, lead: lead, dayRow: dayRow, items: items, onThisDay: otd,
-                            picks: picks, pickWhy: why, sources: sources)
+                            picks: picks, pickWhy: why, sources: sources, seenBefore: seenBefore)
     }
 
     /// Your own nights ranked by score (1 is your best), the way the recap and On this day read

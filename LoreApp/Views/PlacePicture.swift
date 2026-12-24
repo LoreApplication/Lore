@@ -2,8 +2,8 @@ import SwiftUI
 import LoreCore
 
 /// A place's picture, the same everywhere: a photo from a night you can already see, else Apple's
-/// Look Around view of its front door (tagged "Apple Maps"), else its kind's colour and glyph
-/// (`ExplorePhotoPlaceholder`), which also stands in while a picture loads and offline. Never an
+/// Look Around view of its front door (tagged "Apple Maps"), else a night sky with its kind
+/// (`LNSkyArt`), which also stands in while a picture loads and offline. Never an
 /// empty grey box, and never a stock photo. Fills the frame it's given. Drawn by the lists' own
 /// `PlaceThumb`, so a place looks the same on both.
 struct PlacePicture: View {
@@ -23,7 +23,7 @@ struct PlacePicture: View {
         // A curated place is looked up by its address, so its spot isn't needed.
         PlaceThumb(face: PlaceFace(url: photoURL, type: rec.map { ExplorePlaceType($0.category) } ?? .other,
                                    coordinate: rec == nil ? coordinate : nil, curated: rec),
-                   looksAround: true, glyphSize: 28)
+                   looksAround: true)
     }
 }
 

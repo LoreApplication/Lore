@@ -936,7 +936,7 @@ struct LNFaceOffCard: View {
 
 // MARK: - Place art for the stop thumbnails
 
-/// A stop's photo, or its drawn place card.
+/// A stop's photo, or a small night sky with its kind.
 struct LNThumb: View {
     let image: UIImage?
     let category: LoreCore.Category
@@ -948,7 +948,7 @@ struct LNThumb: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                PlaceArt(category: category, compact: true)
+                LNSkyArt(seed: category.rawValue, category: category)
             }
         }
         .frame(width: size, height: size)
@@ -1666,7 +1666,7 @@ struct LNTileCard: View {
         let lines: Int? = typeSize.isAccessibilitySize ? nil : 1
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
-                PlaceArt(category: category)
+                LNSkyArt(seed: name, category: category)
                     .frame(maxWidth: .infinity).frame(height: 84)
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .padding(.bottom, 7)

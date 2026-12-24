@@ -261,13 +261,12 @@ struct PlaceCoversKey: Equatable {
 }
 
 /// A place's picture on a list: a photo someone took there, else Apple's Look Around where the
-/// tile is big enough to carry its "Apple Maps" tag, else the place's own color and glyph. The
+/// tile is big enough to carry its "Apple Maps" tag, else a night sky with the place's kind (`LNSkyArt`). The
 /// same fallback, in the same order, as Explore's cards. Fills the frame it's given.
 struct PlaceThumb: View {
     let face: PlaceFace
     var isNight = false
     var looksAround = false
-    var glyphSize: CGFloat = 20
     /// A link that ran out: falls back until the list signs its photos again.
     @State private var failedURL: String? = nil
 
@@ -305,13 +304,9 @@ struct PlaceThumb: View {
 
     @ViewBuilder private var placeholder: some View {
         if isNight {
-            ZStack {
-                Theme.accentWash
-                Image(systemName: "moon.stars")
-                    .font(.system(size: glyphSize, weight: .semibold)).foregroundColor(Theme.accent)
-            }
+            LNSkyArt(seed: "", category: nil)
         } else {
-            ExplorePhotoPlaceholder(type: face.type, glyphSize: glyphSize)
+            LNSkyArt(place: face.type, name: face.curated?.name, at: face.coordinate)
         }
     }
 }

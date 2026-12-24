@@ -118,12 +118,12 @@ struct PlacePageView: View {
             case .photos:
                 photoPages(shownPhotos.map(\.url), type: type).frame(height: Self.photoHeight)
             case .loading:
-                ExplorePhotoPlaceholder(type: type, glyphSize: 40).frame(height: Self.mapHeight)
+                LNSkyArt(place: type, name: shown.name).frame(height: Self.mapHeight)
                     .accessibilityHidden(true)
             case .map:
                 map(shown, type: type, height: Self.mapHeight)
             case .mark:
-                ExplorePhotoPlaceholder(type: type, glyphSize: 40).frame(height: Self.mapHeight)
+                LNSkyArt(place: type, name: shown.name).frame(height: Self.mapHeight)
                     .accessibilityHidden(true)
             }
         }
@@ -138,7 +138,7 @@ struct PlacePageView: View {
         TabView {
             ForEach(Array(urls.enumerated()), id: \.element) { i, url in
                 Button { pager = PhotoPage(index: i) } label: {
-                    PlaceThumb(face: PlaceFace(url: url, type: type), glyphSize: 40)
+                    PlaceThumb(face: PlaceFace(url: url, type: type))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

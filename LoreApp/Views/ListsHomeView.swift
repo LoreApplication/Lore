@@ -543,7 +543,7 @@ struct ListsSavedCard: View {
 
     private func tileLabel(_ tile: ListsSavedTile) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            PlaceThumb(face: tile.face, isNight: tile.isNight, looksAround: true, glyphSize: 28)
+            PlaceThumb(face: tile.face, isNight: tile.isNight, looksAround: true)
                 .frame(width: Self.tileSize.width, height: Self.tileSize.height)
                 .clipShape(RoundedRectangle(cornerRadius: Facelift.Radius.tile, style: .continuous))
             // Two lines' room under every picture, so the row's height doesn't follow its names.

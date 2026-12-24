@@ -62,6 +62,21 @@ final class ExploreV3Tests: XCTestCase {
 
     // MARK: Photos
 
+    /// Dec 24: a night with no photo was a flat coloured square. Its sky is the same every time, and not the
+    /// next night's.
+    func testANightWithNoPhotoHasItsOwnSky() throws {
+        func picture(_ title: String, _ side: CGFloat = 72) throws -> Data {
+            let route = ExploreRoute(id: title, kind: .friend, title: title,
+                                     stops: [ExploreStop(name: "Dante", coordinate: c(40.7296, -74.0006)),
+                                             ExploreStop(name: "Smalls", coordinate: c(40.7346, -74.0027))])
+            let renderer = ImageRenderer(content: LNSkyArt(night: route).frame(width: side, height: side))
+            return try XCTUnwrap(renderer.uiImage?.pngData())
+        }
+        XCTAssertEqual(try picture("WV Holiday Bar Crawl"), try picture("WV Holiday Bar Crawl"))
+        XCTAssertNotEqual(try picture("WV Holiday Bar Crawl"), try picture("Last call at Smalls"))
+        XCTAssertNoThrow(try picture("WV Holiday Bar Crawl", 320))
+    }
+
     func testTheFeedsPhotosLeadExploresCards() {
         let index = ExplorePhotoIndex()
         let nightId = "5f0e8c2a-3b1d-4c8e-9f7a-2d6b1e4c9a01"

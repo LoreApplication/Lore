@@ -7,8 +7,8 @@ import Foundation
 
 // MARK: - Which nights
 
-/// How far back Explore looks: what the time control at the top offers (`ExploreTimeFilter`), and what the
-/// row says its nights are from (`ExploreLatest`).
+/// How far back Explore looks: what the time control at the top offers (`ExploreTimeFilter`), and the
+/// stretch the row takes its nights from (`ExploreLatest`).
 public enum ExploreTimeWindow: CaseIterable, Hashable, Sendable {
     case lastNight, week, month, allTime
 
@@ -66,10 +66,6 @@ public struct ExploreLatest: Equatable {
     /// Enough to swipe through.
     public static let enough = 3
 
-    /// Whether each card says when it was: not under "last night", which has said it for all of them.
-    /// VoiceOver always hears it (`ExploreNightWords.spoken`).
-    public var cardsSayWhen: Bool { window != .lastNight }
-
     /// Last night, then this week, then this month, then all of them: the first with at least `enough`
     /// nights, or with all there are. The newest night is always in it, so one posted already tonight
     /// is never hidden behind "last night".
@@ -121,6 +117,10 @@ public struct ExploreTimeFilter: Equatable {
 
     public var isWidened: Bool { asked != window }
 
+    /// Whether each card says when it was: not under "last night", which has said it for all of them.
+    /// VoiceOver always hears it (`ExploreNightWords.spoken`).
+    public var cardsSayWhen: Bool { window != .lastNight }
+
     public static func make(friends: [ExploreRoute], own: [ExploreRoute], asked: ExploreTimeWindow = .allTime, now: Date,
                             calendar: Calendar = .current) -> ExploreTimeFilter {
         // Friends' nights decide; yours do when there are none of theirs.
@@ -149,7 +149,7 @@ public enum ExploreNightWords {
     }
 
     /// Who and when, on a small card: "Sam · Sat · with Maya", or "Sam with Maya" where the title has said
-    /// when (`ExploreLatest.cardsSayWhen`).
+    /// when (`ExploreTimeFilter.cardsSayWhen`).
     public static func byline(_ night: ExploreRoute, saysWhen: Bool, now: Date, calendar: Calendar = .current) -> String {
         if saysWhen || night.kind != .friend { return exploreCardByline(route: night, now: now, calendar: calendar) }
         return owner(night) + (night.withLine.map { " with \($0)" } ?? "")

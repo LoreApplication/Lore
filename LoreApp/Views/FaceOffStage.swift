@@ -261,15 +261,18 @@ struct VsDisc: View {
 
 // MARK: - No photo: Lore's night sky
 
-/// What stands in for a missing photo while ranking: a night sky with the kind of place glowing on the
+/// What stands in for a missing photo, while ranking, on Explore, the lists and a profile: a night sky with the kind of place glowing on the
 /// horizon, stars and faint star trails, the same every time for the same name. A place shows its icon;
-/// a night shows its stops as a little constellation. A picture, so it's dark in light mode too.
+/// a night shows its stops as a little constellation, and glows in one of three colours that are its own.
+/// Drawn for the size it's given, from a 36 pt thumbnail to a whole card. A picture, so it's dark in light mode too.
 struct LNSkyArt: View {
     let seed: String
     /// Nil for a night.
     let category: LoreCore.Category?
     /// A night's stops, drawn as points on its route.
     var stopCount: Int = 0
+    /// Off under a photo that's still coming.
+    var showsIcon = true
 
     private static let cream = Color(red: 1, green: 0xF1 / 255, blue: 0xE4 / 255)
     private static let top = Color(red: 0.07, green: 0.06, blue: 0.15)
@@ -283,12 +286,24 @@ struct LNSkyArt: View {
         case .activity: return Color(red: 0.38, green: 0.72, blue: 0.66)
         case .coffee: return Color(red: 0.86, green: 0.64, blue: 0.48)
         case .other: return Color(red: 0.78, green: 0.60, blue: 0.86)
-        case nil: return Color(red: 0.95, green: 0.50, blue: 0.66)
+        case nil: return Self.nightTints[Int(look % 3)]
         }
     }
 
+    private static let nightTints = [Color(red: 0.95, green: 0.50, blue: 0.66), Color(red: 0.96, green: 0.62, blue: 0.42),
+                                     Color(red: 0.66, green: 0.54, blue: 0.96)]
+
+    /// The night's own number: its colour, and which way its constellation leans, so a row of nights isn't
+    /// one picture over and over.
+    private var look: UInt32 { seed.unicodeScalars.reduce(UInt32(7)) { ($0 &* 33) ^ $1.value } >> 3 }
+
+    /// 1 on a card, down to under a half on a thumbnail.
+    private static func scale(_ size: CGSize) -> CGFloat { min(1, max(0.42, min(size.width, size.height) / 110)) }
+
     private var icon: String? {
-        if let category { return category.icon }
+        guard showsIcon else { return nil }
+        // "Other" is three dots in a circle, which reads as a menu.
+        if let category { return category == .other ? "mappin" : category.icon }
         return stopCount > 0 ? nil : "moon.stars"
     }
 
@@ -301,15 +316,18 @@ struct LNSkyArt: View {
                 drawStars(ctx, size, &dice)
                 if category == nil, stopCount > 0 { drawRoute(ctx, size, &dice) }
             }
-            if let icon {
-                Image(systemName: icon)
-                    .font(.system(size: 44, weight: .light))
-                    .foregroundColor(Self.cream)
-                    .shadow(color: tint, radius: 18)
-                    .shadow(color: tint.opacity(0.7), radius: 6)
-            }
+            if let icon { GeometryReader { geo in mark(icon, Self.scale(geo.size), in: geo.size) } }
         }
         .accessibilityHidden(true)
+    }
+
+    private func mark(_ icon: String, _ scale: CGFloat, in size: CGSize) -> some View {
+        Image(systemName: icon)
+            .font(.system(size: 44 * scale, weight: scale < 0.8 ? .regular : .light))
+            .foregroundColor(Self.cream)
+            .shadow(color: tint, radius: 18 * scale)
+            .shadow(color: tint.opacity(0.7), radius: 6 * scale)
+            .position(x: size.width / 2, y: size.height / 2)
     }
 
     /// The same numbers for the same name.
@@ -342,11 +360,14 @@ struct LNSkyArt: View {
     }
 
     private func drawStars(_ ctx: GraphicsContext, _ size: CGSize, _ dice: inout Dice) {
-        for _ in 0..<38 {
+        // Fewer in a small sky; the rolls are the same, so the rest of the picture is too.
+        let shown = Int(min(38, max(12, size.width * size.height / 500)))
+        for i in 0..<38 {
             let d = 0.8 + dice.next() * dice.next() * 2.2
             let x = dice.next() * size.width
             let y = dice.next() * size.height * 0.82
             let light = 0.35 + 0.6 * Double(dice.next())
+            guard i < shown else { continue }
             ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: d, height: d)), with: .color(Self.cream.opacity(light)))
         }
     }
@@ -354,21 +375,39 @@ struct LNSkyArt: View {
     /// The night's stops from left to right, joined by a thin line.
     private func drawRoute(_ ctx: GraphicsContext, _ size: CGSize, _ dice: inout Dice) {
         let count = min(stopCount, 5)
+        let scale = Self.scale(size)
+        let lean: CGFloat = look % 2 == 0 ? 1 : -1
+        // Above the middle on a card, clear of "vs"; nearer it on a thumbnail.
+        let level: CGFloat = scale < 1 ? 0.44 : 0.33
         var points: [CGPoint] = []
         for i in 0..<count {
             let across: CGFloat = count == 1 ? 0.5 : 0.2 + 0.6 * CGFloat(i) / CGFloat(count - 1)
             let sway: CGFloat = i % 2 == 0 ? 0.10 : -0.08
-            // Above the middle, clear of "vs".
-            let y = 0.33 + sway + (dice.next() - 0.5) * 0.08
+            let y = level + sway * lean + (dice.next() - 0.5) * 0.08
             points.append(CGPoint(x: size.width * across, y: size.height * y))
         }
         var line = Path()
         line.addLines(points)
-        ctx.stroke(line, with: .color(Self.cream.opacity(0.55)), lineWidth: 1.5)
+        ctx.stroke(line, with: .color(Self.cream.opacity(0.55)), lineWidth: max(1, 1.5 * scale))
+        let halo = 11 * scale
+        let dot = 4 * scale
         for p in points {
-            let halo = Path(ellipseIn: CGRect(x: p.x - 11, y: p.y - 11, width: 22, height: 22))
-            ctx.fill(halo, with: .color(tint.opacity(0.35)))
-            ctx.fill(Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)), with: .color(Self.cream))
+            let ring = Path(ellipseIn: CGRect(x: p.x - halo, y: p.y - halo, width: halo * 2, height: halo * 2))
+            ctx.fill(ring, with: .color(tint.opacity(0.35)))
+            ctx.fill(Path(ellipseIn: CGRect(x: p.x - dot, y: p.y - dot, width: dot * 2, height: dot * 2)), with: .color(Self.cream))
         }
+    }
+}
+
+extension LNSkyArt {
+    /// A night on Explore: its stops.
+    init(night: ExploreRoute) {
+        self.init(seed: night.title, category: nil, stopCount: max(night.stops.count, night.stopNames.count))
+    }
+
+    /// A place: its kind's icon, and stars that are its own by its name or where it is.
+    init(place type: ExplorePlaceType, name: String? = nil, at coordinate: ExploreCoordinate? = nil) {
+        let spot = coordinate.map { String(format: "%.4f,%.4f", $0.latitude, $0.longitude) }
+        self.init(seed: name ?? spot ?? type.rawValue, category: type.category)
     }
 }

@@ -121,7 +121,7 @@ final class AuthModel: ObservableObject {
     func finishInterruptedSignOut() {
         guard UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey),
               !SupabaseAPI.shared.isLoggedIn else { return }
-        clearThisPhonesAccountData()
+        clearThisPhonesAccountData(keepsNewInvite: true)
         UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
         UserDefaults.standard.synchronize()
     }
@@ -149,7 +149,7 @@ final class AuthModel: ObservableObject {
     private func clearDataLeftBy(_ lastUserId: String?) {
         guard Self.isAccountSwitch(wasSignedIn: lastUserId != nil, previousUserId: lastUserId,
                                    newUserId: SupabaseAPI.shared.userId) else { return }
-        clearThisPhonesAccountData()
+        clearThisPhonesAccountData(keepsNewInvite: true)
     }
 
     /// At launch: the friend's night a link asked for before iOS closed Lore, if it never opened.
@@ -622,9 +622,10 @@ final class AuthModel: ObservableObject {
 
     /// What this phone keeps for the signed-in account that the next person to sign in here must
     /// not get. Log out and delete account both run it, after the session is cleared, so the two
-    /// can't drift apart again.
+    /// can't drift apart again. `keepsNewInvite`: it clears what an earlier account left, so an invite
+    /// link opened since, signed out, stays for the person signing in.
     @MainActor
-    private func clearThisPhonesAccountData() {
+    private func clearThisPhonesAccountData(keepsNewInvite: Bool = false) {
         // Photos still waiting to upload, and their files on disk. An upload pass that is still
         // running checks the queue before each request, so it sends nothing more.
         StopPhotoUploads.shared.removeAll()
@@ -658,13 +659,15 @@ final class AuthModel: ObservableObject {
         ExplorePhotoIndex.shared.clear()
         // The feed's nights that Explore's week sections read.
         WeekNightIndex.shared.clear()
+        // The friends' nights this account has scrolled past, which the feed leaves out.
+        WeekSeenStore.shared.clear()
         // The plans you sent and joined.
         WeekPlans.shared.clear()
         // A place shared from Maps that was still waiting to be shown.
         MapsSaveRouter.shared.request = nil
         // An invite link's unclaimed night: it was for whoever opened the link, not the next
         // person to sign in here.
-        PendingClaimStore().clear()
+        if !(keepsNewInvite && PendingClaimStore().waitsForNextSignIn) { PendingClaimStore().clear() }
         // The "Top x% in NYC" kept for an offline Profile.
         CityRankMemory.removeAll()
         // Activity's rows and the bell's dot: they are this account's.

@@ -20,13 +20,21 @@ struct MorningDebriefView: View {
     /// "Rank it →" (the flow opens on ranking) or "Edit details" (New night out, filled in).
     var onOpenDraft: (FlowState) -> Void = { _ in }
 
+    /// The time now. Screenshots pass a morning, so they come out the same at any hour.
+    var now: () -> Date = { Date() }
+
+    /// Evening, when the greeting says so, as last checked on coming back to Lore. A debrief can be
+    /// opened, or left up, until then. Nil: not left since it opened.
+    @State private var eveningOnReturn: Bool?
+    @Environment(\.scenePhase) private var scenePhase
+
+    var isEvening: Bool { eveningOnReturn ?? MorningRecap.isEvening(now: now(), calendar: .current) }
+
     private var recentNight: Evening? {
-        let cal = Calendar.current
-        let recentDates: Set<String> = [isoString(Date()),
-                                        isoString(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date())]
+        let last = MorningRecap.lastNight(now: now(), calendar: .current)
         return model.db.eveningRank
             .compactMap { model.db.evenings[$0] }
-            .first { recentDates.contains($0.date) }
+            .first { $0.date == last }
     }
 
     var body: some View {
@@ -66,11 +74,15 @@ struct MorningDebriefView: View {
                 .padding(Theme.spaceXL)
             }
         }
+        .onChange(of: scenePhase) { _, _ in
+            eveningOnReturn = MorningRecap.isEvening(now: now(), calendar: .current)
+        }
     }
 
     /// What VoiceOver reads for the greeting, however it's laid out.
-    static func greetingLabel(name: String) -> String {
-        name.isEmpty ? "Good morning" : "Good morning, \(name)"
+    static func greetingLabel(name: String, evening: Bool = false) -> String {
+        let hello = evening ? "Good evening" : "Good morning"
+        return name.isEmpty ? hello : "\(hello), \(name)"
     }
 
     /// The greeting's font. At the accessibility sizes the display face is so large that even
@@ -83,6 +95,8 @@ struct MorningDebriefView: View {
 
     static let greetingFirstLine = "Good morning,"
     static let greetingShortFirstLine = "Morning,"
+    static let eveningFirstLine = "Good evening,"
+    static let eveningShortFirstLine = "Evening,"
 
     private func twoLineGreeting(_ firstLine: String, name: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -95,7 +109,7 @@ struct MorningDebriefView: View {
         // One spoken label. `.combine` would join the two lines with its own ", ",
         // reading "Good morning,, maya_f".
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(MorningDebriefView.greetingLabel(name: name))
+        .accessibilityLabel(MorningDebriefView.greetingLabel(name: name, evening: isEvening))
         .accessibilityAddTraits(.isHeader)
     }
 
@@ -106,22 +120,24 @@ struct MorningDebriefView: View {
         let name = auth.currentUsername
         if name.isEmpty {
             ViewThatFits(in: .horizontal) {
-                Text("Good morning")
-                Text("Morning")
+                Text(isEvening ? "Good evening" : "Good morning")
+                Text(isEvening ? "Evening" : "Morning")
             }
             .font(greetingFont).foregroundColor(Theme.text)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(MorningDebriefView.greetingLabel(name: ""))
+            .accessibilityLabel(MorningDebriefView.greetingLabel(name: "", evening: isEvening))
             .accessibilityAddTraits(.isHeader)
         } else {
             ViewThatFits(in: .horizontal) {
-                Text("Good morning, \(name)")
+                Text(MorningDebriefView.greetingLabel(name: name, evening: isEvening))
                     .font(greetingFont).foregroundColor(Theme.text)
                     .accessibilityAddTraits(.isHeader)
-                twoLineGreeting(MorningDebriefView.greetingFirstLine, name: name)
+                twoLineGreeting(isEvening ? MorningDebriefView.eveningFirstLine
+                                : MorningDebriefView.greetingFirstLine, name: name)
                 // At the largest sizes even "Good morning," is wider than the screen, which split
                 // it one word per line; "Morning," keeps the greeting to two lines.
-                twoLineGreeting(MorningDebriefView.greetingShortFirstLine, name: name)
+                twoLineGreeting(isEvening ? MorningDebriefView.eveningShortFirstLine
+                                : MorningDebriefView.greetingShortFirstLine, name: name)
             }
         }
     }
@@ -621,6 +637,14 @@ final class AutoDraftModel: ObservableObject {
         /// Still asking "Were you here?".
         var asking: Bool { !isSure && !confirmed }
 
+        /// The map spot the stop keeps on a night. Someone's place, and a street with no place on it
+        /// (often a friend's home), keep none.
+        var savedSpot: (latitude: Double?, longitude: Double?) {
+            guard !isUnplaced else { return (nil, nil) }
+            return PrivatePlace.coordinates(subtype: isPrivatePlace ? PrivatePlace.subtype : nil,
+                                            latitude: latitude, longitude: longitude)
+        }
+
         /// Where the stop is, for the city a search stays in (`PlaceSearchCity`).
         var searchSpot: StopSearchMapModel.Spot {
             StopSearchMapModel.Spot(name: name, area: area, latitude: latitude, longitude: longitude)
@@ -672,7 +696,7 @@ final class AutoDraftModel: ObservableObject {
          dismissals: NightDraftDismissalStore = .shared) {
         self.nightDate = nightDate
         self.sources = sources
-        self.calendar = calendar
+        self.calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
         self.now = now
         self.dismissals = dismissals
         self.loggedPlaces = loggedPlaces
@@ -711,9 +735,11 @@ final class AutoDraftModel: ObservableObject {
     /// (`NightDraftDismissalStore`).
     static func hasMaterial(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
                             now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) -> Bool {
+        let calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
         guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
+              let photoWindow = NightDraftRules.photoWindow(nightDate: nightDate, calendar: calendar),
               !dismissals.isDismissed(nightDate: nightDate, sources: sources, calendar: calendar) else { return false }
-        return material(events: sources.events(in: window), photos: sources.photos(in: window),
+        return material(events: sources.events(in: window), photos: sources.photos(in: photoWindow),
                         nightDate: nightDate, sources: sources, calendar: calendar, now: now)
     }
 
@@ -721,8 +747,10 @@ final class AutoDraftModel: ObservableObject {
     /// last night" and the check on opening Lore use, so neither waits on EventKit or PhotoKit.
     static func hasMaterialAsync(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
                                  now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) async -> Bool {
-        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return false }
-        let photos = await sources.loadPhotos(in: window)
+        let calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
+              let photoWindow = NightDraftRules.photoWindow(nightDate: nightDate, calendar: calendar) else { return false }
+        let photos = await sources.loadPhotos(in: photoWindow)
         guard !dismissals.all.isDismissed(nightDate: nightDate, photoIds: photos.map(\.id)) else { return false }
         let events = await sources.loadEvents(in: window)
         return material(events: events, photos: photos, nightDate: nightDate,
@@ -755,6 +783,15 @@ final class AutoDraftModel: ObservableObject {
         return night
     }
 
+    /// Something on the draft was answered: a stop confirmed, changed or taken off.
+    private var isAnswered: Bool { stops.contains(where: \.confirmed) || !takenOff.isEmpty }
+
+    /// Whether this draft, on screen, stays when `night`'s is asked for: it is that night's, or it has
+    /// answers a new one would lose.
+    func staysOnScreen(asking night: String) -> Bool {
+        isAnswered || (night == nightDate && phase != .nothing)
+    }
+
     /// "Not a night out": kept on this phone for this night, with the photos its window has now,
     /// so "+", the debrief and New night out don't offer it again (`NightDraftDismissalStore`).
     /// What was answered on the draft is forgotten too (`putAway`).
@@ -784,16 +821,18 @@ final class AutoDraftModel: ObservableObject {
         // answered on the one before no longer stands.
         feedback?.discard(nightDate: nightDate)
         photoAccess = sources.photoAccess
-        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else {
+        // The photos are read from 2 PM, the calendar from 6 PM.
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
+              let photoWindow = NightDraftRules.photoWindow(nightDate: nightDate, calendar: calendar) else {
             phase = .nothing
             return
         }
         // How the phone was moving, when that's read: a visit it rode or walked through isn't a
         // stop, and a photo from the cab has no place of its own. With nothing to go by, the
         // visits and photos are as they were.
-        let motion = await sources.motion(in: window)
+        let motion = await sources.motion(in: photoWindow)
         let visits = VisitMotionFilter.leavingOutPassing(sources.visits(), samples: motion)
-        let photos = VisitMotionFilter.unplacingRides(await sources.loadPhotos(in: window), samples: motion)
+        let photos = VisitMotionFilter.unplacingRides(await sources.loadPhotos(in: photoWindow), samples: motion)
         // The evening's calendar: an event names the stop at its time and place, or becomes a
         // "Were you here?" stop of its own.
         let calendarEvents = await sources.loadEvents(in: window)
@@ -801,7 +840,8 @@ final class AutoDraftModel: ObservableObject {
         let found = NightDraftRules.candidateStops(visits: visits, photos: photos, nightDate: nightDate,
                                                    now: now(), calendar: calendar)
         // A night has a handful of stops; a long day of errands shouldn't mean dozens of lookups.
-        let possible = Array(NightDraftRules.addingEvents(events, to: found).prefix(8))
+        let possible = NightDraftRules.lookupStops(NightDraftRules.addingEvents(events, to: found),
+                                                   nightDate: nightDate, calendar: calendar)
         let history = PlaceHistory(logged: await loggedPlaces(), corrections: corrections?.all ?? [])
         let reader = sources
         // A lone photo from the back of a cab isn't a stop. The few photo stops that are only a
@@ -1213,26 +1253,31 @@ final class AutoDraftModel: ObservableObject {
     /// stop kept on the card with its place, time and up to 6 photos (and how many more stayed
     /// in the library, for "+2 more in your library"). Nil with no stops left.
     func makeFlow() async -> FlowState? {
-        let kept = includedStops
-        guard !kept.isEmpty else { return nil }
+        guard !includedStops.isEmpty else { return nil }
         opening = true
         defer { opening = false }
+        // The card can still be edited while photos load (iCloud), so this goes on until the photos
+        // of the stops as they are now are all read.
+        var images: [String: UIImage] = [:]
+        var tried = Set<String>()
+        while let id = includedStops.lazy.flatMap({ NightDraftRules.pickPhotos($0.photoIds) })
+            .first(where: { !tried.contains($0) }) {
+            // The debrief was closed while the photos loaded: nothing opens.
+            guard !Task.isCancelled else { return nil }
+            tried.insert(id)
+            images[id] = await sources.image(for: id)
+        }
+        let kept = includedStops
+        guard !Task.isCancelled, !kept.isEmpty else { return nil }
         var flow = FlowState()
         flow.date = nightDate
         // A calendar event names the night only through a stop that's kept (sure, or "Were you
         // here?" answered Yes): a plan the person said No to doesn't title the night.
         flow.title = NightDraftText.title(names: kept.map(\.name), eventTitles: kept.map(\.eventTitle))
         for stop in kept {
-            // Someone's place, and a street with no place on it, keep no map spot.
             let subtype = stop.isPrivatePlace ? PrivatePlace.subtype : nil
-            let spot = PrivatePlace.coordinates(subtype: subtype, latitude: stop.isUnplaced ? nil : stop.latitude,
-                                                longitude: stop.isUnplaced ? nil : stop.longitude)
-            var photos: [UIImage] = []
-            for id in NightDraftRules.pickPhotos(stop.photoIds) {
-                // The debrief was closed while the photos loaded: nothing opens.
-                guard !Task.isCancelled else { return nil }
-                if let image = await sources.image(for: id) { photos.append(image) }
-            }
+            let spot = stop.savedSpot
+            let photos = NightDraftRules.pickPhotos(stop.photoIds).compactMap { images[$0] }
             flow.stops.append(StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
                                         subtype: subtype, area: stop.area, pending: false,
                                         timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),
@@ -1259,9 +1304,9 @@ final class NightDraftDismissalStore {
 
     var all: NightDraftDismissals { NightDraftDismissals.decoded(defaults.data(forKey: Self.key)) }
 
-    /// The ids of the photos in `nightDate`'s window now (none without access or a window).
+    /// The ids of the photos a draft of `nightDate` reads now, from 2 PM (none without access or a window).
     static func windowPhotoIds(nightDate: String, sources: NightDraftSources, calendar: Calendar) -> [String] {
-        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return [] }
+        guard let window = NightDraftRules.photoWindow(nightDate: nightDate, calendar: calendar) else { return [] }
         return sources.photos(in: window).map(\.id)
     }
 
@@ -1327,8 +1372,14 @@ final class DeviceNightDraftSources: NightDraftSources {
         return await Task.detached(priority: .userInitiated) { Self.readPhotos(in: window) }.value
     }
 
-    /// Any thread: PhotoKit's fetches are safe off the main one.
+    /// Any thread: PhotoKit's fetches are safe off the main one. The afternoon and the evening are
+    /// read apart (`PhotoSuggestRules.reads`): a read stops at its first 500, and an afternoon with
+    /// more than that would leave the night out.
     private nonisolated static func readPhotos(in window: DateInterval) -> [DraftPhoto] {
+        PhotoSuggestRules.reads(window, calendar: .current).flatMap { readPart($0) }
+    }
+
+    private nonisolated static func readPart(_ window: DateInterval) -> [DraftPhoto] {
         let options = PHFetchOptions()
         options.predicate = Self.mediaPredicate(in: window)
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
@@ -1491,7 +1542,9 @@ struct NightDraftCard<Fallback: View>: View {
                 if draft.photoAccess == .denied { photosOff.padding(.top, Theme.spaceLG) }
             }
         }
-        .task { await draft.buildIfNeeded() }
+        // By draft: a second one put in this card's place has to be built too, or it says
+        // "Drafting last night…" for good.
+        .task(id: ObjectIdentifier(draft)) { await draft.buildIfNeeded() }
         // Back from iOS Settings, where photo access may have been turned on.
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
@@ -1998,6 +2051,8 @@ enum AutoDraftShots {
                           "autodraft-changed", "autodraft-yes", "autodraft-no", "autodraft-photos-denied",
                           "autodraft-photos-limited"]
     static let nightDate = "2026-12-12"
+    /// When the draft is looked at: 9 AM the morning after.
+    static var morning: Date { at(13, 9) }
     /// The made-up account's name in the greeting ("Good morning, Riley").
     static let username = "Riley"
 
@@ -2160,8 +2215,15 @@ struct AutoDraftShotScreen: View {
     }
 
     private func debrief(_ draft: AutoDraftModel) -> some View {
+        Self.debrief(draft, auth: auth)
+    }
+
+    /// Always in the morning. By the real clock, a run after 5 PM said "Good evening" and every
+    /// screen here came out changed.
+    static func debrief(_ draft: AutoDraftModel, auth: AuthModel) -> MorningDebriefView {
         MorningDebriefView(model: AppModel(), auth: auth, isPresented: .constant(true),
-                           onEditNight: { _ in }, onStartNight: {}, draft: draft)
+                           onEditNight: { _ in }, onStartNight: {}, draft: draft,
+                           now: { AutoDraftShots.morning })
     }
 }
 #endif

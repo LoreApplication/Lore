@@ -120,13 +120,20 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertEqual(stopPeopleWrites(NightGroups(), icons: [sam], stops: OverlapShots.stops), [])
     }
 
-    func testStopDraftsComeInNightOrderKeepingTheirSavedPlace() {
+    /// The night is saved in time order, not in the order its stops were added, so a stop's place
+    /// (its `sort_order`) is its place in that list.
+    func testStopDraftsComeInNightOrderNumberedAsTheNightIsSaved() {
         var a = StopDraft(tmpId: "a", name: "Pacha", category: .club)
         a.timeMinutes = 75
         var b = StopDraft(tmpId: "b", name: "Le Bain", category: .drinks)
         b.timeMinutes = 23 * 60
         XCTAssertEqual(StopPeopleDraft.from([a, b]).map(\.name), ["Le Bain", "Pacha"])
-        XCTAssertEqual(StopPeopleDraft.from([a, b]).map(\.id), [1, 0])
+        XCTAssertEqual(StopPeopleDraft.from([a, b]).map(\.id), [0, 1])
+        var flow = FlowState()
+        flow.stops = [a, b]
+        let saved = RankSession(flow: flow, db: emptyDatabase())
+        let order = (saved.work.evenings[saved.eveningId]?.stopIds ?? []).compactMap { saved.work.items[$0]?.name }
+        XCTAssertEqual(order, StopPeopleDraft.from([a, b]).map(\.name))
     }
 
     func testAppModelWritesStopPeopleThroughTheService() async throws {

@@ -41,6 +41,31 @@ final class LogRankerTests: XCTestCase {
         return r
     }
 
+    /// One answer can place two stops of a category. The first one's `index` is its place before the
+    /// second landed, which is why its climb screen leaves the second out (RankSession.climbInfo).
+    func testOneAnswerCanPlaceTwoStopsAndTheFirstIsWhereItWas() throws {
+        var r = LogRanker(stops: [LogRankStop(id: "lucien", category: .dinner), LogRankStop(id: "carbone", category: .dinner)],
+                          nightId: "n", lists: [.dinner: [RankedItem(id: "d1", bucket: .loved), RankedItem(id: "d2", bucket: .fine)]],
+                          nights: items(["n1"], .loved))
+        r.gut(.loved)
+        r.gut(.fine)
+        XCTAssertEqual(r.step, .compare(stop: 0, opponentId: "d1"))
+        r.choose(newIsBetter: false)
+        XCTAssertEqual(r.step, .compare(stop: 1, opponentId: "d2"))
+        XCTAssertEqual(r.placements.map(\.stopId), ["lucien"])
+
+        // Carbone Meh instead: nothing to compare it with, so one answer places both.
+        var both = LogRanker(stops: r.stops, nightId: "n",
+                             lists: [.dinner: [RankedItem(id: "d1", bucket: .loved), RankedItem(id: "d2", bucket: .fine)]],
+                             nights: items(["n1"], .loved))
+        both.gut(.loved)
+        both.gut(.meh)
+        both.choose(newIsBetter: false)
+        XCTAssertEqual(both.placements.map(\.stopId), ["lucien", "carbone"])
+        XCTAssertEqual(both.placements.first?.index, 1)
+        XCTAssertEqual(both.lists[.dinner]?.map(\.id), ["d1", "lucien", "d2", "carbone"])
+    }
+
     /// A small deterministic random source, so the property checks repeat exactly.
     private struct Rand {
         var state: UInt64

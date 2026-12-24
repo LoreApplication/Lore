@@ -221,10 +221,10 @@ struct MapsImportSheet: View {
         case .matching(let done, let total):
             MapsMatchingView(done: done, total: total, stopping: model.stopping, onStop: { model.stop() })
         case .result(let added, let unmatched):
-            resultScreen(added: added, waiting: unmatched,
+            resultScreen(added: added,
                          detail: MapsImportCopy.resultDetail(added: added, unmatched: unmatched))
         case .stopped(let added, let waiting):
-            resultScreen(added: added, waiting: waiting,
+            resultScreen(added: added,
                          detail: MapsImportCopy.stoppedDetail(added: added, waiting: waiting))
         }
     }
@@ -302,7 +302,7 @@ struct MapsImportSheet: View {
 
     // MARK: Result
 
-    private func resultScreen(added: Int, waiting: Int, detail: String) -> some View {
+    private func resultScreen(added: Int, detail: String) -> some View {
         ScreenWithActions {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 Image(systemName: "bookmark.fill")
@@ -320,8 +320,9 @@ struct MapsImportSheet: View {
             .padding(.top, Theme.spaceXL)
         } actions: {
             VStack(spacing: Theme.spaceSM) {
-                if waiting > 0 {
-                    MapsOutlineButton(title: MapsImportCopy.reviewAction(waiting)) { showsReview = true }
+                // What is in Review now: fewer once some have been found or skipped there.
+                if !model.review.isEmpty {
+                    MapsOutlineButton(title: MapsImportCopy.reviewAction(model.review.count)) { showsReview = true }
                 }
                 PrimaryButton(title: MapsImportCopy.done) { isPresented = false }
             }

@@ -24,6 +24,14 @@ final class ProfileSimpleTests: XCTestCase {
 
     // MARK: People names
 
+    /// Profile stats count each person named, not the line ("Sam and Nia" was one person).
+    func testNamedPeopleAreThePeopleInTheLine() {
+        XCTAssertEqual(namedPeople(fromWithText: "Sam and Nia"), ["Sam", "Nia"])
+        XCTAssertEqual(namedPeople(fromWithText: "Sam, Nia and 2 more"), ["Sam", "Nia"])
+        XCTAssertEqual(namedPeople(fromWithText: "Sam"), ["Sam"])
+        XCTAssertEqual(namedPeople(fromWithText: "  "), [])
+    }
+
     func testNamesFromTheWithLine() {
         XCTAssertEqual(peopleNames(fromWithText: "Jess, Theo +3"), ["Jess", "Theo"])
         XCTAssertEqual(peopleNames(fromWithText: "Sam & Nia"), ["Sam", "Nia"])

@@ -180,6 +180,20 @@ final class PhotoPlaceSuggestTests: XCTestCase {
         XCTAssertEqual(PhotoSuggestRules.shortlist(all, window: window, calendar: calendar, limit: 0), [])
     }
 
+    /// The library is read in two goes, so a full daytime can't use up the evening's share.
+    func testTheEveningIsReadOnItsOwn() throws {
+        XCTAssertEqual(PhotoSuggestRules.reads(window, calendar: calendar),
+                       [DateInterval(start: at(19, 7), end: at(19, 18)), DateInterval(start: at(19, 18), end: at(20, 7))])
+        // A photo on the hour is in one of them, not both.
+        let six = [photo("six", at(19, 18), smalls)]
+        let read = PhotoSuggestRules.reads(window, calendar: calendar).flatMap { PhotoSuggestRules.photosOfDay(six, window: $0) }
+        XCTAssertEqual(read.map(\.id), ["six"])
+        // The day the clocks change, they still meet and cover it.
+        let change = try XCTUnwrap(PhotoSuggestRules.window(date: "2026-03-07", calendar: calendar))
+        let parts = PhotoSuggestRules.reads(change, calendar: calendar)
+        XCTAssertEqual(parts.map(\.duration).reduce(0, +), change.duration)
+    }
+
     // MARK: What's offered
 
     func testTwoGroupsAtOnePlaceAreOneSuggestion() {
@@ -192,6 +206,20 @@ final class PhotoPlaceSuggestTests: XCTestCase {
         // Another branch of the same name, across town, is its own place.
         list = PhotoSuggestRules.adding(suggestion("The Standard", far, ["c"], at(19, 20)), to: list)
         XCTAssertEqual(list.map(\.photoIds), [["c"], ["a", "b"]])
+    }
+
+    /// One place found from two groups of photos, lunch at one end and the night at the other: the
+    /// stop is the night's, as when one group holds both (`testTheEveningGivesTheTime`).
+    func testTwoGroupsAtOnePlaceKeepTheEveningsTime() {
+        let lunch = suggestion("The Standard", smalls, ["l"], at(19, 13))
+        let night = suggestion("Standard", north(smalls, 80), ["n"], at(19, 22))
+        for (first, second) in [(lunch, night), (night, lunch)] {
+            let one = PhotoSuggestRules.adding(first, to: [], window: window, calendar: calendar)
+            let both = PhotoSuggestRules.adding(second, to: one, window: window, calendar: calendar)
+            XCTAssertEqual(both.map(\.at), [at(19, 22)])
+            XCTAssertEqual(both.first?.photoIds, ["l", "n"])
+            XCTAssertEqual(both.first?.first, at(19, 13))
+        }
     }
 
     func testSuggestionsAreInTimeOrderPastMidnight() {
@@ -217,6 +245,15 @@ final class PhotoPlaceSuggestTests: XCTestCase {
         // Next door, but hours earlier: a different stop.
         XCTAssertEqual(left([stop("Mezzrow", 20 * 60, north(smalls, 30))]), ["Smalls", "Pacha"])
         XCTAssertEqual(left([stop("Smalls", 80, far)]), ["Smalls", "Pacha"], "a namesake across town")
+    }
+
+    /// "Smalls?" changed to a place too far from its photos to cover them (the search, or a far
+    /// alternative): the screen passes the guess itself too, so it isn't offered right back.
+    func testAGuessChangedToAFarPlaceStaysAway() {
+        let list = [suggestion("Smalls", smalls, ["s"], at(20, 1, 20), sure: false)]
+        let changed = stop("Mezzrow", 80, north(smalls, 180))
+        XCTAssertEqual(PhotoSuggestRules.remaining(list, stops: [changed], calendar: calendar).count, 1)
+        XCTAssertEqual(PhotoSuggestRules.remaining(list, stops: [changed, stop("Smalls", 80, smalls)], calendar: calendar), [])
     }
 
     /// Hopping next door inside the hour: adding the first bar doesn't take the second one away.

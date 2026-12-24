@@ -207,6 +207,8 @@ struct ClipNightScreen: View {
         .safeAreaInset(edge: .bottom) {
             Button(kind == .added ? ClipCopy.addedButton : ClipCopy.sharedButton) { model.startTake() }
                 .buttonStyle(ClipGradientButtonStyle())
+                .disabled(model.starting)
+                .overlay { if model.starting { ProgressView().tint(ClipStyle.text) } }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
         }
@@ -376,7 +378,7 @@ struct ClipTakeScreen: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let favorites = night.stops.filter { !$0.isPrivatePlace }.map(\.name)
+        let favorites = ClipRules.favorites(night)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 12) {
@@ -448,30 +450,33 @@ struct ClipTakeScreen: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 32)
 
-                HStack(alignment: .firstTextBaseline) {
-                    Text(ClipCopy.favoriteLabel).clipMono()
-                    Spacer()
-                    Text(ClipCopy.favoriteHint).clipMono()
-                }
-                .padding(EdgeInsets(top: 22, leading: 24, bottom: 10, trailing: 24))
-
-                ClipFlowLayout(spacing: 8) {
-                    ForEach(favorites, id: \.self) { name in
-                        let on = model.favorite == name
-                        Button { model.favorite = name } label: {
-                            Text(name)
-                                .font(ClipStyle.font(.sansSemibold, 15))
-                                .foregroundStyle(on ? ClipStyle.background : ClipStyle.text)
-                                .padding(.horizontal, 16)
-                                .frame(minHeight: 46)
-                                .background(Capsule().fill(on ? ClipStyle.text : ClipStyle.fill))
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(ClipPressStyle())
-                        .accessibilityAddTraits(on ? [.isSelected] : [])
+                // A night with only private places has no stop to pick.
+                if !favorites.isEmpty {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(ClipCopy.favoriteLabel).clipMono()
+                        Spacer()
+                        Text(ClipCopy.favoriteHint).clipMono()
                     }
+                    .padding(EdgeInsets(top: 22, leading: 24, bottom: 10, trailing: 24))
+
+                    ClipFlowLayout(spacing: 8) {
+                        ForEach(favorites, id: \.self) { name in
+                            let on = model.favorite == name
+                            Button { model.favorite = name } label: {
+                                Text(name)
+                                    .font(ClipStyle.font(.sansSemibold, 15))
+                                    .foregroundStyle(on ? ClipStyle.background : ClipStyle.text)
+                                    .padding(.horizontal, 16)
+                                    .frame(minHeight: 46)
+                                    .background(Capsule().fill(on ? ClipStyle.text : ClipStyle.fill))
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(ClipPressStyle())
+                            .accessibilityAddTraits(on ? [.isSelected] : [])
+                        }
+                    }
+                    .padding(.horizontal, 16)
                 }
-                .padding(.horizontal, 16)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -667,6 +672,8 @@ struct ClipTakeCard: View {
 struct ClipMessageScreen: View {
     let title: String
     let detail: String
+    /// "Try again", when trying again could help.
+    var onRetry: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -678,6 +685,11 @@ struct ClipMessageScreen: View {
                 .font(ClipStyle.font(.sans, 15.5))
                 .foregroundStyle(ClipStyle.text2)
                 .fixedSize(horizontal: false, vertical: true)
+            if let onRetry {
+                Button(ClipCopy.tryAgain, action: onRetry)
+                    .buttonStyle(ClipGradientButtonStyle())
+                    .padding(.top, 16)
+            }
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

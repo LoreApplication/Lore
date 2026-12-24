@@ -74,6 +74,55 @@ final class NightDraftTests: XCTestCase {
 
     func testNoWindowForSomethingThatIsntADate() {
         XCTAssertNil(NightDraftRules.window(nightDate: "Dec 12", calendar: calendar))
+        XCTAssertNil(NightDraftRules.photoWindow(nightDate: "Dec 12", calendar: calendar))
+    }
+
+    // MARK: Photos from 2 PM (BUG-DEC23-46)
+
+    /// The app read the library for `window`, from 6 PM, so the afternoon's photos never got here.
+    func testPhotosAreReadFromTwoPMToSevenAM() throws {
+        let w = try XCTUnwrap(NightDraftRules.photoWindow(nightDate: night, calendar: calendar))
+        XCTAssertEqual(w.start, at(12, 14))
+        XCTAssertEqual(w.end, at(13, 7))
+        // The phone's library is read in two parts, so a busy afternoon can't use up the night's.
+        XCTAssertEqual(PhotoSuggestRules.reads(w, calendar: calendar),
+                       [DateInterval(start: at(12, 14), end: at(12, 18)), DateInterval(start: at(12, 18), end: at(13, 7))])
+    }
+
+    func testAPhotoCountsFromTwoPMOnTheDot() {
+        let evening = visit(leBain, at(12, 22), at(13, 1))
+        func dinerPhotos(_ photos: [DraftPhoto]) -> [String] {
+            NightDraftRules.candidateStops(visits: [evening], photos: photos, nightDate: night, now: at(13, 10), calendar: calendar)
+                .filter { $0.source == .photos }.flatMap(\.photoIds)
+        }
+        let afterTwo = [photo("14:00", at(12, 14), diner), photo("14:05", at(12, 14, 5), diner), photo("14:10", at(12, 14, 10), diner)]
+        XCTAssertEqual(dinerPhotos([photo("13:59", at(12, 13, 59), diner)] + afterTwo), ["14:00", "14:05", "14:10"])
+        XCTAssertEqual(dinerPhotos([photo("13:58", at(12, 13, 58), diner), photo("13:59", at(12, 13, 59), diner)]
+                                   + afterTwo.prefix(2)), [], "two from 2 PM on aren't a stop, whatever came before")
+    }
+
+    func testAnAfternoonAtHomeIsntAStop() {
+        func stops(_ day: Int, _ hour: Int) -> [DraftStop] {
+            let photos = (0..<3).map { photo("p\($0)", at(day, hour, $0 * 5), north(home, 30)) }
+            return NightDraftRules.candidateStops(visits: saturdayLog, photos: photos, nightDate: night, now: at(13, 10), calendar: calendar)
+                .filter { $0.source == .photos }
+        }
+        XCTAssertEqual(stops(12, 15).count, 0, "3 PM, where you sleep")
+        XCTAssertEqual(stops(12, 20).count, 1, "photos from the evening at home count as they did")
+    }
+
+    func testALongAfternoonNeverPushesTheNightOffItsDraft() {
+        func stop(_ day: Int, _ hour: Int, _ minute: Int = 0) -> DraftStop {
+            let from = at(day, hour, minute)
+            return DraftStop(source: .photos, arrival: from, departure: from.addingTimeInterval(600),
+                             latitude: diner.lat, longitude: diner.lon)
+        }
+        let afternoon = (0..<9).map { stop(12, 14 + $0 / 3, $0 % 3 * 20) }
+        let evening = [stop(12, 20), stop(12, 23), stop(13, 1)]
+        let kept = NightDraftRules.lookupStops(afternoon + evening, nightDate: night, calendar: calendar)
+        XCTAssertEqual(kept.count, NightDraftRules.maxLookups)
+        XCTAssertEqual(kept.map(\.arrival), (afternoon.suffix(5) + evening).map(\.arrival), "the night, then the latest of the day")
+        XCTAssertEqual(NightDraftRules.lookupStops(evening, nightDate: night, calendar: calendar), evening)
     }
 
     func testTheDraftIsForLastNightFromSevenAMUntilSevenPM() {
@@ -401,6 +450,9 @@ final class NightDraftTests: XCTestCase {
         XCTAssertEqual(NightDraftRules.timelineMinutes(at(13, 1, 7), calendar: calendar), 65)
         XCTAssertEqual(NightDraftRules.timelineMinutes(at(13, 1, 8), calendar: calendar), 70)
         XCTAssertEqual(NightDraftRules.timelineMinutes(at(12, 23, 58), calendar: calendar), 0, "wraps to midnight")
+        // The night's last minutes don't round into the next day, where they'd sort first.
+        XCTAssertEqual(NightDraftRules.timelineMinutes(at(13, 6, 58), calendar: calendar), 6 * 60 + 55)
+        XCTAssertEqual(NightDraftRules.timelineMinutes(at(13, 7, 1), calendar: calendar), 7 * 60)
     }
 
     func testPhotosAreSpreadAcrossTheStay() {

@@ -435,6 +435,13 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
         // sends no new callback for an unchanged fragment, so turning the spinner on here would
         // leave it spinning for good.
         guard q != activeQuery else { return }
+        // Other text altogether (pasted, or typed over a selection): the last search's places aren't
+        // about it. While it is only being typed further they stay, so the list doesn't flicker.
+        if !Self.continues(activeQuery, q) {
+            suggestions = []
+            spots = []
+            results = []
+        }
         activeQuery = q
         isSearching = true
         hasError = false
@@ -444,6 +451,12 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
         foundNothing = false
         completer.queryFragment = q
         findSpots(q)
+    }
+
+    /// One text is the other typed further, or with letters taken back.
+    private static func continues(_ a: String, _ b: String) -> Bool {
+        let a = a.lowercased(), b = b.lowercased()
+        return a.hasPrefix(b) || b.hasPrefix(a)
     }
 
     /// One map search per pause in typing: the last one is cancelled when the text changes.
@@ -478,7 +491,9 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
 
     nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
         let items = completer.results
+        let query = completer.queryFragment
         Task { @MainActor in
+            guard self.isCurrent(query) else { return }
             self.showSuggestions(items.prefix(6).map { c in
                 PlaceResult(name: c.title, category: .other, tag: c.subtitle.isEmpty ? nil : c.subtitle,
                             area: nil, price: nil, completion: c,
@@ -486,6 +501,10 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
             })
         }
     }
+
+    /// Whether an answer is for the text searched now. It arrives a moment after MapKit sent it, when
+    /// the field may already say something else. Internal so tests can ask.
+    func isCurrent(_ query: String) -> Bool { !activeQuery.isEmpty && query == completer.queryFragment }
 
     /// The completer answered. Internal, not private, so tests can play a MapKit answer.
     func showSuggestions(_ places: [PlaceResult]) {
@@ -506,7 +525,10 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
 
     nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
         ErrorReporter.shared.report(error, source: "place_search.complete")
-        Task { @MainActor in self.suggestionsDidFail() }
+        let query = completer.queryFragment
+        Task { @MainActor in
+            if self.isCurrent(query) { self.suggestionsDidFail() }
+        }
     }
 
     /// The completer couldn't answer. Internal, not private, so tests can play a failure.

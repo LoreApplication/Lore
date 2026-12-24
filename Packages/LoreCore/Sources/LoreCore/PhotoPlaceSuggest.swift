@@ -103,7 +103,7 @@ public enum PhotoSuggestRules {
     /// in `calendar`'s time zone. A night runs past midnight, so 1:30 AM belongs to the evening
     /// before it, as it does everywhere in Lore (the morning draft, `visitNightDate`, a stop's place
     /// on the timeline), and no photo is ever offered on two dates. It starts at 7 AM and not at the
-    /// draft's 6 PM because this is what you ask for, not what Lore fills in: lunch or a day party
+    /// draft's 2 PM because this is what you ask for, not what Lore fills in: lunch or a day party
     /// counts. Nil for a date that isn't one.
     public static func window(date: String, calendar: Calendar) -> DateInterval? {
         guard let day = storedDayDate(date, timeZone: calendar.timeZone),
@@ -119,6 +119,16 @@ public enum PhotoSuggestRules {
     public static func photosOfDay(_ photos: [DraftPhoto], window: DateInterval) -> [DraftPhoto] {
         photos.filter { !$0.isScreenshot && !$0.isVideo && $0.takenAt >= window.start && $0.takenAt < window.end }
             .sorted { ($0.takenAt, $0.id) < ($1.takenAt, $1.id) }
+    }
+
+    /// `window` as it's read from the library: the daytime, then the evening (`isEvening`). One read
+    /// of the library is capped, oldest first, so a single read of a day with hundreds of photos
+    /// before dark never reached the night out.
+    public static func reads(_ window: DateInterval, calendar: Calendar) -> [DateInterval] {
+        guard let evening = calendar.date(bySettingHour: NightDraftRules.nightStartHour, minute: 0, second: 0,
+                                          of: window.start),
+              evening > window.start, evening < window.end else { return [window] }
+        return [DateInterval(start: window.start, end: evening), DateInterval(start: evening, end: window.end)]
     }
 
     // MARK: Which photos are one place
@@ -193,8 +203,11 @@ public enum PhotoSuggestRules {
     // MARK: What's offered
 
     /// `list` with `new` on it, in time order. Two clusters that turned out to be one place are one
-    /// suggestion, with both their photos and the earlier time.
-    public static func adding(_ new: PhotoPlaceSuggestion, to list: [PhotoPlaceSuggestion]) -> [PhotoPlaceSuggestion] {
+    /// suggestion, with both their photos and the earlier time; the evening's, when only one of them
+    /// was there in the evening, as within one cluster (lunch at one end of a food hall and drinks at
+    /// the other is a stop at night).
+    public static func adding(_ new: PhotoPlaceSuggestion, to list: [PhotoPlaceSuggestion],
+                              window: DateInterval? = nil, calendar: Calendar = .current) -> [PhotoPlaceSuggestion] {
         var out = list
         if let i = out.firstIndex(where: {
             isSameName($0.place.name, $0.place.latitude, $0.place.longitude,
@@ -202,7 +215,10 @@ public enum PhotoSuggestRules {
         }) {
             let old = out[i]
             out[i].photoIds = new.first < old.first ? new.photoIds + old.photoIds : old.photoIds + new.photoIds
-            out[i].at = min(old.at, new.at)
+            let evening = [old.at, new.at].filter { at in
+                window.map { isEvening(at, window: $0, calendar: calendar) } ?? false
+            }
+            out[i].at = evening.min() ?? min(old.at, new.at)
             out[i].first = min(old.first, new.first)
             out[i].last = max(old.last, new.last)
         } else {

@@ -2,7 +2,7 @@ import Foundation
 
 // "Not a night out" on a drafted night stays said (#370). Tapping + after it offered the same
 // night from the same photos again: nothing remembered the answer. Now each answer is kept on
-// this phone for the night it was about (6 PM to 7 AM, `NightDraftRules.window`) with the
+// this phone for the night it was about (2 PM to 7 AM, `NightDraftRules.photoWindow`) with the
 // photos that night had then. The draft never comes back for that night, on "+", "Log last
 // night", the morning debrief or New night out's own photo fill, unless new photos turn up in
 // that window: at least `NightDraftDismissals.newPhotosToOfferAgain` that weren't there before.

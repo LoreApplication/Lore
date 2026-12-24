@@ -124,9 +124,11 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         refreshAlwaysAsk()
     }
 
-    /// False while this account's first run hasn't finished on this phone: step 5 asks instead.
-    /// Tests can replace it.
-    var asksAtSessionStart: () -> Bool = { Onboarding.isDone }
+    /// False while this account's first run hasn't finished on this phone (step 5 asks instead), and
+    /// after its Not now until a night is logged. Tests can replace it.
+    var asksAtSessionStart: () -> Bool = {
+        Onboarding.isDone && !LocationFirstRunNotNow.stands(userId: SupabaseAPI.shared.userId)
+    }
 
     /// First run's step 5, "Turn on location": While Using now, and Always straight after it is
     /// granted (Ben's pick), when iOS shows its upgrade prompt once. False when nothing was asked
@@ -214,7 +216,7 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         // Core Location gives distantPast when it doesn't know when the visit began.
         guard isSignedIn(), arrival != Date.distantPast else { return }
         let visit = DraftVisit(arrival: arrival, departure: departure, latitude: latitude, longitude: longitude,
-                               accuracy: accuracy)
+                               accuracy: accuracy, timeZoneId: TimeZone.current.identifier)
         visitLog = NightVisitLog.upsert(visit, into: visitLog, now: now())
         if let data = try? JSONEncoder().encode(visitLog) {
             UserDefaults.standard.set(data, forKey: visitLogKey)
@@ -452,5 +454,29 @@ struct AlwaysLocationAskView: View {
         .background(Theme.background.ignoresSafeArea())
         .presentationDetents(Self.detents(at: typeSize))
         .presentationDragIndicator(.visible)
+    }
+}
+
+// MARK: - First run's Not now on location
+
+/// Not now on first run's step 5, per account on this phone. Not now means not now: the next launch
+/// doesn't put iOS's prompt up with no screen before it. Logging a night ends it
+/// (docs/emotion-guardrails.md: "location once a night is logged").
+enum LocationFirstRunNotNow {
+    static func key(userId: String) -> String { "location.firstRunNotNow.\(userId)" }
+
+    static func record(userId: String?, defaults: UserDefaults = .standard) {
+        guard let userId, !userId.isEmpty else { return }
+        defaults.set(true, forKey: key(userId: userId))
+    }
+
+    static func nightLogged(userId: String?, defaults: UserDefaults = .standard) {
+        guard let userId, !userId.isEmpty else { return }
+        defaults.removeObject(forKey: key(userId: userId))
+    }
+
+    static func stands(userId: String?, defaults: UserDefaults = .standard) -> Bool {
+        guard let userId, !userId.isEmpty else { return false }
+        return defaults.bool(forKey: key(userId: userId))
     }
 }

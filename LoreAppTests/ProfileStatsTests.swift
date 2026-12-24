@@ -65,6 +65,16 @@ final class ProfileStatsTests: XCTestCase {
         XCTAssertTrue(s.ranked.isEmpty)
     }
 
+    /// "Sam and Nia" was counted as one person of that name, so Sam's nights were split up.
+    func testEachPersonOnANightIsCounted() {
+        let s = NightStats(nights: [night("a", person: "Sam and Nia", score: 8),
+                                    night("b", person: "Sam", score: 6),
+                                    night("c", person: "Sam, Nia and 2 more", score: 7),
+                                    night("d", person: "")],
+                           now: day(2026, 12, 8), calendar: cal)
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: s.people.map { ($0.name, $0.nights) }), ["Sam": 3, "Nia": 2])
+    }
+
     func testPeopleGroupCaseAndSpaceInsensitively() {
         let s = NightStats(nights: [night("a", person: "Ben", score: 8),
                                     night("b", person: " ben ", score: 6),

@@ -22,6 +22,11 @@ public func fullClockLabel(_ minutes: Int) -> String {
     return String(format: "%d:%02d %@", h12, m % 60, h24 < 12 ? "AM" : "PM")
 }
 
+/// The time control's label: the clock time, or "No time" for a stop saved without one.
+public func stopTimeLabel(_ minutes: Int, hasTime: Bool) -> String {
+    hasTime ? fullClockLabel(minutes) : "No time"
+}
+
 /// The stop's name for a VoiceOver label, or "this stop" while it has none.
 private func spokenStopName(_ name: String) -> String {
     let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)

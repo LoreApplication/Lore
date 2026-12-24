@@ -101,4 +101,15 @@ final class LogDraftTests: XCTestCase {
         let data = try JSONEncoder().encode(draft)
         XCTAssertEqual(try JSONDecoder().decode(LogDraft.self, from: data), draft)
     }
+
+    /// A best guess stays one on disk, and a draft written before guesses were kept still opens.
+    func testABestGuessIsKeptAndOlderDraftsStillOpen() throws {
+        let guess = LogDraftStop(tmpId: "t1", name: "Smalls", category: .drinks, timeMinutes: 80,
+                                 bestGuess: true, photosInLibrary: 2)
+        XCTAssertEqual(try JSONDecoder().decode(LogDraftStop.self, from: JSONEncoder().encode(guess)), guess)
+        let old = #"{"tmpId":"t1","name":"Smalls","category":"Drinks","highlight":false,"timeMinutes":80,"photoFiles":[]}"#
+        let stop = try JSONDecoder().decode(LogDraftStop.self, from: Data(old.utf8))
+        XCTAssertNil(stop.bestGuess)
+        XCTAssertNil(stop.photosInLibrary)
+    }
 }

@@ -96,8 +96,14 @@ struct RankStepView: View {
                         CompareCardView(newCard: cards.newCard, oppCard: cards.oppCard,
                                         canUndo: session.canUndo,
                                         onUndo: { session.undoCompare() },
-                                        onSkip: { session.skipCompare() },
-                                        onTooTough: { session.tooTough() }) { newWins in
+                                        onSkip: {
+                                            guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                                            session.skipCompare()
+                                        },
+                                        onTooTough: {
+                                            guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                                            session.tooTough()
+                                        }) { newWins in
                             guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
                             session.answerCompare(newIsBetter: newWins)
                         }

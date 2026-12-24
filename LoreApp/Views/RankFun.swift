@@ -491,8 +491,21 @@ struct RankQuietActions: View {
     var onTooTough: () -> Void = {}
     var onSkip: () -> Void = {}
     let onUndo: () -> Void
+    /// Drops the second tap of a double tap, which would also answer the next question.
+    @State private var tapGate = AnswerTapGate()
 
     var body: some View {
+        Group { actions }
+            .onAppear { tapGate.shown(at: ProcessInfo.processInfo.systemUptime) }
+    }
+
+    private func pass(_ action: () -> Void) {
+        guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+        action()
+    }
+
+    @ViewBuilder
+    private var actions: some View {
         if pillStyle {
             // Stacked pills all take the widest one's width.
             ViewThatFits(in: .horizontal) {
@@ -515,8 +528,8 @@ struct RankQuietActions: View {
     @ViewBuilder
     private var buttons: some View {
         if showsPass {
-            Button(action: onTooTough) { face(Text("Too tough"), minWidth: 112) }
-            Button(action: onSkip) { face(Text("Skip"), minWidth: 112) }
+            Button(action: { pass(onTooTough) }) { face(Text("Too tough"), minWidth: 112) }
+            Button(action: { pass(onSkip) }) { face(Text("Skip"), minWidth: 112) }
         }
         if canUndo {
             Button(action: onUndo) {

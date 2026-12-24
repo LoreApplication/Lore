@@ -8,8 +8,7 @@ import LoreCore
 // - City: soft glowing areas where nights are (`ExploreHighlights`), with a few
 //   gently pulsing lights where you go most. No routes and no per-night pins.
 // - Focus (a neighbourhood or a night open): the open night's route as a glowing MKPolyline with
-//   numbered stops, and the area's other places as small round badges, one glyph and colour per
-//   place type (`ExploreInk.place`).
+//   numbered stops, and the area's other places as small dots.
 
 /// Moves the camera once per new `id`. Every move takes the same time, in or out (`ExploreFlight`).
 struct ExploreCameraRequest: Equatable {
@@ -73,7 +72,7 @@ struct ExploreMapFocus: Equatable {
     /// the city.
     var center: ExploreCoordinate
     var radiusMeters: Double
-    /// The area's places from its nights, one badge each.
+    /// The area's places from its nights, one dot each.
     var venues: [ExploreVenue]
 }
 
@@ -455,7 +454,7 @@ struct ExploreMapView: UIViewRepresentable {
                 }
                 drawn = chosen.stops.map(\.coordinate)
             }
-            // The area's other places: one badge each, never on top of a numbered stop.
+            // The area's other places: one dot each, never on top of a numbered stop.
             for v in venues where !drawn.contains(where: { $0.distance(to: v.stop.coordinate) < ExploreRouteBuilder.samePlaceMeters }) {
                 pins.append(ExploreVenuePin(venue: v, dim: false, dark: p.dark))
             }
@@ -703,13 +702,11 @@ final class ExploreStopPin: NSObject, MKAnnotation {
 }
 
 /// A numbered stop on the open night: rose on nights people posted, gold on Picks, amber on
-/// crowd routes, with the place type's glyph in a small badge at its corner.
+/// crowd routes. No place type on it: the number and the line are enough (Noah, Dec 24).
 final class ExploreStopView: MKAnnotationView {
     static let reuseId = "explore.stop"
     private let disc = UIView()
     private let label = UILabel()
-    private let badge = UIView()
-    private let glyph = UIImageView()
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
@@ -727,14 +724,6 @@ final class ExploreStopView: MKAnnotationView {
         label.textAlignment = .center
         label.font = .systemFont(ofSize: 13, weight: .bold)
         disc.addSubview(label)
-        badge.frame = CGRect(x: 26, y: 2, width: 16, height: 16)
-        badge.layer.cornerRadius = 8
-        badge.layer.borderWidth = 1
-        addSubview(badge)
-        glyph.frame = badge.bounds.insetBy(dx: 3, dy: 3)
-        glyph.contentMode = .scaleAspectFit
-        glyph.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 8, weight: .bold)
-        badge.addSubview(glyph)
         collisionMode = .circle
         displayPriority = .required
         isAccessibilityElement = true
@@ -757,10 +746,6 @@ final class ExploreStopView: MKAnnotationView {
         // Dark ink on the night map's light dots; white on the light map's deeper ones.
         label.textColor = pin.dark ? ExploreInk.ink : .white
         disc.layer.borderColor = (pin.dark ? UIColor(white: 0.07, alpha: 0.9) : UIColor.white).cgColor
-        badge.backgroundColor = ExploreInk.place(pin.place)
-        badge.layer.borderColor = (pin.dark ? UIColor(white: 0.07, alpha: 0.9) : UIColor.white).cgColor
-        glyph.image = UIImage(systemName: pin.place.symbolName)
-        glyph.tintColor = ExploreInk.placeGlyph(pin.place)
         alpha = pin.dim ? 0.35 : 1
         zPriority = .max
         accessibilityLabel = "Stop \(pin.number): \(pin.name), \(pin.place.label)"
@@ -786,27 +771,22 @@ final class ExploreVenuePin: NSObject, MKAnnotation {
     }
 }
 
-/// A small round badge with the place type's glyph, in its colour. 44 pt to tap, 26 pt drawn.
+/// A small dot in the route's rose. 44 pt to tap, 14 pt drawn.
 final class ExploreVenueView: MKAnnotationView {
     static let reuseId = "explore.venue"
     private let disc = UIView()
-    private let glyph = UIImageView()
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
         frame = CGRect(x: 0, y: 0, width: 44, height: 44)
-        disc.frame = CGRect(x: 9, y: 9, width: 26, height: 26)
-        disc.layer.cornerRadius = 13
+        disc.frame = CGRect(x: 15, y: 15, width: 14, height: 14)
+        disc.layer.cornerRadius = 7
         disc.layer.borderWidth = 1.5
         disc.layer.shadowColor = UIColor.black.cgColor
         disc.layer.shadowOpacity = 0.3
         disc.layer.shadowRadius = 3
         disc.layer.shadowOffset = CGSize(width: 0, height: 1)
         addSubview(disc)
-        glyph.frame = disc.bounds.insetBy(dx: 6, dy: 6)
-        glyph.contentMode = .scaleAspectFit
-        glyph.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
-        disc.addSubview(glyph)
         collisionMode = .circle
         displayPriority = .defaultHigh
         isAccessibilityElement = true
@@ -817,14 +797,12 @@ final class ExploreVenueView: MKAnnotationView {
 
     func configure(_ pin: ExploreVenuePin) {
         annotation = pin
-        disc.backgroundColor = ExploreInk.place(pin.place)
+        disc.backgroundColor = ExploreInk.route(pin.dark)
         disc.layer.borderColor = (pin.dark ? UIColor(white: 0.07, alpha: 0.9) : UIColor.white).cgColor
-        glyph.image = UIImage(systemName: pin.place.symbolName)
-        glyph.tintColor = ExploreInk.placeGlyph(pin.place)
         alpha = pin.dim ? 0.6 : 1
         // The place that's open has no night behind it: a bigger pin, and nothing to tap.
         let isOpenPlace = pin.routeId.isEmpty
-        disc.transform = isOpenPlace ? CGAffineTransform(scaleX: 1.4, y: 1.4) : .identity
+        disc.transform = isOpenPlace ? CGAffineTransform(scaleX: 1.7, y: 1.7) : .identity
         displayPriority = isOpenPlace ? .required : .defaultHigh
         accessibilityTraits = isOpenPlace ? .staticText : .button
         accessibilityLabel = "\(pin.name), \(pin.place.label)"

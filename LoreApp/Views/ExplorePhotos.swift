@@ -151,21 +151,6 @@ final class ExploreLookAround {
     }
 }
 
-/// A place type's glyph in its colour: on cards and rows, matching the map's badges.
-struct ExplorePlaceGlyph: View {
-    let type: ExplorePlaceType
-    var size: CGFloat = 28
-
-    var body: some View {
-        Circle().fill(Color(uiColor: ExploreInk.place(type)))
-            .overlay(Image(systemName: type.symbolName)
-                .font(.system(size: size * 0.45, weight: .semibold))
-                .foregroundColor(Color(uiColor: ExploreInk.placeGlyph(type))))
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
-    }
-}
-
 /// "Apple Maps" on a Look Around picture (Apple's attribution).
 struct ExploreAppleMapsTag: View {
     var body: some View {

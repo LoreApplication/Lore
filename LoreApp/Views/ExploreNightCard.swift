@@ -218,7 +218,7 @@ struct ExploreFriendPlaceRow: View {
     }
 }
 
-/// A suggested spot as a row: its kind, its name and its neighborhood. For an open neighborhood, and for
+/// A suggested spot as a row: its name and its neighborhood. For an open neighborhood, and for
 /// the list's places at the accessibility sizes.
 struct ExploreSuggestionCard: View {
     let spot: ExploreSuggestion
@@ -228,7 +228,6 @@ struct ExploreSuggestionCard: View {
         let shape = RoundedRectangle(cornerRadius: Facelift.Radius.tile, style: .continuous)
         Button(action: action) {
             HStack(spacing: Theme.spaceMD) {
-                ExplorePlaceGlyph(type: spot.type, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(spot.place.name).font(ExploreView.nameFont).foregroundColor(Theme.text)
                     if let area = spot.place.area {

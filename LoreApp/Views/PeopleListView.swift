@@ -162,7 +162,7 @@ struct OwnPeopleSection: View {
                 ScreenLoading(screen: .people)
             } else if tier != nil, !model.isFixture, firstSteps.showsPeopleSky, !model.hasNightPeople {
                 // Nobody on a night yet: the stars to light (FirstStepsViews.swift).
-                FirstPeopleSky(owner: me, people: model.shown.followed, onOpen: open,
+                FirstPeopleSky(owner: me, people: model.shown.followed, onOpen: { open($0) },
                                onLogNight: onLogNight, onReturn: { Task { await model.load() } })
             } else if tier == .twoOfYou, let closest = PeopleList.ranked(PeopleWeb.tierPeople(model.shown.all)).first {
                 // Two of you: one small card, "You and Sam, 9 nights together".
@@ -176,7 +176,9 @@ struct OwnPeopleSection: View {
                               faceNights: faceNights, loggedNights: nights.count,
                               freezesOrbit: model.isFixture,
                               loadLastNightTitle: titleLoader, onLogNight: onLogNight, tier: tier,
-                              onOpen: open, onSeeNights: seeNights, onInvite: { invite = inviteFor($0) }) {
+                              // The card's "View full profile". A row in the list is a tap on a person.
+                              onOpen: { open($0, full: true) }, onSeeNights: seeNights,
+                              onInvite: { invite = inviteFor($0) }) {
                     list
                 }
             }
@@ -236,9 +238,10 @@ struct OwnPeopleSection: View {
         }
     }
 
-    private func open(_ row: PeopleRow) {
+    private func open(_ row: PeopleRow, full: Bool = false) {
         guard row.kind == .lore, let id = row.userId else { return }
-        onOpenProfile(FriendRef(id: id, username: row.username, displayName: row.name, avatarURL: row.avatarUrl))
+        onOpenProfile(FriendRef(id: id, username: row.username, displayName: row.name, avatarURL: row.avatarUrl,
+                                opensFull: full))
     }
 
     private func seeNights(_ row: PeopleRow) {
@@ -316,10 +319,13 @@ struct PeopleRows: View {
     var trailing: AnyView? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // Lazy for a long list: a friend's can be 200 people.
+        NightListStack(count: rows.count, spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                if index > 0 { Rectangle().fill(Facelift.Colors.line).frame(height: 1) }
-                PeopleRowView(row: row, onTap: { onTap(row) })
+                VStack(alignment: .leading, spacing: 0) {
+                    if index > 0 { Rectangle().fill(Facelift.Colors.line).frame(height: 1) }
+                    PeopleRowView(row: row, onTap: { onTap(row) })
+                }
             }
             if let trailing {
                 if !rows.isEmpty { Rectangle().fill(Facelift.Colors.line).frame(height: 1) }
@@ -500,8 +506,9 @@ struct PeopleInviteSheet: View {
 
 // MARK: - Someone else's profile
 
-/// Their People tab from `circle`: Lore users only, you as "You", and the private ones as one
-/// locked "+3 private". Nothing at all when there is nobody to show.
+/// Their People tab: "Sam's people" with See all, as yours. The web has the closest; See all lists
+/// everyone (`profile_people`, or `circle` until that's on the server). Lore users only, you as
+/// "You", and the private ones as one locked "+3 private".
 struct FriendPeopleSection: View {
     let circle: CirclePayload
     let loaded: Bool
@@ -539,6 +546,8 @@ struct FriendPeopleSection: View {
                     PeopleRows(rows: list.rows, onTap: open,
                                trailing: list.privateCount > 0 ? AnyView(privateRow(list.privateCount)) : nil)
                 }
+            } else {
+                ScreenEmpty(screen: .people, line: FriendProfileCopy.noPeople, padding: Theme.spaceXL)
             }
         }
         .loaderFades(!loaded)
@@ -552,7 +561,8 @@ struct FriendPeopleSection: View {
         case .you: onOpenOwnProfile()
         default:
             if let id = row.userId {
-                onOpenProfile(FriendRef(id: id, username: row.username, displayName: row.name, avatarURL: row.avatarUrl))
+                onOpenProfile(FriendRef(id: id, username: row.username, displayName: row.name, avatarURL: row.avatarUrl,
+                                        opensFull: true))
             }
         }
     }

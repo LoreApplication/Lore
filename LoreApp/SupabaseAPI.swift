@@ -7670,6 +7670,29 @@ extension SupabaseAPI {
                              privateCount: payload.privateCount).normalized(owner: id)
     }
 
+    /// Everyone someone has a night with that you can read, from `profile_people(p_user)`
+    /// (supabase/migrations/20261224180000_profile_people.sql): `circle`'s members without its
+    /// limits, most nights first. Nil and the errors mean what they mean for `fetchCircle`.
+    func fetchProfilePeople(userId id: String) async throws -> CirclePayload? {
+        guard isLoggedIn, SupabaseAPI.isUUID(id) else { return nil }
+        let data = try await call("/rest/v1/rpc/profile_people", method: "POST", body: ["p_user": id])
+        guard let payload = circlePayload(fromRPCBody: data) else { return nil }
+        let unblocked = payload.members.filter { !isBlocked($0.userId) }
+        return CirclePayload(userId: payload.userId, members: unblocked, edges: [],
+                             privateCount: payload.privateCount).everyone(owner: id)
+    }
+
+    /// Someone's People tab: everyone, or, while `profile_people` isn't on the server or when it
+    /// fails, their `circle` as before.
+    func fetchPeopleOrCircle(userId id: String) async throws -> CirclePayload? {
+        do {
+            return try await fetchProfilePeople(userId: id)
+        } catch {
+            try Task.checkCancellation()
+            return try await fetchCircle(userId: id)
+        }
+    }
+
     /// The ids of the nights both people are on, newest first, from `nights_together(p_a, p_b)`:
     /// only nights the caller can see.
     func fetchNightsTogether(_ a: String, _ b: String) async throws -> [String] {

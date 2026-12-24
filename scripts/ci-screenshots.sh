@@ -46,7 +46,8 @@ share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 sha
 share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
 engage-suggested engage-suggested-all engage-last-night
 nav-feed nav-activity nav-orbit-feed nav-orbit-feed-dark nav-orbit-you nav-orbit-you-dark nav-orbit-flip-dark lists lists-all lists-empty lists-bars-only
-profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend profile-v2-friend-one profile-v2-friend-zero
+profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend profile-v2-friend-dark profile-v2-friend-one profile-v2-friend-zero
+profile-v2-friend-people profile-v2-friend-popup profile-v2-friend-popup-dark profile-v2-friend-popup-one
 shelf-own shelf-own-dark shelf-own-hidden shelf-own-card shelf-own-plain shelf-own-plain-dark shelf-friend shelf-friend-dark
 people-web-8 people-web-40 people-list people-list-empty people-web-friend people-web-xl
 friend-extras friend-extras-dark friend-extras-many friend-extras-mutuals friend-extras-mutuals-dark
@@ -138,7 +139,7 @@ people-web-friend@3 people-list@3 people-list-empty@3 profile-v2-friend@2 profil
 shelf-own@2 shelf-own-dark@2 shelf-own-card@2 shelf-own-hidden@3 shelf-friend@2 shelf-friend-dark@2
 night-card@2 night-card-plain@2 empty-profile-nights@2 empty-profile-gallery@2 empty-profile-gallery-solo@3 empty-profile-gallery-solo@4 night-page-solo@2 night-page-solo@3
 invite-who@2 invite-who-added@2 invite-who-new@2 invite-who-new-picked@2
-hof-reveal-marked@2 hof-night@2 hof-profile@2 hof-feed@2
+hof-reveal-marked@2 hof-night@2 hof-profile@2 hof-profile-friend@3 hof-feed@2
 prompts-activity@2"
 if [[ -n "${SCREENS:-}" ]]; then
   XL_SCREENS=""

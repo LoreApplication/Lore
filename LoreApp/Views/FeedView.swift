@@ -1381,11 +1381,12 @@ struct FeedPostCard: View {
             bandLabel: bandForScore(post.score).label,
             nightDate: post.nightDate ?? "",
             coverURL: cover,
-            // The share card draws the walk's own shape from these.
+            // The share card's sky is over the last of these.
             venuePlaces: post.stops.map { stop -> NightSkyPlace? in
                 guard let lat = stop.latitude, let lon = stop.longitude else { return nil }
                 return NightSkyPlace(latitude: lat, longitude: lon)
-            }
+            },
+            area: NightSkyV4Words.area(post.stops.filter { !PrivatePlace.isPrivate(subtype: $0.subtype) }.map(\.area))
         ).hidingPrivatePlaces(post.stops.map(\.subtype))
     }
 }

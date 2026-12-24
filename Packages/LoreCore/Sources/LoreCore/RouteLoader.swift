@@ -49,8 +49,7 @@ public enum LaunchGlowSpec {
 
 // MARK: - The curve through a route's stops
 
-/// One leg of a route, from a stop to the next: a cubic curve. The share card's route and the
-/// loader's are the same line.
+/// One leg of a route, from a stop to the next: a cubic curve.
 public struct RouteLeg: Equatable, Sendable {
     public let from: CGPoint
     public let control1: CGPoint

@@ -55,7 +55,7 @@ Everything not in this table stays word for word.
 | LOG A NIGHT | ends at "add photos to each stop." | adds "If you allow location, Lore can notice where you spent the evening and have the night drafted for you the next morning when you open the app." | The morning draft. Replaces the RELIVE sentence below |
 | ONE NIGHT, EVERYONE'S SIDE | (not there) | new paragraph, three short points | Tagging, one tap to add your side (`NightTakesPanel`; "side" is the app's word), the night's link |
 | RELIVE | "If you allow location, Lore can notice where you spent the evening and ask about it the next morning when you open the app." | removed | Moved to LOG A NIGHT |
-| SHARE IT | "the photo you pick up front, a background in its colors, the route you took and the night's score" | "one full-screen photo you pick, the night's name, its stops and the route you took" | **No longer true.** Today's card has no score and no background made from colors (`StoryCardView`) |
+| SHARE IT | "the photo you pick up front, a background in its colors, the route you took and the night's score" | "one full-screen photo you pick, the night's name, its stops and the route you took" | **No longer true.** Today's card has no background made from colors, and the score is only on a night you Loved (`StoryCardView`) |
 | SHARE IT | "and like or comment on them" | "and react to or comment on them" | Likes became reactions with a word |
 | YOUR LIST OF PLACES TO GO | "Save spots to Want to try, and Lore checks them off when you log a night there." | headed WHERE TO NEXT, with two sentences on Explore and Try this night first, and "or share them to Lore from Apple Maps or Google Maps" | Explore wasn't mentioned, and guideline 4.4 wants extensions disclosed in the listing |
 | PRIVATE | "Anyone can join Lore" | "Anyone 18 or over can join Lore" | Sign-up is 18+ |
@@ -65,7 +65,7 @@ Everything not in this table stays word for word.
 
 `README.md` and `docs/support-faq.md` carried the same "unless your account is private" line and are corrected here. If Ben would rather keep the promise, the fix is in code: no link for a private account in `LinkedNight.shareURL`, and an owner check in `clip_night` (a migration).
 
-**The promotional text also needs replacing.** The saved one says the card shows "the night's score". It can be changed any time without a build.
+**The promotional text also needs replacing.** The saved one says the card shows "the night's score", which is only true of a night you Loved. It can be changed any time without a build.
 
 ## App Privacy answers
 App Store Connect → App Privacy. **Tracking: No** for every type: no advertising identifier, no third-party packages, no analytics or ad code. **Everything is linked to the person.** Purpose is App Functionality unless the table says more. Checked against the app and every migration on Dec 23. `LoreApp/PrivacyInfo.xcprivacy` says the same, and `PrivacyManifestTests` holds it to that: change them together.

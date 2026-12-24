@@ -166,10 +166,14 @@ struct ShareCardEditor: View {
     /// The photo the card leads with: its only one, or the Main.
     private var leadPhoto: String? { takesOnePhoto ? onlyPhoto.key(cover: picks.main) : picks.main }
 
+    /// The night's other photos on the photo card, as small prints. One that hasn't downloaded is
+    /// left off, and Share never waits for it.
+    private var smallPrints: [UIImage] { data.storyPrints(main: leadPhoto, images: images) }
+
     /// The card as it will be shared: the photo card, or an older design (`ShareCardStyle`).
     @ViewBuilder private var preview: some View {
         if takesOnePhoto {
-            StoryCardView(data: data, photo: leadPhoto.flatMap { images[$0] })
+            StoryCardView(data: data, photo: leadPhoto.flatMap { images[$0] }, prints: smallPrints)
         } else if let moment = skyMoment {
             NightSkyCardView(data: data, moment: moment, photo: picks.main.flatMap { images[$0] }, rounded: true)
         } else {
@@ -1025,7 +1029,7 @@ struct ShareCardEditor: View {
     @MainActor
     private func renderCard() -> UIImage? {
         if takesOnePhoto {
-            return StoryCardView.render(data: data, photo: leadPhoto.flatMap { images[$0] })
+            return StoryCardView.render(data: data, photo: leadPhoto.flatMap { images[$0] }, prints: smallPrints)
         }
         var background = backdrop
         if background == nil, let key = picks.main, let photo = images[key] {

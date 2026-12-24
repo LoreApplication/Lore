@@ -1,10 +1,10 @@
 import CoreGraphics
 import Foundation
 
-// The share card people post (Dec 23): one full-screen photo, the night's name, the route as a thin
-// line and a small Lore mark. Made for Instagram Stories first (1080x1920). These are its rules:
-// what the words say, how the name fits, and the shape of the route. The drawing is in the app's
-// StoryCardView.swift.
+// The share card people post (Dec 23, second look the same day): the night's photo, full screen, under
+// its own sky, with a big Lore mark, the name, who was there and the stops, like the night's page.
+// Made for Instagram Stories first (1080x1920). These are its rules: what the words say, what fits,
+// where everything sits. The drawing is in the app's StoryCardView.swift.
 
 /// The share card's designs. The app shares `standard`; there is nothing to choose. The two it
 /// replaced are kept, one value away.
@@ -47,39 +47,171 @@ public enum CardPhotoPick: Equatable, Sendable {
 public enum StoryCardSpec {
     /// Instagram covers about this much of the 1080x1920 story at its top and its bottom.
     public static let instagramChromePixels = 250.0
-    /// The same in the card's points (the export is 3x). No words or route go in either band.
+    /// The same in the card's points (the export is 3x). No words or prints go in either band.
     public static let safeInset = instagramChromePixels / 3
     /// The words' left and right edge, and the width between.
     public static let edge = 24.0
     public static let width = Double(ShareCardCanvas.size.width) - edge * 2
-    /// The most height the route takes, and a stop's dot.
-    public static let routeHeight = 56.0
-    public static let dot = 6.8
-    /// The least room between one stop and the next on the drawn line.
-    public static let leastGap = 14.0
-    public static let stopsPoints = 11.5
-    public static let wordmarkHeight = 17.0
+
+    // The top: the mark on the left, the day and the neighborhood on the right.
+    public static let topY = safeInset + 1
+    public static let wordmarkHeight = 38.0
+    /// LoreWordmark.svg is 780.13 by 330.96.
+    public static let wordmarkWidth = wordmarkHeight * 780.13 / 330.96
+    public static let whenPoints = 11.5
+    public static let whenLine = 16.0
+    public static let whenWidth = width - wordmarkWidth - 16
+    /// DM Mono: every letter is this wide, as a multiple of its size.
+    public static let monoLetter = 0.6
+
+    // The bottom: the name, the score and people, the stops.
+    public static let bottomInset = safeInset + 3
     /// A line of the name, as a multiple of its type size.
     public static let titleLine = 1.06
+    public static let rowGap = 12.0
+    public static let rowHeight = 32.0
+    /// Between the score, the hairline, the faces and the words.
+    public static let rowSpace = 10.0
+    public static let scorePoints = 32.0
+    public static let peoplePoints = 14.0
+    /// A face, the dark ring around it, and how far the next one slides over it.
+    public static let face = 26.0
+    public static let faceRing = 2.0
+    public static let faceOverlap = 8.0
+    public static let listGap = 16.0
+    public static let stopLine = 24.0
+    public static let stopPoints = 13.0
+    public static let timePoints = 11.5
+    public static let timeWidth = 38.0
+    public static let columnGap = 10.0
+    public static let dot = 8.0
+    public static let routeWidth = 1.6
 
-    /// The scrim's ink, and how strong it is behind the first and the last word.
+    /// The words, the stops' dots and the mark.
+    public static let ink: UInt32 = 0xFBF7F1
+    /// How strong the ink is on the stops' times.
+    public static let timeInk = 0.72
+    /// The score, and the route from the first stop to the last: Lore's pink, peach and lilac.
+    public static let line: [UInt32] = [0xF9A8C9, 0xFFCBA4, 0xCDB4F6]
+
+    // The scrim behind the words.
     public static let shade = CardRGB(r: 10.0 / 255, g: 6.0 / 255, b: 5.0 / 255)
+    /// Behind the name, from the score's row down, and at the bottom of the card.
     public static let scrimTop = 0.64
-    public static let scrimBottom = 0.80
+    public static let scrimRow = 0.76
+    public static let scrimBottom = 0.86
     /// Above the words it fades in over this height, along these stops, so there's no edge.
     public static let fadeHeight = 110.0
     public static let fade: [(location: Double, opacity: Double)] = [
         (0, 0), (0.2, 0.06), (0.4, 0.2), (0.6, 0.39), (0.8, 0.56), (1, scrimTop),
     ]
-    /// The words, the stops' dots and the mark.
-    public static let ink: UInt32 = 0xFBF7F1
-    /// The route's line, left to right: Lore's pink, peach and lilac.
-    public static let line: [UInt32] = [0xF9A8C9, 0xFFCBA4, 0xCDB4F6]
+
+    /// With no photo the sky is dark already, so the words get a lighter shade of its own
+    /// colour, starting under the big moon.
+    public static let shadeAbove = 24.0
+    public static let shadeTop = 0.35
+    public static let shadeRow = 0.7
+    public static let shadeBottom = 0.8
+
+    // The sky across the top of a photo.
+    /// Strongest where the mark and the date are, then gone before the faces in most photos.
+    public static let skyHeight = 290.0
+    public static let sky: [(location: Double, opacity: Double)] = [
+        (0, 0.97), (0.38, 0.9), (0.44, 0.86), (0.72, 0.36), (1, 0),
+    ]
+    /// The moon over a photo: above the date, off the words.
+    public static let moonSlot = NightSkySlot(x: -74, y: 52)
+    public static let moonRadius = 15.0
+    /// With no photo the sky is the whole card, and the moon is this much bigger.
+    public static let bigMoonRadius = 40.0
+
+    /// With no photo: right of the middle, between the date and the name however long it is.
+    public static func bigMoonSlot(wordsTop: Double) -> NightSkySlot {
+        NightSkySlot(x: -110, y: min(235, wordsTop - shadeAbove - bigMoonRadius))
+    }
+
+    /// The sky a night gets when nothing says where or when it was: pastel glows, no moon.
+    /// Each is a colour, how strong, and its middle as a share of the card.
+    public static let glows: [(hex: UInt32, opacity: Double, x: Double, y: Double)] = [
+        (0xCDB4F6, 0.44, 0.85, 0.04), (0xF9A8C9, 0.38, 0.05, 0.4), (0xFFCBA4, 0.27, 0.95, 0.58),
+    ]
+    public static let glowReach = 270.0
+
+    /// How strong the sky is over a photo, `y` points down the card.
+    public static func skyOpacity(at y: Double) -> Double {
+        let at = y / skyHeight
+        guard at > 0 else { return sky[0].opacity }
+        for i in 1..<sky.count where at <= sky[i].location {
+            let from = sky[i - 1], to = sky[i]
+            return from.opacity + (to.opacity - from.opacity) * (at - from.location) / (to.location - from.location)
+        }
+        return 0
+    }
+
+    /// `top` over `under`, `opacity` strong.
+    public static func over(_ under: CardRGB, _ top: CardRGB, opacity: Double) -> CardRGB {
+        func mix(_ a: Double, _ b: Double) -> Double { a + (b - a) * opacity }
+        return CardRGB(r: mix(under.r, top.r), g: mix(under.g, top.g), b: mix(under.b, top.b))
+    }
 
     /// `photo`'s colour once the scrim is over it.
-    public static func scrimmed(_ photo: CardRGB, opacity: Double) -> CardRGB {
-        func mix(_ a: Double, _ b: Double) -> Double { a + (b - a) * opacity }
-        return CardRGB(r: mix(photo.r, shade.r), g: mix(photo.g, shade.g), b: mix(photo.b, shade.b))
+    public static func scrimmed(_ photo: CardRGB, opacity: Double) -> CardRGB { over(photo, shade, opacity: opacity) }
+}
+
+/// Where the card's bottom half sits, worked out from what's on it: the name's height, the row of
+/// score and people, the stops, the small prints.
+public struct StoryCardLayout: Equatable, Sendable {
+    /// Under the row: the stops, with the prints beside them.
+    public let listHeight: Double
+    /// The words' first line to the card's bottom edge.
+    public let wordsHeight: Double
+    public let wordsTop: Double
+    /// The stops' width: all of it, or what the prints leave.
+    public let listWidth: Double
+    /// Where, down the words, the score's row starts (0 to 1).
+    public let rowAt: Double
+
+    public init(titleHeight: Double, hasRow: Bool, rows: Int, prints: Int) {
+        let box = StoryCardPrints.box(prints)
+        listHeight = max(Double(rows) * StoryCardSpec.stopLine, Double(box.height))
+        var height = titleHeight
+        if hasRow { height += StoryCardSpec.rowGap + StoryCardSpec.rowHeight }
+        if listHeight > 0 { height += StoryCardSpec.listGap + listHeight }
+        wordsHeight = height + StoryCardSpec.bottomInset
+        wordsTop = Double(ShareCardCanvas.size.height) - wordsHeight
+        listWidth = StoryCardSpec.width - (prints > 0 ? Double(box.width) + StoryCardSpec.columnGap : 0)
+        rowAt = (titleHeight + StoryCardSpec.rowGap) / wordsHeight
+    }
+
+    /// What's laid behind the words up from the card's bottom edge: how tall, and how strong down
+    /// it. One gradient, so there's never a seam where it meets the photo or itself.
+    public struct Shade: Equatable, Sendable {
+        public struct Stop: Equatable, Sendable {
+            public let location: Double
+            public let opacity: Double
+        }
+        public let height: Double
+        public let stops: [Stop]
+    }
+
+    /// Over a photo.
+    public var scrim: Shade {
+        shade(above: StoryCardSpec.fadeHeight, fade: StoryCardSpec.fade,
+              row: StoryCardSpec.scrimRow, bottom: StoryCardSpec.scrimBottom)
+    }
+
+    /// Over the real sky, with no photo.
+    public var skyShade: Shade {
+        shade(above: StoryCardSpec.shadeAbove, fade: [(0, 0), (1, StoryCardSpec.shadeTop)],
+              row: StoryCardSpec.shadeRow, bottom: StoryCardSpec.shadeBottom)
+    }
+
+    private func shade(above: Double, fade: [(location: Double, opacity: Double)], row: Double, bottom: Double) -> Shade {
+        let height = above + wordsHeight
+        var stops = fade.map { Shade.Stop(location: $0.location * above / height, opacity: $0.opacity) }
+        stops.append(Shade.Stop(location: (above + rowAt * wordsHeight) / height, opacity: row))
+        stops.append(Shade.Stop(location: 1, opacity: bottom))
+        return Shade(height: height, stops: stops)
     }
 }
 
@@ -92,9 +224,12 @@ public struct StoryCardTitle: Equatable, Sendable {
 
     /// The sizes, biggest first, and the most lines each may take. A long name gets smaller type
     /// before it gets taller, so the photo keeps the top half of the card.
-    public static let steps: [(size: Double, maxLines: Int)] = [(56, 1), (48, 2), (42, 2), (36, 3), (31, 4), (27, 5)]
+    public static let steps: [(size: Double, maxLines: Int)] = [(46, 2), (42, 2), (36, 3), (31, 4), (27, 5)]
     /// A word wider than the card is only broken at this size or smaller.
     static let breaksWordsAt = 36.0
+
+    /// How tall the name is on the card.
+    public var height: Double { size * StoryCardSpec.titleLine * Double(lines.count) }
 
     /// - em: a text's width as a multiple of its type size, in the card's font.
     public init(_ title: String, width: Double = StoryCardSpec.width, em: (String) -> Double) {
@@ -144,159 +279,248 @@ public struct StoryCardTitle: Equatable, Sendable {
 
 // MARK: - The stops
 
-/// A stop as the photo card sees it.
+/// A stop as the card sees it.
 public struct StoryCardStop: Equatable, Sendable {
     public let name: String
-    public let latitude: Double?
-    public let longitude: Double?
+    /// Minutes after midnight, when it was logged with a time.
+    public let minutes: Int?
     /// Someone's place (`PrivatePlace`): it isn't on the card at all.
     public let isPrivate: Bool
 
-    public init(name: String, latitude: Double? = nil, longitude: Double? = nil, isPrivate: Bool = false) {
-        self.name = name.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-        self.latitude = latitude
-        self.longitude = longitude
+    public init(name: String, minutes: Int? = nil, isPrivate: Bool = false) {
+        self.name = Self.oneLine(name)
+        self.minutes = minutes
         self.isPrivate = isPrivate
+    }
+
+    static func oneLine(_ text: String) -> String {
+        text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 }
 
-/// What the photo card says and draws.
+/// One line of the route: a stop, or "+4 more".
+public struct StoryCardRow: Equatable, Sendable {
+    /// "8:15". Nil when the stop has none.
+    public let time: String?
+    public let name: String
+    /// "Dante, 8:15 PM", "4 more".
+    public let spoken: String
+
+    /// The most lines on the card.
+    public static let most = 4
+
+    /// Up to four stops; with more, the first two, "+N more" and the last. A private stop leaves no
+    /// trace, not even in the count.
+    public static func rows(_ stops: [StoryCardStop]) -> [StoryCardRow] {
+        let shown = stops.filter { !$0.isPrivate && !$0.name.isEmpty }
+        guard shown.count > most, let last = shown.last else { return shown.map(row) }
+        let left = shown.count - (most - 1)
+        return shown.prefix(most - 2).map(row)
+            + [StoryCardRow(time: nil, name: "+\(left) more", spoken: "\(left) more"), row(last)]
+    }
+
+    private static func row(_ stop: StoryCardStop) -> StoryCardRow {
+        StoryCardRow(time: stop.minutes.map(clock), name: stop.name,
+                     spoken: stop.minutes.map { "\(stop.name), \(clockLabel($0))" } ?? stop.name)
+    }
+
+    /// "8:15", "1:05": on a night out, morning or evening is plain.
+    static func clock(_ minutes: Int) -> String {
+        let wrapped = ((minutes % 1440) + 1440) % 1440
+        let hour = (wrapped / 60) % 12
+        return String(format: "%d:%02d", hour == 0 ? 12 : hour, wrapped % 60)
+    }
+}
+
+// MARK: - The people
+
+/// Who was there, from the night's "with" text: a few faces and "with Sam and Ava".
+public struct StoryCardPeople: Equatable, Sendable {
+    /// First names, or a group as it was typed ("the whole office").
+    public let names: [String]
+    /// Everyone but you, those counted but not named too.
+    public let count: Int
+    /// Who gets a face: up to three people, never a group.
+    public let faces: [String]
+
+    public static let mostFaces = 3
+
+    /// Nil when nobody else was there.
+    public init?(person: String) {
+        let party = shareParty(person: person)
+        guard party.others > 0 else { return nil }
+        let shown = party.names.map(Self.first)
+        names = shown.map(\.name)
+        count = party.others
+        faces = Array(shown.filter { !$0.isGroup }.map(\.name).prefix(Self.mostFaces))
+    }
+
+    /// "with Ade, Jess and 4 more", then shorter ways to say the same number of people.
+    public var wordings: [String] {
+        let others = count == 1 ? "with 1 other" : "with \(count) others"
+        guard let first = names.first else { return [others] }
+        guard count > 1 else { return ["with \(first)"] }
+        let short = ["with \(first) and \(count - 1) more", others]
+        guard names.count > 1 else { return short }
+        return [count == 2 ? "with \(first) and \(names[1])" : "with \(first), \(names[1]) and \(count - 2) more"] + short
+    }
+
+    /// The fullest words that fit in `width` beside at least two faces, and how many faces go with
+    /// them. One long name on its own is left for the card to cut.
+    /// - measure: a text's width in the card's font.
+    public func fitting(_ width: Double, measure: (String) -> Double) -> (words: String, faces: Int) {
+        let least = min(2, faces.count)
+        for words in wordings {
+            for shown in stride(from: faces.count, through: least, by: -1)
+            where Self.facesWidth(shown) + measure(words) <= width {
+                return (words, shown)
+            }
+        }
+        return (wordings[wordings.count - 1], least)
+    }
+
+    /// The faces and the space after them.
+    static func facesWidth(_ count: Int) -> Double {
+        guard count > 0 else { return 0 }
+        let one = StoryCardSpec.face + StoryCardSpec.faceRing * 2
+        return one + Double(count - 1) * (one - StoryCardSpec.faceOverlap) + StoryCardSpec.rowSpace
+    }
+
+    /// "Sam" for "Sam Lee". Typed words that aren't someone's first and last name stay whole: "the
+    /// whole office", "Work friends", "Sam's roommates", "Uncle Bob".
+    private static func first(_ typed: String) -> (name: String, isGroup: Bool) {
+        let words = typed.split(separator: " ").map(String.init)
+        guard words.count > 1 else { return (typed, false) }
+        let notNames: Set<String> = ["the", "my", "our", "a", "an", "some", "all", "team", "uncle", "aunt"]
+        let isName = !notNames.contains(words[0].lowercased())
+            && words.allSatisfy { $0.first.map { $0.isLetter && !$0.isLowercase } ?? false }
+            && !words[0].hasSuffix("'s") && !words[0].hasSuffix("\u{2019}s")
+        return isName ? (words[0], false) : (typed, true)
+    }
+}
+
+// MARK: - The small prints
+
+/// One small print: its middle in `StoryCardPrints.box`, and its tilt.
+public struct StoryCardPrint: Equatable, Sendable {
+    public let center: CGPoint
+    public let degrees: Double
+}
+
+/// Up to two of the night's other photos, tilted, beside the stops.
+public enum StoryCardPrints {
+    public static let most = 2
+    /// A print with its white edge.
+    public static let size = CGSize(width: 68, height: 84)
+    public static let border = 3.0
+
+    /// The room the prints take, tilted corners and all.
+    public static func box(_ count: Int) -> CGSize {
+        switch count {
+        case ...0: return .zero
+        case 1: return CGSize(width: 78, height: 92)
+        default: return CGSize(width: 114, height: 98)
+        }
+    }
+
+    /// Back to front.
+    public static func places(_ count: Int) -> [StoryCardPrint] {
+        switch count {
+        case ...0: return []
+        case 1: return [StoryCardPrint(center: CGPoint(x: 39, y: 46), degrees: 6)]
+        default: return [StoryCardPrint(center: CGPoint(x: 39, y: 46), degrees: -7),
+                         StoryCardPrint(center: CGPoint(x: 75, y: 52), degrees: 6)]
+        }
+    }
+
+    /// The night's other photos for the prints: ones already on the phone, from other stops than
+    /// the main photo and each other where there are any. None without a main photo.
+    ///
+    /// Someone's place stays off the card, photos too. On a night with one, a photo that isn't tied
+    /// to a stop could be from there, so it's left out.
+    /// - stops: the stop each photo was taken at, when known.
+    public static func pick(photos: [String], stops: [String: Int], main: String?, privateStops: Set<Int>,
+                            loaded: Set<String>) -> [String] {
+        guard let main else { return [] }
+        var seen: Set<String> = [main]
+        var left = photos.filter { photo in
+            guard loaded.contains(photo), seen.insert(photo).inserted else { return false }
+            guard !privateStops.isEmpty else { return true }
+            return stops[photo].map { !privateStops.contains($0) } ?? false
+        }
+        var used = Set([stops[main]].compactMap { $0 })
+        var picked: [String] = []
+        while picked.count < most, !left.isEmpty {
+            // A stop not on the card yet, then a photo of no particular stop, then any.
+            let at = left.firstIndex { stops[$0].map { !used.contains($0) } ?? false }
+                ?? left.firstIndex { stops[$0] == nil } ?? 0
+            let photo = left.remove(at: at)
+            if let stop = stops[photo] { used.insert(stop) }
+            picked.append(photo)
+        }
+        return picked
+    }
+}
+
+// MARK: - What the card says
+
 public struct StoryCardContent: Equatable, Sendable {
     /// The night's name.
     public let title: String
-    /// The stops by name in the night's order, on two lines at most: "Dante · Bar Pisellino ·" and
-    /// "Smalls". Empty when there's nothing to add to the name.
-    public let stopLines: [String]
-    /// The route's stops in a box `StoryCardSpec.width` wide and at most `routeHeight` tall. Empty
-    /// with fewer than two stops.
-    public let route: [CGPoint]
-    /// The stops' names, for VoiceOver.
-    public let names: [String]
+    /// "Sat, Dec 19", or nil when the date isn't known.
+    public let day: String?
+    /// "West Village".
+    public let area: String?
+    /// "9.1", only on a night you loved (`score(_:loved:)`).
+    public let score: String?
+    public let people: StoryCardPeople?
+    /// The route, top to bottom. Empty when it would only repeat the name.
+    public let rows: [StoryCardRow]
 
     public static let untitled = "A night out"
 
-    /// A private stop is left out of everything: its name, its dot, its spot, and any count.
-    public init(title: String, stops: [StoryCardStop]) {
-        let clean = title.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    /// - score: nil until night scores are unlocked.
+    /// - date: the night's "yyyy-MM-dd".
+    public init(title: String, stops: [StoryCardStop], person: String = "", score: Double? = nil, loved: Bool = false,
+                date: String = "", area: String? = nil, locale: Locale = .current) {
+        let clean = StoryCardStop.oneLine(title)
         self.title = clean.isEmpty ? Self.untitled : clean
-        let shown = stops.filter { !$0.isPrivate && !$0.name.isEmpty }
-        names = shown.map(\.name)
+        let all = StoryCardRow.rows(stops)
         // A night named after its one stop says it once.
-        let repeatsTitle = shown.count == 1 && shown[0].name.lowercased() == clean.lowercased()
-        stopLines = repeatsTitle ? [] : StoryCardStops.lines(shown.map(\.name))
-        route = StoryCardRoute.points(shown)
+        rows = all.count == 1 && all[0].name.lowercased() == clean.lowercased() ? [] : all
+        people = StoryCardPeople(person: person)
+        self.score = Self.score(score, loved: loved)
+        day = formatShareCardDay(date) == nil ? nil : formatDateLabelWeekday(date, locale: locale)
+        let place = StoryCardStop.oneLine(area ?? "")
+        self.area = place.isEmpty ? nil : place
     }
 
-    /// "Share card: WV Holiday Bar Crawl. Dante, Bar Pisellino, Smalls".
-    public var spoken: String {
-        names.isEmpty ? "Share card: \(title)" : "Share card: \(title). \(names.joined(separator: ", "))"
-    }
-}
-
-/// The stops under the name.
-public enum StoryCardStops {
-    /// The letters that fit beside the Lore mark: the type is DM Mono, so every letter is as wide.
-    public static let lettersPerLine = 35
-    public static let maxLines = 2
-    static let separator = " · "
-
-    /// As many names as fit on two lines, then "+2 more". A name never breaks across lines; one too
-    /// long for a line is cut.
-    public static func lines(_ names: [String]) -> [String] {
-        let longest = lettersPerLine - 2
-        let short = names.map { $0.count <= longest ? $0 : cut($0, to: longest) }
-        for shown in stride(from: short.count, to: 0, by: -1) {
-            let left = short.count - shown
-            let packed = pack(Array(short.prefix(shown)) + (left > 0 ? ["+\(left) more"] : []))
-            if packed.count <= maxLines { return packed }
-        }
-        return Array(short.prefix(1))
+    /// The number goes on the card only when the night is one you loved: nobody posts a low score
+    /// by accident.
+    static func score(_ score: Double?, loved: Bool) -> String? {
+        guard loved, let score, score.isFinite else { return nil }
+        return String(format: "%.1f", score)
     }
 
-    private static func cut(_ name: String, to count: Int) -> String {
-        name.prefix(count - 1).trimmingCharacters(in: .whitespaces) + "…"
-    }
+    /// The row under the name: the score, the people, or both.
+    public var hasRow: Bool { score != nil || people != nil }
+    /// Any stop with a time gives the list its time column.
+    public var hasTimes: Bool { rows.contains { $0.time != nil } }
 
-    private static func pack(_ parts: [String]) -> [String] {
-        var lines: [String] = []
-        for (i, part) in parts.enumerated() {
-            // Room for the dot that ends a line when more follows.
-            let room = lettersPerLine - (i < parts.count - 1 ? 2 : 0)
-            if let line = lines.last, line.count + separator.count + part.count <= room {
-                lines[lines.count - 1] = line + separator + part
-            } else {
-                if let line = lines.last { lines[lines.count - 1] = line + " ·" }
-                lines.append(part)
-            }
+    /// "Share card: WV Holiday Bar Crawl. Sat, Dec 19, West Village. Scored 9.1, with Sam and Ava.
+    /// Dante, 8:15 PM. Smalls, 10 PM. 2 small photos."
+    public func spoken(people words: String?, prints: Int) -> String {
+        var parts = ["Share card: \(title)"]
+        let when = [day, area].compactMap { $0 }.joined(separator: ", ")
+        if !when.isEmpty { parts.append(when) }
+        switch (score, words) {
+        case (let score?, let words?): parts.append("Scored \(score), \(words)")
+        case (let score?, nil): parts.append("Scored \(score)")
+        case (nil, let words?): parts.append(words)
+        case (nil, nil): break
         }
-        return lines
-    }
-}
-
-/// The route as a thin line. No map: three or more stops that are all on the map keep the real
-/// shape of the walk, turned so it runs left to right. Anything else is an easy wave with one dot a
-/// stop.
-public enum StoryCardRoute {
-    private typealias Spot = (x: Double, y: Double)
-
-    public static func points(_ stops: [StoryCardStop], width: Double = StoryCardSpec.width,
-                              height: Double = StoryCardSpec.routeHeight) -> [CGPoint] {
-        guard stops.count > 1 else { return [] }
-        return walk(stops, width: width, height: height) ?? wave(stops.count, width: width)
-    }
-
-    /// The real shape, or nil when a stop isn't on the map or two in a row would land on top of
-    /// each other.
-    static func walk(_ stops: [StoryCardStop], width: Double, height: Double) -> [CGPoint]? {
-        guard stops.count > 2 else { return nil }
-        var spots: [ImportSpot] = []
-        for stop in stops {
-            guard let lat = stop.latitude, let lon = stop.longitude else { return nil }
-            let spot = ImportSpot(latitude: lat, longitude: lon)
-            guard spot.isReal else { return nil }
-            spots.append(spot)
-        }
-        let n = Double(spots.count)
-        let midLat: Double = spots.reduce(0.0) { $0 + $1.latitude } / n
-        let midLon: Double = spots.reduce(0.0) { $0 + $1.longitude } / n
-        let shrink = cos(midLat * Double.pi / 180)
-        let flat: [Spot] = spots.map { spot -> Spot in
-            (x: (spot.longitude - midLon) * shrink, y: midLat - spot.latitude)
-        }
-
-        // Turned about its middle so its long side lies flat, first stop on the left.
-        var xx = 0.0, yy = 0.0, xy = 0.0
-        for p in flat { xx += p.x * p.x; yy += p.y * p.y; xy += p.x * p.y }
-        let angle = 0.5 * atan2(2 * xy, xx - yy)
-        let c = cos(angle), s = sin(angle)
-        var turned: [Spot] = flat.map { p -> Spot in (x: p.x * c + p.y * s, y: p.y * c - p.x * s) }
-        if turned[turned.count - 1].x < turned[0].x {
-            turned = turned.map { p -> Spot in (x: -p.x, y: -p.y) }
-        }
-
-        let xs = turned.map { $0.x }, ys = turned.map { $0.y }
-        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max(),
-              maxX - minX > 1e-9 else { return nil }
-        let across = width / (maxX - minX)
-        let scale = maxY > minY ? min(across, height / (maxY - minY)) : across
-        let points = turned.map { p -> CGPoint in CGPoint(x: (p.x - minX) * scale, y: (p.y - minY) * scale) }
-        for i in 1..<points.count {
-            let dx = Double(points[i].x - points[i - 1].x), dy = Double(points[i].y - points[i - 1].y)
-            if (dx * dx + dy * dy).squareRoot() < StoryCardSpec.leastGap { return nil }
-        }
-        return points
-    }
-
-    /// Where the wave's stops sit, in points down.
-    private static let heights: [Double] = [27, 10, 32, 15, 25, 3]
-    /// The furthest apart two stops are, so two or three don't stretch across the card.
-    private static let widestStep = 130.0
-
-    static func wave(_ count: Int, width: Double) -> [CGPoint] {
-        let step = min(width / Double(max(1, count - 1)), widestStep)
-        let top = heights.prefix(count).min() ?? 0
-        return (0..<count).map { i -> CGPoint in
-            CGPoint(x: Double(i) * step, y: heights[i % heights.count] - top)
-        }
+        parts += rows.map(\.spoken)
+        if prints > 0 { parts.append(prints == 1 ? "1 small photo" : "\(prints) small photos") }
+        return parts.joined(separator: ". ")
     }
 }

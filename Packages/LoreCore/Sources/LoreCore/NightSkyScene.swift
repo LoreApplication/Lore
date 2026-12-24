@@ -251,8 +251,10 @@ public struct NightSkyScene: Equatable {
             && a.halos == b.halos && a.dots == b.dots && a.moon == b.moon && a.hero == b.hero
     }
 
-    /// Projects `sky` into a `width` x `height` block with its hero at `slot`.
-    public init(sky: NightSkySnapshot, width: Double, height: Double, slot: NightSkySlot) {
+    /// Projects `sky` into a `width` x `height` block with its hero at `slot`. `moonRadius` is how
+    /// big the Moon is drawn, when it's up.
+    public init(sky: NightSkySnapshot, width: Double, height: Double, slot: NightSkySlot,
+                moonRadius: Double = NightSkyScene.moonRadius) {
         self.width = width
         self.height = height
         let hero = NightSkyScene.hero(sky)
@@ -331,7 +333,7 @@ public struct NightSkyScene: Equatable {
             let step = position((mv.0 + 0.03 * dir.0, mv.1 + 0.03 * dir.1, mv.2 + 0.03 * dir.2))
             var angle = 0.0
             if let q2 = at(step) { angle = atan2(q2.y - q.y, q2.x - q.x) / degree }
-            moon = Moon(center: q, radius: NightSkyScene.moonRadius, limbAngle: angle,
+            moon = Moon(center: q, radius: moonRadius, limbAngle: angle,
                         litFraction: sky.moon.litFraction)
         } else {
             moon = nil
@@ -519,6 +521,17 @@ public struct NightSkyMoment: Equatable {
             time = next
         }
         return NightSkyMoment(place: place, time: time, stopName: stop?.name ?? "", minutes: minutes)
+    }
+
+    /// The same, only when a stop's real place is known: no stand-in city, so a picture that leaves
+    /// the app never has a moon that wasn't up.
+    public static func known(date: String, stops: [(name: String, minutes: Int?, latitude: Double?, longitude: Double?)],
+                             timeZone: TimeZone = .current) -> NightSkyMoment? {
+        let placed = stops.filter { stop in
+            guard let lat = stop.latitude, let lon = stop.longitude else { return false }
+            return ImportSpot(latitude: lat, longitude: lon).isReal
+        }
+        return placed.isEmpty ? nil : of(date: date, stops: placed, timeZone: timeZone)
     }
 
     /// The sky at this moment.

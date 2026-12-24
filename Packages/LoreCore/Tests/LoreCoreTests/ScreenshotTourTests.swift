@@ -318,7 +318,7 @@ final class ScreenshotTourTests: XCTestCase {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/Views/StoryCardView.swift") + text("LoreApp/Views/ShareEndStep.swift")
         for name in ["story-card", "story-card-bright", "story-card-none", "story-card-many", "story-card-long",
-                     "share-end", "share-end-dark", "share-end-solo"] {
+                     "story-card-solo", "share-end", "share-end-dark", "share-end-solo"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }

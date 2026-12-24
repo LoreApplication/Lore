@@ -115,7 +115,7 @@ guide-feed guide-plan guide-people guide-lit guide-sky guide-sky-new
 guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark
 night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
 share-card-sky share-card-sky-dark
-story-card story-card-bright story-card-none story-card-many story-card-long
+story-card story-card-bright story-card-none story-card-many story-card-long story-card-solo
 nye-feed nye-midnight nye-day nye-later nye-photos-eve nye-photos-after
 nye-feed-dark nye-midnight-dark nye-day-dark nye-later-dark nye-photos-eve-dark nye-photos-after-dark
 loading-feed loading-explore loading-launch loading-feed-dark loading-explore-dark loading-launch-dark"

@@ -147,7 +147,8 @@ struct AddFlowView: View {
                         if asksWhoWasThere { flow.phase = "who" } else { finish() }
                     }, offersShareLink: !flow.onlyMe && ShareEnding.revealOffersShareLink(asksWhoWasThere: asksWhoWasThere),
                     nightTitle: { id in model.db.evenings[id]?.title },
-                    doneTitle: asksWhoWasThere ? RevealTier.next : nil)
+                    doneTitle: asksWhoWasThere ? RevealTier.next : nil,
+                    cardScene: placed)
                 }
             case "who":
                 // Faces first (Dec 23), one tap each, and Done always works.
@@ -553,7 +554,12 @@ struct AddFlowView: View {
 
     /// The last screen's card: the reveal's, with who was there as the night has it now.
     private func shareEndData(_ result: RevealResult) -> ShareCardData {
-        var data = Self.shareEndData(result, savedPerson: model.db.evenings[result.nightId]?.person)
+        placed(Self.shareEndData(result, savedPerson: model.db.evenings[result.nightId]?.person))
+    }
+
+    /// The card with where the logged stops are.
+    private func placed(_ card: ShareCardData) -> ShareCardData {
+        var data = card
         // The sky on the card is over the night's real last stop, and its date line names the
         // neighborhood.
         data.venuePlaces = InviteCardScene.places(

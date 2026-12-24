@@ -408,7 +408,7 @@ public enum ActivityPrompts {
                   let night = own[take.nightId], night.bucket != nil, let person = people[take.personId] else { continue }
             out.append(ActivityPrompt(id: "take:" + take.copyId, kind: .take, date: take.createdAt, people: [person],
                                       nights: [ActivityPrompt.Night(id: night.id, title: night.title)],
-                                      lead: "\(person.firstName) added their take on ",
+                                      lead: "\(person.firstName) added their side of ",
                                       title: ActivityPromptCopy.title(night.title, else: "your night"),
                                       tail: ". " + ActivityPromptCopy.compare))
         }
@@ -504,7 +504,7 @@ public enum ActivityPrompts {
         guard let p = moved.max(by: { a, b in a.nights != b.nights ? a.nights < b.nights : a.id > b.id }) else { return nil }
         let date = min(now, p.lastDate.flatMap(WeekRhythm.parse) ?? now)
         return ActivityPrompt(id: "closer:\(p.id):\(p.nights)", kind: .movedCloser, date: date, people: [p],
-                              lead: "\(p.firstName) moved closer on your people web")
+                              lead: LogEnd.nightsWith(p.firstName, p.nights))
     }
 
     /// Not one you ranked "Not great". One you loved first.

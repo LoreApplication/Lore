@@ -6,10 +6,10 @@ import Foundation
 //
 //   * Someone the owner tagged adds theirs from the top of the night (`clip_add_take`, which answers
 //     'on_night' for a tagged person).
-//   * Everyone on the night sees who added a take (`night_takes`, supabase/migrations/
+//   * Everyone on the night sees who added their side (`night_takes`, supabase/migrations/
 //     20261224100000_night_takes.sql). Until that is applied, each person sees their own.
 //   * As with ranks on a shared night (`FriendRank`), someone else's gut shows only when it
-//     flatters the night: a Loved. A Fine or a Meh says "added a take". The server never sends it.
+//     flatters the night: a Loved. A Fine or a Meh says "added their side". The server never sends it.
 //
 // Everything here is pure (Foundation only), so it's tested offline (NightTakesTests).
 
@@ -57,9 +57,9 @@ public struct NightTake: Equatable, Identifiable, Decodable {
         return try JSONDecoder().decode([Lenient].self, from: data).compactMap(\.take)
     }
 
-    /// "Loved it · Smalls", "added a take · Smalls". Never a Fine or a Meh, whatever the server sent.
+    /// "Loved it · Smalls", "added their side · Smalls". Never a Fine or a Meh, whatever the server sent.
     public var line: String {
-        [gut == .loved ? "Loved it" : "added a take", favoriteStop].compactMap { $0 }.joined(separator: " · ")
+        [gut == .loved ? "Loved it" : "added their side", favoriteStop].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -90,14 +90,14 @@ public enum NightTakes {
     // MARK: Words
 
     public static let ask = "How was it?"
-    public static let mineTitle = "Your take is in."
-    public static let othersTitle = "Their takes"
+    public static let mineTitle = "Saved. Tap another to change it."
+    public static let othersTitle = "Their side of it"
     /// Under the buttons, once friends can see takes: exactly what they see.
-    public static let sharedNote = "People on the night see a Loved. A Fine or Meh stays with you."
+    public static let sharedNote = "People on the night see it if you loved it. Fine and Meh stay private."
     /// Before `night_takes` is on the server.
-    public static let ownNote = "One tap saves your take. Rank it properly later if you like."
-    public static let failed = "Couldn't save your take. Try again."
-    public static let refused = "Couldn't add your take to this night."
+    public static let ownNote = "One tap saves it. You can rank the night later."
+    public static let failed = "Couldn't save that. Try again."
+    public static let refused = "Couldn't add your side to this night."
 
     // The morning after.
     /// "Noah added you to last night"

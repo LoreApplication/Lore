@@ -163,7 +163,8 @@ struct FeedView: View {
                 // "Were you out?" or the friends-went-out card, at the very top.
                 if topCard == .lastNight { leadCard }
 
-                inviteAndFindFriends
+                // Inviting is an ask too: it waits until no card above is asking.
+                if topCard == nil { inviteAndFindFriends }
 
                 // "People you might know" lives in Find Friends now (round 3, #214), not in the
                 // feed. Only the flag-gated hint layout (`FeatureFlags.hintCards`, off) places it
@@ -417,10 +418,10 @@ struct FeedView: View {
     }
 
     /// Following nobody: two ways to find friends, an example post (only while you have no nights
-    /// of your own), and "Invite friends" as the screen's one primary button.
+    /// of your own), and "Invite friends" as the screen's one primary button. While a card above is
+    /// asking something, that's the one thing to do, and all of this waits.
     @ViewBuilder private var firstRun: some View {
-        // Not twice, while the guide itself is offering to find friends.
-        if topCard != .guide || firstSteps.card?.question != .people {
+        if topCard == nil {
             FeedFirstRunCard(
                 onSync: { findFriends = .syncContacts },
                 onSearch: { findFriends = .browse })
@@ -437,9 +438,11 @@ struct FeedView: View {
                 .padding(.top, Theme.spaceSM)
             ExampleFeedPostCard()
         }
-        PrimaryButton(title: "Invite friends", disabled: preparingInvite, busy: preparingInvite) { Task { await prepareInviteAndShare() } }
-            .padding(.top, Theme.spaceSM)
-        inviteErrorLine
+        if topCard == nil {
+            PrimaryButton(title: "Invite friends", disabled: preparingInvite, busy: preparingInvite) { Task { await prepareInviteAndShare() } }
+                .padding(.top, Theme.spaceSM)
+            inviteErrorLine
+        }
     }
 
     /// Under the Invite button it belongs to, the way Find Friends shows the same line.
@@ -1094,7 +1097,7 @@ struct LastNightRequest: Identifiable {
 private enum FindFriendsEntry: String, Identifiable {
     /// Search and suggestions; contact sync waits for "Sync contacts".
     case browse
-    /// "Sync" on the empty feed: contact sync starts on open.
+    /// "Friends already on Lore" on the empty feed: contact sync starts on open.
     case syncContacts
     var id: String { rawValue }
 }
@@ -2672,8 +2675,8 @@ struct SuggestedListRow: View {
 
 // MARK: - First run: following nobody yet
 
-/// Why the feed is empty, and the two ways in: contacts (the strongest path, so it gets the
-/// filled pill) and search by username.
+/// Why the feed is empty, and the two ways in: contacts (the strongest path, so it's first)
+/// and search by username. Both are quiet rows: Invite friends under them is the one filled button.
 struct FeedFirstRunCard: View {
     let onSync: () -> Void
     let onSearch: () -> Void
@@ -2692,19 +2695,9 @@ struct FeedFirstRunCard: View {
             .padding(.bottom, Theme.spaceMD)
 
             row(icon: "person.badge.plus", title: "Friends already on Lore",
-                sub: "Matched from your contacts, privately", action: onSync) {
-                Text("Sync")
-                    .font(Theme.caption).fontWeight(.semibold)
-                    .foregroundColor(Facelift.Colors.ink)
-                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
-                    .background { FaceliftAccentGround(shape: Capsule()) }
-            }
+                sub: "Matched from your contacts, privately", action: onSync) { chevron }
             row(icon: "magnifyingglass", title: "Search by username",
-                sub: "If you know their handle", action: onSearch) {
-                Image(systemName: "chevron.right")
-                    .font(Theme.caption).fontWeight(.semibold)
-                    .foregroundColor(Theme.textSecondary)
-            }
+                sub: "If you know their handle", action: onSearch) { chevron }
         }
         .padding([.horizontal, .top], Theme.spaceLG)
         // The last row has its own space under it.
@@ -2712,6 +2705,12 @@ struct FeedFirstRunCard: View {
         .background(Theme.surface)
         .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(Theme.caption).fontWeight(.semibold)
+            .foregroundColor(Theme.textSecondary)
     }
 
     private func row<Trailing: View>(icon: String, title: String, sub: String,

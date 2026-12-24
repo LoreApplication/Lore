@@ -295,7 +295,7 @@ public struct WhoAlsoThere: Equatable {
 
 public enum WhoQuick {
     public static let title = "Who was there?"
-    public static let sub = "optional · everyone keeps their own take"
+    public static let sub = "optional · they can add their side of it"
     public static let someoneElse = "Someone else?"
     public static let someoneElseSub = "search, or pick from contacts"
     public static let share = "Share the night\u{00A0}→"
@@ -370,7 +370,12 @@ public enum WhoQuick {
 public enum LogEnd {
     public static let done = "Done"
 
-    /// "Ava moved closer": whoever tonight moved a ring in on your people web (PeopleRing), by
+    /// "You're up to 5 nights with Ava": the end page's and Activity's line for someone moving closer.
+    public static func nightsWith(_ name: String, _ nights: Int) -> String {
+        "You're up to \(PeopleListCopy.nights(nights)) with \(name)"
+    }
+
+    /// "You're up to 5 nights with Ava": whoever tonight moved a ring in on your people web (PeopleRing), by
     /// nights together before and after tonight. Nil when nobody moved.
     public static func webMoment(before: [WhoPastPerson], after: [WhoPastPerson]) -> (title: String, sub: String)? {
         let old = Dictionary(before.map { ($0.id, $0.nights) }, uniquingKeysWith: max)
@@ -379,7 +384,8 @@ public enum LogEnd {
         }
         guard let first = moved.first else { return nil }
         let names = moved.prefix(2).map { $0.name.split(separator: " ").first.map(String.init) ?? $0.name }
-        let title = "\(WhoQuick.andList(names)) moved closer"
+        // The end page has no web on it to be closer on, so it says it in nights.
+        let title = moved.count == 1 ? nightsWith(names[0], first.nights) : "Another one with \(WhoQuick.andList(names))"
         let sub = moved.count == 1
             ? "you and \(names[0]) · \(first.nights) nights · on your web"
             : "on your web"

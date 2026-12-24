@@ -30,7 +30,7 @@ public enum ListShelfKind: String, CaseIterable, Identifiable, Hashable, Sendabl
     public var title: String { "Top \(plural)" }
 
     /// What an empty shelf says: an invitation, never a failure.
-    public var emptyLine: String { "Rank a few \(plural) and your top 10 shows up here." }
+    public var emptyLine: String { "Log a few \(plural) and your top 10 shows up here." }
 }
 
 /// One place on a shelf.
@@ -329,7 +329,7 @@ public enum ListsSaved {
 
     /// The line under "Want to try".
     public static func wantToTrySubtitle(_ openCount: Int?) -> String {
-        guard let openCount, openCount > 0 else { return "Save places for a night out" }
+        guard let openCount, openCount > 0 else { return "Places you want to go" }
         return "Places you saved"
     }
 

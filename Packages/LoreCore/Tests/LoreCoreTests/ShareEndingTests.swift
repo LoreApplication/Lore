@@ -34,11 +34,11 @@ final class ShareEndingTests: XCTestCase {
 
     func testTheRankLeadsAndSaysWhatMoved() {
         let night = ShareEnding.headline(position: 2, total: 12, bucket: .loved, passed: "Dinner at Dante",
-                                         moment: "Ava moved closer")
+                                         moment: "You're up to 5 nights with Ava")
         XCTAssertEqual(night.rank, "#2")
         XCTAssertEqual(night.words, "of your nights")
-        XCTAssertEqual(night.lines, ["Just ahead of Dinner at Dante", "Ava moved closer"])
-        XCTAssertEqual(night.spoken, "#2 of your nights, Just ahead of Dinner at Dante, Ava moved closer")
+        XCTAssertEqual(night.lines, ["Just ahead of Dinner at Dante", "You're up to 5 nights with Ava"])
+        XCTAssertEqual(night.spoken, "#2 of your nights, Just ahead of Dinner at Dante, You're up to 5 nights with Ava")
         XCTAssertEqual(ShareEnding.headline(position: 1, total: 12, bucket: .loved).words, "your best night yet")
     }
 
@@ -46,10 +46,10 @@ final class ShareEndingTests: XCTestCase {
         XCTAssertNil(ShareEnding.headline(position: 1, total: 1, bucket: .loved).rank, "a first night")
         XCTAssertNil(ShareEnding.headline(position: 12, total: 12, bucket: .fine).rank, "never \"#12 of your 12\"")
         XCTAssertNil(ShareEnding.headline(position: 0, total: 5, bucket: .fine).rank)
-        let meh = ShareEnding.headline(position: 11, total: 14, bucket: .meh, passed: "Smalls", moment: "Ava moved closer")
+        let meh = ShareEnding.headline(position: 11, total: 14, bucket: .meh, passed: "Smalls", moment: "You're up to 5 nights with Ava")
         XCTAssertNil(meh.rank)
         XCTAssertEqual(meh.words, "Still a story")
-        XCTAssertEqual(meh.lines, ["It's in your lore now", "Ava moved closer"], "it isn't compared either")
+        XCTAssertEqual(meh.lines, ["It's in your lore now", "You're up to 5 nights with Ava"], "it isn't compared either")
     }
 
     func testNoEmptyLines() {
@@ -59,7 +59,8 @@ final class ShareEndingTests: XCTestCase {
 
     func testCopy() {
         XCTAssertEqual(ShareEnding.share, "Share")
-        XCTAssertEqual(ShareEnding.anyoneElse, "Anyone else?")
+        XCTAssertEqual(ShareEnding.who(person: "Sam and Maya"), "Anyone else?")
+        XCTAssertEqual(ShareEnding.who(person: " "), "Who was there?", "nobody yet: there is no one for it to be else than")
         XCTAssertEqual(ShareEnding.earned("Night owl · silver"), "Earned tonight: Night owl · silver")
     }
 

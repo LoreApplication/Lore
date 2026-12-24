@@ -130,7 +130,7 @@ struct ShareEndView: View {
 
     // MARK: The buttons
 
-    /// "Anyone else?" and Share, side by side, or one over the other when they don't fit.
+    /// "Who was there?" (or "Anyone else?") and Share, side by side, or one over the other when they don't fit.
     private var smallButtons: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             if let status {
@@ -154,7 +154,7 @@ struct ShareEndView: View {
 
     @ViewBuilder private var whoButton: some View {
         if let onWho {
-            smallButton(ShareEnding.anyoneElse, icon: "person.badge.plus", action: onWho)
+            smallButton(ShareEnding.who(person: data.person), icon: "person.badge.plus", action: onWho)
                 .accessibilityIdentifier("share.who")
         }
     }
@@ -202,15 +202,17 @@ struct ShareEndView: View {
 
 #if DEBUG
 /// `share-end`: A1, the add flow's last screen, for WV Holiday Bar Crawl with Sam and Maya and two
-/// photos on the phone. `share-end-dark` in Dark mode. Made-up data, no network.
+/// photos on the phone. `share-end-dark` in Dark mode. `share-end-solo`: nobody added. Made-up data, no network.
 struct ShareEndShotScreen: View {
-    static let screens = ["share-end", "share-end-dark"]
+    static let screens = ["share-end", "share-end-dark", "share-end-solo"]
     let name: String
 
+    private var solo: Bool { name == "share-end-solo" }
+
     var body: some View {
-        ShareEndView(data: Self.data,
+        ShareEndView(data: solo ? RevealStepView.shareData(for: Self.result) : Self.data,
                      headline: ShareEnding.headline(position: 2, total: 12, bucket: .loved, passed: "Dinner at Dante",
-                                                    moment: "Sam moved closer"),
+                                                    moment: solo ? nil : LogEnd.nightsWith("Sam", 5)),
                      onClose: {}, onWho: {}, animatesIn: false)
             .padding(AddFlowView.edgePadding)
             .background(Theme.background.ignoresSafeArea())

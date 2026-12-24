@@ -68,7 +68,7 @@ struct AddFlowView: View {
     private var sunPlaysHaptics: Bool {
         FaceliftHapticPlan.sunOpeningPlaysOwnHaptics(openedFromNavSun: sunFolded != nil)
     }
-    /// People on your web before tonight, for "Ava moved closer" on the end page.
+    /// People on your web before tonight, for "You're up to 5 nights with Ava" on the end page.
     @State private var webBefore: [WhoPastPerson] = []
     /// Badges before tonight, and the tiers earned tonight (the end page's rewards).
     @State private var badgesBefore: [BadgeProgress]? = nil
@@ -377,7 +377,7 @@ struct AddFlowView: View {
         }
     }
 
-    /// "Ava moved closer", else a badge earned tonight, for the end page.
+    /// "You're up to 5 nights with Ava", else a badge earned tonight, for the end page.
     private var endMoment: String? {
         let after = whoPastPeople(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags)
         if let moved = LogEnd.webMoment(before: webBefore, after: after) { return moved.title }

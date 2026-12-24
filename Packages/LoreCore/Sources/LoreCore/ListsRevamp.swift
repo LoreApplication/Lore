@@ -12,7 +12,7 @@ import Foundation
 
 /// What the Want to try card knows about the person's saved places.
 public enum ListsSavedState: Equatable, Sendable {
-    /// The first load hasn't answered yet: a spinner, never "Save places for a night out" (which
+    /// The first load hasn't answered yet: a spinner, never "Places you want to go" (which
     /// would tell someone with 18 saved places they have none).
     case loading
     /// The load failed and nothing is known.

@@ -70,7 +70,7 @@ import-card-photos-off import-card-search import-sources import-sources-end
 forgot-password forgot-password-sent new-password new-password-link-retry new-password-link-expired
 feed-quiet feed-quiet-own empty-profile-nights empty-profile-gallery empty-profile-gallery-solo
 empty-activity empty-contacts-none empty-contacts-off
-share-end share-end-dark profile-v2-nights-untagged night-page-solo
+share-end share-end-dark share-end-solo profile-v2-nights-untagged night-page-solo
 added-night added-night-dark added-night-noshots added-last-night added-last-night-dark
 night-take night-take-dark night-take-in night-take-in-dark night-takes-own night-takes-own-dark
 signup-first-launch signup-invited signup-invited-dark
@@ -108,8 +108,8 @@ week-mon-feed-dark week-mon-feed-quiet-dark week-mon-explore-dark week-mon-trend
 week-thu-explore-dark week-thu-ideas-dark week-sat-feed-dark week-sat-explore-dark week-sat-tonight-dark
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
 week-mon-feed week-mon-explore week-sat-explore week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
-guide-feed guide-plan guide-people guide-lit guide-sky
-guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark
+guide-feed guide-plan guide-people guide-lit guide-sky guide-sky-new
+guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark
 night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
 share-card-sky share-card-sky-dark
 story-card story-card-bright story-card-none story-card-many story-card-long

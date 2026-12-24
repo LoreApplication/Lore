@@ -49,8 +49,8 @@ public enum StateScreen: String, CaseIterable, Equatable, Sendable {
         case .night, .nights: return EmptyStates.profileNights.line
         case .gallery: return EmptyStates.profileGallery.line
         case .lists: return "A list is a good place to keep a few favorites."
-        case .saved: return "Tap Save on a friend's night and the place lands here."
-        case .people, .profile: return "Your web grows from the nights you log."
+        case .saved: return "Search for a place above and it lands here."
+        case .people, .profile: return "The people on your nights show up here."
         case .leaderboard: return "Follow a few friends and their nights show up here."
         case .search: return "Nothing matches that."
         case .requests: return "People who ask to follow you show up here."

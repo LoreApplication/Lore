@@ -603,7 +603,7 @@ final class FirstRunNightsModel: ObservableObject {
         if phase == .refused, photos.access.canRead { await find() }
     }
 
-    /// "Add all 14": they wait on this phone as "Needs a take". Nothing goes to Lore.
+    /// "Add all 14": they wait on this phone as "Not ranked yet". Nothing goes to Lore.
     func addAll() {
         guard phase == .found, !added else { return }
         store.save(FoundNights(dates: nights.map(\.date)))
@@ -761,7 +761,7 @@ struct FirstRunNightsView: View {
     }
 }
 
-/// A night the scan found: its first photo, the day, and "Needs a take" once it's added.
+/// A night the scan found: its first photo, the day, and "Not ranked yet" once it's added.
 private struct FoundNightCard: View {
     let night: SuggestedNight
     let index: Int
@@ -820,7 +820,7 @@ private struct FoundNightCard: View {
     }
 }
 
-/// "14 nights need a take · Rank a few", on your profile until they're ranked or put away.
+/// "14 nights to rank · Rank a few", on your profile until they're ranked or put away.
 struct FoundNightsRow: View {
     let count: Int
     let action: () -> Void

@@ -48,13 +48,13 @@ final class FirstStepsAppTests: XCTestCase {
         XCTAssertEqual(s.card?.question, .lastNight("2026-11-20"))
         XCTAssertEqual(s.breathing, .night)
         s.answer(false)
-        XCTAssertEqual(s.card, FirstStepsStore.Card(question: .plan(.tonight), reply: "Fair enough."))
-        XCTAssertEqual(s.breathing, .place)
+        XCTAssertEqual(s.card, FirstStepsStore.Card(question: .people, reply: "Fair enough."))
+        XCTAssertEqual(s.breathing, .person)
         XCTAssertEqual(LastNightReminderScheduler.debriefShownNight(defaults: defaults), "2026-11-20",
                        "the morning draft won't ask about it again")
         s.answer(false)
-        XCTAssertEqual(s.card?.question, .people)
-        XCTAssertEqual(s.breathing, .person)
+        XCTAssertEqual(s.card?.question, .plan(.tonight))
+        XCTAssertEqual(s.breathing, .place)
         s.answer(false)
         XCTAssertEqual(s.card, FirstStepsStore.Card(question: nil, reply: FirstStepsCopy.closing))
         XCTAssertNil(s.errand)
@@ -71,10 +71,10 @@ final class FirstStepsAppTests: XCTestCase {
         XCTAssertNil(s.card?.question, "no new question under what's opening")
         s.settle()
         s.answer(true)
-        XCTAssertEqual(s.errand, .explore)
+        XCTAssertEqual(s.sheet, .people)
         s.settle()
         s.answer(true)
-        XCTAssertEqual(s.sheet, .people)
+        XCTAssertEqual(s.errand, .explore)
     }
 
     func testTheWeekendOpensOnItsSaturday() async throws {
@@ -106,6 +106,7 @@ final class FirstStepsAppTests: XCTestCase {
     func testAFirstPlaceOnlyEndsThePlanQuestion() async {
         let s = await store()
         s.answer(false)
+        s.answer(false)
         XCTAssertEqual(s.card?.question, .plan(.tonight))
         s.settle()
         hasPlace = true
@@ -114,7 +115,7 @@ final class FirstStepsAppTests: XCTestCase {
         XCTAssertTrue(s.justLit.isEmpty)
         XCTAssertFalse(s.isDrawn(.place))
         s.settle()
-        XCTAssertEqual(s.card?.question, .people)
+        XCTAssertNil(s.card)
     }
 
     func testNothingShowsBeforeItsKnown() async {
@@ -153,6 +154,8 @@ final class FirstStepsAppTests: XCTestCase {
         let width: CGFloat = 288
         let views: [AnyView] = [
             AnyView(GuideCard(card: .init(question: .plan(.nextWeekend), reply: "Fair enough."), onAnswer: { _ in })),
+            AnyView(FirstPeopleSky(owner: CircleOwner(id: "u1", firstName: "Maya", initial: "M", avatarURL: nil),
+                                   people: [], onOpen: { _ in }, onLogNight: {}, onReturn: {})),
             AnyView(FirstNightSpot(lit: false, title: "", breathes: true, action: {})),
         ]
         for view in views {

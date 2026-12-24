@@ -24,13 +24,13 @@ final class NightTakesTests: XCTestCase {
             """.utf8))
         XCTAssertEqual(takes.map(\.userId), [ben, noah])
         XCTAssertEqual(takes.map(\.name), ["Ben", "noah"])
-        XCTAssertEqual(takes.map(\.line), ["Loved it · Smalls", "added a take"])
+        XCTAssertEqual(takes.map(\.line), ["Loved it · Smalls", "added their side"])
     }
 
     /// Someone else's take shows only when it flatters the night, even if the server sent more.
     func testAFineOrMehIsNeverNamed() {
         for gut in [ClipGut.fine, .meh] {
-            XCTAssertEqual(NightTake(userId: ben, name: "Ben", gut: gut, favoriteStop: "Dante").line, "added a take · Dante")
+            XCTAssertEqual(NightTake(userId: ben, name: "Ben", gut: gut, favoriteStop: "Dante").line, "added their side · Dante")
         }
     }
 

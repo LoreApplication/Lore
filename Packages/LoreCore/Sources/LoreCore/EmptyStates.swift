@@ -45,11 +45,11 @@ public enum EmptyStates {
 
     /// Activity with nothing in it yet.
     public static let activity = EmptyStateCopy(
-        line: "When friends like your nights, leave a comment or tag you, it shows up here.", action: .inviteFriends)
+        line: "When friends react to your nights, comment or add you to one, it shows up here.", action: .inviteFriends)
 
     /// The feed while none of the people you follow has posted a night: above the Invite button.
     public static let feedInvite = EmptyStateCopy(
-        line: "Lore's better with your people.", action: .inviteFriends)
+        line: "Invite the people you go out with to see their nights here.", action: .inviteFriends)
 }
 
 /// What the feed shows in place of friends' nights.

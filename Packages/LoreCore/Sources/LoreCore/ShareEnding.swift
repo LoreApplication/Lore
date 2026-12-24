@@ -14,8 +14,10 @@ public enum ShareEnding {
     /// The small button: the iPhone share sheet with the card image (Instagram, Messages and Save
     /// Image are all in it).
     public static let share = "Share"
-    /// The small button back to "Who was there?".
-    public static let anyoneElse = "Anyone else?"
+    /// The small button back to "Who was there?": that, until someone is on the night.
+    public static func who(person: String) -> String {
+        UntaggedNight.title(hasPeople: !UntaggedNight.isUntagged(taggedCount: 0, person: person))
+    }
 
     /// What the page leads with.
     public struct Headline: Equatable, Sendable {
@@ -40,7 +42,7 @@ public enum ShareEnding {
     /// The night's rank and what moved. A meh night, and one that came last, lead with the night and
     /// never a rank (docs/emotion-guardrails.md, Reveal).
     /// - passed: the night now right below this one (`RevealClimb.title`).
-    /// - moment: one more thing tonight changed ("Ava moved closer").
+    /// - moment: one more thing tonight changed ("You're up to 5 nights with Ava").
     public static func headline(position: Int, total: Int, bucket: Bucket?, passed: String? = nil,
                                 moment: String? = nil) -> Headline {
         let extra = [moment].compactMap { $0 }

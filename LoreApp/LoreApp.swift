@@ -322,8 +322,8 @@ struct LoreApp: App {
 ///   Crawl) between theirs. `feed-own-night`: the same, scrolled to your night.
 /// - `feed-own-first-run`: the same account following nobody: the first-run screen, with your own
 ///   night under it. `feed-own-first-run-night`: scrolled to your night.
-/// - `feed-quiet`: following two people who haven't posted, no nights of your own: "Lore's better
-///   with your people." over Invite. `feed-quiet-own`: the same with your one night under it.
+/// - `feed-quiet`: following two people who haven't posted, no nights of your own: one line
+///   over Invite. `feed-quiet-own`: the same with your one night under it.
 /// - `empty-…`: the other new-user empty states (`EmptyStateShots.screens`, EmptyStateScreenshots.swift).
 /// - `loading-feed`, `loading-explore`, `loading-launch` (each `-dark`): the feed and Explore while
 ///   their first load is slow, and the feed as Lore opens, its period lit (`LoadingShots.screens`).

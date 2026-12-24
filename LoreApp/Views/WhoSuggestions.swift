@@ -630,7 +630,7 @@ struct WhoSuggestionsView: View {
         }
     }
 
-    /// "**Sam** isn't on Lore yet. Send the night and they can add their take."
+    /// "**Sam** isn't on Lore yet. Send the night and they can add their side."
     private func sendLine(_ names: [String]) -> some View {
         let first = names.map(inviteFirstName)
         let rest = String(notOnLoreSendLine(names).dropFirst(sharedNightNameList(first).count))

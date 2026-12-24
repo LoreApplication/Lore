@@ -107,7 +107,7 @@ final class ListsShelvesTests: XCTestCase {
             XCTAssertNil(shelf.countBadge)
             XCTAssertNil(shelf.seeAllLabel)
         }
-        XCTAssertEqual(ListShelfKind.bars.emptyLine, "Rank a few bars and your top 10 shows up here.")
+        XCTAssertEqual(ListShelfKind.bars.emptyLine, "Log a few bars and your top 10 shows up here.")
         for kind in ListShelfKind.allCases {
             let line = kind.emptyLine.lowercased()
             for word in ["no ", "yet", "nothing", "haven't", "missing"] {
@@ -117,7 +117,7 @@ final class ListsShelvesTests: XCTestCase {
     }
 
     /// A shelf shows once it has 1 ranked place; the empty ones fold into one line. With nothing
-    /// ranked, one card invites (and "Log last night →" sits under it).
+    /// ranked, one card invites (and "Log a night" sits under it).
     func testOnlyShelvesWithAPlaceShowAndTheRestFoldIntoOneLine() {
         let barsOnly = ListsShelves.shelves(db: db([venue("b1", "Bar Pisellino", .drinks)], ranks: [.drinks: ["b1"]]),
                                             scores: [:])
@@ -260,7 +260,7 @@ final class ListsShelvesTests: XCTestCase {
         XCTAssertNil(ListsSaved.wantToTryCount(0))
         XCTAssertNil(ListsSaved.wantToTryCount(nil))
         XCTAssertEqual(ListsSaved.wantToTrySubtitle(18), "Places you saved")
-        XCTAssertEqual(ListsSaved.wantToTrySubtitle(0), "Save places for a night out")
+        XCTAssertEqual(ListsSaved.wantToTrySubtitle(0), "Places you want to go")
         XCTAssertEqual(ListsSaved.wantToTrySpoken(1), "Want to try, 1 place")
         XCTAssertEqual(ListsSaved.wantToTrySpoken(18), "Want to try, 18 places")
         XCTAssertEqual(ListsSaved.wantToTrySpoken(nil), "Want to try")

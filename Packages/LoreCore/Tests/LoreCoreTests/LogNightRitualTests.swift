@@ -255,9 +255,12 @@ final class LogNightRitualTests: XCTestCase {
         let after = [WhoPastPerson(name: "Ava", friend: nil, nights: 5, lastDate: "2026-12-19"),
                      WhoPastPerson(name: "Sam", friend: nil, nights: 3, lastDate: "2026-12-19")]
         let m = try XCTUnwrap(LogEnd.webMoment(before: before, after: after))
-        XCTAssertEqual(m.title, "Ava moved closer")
+        XCTAssertEqual(m.title, "You're up to 5 nights with Ava")
         XCTAssertEqual(m.sub, "you and Ava · 5 nights · on your web")
         XCTAssertNil(LogEnd.webMoment(before: after, after: after))
+        let both = [WhoPastPerson(name: "Ava", friend: nil, nights: 5, lastDate: "2026-12-19"),
+                    WhoPastPerson(name: "Sam", friend: nil, nights: 5, lastDate: "2026-12-19")]
+        XCTAssertEqual(LogEnd.webMoment(before: before, after: both)?.title, "Another one with Ava and Sam")
     }
 
     func testRewardsAreTheTiersThatWentUpTonight() {

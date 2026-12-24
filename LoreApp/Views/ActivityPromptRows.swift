@@ -563,7 +563,7 @@ enum ActivityPromptShots {
         if screen.hasPrefix("prompts-activity-more") {
             return [
                 ActivityPrompt(id: "closer", kind: .movedCloser, date: ago(3), people: [sam],
-                               lead: "Sam moved closer on your people web"),
+                               lead: "You're up to 5 nights with Sam"),
                 ActivityPrompt(id: "saved", kind: .savedPlace, date: ago(5), people: [jess, sam], nights: [night("n4", "Smalls")],
                                lead: "Jess and Sam went to ", title: "Bar Pisellino", tail: " last weekend. It\u{2019}s on your list."),
                 ActivityPrompt(id: "year", kind: .yearAgo, date: now, nights: [night("n5", "Employees Only")],
@@ -578,7 +578,7 @@ enum ActivityPromptShots {
             ActivityPrompt(id: "were2", kind: .wereYouThere, date: ago(2), people: [jess], nights: [night("n2", "Smalls")],
                            lead: "Jess added ", title: "Smalls", tail: ". Were you there?"),
             ActivityPrompt(id: "take", kind: .take, date: ago(3), people: [jess], nights: [night("n3", "WV Holiday Bar Crawl")],
-                           lead: "Jess added their take on ", title: "WV Holiday Bar Crawl", tail: ". See how it compares with yours."),
+                           lead: "Jess added their side of ", title: "WV Holiday Bar Crawl", tail: ". See how it compares with yours."),
             ActivityPrompt(id: "added", kind: .added, date: ago(4), people: [sam],
                            nights: [night("n7", "Bar Pisellino"), night("n8", "Employees Only")], lead: "Sam added new nights"),
         ]

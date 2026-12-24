@@ -319,7 +319,7 @@ final class ScreenshotTourTests: XCTestCase {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/Views/StoryCardView.swift") + text("LoreApp/Views/ShareEndStep.swift")
         for name in ["story-card", "story-card-bright", "story-card-none", "story-card-many", "story-card-long",
-                     "share-end", "share-end-dark"] {
+                     "share-end", "share-end-dark", "share-end-solo"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
@@ -414,7 +414,7 @@ final class ScreenshotTourTests: XCTestCase {
     func testTheGuideIsInTheTour() throws {
         let screens = try defaultScreens()
         let views = try text("LoreApp/Views/FirstStepsViews.swift")
-        for name in ["guide-feed", "guide-plan", "guide-people", "guide-lit", "guide-sky"] {
+        for name in ["guide-feed", "guide-plan", "guide-people", "guide-lit", "guide-sky", "guide-sky-new"] {
             XCTAssertTrue(screens.contains(name) && screens.contains(name + "-dark"), "\(name) isn't shot on PRs")
             XCTAssertTrue(views.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }

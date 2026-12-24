@@ -17,7 +17,7 @@ enum OverlapUI {
         case rankItToo
         /// "Compare your ranks →": you already ranked it.
         case compare
-        /// "+ Add to my night": the stops you were tagged at, one by one or all at once.
+        /// "You were there. Add your side →": the stops you were tagged at, one by one or all at once.
         case addToMyNight
     }
 
@@ -31,7 +31,7 @@ enum OverlapUI {
         switch link {
         case .rankItToo: return "You were there. Rank it too →"
         case .compare: return "Compare your ranks →"
-        case .addToMyNight: return "+ Add to my night"
+        case .addToMyNight: return "You were there. Add your side →"
         }
     }
 
@@ -54,7 +54,7 @@ enum OverlapUI {
 
     /// The line under "You've been added to a night" after an invite link is claimed.
     static func claimedNightMessage(flag: Bool = LaunchFlags.overlappingNights) -> String {
-        flag ? "It's in your feed. Add it to your night when you're ready."
+        flag ? "It's in your feed. Add your side when you're ready."
              : "It's in your feed. Rank it too when you're ready."
     }
 }

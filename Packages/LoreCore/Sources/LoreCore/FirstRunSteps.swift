@@ -118,7 +118,7 @@ public enum FirstRunCopy {
     public static let nightsTitle = "Find your nights"
     public static let nightsSubtitle = "Lore reads when and where your photos were taken, on this phone. Nothing is uploaded."
     public static let nightsAction = "Find my nights"
-    public static let needsATake = "Needs a take"
+    public static let needsATake = "Not ranked yet"
     public static let nightsLaterTitle = "Without photos"
     public static let nightsLaterSubtitle = "You'd add past nights one at a time."
     public static let nightsLaterRows: [(title: String, detail: String)] = [
@@ -137,13 +137,13 @@ public enum FirstRunCopy {
         count == 0 ? "Your next one will be the first." : "from the last \(monthsBack) months"
     }
     public static let monthsBack = 3
-    public static let foundNote = "They're kept on this phone, marked Needs a take. Friends see one once you rank it."
+    public static let foundNote = "They're kept on this phone, marked Not ranked yet. Friends see one once you rank it."
     public static func addAll(_ count: Int) -> String {
         count == 1 ? "Add it" : "Add all \(count)"
     }
     public static func waitingTitle(_ count: Int) -> String {
-        count == 1 ? "1 night needs a take" : "\(count) nights need a take"
+        count == 1 ? "1 night to rank" : "\(count) nights to rank"
     }
-    public static let waitingDetail = "one take, two picks"
+    public static let waitingDetail = "a few taps each"
     public static let waitingAction = "Rank a few"
 }

@@ -432,7 +432,7 @@ struct HallOfFamePhotoSeal: View {
 
 /// The mockup's `#cm`: after the rank lands, one quiet card, 92 pt tall, 30 pt corners, on the
 /// card colour with a 1 pt glass edge. The 62 pt slot (a dashed ring over a faint grey seal),
-/// "Hall of Fame?" in Gelasio italic 22, "Yours to call. Goes on your profile." in DM Mono 12,
+/// "Hall of Fame?" in Gelasio italic 22, "The year's best nights, on your profile." in DM Mono 12,
 /// and a Yes pill. Tap: the orb fills from the middle (a circle opening over 640 ms) while the
 /// slot swells to 1.2 and back, the edge warms to peach with a pink glow (600 ms), and the reward
 /// haptic plays. A second tap undoes it silently. Nothing pulses and there's nothing to dismiss.

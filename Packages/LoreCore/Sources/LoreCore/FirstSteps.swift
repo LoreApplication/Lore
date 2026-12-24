@@ -192,7 +192,7 @@ public enum FirstSteps {
     /// What the guide asks now, or nil when there's nothing useful to say.
     ///
     /// The photo scan's nights come first until one night is logged, since first run just found
-    /// them. Then going out, then a plan, then people.
+    /// them. Then going out, then who with, then a plan: the order a night happens in.
     public static func question(_ record: FirstStepsRecord, facts: FirstStepsFacts, now: Date,
                                 calendar: Calendar) -> GuideQuestion? {
         guard !record.retired else { return nil }
@@ -201,8 +201,8 @@ public enum FirstSteps {
         if facts.hasFoundNights && !hasNight { asks.append(.foundNights) }
         if let out = outQuestion(record, facts: facts, now: now, calendar: calendar) { asks.append(out) }
         if facts.hasFoundNights && hasNight { asks.append(.foundNights) }
-        if !record.lit.contains(.place), let time = planTime(now: now, calendar: calendar) { asks.append(.plan(time)) }
         if facts.hasPerson == false && !record.lit.contains(.person) { asks.append(.people) }
+        if !record.lit.contains(.place), let time = planTime(now: now, calendar: calendar) { asks.append(.plan(time)) }
         let today = morningPromptDay(now: now, calendar: calendar)
         return asks.first { !record.isResting($0, today: today) }
     }
@@ -279,7 +279,7 @@ public enum FirstStepsCopy {
         case .plan(.tonight): return "Want an idea for tonight?"
         case .plan(.weekend): return "Want to plan something for the weekend?"
         case .plan(.nextWeekend): return "Want to plan something for next weekend?"
-        case .people: return "Let's find your people."
+        case .people: return "Who do you go out with?"
         }
     }
 
@@ -324,8 +324,8 @@ public enum FirstStepsCopy {
     public static func faces(_ count: Int) -> String? {
         switch count {
         case ..<1: return nil
-        case 1: return "A familiar face is already here."
-        default: return "Some familiar faces are already here."
+        case 1: return "A familiar face is already on Lore."
+        default: return "Some familiar faces are already on Lore."
         }
     }
 
@@ -333,6 +333,10 @@ public enum FirstStepsCopy {
     public static let nightTitle = "Your first night goes here"
     public static let nightDetail = "Add one from your photos"
     public static let nightLit = "Your first night's in."
-    public static let personLine = "Your people go here. Tap a star to add someone."
-    public static let personAction = "Add someone"
+    /// Under the stars: what goes there, and the one button. With nobody yet it finds friends; once
+    /// you follow someone, the next thing is a night with them.
+    public static func person(hasSomeone: Bool) -> (line: String, action: String) {
+        hasSomeone ? ("Log a night and add who was there.", EmptyStateAction.logNight.buttonTitle)
+            : ("The people you go out with show up here.", yes(.people))
+    }
 }

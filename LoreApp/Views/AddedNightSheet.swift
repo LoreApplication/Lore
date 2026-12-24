@@ -2,7 +2,7 @@ import SwiftUI
 import LoreCore
 
 // "Noah added you to a night" (growth canvas B1). Replaces the "You were added" alert. A sheet
-// with the night (title, date, who was there, the stops, Noah's photos), "Add yours" and "Later".
+// with the night (title, date, who was there, the stops, Noah's photos), "Add your side" and "Later".
 //
 // It comes up:
 //   * when an invite link's night is claimed (`AuthModel.claimedNightId`), and
@@ -10,7 +10,7 @@ import LoreCore
 // One night at a time, each night once. The first check for an account on this phone only notes
 // the nights it is already on, so nobody gets a sheet for every old tag.
 //
-// "Add yours" opens the existing flows for the viewer's own copy of the night: Edit night when
+// "Add your side" opens the existing flows for the viewer's own copy of the night: Edit night when
 // they already have one, else "Rank it too", which makes it.
 
 /// One of your `night_tags` rows.
@@ -82,12 +82,12 @@ struct AddedNight: Identifiable, Equatable {
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// "Noah added 6 photos. Yours go next to them, with your take." Nil with no photos.
+    /// "Noah added 6 photos. Add your side and yours go next to them." Nil with no photos.
     var photosLine: String? {
         switch photoURLs.count {
         case 0: return nil
-        case 1: return "\(ownerName) added a photo. Yours go next to it, with your take."
-        case let n: return "\(ownerName) added \(n) photos. Yours go next to them, with your take."
+        case 1: return "\(ownerName) added a photo. Add your side and yours go next to it."
+        case let n: return "\(ownerName) added \(n) photos. Add your side and yours go next to them."
         }
     }
 
@@ -105,7 +105,7 @@ struct AddedNight: Identifiable, Equatable {
     }
 }
 
-/// Where "Add yours" goes.
+/// Where "Add your side" goes.
 enum AddYoursRoute: Equatable {
     /// Edit night, on the viewer's copy.
     case edit(copyId: String)
@@ -324,7 +324,7 @@ struct AddedNightSheet: View {
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.spaceXS)
-                // One tap and your take is on the night. "Add yours" below is still your own copy.
+                // One tap and your take is on the night. "Add your side" below is still your own copy.
                 NightTakesPanel(nightId: night.nightId, role: .onNight,
                                 hasRanked: RankedCopies.copy(of: night.nightId) != nil, topPadding: Theme.spaceLG,
                                 service: takes, meId: meId, onTake: { took = true })
@@ -353,7 +353,7 @@ struct AddedNightSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
                     .padding(.top, Theme.spaceLG)
                 }
-                PrimaryButton(title: "Add yours", action: onAddYours)
+                PrimaryButton(title: "Add your side", action: onAddYours)
                     .padding(.top, Theme.spaceXL)
                 Button(action: onLater) {
                     Text(took ? "Done" : "Later")
@@ -392,7 +392,7 @@ private struct AddedNightModifier: ViewModifier {
     @ObservedObject var auth: AuthModel
     let isBusy: () -> Bool
     let onAddYours: (AddedNight) -> Void
-    /// "Add yours" was tapped: run once the sheet has gone, so the next screen can come up.
+    /// "Add your side" was tapped: run once the sheet has gone, so the next screen can come up.
     @State private var addYours: AddedNight?
 
     func body(content: Content) -> some View {

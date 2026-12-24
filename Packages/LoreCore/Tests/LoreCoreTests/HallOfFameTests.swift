@@ -133,10 +133,10 @@ final class HallOfFameTests: XCTestCase {
         XCTAssertEqual(HallOfFame.shareText(title: " "), "In my Hall of Fame.")
     }
 
-    /// The approved mockup's words, with "Core memory" renamed.
+    /// The approved mockup's words, with "Core memory" renamed, and a line that says what it is.
     func testTheAskMatchesTheMockup() {
         XCTAssertEqual(HallOfFame.askTitle, "Hall of Fame?")
-        XCTAssertEqual(HallOfFame.askLine, "Yours to call. Goes on your profile.")
+        XCTAssertEqual(HallOfFame.askLine, "The year's best nights, on your profile.")
         XCTAssertEqual(HallOfFame.askYes, "Yes")
         XCTAssertEqual(HallOfFame.markedTitle, "Hall of Fame")
         XCTAssertEqual(HallOfFame.markedLine, "On your profile. Tap to undo.")

@@ -59,7 +59,8 @@ struct NightSocialRow: View {
 
     /// Reactions without stickers (Dec 19 2026): the react button opens the words (Legendary,
     /// I was there for people on the night, Take me next time), then the faces of who reacted
-    /// and what they said. No count. The speech bubble and its count stay for comments.
+    /// and what they said. No count. The speech bubble and its count stay for comments. Until there's
+    /// something to show, each icon has its word (not at accessibility sizes, which need the room).
     private var simpleBody: some View {
         let summary = Reactions.summary(post.reactions, viewerId: SupabaseAPI.shared.userId,
                                         blockedIds: SupabaseAPI.shared.blockedIds)
@@ -82,6 +83,9 @@ struct NightSocialRow: View {
                         if let mine = post.myReaction {
                             Text(mine.word).font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
                                 .lineLimit(1)
+                        } else if !typeSize.isAccessibilitySize {
+                            Text(Reactions.react).font(Theme.caption.weight(.semibold))
+                                .foregroundColor(Theme.textSecondary).lineLimit(1)
                         }
                     }
                     .font(Theme.title3Sans)
@@ -95,7 +99,11 @@ struct NightSocialRow: View {
                 Button(action: { showComments = true }) {
                     HStack(spacing: Theme.spaceSM) {
                         Image(systemName: "bubble.left")
-                        Text("\(post.comments)")
+                        if post.comments > 0 {
+                            Text("\(post.comments)")
+                        } else if post.myReaction == nil, !typeSize.isAccessibilitySize {
+                            Text(Reactions.comment).font(Theme.caption.weight(.semibold)).lineLimit(1)
+                        }
                     }
                     .font(Theme.title3Sans)
                     .foregroundColor(Theme.textSecondary)

@@ -24,7 +24,7 @@ import LoreCore
 
 struct ListsHomeView: View {
     @ObservedObject var model: AppModel
-    /// "Log last night →" while every shelf is empty.
+    /// "Log a night" while every shelf is empty.
     var onLogLastNight: () -> Void = {}
     /// Screenshots only: a shelf's full list, opened on appear.
     var openOnAppear: ListShelfKind? = nil
@@ -149,8 +149,8 @@ struct ListsHomeView: View {
 
     // MARK: Header and map
 
-    /// Layout spruce-up 1: the big lowercase title. The facelift's + beside it opens the same
-    /// New list sheet as the "New list" row (Lists v2).
+    /// Layout spruce-up 1: the big lowercase title. No + beside it: "New list" is a row under your
+    /// lists, in words, and the one + on the screen logs a night.
     private var header: some View {
         HStack(alignment: .center, spacing: Theme.spaceSM) {
             SpruceScreenTitle(title: "Lists")
@@ -158,15 +158,8 @@ struct ListsHomeView: View {
                 // Leaving Lists lets its cards rise in again next time.
                 .riseInScope("lists")
             Spacer(minLength: 0)
-            if LaunchFlags.listsV2 { newListButton }
         }
         .padding(.leading, Theme.pageEdge).padding(.trailing, 16).padding(.top, Theme.spaceSM)
-    }
-
-    private var newListButton: some View {
-        Button { sheet = .newList } label: { FaceliftCircle(symbol: "plus") }
-            .buttonStyle(.plain)
-            .accessibilityLabel("New list")
     }
 
     @ViewBuilder
@@ -210,7 +203,7 @@ struct ListsHomeView: View {
     @ViewBuilder
     private func logLastNight(_ shelves: [ListShelf]) -> some View {
         if ListsShelves.allEmpty(shelves) {
-            PrimaryButton(title: "Log last night →", action: onLogLastNight)
+            PrimaryButton(title: EmptyStateAction.logNight.buttonTitle, action: onLogLastNight)
                 .padding(.horizontal, Theme.pageEdge)
         }
     }
@@ -479,7 +472,7 @@ struct ListsSavedTile: Identifiable {
 
 /// The "saved" card: Want to try, its count, and the newest places on it as pictures in a row that
 /// scrolls (one under the other at accessibility sizes). The title opens Want to try; a picture
-/// opens its place. While the count loads it shows a spinner (never "Save places for a night out"
+/// opens its place. While the count loads it shows a spinner (never "Places you want to go"
 /// to someone who has saved some); a failed load says so and what to do.
 struct ListsSavedCard: View {
     let state: ListsSavedState

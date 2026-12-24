@@ -144,12 +144,12 @@ public enum UsualPeople {
     }
 }
 
-/// "Sam isn't on Lore yet. Send the night and they can add their take." Under the usual people
+/// "Sam isn't on Lore yet. Send the night and they can add their side." Under the usual people
 /// once they're added, next to a quiet Send. Never says anyone is missing.
 public func notOnLoreSendLine(_ names: [String]) -> String {
     let first = names.map(inviteFirstName)
     let verb = first.count > 1 ? "aren't" : "isn't"
-    return "\(sharedNightNameList(first)) \(verb) on Lore yet. Send the night and they can add their take."
+    return "\(sharedNightNameList(first)) \(verb) on Lore yet. Send the night and they can add their side."
 }
 
 // MARK: - 1b. A friend whose own night overlaps: "Jake was at Smalls too"
@@ -245,12 +245,12 @@ public struct WhoSuggestionLayout: Equatable {
 
     public var shareTitle: String { isFirstTime ? "Share the night" : "Anyone else? Share the night" }
     public var shareDetail: String {
-        isFirstTime ? "Post it where your friends already are. Whoever was there taps it and adds their own take."
-            : "Whoever was there taps it and adds their take."
+        isFirstTime ? "Post it where your friends already are. Whoever was there taps it and adds their own side."
+            : "Whoever was there taps it and adds their side."
     }
 
     public static let title = "Who was there?"
-    public static let subtitle = "optional · everyone keeps their own take"
+    public static let subtitle = "optional · they can add their side of it"
     /// The way to the full search (friends on Lore, past nights, contacts).
     public static let searchTitle = "Search for someone"
     public static let done = "Done"

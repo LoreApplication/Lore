@@ -132,7 +132,7 @@ final class ActivityPromptsTests: XCTestCase {
         let rows = build(ActivityPromptInput(me: "me", people: [person("sam", "Sam")],
                                              friendNights: [friendNight("c1", "sam", "WV Holiday Bar Crawl")],
                                              ownNights: [mine], takes: [take]))
-        XCTAssertEqual(rows.map(\.text), ["Sam added their take on WV Holiday Bar Crawl. See how it compares with yours."])
+        XCTAssertEqual(rows.map(\.text), ["Sam added their side of WV Holiday Bar Crawl. See how it compares with yours."])
         XCTAssertEqual(rows[0].nights.map(\.id), ["M1"])
     }
 
@@ -149,7 +149,7 @@ final class ActivityPromptsTests: XCTestCase {
         func rows(_ nights: Int, last: String = "2026-12-19", web: Int = 6) -> [ActivityPrompt] {
             build(ActivityPromptInput(me: "me", people: [person("sam", "Sam", nights: nights, last: last)], webCount: web))
         }
-        XCTAssertEqual(rows(5).map(\.text), ["Sam moved closer on your people web"])
+        XCTAssertEqual(rows(5).map(\.text), ["You're up to 5 nights with Sam"])
         XCTAssertEqual(rows(2).count, 1)
         XCTAssertTrue(rows(4).isEmpty)
         XCTAssertTrue(rows(6).isEmpty)

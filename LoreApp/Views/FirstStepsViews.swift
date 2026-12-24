@@ -258,12 +258,13 @@ struct FirstNightSpot: View {
 // MARK: - People
 
 /// Your People before any night together: you, with five stars around you. Someone you follow takes
-/// one and it lights; a dim one adds someone.
+/// one and it lights; a dim one adds someone. The button under them says the one thing to do next.
 struct FirstPeopleSky: View {
     let owner: CircleOwner
     let people: [PeopleRow]
     var breathes: Bool? = nil
     let onOpen: (PeopleRow) -> Void
+    let onLogNight: () -> Void
     /// Back from Find friends: load who's there now.
     let onReturn: () -> Void
     @ObservedObject private var store = FirstStepsStore.shared
@@ -275,6 +276,7 @@ struct FirstPeopleSky: View {
     private var nextBreathes: Bool { breathes ?? (store.breathing == .person) }
 
     var body: some View {
+        let next = FirstStepsCopy.person(hasSomeone: !people.isEmpty)
         VStack(alignment: .leading, spacing: 0) {
             WebSectionHeading(title: PeopleListCopy.heading(isOwn: true, firstName: owner.firstName))
             ZStack {
@@ -289,18 +291,28 @@ struct FirstPeopleSky: View {
             .frame(height: 300)
             // The names keep to the ring; the line under it grows with the text.
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            Text(FirstStepsCopy.personLine)
-                .font(Facelift.Fonts.mono(12, relativeTo: .caption)).foregroundColor(Facelift.Colors.textSecondary)
+            Text(next.line)
+                .font(Theme.body).foregroundColor(Facelift.Colors.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .tabSkyScrim()
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 24).padding(.top, 8)
+            PrimaryButton(title: next.action) {
+                if people.isEmpty { findFriends() } else { onLogNight() }
+            }
+            .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceMD)
+            .accessibilityIdentifier("firstPerson")
         }
         .modifier(LightsUp(piece: .person, lit: $lit))
         .onChange(of: store.sheet) { old, new in
             if old == .people, new == nil { onReturn() }
         }
+    }
+
+    private func findFriends() {
+        FaceliftHaptics.play(.open)
+        store.sheet = .people
     }
 
     private static func place(_ i: Int) -> CGSize {
@@ -328,20 +340,16 @@ struct FirstPeopleSky: View {
             .accessibilityLabel(row.name)
         } else {
             let next = i == people.count
-            Button {
-                FaceliftHaptics.play(.open)
-                store.sheet = .people
-            } label: {
+            Button(action: findFriends) {
                 FirstStar(size: next ? 30 : 24)
                     .modifier(Breathing(on: next && nextBreathes))
                     .frame(width: 56, height: 56)
                     .contentShape(Circle())
             }
             .buttonStyle(PermPress(scale: 0.92))
-            .accessibilityLabel(FirstStepsCopy.personAction)
-            // The dim ones all do the same: one is enough to hear.
-            .accessibilityHidden(!next)
-            .accessibilityIdentifier(next ? "firstPerson" : "")
+            // "Find friends" in words: the button under the stars, or the next star once that logs a night.
+            .accessibilityLabel(FirstStepsCopy.yes(.people))
+            .accessibilityHidden(!next || people.isEmpty)
         }
     }
 }
@@ -349,16 +357,18 @@ struct FirstPeopleSky: View {
 #if DEBUG
 // MARK: - Screenshots (`guide-…`, light and dark)
 
-/// `guide-feed`: the first question over the unlit night. `guide-plan`: after a no. `guide-people`:
-/// with faces. `guide-lit`: the night filled in.
-/// `guide-sky`: People with one star lit.
+/// `guide-feed`: the first question over the unlit night. `guide-people`: after a no, with faces.
+/// `guide-plan`: after another. `guide-lit`: the night filled in.
+/// `guide-sky`: People with one star lit. `guide-sky-new`: nobody yet.
 struct FirstStepsShot: View {
-    static let bases = ["guide-feed", "guide-plan", "guide-people", "guide-lit", "guide-sky"]
+    static let bases = ["guide-feed", "guide-plan", "guide-people", "guide-lit", "guide-sky", "guide-sky-new"]
     static let screens = bases + bases.map { $0 + "-dark" }
 
     let name: String
 
     private var base: String { name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name }
+
+    private var isSky: Bool { base.hasPrefix("guide-sky") }
 
     private static let faces: [SBProfile] = PermissionStepsShot.people.compactMap { p in
         p.2.map { SBProfile(id: $0, username: p.1, phone: nil, displayName: p.0, bio: nil, avatarUrl: nil,
@@ -367,13 +377,13 @@ struct FirstStepsShot: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HeaderView(tab: base == "guide-sky" ? .profile : .feed, followRequests: 0)
+            HeaderView(tab: isSky ? .profile : .feed, followRequests: 0)
             ScrollView {
                 VStack(spacing: Theme.spaceMD) { page }
-                    .padding(.horizontal, base == "guide-sky" ? 0 : Theme.pageEdge)
+                    .padding(.horizontal, isSky ? 0 : Theme.pageEdge)
                     .padding(.top, Theme.spaceSM).padding(.bottom, 90)
             }
-            TabBarView(tab: base == "guide-sky" ? .profile : .feed, onTab: { _ in }, onAdd: {})
+            TabBarView(tab: isSky ? .profile : .feed, onTab: { _ in }, onAdd: {})
         }
         .background(Theme.background.ignoresSafeArea())
         .preferredColorScheme(name.hasSuffix("-dark") ? .dark : .light)
@@ -385,11 +395,11 @@ struct FirstStepsShot: View {
             GuideCard(card: .init(question: .lastNight("2026-12-19"), reply: nil), onAnswer: { _ in })
             FirstNightSpot(lit: false, title: "", breathes: true, action: {})
         case "guide-plan":
-            GuideCard(card: .init(question: .plan(.weekend), reply: FirstStepsCopy.replyToNo(.lastNight(""))),
+            GuideCard(card: .init(question: .plan(.weekend), reply: FirstStepsCopy.replyToNo(.people)),
                       onAnswer: { _ in })
             FirstNightSpot(lit: false, title: "", breathes: false, action: {})
         case "guide-people":
-            GuideCard(card: .init(question: .people, reply: FirstStepsCopy.replyToNo(.plan(.weekend))),
+            GuideCard(card: .init(question: .people, reply: FirstStepsCopy.replyToNo(.lastNight(""))),
                       faces: Self.faces, onAnswer: { _ in })
             FirstNightSpot(lit: false, title: "", breathes: false, action: {})
         case "guide-lit":
@@ -397,10 +407,10 @@ struct FirstStepsShot: View {
         default:
             FirstPeopleSky(owner: CircleOwner(id: "0de00000-0000-4000-8000-0000000000a1", firstName: "Maya",
                                               initial: "M", avatarURL: nil),
-                           people: [PeopleRow(id: "0de00000-0000-4000-8000-0000000000e3",
+                           people: base == "guide-sky-new" ? [] : [PeopleRow(id: "0de00000-0000-4000-8000-0000000000e3",
                                               userId: "0de00000-0000-4000-8000-0000000000e3", username: "sam.k",
                                               name: "Sam Park", kind: .lore, nightsTogether: 0)],
-                           breathes: true, onOpen: { _ in }, onReturn: {})
+                           breathes: true, onOpen: { _ in }, onLogNight: {}, onReturn: {})
         }
     }
 }

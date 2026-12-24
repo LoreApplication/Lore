@@ -3,7 +3,7 @@ import LoreCore
 @testable import LoreApp
 
 /// "Noah added you to a night" (growth canvas B1): when it comes up, what it shows, and where
-/// "Add yours" goes. Offline: the server calls are passed in.
+/// "Add your side" goes. Offline: the server calls are passed in.
 @MainActor
 final class AddedNightTests: XCTestCase {
     private let me = "0de00000-0000-4000-8000-0000000000c1"
@@ -189,7 +189,7 @@ final class AddedNightTests: XCTestCase {
         XCTAssertEqual(night.title, "WV Holiday Bar Crawl")
         XCTAssertEqual(night.people, "Noah, Ben and jake")
         XCTAssertEqual(night.stops.map(\.name), ["Dante", "Bar Pisellino", "Employees Only"])
-        XCTAssertEqual(night.photosLine, "Noah added 2 photos. Yours go next to them, with your take.")
+        XCTAssertEqual(night.photosLine, "Noah added 2 photos. Add your side and yours go next to them.")
         let now = ISO8601DateFormatter().date(from: "2026-12-17T12:00:00Z") ?? Date()
         XCTAssertTrue(night.detailLine(now: now).hasSuffix(" · with Noah, Ben and jake"), night.detailLine(now: now))
     }

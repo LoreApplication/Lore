@@ -41,7 +41,7 @@ final class FirstStepsTests: XCTestCase {
             asked.append(q)
             r.answer(q, now: now, calendar: calendar)
         }
-        XCTAssertEqual(asked, [.lastNight("2026-11-20"), .plan(.tonight), .people])
+        XCTAssertEqual(asked, [.lastNight("2026-11-20"), .people, .plan(.tonight)])
     }
 
     func testMidweekAsksAboutTheWeekend() {
@@ -61,7 +61,7 @@ final class FirstStepsTests: XCTestCase {
                 asked.append(q)
                 r.answer(q, now: now, calendar: calendar)
             }
-            XCTAssertEqual(asked.last, .people, "\(now): there's always a way on")
+            XCTAssertTrue(asked.contains(.people), "\(now): there's always a way on")
             for q in asked {
                 switch q {
                 case .lastNight:
@@ -89,15 +89,15 @@ final class FirstStepsTests: XCTestCase {
         var facts = new
         facts.loggedNights = ["2026-11-20"]
         facts.nightCount = 1
-        XCTAssertEqual(ask(record(facts, saturdayMorning), facts, saturdayMorning), .plan(.tonight))
+        XCTAssertEqual(ask(record(facts, saturdayMorning), facts, saturdayMorning), .people, "a night in: who with comes before a plan")
         var debriefed = new
         debriefed.askedNight = "2026-11-20"
-        XCTAssertEqual(ask(record(debriefed, saturdayMorning), debriefed, saturdayMorning), .plan(.tonight),
+        XCTAssertEqual(ask(record(debriefed, saturdayMorning), debriefed, saturdayMorning), .people,
                        "the morning draft asked already")
         // A no on Saturday morning also covers Monday's question about the weekend.
         var r = record(new, saturdayMorning)
         r.answer(.lastNight("2026-11-20"), now: saturdayMorning, calendar: calendar)
-        XCTAssertEqual(ask(r, new, at(11, 23, 12)), .plan(.weekend))
+        XCTAssertEqual(ask(r, new, at(11, 23, 12)), .people)
     }
 
     func testTheNightsFirstRunFoundComeFirstUntilOneIsLogged() {
@@ -118,7 +118,7 @@ final class FirstStepsTests: XCTestCase {
         XCTAssertNil(ask(r, new, at(11, 21, 23)), "nothing twice in a day")
         XCTAssertNil(ask(r, new, at(11, 22, 2)), "2 AM is still the same day")
         XCTAssertEqual(ask(r, new, at(11, 22, 10)), .lastNight("2026-11-21"), "a new night is a new question")
-        XCTAssertEqual(ask(r, new, at(11, 24, 10)), .plan(.weekend), "three days on")
+        XCTAssertEqual(ask(r, new, at(11, 24, 10)), .people, "three days on")
     }
 
     func testPeopleAreOnlyOfferedWhenThereAreKnownToBeNone() {
@@ -128,6 +128,13 @@ final class FirstStepsTests: XCTestCase {
         var offline = new
         offline.hasPerson = nil
         XCTAssertNil(ask(r, offline, saturdayMorning))
+    }
+
+    /// The button under the stars on People does the next thing: find someone, then a night with them.
+    func testPeoplesButtonIsTheNextStep() {
+        XCTAssertEqual(FirstStepsCopy.person(hasSomeone: false).action, "Find friends")
+        XCTAssertEqual(FirstStepsCopy.person(hasSomeone: true).line, "Log a night and add who was there.")
+        XCTAssertEqual(FirstStepsCopy.person(hasSomeone: true).action, "Log a night")
     }
 
     // MARK: Lighting up
@@ -229,6 +236,10 @@ final class FirstStepsTests: XCTestCase {
         XCTAssertTrue(feed.contains("if topCard == .lastNight { leadCard }"))
         XCTAssertTrue(feed.contains("showsGuide: topCard == .guide"))
         XCTAssertTrue(feed.contains("!firstSteps.isActive, topCard == nil { WeekAddRow("))
+        // Inviting and finding friends wait for it too: a new feed had three filled buttons at once.
+        XCTAssertTrue(feed.contains("if topCard == nil { inviteAndFindFriends }"))
+        XCTAssertTrue(feed.contains("if topCard == nil {\n            FeedFirstRunCard("))
+        XCTAssertTrue(feed.contains("if topCard == nil {\n            PrimaryButton(title: \"Invite friends\""))
     }
 
     func testTheCopyHasNoCountsOrPressure() {

@@ -1856,7 +1856,7 @@ struct LogNightShotScreen: View {
         case "end":
             ShareEndView(data: RevealStepView.shareData(for: Self.result(.loved, position: 1), person: "Sam, Ava and Jake"),
                          headline: ShareEnding.headline(position: 1, total: 15, bucket: .loved,
-                                                        passed: "Smalls until close", moment: "Ava moved closer"),
+                                                        passed: "Smalls until close", moment: LogEnd.nightsWith("Ava", 5)),
                          onClose: {}, onWho: {}, animatesIn: false)
                 .padding(.horizontal, LN.edge).padding(.top, 6)
         default:

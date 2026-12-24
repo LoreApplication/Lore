@@ -163,7 +163,7 @@ struct NightCoverArt: View {
     static let shade = Color(hex: "0A0706")
 
     var body: some View {
-        LNSkyArt(seed: seed, category: nil, showsIcon: url == nil)
+        LNSkyArt(seed: seed, category: nil, showsIcon: false)
             .overlay {
                 if let number = IntroPhotoAddress.number(url) {
                     IntroPhoto(number: number)

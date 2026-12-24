@@ -43,7 +43,7 @@ final class ExploreTonightAppTests: XCTestCase {
     private func lists(_ model: ExploreModel) -> ExploreRouteLists {
         let app = AppModel()
         app.db = AppDatabase()
-        return ExploreListsCache().lists(ExploreListsCache.key(model: app, explore: model, center: model.reach?.center, near: nil),
+        return ExploreListsCache().lists(ExploreListsCache.key(model: app, explore: model),
                                          model: app, explore: model)
     }
 
@@ -53,7 +53,7 @@ final class ExploreTonightAppTests: XCTestCase {
         await model.load()
         let lead = try XCTUnwrap(lists(model).lead)
         XCTAssertEqual(lead.nightId, "n2")
-        XCTAssertEqual(ExploreLead.reason(lead, now: Date()), "Ava's #2 night")
+        XCTAssertEqual(lists(model).latest.window, .lastNight)
         XCTAssertEqual(lists(model).browse.first?.id, lead.id)
         XCTAssertEqual(lead.stopNames, ["Dante", "Smalls"], "nobody's home is on Explore, not even by name")
         XCTAssertEqual(NightPlan.copy(of: lead)?.stops.map(\.name), ["Dante", "Smalls"])
@@ -62,7 +62,7 @@ final class ExploreTonightAppTests: XCTestCase {
         XCTAssertFalse(lists(model).browse.contains { $0.nightId == "n2" })
     }
 
-    func testOfflineALorePickLeadsAndNothingIsInvented() async {
+    func testOfflineNothingIsInvented() async {
         let model = ExploreModel()
         model.server = FixedExploreServer(value: .none)
         model.closeness = { nil }
@@ -70,7 +70,9 @@ final class ExploreTonightAppTests: XCTestCase {
         model.look(at: ExploreHome.manhattan.reach)
         await model.load()
         XCTAssertTrue(model.loadFailed)
-        XCTAssertEqual(lists(model).lead?.kind, .pick)
+        XCTAssertNil(lists(model).lead)
+        XCTAssertTrue(lists(model).places.isEmpty)
+        XCTAssertFalse(model.nearbyRecommendations.all.isEmpty, "the suggested spots still show")
     }
 
     func testWhatYouOpenedStaysOnThisPhoneUntilYouSignOut() throws {

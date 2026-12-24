@@ -36,7 +36,7 @@ final class LaunchAuditWave2AppTests: XCTestCase {
         explore.now = { now }
         let cache = ExploreListsCache()
         func lists() -> ExploreRouteLists {
-            cache.lists(ExploreListsCache.key(model: model, explore: explore, center: nil, near: nil),
+            cache.lists(ExploreListsCache.key(model: model, explore: explore),
                         model: model, explore: explore)
         }
 
@@ -45,8 +45,8 @@ final class LaunchAuditWave2AppTests: XCTestCase {
         XCTAssertEqual(cache.builds.lists, 1)
         XCTAssertEqual(cache.builds.own, 1)
 
-        // Another window: the lists change, your own nights' routes don't.
-        explore.choose(.month)
+        // Another area: the lists change, your own nights' routes don't.
+        explore.look(at: ExploreHome.manhattan.reach)
         _ = lists()
         XCTAssertEqual(cache.builds.lists, 2)
         XCTAssertEqual(cache.builds.own, 1)

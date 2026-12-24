@@ -2899,7 +2899,7 @@ struct RootView: View {
     @State private var feedVisits = 0
     @State private var profileVisits = 0
     @Environment(\.scenePhase) private var scenePhase
-    /// Explore v1: the map's nights and window survive switching tabs; Activity's dot.
+    /// Explore v1: the map's nights survive switching tabs; Activity's dot.
     @StateObject private var explore = ExploreModel()
     @ObservedObject private var activity = ActivityModel.shared
     /// The night a link opened (`lore://night/<id>`).
@@ -2960,6 +2960,9 @@ struct RootView: View {
             }
             .modifier(OrbitFoldWatcher(tab: tab, onOffset: navScrolled, onTab: { setNav(expanded: true) }))
         }
+        // The nav bar stays put, behind the keyboard; a list under a field makes its own room
+        // (`keyboardRoom`). It used to ride up on top of the keyboard.
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .modifier(TabSkyHost(following: skyFollowing, pulses: skyPulses, covered: skyCovered))
         .modifier(firstStepsHost)
         // Overlapping nights (flag on): "You and Sam were both at Le Bain", once, after the add
@@ -3443,7 +3446,7 @@ struct RootView: View {
     @ViewBuilder private var fullBleedTab: some View {
         switch tab {
         case .explore:
-            ExploreView(model: model, explore: explore, onLogNight: { showAddFlow = true })
+            ExploreView(model: model, explore: explore)
                 .signedPhotoReload(id: 0) { await ExplorePhotoIndex.shared.resignPhotos(week: .shared) }
         case .activity: ActivityView(model: model, activity: activity)
         // Profile v2's Lists tab (ListsHomeView.swift): a stand-in until its final layout.

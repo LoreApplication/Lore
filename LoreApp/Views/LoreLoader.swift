@@ -325,12 +325,12 @@ struct LoadingShotScreen: View {
     let name: String
     @ObservedObject var auth: AuthModel
     @StateObject private var model = AppModel()
-    @StateObject private var explore = ExploreModel(window: .tonight, modules: .none)
+    @StateObject private var explore = ExploreModel()
 
     var body: some View {
         if name.hasPrefix("loading-explore") {
             VStack(spacing: 0) {
-                ExploreView(model: model, explore: explore, loads: false, detent: .full, firstRunNote: false)
+                ExploreView(model: model, explore: explore, loads: false)
                 TabBarView(tab: .explore, onTab: { _ in }, onAdd: {})
             }
             .modifier(TabSkyHost(following: 5))

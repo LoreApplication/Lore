@@ -6,7 +6,7 @@ import Foundation
 // timeline). Mockup: lore-sky-over-your-night-v4-prototype.html (`.v4 .sky4`, `.stops`).
 //
 // Pure: the layout's numbers, the words and the plan for opening. The app draws them
-// (NightSkyView.swift, SharedNightCard.swift, FeedView.swift). The sky itself is NightSkyScene's.
+// (NightSkyView.swift, NightBriefCard.swift, FeedView.swift). The sky itself is NightSkyScene's.
 
 // MARK: - Layout
 

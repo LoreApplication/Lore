@@ -5,7 +5,7 @@ import LoreCore
 
 // Explore's map (behind `LaunchFlags.exploreTab`): Apple's map in its muted style with no points
 // of interest. Two modes (Explore v3, Noah Dec 18):
-// - City: soft glowing areas where nights are for the window (`ExploreHighlights`), with a few
+// - City: soft glowing areas where nights are (`ExploreHighlights`), with a few
 //   gently pulsing lights where you go most. No routes and no per-night pins.
 // - Focus (a neighbourhood or a night open): the open night's route as a glowing MKPolyline with
 //   numbered stops, and the area's other places as small round badges, one glyph and colour per
@@ -26,13 +26,11 @@ enum ExploreInk {
     }
     static func route(_ dark: Bool) -> UIColor { hex(dark ? 0xFF8FA3 : 0xC23B56) }
     static func routeSelected(_ dark: Bool) -> UIColor { hex(dark ? 0xFFD1DA : 0x8E1F3A) }
-    static func pick(_ dark: Bool) -> UIColor { hex(dark ? 0xF3C969 : 0xB8862A) }
     static func crowd(_ dark: Bool) -> UIColor { hex(dark ? 0xFFB86B : 0xC9741F) }
     static func mine(_ dark: Bool) -> UIColor { dark ? .white : .black }
     static let heat = UIColor(red: 1.0, green: 0.478, blue: 0.349, alpha: 1)         // #FF7A59
     static let ink = UIColor(red: 0.102, green: 0.086, blue: 0.078, alpha: 1)        // #1A1614
     /// Label text on the sheet, 4.5:1 or better on its background in both modes.
-    static func pickText(_ dark: Bool) -> UIColor { hex(dark ? 0xF3C969 : 0x7A5A12) }
     static func crowdText(_ dark: Bool) -> UIColor { hex(dark ? 0xFFB86B : 0x8A4A10) }
 
     /// A place type's colour on badges, numbered stops and cards: the recommendation shelves'
@@ -122,7 +120,6 @@ struct ExploreMapView: UIViewRepresentable {
     var onFace: (_ highlightId: String, _ routeId: String) -> Void = { _, _ in }
     /// In focus mode, a tap outside the focused area: back to the city.
     var onTapOutside: () -> Void = {}
-    var onCenterChange: (ExploreCoordinate) -> Void = { _ in }
     /// The person dragged, pinched or double-tapped the map.
     var onMovedByHand: () -> Void = {}
     /// Each fix of the blue dot (yours only, never anyone else's), so Explore can open on you.
@@ -256,7 +253,7 @@ struct ExploreMapView: UIViewRepresentable {
 
         // MARK: City: glows and lights
 
-        /// Cross-fades the glows when the window (or the focus) changes, and puts the lights on
+        /// Cross-fades the glows when the nights (or the focus) change, and puts the lights on
         /// the ones you go to most.
         private func applyGlows(to map: MKMapView) {
             let p = parent
@@ -397,13 +394,6 @@ struct ExploreMapView: UIViewRepresentable {
                 r.glowColor = ExploreInk.route(dark).withAlphaComponent(0.55 * (dark ? 1 : 0.6))
                 r.glowWidth = 14
                 r.glowBlur = 14
-            case .pick:
-                r.strokeColor = ExploreInk.pick(dark).withAlphaComponent(0.95)
-                r.lineWidth = 4.5
-                r.lineDashPattern = [0.01, 9]
-                r.glowColor = ExploreInk.pick(dark).withAlphaComponent(0.35)
-                r.glowWidth = 10
-                r.glowBlur = 8
             case .crowd:
                 r.strokeColor = ExploreInk.crowd(dark).withAlphaComponent(0.95)
                 r.lineWidth = 4
@@ -471,12 +461,6 @@ struct ExploreMapView: UIViewRepresentable {
             let c = ExploreCoordinate(latitude: loc.coordinate.latitude, longitude: loc.coordinate.longitude)
             guard c.isValid else { return }
             DispatchQueue.main.async { self.parent.onUserLocation(c) }
-        }
-
-        func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
-            let c = mapView.region.center
-            let center = ExploreCoordinate(latitude: c.latitude, longitude: c.longitude)
-            DispatchQueue.main.async { self.parent.onCenterChange(center) }
         }
 
         // MARK: Tapping
@@ -617,7 +601,7 @@ final class ExploreStopPin: NSObject, MKAnnotation {
     }
 }
 
-/// A numbered stop on the open night: rose on nights people posted, gold on Picks, amber on
+/// A numbered stop on the open night: rose on nights people posted, amber on
 /// crowd routes, with the place type's glyph in a small badge at its corner.
 final class ExploreStopView: MKAnnotationView {
     static let reuseId = "explore.stop"
@@ -664,7 +648,6 @@ final class ExploreStopView: MKAnnotationView {
         let fill: UIColor
         switch pin.kind {
         case .friend: fill = ExploreInk.route(pin.dark)
-        case .pick: fill = ExploreInk.pick(pin.dark)
         case .mine: fill = pin.dark ? UIColor(white: 0.92, alpha: 1) : UIColor(white: 0.25, alpha: 1)
         case .crowd: fill = ExploreInk.crowd(pin.dark)
         }

@@ -346,8 +346,6 @@ struct LoreApp: App {
 ///   Anonymous trends row last.
 /// - `settings-trends`, `settings-trends-off`: Data and privacy with Anonymous trends pushed, the
 ///   switch on (the default) or off. A fixed setting, never the server.
-/// - `explore`: Explore on This weekend with made-up v2 layers (heat, two hot
-///   places, one crowd route, two trend lines) and no one's nights.
 /// - `import-card`: "Was this a night out?" (Add past nights) on a made-up night of three stops,
 ///   with drawn placeholder photos on the map's pins. Bar Pisellino, a guess from photos, shows
 ///   its next two likeliest places (Via Carota, Buvette) as one-tap pills; every stop has the House
@@ -455,16 +453,13 @@ struct ScreenshotHarness: View {
     @StateObject private var model = AppModel()
     @StateObject private var profile = ProfileModel()
     @StateObject private var accountPrivacy = ScreenshotHarness.demoPrivacy()
-    @StateObject private var explore = ExploreModel(window: .weekend, modules: ScreenshotHarness.demoExploreModules)
-    /// Explore v3's screens: made-up posted nights from last night, and someone new (no nights).
-    @StateObject private var exploreNights = ExploreModel(friendRoutes: ScreenshotHarness.demoExploreNights,
-                                                          window: .tonight, modules: ScreenshotHarness.demoExploreModules)
+    /// Explore on made-up posted nights: many friends, one friend with one night, and nobody.
+    @StateObject private var exploreFriends = ExploreModel(friendRoutes: ScreenshotHarness.demoExploreNights,
+                                                           modules: ScreenshotHarness.demoExploreModules)
+    @StateObject private var exploreOne = ExploreModel(friendRoutes: ScreenshotHarness.demoOneNight)
+    @StateObject private var exploreNobody = ExploreModel()
     /// Employees Only, just tapped on the feed's picks.
     @StateObject private var explorePlace = ScreenshotHarness.demoExplorePlace()
-    @StateObject private var exploreNew = ExploreModel(window: .tonight, modules: .none)
-    /// Ava's #2 night leads.
-    @StateObject private var exploreTonight = ExploreModel(friendRoutes: ScreenshotHarness.demoTonightNights,
-                                                           window: .tonight, modules: ScreenshotHarness.demoExploreModules)
     /// New night out, while it's showing. It carries its own prefill, so the sheet can never open
     /// with a stale one.
     @State private var sheet: ShotSheet?
@@ -747,36 +742,29 @@ struct ScreenshotHarness: View {
                 NavigationStack {
                     DataPrivacyView(opensTrends: true, makeTrendsModel: { Self.fixedTrends(on: on) })
                 }
-            case "explore":
+            case let name where Self.exploreScreens.contains(name):
                 // Over the tab bar, as RootView draws it: the sheet ends there, not at the screen's edge.
-                VStack(spacing: 0) {
-                    ExploreView(model: model, explore: explore, loads: false, firstRunNote: false)
-                    TabBarView(tab: .explore, onTab: { _ in }, onAdd: {})
-                }
-                .modifier(TabSkyHost(following: 5))
-            case let name where Self.exploreV3Screens.contains(name):
-                // Explore v3 (Dec 18): the city's glows on made-up posted nights, an area open,
-                // the sheet up, and someone new's shelves.
                 let base = name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
                 VStack(spacing: 0) {
                     ExploreView(model: model,
                                 explore: exploreShot(base),
                                 loads: false,
-                                selected: base == "explore-try" ? Self.demoTonightNights.first?.id : nil,
+                                selected: base == "explore-try" ? Self.demoExploreNights.first?.id : nil,
                                 area: base == "explore-neighbourhood-focus" ? "hood:West Village" : nil,
-                                detent: base == "explore-sheet-up" || base == "explore-new-here" ? .full : .low,
-                                stoppedAt: base == "explore-sheet-mid" ? 0.5 : nil,
-                                firstRunNote: base == "explore-first-run")
-                        // Two nights of yours: the West Village and the East Village glow bright.
+                                detent: base == "explore-friends-up" ? .full : .low,
+                                stoppedAt: base == "explore-sheet-mid" ? 0.5 : nil)
                         .onAppear {
-                            if base == "explore-highlights" || base == "explore-sheet-up" { model.db = Self.demoExploreLibrary }
+                            // One night with a photo; the rest have their skies.
+                            ExplorePhotoIndex.shared.record([Self.demoExplorePhotoPost])
+                            // Two nights of yours: the West Village and the East Village glow bright.
+                            if base.hasPrefix("explore-friends") { model.db = Self.demoExploreLibrary }
                         }
                     TabBarView(tab: .explore, onTab: { _ in }, onAdd: {})
                 }
                 .modifier(TabSkyHost(following: 5))
             case "explore-try-plan", "explore-try-plan-dark":
                 // The plan Try this night makes of Ava's night.
-                if let plan = Self.demoTonightNights.first.flatMap({ NightPlan.copy(of: $0) }) {
+                if let plan = Self.demoExploreNights.first.flatMap({ NightPlan.copy(of: $0) }) {
                     WeekDraftNightView(draft: .tonight(plan, photos: [:], now: Date()), onBack: {})
                 }
             // 18+ at sign up (#246): the filled form, Lore's two cards after Apple's sheet, and
@@ -1007,49 +995,40 @@ struct ScreenshotHarness: View {
         return trends
     }
 
-    /// Explore's v2 layers around the map's New York centre: made-up places, no people.
-    /// `explore-highlights` (the city: glows, lights, names and faces), `explore-neighbourhood-focus`
-    /// (West Village open: its nights' pager, the route and the type badges), `explore-sheet-up`
-    /// (the whole screen: the photo rows), `explore-sheet-mid` (the sheet halfway, as under a finger),
-    /// `explore-new-here` (no nights: the recommendation shelves) and
-    /// `explore-first-run` (the privacy line in the peek), and `explore-place` (Employees Only open,
-    /// as from the feed's picks). `explore-tonight` (Explore as it opens, led by a friend's night),
-    /// `explore-tonight-new` (no friends' nights: a Lore pick leads) and `explore-try` (that night
-    /// open, with Try this night). Each also with `-dark`.
-    static let exploreV3Screens: Set<String> = {
-        let base = ["explore-highlights", "explore-neighbourhood-focus", "explore-sheet-up", "explore-sheet-mid",
-                    "explore-new-here",
-                    "explore-first-run", "explore-place", "explore-tonight", "explore-tonight-new", "explore-try"]
+    /// Explore, on made-up people and places. `explore-friends` (as it opens on many friends' nights: the
+    /// first card has a photo, the next its sky), `explore-friends-up` (pulled up: where your friends
+    /// go, then the suggested spots), `explore-one-night` (one friend, one night, no photo),
+    /// `explore-no-friends` (nobody's nights yet), `explore-sheet-mid` (the sheet halfway, as under a
+    /// finger), `explore-neighbourhood-focus` (West Village open: its nights' pager, the route and the
+    /// type badges), `explore-place` (Employees Only open, as from the feed's picks) and `explore-try`
+    /// (Ava's night open, with Try this night). Each also with `-dark`.
+    static let exploreScreens: Set<String> = {
+        let base = ["explore-friends", "explore-friends-up", "explore-one-night", "explore-no-friends",
+                    "explore-sheet-mid", "explore-neighbourhood-focus", "explore-place", "explore-try"]
         return Set(base + base.map { $0 + "-dark" })
     }()
 
     private func exploreShot(_ base: String) -> ExploreModel {
         switch base {
-        case "explore-new-here", "explore-tonight-new": return exploreNew
+        case "explore-no-friends": return exploreNobody
+        case "explore-one-night": return exploreOne
         case "explore-place": return explorePlace
-        case "explore-tonight", "explore-try": return exploreTonight
-        default: return exploreNights
+        default: return exploreFriends
         }
     }
 
-    /// Ava's #2 night, then the others.
-    static var demoTonightNights: [ExploreRoute] {
-        let others = demoExploreNights
-        func stop(_ name: String, _ lat: Double, _ lng: Double, _ type: ExplorePlaceType) -> ExploreStop {
-            ExploreStop(name: name, coordinate: ExploreCoordinate(latitude: lat, longitude: lng), category: type.rawValue)
-        }
-        let id = "0de00000-0000-4000-8000-0000000000f6"
-        let ava = ExploreRoute(id: "friend:" + id, kind: .friend, nightId: id,
-                               ownerId: "0de00000-0000-4000-8000-0000000000b6", ownerUsername: "avachen",
-                               ownerDisplayName: "Ava Chen", title: "Last call at Smalls", score: 9.6,
-                               nightDate: others.first?.nightDate,
-                               stops: [stop("Dante", 40.7296, -74.0006, .cocktailBar), stop("Smalls", 40.7346, -74.0027, .club)],
-                               ownerRank: 2)
-        return [ava] + others
+    /// Ava's night has a photo; Explore has the ones the feed loaded.
+    private static var demoExplorePhotoPost: FeedPost {
+        FeedPost(id: "0de00000-0000-4000-8000-0000000000f6", who: "avachen", initials: "A", when: "10h",
+                 title: "Last call at Smalls", person: "", score: 9.6, stops: [],
+                 photoURLs: [WeekShots.photoFiles["jazz"]].compactMap { $0 }, rankContext: "", comments: 0)
     }
 
-    /// Made-up posted nights from last night (so they're in Tonight whenever the shots run):
-    /// the West Village, the East Village and Williamsburg.
+    /// One friend, one night, last night.
+    static var demoOneNight: [ExploreRoute] { Array(demoExploreNights.dropFirst(2).prefix(1)) }
+
+    /// Made-up posted nights from last night: the West Village, the East Village and Williamsburg.
+    /// Ava's is one of her best, so it leads.
     static var demoExploreNights: [ExploreRoute] {
         let lastNight = Calendar.current.date(byAdding: .day, value: -1,
                                               to: ExploreTimeWindow.currentNight(now: Date())) ?? Date()
@@ -1058,15 +1037,18 @@ struct ScreenshotHarness: View {
             ExploreStop(name: name, coordinate: ExploreCoordinate(latitude: lat, longitude: lng), category: type.rawValue)
         }
         func night(_ id: String, _ owner: (id: String, user: String, name: String), _ title: String, _ score: Double,
-                   with: String? = nil, _ stops: [ExploreStop]) -> ExploreRoute {
+                   with: String? = nil, rank: Int? = nil, _ stops: [ExploreStop]) -> ExploreRoute {
             ExploreRoute(id: "friend:" + id, kind: .friend, nightId: id, ownerId: owner.id, ownerUsername: owner.user,
                          ownerDisplayName: owner.name, title: title, score: score, nightDate: date, stops: stops,
-                         withLine: with)
+                         withLine: with, ownerRank: rank)
         }
+        let ava = (id: "0de00000-0000-4000-8000-0000000000b6", user: "avachen", name: "Ava Chen")
         let sam = (id: "0de00000-0000-4000-8000-0000000000b1", user: "samokafor", name: "Sam Okafor")
         let nia = (id: "0de00000-0000-4000-8000-0000000000d5", user: "niabrooks", name: "Nia Brooks")
         let jess = (id: "0de00000-0000-4000-8000-0000000000b3", user: "jessr", name: "Jess Rivera")
         return [
+            night("0de00000-0000-4000-8000-0000000000f6", ava, "Last call at Smalls", 9.6, with: "Sam", rank: 2, [
+                stop("Dante", 40.7296, -74.0006, .cocktailBar), stop("Smalls", 40.7346, -74.0027, .club)]),
             night("0de00000-0000-4000-8000-0000000000f1", sam, "WV Holiday Bar Crawl", 9.4, with: "Maya", [
                 stop("Dante", 40.7296, -74.0006, .cocktailBar), stop("Bar Pisellino", 40.7330, -74.0034, .wineBar),
                 stop("Employees Only", 40.7334, -74.0061, .cocktailBar)]),
@@ -1094,7 +1076,7 @@ struct ScreenshotHarness: View {
     }
 
     private static func demoExplorePlace() -> ExploreModel {
-        let explore = ExploreModel(friendRoutes: demoExploreNights, window: .tonight, modules: demoExploreModules)
+        let explore = ExploreModel(friendRoutes: demoExploreNights, modules: demoExploreModules)
         explore.open(WeekPlace(name: "Employees Only", area: "West Village"))
         return explore
     }
@@ -1112,8 +1094,7 @@ struct ScreenshotHarness: View {
                    .init(coordinate: at(0.011, 0.004), strength: 1), .init(coordinate: at(-0.002, -0.012), strength: 1)],
             crowdRoutes: [.init(stops: [ExploreStop(name: "Dumpling House", coordinate: dumplings),
                                         ExploreStop(name: "Corner Bar", coordinate: bar)],
-                                bucket: "10+", title: "Dinner, then a bar")],
-            trends: ["Clubs are up this week", "Coffee is new this month"])
+                                bucket: "10+", title: "Dinner, then a bar")])
     }
 
     /// The made-up account (`feed-own*`): its id, and its own night from last night.

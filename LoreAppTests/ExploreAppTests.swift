@@ -58,63 +58,31 @@ final class ExploreAppTests: XCTestCase {
         XCTAssertEqual(routes[0].score, 9.1)
     }
 
-    func testFirstLoadOpensOnAWindowThatHasYourPeoplesNights() async throws {
-        let model = ExploreModel()
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = .current
-        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 20))!   // Wednesday
-        model.now = { now }
-        let rows = try nights(#"""
-        [{"id":"n1","user_id":"u1","title":"Jazz at midnight, pizza at 3","person":"","date":"2026-12-12","score":9.0,
-          "created_at":"2026-12-13T10:00:00+00:00","stops":[
-            {"id":"s1","name":"Smalls","category":"Activity","highlight":false,"sort_order":0,"latitude":40.7346,"longitude":-74.0027}]}]
-        """#)
-        model.nightsSource = { _ in ExploreNightsPage(nights: rows, owners: [:]) }
-        model.server = FixedExploreServer(value: .none)
-        await model.load()
-        XCTAssertEqual(model.window, .weekend, "Tonight is empty; last weekend has a night")
-        XCTAssertEqual(model.routesInWindow.map(\.nightId), ["n1"])
-        XCTAssertFalse(model.loadFailed)
-        XCTAssertTrue(model.modules.isEmpty, "no server layers in v1")
-        XCTAssertFalse(model.picks(near: nil).isEmpty)
-    }
-
-    func testAFailedLoadSaysSoAndKeepsTheMapUsable() async {
+    func testAFailedLoadSaysSo() async {
         let model = ExploreModel()
         struct Offline: Error {}
         model.nightsSource = { _ in throw Offline() }
+        model.closeness = { nil }
         model.server = FixedExploreServer(value: .none)
         await model.load()
         XCTAssertTrue(model.loadFailed)
+        XCTAssertEqual(model.phase, .failed)
         XCTAssertTrue(model.friendRoutes.isEmpty)
-        XCTAssertFalse(model.picks(near: nil).isEmpty, "Picks still fill the map")
     }
 
-    func testServerLayersShowWhenTheyHaveRowsAndPicksStepBackThere() async throws {
+    func testServerLayersShowWhenTheyHaveRows() async {
         let model = ExploreModel()
         model.nightsSource = { _ in ExploreNightsPage(nights: [], owners: [:]) }
+        model.closeness = { nil }
         model.server = FixedExploreServer(value: .none)
         await model.load()
-        let picks = model.picks(near: nil)
-        let first = try XCTUnwrap(picks.first?.stops.first)
-        XCTAssertTrue(model.crowdRoutes.isEmpty)
-
+        XCTAssertTrue(model.modules.isEmpty)
         let lilia = ExploreStop(name: "Lilia", coordinate: ExploreCoordinate(latitude: 40.718, longitude: -73.952))
         let pool = ExploreStop(name: "Union Pool", coordinate: ExploreCoordinate(latitude: 40.715, longitude: -73.952))
         model.server = FixedExploreServer(value: ExploreServerModules(
-            heat: [.init(coordinate: first.coordinate, strength: 2)],
-            crowdRoutes: [.init(stops: [lilia, pool], bucket: "3+", title: "Dinner, then a bar")],
-            trends: ["Clubs are up this week"]))
-        model.window = .weekend
+            crowdRoutes: [.init(stops: [lilia, pool], bucket: "3+", title: "Dinner, then a bar")]))
         await model.reloadModules()
-        XCTAssertEqual(model.crowdRoutes.map(\.title), ["Dinner, then a bar"])
-        XCTAssertEqual(model.modules.trends, ["Clubs are up this week"])
-        for p in model.picks(near: nil) {
-            for s in p.stops {
-                XCTAssertGreaterThanOrEqual(s.coordinate.distance(to: first.coordinate), ExplorePicks.stepBackMeters,
-                                            "a Pick steps back where the heat is")
-            }
-        }
+        XCTAssertEqual(model.modules.crowdMapRoutes().map(\.title), ["Dinner, then a bar"])
     }
 
     // MARK: Activity

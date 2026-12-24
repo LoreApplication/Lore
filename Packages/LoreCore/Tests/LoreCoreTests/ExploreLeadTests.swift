@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import LoreCore
 
-/// The one night Explore leads with (`ExploreLead`), and the plan "Try this night" makes
+/// Which night is Explore's first card (`ExploreLead`), and the plan "Try this night" makes
 /// (`NightPlan.copy`). Offline, on a fixed clock in New York.
 final class ExploreLeadTests: XCTestCase {
     private let ny = WeekRhythmTests.ny
@@ -34,7 +34,7 @@ final class ExploreLeadTests: XCTestCase {
 
     private func lead(_ nights: [ExploreRoute], _ facts: ExploreLead.Facts) -> String? {
         var memory = ExploreLeadMemory()
-        return ExploreLead.leads(from: nights, facts: facts, memory: &memory).best?.nightId
+        return ExploreLead.choose(from: nights, facts: facts, memory: &memory)?.nightId
     }
 
     // MARK: Which night
@@ -79,7 +79,7 @@ final class ExploreLeadTests: XCTestCase {
         let nights = [night("a", rank: 1), night("b", rank: 5), night("c")]
         var memory = ExploreLeadMemory()
         func best(_ now: Date) -> String? {
-            ExploreLead.leads(from: nights, facts: facts(now), memory: &memory).best?.nightId
+            ExploreLead.choose(from: nights, facts: facts(now), memory: &memory)?.nightId
         }
         XCTAssertEqual(best(wednesday), "a")
         memory.open("A", on: "2026-12-16")
@@ -93,17 +93,17 @@ final class ExploreLeadTests: XCTestCase {
 
     func testANewBetterNightWaitsForTomorrow() {
         var memory = ExploreLeadMemory()
-        _ = ExploreLead.leads(from: [night("b")], facts: facts(wednesday), memory: &memory)
-        let later = ExploreLead.leads(from: [night("a", rank: 1), night("b")], facts: facts(wednesday), memory: &memory)
-        XCTAssertEqual(later.best?.nightId, "b")
+        _ = ExploreLead.choose(from: [night("b")], facts: facts(wednesday), memory: &memory)
+        let later = ExploreLead.choose(from: [night("a", rank: 1), night("b")], facts: facts(wednesday), memory: &memory)
+        XCTAssertEqual(later?.nightId, "b")
         // Blocked or deleted: it leaves at once.
-        let gone = ExploreLead.leads(from: [night("a", rank: 1)], facts: facts(wednesday), memory: &memory)
-        XCTAssertEqual(gone.best?.nightId, "a")
+        let gone = ExploreLead.choose(from: [night("a", rank: 1)], facts: facts(wednesday), memory: &memory)
+        XCTAssertEqual(gone?.nightId, "a")
     }
 
     func testWhatItRemembersSurvivesTheAppClosing() throws {
         var memory = ExploreLeadMemory()
-        _ = ExploreLead.leads(from: [night("a"), night("b")], facts: facts(wednesday), memory: &memory)
+        _ = ExploreLead.choose(from: [night("a"), night("b")], facts: facts(wednesday), memory: &memory)
         memory.open("c", on: "2026-12-16")
         let back = try JSONDecoder().decode(ExploreLeadMemory.self, from: JSONEncoder().encode(memory))
         XCTAssertEqual(back, memory)
@@ -114,57 +114,15 @@ final class ExploreLeadTests: XCTestCase {
 
     // MARK: The row
 
-    func testEachTabLeadsWithItsOwnNight() {
-        var memory = ExploreLeadMemory()
-        // Tuesday the 15th's is in Tonight; the 12th's is last weekend's; the 2nd's only this month's.
-        let nights = [night("tonight", date: "2026-12-15"), night("month", rank: 1, score: 9.8, stops: [dante, smalls])]
-        let old = ExploreRoute(id: "friend:old", kind: .friend, nightId: "old", ownerId: "ava", title: "Old",
-                               nightDate: "2026-12-02", stops: [dante, smalls])
-        let chosen = ExploreLead.leads(from: nights + [old], facts: facts(wednesday), memory: &memory)
-        XCTAssertEqual(chosen.best?.nightId, "month")
-        XCTAssertEqual(chosen.byWindow, [.tonight: "friend:tonight", .weekend: "friend:month", .month: "friend:month"])
-    }
-
-    private func lists(_ friends: [ExploreRoute], picks: [ExploreRoute] = [], crowd: [ExploreServerModules.CrowdRoute] = [],
-                       near: ExploreCoordinate? = nil, leads: Bool = true, leadId: String? = nil) -> ExploreRouteLists {
-        ExploreRouteLists(allFriends: friends, own: [], picks: picks, modules: ExploreServerModules(crowdRoutes: crowd),
-                          layersAnswerWindow: true, window: .month, now: wednesday, near: near, leads: leads,
-                          leadId: leadId, calendar: ny)
-    }
-
-    func testTheLeadIsTheFirstCardAndTheRestKeepTheirOrder() {
+    func testTheLeadIsTheFirstCardAndTheRestAreNewestFirst() {
         let nights = [night("a", date: "2026-12-14"), night("b", date: "2026-12-13"), night("c", date: "2026-12-12")]
-        let led = lists(nights, leadId: "friend:c")
-        XCTAssertEqual(led.lead?.nightId, "c")
-        XCTAssertEqual(led.browse.map(\.id), ["friend:c", "friend:a", "friend:b"], "nothing added, nothing twice")
-        XCTAssertNil(lists(nights, near: dante.coordinate, leadId: "friend:c").lead, "Near me is nearest first")
-        XCTAssertNil(lists(nights, leads: false, leadId: "friend:c").lead, "not while the first load is out")
-        XCTAssertNil(lists(nights, leadId: "friend:gone").lead)
-    }
-
-    func testWithNoFriendsNightsALorePickLeadsUnderItsOwnLabel() {
-        let pick = ExploreRoute(id: "pick", kind: .pick, title: "Jazz, then a late plate", stops: [smalls, veselka])
-        let new = lists([], picks: [pick])
-        XCTAssertEqual(new.lead?.id, "pick")
-        XCTAssertNil(ExploreLead.reason(pick, now: wednesday, calendar: ny), "a pick has no person and no rank")
-        XCTAssertEqual(ExploreLead.stopsLine(pick), "Smalls, then Veselka")
-        let crowd = ExploreServerModules.CrowdRoute(stops: [dante, smalls], bucket: "3+", title: "Drinks, then music")
-        XCTAssertEqual(lists([], crowd: [crowd]).lead?.kind, .crowd)
-        XCTAssertNil(lists([]).lead)
-    }
-
-    // MARK: The reason
-
-    func testTheReasonSaysWhoseItIsAndNeverARankTheFeedWouldHide() {
-        func reason(_ rank: Int?) -> String? { ExploreLead.reason(night("a", rank: rank), now: wednesday, calendar: ny) }
-        XCTAssertEqual(reason(2), "Ava's #2 night")
-        XCTAssertEqual(reason(10), "Ava's #10 night")
-        XCTAssertEqual(reason(11), "Ava · Sat")
-        XCTAssertEqual(reason(nil), "Ava · Sat")
-        let nobody = ExploreRoute(id: "x", kind: .friend, nightId: "x", title: "T", nightDate: "2026-12-12", stops: [dante],
-                                  ownerRank: 1)
-        XCTAssertEqual(ExploreLead.reason(nobody, now: wednesday, calendar: ny), "Sat", "no name, so no one's rank")
-        XCTAssertEqual(ExploreLead.stopsLine(night("a", stops: [dante, smalls, veselka])), "Dante, then Smalls")
+        func lists(_ leadId: String?) -> ExploreRouteLists {
+            ExploreRouteLists(friends: nights, own: [], modules: .none, now: wednesday, leadId: leadId, calendar: ny)
+        }
+        XCTAssertEqual(lists("friend:c").lead?.nightId, "c")
+        XCTAssertEqual(lists("friend:c").browse.map(\.id), ["friend:c", "friend:a", "friend:b"], "nothing added, nothing twice")
+        XCTAssertEqual(lists(nil).lead?.nightId, "a", "none can lead: the newest")
+        XCTAssertEqual(lists("friend:gone").lead?.nightId, "a")
     }
 
     // MARK: Try this night

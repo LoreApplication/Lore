@@ -16,7 +16,7 @@ APP="${1:?path to a Debug simulator LoreApp.app}"
 OUT="${2:-store-screenshots}"
 DEVICE="${DEVICE:-iPhone 17 Pro Max}"
 SCREENS="night-page-sky-dark lognight-named-dark lognight-faceoff-dark lognight-reveal-dark
-explore-tonight-dark nav-orbit-you-dark lognight-end-dark"
+explore-friends-dark nav-orbit-you-dark lognight-end-dark"
 
 RAW="$(mktemp -d)"
 trap 'rm -rf "$RAW"' EXIT

@@ -368,8 +368,6 @@ final class WeekRhythmTests: XCTestCase {
         XCTAssertEqual(WeekPlaces.why("Smalls", favorites: f, saved: [], crowd: "good on Thursdays"), "Ava's favorite")
         XCTAssertEqual(WeekPlaces.why("Dante", favorites: f, saved: ["dante"], crowd: "x"), "saved")
         XCTAssertEqual(WeekPlaces.why("Attaboy", favorites: f, saved: [], crowd: "loved on Saturdays"), "loved on Saturdays")
-        let ordered = WeekPlaces.friendsFirst([WeekPlace(name: "Attaboy"), WeekPlace(name: "Smalls"), WeekPlace(name: "smalls")], favorites: f)
-        XCTAssertEqual(ordered.map(\.name), ["Smalls", "Attaboy"])
     }
 
     func testSaturdaysPlanFromASavedPlace() throws {
@@ -379,13 +377,7 @@ final class WeekRhythmTests: XCTestCase {
         let plan = try XCTUnwrap(NightPlan.make(start: start, next: WeekPlaces.nextTable(Self.routes), places: places))
         XCTAssertEqual(plan.stops.map(\.name), ["Bar Pisellino", "Employees Only", "Smalls"])
         XCTAssertEqual(plan.ideaLine, "Bar Pisellino, then Employees Only and Smalls")
-        XCTAssertEqual(plan.ideaParagraph.map { $0.text }.joined(),
-                       "Start at Bar Pisellino, one of your saved places. People who went there often went to Employees Only after, then Smalls.")
-        XCTAssertEqual(plan.ideaParagraph.filter { $0.bold }.map { $0.text }, ["Bar Pisellino", "Employees Only", "Smalls"])
         let fav = ["employees only": "Sam", "smalls": "Ava"]
-        XCTAssertEqual(plan.listMeta(0, favorites: fav), "saved \u{00B7} wine bar")
-        XCTAssertEqual(plan.listMeta(1, favorites: fav), "often next \u{00B7} Sam's favorite")
-        XCTAssertEqual(plan.listMeta(2, favorites: [:]), "then")
         XCTAssertEqual(plan.draftMeta(1, favorites: fav), "Sam's favorite")
         XCTAssertEqual(plan.draftMeta(2, favorites: [:]), "then")
         XCTAssertEqual(plan.title(weekday: "Saturday"), "Saturday in the West Village")
@@ -579,23 +571,6 @@ final class WeekRhythmTests: XCTestCase {
 
     // MARK: - Explore
 
-    func testWherePeopleWentPutsYouAndYourFriendsFirstThenTheCrowd() {
-        let rows = WeekHoodRow.make(weekend: Self.weekend, crowd: [WeekPlace(name: "Amor y Amargo", area: "East Village"),
-                                                                     WeekPlace(name: "Death & Co", area: "East Village"),
-                                                                     WeekPlace(name: "Attaboy", area: "Lower East Side"),
-                                                                     WeekPlace(name: "Smalls", area: "West Village")])
-        XCTAssertEqual(rows.map(\.area), ["West Village", "Williamsburg", "East Village", "Lower East Side"])
-        XCTAssertEqual(rows[0].who, "You, Ava, Sam and Jake")
-        XCTAssertEqual(rows[0].faces.first, "you")
-        XCTAssertEqual(rows[0].places, ["Bar Pisellino", "Employees Only", "Smalls"])
-        XCTAssertEqual(rows[1].who, "Ben")
-        XCTAssertEqual(rows[2].who, "")
-        XCTAssertTrue(rows[2].faces.isEmpty, "the crowd has no faces")
-        XCTAssertEqual(rows[2].places, ["Amor y Amargo", "Death & Co"])
-        XCTAssertEqual(rows.first?.glow, 1)
-        XCTAssertFalse(rows[0].spokenLabel.contains(where: \.isNumber), "no counts")
-    }
-
     func testTrendingSaysOneQuietBucketAtMost() {
         let t = WeekTrendRow(area: "Lower East Side", places: ["Attaboy", "Double Chicken Please"], bucket: WeekTrendRow.bucket("10+"))
         XCTAssertEqual(t.line, "Up this weekend \u{00B7} Attaboy, Double Chicken Please")
@@ -617,17 +592,6 @@ final class WeekRhythmTests: XCTestCase {
         let many = (0..<100).map { (name: "P\($0)", latitude: Optional(40.7 + Double($0) * 0.001), longitude: Optional(-73.99), done: false) }
         XCTAssertEqual(SavedPlaceDot.dots(many).count, SavedPlaceDot.limit)
     }
-
-    func testExploreCopyFollowsTheDay() {
-        XCTAssertEqual(WeekCopy.fromSaved(count: 9), "from your 9 saved places")
-        XCTAssertEqual(WeekCopy.fromSaved(count: 0), "from your saved places")
-        XCTAssertEqual(WeekCopy.ideasTitle(weekday: "Thursday"), "Thursday night ideas")
-        XCTAssertEqual(WeekCopy.crowdLine(weekday: "Thursday", lens: .savedPlaces), "good on Thursdays")
-        XCTAssertEqual(WeekCopy.crowdLine(weekday: "Saturday", lens: .tonight), "loved on Saturdays")
-        XCTAssertEqual(WeekCopy.pillsCaption(weekday: "Thursday", lens: .savedPlaces), "neighborhoods that do well on a Thursday")
-        XCTAssertEqual(WeekCopy.pillsCaption(weekday: "Saturday", lens: .tonight), "neighborhoods people love on a Saturday")
-    }
-
 
     // MARK: - The whole feed, by day
 
@@ -736,13 +700,12 @@ final class WeekRhythmTests: XCTestCase {
     func testTheCopyIsWarm() {
         let lines = [WeekCopy.caughtUpTitle, WeekCopy.caughtUpLine, WeekCopy.browseExplore, WeekCopy.addRowTitle,
                      WeekCopy.addRowLine, WeekCopy.sendTitle, WeekCopy.sendLine, WeekCopy.sendFine, WeekCopy.ideaTitle,
-                     WeekCopy.buildTitle, WeekCopy.buildLine, WeekCopy.exploreFoot]
+                     WeekCopy.buildTitle]
         XCTAssertEqual(WeekCopy.caughtUpTitle, "You're all caught up")
         XCTAssertEqual(WeekCopy.sendTitle, "Send the plan")
         for l in lines {
             XCTAssertFalse(l.lowercased().contains("miss"), l)
             XCTAssertFalse(l.contains("!"), l)
         }
-        XCTAssertTrue(WeekCopy.exploreFoot.contains("Never live"))
     }
 }

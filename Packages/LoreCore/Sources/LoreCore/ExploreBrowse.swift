@@ -40,24 +40,10 @@ public enum ExploreScope: String, CaseIterable, Identifiable {
 
 /// Swiping between nights on Explore's card.
 public enum ExploreBrowse {
-    /// The nights to swipe through, in the sheet's list order (your people's, crowd favorites,
-    /// Picks, your own), each once. Near me puts the night that starts closest to you first; a
-    /// night with no placed stop keeps its place after the placed ones.
-    public static func order(_ groups: [[ExploreRoute]], near: ExploreCoordinate? = nil) -> [ExploreRoute] {
+    /// The groups' nights in the order they come, each once.
+    public static func order(_ groups: [[ExploreRoute]]) -> [ExploreRoute] {
         var seen = Set<String>()
-        let all = groups.joined().filter { seen.insert($0.id).inserted }
-        guard let near, near.isValid else { return all }
-        let indexed = Array(all.enumerated())
-        return indexed.sorted { a, b in
-            let da = a.element.stops.first.map { $0.coordinate.distance(to: near) }
-            let db = b.element.stops.first.map { $0.coordinate.distance(to: near) }
-            switch (da, db) {
-            case let (x?, y?): return x != y ? x < y : a.offset < b.offset
-            case (.some, nil): return true
-            case (nil, .some): return false
-            case (nil, nil): return a.offset < b.offset
-            }
-        }.map(\.element)
+        return groups.joined().filter { seen.insert($0.id).inserted }
     }
 
     /// How far your home area must have moved to frame the map again, in meters: your nights
@@ -83,14 +69,13 @@ public enum ExploreBrowse {
         return "\(i + 1) of \(ids.count)"
     }
 
-    /// The nights the map's focus is built from: the window's, plus the open night when the list
-    /// filled it in from another window (`ExploreListOrder.filled`). The map draws only what it is
-    /// handed, so without this the open night's places were missing.
-    public static func withSelected(_ inWindow: [ExploreRoute], from listed: [ExploreRoute],
+    /// The nights the map's focus is built from: the open area's, plus the open night when it isn't
+    /// one of them. The map draws only what it is handed, so without this its places were missing.
+    public static func withSelected(_ inArea: [ExploreRoute], from listed: [ExploreRoute],
                                     selectedId: String?) -> [ExploreRoute] {
-        guard let selectedId, !inWindow.contains(where: { $0.id == selectedId }),
-              let chosen = listed.first(where: { $0.id == selectedId }) else { return inWindow }
-        return inWindow + [chosen]
+        guard let selectedId, !inArea.contains(where: { $0.id == selectedId }),
+              let chosen = listed.first(where: { $0.id == selectedId }) else { return inArea }
+        return inArea + [chosen]
     }
 
     /// The map around you: about 3 km across, nudged down so the sheet doesn't cover you.
@@ -99,51 +84,5 @@ public enum ExploreBrowse {
         let delta = 0.03
         return ExploreRegion(center: ExploreCoordinate(latitude: c.latitude - delta * 0.18, longitude: c.longitude),
                              latitudeDelta: delta * 1.35, longitudeDelta: delta)
-    }
-}
-
-/// Explore's list: four sections, always in this order (Noah, Dec 23). An empty one isn't shown.
-public enum ExploreSection: Equatable, Hashable, CaseIterable {
-    /// What the area has been up to: its neighborhoods, its popular places and crowd favorites.
-    case nearby
-    /// Your people's nights.
-    case people
-    /// A plan from your saved places, Lore's picks and the curated shelves.
-    case places
-    /// Your own nights.
-    case yours
-
-    /// The first is named for the time tab that's picked, so it's always true.
-    public func title(_ window: ExploreTimeWindow) -> String {
-        switch self {
-        case .nearby: return window.label + " near you"
-        case .people: return "Your people"
-        case .places: return "Places to try"
-        case .yours: return "Your nights"
-        }
-    }
-}
-
-/// What fills Explore's list. It never says there isn't enough data: what's empty just isn't shown.
-public enum ExploreListOrder {
-    /// The nights a list section shows: the window's, or, while the city layers have nothing
-    /// for this window (they answer only above their privacy floors) and the window has none of
-    /// these, the first `limit` from any window, so the list is never empty.
-    public static func filled(inWindow: [ExploreRoute], all: [ExploreRoute], cityLayersEmpty: Bool,
-                              limit: Int = 10) -> [ExploreRoute] {
-        inWindow.isEmpty && cityLayersEmpty ? Array(all.prefix(limit)) : inWindow
-    }
-
-    /// The card's swipe order, in the list's order (`ExploreBrowse.order` takes it from here).
-    public static func browseGroups(people: [ExploreRoute], crowd: [ExploreRoute], picks: [ExploreRoute],
-                                    yours: [ExploreRoute]) -> [[ExploreRoute]] {
-        ExploreSection.allCases.map { section in
-            switch section {
-            case .nearby: return crowd
-            case .people: return people
-            case .places: return picks
-            case .yours: return yours
-            }
-        }
     }
 }

@@ -860,6 +860,7 @@ extension FeedView {
                 }
             } else if let lead = week.lead {
                 WeekLeadRow(kicker: lead.kicker, title: lead.title, line: lead.line, photos: weekPhotos(lead),
+                            place: lead.showsStart ? lead.plan?.start : nil,
                             action: { openOnMap(lead.plan?.start) })
             }
         }

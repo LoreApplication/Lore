@@ -184,6 +184,8 @@ enum AddedNightTrigger {
         let show: String?
         /// What the store keeps as seen, when it changes (the first check).
         let seed: [String]?
+        /// The ones after it, newest first, for when it can't be opened (made private, say).
+        var next: [String] = []
     }
 
     /// From your tags, newest first: the newest night a friend tagged you on that you haven't been
@@ -197,7 +199,8 @@ enum AddedNightTrigger {
             if !nights.contains(id) { nights.append(id) }
         }
         guard let seen else { return Pick(show: nil, seed: nights) }
-        return Pick(show: nights.first { !seen.contains($0) }, seed: nil)
+        let unseen = nights.filter { !seen.contains($0) }
+        return Pick(show: unseen.first, seed: nil, next: Array(unseen.dropFirst().prefix(4)))
     }
 }
 
@@ -266,8 +269,12 @@ final class AddedNightPresenter: ObservableObject {
         guard let tags = try? await fetchTags() else { return }
         let pick = AddedNightTrigger.pick(tags: tags, me: me, seen: store.seen(userId: me))
         if let seed = pick.seed { store.setSeen(seed, userId: me) }
-        guard let nightId = pick.show, let night = await load(nightId) else { return }
-        await present(night, userId: me)
+        // One that can't be opened never got marked as shown, and hid every other night behind it.
+        for nightId in [pick.show].compactMap({ $0 }) + pick.next {
+            guard let night = await load(nightId) else { continue }
+            guard userId() == me else { return }
+            return await present(night, userId: me)
+        }
     }
 
     /// An invite link's night was just claimed.

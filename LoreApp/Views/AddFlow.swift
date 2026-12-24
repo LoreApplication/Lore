@@ -167,6 +167,7 @@ struct AddFlowView: View {
                                        },
                                        onDone: {
                                            savePeople(nightId: result.nightId, person: flow.person, friends: tagged)
+                                           forgetInvitesOfPeopleTakenOff()
                                            whoDone()
                                        })
                 }
@@ -479,6 +480,14 @@ struct AddFlowView: View {
         afterMoment = { flow.phase = "share" }
         momentPage = page
         flow.phase = "moment"
+    }
+
+    /// Sent the night, then tapped off before Done: their link stops adding them, and "Sent" goes.
+    private func forgetInvitesOfPeopleTakenOff() {
+        let waiting = Set(WhoPeople(person: flow.person, tagged: tagged).pending.map(whoKey))
+        whoSender.keepSent(waiting)
+        let maker = tokenMaker
+        Task { @MainActor in await maker.forgetAll(keeping: waiting) }
     }
 
     /// Saves who was there: the people on screen are the night's people. The night was logged with
@@ -1324,7 +1333,10 @@ struct WhoWasThereView: View {
 
     /// Picked contacts, newest last. Only their rows' data, for this screen.
     @State private var contactResults: [ContactPickResult]
-    @State private var matching = false
+    /// Cards still being looked up: several can be picked before the first is done. Save waits for
+    /// them, or whoever they were wouldn't be on the night.
+    @State private var lookups = 0
+    private var matching: Bool { lookups > 0 }
     @State private var contactNote: String?
     @State private var followStates: [String: FollowState] = [:]
     @State private var followBusy: Set<String> = []
@@ -1339,6 +1351,9 @@ struct WhoWasThereView: View {
     @State private var undo: WhoUndo?
     /// Someone was on the night already when this opened.
     @State private var openedWithPeople: Bool
+    /// Who had been sent the night when this opened: taking them off and then Skip changes nothing.
+    @State private var openedInvited: Set<String>
+
 
     /// The screen's starting point. `query`, `contacts`, `contactResults` and `pendingPeople`
     /// start it part-way (screenshots).
@@ -1381,6 +1396,7 @@ struct WhoWasThereView: View {
         let fixed = !contacts.isEmpty || !contactsOnLore.isEmpty
         _book = StateObject(wrappedValue: book ?? (fixed ? WhoContactBook(fixed: contacts, accounts: contactsOnLore)
                                                          : WhoContactBook.shared))
+        _openedInvited = State(initialValue: Set(byKey.values.filter(\.invited).map(\.key)))
         _query = State(initialValue: matching ?? query)
         self.stops = stops
         self.overlapOn = overlapOn
@@ -1524,7 +1540,7 @@ struct WhoWasThereView: View {
         } actions: {
             VStack(spacing: Theme.spaceMD) {
                 // Taking the last person off is a change to save too.
-                PrimaryButton(title: "Save", disabled: resolved.isEmpty && tagged.isEmpty && !openedWithPeople) { save() }
+                PrimaryButton(title: "Save", disabled: matching || resolved.isEmpty && tagged.isEmpty && !openedWithPeople) { save() }
                 Button(action: skip) {
                     Text(skipTitle).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                         .padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 44)
@@ -1786,27 +1802,27 @@ struct WhoWasThereView: View {
 
     private func remove(_ icon: WhoIcon, from group: NightGroups.Group = .first) {
         let before = state
-        let groupsBefore = groups
-        undoGroups = groupsBefore
+        undoGroups = groups
+        undo = WhoUndo(name: icon.shortName, icon: icon, before: before)
         // Two groups: off this group's row only, while they're still in the other one.
-        guard groups.remove(icon.id, from: group) else {
-            undo = WhoUndo(name: icon.shortName, before: before)
-            return
-        }
+        guard groups.remove(icon.id, from: group) else { return }
+        // Their claim row goes when this is saved (`save`): a link may be out already, and Undo or
+        // Skip leaves them on the night with it.
         mutate { $0.remove(icon) }
-        undo = WhoUndo(name: icon.shortName, before: before)
-        if case .pending = icon.kind {
-            let maker = tokenMaker
-            Task { @MainActor in await maker.forget(icon.name) }
-        }
     }
 
-    /// Puts back whoever was just removed. Their claim row was taken back with them
-    /// (`PendingTokenMaker.forget`), so a new one is made when their invite goes out.
+    /// Puts back whoever was just removed. Anyone a contact lookup added meanwhile stays.
     private func undoRemove() {
         guard let undo else { return }
-        write(undo.before)
-        if let undoGroups { groups = undoGroups }
+        var s = state
+        s.putBack(undo.icon, from: undo.before)
+        write(s)
+        if let undoGroups {
+            for group in [NightGroups.Group.first, .second]
+            where !undoGroups.people(in: group, everyone: [undo.icon.id]).isEmpty {
+                groups.add(undo.icon.id, to: group)
+            }
+        }
         self.undo = nil
         undoGroups = nil
     }
@@ -1850,10 +1866,11 @@ struct WhoWasThereView: View {
         }
         mutate { s in
             replaceMatched(&s)
-            s.apply(results)
+            problem = s.apply(results)
         }
+        var problem: String?
         matchName = nil
-        contactNote = note
+        contactNote = problem ?? note
         // Theo Lam from your contacts: the Theo on your other nights can become him.
         for r in results {
             switch r.outcome {
@@ -1868,12 +1885,12 @@ struct WhoWasThereView: View {
 
     private func addPicked(_ picks: [PickedContact]) {
         guard !picks.isEmpty else { return }
-        matching = true
+        lookups += 1
         contactNote = nil
         undo = nil
         Task { @MainActor in
             await resolveAndApply(picks)
-            matching = false
+            lookups -= 1
         }
     }
 
@@ -1968,7 +1985,10 @@ struct WhoWasThereView: View {
             for person in waiting where !inviteeKeys.contains(person.key) {
                 _ = await maker.token(for: person)
             }
+        let onNight = Set(waiting.map(\.key))
         }
+            // Whoever was taken off: their link stops adding them.
+            await maker.forgetAll(keeping: onNight)
         // Two groups: each stop gets its group, one set_stop_people call per stop.
         if OverlapUI.offersNewGroup(stopCount: stops.count, flag: overlapOn) {
             let writes = stopPeopleWrites(groups, icons: icons, stops: stops)
@@ -1982,7 +2002,7 @@ struct WhoWasThereView: View {
     /// texted from this screen: their link is out, and still gets them the night.
     private func skip() {
         let maker = tokenMaker
-        let keep = state.invitedKeys
+        let keep = state.invitedKeys.union(openedInvited)
         Task { @MainActor in await maker.forgetAll(keeping: keep) }
         onSkip()
     }
@@ -2011,6 +2031,7 @@ struct WhoUndo {
 }
 
 /// The second line of a "From your nights" result: "On 1 of your nights", "On 3 of your nights".
+    let icon: WhoIcon
 func whoPastNightsLine(_ nights: Int) -> String {
     "On \(nights) of your nights"
 }

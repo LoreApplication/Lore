@@ -372,6 +372,18 @@ final class OverlappingNightsTests: XCTestCase {
         XCTAssertEqual(overlapSuggestions(night, meId: me, myStopNames: ["Le Bain", "PACHA"]), [])
     }
 
+    /// A place several people logged is one line. The stop to copy is one a friend logged: the
+    /// line's own id was refused by the server.
+    func testASuggestionAddsTheStopTheServerCanCopy() {
+        var pacha = stop("b", "Pacha", 23 * 60 + 40, [sam, me], by: sam)
+        pacha.addStopId = "sams-copy"
+        let night = OverlapNight(nightId: "n", title: "", date: "2026-12-11", ownerId: me,
+                                people: [person(me, "Me"), person(sam, "Sam Kim")], stops: [pacha])
+        let s = overlapSuggestions(night, meId: me, myStopNames: [])
+        XCTAssertEqual(s.map(\.stopId), ["sams-copy"])
+        XCTAssertEqual(s.map(\.groupId), ["b"], "\"Not me\" is still about the place")
+    }
+
     func testWithAutoLinkOffAPlaceYouLoggedTooIsAskedAbout() {
         // Ben's pick (Dec 13): linking is automatic by default; with the setting off, the morning
         // line is the ask-first flow, so a place you logged too is asked about until it's linked.

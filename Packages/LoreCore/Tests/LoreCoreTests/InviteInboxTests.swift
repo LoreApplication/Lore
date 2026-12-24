@@ -70,6 +70,23 @@ final class InviteInboxTests: XCTestCase {
         XCTAssertEqual(entries.first?.nightTitle, "Smalls")
     }
 
+    /// Their link puts them on the night it was made for, so it never goes with another's name.
+    func testALinkOnlyGoesWithItsOwnNight() throws {
+        let row = try XCTUnwrap(sections([person("Maya", 3, token: "tok", night: "N1")]).notOnLore.first)
+        XCTAssertEqual(InviteInbox.token(for: row, nightId: "n1"), "tok")
+        XCTAssertNil(InviteInbox.token(for: row, nightId: "n3"))
+        XCTAssertNil(InviteInbox.token(for: row, nightId: nil))
+    }
+
+    func testAnOnlyMeNightIsNeverNamed() {
+        let row = person("Maya", 3, night: "n1")
+        let other = InviteInbox.entries(sections: sections([row]), nights: nights, onlyMe: ["N1"])
+        XCTAssertEqual(other.first?.nightId, "n3", "another night that names them")
+        let none = InviteInbox.entries(sections: sections([row]), nights: [], onlyMe: ["n1"])
+        XCTAssertNil(none.first?.nightId)
+        XCTAssertNil(none.first?.token)
+    }
+
     func testWithNoNightNamedItIsYourNewestNightThatNamesThem() {
         let entries = InviteInbox.entries(sections: sections([person("Maya", 2), person("Leo", 2)]), nights: nights)
         XCTAssertEqual(entries.first { $0.name == "Maya" }?.nightId, "n3")

@@ -170,13 +170,16 @@ struct ContactSync {
         guard digits.count >= 7 else { return [] }
         var out = Set<String>()
         out.insert(digits)
-        if digits.count >= 10 {
+        let hasPlus = raw.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("+")
+        // Only a US number: ten digits, or eleven with the 1. The last ten of +44 7700 900123 are a
+        // number in the US too, and somebody else's.
+        if digits.count == 10 && !hasPlus || digits.count == 11 && digits.hasPrefix("1") {
             let last10 = String(digits.suffix(10))
             out.insert(last10)
             out.insert("+1\(last10)")           // US E.164
             out.insert("1\(last10)")
         }
-        if raw.hasPrefix("+") { out.insert("+\(digits)") }  // already E.164
+        if hasPlus { out.insert("+\(digits)") }  // already E.164
         return Array(out)
     }
 }

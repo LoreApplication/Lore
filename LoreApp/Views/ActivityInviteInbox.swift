@@ -19,6 +19,7 @@ final class InviteInboxModel: ObservableObject {
     private let fetchOwn: () async throws -> OwnPeople?
     private let hidden: () -> Set<String>
     private let nights: () -> [InviteInbox.NightRef]
+    private let onlyMe: () -> Set<String>
     /// People an invite went out to in this session. The server may not know it yet (no claim row
     /// when a night isn't on the server), so a reload keeps them out too.
     private var sentNames: [String] = []
@@ -26,7 +27,9 @@ final class InviteInboxModel: ObservableObject {
     init(entries: [InviteInboxEntry] = [],
          fetchOwn: @escaping () async throws -> OwnPeople? = { try await SupabaseAPI.shared.fetchOwnPeople() },
          hidden: @escaping () -> Set<String> = { HiddenPeopleStore(userId: SupabaseAPI.shared.userId).hidden() },
-         nights: @escaping () -> [InviteInbox.NightRef] = { [] }) {
+         nights: @escaping () -> [InviteInbox.NightRef] = { [] },
+         onlyMe: @escaping () -> Set<String> = { [] }) {
+        self.onlyMe = onlyMe
         self.entries = entries
         self.fetchOwn = fetchOwn
         self.hidden = hidden
@@ -38,7 +41,8 @@ final class InviteInboxModel: ObservableObject {
     func load() async {
         guard let own = try? await fetchOwn() else { return }
         let sections = PeopleList.sections(own: own, hidden: hidden())
-        entries = InviteInbox.removing(InviteInbox.entries(sections: sections, nights: nights()), names: sentNames)
+        entries = InviteInbox.removing(InviteInbox.entries(sections: sections, nights: nights(), onlyMe: onlyMe()),
+                                       names: sentNames)
     }
 
     /// Their invite went out: they leave the list at once.
@@ -67,8 +71,9 @@ struct InviteInboxSection: View {
 
     /// The live section: its model is made on the main actor, in this initializer's body.
     @MainActor
-    init(loads: Bool = true, nights: @escaping () -> [InviteInbox.NightRef] = { [] }) {
-        self.init(model: InviteInboxModel(nights: nights), loads: loads)
+    init(loads: Bool = true, nights: @escaping () -> [InviteInbox.NightRef] = { [] },
+         onlyMe: @escaping () -> Set<String> = { [] }) {
+        self.init(model: InviteInboxModel(nights: nights, onlyMe: onlyMe), loads: loads)
     }
 
     /// Tests and screenshots pass their own model.

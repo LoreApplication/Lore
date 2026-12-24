@@ -249,13 +249,9 @@ struct OwnPeopleSection: View {
     /// The night the server named for their invite, else your newest night that names them.
     private func inviteFor(_ row: PeopleRow) -> PeopleInvite {
         // Never an Only me night: an invite names its night.
-        let nights = self.nights.filter { $0.privacy == nil }
-        if let id = row.inviteNightId, let night = nights.first(where: { $0.id.lowercased() == id.lowercased() }) {
-            return PeopleInvite(row: row, nightId: night.id, nightTitle: night.title)
-        }
-        let found = PeopleList.latestNight(naming: row.name,
-                                           in: nights.map { (id: $0.id, date: $0.date, title: $0.title, person: $0.person) })
-        return PeopleInvite(row: row, nightId: found?.id ?? row.inviteNightId, nightTitle: found?.title ?? "")
+        let night = InviteInbox.night(for: row, in: nights.map { (id: $0.id, date: $0.date, title: $0.title, person: $0.person) },
+                                      onlyMe: Set(nights.filter { $0.privacy != nil }.map(\.id)))
+        return PeopleInvite(row: row, nightId: night.id, nightTitle: night.title)
     }
 
     /// The title of the newest night you shared with them, for the card.
@@ -494,7 +490,7 @@ struct PeopleInviteSheet: View {
     }
 
     var body: some View {
-        BatchInviteView(invitees: [PendingPerson(name: invite.row.name, token: invite.row.inviteToken)],
+        BatchInviteView(invitees: [PendingPerson(name: invite.row.name, token: InviteInbox.token(for: invite.row, nightId: invite.nightId))],
                         nightTitle: invite.nightTitle, tokenMaker: tokenMaker, onDone: { dismiss() })
             .padding(Theme.pageEdge)
             .background(Theme.background.ignoresSafeArea())

@@ -286,7 +286,7 @@ final class LoreIntroAppTests: XCTestCase {
         ]
         for view in views {
             let host = UIHostingController(rootView: view.environment(\.dynamicTypeSize, .accessibility5))
-            let size = host.sizeThatFits(in: CGSize(width: 320, height: .greatestFiniteMagnitude))
+            let size = host.sizeThatFits(in: CGSize(width: 320, height: CGFloat.greatestFiniteMagnitude))
             XCTAssertLessThanOrEqual(size.width, 321)
         }
     }

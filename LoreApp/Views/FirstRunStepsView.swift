@@ -312,6 +312,9 @@ struct FirstRunNameView: View {
     @ObservedObject var model: FirstRunHandleModel
     /// "Noah added you to WV Holiday Bar Crawl", from an invite link.
     var invited: InvitedNight? = nil
+    /// Signed in with Apple, and Lore has no account for it: asks about one first (`HaveAccountCard`),
+    /// in place of the quiet "Already on Lore?" at the bottom.
+    var asksAboutAccount = false
     let onContinue: () -> Void
     let onLogIn: () -> Void
     @FocusState private var focused: Bool
@@ -322,6 +325,7 @@ struct FirstRunNameView: View {
 
     var body: some View {
         FirstRunPage(step: 1) {
+            if asksAboutAccount { HaveAccountCard(onLogIn: onLogIn) }
             if let invited { InvitedNightCard(night: invited) }
             VStack(alignment: .leading, spacing: 8) {
                 Text(FirstRunCopy.namePrompt)
@@ -355,7 +359,9 @@ struct FirstRunNameView: View {
             }
         } actions: {
             FirstRunButton(title: FirstRunCopy.continueAction, disabled: !ready, action: onContinue)
-            FirstRunQuietButton(title: AccountForm.switchTitle(.signUp), identifier: "firstRun.logIn", action: onLogIn)
+            if !asksAboutAccount {
+                FirstRunQuietButton(title: AccountForm.switchTitle(.signUp), identifier: "firstRun.logIn", action: onLogIn)
+            }
         }
         .onChange(of: name) { _, next in
             if next.count > 40 { name = String(next.prefix(40)) }

@@ -2277,6 +2277,13 @@ final class SupabaseAPI {
     /// account with no profile.
     struct AppleSignUp {
         fileprivate let auth: SBAuthResponse
+        #if DEBUG
+        /// ScreenshotHarness and tests: a login with no profile yet, with made-up tokens.
+        static var madeUp: AppleSignUp {
+            AppleSignUp(auth: SBAuthResponse(accessToken: "new-access", refreshToken: "new-refresh",
+                                             user: SBUser(id: "55555555-5555-4555-8555-555555555555")))
+        }
+        #endif
     }
 
     /// Swaps Apple's identity token for a session, as the App Clip does (`ClipAPI`). Nil: signed in to

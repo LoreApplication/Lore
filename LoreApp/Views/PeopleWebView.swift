@@ -105,6 +105,7 @@ struct PeopleTabView<ListContent: View>: View {
     /// The web's drawn width, for the key under it (which rings' names didn't fit on it).
     @State private var webWidth: Double = Double(PeopleWebStyle.drawnSide)
     @ObservedObject private var densityStore = PeopleWebDensityStore.shared
+    @ObservedObject private var tierStore = WebTierStore.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -131,8 +132,8 @@ struct PeopleTabView<ListContent: View>: View {
             if let tier {
                 tieredBody(tier)
             } else if !isOwn {
-                // Someone else's: their whole web, under the same heading and See all as yours.
-                tieredBody(.sky)
+                // Someone else's grows with their people as yours does.
+                tieredBody(friendTier)
             } else {
                 plainBody
             }
@@ -183,7 +184,7 @@ struct PeopleTabView<ListContent: View>: View {
                     // Its own thin lines and small names: the star trails go quiet behind it.
                     web.padding(.horizontal, PeopleWebStyle.edge).tabSkyScrim(soft: 18).zIndex(-1)
                 }
-                Text(PeopleWebCopy.tierCaption(tier))
+                Text(PeopleWebCopy.tierCaption(tier, privateCount: tier == .sky ? 0 : privateCount))
                     .font(Facelift.Fonts.mono(12, relativeTo: .caption))
                     .foregroundColor(Facelift.Colors.textSecondary)
                     .multilineTextAlignment(.center)
@@ -297,8 +298,10 @@ struct PeopleTabView<ListContent: View>: View {
     }
 
     /// Your sky (and every web that isn't yours): today's web. A smaller tier: its own layout.
+    private var friendTier: WebTier { PeopleWeb.friendTier(people: people, thresholds: tierStore.thresholds) }
+
     @ViewBuilder private var web: some View {
-        if let tier, tier != .sky {
+        if let tier = isOwn ? tier : friendTier, tier != .sky {
             tierWeb(tier)
         } else {
             skyWeb
@@ -320,7 +323,8 @@ struct PeopleTabView<ListContent: View>: View {
             .overlay(alignment: .top) {
                 GeometryReader { geo in
                     let w = min(Double(geo.size.width), tier == .table ? 345 : Double(PeopleWebStyle.drawnSide))
-                    let base = PeopleWeb.layout(people: people, tier: tier, width: w, pad: pad, density: density)
+                    let base = PeopleWeb.layout(people: people, tier: tier, width: w, pad: pad, density: density,
+                                                withYou: !isOwn)
                     TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isRunning)) { context in
                         let t = isOrbiting ? clock.elapsed(at: context.date) : 0
                         PeopleWebCanvas(layout: base.turned(at: t), time: t, turning: isOrbiting,
@@ -395,6 +399,7 @@ struct PeopleTabView<ListContent: View>: View {
         let hasLocks = privateCount > 0 || people.contains(where: \.isLocked)
         let base = PeopleWeb.layout(people: people, privateCount: privateCount, width: webWidth, density: density)
         let keyRings = PeopleWebRingLabels.keyRings(memory.stillSpots(base: base, labels: labels, people: people))
+            .filter(base.visibleRings.contains)
         let dots: [CGFloat] = [10, 7, 5]
         let showsMutual = !isOwn && people.contains(where: \.isMutual)
         return WrapHStack(spacing: 14) {
@@ -662,7 +667,7 @@ struct PeopleWebCanvas: View {
     /// three; your orbit one (as the mockup's middle ring); a table and two of you none, and two
     /// of you get their shared line instead.
     private var rings: some View {
-        ForEach(0..<PeopleWeb.drawnRings(layout.tier), id: \.self) { ring in
+        ForEach(layout.visibleRings, id: \.self) { ring in
             let single = layout.tier == .orbit
             let r = CGFloat(layout.ringRadii[ring])
             let band = CGFloat(PeopleWebStyle.bandWidths[ring] * layout.scale)
@@ -704,7 +709,7 @@ struct PeopleWebCanvas: View {
     /// "5+ nights" on its band, DM Mono 9.5; it fades while a face or a name is over it.
     private func ringNames(spots: [String: PeopleLabelSpot], locked: Set<String>) -> some View {
         ForEach(0..<min(3, ringSpots.count), id: \.self) { ring in
-            if let at = ringSpots[ring] {
+            if layout.visibleRings.contains(ring), let at = ringSpots[ring] {
                 let covered = PeopleWebRingLabels.isCovered(ring: ring, at: at, on: layout, names: spots,
                                                             labels: labels, locked: locked)
                 Text(PeopleWebRingLabels.words[ring])

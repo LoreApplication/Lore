@@ -112,6 +112,10 @@ enum ProfileV2Shots {
     static var friendOneFixture: ProfileV2Fixture {
         var f = friendFixtureOpening(.people)
         f.togetherNightIds = ["0de00000-0000-4000-8000-00000000d003"]
+        // The start of a web: the two of you and nothing round you.
+        f.circle = CirclePayload(userId: ProfileShots.samId,
+                                 members: samCircle.members.filter { $0.userId == ProfileShots.rileyId },
+                                 edges: [], privateCount: 0)
         f.sharedPeople = [PeopleRow(id: id(1), userId: id(1), username: "jessmoreau", name: "Jess Moreau",
                                     kind: .lore, nightsTogether: 1)]
         return f

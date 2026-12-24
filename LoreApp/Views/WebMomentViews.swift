@@ -84,12 +84,11 @@ struct WebBands: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let n = PeopleWeb.drawnRings(layout.tier)
         let sc = CGFloat(layout.scale)
         let widths: [CGFloat] = layout.tier == .orbit ? [30 * sc] : [30 * sc, 26 * sc, 24 * sc]
         let opacity: [Double] = layout.tier == .orbit ? [0.26] : [0.32, 0.24, 0.17]
         ZStack(alignment: .topLeading) {
-            ForEach(0..<n, id: \.self) { i in
+            ForEach(layout.visibleRings, id: \.self) { i in
                 let r = CGFloat(layout.ringRadii[layout.tier == .sky ? i : 0])
                 let t = trim.indices.contains(i) ? trim[i] : 1
                 ZStack {

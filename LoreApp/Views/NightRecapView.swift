@@ -317,12 +317,12 @@ struct NightRecapView: View {
             }
             .hallOfFameSend($hallOfFameSend)
             .sheet(item: $hallOfFameSwap) { swap in
-                HallOfFameSwapSheet(year: swap.year, nights: swap.nights,
+                HallOfFameSwapSheet(year: swap.year, nights: HallOfFame.marks(hallOfFame.marks, in: swap.year),
                                     titleFor: { id in model.db.evenings[id]?.title }) { out in
-                    hallOfFameSwap = nil
-                    hallOfFameMarkedHere = true
-                    Task {
-                        if await hallOfFame.swap(out: out, for: eveningId, day: swap.day) { HallOfFameHaptics.marked() }
+                    if hallOfFame.takeOut(out, toFit: eveningId, day: swap.day,
+                                          then: { if $0 { HallOfFameHaptics.marked() } }) {
+                        hallOfFameSwap = nil
+                        hallOfFameMarkedHere = true
                     }
                 }
             }

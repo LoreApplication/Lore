@@ -566,9 +566,8 @@ struct HallOfFameAskCard: View {
         .accessibilityHint(HallOfFame.swapAction)
         .sheet(isPresented: $swapping) {
             HallOfFameSwapSheet(year: year, nights: nights, titleFor: titleFor) { out in
-                swapping = false
-                Task {
-                    if await store.swap(out: out, for: nightId, day: day) { HallOfFameHaptics.marked() }
+                if store.takeOut(out, toFit: nightId, day: day, then: { if $0 { HallOfFameHaptics.marked() } }) {
+                    swapping = false
                 }
             }
         }

@@ -492,9 +492,10 @@ public struct NightSkyMoment: Equatable {
 
     /// `date` is the night's "yyyy-MM-dd"; `stops` are in any order, each with its name, time and
     /// place when known. Nil when the date can't be read. A night none of whose stops has a place
-    /// gets New York's sky, over its last stop.
+    /// gets New York's sky, over its last stop. Times are the place's own (`timeZone` for tests): a
+    /// night in London is London's 11 PM, wherever the phone is now.
     public static func of(date: String, stops: [(name: String, minutes: Int?, latitude: Double?, longitude: Double?)],
-                          timeZone: TimeZone = .current) -> NightSkyMoment? {
+                          timeZone: TimeZone? = nil) -> NightSkyMoment? {
         let parts = date.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
         let ordered = stops.enumerated().sorted {
@@ -512,7 +513,7 @@ public struct NightSkyMoment: Equatable {
             place = .newYork
         }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        calendar.timeZone = timeZone ?? localTimeZone(latitude: place.latitude, longitude: place.longitude)
         var c = DateComponents()
         c.year = parts[0]; c.month = parts[1]; c.day = parts[2]
         c.hour = (minutes / 60) % 24; c.minute = minutes % 60
@@ -526,7 +527,7 @@ public struct NightSkyMoment: Equatable {
     /// The same, only when a stop's real place is known: no stand-in city, so a picture that leaves
     /// the app never has a moon that wasn't up.
     public static func known(date: String, stops: [(name: String, minutes: Int?, latitude: Double?, longitude: Double?)],
-                             timeZone: TimeZone = .current) -> NightSkyMoment? {
+                             timeZone: TimeZone? = nil) -> NightSkyMoment? {
         let placed = stops.filter { stop in
             guard let lat = stop.latitude, let lon = stop.longitude else { return false }
             return ImportSpot(latitude: lat, longitude: lon).isReal

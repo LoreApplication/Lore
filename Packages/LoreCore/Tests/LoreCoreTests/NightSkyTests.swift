@@ -310,6 +310,16 @@ final class NightSkyMomentTests: XCTestCase {
         XCTAssertEqual(m.time, ISO8601DateFormatter().date(from: "2026-12-05T00:00:00Z"))
     }
 
+    /// The stop's own 11 PM, wherever the phone is when the night is looked at.
+    func testATimeIsThePlacesOwn() throws {
+        let london = try XCTUnwrap(NightSkyMoment.known(date: "2026-12-19", stops: [
+            (name: "Swift Soho", minutes: 23 * 60, latitude: 51.5136, longitude: -0.1310)]))
+        XCTAssertEqual(london.time, ISO8601DateFormatter().date(from: "2026-12-19T23:00:00Z"))
+        let la = try XCTUnwrap(NightSkyMoment.of(date: "2026-12-19", stops: [
+            (name: "Tenants", minutes: 60, latitude: 34.0522, longitude: -118.2437)]))
+        XCTAssertEqual(la.time, ISO8601DateFormatter().date(from: "2026-12-20T09:00:00Z"))
+    }
+
     /// No place anywhere: New York's sky, over the last stop, and 11 PM when it has no time.
     func testNoPlaceIsNewYork() throws {
         let m = try XCTUnwrap(NightSkyMoment.of(date: "2026-07-31", stops: [

@@ -168,7 +168,7 @@ public enum NightSkyV4Words {
     /// is then the classic one.
     public static func moment(nightDate: String?,
                               stops: [(name: String, minutes: Int?, latitude: Double?, longitude: Double?)],
-                              timeZone: TimeZone = .current) -> NightSkyMoment? {
+                              timeZone: TimeZone? = nil) -> NightSkyMoment? {
         guard let nightDate, year(of: nightDate) != nil else { return nil }
         return NightSkyMoment.of(date: nightDate, stops: stops, timeZone: timeZone)
     }

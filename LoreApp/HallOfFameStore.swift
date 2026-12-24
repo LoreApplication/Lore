@@ -98,6 +98,20 @@ final class HallOfFameStore: ObservableObject {
         apply(next, pending: [])
     }
 
+    /// "Take out" on the swap list. True when that made room: the night went in. A year can hold more
+    /// than the limit (a night's date was changed into it), and then one more has to go first: `out`
+    /// is taken out all the same and the list stays up.
+    @MainActor
+    func takeOut(_ out: String, toFit nightId: String, day: String, then: @escaping (Bool) -> Void = { _ in }) -> Bool {
+        switchToCurrentUser()
+        guard HallOfFame.swapping(out, for: HallOfFameMark(nightId: nightId, day: day), in: marks, limit: limit) != nil else {
+            Task { await unmark(nightId: out) }
+            return false
+        }
+        Task { then(await swap(out: out, for: nightId, day: day)) }
+        return true
+    }
+
     /// Takes `out` out and puts `nightId` in, in one go.
     @MainActor @discardableResult
     func swap(out: String, for nightId: String, day: String) async -> Bool {

@@ -71,20 +71,20 @@ extension StatNight {
 
     /// Local nights, plus the server nights this device doesn't already hold.
     ///
-    /// The local copy wins because its score follows the live rankings. A server row only counts
-    /// as the same night when the id matches and the date or title does too: with ids that restart
-    /// every launch, a matching id alone can be an older night from another session.
+    /// The local copy wins because its score follows the live rankings. A server id is only ever one
+    /// night, whatever it's called or dated now. An id made on the phone restarts every launch, so
+    /// there a matching id alone can be an older night: the date or title has to match too.
     static func merged(local: [StatNight], server: [StatNight]) -> [StatNight] {
         var localById: [String: [StatNight]] = [:]
-        for n in local { localById[n.nightId, default: []].append(n) }
+        for n in local { localById[n.nightId.lowercased(), default: []].append(n) }
         let extra = server.filter { s in
-            !(localById[s.nightId] ?? []).contains { $0.isSameNight(as: s) }
+            !(localById[s.nightId.lowercased()] ?? []).contains { $0.isSameNight(as: s) }
         }
         return local + extra
     }
 
     private func isSameNight(as other: StatNight) -> Bool {
-        date.prefix(10) == other.date.prefix(10) || statKey(title) == statKey(other.title)
+        SupabaseAPI.isUUID(nightId) || date.prefix(10) == other.date.prefix(10) || statKey(title) == statKey(other.title)
     }
 }
 
@@ -379,6 +379,7 @@ final class ProfileStatsModel: ObservableObject {
         StatNight.merged(
             local: StatNight.local(db: model.db, nightScores: model.eveningScores,
                                    stopScores: model.venueScores),
-            server: serverNights)
+            // One deleted since they were read isn't counted again.
+            server: serverNights.filter { !model.deletedNights.contains($0.nightId.lowercased()) })
     }
 }

@@ -2707,9 +2707,13 @@ final class AppModel: ObservableObject {
         return nil
     }
 
+    /// Nights deleted since Lore opened: a list read from the server before that still has them.
+    private(set) var deletedNights: Set<String> = []
+
     /// Drops a deleted night from everything this phone keeps about it.
     @MainActor
     private func forgetNight(_ id: String) {
+        deletedNights.insert(id.lowercased())
         db = removingNight(id, from: db)
         localEditCount += 1
         unsavedNights.remove(id)
@@ -2750,23 +2754,23 @@ final class AppModel: ObservableObject {
         next.keepPrivacy(from: db)
         db = next
         localEditCount += 1
-        let (nightRows, stopRows) = rankRows(next, excludingStops: [params.stopId ?? ""])
-        let server = editNightServer
-        let kept = keepEdit(params.nightId, ownerId: userId, removed: [], base: base)
-        let mine = NightEditSnapshot(nightId: params.nightId, in: next)
         let userId = SupabaseAPI.shared.userId
         // A night still on its way for the first time goes as it is now, with this stop: closing Lore
         // before it was saved lost the stop.
         refreshUnsent(nightsNotYetSaved, ownerId: userId)
+        let (nightRows, stopRows) = rankRows(next, excludingStops: [params.stopId ?? ""])
+        let server = editNightServer
+        let kept = keepEdit(params.nightId, ownerId: userId, removed: [], base: base)
+        let mine = NightEditSnapshot(nightId: params.nightId, in: next)
         let version = keepRanks(ownerId: userId)
         return rankWrites.enqueue { @MainActor in
             guard isStillSignedIn(as: userId) else { return }
+            // As in `updateNight`: the first save took the night's record with it.
+            let kept = kept > 0 ? kept : self.keepEdit(params.nightId, ownerId: userId, removed: [], base: base)
             var messages: [String] = []
             var held = false
             var checkError: Error? = nil
             let record = userId.flatMap { self.outbox?.night(params.nightId, ownerId: $0) }
-            // As in `updateNight`: the first save took the night's record with it.
-            let kept = kept > 0 ? kept : self.keepEdit(params.nightId, ownerId: userId, removed: [], base: base)
             if let record, record.isHeldForConflict || record.lastError != nil {
                 switch await self.checkQueuedEdit(params.nightId, ownerId: userId, mine: mine, server: server) {
                 case .send: break
@@ -3406,12 +3410,12 @@ struct RootView: View {
                 // Someone joined from one of your night links: is it the name-only person on your
                 // other nights? (Asked of you only.)
                 if applied { Task { await model.refreshJoinedOffers() } }
+                // Which nights are logged is known now: a reminder about one of them goes.
+                if applied { LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates) }
             }
     }
 
     private func lifecycle<Content: View>(_ content: Content) -> some View {
-                // Which nights are logged is known now: a reminder about one of them goes.
-                if applied { LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates) }
         content
             // Friend profiles (sheets opened from anywhere) read your library from here.
             .onReceive(model.$db) { db in
@@ -3527,13 +3531,13 @@ struct RootView: View {
     @MainActor
     private func openLastNightReminder(_ nightDate: String?) async {
         let account = SupabaseAPI.shared.userId
-        if nightDate == nil || nightDate == MorningRecap.lastNight(now: Date(), calendar: .current),
-           await openFriendsLastNight(evenIfSeen: true) { return }
-        let draftNight = await autoDraftNight()
-        guard isStillSignedIn(as: account) else { return }
         // A tap that starts Lore gets here before your nights do. Until then a night you've logged, or
         // one a friend built with you on it, looks like neither, and an empty night opened.
         await waitForLibrary()
+        guard isStillSignedIn(as: account) else { return }
+        if nightDate == nil || nightDate == MorningRecap.lastNight(now: Date(), calendar: .current),
+           await openFriendsLastNight(evenIfSeen: true) { return }
+        let draftNight = await autoDraftNight()
         guard isStillSignedIn(as: account) else { return }
         let destination = LastNightReminderScheduler.destination(
             nightDate: nightDate, loggedNightDates: loggedNightDates,
@@ -3554,15 +3558,15 @@ struct RootView: View {
             break
         }
         guard !showAddFlow, !showDebrief else { return }
-        auth.prefillNightDate = nightDate
-        addFlowIsNewYearsEve = false
-        showAddFlow = true
-        // With another sheet open (Settings, Edit night, onboarding…) the add flow
         if isNewYearsEve, let nightDate {
             openNewYearsEve(nightDate)
             letGoOfNewYearsEveIfItCouldNotOpen()
             return
         }
+        auth.prefillNightDate = nightDate
+        addFlowIsNewYearsEve = false
+        showAddFlow = true
+        // With another sheet open (Settings, Edit night, onboarding…) the add flow
         // can't be presented. Then drop the date, so the next "+" isn't dated to
         // this night, and reset the flag so "+" still opens it.
         Task { @MainActor in
@@ -3573,10 +3577,6 @@ struct RootView: View {
         }
     }
 
-    /// Explore and Activity: full-bleed, no header.
-    @ViewBuilder private var fullBleedTab: some View {
-        switch tab {
-        case .explore:
     /// Your nights are in, or have had `seconds` to be (offline, they may not come).
     @MainActor
     private func waitForLibrary(seconds: TimeInterval = 5) async {
@@ -3594,6 +3594,10 @@ struct RootView: View {
             || JanFirstPackPresenter.shared.open != nil || JanFirstPackPresenter.shared.onScreen
     }
 
+    /// Explore and Activity: full-bleed, no header.
+    @ViewBuilder private var fullBleedTab: some View {
+        switch tab {
+        case .explore:
             ExploreView(model: model, explore: explore)
                 .signedPhotoReload(id: 0) { await ExplorePhotoIndex.shared.resignPhotos(week: .shared) }
         case .activity: ActivityView(model: model, activity: activity)

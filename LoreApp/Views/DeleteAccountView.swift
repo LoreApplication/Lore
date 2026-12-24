@@ -14,7 +14,12 @@ struct DeleteAccountView: View {
     @State private var error: String?
     /// Apple couldn't be told: asks whether to delete anyway.
     @State private var appleNotTold = false
-    @Environment(\.authorizationController) private var authorizationController
+    /// Apple's sheet comes from UIKit (`AppleCodeRequest`), not `@Environment(\.authorizationController)`:
+    /// that value is new on every read, and this view also pushes a page, so the two redrew each other
+    /// without end and froze the phone (Noah, Dec 23).
+    @State private var appleSheet = AppleCodeRequest()
+    /// Tests open on the second step.
+    var opensConfirm = false
     /// The icon column in the list of what goes. Grows with the text so the icons line up and
     /// none is clipped at the larger sizes.
     @ScaledMetric(relativeTo: .body) private var iconColumn: CGFloat = 24
@@ -38,6 +43,7 @@ struct DeleteAccountView: View {
             warningStep
                 .navigationDestination(isPresented: $confirming) { confirmStep }
         }
+        .onAppear { if opensConfirm { confirming = true } }
         // Once the delete has started, the sheet stays until the server answers.
         .interactiveDismissDisabled(deleting)
         .failureHaptic(error)
@@ -145,23 +151,13 @@ struct DeleteAccountView: View {
         }
     }
 
-    /// Apple's own sheet, for the one-time code that takes Lore off their Apple Account. Nil when it
-    /// was closed or didn't work.
-    @MainActor
-    private func appleCode() async -> String? {
-        let request = ASAuthorizationAppleIDProvider().createRequest()
-        guard let result = try? await authorizationController.performRequest(request),
-              case let .appleID(credential) = result, let code = credential.authorizationCode else { return nil }
-        return String(data: code, encoding: .utf8)
-    }
-
     private func deleteAccount(tellApple: Bool = true) {
         guard typedMatches, !deleting else { return }
         error = nil
         deleting = true
         Task {
             if tellApple {
-                switch await auth.revokeApple(askForCode: { await appleCode() }) {
+                switch await auth.revokeApple(askForCode: { await appleSheet.code() }) {
                 case .done:
                     break
                 case .notDone:
@@ -188,5 +184,49 @@ struct DeleteAccountView: View {
                 error = nil
             }
         }
+    }
+}
+
+/// Apple's own sheet, for the one-time code that takes Lore off their Apple Account. Nil when it was
+/// closed or didn't work.
+@MainActor
+final class AppleCodeRequest: NSObject, ASAuthorizationControllerDelegate,
+                              ASAuthorizationControllerPresentationContextProviding {
+    private var waiting: CheckedContinuation<String?, Never>?
+    /// Kept while the sheet is up: nothing else holds on to it.
+    private var controller: ASAuthorizationController?
+
+    func code() async -> String? {
+        guard waiting == nil else { return nil }
+        return await withCheckedContinuation { continuation in
+            waiting = continuation
+            let controller = ASAuthorizationController(
+                authorizationRequests: [ASAuthorizationAppleIDProvider().createRequest()])
+            controller.delegate = self
+            controller.presentationContextProvider = self
+            self.controller = controller
+            controller.performRequests()
+        }
+    }
+
+    private func finish(_ code: String?) {
+        controller = nil
+        waiting?.resume(returning: code)
+        waiting = nil
+    }
+
+    func authorizationController(controller: ASAuthorizationController,
+                                 didCompleteWithAuthorization authorization: ASAuthorization) {
+        let credential = authorization.credential as? ASAuthorizationAppleIDCredential
+        finish(credential?.authorizationCode.flatMap { String(data: $0, encoding: .utf8) })
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        finish(nil)
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? ASPresentationAnchor()
     }
 }

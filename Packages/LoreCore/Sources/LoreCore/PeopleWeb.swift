@@ -343,6 +343,14 @@ public struct PeopleWebLayout: Equatable, Sendable {
     public var moreCount: Int { bubbles.first { $0.kind == .more }?.count ?? 0 }
     public var hasMore: Bool { moreCount > 0 }
 
+    /// The rings to draw: only the ones with someone on them. "More" and "+3 private" sit on the outer.
+    public var visibleRings: [Int] {
+        guard tier == .sky else { return nodes.isEmpty && bubbles.isEmpty ? [] : Array(0..<PeopleWeb.drawnRings(tier)) }
+        var on = Set(nodes.map(\.ring.rawValue))
+        if !bubbles.isEmpty { on.insert(PeopleRing.outer.rawValue) }
+        return on.sorted()
+    }
+
     public func node(_ id: String) -> PeopleWebNode? { nodes.first { $0.id == id } }
 
     /// The web `t` seconds into its slow turn (`PeopleWebOrbit`): every face and bubble moved

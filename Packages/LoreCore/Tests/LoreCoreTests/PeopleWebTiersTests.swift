@@ -363,4 +363,33 @@ final class PeopleWebTiersTests: XCTestCase {
         XCTAssertEqual(before["u:sam-id"]?.nights, 1)
         XCTAssertEqual(before["n:leo"]?.nights, 1)
     }
+
+    // MARK: Someone else's web, and empty rings (Noah, Dec 24)
+
+    func testSomeoneElsesWebGrowsWithTheirPeopleYouAmongThem() {
+        let you = row("You", 1, kind: .you)
+        func others(_ n: Int) -> [PeopleRow] { (0..<n).map { row("P\($0)", 1) } }
+        XCTAssertEqual(PeopleWeb.friendTier(people: [you]), .twoOfYou)
+        XCTAssertEqual(PeopleWeb.friendTier(people: [you] + others(1)), .table)
+        XCTAssertEqual(PeopleWeb.friendTier(people: [you] + others(4)), .orbit)
+        XCTAssertEqual(PeopleWeb.friendTier(people: [you] + others(14)), .sky)
+        XCTAssertEqual(PeopleWeb.friendTier(people: []), .sky, "only private accounts: their bubble's ring")
+        let pair = PeopleWeb.layout(people: [you], tier: .twoOfYou, width: 390, withYou: true)
+        XCTAssertEqual(pair.nodes.map(\.id), [you.id])
+        XCTAssertEqual(pair.visibleRings, [])
+        XCTAssertTrue(PeopleWeb.layout(people: [you], tier: .twoOfYou, width: 390).nodes.isEmpty, "never on your own")
+    }
+
+    func testARingShowsOnlyWithSomeoneOnIt() {
+        func rings(_ people: [PeopleRow], privateCount: Int = 0) -> [Int] {
+            PeopleWeb.layout(people: people, privateCount: privateCount, width: 390).visibleRings
+        }
+        XCTAssertEqual(rings([]), [])
+        XCTAssertEqual(rings([row("Ava", 1)]), [2])
+        XCTAssertEqual(rings([row("Ava", 1), row("Sam", 6)]), [0, 2])
+        XCTAssertEqual(rings([row("Ava", 1), row("Sam", 6), row("Jess", 3)]), [0, 1, 2])
+        XCTAssertEqual(rings([row("Sam", 6)], privateCount: 2), [0, 2])
+        XCTAssertEqual(PeopleWeb.layout(people: (0..<5).map { row("P\($0)", 2) }, tier: .orbit, width: 390).visibleRings, [0])
+        XCTAssertEqual(PeopleWeb.layout(people: [row("Ava", 1), row("Sam", 2)], tier: .table, width: 390).visibleRings, [])
+    }
 }

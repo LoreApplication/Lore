@@ -59,6 +59,26 @@ final class NightBriefCardTests: XCTestCase {
         XCTAssertEqual(asked, 2, "not a third time")
     }
 
+    /// A flick through a long feed asked Apple for every map it passed.
+    func testACardFlickedPastNeverAsksForItsMap() async throws {
+        let wanted = try XCTUnwrap(NightBriefMapImages.Wanted(pins: night().pins, size: CGSize(width: 126, height: 150),
+                                                              foot: 32, scale: 3))
+        let maps = NightBriefMapImages()
+        var asked = 0
+        maps.make = { _ in
+            asked += 1
+            return UIImage()
+        }
+        let passed = Task { await maps.image(wanted) }
+        passed.cancel()
+        let missed = await passed.value
+        XCTAssertNil(missed)
+        XCTAssertEqual(asked, 0)
+        let stayed = await maps.image(wanted)
+        XCTAssertNotNil(stayed)
+        XCTAssertEqual(asked, 1)
+    }
+
     func testAboutTwoFitOnAPhone() {
         for width in widths {
             XCTAssertLessThan(fit(night(), width: width).height, 310, "\(width)")

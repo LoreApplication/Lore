@@ -64,6 +64,10 @@ public struct ExploreLatest: Equatable {
     /// Enough to swipe through.
     public static let enough = 3
 
+    /// Whether each card says when it was: not under "last night", which has said it for all of them.
+    /// VoiceOver always hears it (`ExploreNightWords.spoken`).
+    public var cardsSayWhen: Bool { window != .lastNight }
+
     /// Last night, then this week, then this month, then lately: the first with at least `enough`
     /// nights, or with all there are. The newest night is always in it, so one posted already tonight
     /// is never hidden behind "last night".

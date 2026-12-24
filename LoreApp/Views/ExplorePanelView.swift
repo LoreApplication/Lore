@@ -530,25 +530,42 @@ struct ExplorePanelView<Browse: View, Night: View>: View {
     }
 }
 
-/// The way back to the map from the whole screen, in the locate button's style.
+/// The way back to the map from the whole screen, beside the search bar and as tall. It floated over
+/// the list, on top of a row's words.
 struct ExploreMapButton: View {
     let action: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous) }
+
+    /// Only the picture at the accessibility sizes, so the search bar keeps its word.
+    @ViewBuilder private var label: some View {
+        if typeSize.isAccessibilitySize {
+            Image(systemName: "map")
+        } else {
+            Label("Map", systemImage: "map")
+        }
+    }
+
     var body: some View {
         Button(action: action) {
-            Label("Map", systemImage: "map")
+            label
                 .font(.body.weight(.semibold))
                 .foregroundColor(Theme.text)
-                // It floats over the list: big enough at every text size without covering it.
+                .lineLimit(1)
+                .fixedSize()
+                // The search bar keeps the rest of the row at every text size.
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .padding(.horizontal, Theme.spaceLG)
-                .frame(minHeight: 48)
-                .background(Theme.surface, in: Capsule())
-                .overlay(Capsule().stroke(Theme.border))
+                .padding(.horizontal, Theme.spaceMD)
+                .frame(minHeight: Facelift.minTarget, maxHeight: .infinity)
+                .background(Theme.surface, in: shape)
+                .overlay(shape.stroke(Theme.border))
                 .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
-                .contentShape(Capsule())
+                .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Map")
         .accessibilityHint("Lowers the list")
         .accessibilityIdentifier("explore.map")
     }

@@ -69,6 +69,18 @@ final class ExploreFriendsTests: XCTestCase {
         XCTAssertEqual(latest([nil]).window, .lately)
     }
 
+    /// Under the title "last night", every card said "Last night" again.
+    func testCardsSayWhenUnlessTheTitleHasSaidIt() {
+        let lastNight = latest(["2026-12-22"])
+        XCTAssertEqual(lastNight.window, .lastNight)
+        XCTAssertFalse(lastNight.cardsSayWhen)
+        XCTAssertTrue(ExploreNightWords.spoken(lastNight.nights[0], now: wednesday, calendar: nyc).contains("Last night"),
+                      "VoiceOver still says it")
+        for dates in [["2026-12-22", "2026-12-20"], ["2026-12-22", "2026-12-10"], ["2026-11-20"]] {
+            XCTAssertTrue(latest(dates).cardsSayWhen, "\(latest(dates).window)")
+        }
+    }
+
     func testLastNightRunsToSevenInTheMorning() {
         XCTAssertEqual(latest(["2026-12-22"], now: at(12, 24, 2)).window, .lastNight, "2 AM Thursday is still Wednesday")
         XCTAssertEqual(latest(["2026-12-22"], now: at(12, 24, 8)).window, .week)

@@ -46,6 +46,15 @@ public enum ExploreBrowse {
         return groups.joined().filter { seen.insert($0.id).inserted }
     }
 
+    /// The card the row belongs on after its nights changed (a refresh, a block), when you'd swiped to
+    /// `stopped`. A row keeps only how far it was scrolled, so a new night in front of it used to leave
+    /// one card on screen and another's route on the map. The same card wherever it is now; the first
+    /// when that night is gone; nil to leave the row alone (you never swiped, or nothing is left).
+    public static func rowCard(stopped: String?, in ids: [String]) -> String? {
+        guard let stopped else { return nil }
+        return ids.contains(stopped) ? stopped : ids.first
+    }
+
     /// How far your home area must have moved to frame the map again, in meters: your nights
     /// finished loading after Explore opened, and they're somewhere else.
     public static let reframeMeters = 5_000.0

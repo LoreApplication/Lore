@@ -67,4 +67,14 @@ final class ExploreBrowseTests: XCTestCase {
         XCTAssertEqual(r.center.longitude, soho.longitude, accuracy: 0.0001)
         XCTAssertNil(ExploreBrowse.nearMe(ExploreCoordinate(latitude: 999, longitude: 0)))
     }
+
+    // MARK: The row after a refresh
+
+    /// A refresh that put a night in front left the row on one card and the map on another's route.
+    func testTheRowKeepsTheCardYouSwipedToWhenItsNightsChange() {
+        XCTAssertEqual(ExploreBrowse.rowCard(stopped: "b", in: ["new", "a", "b"]), "b")
+        XCTAssertEqual(ExploreBrowse.rowCard(stopped: "b", in: ["a", "c"]), "a", "its person was blocked: from the start")
+        XCTAssertNil(ExploreBrowse.rowCard(stopped: nil, in: ["new", "a"]), "you never swiped")
+        XCTAssertNil(ExploreBrowse.rowCard(stopped: "b", in: []))
+    }
 }

@@ -241,7 +241,8 @@ struct NightBriefMapView: View {
     private static let pinRadius: CGFloat = 11
     private static let dotRadius: CGFloat = 4.5
 
-    @State private var map: UIImage?
+    /// The picture, and the ground it's of: never under another night's pins.
+    @State private var map: (of: NightBriefMapImages.Wanted, image: UIImage)?
     @Environment(\.displayScale) private var displayScale
 
     private var foot: Double { area == nil ? NightBriefMap.margin : NightBriefMap.foot }
@@ -250,7 +251,8 @@ struct NightBriefMapView: View {
         GeometryReader { geo in
             let wanted = NightBriefMapImages.Wanted(pins: pins, size: geo.size, foot: foot, scale: displayScale)
             // One already made is there on the first frame, so a card scrolled back to never blinks.
-            let picture = map ?? wanted.flatMap { NightBriefMapImages.shared.ready($0) }
+            let picture = map.flatMap { $0.of == wanted ? $0.image : nil }
+                ?? wanted.flatMap { NightBriefMapImages.shared.ready($0) }
             ZStack {
                 if let picture {
                     Image(uiImage: picture).resizable()
@@ -263,8 +265,13 @@ struct NightBriefMapView: View {
             .overlay(alignment: .bottomLeading) { if picture == nil { areaLabel } }
             .task(id: wanted) {
                 guard let wanted else { map = nil; return }
-                map = await NightBriefMapImages.shared.image(wanted)
+                let image = await NightBriefMapImages.shared.image(wanted)
+                guard !Task.isCancelled else { return }
+                map = image.map { (of: wanted, image: $0) }
             }
+            // A lazy list keeps the state of every card it has shown, so a long scroll held every map
+            // it passed. `NightBriefMapImages` keeps the latest.
+            .onDisappear { map = nil }
         }
         .background(NightBriefInk.map)
         // The stops are read out in the route under it.
@@ -374,9 +381,14 @@ final class NightBriefMapImages {
 
     func ready(_ wanted: Wanted) -> UIImage? { made[wanted] }
 
+    /// How long a card is on screen before its map is asked for: one flicked past never is.
+    static let pause: UInt64 = 150_000_000
+
     /// Nil when it can't be made (offline): the card keeps its drawn ground, and asks again the next
     /// time it comes on screen.
     func image(_ wanted: Wanted) async -> UIImage? {
+        if let image = made[wanted] { return image }
+        guard (try? await Task.sleep(nanoseconds: Self.pause)) != nil else { return nil }
         if let image = made[wanted] { return image }
         if let task = underWay[wanted] { return await task.value }
         let make = make

@@ -63,6 +63,8 @@ struct ExploreNightCard: View {
     let route: ExploreRoute
     let now: Date
     let height: CGFloat
+    /// False under "last night", which says it already (`ExploreLatest.cardsSayWhen`).
+    var saysWhen = true
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var faceBase: CGFloat = 32
@@ -132,7 +134,7 @@ struct ExploreNightCard: View {
                     .lineLimit(large ? nil : 1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let when = exploreCardWhen(nightDate: route.nightDate, now: now) {
+            if saysWhen, let when = exploreCardWhen(nightDate: route.nightDate, now: now) {
                 Text(when)
                     .font(Facelift.Fonts.mono(13, relativeTo: .footnote))
                     .foregroundColor(skyInk(NightSkyInk.route))

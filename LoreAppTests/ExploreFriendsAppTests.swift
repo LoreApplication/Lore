@@ -88,6 +88,29 @@ final class ExploreFriendsAppTests: XCTestCase {
         }
     }
 
+    /// Large text used to push the card's last line under the nav bar on a small phone (531 pt is an
+    /// iPhone SE's map). The words' room at each size, and the title's, as they scale.
+    func testLargeTextKeepsTheCardInTheLowPanel() {
+        for (words, title): (CGFloat, CGFloat) in [(154, 39), (182, 45), (196, 48)] {
+            for total: CGFloat in [531, 634, 700] {
+                let picture = ExploreView.cardPicture(total: total, accessibility: false, words: words)
+                XCTAssertGreaterThanOrEqual(picture, 60, "the fade's room")
+                let cardEnds = ExplorePanelHandle.height + title + Theme.spaceMD + words + picture
+                XCTAssertLessThanOrEqual(cardEnds - Theme.spaceLG, ExploreView.peekCap(total: total, accessibility: false, topBar: 70),
+                                         "\(words) at \(total)")
+            }
+        }
+    }
+
+    /// The Map button is beside the search bar, never over the list, and leaves the bar its word.
+    func testTheMapButtonLeavesRoomForTheSearchBar() {
+        for size in [DynamicTypeSize.large, .xxxLarge, .accessibility5] {
+            let button = XLLayoutProbe.fittingSize(ExploreMapButton {}.fixedSize(), width: 288, size: size)
+            XCTAssertGreaterThanOrEqual(button.height, 44)
+            XCTAssertLessThanOrEqual(button.width, 130, "\(size)")
+        }
+    }
+
     func testANightWithNoPhotoHasItsOwnSky() {
         XCTAssertNotNil(ExploreNightPicture.moment(of: night()))
         XCTAssertNil(ExploreNightPicture.moment(of: night(date: nil)), "the star trails stand in")

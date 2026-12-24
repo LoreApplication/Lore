@@ -137,13 +137,14 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 - [ ] Public Privacy Policy URL live (loreapplication.github.io/Lore/privacy.html). It needs two changes to match: see "Flags" above.
 - [x] In-app **account deletion**: Profile → Settings (gear) → Delete account (`DeleteAccountView`, `delete_my_account`).
 - [x] **Report & block** (#37): the ••• menu on a friend's night (Feed, and the map's night sheet) has Report night and Block; the ••• on a person in Find Friends has Report account and Block. Unblock in Profile → Settings → Blocked people. Reports land in `public.reports`. (Corrected Dec 9: this line used to say comments could be reported and people could be blocked from profiles. Neither is in the app.)
+- [x] **Two more gaps closed (Dec 23).** A friend's night open on Explore and "Noah added you to a night" had no •••. Both have Report night and Block now.
 - [x] **Reporting gaps closed (Dec 20, `claude/report-block`).** A comment has Report comment and Block in its ••• and on a long press anywhere on the row (`moderationContextMenu` in `NightSocial`). A friend's or anyone else's profile has Report account and Block in the ••• at the top right (`FriendProfileView`). A block takes that person's comments off the open thread at once, and the profile switches to "You blocked @name." No server change: `public.reports` already takes `comment` and `user` targets.
 - [x] **Terms agreed at signup** (guideline 1.2): the signup screen links the Terms and Privacy Policy and states there's no tolerance for objectionable content or abusive users.
 - [x] Clear permission usage strings: contacts, calendar (read, for Add past nights), location (when-in-use + always), photos (read) and photos (add, for Save Image on share cards). No `location` background mode: visit detection (CLVisit) wakes the app without it, so declaring it would invite a rejection for unused continuous background location.
 - [x] Privacy manifest (`PrivacyInfo.xcprivacy`) in the app target.
 - [x] App icon: 1024×1024 PNG, no transparency (#44).
 - [x] Export compliance: `ITSAppUsesNonExemptEncryption = NO` in Info.plist (HTTPS only), so App Store Connect won't ask on every upload.
-- [ ] Demo account for the reviewer. Noah creates it and puts the login in App Review → Sign-in information. Sign-up is open (20261220050000_open_signup.sql), so it needs no invite code: sign up in the app like anyone else. Have it follow two or three accounts that have nights, so the feed, a friend's profile and tagging all have content.
+- [ ] Demo account for the reviewer. Noah creates it and puts the login in App Review → Sign-in information. Sign-up is open (20261220050000_open_signup.sql), so it needs no invite code: sign up in the app like anyone else. Have it follow two or three accounts that have nights, so the feed, a friend's profile and tagging all have content. Give it at least 10 ranked nights of its own from this year: scores and Year in review, both in the description, stay hidden until then.
 - [x] **Decide: "Always" location.** Decided (BB-25, Ben): ask for Always. Visits only arrive in the background with Always. First run asks for While Using, then Always. Someone on While Using whom iOS hasn't asked gets one page that explains Always after a saved night, once ever, whose only button opens iOS's prompt; later, a small row on a night Lore couldn't fill in. Logic and tests: `PermissionNudgeRule` in LoreCore, `PermissionNudgeTests`.
 - [ ] **Still live as of Dec 23, evening:** support page (gh-pages `index.html`, not in this repo's `main`) says "open Profile and tap Delete account under Log out". The real path is Profile → gear (Settings) → Delete account. Fixed on gh-pages in PR `claude/pages-launch` (also fixes the same path on `privacy.html`); tick once it's merged.
 - [x] **Open sign-up** (`20261220050000_open_signup.sql`): applied, says Ben (Dec 22). The support page's "Joining Lore" still says invite-only; see the item above.
@@ -196,14 +197,14 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 App Store Connect has no caption field: captions have to be drawn above the picture. Plain screens are fine to submit with. Look at all seven before uploading. #5 needs the network for its map.
 
 ## Reviewer notes (paste into App Review → Notes)
-3438/4000 with the App Clip, 3130/4000 without. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [launch-friday.md](launch-friday.md) does that.
+3629/4000 with the App Clip, 3321/4000 without. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [launch-friday.md](launch-friday.md) does that.
 
 ```
 Lore is an iPhone app for logging nights out with friends. One person adds each stop of a night and ranks it; friends tagged on it add their side. Sign-up is open, 18+, no invite code. The demo account in Sign-in Information follows accounts with nights and has nights of its own.
 
-FIRST SIGN-IN: tap "Already on Lore? Log in". The first time on a phone, a short setup follows: profile look, photos, contacts, location, motion, notifications. Each explains itself, then iOS asks. Everything works after Don't Allow. From January 1 to 7 it ends on logging New Year's Eve; X closes that.
+FIRST SIGN-IN: tap "Already on Lore? Log in". The first time on a phone, a short setup follows: profile look, photos, contacts, location, motion, notifications. Each explains itself, then iOS asks. Everything works after Don't Allow. A new account's first profile, and its feed while empty, open for a few seconds on a made-up page marked Example. From January 1 to 7 it ends on logging New Year's Eve; X closes that.
 
-SUGGESTED PATH: 1) Tap + > Add a stop, search a bar, add a second. 2) Rank this night: a gut take per stop, then "Which was better?". 3) After the reveal, Who was there? > Done, then Done. 4) Feed: open a friend's night. 5) Explore: open a night > Try this night makes a plan to send.
+SUGGESTED PATH: 1) Tap + > Add a stop, search a bar, add a second. 2) Rank this night: a gut take per stop, then "Which was better?". 3) After the reveal, Who was there? > Done, then Done. 4) Feed: open a friend's night. 5) Explore: open a night > Try this night makes a plan to send. Scores and Year in review show from 10 nights.
 
 PERMISSIONS (all optional)
 - Photos: setup looks at when and where recent photos were taken to find past nights, on the phone. Add past nights and the morning draft also read signs and scenes in a few (Apple Vision, on the phone). A photo uploads only if the person adds it.
@@ -216,7 +217,7 @@ Explore sends its map area rounded to about 1 km. Google Places gets a place's n
 
 SAFETY
 - 18+: sign-up asks Apple's Declared Age Range, or asks the person to confirm. Under 18 can't join.
-- Report and Block: ••• on a friend's night, on a comment (or press and hold it), and at the top right of a profile. Unblock: Profile > gear > Blocked people. Slurs are refused in comments, names and bios. Reports are reviewed within 24 hours. Contact: Profile > gear > Send feedback.
+- Report and Block: ••• on a friend's night (Feed, Explore, its own page), on a comment (or press and hold it), and at the top right of a profile. Unblock: Profile > gear > Blocked people. Slurs are refused in comments, names and bios. Reports are reviewed within 24 hours. Contact: Profile > gear > Send feedback.
 - Delete account: Profile > gear > Delete account, the last row. Type the username to confirm. It is immediate. If the account uses Sign in with Apple, Apple's sheet comes up first so we can revoke the token.
 
 SHARE EXTENSION: share a place from Apple Maps or Google Maps and pick Lore; it opens Lore on "Save to Want to try".
@@ -241,8 +242,10 @@ The demo login goes in App Review → Sign-in information, never in this file.
 | 5 | **"Select all" and "Invite all" on people from contacts** | 5.1.2(v) | Apple: no Select All when contacting people from Contacts. Setup's button is now "Follow all" and only follows accounts. "Invite all" is gone: invites go one person at a time | Done | Done |
 | 6 | **A filter for what people post** | 1.2 | There was none. **Added on this branch:** `PostFilter` refuses slurs in comments, usernames, names and bios. Night names and photos aren't filtered; Report, Block and the 24-hour promise cover them | Done. Someone must read `public.reports` every day | Done |
 | 7 | **Missing server parts** | 2.1 | Three migrations on #399 aren't applied. Without them some features are quiet | Apply them before the reviewer opens the app | Yes |
+| 7b | **The password reset page isn't on the site** | 2.1 | "Forgot password?" emails a link to `reset-password.html`, which no `gh-pages` branch has. When iOS doesn't open Lore from the email, the person gets a 404 | Copy `docs/password-reset-site/reset-password.html` to `gh-pages`, then reset a password on a phone ([password-reset.md](password-reset.md)) | **Yes** |
+| 7c | **The plan page says invite-only** | 2.1, 2.3 | `plan.html` on `gh-pages` still reads "Lore is invite-only, so ask your friend for their invite code too". The reviewer reaches it by sending a plan | Replace that sentence with "Anyone can join." | **Yes** |
 | 8 | **Share extension opens the app** | 4.4, 2.5.1 | It finds `UIApplication` up the responder chain, because Apple gives share extensions no call for this. Public API, unusual use | Keep it. If rejected, remove the extension; pasting a Maps link in Lore still works | No |
-| 9 | **Permission text** | 5.1.1(ii) | Location left out Explore and noticing stops; Calendar left out the photo reminder. **Fixed on this branch** | Done | Done |
+| 9 | **Permission text** | 5.1.1(ii) | Location left out Explore and noticing stops; Calendar left out the photo reminder. **Fixed on this branch**, and since Dec 23 Always says it works while Lore is closed, and Photos says videos and what they show | Done | Done |
 | 10 | **Always location** | 2.5.4, 5.1.1 | Visit detection only, no background mode. Asked in setup straight after While Using, not only after a first night | Explained in the notes | No |
 | 11 | **Age** | 2.3.6 | 18+ at sign-up, but the questionnaire alone gives 13+ | Choose 18+ in App Store Connect | Yes |
 | 12 | **Alcohol** | 1.4.3 | Bars and bar crawls, nothing that pushes drinking | Keep it out of captions | No |

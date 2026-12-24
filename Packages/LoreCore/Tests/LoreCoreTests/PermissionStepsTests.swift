@@ -285,6 +285,32 @@ final class PermissionStepsTests: XCTestCase {
         XCTAssertTrue(policy.contains("we keep the name you added and a hashed code of their number with that night"))
     }
 
+    /// The page before iOS's notifications prompt names what Lore sends. It promised "One a day, at most"
+    /// and "That's it", while `push-notify` sends one for every night a friend logs.
+    func testTheNotificationsPageDoesNotPromiseLessThanItSends() {
+        let page = [PermissionStepsCopy.notifyTitle, PermissionStepsCopy.notifyTitleEmphasis,
+                    PermissionStepsCopy.notifySubtitle, PermissionStepsCopy.lateMorningDetail,
+                    PermissionStepsCopy.friendsTitle, PermissionStepsCopy.friendsDetail].joined(separator: " ").lowercased()
+        for promise in ["one a day", "at most", "that's it", "one push"] { XCTAssertFalse(page.contains(promise), promise) }
+        XCTAssertTrue(page.contains("friends' nights"))
+        XCTAssertTrue(page.contains("someone you follow logs one or tags you"), "the two pushes the server sends")
+    }
+
+    /// App Review 5.1.1(ii): the text on iOS's prompt says what the data is for. Always says it works
+    /// while Lore is closed; Photos says videos and what's in the picture are read too.
+    func testTheAlwaysAndPhotosTextsSayWhatIsRead() throws {
+        var root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let project = try String(contentsOf: root.appendingPathComponent("LoreApp.xcodeproj/project.pbxproj"), encoding: .utf8)
+        for (key, says) in [("NSLocationAlwaysAndWhenInUseUsageDescription", ["notice the places you stop, even while it's closed"]),
+                            ("NSPhotoLibraryUsageDescription", ["photos and videos", "what they show", "never uploaded unless"])] {
+            let lines = project.components(separatedBy: "\n").filter { $0.contains(key) }
+            XCTAssertEqual(lines.count, 2, "\(key): Debug and Release")
+            XCTAssertEqual(Set(lines).count, 1, "\(key): the same in both")
+            for words in says { XCTAssertTrue(lines.allSatisfy { $0.contains(words) }, "\(key): \(words)") }
+        }
+    }
+
     func testCopyHasNoEmojiOrBannedWords() {
         XCTAssertGreaterThan(PermissionStepsCopyStrings.all.count, 30)
         for line in PermissionStepsCopyStrings.all {

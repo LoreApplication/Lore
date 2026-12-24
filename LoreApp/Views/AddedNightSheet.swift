@@ -76,6 +76,9 @@ struct AddedNight: Identifiable, Equatable {
     /// "Noah added you to a night"
     var headline: String { "\(ownerName) added you to a night" }
 
+    /// Report night and Block, in the sheet's •••.
+    var moderationTarget: ReportTarget { .night(id: nightId, ownerId: ownerId, ownerName: ownerUsername ?? "") }
+
     /// "Dec 12 · with Noah, Ben and Jake"
     func detailLine(now: Date = Date()) -> String {
         [formatNightDate(date, now: now), people.map { "with \($0)" }]
@@ -312,9 +315,14 @@ struct AddedNightSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(isLastNight ? NightTakes.lastNightHeadline(owner: night.ownerName) : night.headline)
-                    .font(Theme.body).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .center, spacing: Theme.spaceSM) {
+                    Text(isLastNight ? NightTakes.lastNightHeadline(owner: night.ownerName) : night.headline)
+                        .font(Theme.body).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    // Report or block, as on the night's own page. Blocked: their night goes.
+                    ModerationMenu(target: night.moderationTarget, onBlocked: onLater)
+                }
                 Text(night.title)
                     .font(Theme.display).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)

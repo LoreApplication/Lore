@@ -62,24 +62,22 @@ struct WhoWasThereAskRow: View {
     }
 }
 
-/// The row with its sheet, for any page about one of your nights (the night's page; the end of the
-/// add flow can use it too). `tagged` are the Lore accounts on the night (`AppModel.friendsOn`);
-/// without it, the ones this phone tagged, which is everyone on a night just logged.
+/// The row with its sheet, for your night's page. `tagged` are the Lore accounts on the night
+/// (`AppModel.friendsOn`). The add flow's last page has its own small button instead, back to the
+/// "Who was there?" step it came from.
 struct AnyoneElseRow: View {
     @ObservedObject var model: AppModel
     let nightId: String
-    var tagged: [SBFriend]? = nil
+    let tagged: [SBFriend]
     @State private var adding = false
 
-    private var friends: [SBFriend] { tagged ?? model.friendsOn(nightId, fetch: .idle) }
-
     var body: some View {
-        WhoWasThereAskRow(hasPeople: !UntaggedNight.isUntagged(taggedCount: friends.count,
+        WhoWasThereAskRow(hasPeople: !UntaggedNight.isUntagged(taggedCount: tagged.count,
                                                               person: model.db.evenings[nightId]?.person ?? "")) {
             adding = true
         }
         .sheet(isPresented: $adding) {
-            WhoWasThereSheet(model: model, nightId: nightId, tagged: friends, isPresented: $adding)
+            WhoWasThereSheet(model: model, nightId: nightId, tagged: tagged, isPresented: $adding)
         }
     }
 }

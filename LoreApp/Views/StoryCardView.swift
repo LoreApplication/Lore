@@ -453,15 +453,17 @@ struct StoryCardShotScreen: View {
     static func data(_ name: String) -> ShareCardData {
         var title = "WV Holiday Bar Crawl", person = "Sam and Ava"
         var score: Double? = 9.1
-        var stops: [(String, Int)] = [("Dante", 20 * 60 + 15), ("Smalls", 22 * 60), ("Bar Pisellino", 23 * 60 + 30),
+        var stops: [(String, Int)] = [("Dante", 1215), ("Smalls", 1320), ("Bar Pisellino", 1410),
                                       ("Employees Only", 65)]
         switch name {
         case "story-card-many":
             title = "Ade's 30th"
             person = "Ade, Jess, Tom, Ben, Jake and Sam"
             score = nil
-            stops = [("Katana Kitten", 19 * 60 + 30), ("Little Branch", 21 * 60 + 40)] + stops.dropLast(2)
-                + [("The Up & Up", 24 * 60 + 10), ("Joe's Pub", 24 * 60 + 40), ("Bar Goto", 60 + 20), ("Joe's Pizza", 130)]
+            // Minutes on the night's clock.
+            let more: [(String, Int)] = [("The Up & Up", 1450), ("Joe's Pub", 1480), ("Bar Goto", 80), ("Joe's Pizza", 130)]
+            stops = [("Katana Kitten", 1170), ("Little Branch", 1300), stops[0], stops[1]]
+            stops += more
         case "story-card-long":
             title = "The night we started at Dante and somehow ended up on a rooftop until the sun came up"
             person = "Christopher, Alexandria, Ben, Jake and Sam"
@@ -470,7 +472,7 @@ struct StoryCardShotScreen: View {
             title = "Last call at Smalls"
             person = ""
             score = nil
-            stops = [("Dante", 21 * 60), ("Smalls", 23 * 60 + 45)]
+            stops = [("Dante", 1260), ("Smalls", 1425)]
         default:
             break
         }
@@ -488,7 +490,11 @@ struct StoryCardShotScreen: View {
             ProfileShots.photos[photo].flatMap(URL.init(string:)).flatMap { UIImage(contentsOfFile: $0.path) }
         }
         var out: [String: UIImage] = [:]
-        out["main"] = name == "story-card-none" ? nil : name == "story-card-bright" ? whitePhoto : shot("neon")
+        if name == "story-card-bright" {
+            out["main"] = whitePhoto
+        } else if name != "story-card-none" {
+            out["main"] = shot("neon")
+        }
         out["one"] = shot("dante")
         out["two"] = shot("pisellino")
         return out

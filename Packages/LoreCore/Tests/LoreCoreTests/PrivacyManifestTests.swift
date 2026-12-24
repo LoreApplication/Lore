@@ -38,6 +38,36 @@ final class PrivacyManifestTests: XCTestCase {
         }
     }
 
+    /// The app's collected types and their purposes, as docs/app-store.md answers them in App Store
+    /// Connect. Change the two together.
+    func testTheAppsCollectedDataMatchesTheLabel() throws {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        guard let data = try? Data(contentsOf: root.appendingPathComponent("LoreApp/PrivacyInfo.xcprivacy")) else {
+            throw XCTSkip("The app's folder isn't reachable from this test run")
+        }
+        let plist = try XCTUnwrap(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        XCTAssertEqual(plist["NSPrivacyTracking"] as? Bool, false)
+        let types = try XCTUnwrap(plist["NSPrivacyCollectedDataTypes"] as? [[String: Any]])
+        var purposes: [String: [String]] = [:]
+        for type in types {
+            let name = try XCTUnwrap(type["NSPrivacyCollectedDataType"] as? String)
+                .replacingOccurrences(of: "NSPrivacyCollectedDataType", with: "")
+            XCTAssertEqual(type["NSPrivacyCollectedDataTypeLinked"] as? Bool, true, name)
+            XCTAssertEqual(type["NSPrivacyCollectedDataTypeTracking"] as? Bool, false, name)
+            purposes[name] = (type["NSPrivacyCollectedDataTypePurposes"] as? [String] ?? [])
+                .map { $0.replacingOccurrences(of: "NSPrivacyCollectedDataTypePurpose", with: "") }.sorted()
+        }
+        var expected: [String: [String]] = [:]
+        for name in ["Name", "EmailAddress", "PhoneNumber", "UserID", "PreciseLocation", "CoarseLocation", "Contacts",
+                     "PhotosorVideos", "DeviceID", "CrashData", "OtherDiagnosticData", "PerformanceData",
+                     "ProductInteraction"] {
+            expected[name] = ["AppFunctionality"]
+        }
+        expected["OtherUserContent"] = ["AppFunctionality", "ProductPersonalization"]
+        XCTAssertEqual(purposes, expected)
+    }
+
     /// The categories the Swift files under `folder` use, comment lines aside.
     private func used(in folder: URL) throws -> Set<String> {
         let files = try XCTUnwrap(FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil))

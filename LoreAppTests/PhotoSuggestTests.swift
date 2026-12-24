@@ -239,7 +239,7 @@ final class PhotoSuggestTests: XCTestCase {
         }
     }
 
-    /// "Allow photos" asks, then reads that day.
+    /// Continue asks, then reads that day.
     func testAllowingPhotosBringsTheDaysPlaces() throws {
         let from = sources(access: .notAsked)
         try ScreenElements.read(screen(night(), from)) { elements in

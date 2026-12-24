@@ -92,18 +92,18 @@ final class PermissionNudgeAppTests: XCTestCase {
 
     // MARK: The page about Always
 
-    func testThePageSaysWhyAndHasBothAnswers() throws {
-        var answers: [String] = []
-        try ScreenElements.read(AlwaysLocationPage(onTurnOn: { answers.append("on") }, onNotNow: { answers.append("no") }),
+    /// Its one button opens iOS's prompt, and there's no way past it (App Review 5.1.1(iv)).
+    func testThePageSaysWhyAndGoesToIOSsPrompt() throws {
+        var continued = 0
+        try ScreenElements.read(AlwaysLocationPage(onContinue: { continued += 1 }),
                                 height: XLLayoutProbe.phone.height) { elements in
             let labels = ScreenElements.labels(elements)
             XCTAssertTrue(labels.contains(PermissionNudgeCopy.alwaysPageDetail), "\(labels)")
-            let on = try XCTUnwrap(ScreenElements.button(PermissionNudgeCopy.alwaysButton, in: elements))
-            let no = try XCTUnwrap(ScreenElements.button(PermissionNudgeCopy.close, in: elements))
-            XCTAssertTrue(on.accessibilityActivate())
-            XCTAssertTrue(no.accessibilityActivate())
+            let go = try XCTUnwrap(ScreenElements.button(PermissionNudgeCopy.alwaysPageButton, in: elements))
+            XCTAssertNil(ScreenElements.button(PermissionNudgeCopy.close, in: elements))
+            XCTAssertTrue(go.accessibilityActivate())
         }
-        XCTAssertEqual(answers, ["on", "no"])
+        XCTAssertEqual(continued, 1)
     }
 
     /// A row left unanswered is still an ask: the page about Always waits for another day.

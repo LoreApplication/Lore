@@ -176,19 +176,30 @@ final class PermissionNudgeTests: XCTestCase {
         XCTAssertFalse(offers(log: log, at: now.addingTimeInterval(100 * day)))
     }
 
-    /// Not now on the page is location's first answer: its row is quiet for 30 days, then once more.
-    func testNotNowOnThePageCountsForTheRow() {
+    /// iOS's prompt from the page is location's first answer: its row is quiet for 30 days, then once more.
+    func testThePromptFromThePageCountsForTheRow() {
         var log = PermissionNudgeLog()
         log.offerAlways(at: now)
-        log.answerAlways(turnOn: false, at: now)
+        log.answerAlways(at: now)
         let whileUsing = PermissionNudgeAnswers(location: .whileUsing(canAskAlways: true))
-        XCTAssertNil(nudge(sam, PermissionNudgeAnswers(notifications: .notAsked), log))
         let soon = now.addingTimeInterval(29 * day), later = now.addingTimeInterval(30 * day)
         XCTAssertNil(nudge(.emptyNight(date: storedDayString(soon, timeZone: utc)), whileUsing, log, at: soon))
         let laterNight = PermissionNudgeMoment.emptyNight(date: storedDayString(later, timeZone: utc))
         XCTAssertNotNil(nudge(laterNight, whileUsing, log, at: later))
         log.close(.location, in: laterNight, at: later)
         XCTAssertNil(nudge(laterNight, whileUsing, log, at: later.addingTimeInterval(40 * day)))
+    }
+
+    /// A page or a button that goes straight to iOS's prompt never reads like the prompt's own Allow
+    /// (App Review 5.1.1(iv)).
+    func testButtonsBeforeIOSsPromptAreNotCalledAllow() {
+        XCTAssertEqual(PermissionNudgeCopy.alwaysPageButton, "Continue")
+        for button in [PhotoSuggestText.askButton, PermissionNudgeCopy.alwaysButton, PermissionNudgeCopy.locationButton,
+                       PermissionNudgeCopy.motionButton, PermissionNudgeCopy.notificationsButton,
+                       PermissionStepsCopy.placesAction, PermissionStepsCopy.motionAction, PermissionStepsCopy.notifyAction,
+                       PermissionStepsCopy.peopleAction, FirstRunCopy.nightsAction] {
+            XCTAssertFalse(button.lowercased().contains("allow"), button)
+        }
     }
 
     /// The row only promises what the server's digest sends: photos, lines and stops.

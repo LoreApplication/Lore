@@ -623,6 +623,10 @@ struct NightCommentsView: View {
 
     private func send() {
         guard canSend else { return }
+        guard PostFilter.allows(draft) else {
+            failure = PostFilter.refusal
+            return
+        }
         let text = draft
         sending = true
         failure = nil

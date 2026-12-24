@@ -114,9 +114,9 @@ public struct PermissionNudgeLog: Codable, Equatable, Sendable {
     /// The page about Always is up. That's the once, however it ends.
     public mutating func offerAlways(at now: Date) { alwaysOfferedAt = now }
 
-    /// That page's answer: iOS's prompt, or Not now. It counts for location's row like the row's own.
-    public mutating func answerAlways(turnOn: Bool, at now: Date) {
-        acts.append(Act(permission: .location, place: .night, at: now, closed: !turnOn))
+    /// That page's button put up iOS's prompt. It counts for location's row like the row's own.
+    public mutating func answerAlways(at now: Date) {
+        acts.append(Act(permission: .location, place: .night, at: now, closed: false))
     }
 
     /// The X on the row.
@@ -242,6 +242,8 @@ public enum PermissionNudgeCopy {
     public static let motionButton = "Turn on motion"
     public static let motionOffDetail = "Motion is off for Lore. Turn it on in Settings and Lore can tell the two apart. It stays on your phone."
 
+    /// The page's one button. Never "Allow", "Turn on" or the like: iOS's prompt is where they choose.
+    public static let alwaysPageButton = "Continue"
     public static let alwaysPageTitle = "Let Lore notice your nights out"
     public static let alwaysPageDetail = "With location set to Always, Lore can notice a night out and have it drafted for you the next morning. It looks for places you stop, never your route, and friends never see where you are."
 

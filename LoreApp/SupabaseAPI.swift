@@ -4607,6 +4607,7 @@ final class SupabaseAPI {
     func updateProfile(displayName: String?, bio: String?, tasteTags: [String],
                        avatarUrl: String?) async throws {
         guard let uid = userId else { return }
+        guard PostFilter.allows(displayName, bio) else { throw Err.api(PostFilter.refusal) }
         var body: [String: Any] = ["taste_tags": tasteTags]
         body["display_name"] = displayName ?? NSNull()
         body["bio"] = bio ?? NSNull()

@@ -3,10 +3,11 @@ import LoreCore
 
 /// The add flow's one extra page, once ever per account: why Always, then iOS's prompt
 /// (`PermissionNudgeRule.offersAlways`). It comes after the night's own page is done, so the night
-/// is saved and nothing waits on it.
+/// is saved and nothing waits on it. One button, which always opens iOS's prompt, where either answer
+/// is fine: Apple turns away a page before its prompt that has a way past it, or a button that reads
+/// like its Allow (App Review 5.1.1(iv); the Human Interface Guidelines, Privacy).
 struct AlwaysLocationPage: View {
-    let onTurnOn: () -> Void
-    let onNotNow: () -> Void
+    let onContinue: () -> Void
 
     var body: some View {
         LNScreen {
@@ -25,17 +26,8 @@ struct AlwaysLocationPage: View {
             .padding(.horizontal, LN.edge)
             .padding(.top, 72)
         } actions: {
-            VStack(spacing: 4) {
-                LNButton(title: PermissionNudgeCopy.alwaysButton, action: onTurnOn)
-                    .accessibilityIdentifier("always.turnOn")
-                Button(action: onNotNow) {
-                    Text(PermissionNudgeCopy.close).ln(16, .semibold).foregroundColor(LN.text2)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(LNPressStyle())
-                .accessibilityIdentifier("always.notNow")
-            }
+            LNButton(title: PermissionNudgeCopy.alwaysPageButton, action: onContinue)
+                .accessibilityIdentifier("always.continue")
         }
         .background(LN.bg.ignoresSafeArea())
     }

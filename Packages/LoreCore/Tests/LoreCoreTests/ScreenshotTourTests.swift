@@ -51,6 +51,24 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// The App Store set (scripts/store-screenshots.sh, docs/app-store.md): 6 to 8 dark harness
+    /// screens, all of them also shot on PRs, so a broken one is seen before it's in the store.
+    func testTheStoreScreenshotsAreInTheTour() throws {
+        let standard = try defaultScreens()
+        let script = try text("scripts/store-screenshots.sh")
+        let start = try XCTUnwrap(script.range(of: "\nSCREENS=\""))
+        let end = try XCTUnwrap(script.range(of: "\"", range: start.upperBound..<script.endIndex))
+        let store = script[start.upperBound..<end.lowerBound]
+            .split(whereSeparator: { $0 == " " || $0 == "\n" }).map(String.init)
+        XCTAssertTrue((6...8).contains(store.count), "\(store)")
+        XCTAssertEqual(Set(store).subtracting(standard), [], "not shot on PRs")
+        let listing = try text("docs/app-store.md")
+        for name in store {
+            XCTAssertTrue(name.hasSuffix("-dark"), name)
+            XCTAssertTrue(listing.contains("`\(name)`"), "\(name) has no caption in docs/app-store.md")
+        }
+    }
+
     /// Each XL-only shot is a further page (`@2`) of a screen that is also shot from the top, and
     /// no screen is shot twice.
     func testXLPagesAreOfScreensInTheTour() throws {

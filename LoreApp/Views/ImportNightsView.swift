@@ -434,7 +434,8 @@ struct ImportSourcesView: View {
                     .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                     .accessibilityLabel("\(title) is on")
             case .notAsked:
-                pill("Allow", label: "Allow \(title)", action: ask)
+                // Not "Allow", which is iOS's own word for the button that comes next (App Review 5.1.1(iv)).
+                pill("Continue", label: "Continue with \(title)", action: ask)
             case .denied:
                 pill(Self.deniedAction, label: "Open Settings to allow \(title)", action: openSettings)
             case .limited:

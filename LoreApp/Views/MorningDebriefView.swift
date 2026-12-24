@@ -1252,7 +1252,7 @@ final class AutoDraftModel: ObservableObject {
         stops[i].confirmed = true
     }
 
-    /// "Allow photos" on the card: iOS's prompt, then the draft again with photos.
+    /// Continue on the card's photo row: iOS's prompt, then the draft again with photos.
     func allowPhotos() async {
         photoAccess = await sources.requestPhotoAccess()
         if photoAccess == .allowed { await build() }
@@ -2018,7 +2018,7 @@ final class FixtureNightDraftSources: NightDraftSources {
     var photoList: [DraftPhoto]
     var photoAccess: DraftPhotoAccess
     var photosLimited = false
-    /// What "Allow photos" grants.
+    /// What the photo row's Continue grants.
     var grants: DraftPhotoAccess
     /// Location and motion, as the permission row reads them. Asking for one turns it on.
     var locationAccess: NudgeLocationAccess = .always

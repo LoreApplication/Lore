@@ -227,7 +227,7 @@ struct AddFlowView: View {
                         .padding(.horizontal, LN.edge).padding(.top, 6).padding(.bottom, 8)
                 }
             case "always":
-                AlwaysLocationPage(onTurnOn: { answerAlways(turnOn: true) }, onNotNow: { answerAlways(turnOn: false) })
+                AlwaysLocationPage(onContinue: askAlways)
             case "moment":
                 if let page = momentPage {
                     RankMomentPage(data: page, onDone: {
@@ -440,11 +440,10 @@ struct AddFlowView: View {
             now: Date())
     }
 
-    /// Closes the flow either way. iOS's prompt waits for the sheet to go, so it's over the app.
-    private func answerAlways(turnOn: Bool) {
-        PermissionNudgeStore().update { $0.answerAlways(turnOn: turnOn, at: Date()) }
+    /// Closes the flow. iOS's prompt waits for the sheet to go, so it's over the app.
+    private func askAlways() {
+        PermissionNudgeStore().update { $0.answerAlways(at: Date()) }
         isPresented = false
-        guard turnOn else { return }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 700_000_000)
             LocationManager.shared.askFromNudge()

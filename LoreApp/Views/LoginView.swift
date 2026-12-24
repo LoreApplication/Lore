@@ -309,6 +309,7 @@ struct LoginView: View {
         error = mode == .signIn
             ? AccountForm.logInProblem(email: email, password: password)
             : AccountForm.signUpProblem(email: email, username: username, password: password)
+                ?? (PostFilter.allows(username, firstName) ? nil : PostFilter.refusal)
         guard error == nil else { return }
         loading = true
         // As tapped: an invite link that arrives while this runs can still change the form.

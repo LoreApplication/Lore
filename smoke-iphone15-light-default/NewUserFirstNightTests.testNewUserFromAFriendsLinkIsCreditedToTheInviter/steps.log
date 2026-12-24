@@ -1,0 +1,12 @@
+    1.3s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=smoke-iphone15-light-default
+   17.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   47.5s open lore://invite/LOREFAKE
+   57.5s tap Log in, with an invite waiting
+   60.4s tap back to Sign up
+   63.7s tap field 
+   65.6s type "Riley"
+   67.0s probe sign-up-name-from-link: 92 elements, snapshot 0.1 s
+   67.5s screenshot 01-sign-up-name-from-link
+   78.7s tap Continue
+   85.3s tap field you@email.com
+   89.3s type "riley@fake.lore"

@@ -6,13 +6,14 @@ import LoreCore
 // (low, or the whole screen; ExplorePanelView.swift).
 //
 // - The low sheet stays low: a title and one row of small night cards. Your friends' nights lead, and
-//   Lore picks how far back to look and says so: "last night", "this week" (`ExploreLatest`). With too
+//   the title says how far back they go: "last night", "this week" (`ExploreLatest`). With too
 //   few of them the row goes on with suggested nights, each labelled. Swiping moves the map to each
 //   night and draws its route; a tap opens it.
 // - Pulled up: your open plans, then `ExploreSection`: your friends' nights, where they go, what's
 //   popular around here, places to try and your own nights. An empty one isn't shown, and with no
 //   friends there is still plenty to open.
-// - The map: a bright glow where you've logged nights, a dim one where others have, the areas' names
+// - The time control beside the search bar filters the map and the sheet together (`ExploreTimeFilter`).
+// - The map: a glow where nights are, brighter where they're yours or there are more, the areas' names
 //   and up to 4 of your friends' faces. Tapping one opens that neighbourhood: its places as type badges,
 //   and the sheet a pager of its nights. ✕ or a tap outside: back.
 //
@@ -242,6 +243,7 @@ struct ExploreView: View {
         content
             .onChange(of: reach, initial: true) { _, area in explore.look(at: area) }
             .onChange(of: lists.opening?.id) { old, new in leadChanged(from: old, to: new) }
+            .onChange(of: explore.window) { _, _ in timeChanged() }
             // Your nights finished loading and they're somewhere else: open there after all.
             .onChange(of: home.center) { old, new in
                 guard scope == .home, ExploreBrowse.shouldReframe(previous: old, new: new),
@@ -368,8 +370,11 @@ struct ExploreView: View {
                 // Over the sheet, which comes up behind it.
                 HStack(spacing: Theme.spaceSM) {
                     searchBar
+                    if lists.hasTime {
+                        ExploreTimeButton(window: lists.time.window, iconOnly: coversMap && geo.size.width < 350) { pickTime($0) }
+                    }
                     if coversMap {
-                        ExploreMapButton { panel.go(to: .low) }
+                        ExploreMapButton(iconOnly: lists.hasTime && (geo.size.width < 390 || typeSize > .xLarge)) { panel.go(to: .low) }
                             .transition(.opacity)
                     }
                 }
@@ -488,7 +493,7 @@ struct ExploreView: View {
                 Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
                 ViewThatFits(in: .horizontal) {
                     Text(ExplorePeekCopy.searchPlaceholder).lineLimit(1)
-                    Text("Search").lineLimit(1)
+                    Text("Search").lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 Spacer(minLength: 0)
@@ -672,7 +677,7 @@ struct ExploreView: View {
             headline
             if loadPhase == .failed {
                 retryRow
-            } else if let line = ExplorePeekCopy.subtitle(row: browseRoutes) {
+            } else if let line = ExplorePeekCopy.subtitle(lists.time, row: browseRoutes) {
                 Text(line)
                     .font(Self.smallFont).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -768,8 +773,8 @@ struct ExploreView: View {
                 if id != stoppedCard { startOver() }
             }
         }
-        // Near me and back is another row, from its first card.
-        .id(scope)
+        // Near me and back, or another time, is another row, from its first card.
+        .id([AnyHashable(scope), AnyHashable(explore.window)])
         // The sheet turns its scrolling off under an open night; its rows aren't part of that.
         .environment(\.isScrollEnabled, true)
         .accessibilityElement(children: .contain)
@@ -1621,7 +1626,29 @@ struct ExploreView: View {
     private func backToCity() {
         dropPlaceLookup()
         closeFocus()
+        // Nothing glows yet (nobody has posted here, and nor have you): the map goes back to a card's
+        // route rather than to empty streets.
+        if highlights.isEmpty, let route = browseRoutes.first(where: { $0.id == stoppedCard }) ?? lists.opening {
+            movedByHand = false
+            return glide(to: route, animated: true)
+        }
         frameMap(animated: true)
+    }
+
+    /// A time was chosen at the top. The map and the sheet are about it once `explore.window` changes.
+    private func pickTime(_ next: ExploreTimeWindow) {
+        guard next != lists.time.window else { return }
+        FaceliftHaptics.selection()
+        explore.show(next)
+    }
+
+    /// Other nights are on the map: start over from the first of them, with nothing open.
+    private func timeChanged() {
+        stoppedCard = nil
+        mapIsBehind = false
+        dropPlaceLookup()
+        closeFocus()
+        frameOpening(animated: true)
     }
 
     /// Every place opens here, from the feed, search, a row or a tile: the map goes to it at street level,

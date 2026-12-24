@@ -7254,7 +7254,7 @@ struct ExploreNightsPage {
 }
 
 extension SupabaseAPI {
-    /// The most nights the map asks for at once (a month of your people's nights).
+    /// The most nights the map asks for at once (your people's newest).
     static let exploreNightsLimit = 200
 
     /// Public nights posted by people you follow, dated on or after `since` ("yyyy-MM-dd"),

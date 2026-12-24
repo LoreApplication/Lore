@@ -6,6 +6,10 @@ import Foundation
 /// library several times, and dragging the sheet redraws on every tick. The screen keeps one of
 /// these (`LastAnswer`) until something it was made from changes.
 public struct ExploreRouteLists {
+    /// The stretch of time the control at the top is on.
+    public let time: ExploreTimeFilter
+    /// The control has something to choose between: a night of a friend's or yours, from any time.
+    public let hasTime: Bool
     /// The friends' nights the row shows, and what it calls them (`ExploreLatest`).
     public let latest: ExploreLatest
     /// The low sheet's row: those nights, the one that leads first. With too few to swipe through,
@@ -13,7 +17,7 @@ public struct ExploreRouteLists {
     public let browse: [ExploreRoute]
     /// Your friends' nights in the list: the ones before the row's, or the row's when that's all.
     public let people: [ExploreRoute]
-    /// Where friends have been, from every night of theirs that's loaded (`ExploreFriendPlace`).
+    /// Where friends have been, from their nights in that time (`ExploreFriendPlace`).
     public let places: [ExploreFriendPlace]
     /// Lore's suggested nights, nearest first.
     public let picks: [ExploreRoute]
@@ -21,12 +25,12 @@ public struct ExploreRouteLists {
     public let crowd: [ExploreRoute]
     /// Your own nights in the list, newest first.
     public let yours: [ExploreRoute]
-    /// All your own nights with a place.
+    /// All your own nights with a place, from any time.
     public let own: [ExploreRoute]
     /// Every night the map can draw: an open area's nights come in this order.
     public let all: [ExploreRoute]
     public let allIds: [String]
-    /// The glowing areas: bright where you've logged a night, dim where only others have.
+    /// The glowing areas: brighter where you've logged a night than where only others have.
     public let highlights: [ExploreHighlight]
 
     /// The first card.
@@ -49,36 +53,43 @@ public struct ExploreRouteLists {
     ///   - friends: your friends' nights in the area.
     ///   - own: your own nights, every one.
     ///   - picks: Lore's suggested nights in the area.
+    ///   - window: what the time control asks for.
     ///   - reach: the area Explore is about.
     ///   - leadId: the night that leads (`ExploreLead`), when it's one of those shown.
     ///   - loaded: false until the first load is over. The row waits for your friends' nights rather
     ///     than show others first.
     public init(friends: [ExploreRoute], own: [ExploreRoute], picks: [ExploreRoute] = [], modules: ExploreServerModules,
-                now: Date, reach: ExploreReach? = nil, leadId: String? = nil, loaded: Bool = true,
+                now: Date, window: ExploreTimeWindow = .allTime, reach: ExploreReach? = nil, leadId: String? = nil, loaded: Bool = true,
                 calendar: Calendar = .current) {
-        let latest = ExploreLatest.make(friends, now: now, calendar: calendar)
+        let time = ExploreTimeFilter.make(friends: friends, own: own, asked: window, now: now, calendar: calendar)
+        let latest = time.latest
+        hasTime = !friends.isEmpty || !own.isEmpty
+        self.time = time
         let lead = latest.nights.filter { $0.id == leadId }
         let crowd = Self.nearestFirst(modules.crowdMapRoutes(), to: reach?.center)
         let picks = Self.nearestFirst(picks, to: reach?.center)
-        let ownLatest = ExploreLatest.newestFirst(own)
+        let ownLatest = ExploreLatest.newestFirst(time.own)
         var row = [lead, latest.nights]
         if loaded, latest.nights.count < ExploreLatest.enough { row += [crowd, picks] }
         if loaded, row.allSatisfy(\.isEmpty) {
             row = [Array(ownLatest.filter { reach?.includes($0) ?? true }.prefix(Self.mostOwn))]
         }
         let inRow = Set(latest.nights.map(\.id))
-        let earlier = ExploreLatest.newestFirst(friends).filter { !inRow.contains($0.id) }
+        let earlier = ExploreLatest.newestFirst(time.friends).filter { !inRow.contains($0.id) }
         self.latest = latest
         browse = ExploreBrowse.order(row)
         people = earlier.isEmpty ? latest.nights : earlier
-        places = ExploreFriendPlace.make(friends, in: reach)
+        places = ExploreFriendPlace.make(time.friends, in: reach)
         self.picks = picks
         self.crowd = crowd
         yours = Array(ownLatest.prefix(Self.mostOwn))
         self.own = own
-        all = ExploreBrowse.order([browse, friends, crowd, own, picks])
+        all = ExploreBrowse.order([browse, time.friends, crowd, time.own, picks])
         allIds = all.map(\.id)
-        highlights = ExploreHighlights.make(routes: friends + own + crowd, heat: modules.heat)
+        // The crowd's light is from the whole last month: it isn't last night's or this week's.
+        let isWide = time.window == .month || time.window == .allTime
+        highlights = ExploreHighlights.make(routes: time.friends + time.own + (isWide ? crowd : []),
+                                            heat: isWide ? modules.heat : [])
     }
 
     /// The nights to swipe through around an open one: the row's, else its section's.

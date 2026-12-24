@@ -297,7 +297,7 @@ struct ProfileView: View {
 
     /// The facelift tile (people-web v3, "A short header with the stats inside it"): your avatar,
     /// name and @handle on the pastel gradient, with your nights, weeks in a row (from 2) and Top %
-    /// in NYC inside it, Share and Settings, and Following and Edit profile. Under it, your bio and
+    /// in NYC inside it, your bio, Share and Settings, and Following and Edit profile. Under it,
     /// Year in review once earned. Your #1 and Lately are on the Nights tab.
     private func v2Header(_ st: NightStats, nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -310,10 +310,10 @@ struct ProfileView: View {
         }
     }
 
-    /// The colored tile: your photo, name and @handle, with your nights, weeks in a row, Following
-    /// and Edit profile inside it.
+    /// The colored tile: your photo, name, @handle and bio, with your nights, weeks in a row,
+    /// Following and Edit profile inside it.
     private func v2Tile(_ st: NightStats) -> some View {
-        FaceliftProfileTile(name: shownName, username: handle, stats: tileStats(st),
+        FaceliftProfileTile(name: shownName, username: handle, stats: tileStats(st), bio: bio,
                                  nameFont: ownNameFont, accent: ownAccent) {
             Button(action: tapAvatar) {
                 Group {
@@ -349,7 +349,7 @@ struct ProfileView: View {
         .padding(.horizontal, CGFloat(ProfileBannerSpec.outer))
     }
 
-    /// Under the tile: a photo that didn't save, your bio and Year in review once earned.
+    /// Under the tile: a photo that didn't save and Year in review once earned.
     private func v2HeaderDetails(nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
         VStack(alignment: .leading, spacing: Facelift.Space.md) {
             // A photo change that didn't save: the old photo is back. Clears after a few seconds.
@@ -361,12 +361,6 @@ struct ProfileView: View {
             }
             if foundNightsWaiting > 0, let onAddPastNights {
                 FoundNightsRow(count: foundNightsWaiting, action: onAddPastNights)
-            }
-            if !bio.isEmpty {
-                Text(bio)
-                    .font(.system(size: 14)).foregroundColor(Facelift.Colors.text)
-                    .lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             // Year in review (and its longest-streak tile) once earned. Its only way in was the
             // Stats tab's card, which the v2 profile doesn't have, so it couldn't be opened at all.

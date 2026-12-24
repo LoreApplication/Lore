@@ -61,9 +61,9 @@ final class WeekRhythmAppTests: XCTestCase {
         XCTAssertEqual(plan.picks.map(\.name), ["Dante", "Via Carota", "Lucien", "Baby's All Right"])
         XCTAssertEqual(plan.items.last, .caughtUp)
         XCTAssertEqual(WeekRhythm.kicker(at: WeekShots.monday, calendar: WeekShots.ny), "monday \u{00B7} dec 14")
-        // The day's row lands after the 6th post, under the public label.
+        // The day's row follows a night, never a label (Dec 23: nothing sits between a label and its nights).
         let i = try XCTUnwrap(plan.items.firstIndex(of: .dayRow))
-        XCTAssertEqual(plan.items[i - 1], .label(WeekCopy.labelPublic))
+        guard case .night = plan.items[i - 1] else { return XCTFail("\(plan.items[i - 1])") }
     }
 
     func testAQuietMondayOffersAddItAndTheTrend() throws {

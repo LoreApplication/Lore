@@ -11,7 +11,7 @@ Counted with Python (keywords in bytes). Ben saved his Dec 23 wording (#401) in 
 | Subtitle | 30 | 24 | Every night out, ranked. |
 | Promotional text | 170 | 140 | Your nights out with friends, ranked. One of you builds the night, everyone adds their side, and the best ones become a card for your story. |
 | Keywords | 100 bytes | 99 | restaurant,bar,cocktail,night out,diary,journal,places,timeline,nightlife,friends,map,dinner,review |
-| Description | 4000 | 2297 | below |
+| Description | 4000 | 2299 | below |
 
 - **Check the app name in App Store Connect.** This file has always said "Lore". Noah has also used "Lore: Nights Out, Ranked" (24). With that name the approved subtitle repeats it. A subtitle that doesn't: "One night, everyone's take" (26).
 - **Category:** Primary: Lifestyle. Secondary: Social Networking. **Price:** free. **Availability:** United States only.
@@ -21,7 +21,7 @@ Counted with Python (keywords in bytes). Ben saved his Dec 23 wording (#401) in 
 - **Keyword rules:** no other app or company names, no words already in the name or subtitle ("night out" is kept on purpose, Ben's call in #88), no spaces after commas. Only change from the first set: "collage" became "nightlife".
 - **Positioning:** nights out with friends, never date night or couples.
 
-**Description** (2297/4000)
+**Description** (2299/4000)
 
   Lore turns your nights out into a story you can rank, relive and share. One of you builds the night, and everyone who was there adds their side.
 
@@ -41,7 +41,7 @@ Counted with Python (keywords in bytes). Ben saved his Dec 23 wording (#401) in 
   Turn a night into a share card for your story or the group chat: one full-screen photo you pick, the night's name, its stops and the route you took. Follow friends to see their nights in your feed, and react to or comment on them. The best recommendations come from people you actually know.
 
   WHERE TO NEXT
-  Explore shows where your friends have been going, one night at a time. Open one, tap Try this night, and its stops become a plan you can send. Save spots to Want to try, or share them to Lore from Apple Maps or Google Maps, and Lore checks them off when you log a night there.
+  Explore shows where your friends have been going, and places to try. Open a night, tap Try this night, and its stops become a plan you can send. Save spots to Want to try, or share them to Lore from Apple Maps or Google Maps, and Lore checks them off when you log a night there.
 
   PRIVATE BY DESIGN
   Anyone 18 or over can join Lore, no invite code needed. Your nights are shown to people who follow you and people tagged on them. If you share a night's link, anyone who has it can see a short version of the night. Set a night to Only me and nobody else sees it. Keep your nights to friends you choose with a private account: new followers need your OK first. Report or block anyone from the menu on their night, profile or comment, and delete your account anytime in Settings.

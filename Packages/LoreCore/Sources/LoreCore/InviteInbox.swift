@@ -52,25 +52,38 @@ public enum InviteInbox {
     /// Everyone not on Lore from your People tab with no invite out, in the People tab's order
     /// (most nights together first). Someone you hid stays out (`sections` already left them out),
     /// and so does anyone whose invite is live. Each person once.
-    public static func entries(sections: OwnPeopleSections, nights: [NightRef]) -> [InviteInboxEntry] {
+    /// `onlyMe`: your Only me nights' ids. An invite names its night, and its link opens it.
+    public static func entries(sections: OwnPeopleSections, nights: [NightRef],
+                               onlyMe: Set<String> = []) -> [InviteInboxEntry] {
         var seen = Set<String>()
         return sections.notOnLore.compactMap { row -> InviteInboxEntry? in
             guard row.kind == .notOnLore, !row.invited, seen.insert(row.id).inserted else { return nil }
-            let night = night(for: row, in: nights)
+            let night = night(for: row, in: nights, onlyMe: onlyMe)
             return InviteInboxEntry(id: row.id, name: row.name, nightsTogether: row.nightsTogether,
-                                    nightId: night.id, nightTitle: night.title, token: row.inviteToken)
+                                    nightId: night.id, nightTitle: night.title, token: token(for: row, nightId: night.id))
         }
     }
 
     /// The night an invite to `row` is about: the one the server named when it is among your
     /// nights, else your newest night that names them. With neither, the server's id (or none)
     /// and no title, which sends the plain invite.
-    public static func night(for row: PeopleRow, in nights: [NightRef]) -> (id: String?, title: String) {
+    public static func night(for row: PeopleRow, in nights: [NightRef],
+                             onlyMe: Set<String> = []) -> (id: String?, title: String) {
+        let hidden = Set(onlyMe.map { $0.lowercased() })
+        let nights = nights.filter { !hidden.contains($0.id.lowercased()) }
         if let id = row.inviteNightId, let match = nights.first(where: { $0.id.lowercased() == id.lowercased() }) {
             return (match.id, match.title)
         }
         let found = PeopleList.latestNight(naming: row.name, in: nights)
-        return (found?.id ?? row.inviteNightId, found?.title ?? "")
+        let named = row.inviteNightId.flatMap { hidden.contains($0.lowercased()) ? nil : $0 }
+        return (found?.id ?? named, found?.title ?? "")
+    }
+
+    /// Their link, when it's for this night. It puts them on the night it was made for, so with
+    /// another night's name on the text it added them to the wrong one.
+    public static func token(for row: PeopleRow, nightId: String?) -> String? {
+        guard let nightId, row.inviteNightId?.lowercased() == nightId.lowercased() else { return nil }
+        return row.inviteToken
     }
 
     /// The same list without the people an invite just went to, so the section can drop them at

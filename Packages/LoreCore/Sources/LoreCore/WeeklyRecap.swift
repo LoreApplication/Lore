@@ -111,7 +111,8 @@ public func weeklyRecap(db: AppDatabase, today: String, extraPeople: [String: [S
         for v in venues(ev) {
             stops += 1
             let k = key(v.name)
-            guard !k.isEmpty, seen.insert(k).inserted else { continue }
+            // The recap is made to be shared, and someone's place isn't a spot to name.
+            guard !k.isEmpty, !PrivatePlace.isPrivate(subtype: v.subtype), seen.insert(k).inserted else { continue }
             newSpots.append(v.name)
         }
     }

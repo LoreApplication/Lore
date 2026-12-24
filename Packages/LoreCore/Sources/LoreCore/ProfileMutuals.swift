@@ -123,7 +123,7 @@ public enum FriendCityRankCopy {
 
     /// The fine print: a rough band, not a ranking, and anyone can turn theirs off.
     public static let explainer =
-        "Counted from public nights in the five boroughs. It\u{2019}s a rough band, not a ranking: no one sees a position or a list, and it only shows for the top half. Anyone can turn theirs off in Edit profile."
+        "Counted from public nights in the five boroughs. It\u{2019}s a rough band, not a ranking: no one sees a position or a list, and it only shows for the top half. Anyone can turn theirs off in Settings, under Anonymous trends."
 
     /// VoiceOver for the tappable part of the nights line: "Top 3 percent in NYC".
     public static func accessibilityLabel(_ bucket: CityRankBucket, city: String = "NYC") -> String {

@@ -33,6 +33,8 @@ struct LoginView: View {
     @StateObject private var handleModel = FirstRunHandleModel { await SupabaseAPI.shared.usernameIsFree($0) }
     /// An invite link has switched to Sign up already (`AccountForm.inviteOpensSignUp`).
     @State private var inviteOpened = false
+    /// One arrived while the form was being sent.
+    @State private var inviteWaits = false
     /// Signed in with Apple with no profile yet: the sign-up form then asks for no email or password.
     @State private var appleSignUp: SupabaseAPI.AppleSignUp?
     @State private var appleNonce: String?
@@ -363,6 +365,8 @@ struct LoginView: View {
     /// `appeared`: the name page or the form just came up, rather than a link just arriving.
     private func applyPendingInvite(appeared: Bool = false) {
         holdsNight = PendingClaimStore().current() != nil
+        // The form is being sent: switching it now cleared what was typed under it. After.
+        guard !loading else { return inviteWaits = true }
         guard AccountForm.inviteOpensSignUp(code: auth.pendingInviteCode, appeared: appeared,
                                             opened: inviteOpened) else { return }
         inviteOpened = true
@@ -393,7 +397,12 @@ struct LoginView: View {
             // before the sheet, and every sign up goes through the gate.
             if mode == .signUp {
                 let gate = await ageGate.run()
-                guard gate.passed else { error = gate.message; loading = false; return }
+                guard gate.passed else {
+                    error = gate.message
+                    loading = false
+                    inviteWaits = false
+                    return
+                }
             }
             if mode == .signIn {
                 error = await auth.signIn(email: email, password: password)
@@ -412,12 +421,17 @@ struct LoginView: View {
                 // The name typed first is how friends see them. Never over an account that was
                 // already there (a sign-up with its email and password logs in to it).
                 let shown = firstName.trimmingCharacters(in: .whitespaces)
-                if error == nil, asksName, !shown.isEmpty {
+                if error == nil, asksName, !shown.isEmpty,
+                   AccountForm.isNewAccount(signedInAs: auth.currentUsername, asked: u) {
                     FirstRunName.keep(shown)
                     await FirstRunName.send()
                 }
             }
             loading = false
+            if inviteWaits {
+                inviteWaits = false
+                if error != nil { applyPendingInvite() }
+            }
         }
     }
 }
@@ -517,6 +531,12 @@ enum AccountForm {
     static func signUpCode(fromLink: String) -> String? {
         let code = fromLink.trimmingCharacters(in: .whitespacesAndNewlines)
         return code.isEmpty ? nil : code
+    }
+
+    /// Whether signing up made the account just signed in to: an email and password that already had
+    /// one log in to it, with the username it has.
+    static func isNewAccount(signedInAs username: String, asked: String) -> Bool {
+        username.caseInsensitiveCompare(asked.trimmingCharacters(in: .whitespaces)) == .orderedSame
     }
 
     /// Whether an invite link's code switches to Sign up. A link that just arrived does. One already

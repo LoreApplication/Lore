@@ -795,9 +795,9 @@ struct AnonymousTrendsView: View {
     /// On its Data and privacy row and on its switch.
     static let icon = "chart.line.uptrend.xyaxis"
     static let toggleTitle = "Include my nights"
-    static let explanation = "Explore shows popular spots and busy areas, built from people's public nights. It never names anyone. Turn this off and your nights won't count toward it."
+    static let explanation = "Explore shows popular spots and busy areas, built from people's public nights. It never names anyone. Turn this off and your nights won't count toward it, and friends won't see your Top %."
     /// With the switch already off.
-    static let explanationOff = "Explore shows popular spots and busy areas, built from people's public nights. It never names anyone. This is off, so your nights don't count toward it."
+    static let explanationOff = "Explore shows popular spots and busy areas, built from people's public nights. It never names anyone. This is off, so your nights don't count toward it, and friends don't see your Top %."
 
     static func explanation(isOn: Bool) -> String { isOn ? explanation : explanationOff }
 

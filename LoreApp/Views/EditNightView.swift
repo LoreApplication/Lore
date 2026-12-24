@@ -428,6 +428,15 @@ struct EditNightView: View {
         }
     }
 
+    /// A night always has a name: with the field cleared it keeps the one it had, or gets the name
+    /// Lore gives a night.
+    static func titleToSave(_ typed: String, was: String?, date: String, username: String) -> String {
+        let kept = singleLineText(typed)
+        if !kept.isEmpty { return kept }
+        let old = singleLineText(was ?? "")
+        return old.isEmpty ? autoTitle(date: date, username: username) : old
+    }
+
     @MainActor
     private func finishSave() {
         // Only stops that were on the night when the sheet opened can have a server row.
@@ -436,7 +445,9 @@ struct EditNightView: View {
         // each is saved only once it is ranked, with its rank (below).
         let added = Set(newStopIds(current: stops.map { $0.tmpId }, opened: openedStopIds))
         // Who was there saves on its own (`EditNightPeople`): the night keeps the people it has now.
-        let timeline = model.updateNight(eveningId: eveningId, title: title,
+        let timeline = model.updateNight(eveningId: eveningId,
+                                         title: Self.titleToSave(title, was: model.db.evenings[eveningId]?.title,
+                                                                 date: date, username: SupabaseAPI.shared.storedUsername ?? ""),
                                          person: model.db.evenings[eveningId]?.person ?? "",
                                          date: date, stops: stops, opened: openedStopIds)
         model.hallOfFame.dateChanged(nightId: eveningId, day: date)

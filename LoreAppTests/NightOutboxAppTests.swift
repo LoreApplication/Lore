@@ -50,7 +50,9 @@ final class NightOutboxAppTests: XCTestCase {
         func leaveNight(id: String) async throws {}
         func rejoinNight(id: String) async throws -> Bool { false }
         func leftNights() async throws -> [LeftNightRow] { [] }
-        func updateNight(id: String, title: String, person: String, date: String) async throws {}
+        /// Runs while an edit is on its way.
+        var duringUpdate: (@MainActor () -> Void)?
+        func updateNight(id: String, title: String, person: String, date: String) async throws { await duringUpdate?() }
         func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws {}
         func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws {
             if offline { throw URLError(.notConnectedToInternet) }
@@ -175,6 +177,42 @@ final class NightOutboxAppTests: XCTestCase {
             UIColor.blue.setFill()
             ctx.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
         }
+    }
+
+    /// A stop ranked onto a night still on its way for the first time: closing Lore before that save
+    /// came back lost it. It's kept with the night at once.
+    func testAStopAddedToAnUnsavedNightIsKeptWithItAtOnce() async throws {
+        let server = KeyedServer()
+        server.offline = true
+        let m = launch(server)
+        logNight(m)
+        await waitUntil { store.night(night, ownerId: accountA)?.lastError != nil }
+        var next = m.db
+        next.items[otherStop] = Venue(id: otherStop, name: "Smalls", category: .club, eveningId: night,
+                                      bucket: .loved, timeMinutes: 23 * 60)
+        next.catRanks[.club] = [otherStop]
+        next.evenings[night]?.stopIds.append(otherStop)
+        let write = m.saveRankedNewStop(next, params: AddStopWithRankParams(
+            nightId: night, stopId: otherStop, name: "Smalls", category: .club, bucket: .loved, categoryRank: 0))
+        XCTAssertEqual(store.night(night, ownerId: accountA)?.stops.map(\.id), [stop, otherStop], "before anything is sent")
+        await write.value
+    }
+
+    /// An edit made while the night was being saved for the first time. That save landing took the
+    /// night's record away, and closing Lore before the edit was sent lost it.
+    func testAnEditMadeDuringTheFirstSaveIsKeptUntilItLands() async {
+        let server = KeyedServer()
+        let m = launch(server)
+        var onItsWay: OutboxNight?
+        server.duringUpdate = { [store, night, accountA] in onItsWay = store?.night(night, ownerId: accountA) }
+        logNight(m)
+        _ = m.updateNight(eveningId: night, title: "Dante, then home", person: "", date: "2026-12-09",
+                          stops: StopDraft.saved(m.db.evenings[night]?.stopIds.compactMap { m.db.items[$0] } ?? [], highlights: []))
+        await waitUntil { onItsWay != nil }
+        XCTAssertEqual(server.inserts, [night], "after the first save")
+        XCTAssertEqual(onItsWay?.evening.title, "Dante, then home")
+        XCTAssertEqual(onItsWay?.unsentEdits, 1)
+        await waitUntil { store.night(night, ownerId: accountA) == nil }
     }
 
     // MARK: Idempotent resend (syncNight)

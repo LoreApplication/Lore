@@ -23,6 +23,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // The Keychain outlives deleting the app. Only while the phone is unlocked: before its
         // first unlock the saved user id can't be read, and would look like a new install.
         if application.isProtectedDataAvailable { SupabaseAPI.shared.vault.discardLeftovers() }
+        // iOS starts Lore in the background to hand over a visit, with no screen to make this. It has
+        // to be there, listening, by the end of the launch, or the visit is lost.
+        _ = LocationManager.shared
         return true
     }
 
@@ -471,10 +474,22 @@ enum LastNightReminderScheduler {
     /// The nights (evenings, yyyy-MM-dd) that `evenings` are about, for matching against a
     /// reminder's night. A night logged after midnight is dated that day but is about the
     /// evening before (`nightOfDate`), so it doesn't stand in for the next night.
-    static func loggedNightDates<C: Collection>(_ evenings: C, calendar: Calendar) -> Set<String>
+    ///
+    /// A night logged on this phone keeps the answer from when it was logged (`nightLogged`): read
+    /// again after a flight, 6 PM in Tokyo is 4 AM in New York, and the night moved back a day.
+    static func loggedNightDates<C: Collection>(_ evenings: C, calendar: Calendar,
+                                                defaults: UserDefaults = .standard) -> Set<String>
     where C.Element == Evening {
-        Set(evenings.map { nightOfDate($0.date, loggedAt: $0.loggedAt, calendar: calendar) })
+        let kept = defaults.dictionary(forKey: loggedNightsKey) as? [String: String] ?? [:]
+        return Set(evenings.map { ev in
+            // "2026-12-05|2026-12-05": its date then, and the night. Not once the date is changed.
+            let parts = (kept[ev.id.lowercased()] ?? "").split(separator: "|").map(String.init)
+            if parts.count == 2, parts[0] == ev.date { return parts[1] }
+            return nightOfDate(ev.date, loggedAt: ev.loggedAt, calendar: calendar)
+        })
     }
+
+    private static let loggedNightsKey = "lore.lastNightReminder.loggedNights"
 
     /// The reminder for leaving the app at `now`, or nil when it's not during a night out,
     /// that night is already in `loggedNightDates` (from `loggedNightDates(_:calendar:)`), or
@@ -576,8 +591,17 @@ enum LastNightReminderScheduler {
     /// A night dated `date` was logged at `now`. If it's the night the reminder is about,
     /// drop the reminder, and take it out of Notification Center if it already went off.
     /// A night logged after midnight is about the evening before (`nightOfDate`).
-    static func nightLogged(date: String, now: Date = Date()) {
-        remove(forNights: [nightOfDate(date, loggedAt: now, calendar: .current)])
+    static func nightLogged(date: String, id: String? = nil, now: Date = Date(), calendar: Calendar = .current,
+                            defaults: UserDefaults = .standard) {
+        let night = nightOfDate(date, loggedAt: now, calendar: calendar)
+        if let id {
+            // The newest nights only: the reminder never asks further back.
+            var kept = defaults.dictionary(forKey: loggedNightsKey) as? [String: String] ?? [:]
+            kept[id.lowercased()] = "\(date)|\(night)"
+            if kept.count > 30, let oldest = kept.min(by: { $0.value < $1.value }) { kept[oldest.key] = nil }
+            defaults.set(kept, forKey: loggedNightsKey)
+        }
+        remove(forNights: [night])
     }
 
     /// The morning debrief just asked about `nightDate` (its detected visit), from tapping
@@ -647,6 +671,7 @@ enum LastNightReminderScheduler {
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
         center.removeDeliveredNotifications(withIdentifiers: [identifier])
         UserDefaults.standard.removeObject(forKey: debriefNightKey)
+        UserDefaults.standard.removeObject(forKey: loggedNightsKey)
         LocalPushLog.clear(id: identifier)
     }
 }
@@ -891,7 +916,13 @@ enum EveningNudgeScheduler {
         guard let stored = defaults.object(forKey: arrivalKey) as? Date,
               abs(stored.timeIntervalSince(arrival)) < 60 else { return }
         defaults.removeObject(forKey: arrivalKey)
-        Task { await refresh(defaults: defaults) }
+        Task {
+            await refresh(defaults: defaults)
+            // The nudge had taken the morning reminder's place. With it gone, that night would have
+            // no push at all. Only with Lore out of sight, as when it's set on the way out.
+            guard await UIApplication.shared.applicationState != .active else { return }
+            await LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: Set(loadNights(defaults).keys))
+        }
     }
 
     /// A night dated `date` was logged at `now`: that night needs no nudge.

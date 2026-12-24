@@ -53,21 +53,72 @@ struct WhoNightState {
     /// Matched cards and numbers, newest last.
     var results: [ContactPickResult] = []
 
-    /// Tags whoever is on Lore and adds everyone else by name, with the number to text.
-    mutating func apply(_ new: [ContactPickResult]) {
+    /// Tags whoever is on Lore and adds everyone else by name, with the number to text. Returns a
+    /// sentence when someone couldn't be added.
+    @discardableResult
+    mutating func apply(_ new: [ContactPickResult]) -> String? {
+        var kept: [ContactPickResult] = []
+        var problem: String?
         for r in new {
             switch r.outcome {
             case .tag(let friend, _):
                 people.tag(friend)
+                kept.append(r)
             case .follow(_, let name), .invite(let name):
-                if people.addPending(name) {
-                    let clean = WhoIcon(pending: name).name
-                    pending[whoKey(clean)] = PendingPerson(name: clean, phone: r.contact.textPhone)
+                guard let added = add(r.contact, as: name) else {
+                    problem = "\(WhoIcon(pending: name).name) is already on this night."
+                    continue
+                }
+                if case .invite = r.outcome, added != name {
+                    kept.append(ContactPickResult(contact: r.contact, outcome: .invite(name: added)))
+                } else {
+                    kept.append(r)
                 }
             }
         }
         let ids = Set(new.map(\.id))
-        results = results.filter { !ids.contains($0.id) } + new
+        results = results.filter { !ids.contains($0.id) } + kept
+        return problem
+    }
+
+    /// Adds a card by the name the night calls them, and returns that name. A second Sam goes on by
+    /// their full name (they were dropped without a word); a Sam who was only a name gets this
+    /// card's number. Nil when both names are taken.
+    private mutating func add(_ contact: PickedContact, as name: String) -> String? {
+        for wanted in [name, contact.title] {
+            let clean = WhoIcon(pending: wanted).name
+            if people.addPending(clean) {
+                pending[whoKey(clean)] = PendingPerson(name: clean, phone: contact.textPhone)
+                return clean
+            }
+            guard people.pending.contains(where: { whoKey($0) == whoKey(clean) }) else { continue }
+            let there = pending[whoKey(clean)] ?? PendingPerson(name: clean)
+            if there.phone == nil, !there.invited {
+                pending[whoKey(clean)] = PendingPerson(name: clean, phone: contact.textPhone)
+                return clean
+            }
+            if there.phone != nil, there.phone == contact.textPhone { return clean }
+        }
+        return nil
+    }
+
+    /// Undo: puts back the one person who was just taken off, as they were `before`. Everything
+    /// changed since stays.
+    mutating func putBack(_ icon: WhoIcon, from before: WhoNightState) {
+        switch icon.kind {
+        case .lore(let friend):
+            people.tag(friend)
+            results += before.results.filter { $0.account?.id == friend.id && !results.map(\.id).contains($0.id) }
+        case .pending:
+            people.addPending(icon.name)
+            let key = whoKey(icon.name)
+            if pending[key] == nil { pending[key] = before.pending[key] }
+            let have = Set(results.map(\.id))
+            results += before.results.filter { r in
+                guard case .invite(let name) = r.outcome else { return false }
+                return whoKey(name) == key && !have.contains(r.id)
+            }
+        }
     }
 
     /// "+ Add 'Theo'": a name on its own. Returns a sentence when they can't be added.
@@ -228,6 +279,7 @@ final class PendingTokenMaker {
     @MainActor
     func forgetAll(keeping: Set<String> = [],
                    delete: (String) async -> Void = { await SupabaseAPI.shared.deletePendingNightTag(token: $0) }) async {
+        for (key, running) in inFlight where !keeping.contains(key) { _ = await running.value }
         for key in Array(tokens.keys) where !keeping.contains(key) && !alreadyThere.contains(key) {
             if let token = tokens.removeValue(forKey: key) { await delete(token) }
         }

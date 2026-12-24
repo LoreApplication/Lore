@@ -146,11 +146,13 @@ struct RankStepView: View {
     private func replaceGuess(_ venueId: String, with place: DraftPlaceCandidate) {
         let matched = Self.matchedStops(session, drafts: flow.stops).first { $0.venue.id == venueId }
         session.work.items[venueId]?.name = place.name
+        session.work.items[venueId]?.subtype = place.subtype
         session.work.items[venueId]?.area = place.area
         session.work.items[venueId]?.latitude = place.latitude
         session.work.items[venueId]?.longitude = place.longitude
         if let m = matched, let i = flow.stops.firstIndex(where: { $0.tmpId == m.draft.tmpId }) {
             flow.stops[i].name = place.name
+            flow.stops[i].subtype = place.subtype
             flow.stops[i].area = place.area
             flow.stops[i].latitude = place.latitude
             flow.stops[i].longitude = place.longitude
@@ -1258,7 +1260,11 @@ struct RevealStepView: View {
         // the first. It goes first, and the card opens with it as Main.
         let refs = keys.map { NightPhotoRef(id: $0, url: $0, stopId: photoStops[$0].map(String.init)) }
         let starred = result.stops.indices.filter { result.stops[$0].highlight }.map(String.init)
-        let cover = NightCover.cover(in: refs, chosen: nil, starredStopIds: starred)?.url
+        // Never one from someone's place while there's another: the last page shares it as it is.
+        let someonesPlace = result.stops.indices
+            .filter { PrivatePlace.isPrivate(subtype: result.stops[$0].subtype) }.map(String.init)
+        let cover = NightCover.sharedCover(in: refs, chosen: nil, starredStopIds: starred,
+                                           privateStopIds: someonesPlace)?.url
         return ShareCardData(
             title: result.title, person: person ?? result.person,
             // Hidden until night scores unlock; a nil score hides the number on the card.

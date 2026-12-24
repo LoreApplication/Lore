@@ -976,6 +976,8 @@ struct LogPastPlace: Identifiable, Equatable {
     let area: String?
     let latitude: Double?
     let longitude: Double?
+    /// "Wine bar", kept on the new stop too.
+    var subtype: String? = nil
     /// "wine bar · you were here Dec 5", "cocktail bar · 3 nights".
     let meta: String
 
@@ -1001,7 +1003,8 @@ struct LogPastPlace: Identifiable, Equatable {
                 ? "you were here \(RankFunCopy.savedDateLine(date: t.last, stopCount: 0).split(separator: ",").last.map { $0.trimmingCharacters(in: .whitespaces) } ?? "")"
                 : "\(t.nights.count) nights"
             return LogPastPlace(name: t.venue.name, category: t.venue.category, area: t.venue.area,
-                                latitude: t.venue.latitude, longitude: t.venue.longitude, meta: "\(kind) · \(when)")
+                                latitude: t.venue.latitude, longitude: t.venue.longitude,
+                                subtype: t.venue.subtype, meta: "\(kind) · \(when)")
         }
     }
 }

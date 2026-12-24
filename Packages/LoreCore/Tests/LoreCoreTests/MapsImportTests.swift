@@ -204,6 +204,26 @@ final class MapsImportTests: XCTestCase {
         XCTAssertNil(MapsImportMatcher.bestMatch(for: spot, among: []))
     }
 
+    /// "Joe's Pizza" with no place could be any of its branches: it waits in Review.
+    func testANameInSeveralPlacesIsNoMatchWithoutCoordinates() {
+        let spot = SavedSpot(name: "Joe's Pizza")
+        let carmine = MapsKnownPlace(name: "Joe's Pizza", latitude: 40.7305, longitude: -74.0021)
+        let sameDoor = MapsKnownPlace(name: "Joes Pizza", latitude: 40.7306, longitude: -74.0022)
+        let brooklyn = MapsKnownPlace(name: "Joe's Pizza", latitude: 40.7168, longitude: -73.9590)
+        XCTAssertNil(MapsImportMatcher.bestMatch(for: spot, among: [carmine, brooklyn]))
+        XCTAssertEqual(MapsImportMatcher.bestMatch(for: spot, among: [carmine, sameDoor]), carmine)
+        XCTAssertEqual(MapsImportMatcher.bestMatch(for: SavedSpot(name: "Joe's Pizza", latitude: 40.7168, longitude: -73.9591),
+                                                   among: [carmine, brooklyn]), brooklyn)
+    }
+
+    func testTheMiddleOfYourPlacesIsWhereToLook() throws {
+        XCTAssertNil(MapsImportMatcher.middle(of: []))
+        // One trip away doesn't move it.
+        let m = try XCTUnwrap(MapsImportMatcher.middle(of: [(41.88, -87.63), (41.89, -87.64), (51.5, -0.12)]))
+        XCTAssertEqual(m.latitude, 41.89)
+        XCTAssertEqual(m.longitude, -87.63)
+    }
+
     func testFarAwayOrDifferentNameIsNoMatch() {
         let spot = SavedSpot(name: "Lucali", latitude: 40.6807, longitude: -74.0003)
         XCTAssertNil(MapsImportMatcher.bestMatch(for: spot, among: [MapsKnownPlace(name: "Lucali", latitude: 25.79, longitude: -80.13)]))

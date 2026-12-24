@@ -21,6 +21,32 @@ final class UpdateGate: ObservableObject {
     }
 }
 
+/// `UpdateRequiredView` in a window of its own, above every sheet and alert.
+@MainActor
+final class UpdateRequiredWindow {
+    static let shared = UpdateRequiredWindow()
+    private(set) var window: UIWindow?
+
+    func show(_ on: Bool) {
+        guard on else {
+            window?.isHidden = true
+            window = nil
+            return
+        }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard window == nil, let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
+        else { return }
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = .alert + 1
+        window.overrideUserInterfaceStyle = scene.windows.first?.overrideUserInterfaceStyle ?? .unspecified
+        window.rootViewController = UIHostingController(rootView: UpdateRequiredView()
+            .tint(Theme.accent).foregroundColor(Theme.text))
+        // Key, so a keyboard that's up goes away.
+        window.makeKeyAndVisible()
+        self.window = window
+    }
+}
+
 /// Covers the whole app when this version is too old to keep using.
 struct UpdateRequiredView: View {
     @Environment(\.openURL) private var openURL

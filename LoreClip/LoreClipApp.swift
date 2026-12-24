@@ -94,7 +94,9 @@ struct ClipRoot: View {
             ClipMessageScreen(title: "Lore", detail: ClipCopy.loadFailed) { Task { await model.retry() } }
         case .night:
             if let night = model.night, let link = model.link {
+                // Another night's screen starts over: its scroll and sky were the last one's.
                 ClipNightScreen(model: model, night: night, kind: link.kind)
+                    .id(link.nightId ?? link.claimToken)
             }
         case .whichOne:
             if let night = model.night, let link = model.link {

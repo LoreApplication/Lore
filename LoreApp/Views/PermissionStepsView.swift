@@ -1334,6 +1334,8 @@ struct PermissionStepsView: View {
     @State private var pushShown = false
     @State private var alsoShown = false
     @State private var draft: PermMessageDraft? = nil
+    /// Someone's text is being written: a second tap meanwhile opened another over it.
+    @State private var drafting = false
     @State private var shareText: PermShareText? = nil
     @State private var searching = false
     @State private var addingMore = false
@@ -1914,8 +1916,14 @@ struct PermissionStepsView: View {
 
     private func sendInvite(_ p: PermPerson) {
         guard !model.sent.contains(p.key) else { model.show("Already sent to \(p.firstName)"); return }
+        guard !drafting else { return }
+        drafting = true
+        let screen = model.screen
         Task {
-            guard let d = await model.draft(for: p) else { return }
+            let written = await model.draft(for: p)
+            drafting = false
+            // Moved on to the next step meanwhile: nothing opens over it.
+            guard let d = written, model.screen == screen else { return }
             if MessageComposer.canSendText {
                 draft = d
             } else {

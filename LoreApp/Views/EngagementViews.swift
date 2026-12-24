@@ -393,6 +393,15 @@ struct LastNightSheet: View {
     let onClose: () -> Void
     /// Screenshots: the moment it is.
     var now = Date()
+    @ObservedObject private var blocks = BlockList.shared
+
+    init(nightDate: String, posts: [FeedPost], showScores: Bool, onClose: @escaping () -> Void, now: Date = Date()) {
+        self.nightDate = nightDate
+        _posts = State(initialValue: posts)
+        self.showScores = showScores
+        self.onClose = onClose
+        self.now = now
+    }
 
     /// What the sheet says about the nights on it. The weekend recap and On this day open it too: it
     /// called your own night from last year "Last night", from "people you follow", and offered to
@@ -463,6 +472,32 @@ struct LastNightSheet: View {
         .environment(\.nightScoresVisible, showScores)
         // The sheet holds its own copy of the cards, so the feed's re-signing doesn't reach it.
         .signedPhotoReload(id: nightDate) { await resignPhotos() }
+        .task { await loadSocial() }
+        // Blocked from a card in here: their nights go at once, as they do in the feed behind it.
+        .onChange(of: blocks.ids) { _, ids in
+            posts = posts.leavingOut(ids)
+            if posts.isEmpty { onClose() }
+        }
+    }
+
+    /// Reactions, comments and Hall of Fame for these nights. The feed loads them for its own
+    /// cards, but a night of yours opened from the recap or On this day isn't one of those.
+    @MainActor
+    func loadSocial() async {
+        let api = SupabaseAPI.shared
+        let ids = posts.filter { $0.isServerNight }.map(\.id)
+        guard api.isLoggedIn, !ids.isEmpty else { return }
+        let likedBefore = Dictionary(posts.map { ($0.id, $0.likedByMe) }, uniquingKeysWith: { first, _ in first })
+        let mineBefore = Dictionary(posts.map { ($0.id, $0.myReaction) }, uniquingKeysWith: { first, _ in first })
+        let stamps = ReactionWrites.shared.stamps(ids)
+        async let counts = try? api.fetchNightSocial(nightIds: ids)
+        async let reactions = api.fetchReactions(nightIds: ids)
+        async let flags = api.fetchHallOfFameFlags(nightIds: ids)
+        async let people = api.fetchHallOfFamePeople(nightIds: ids)
+        let (c, r, f, p) = await (counts, reactions, flags, people)
+        guard !Task.isCancelled else { return }
+        if let c { posts.apply(c, likedBefore: likedBefore, stamps: stamps) }
+        posts.apply(reactions: r, flags: f, people: p, asked: ids, mineBefore: mineBefore, stamps: stamps, me: api.userId)
     }
 
     /// Signs the cards' photo links again before they run out (and after one didn't load).

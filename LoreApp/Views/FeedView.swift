@@ -312,7 +312,10 @@ struct FeedView: View {
         .sheet(item: $inviteShare) { share in
             ShareSheet(items: [share.text])
         }
-        .sheet(item: $lastNight) { request in
+        .sheet(item: $lastNight, onDismiss: {
+            // A reaction or a comment made in there shows on the card behind it.
+            Task { await loadSocial() }
+        }) { request in
             LastNightSheet(nightDate: request.nightDate, posts: request.posts, showScores: showScores,
                            onClose: { lastNight = nil })
         }
@@ -648,22 +651,8 @@ struct FeedView: View {
             Task { await loadReactionsAndHallOfFame(ids) }
         }
         guard let rows = try? await SupabaseAPI.shared.fetchNightSocial(nightIds: ids) else { return }
-        let byNight = Dictionary(rows.map { ($0.nightId.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
-        for i in posts.indices {
-            guard let social = byNight[posts[i].id.lowercased()] else { continue }
-            posts[i].comments = social.commentCount
-            if posts[i].likedByMe == likedBefore[posts[i].id], ReactionWrites.shared.isCurrent(stamps, for: posts[i].id) {
-                posts[i].likes = social.likeCount
-                posts[i].likedByMe = social.likedByMe
-            } else {
-                // A like tapped while this was loading is newer than the answer, so the
-                // pill stays as it is. The count is still the server's: everyone
-                // else's likes, plus yours if the pill is on.
-                let others = social.likeCount - (social.likedByMe ? 1 : 0)
-                posts[i].likes = max(0, others + (posts[i].likedByMe ? 1 : 0))
-            }
-        }
-        seenAgain.received(posts, ids: Set(byNight.keys))
+        posts.apply(rows, likedBefore: likedBefore, stamps: stamps)
+        seenAgain.received(posts, ids: Set(rows.map { $0.nightId.lowercased() }))
     }
 
     /// Who reacted with which word, and the Hall of Fame marks, in their own requests after the
@@ -679,18 +668,7 @@ struct FeedView: View {
         async let flags = api.fetchHallOfFameFlags(nightIds: ids)
         async let people = api.fetchHallOfFamePeople(nightIds: ids)
         let (r, f, p) = await (reactions, flags, people)
-        let me = api.userId?.lowercased()
-        let asked = Set(ids.map { $0.lowercased() })
-        for i in posts.indices where asked.contains(posts[i].id.lowercased()) {
-            let key = posts[i].id.lowercased()
-            if let r, posts[i].myReaction == mineBefore[posts[i].id] ?? nil,
-               ReactionWrites.shared.isCurrent(stamps, for: key) {
-                posts[i].reactions = r[key] ?? []
-                posts[i].myReaction = posts[i].reactions.first { $0.userId.lowercased() == me }?.kind
-            }
-            if let f { posts[i].hallOfFame = f.contains(key) }
-            if let p { posts[i].hallOfFamePeople = p[key] ?? [] }
-        }
+        posts.apply(reactions: r, flags: f, people: p, asked: ids, mineBefore: mineBefore, stamps: stamps, me: api.userId)
         settleMix()
     }
 
@@ -850,7 +828,7 @@ extension FeedView {
                                      onAll: {
                                          let ids = Set(week.recap?.tiles.map(\.id) ?? [])
                                          let weekend = WeekRhythm.lastWeekend(before: Date(), calendar: .current)
-                                         let all = posts.filter { weekend.contains(nightDate: $0.nightDate ?? "") || ids.contains($0.id) }
+                                         let all = LastNightRequest.weekendNights(posts: posts, mine: weekMine, weekend: weekend, tiles: ids)
                                          lastNight = LastNightRequest(nightDate: weekend.friday, posts: all)
                                      })
                 }
@@ -1169,6 +1147,15 @@ extension FeedView {
 
 /// The Last night sheet's nights, as a sheet item.
 struct LastNightRequest: Identifiable {
+    /// The recap's "All": every one of its nights. Yours can be on it without being in the feed's
+    /// pages, and "All 3" opened two.
+    static func weekendNights(posts: [FeedPost], mine: [FeedPost], weekend: WeekendWindow,
+                              tiles: Set<String>) -> [FeedPost] {
+        let shown = Set(posts.map { $0.id.lowercased() })
+        return (posts + mine.filter { !shown.contains($0.id.lowercased()) })
+            .filter { weekend.contains(nightDate: $0.nightDate ?? "") || tiles.contains($0.id) }
+    }
+
     let nightDate: String
     let posts: [FeedPost]
     var id: String { nightDate }
@@ -1702,7 +1689,8 @@ struct FeedNightSkyPage: View {
     }
 
     private var stopRows: [NightSkyV4Stop] {
-        NightSkyV4Stops.rows(post.stops.map { (name: $0.name, minutes: $0.timeMinutes, highlight: $0.highlight) })
+        NightSkyV4Stops.rows(places: post.stops.map { (name: $0.name, minutes: $0.timeMinutes, highlight: $0.highlight,
+                                               area: $0.area, subtype: $0.subtype) })
     }
 
     var body: some View {
@@ -1946,7 +1934,7 @@ private struct FeedNightSkyStops: View {
     }
 }
 
-/// One stop on the timeline. A tap opens it in Maps.
+/// One stop on the timeline. A tap opens it in Maps; someone's place has nothing to open.
 private struct FeedNightSkyStopRow: View {
     let row: NightSkyV4Stop
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -1957,20 +1945,27 @@ private struct FeedNightSkyStopRow: View {
     static let numberFont = Facelift.Fonts.mono(11.5, relativeTo: .caption2, medium: true)
 
     var body: some View {
-        Link(destination: mapsURL(row.name)) {
-            HStack(alignment: .center, spacing: 14) {
-                dot
-                words
-            }
-            .frame(minHeight: CGFloat(NightSkyV4Stops.rowMinHeight))
-            .background(alignment: .leading) { rail }
-            .overlay(alignment: .bottom) { hairline }
-            .contentShape(Rectangle())
+        if row.isPrivate {
+            line.accessibilityElement(children: .combine)
+                .accessibilityLabel(row.spoken)
+        } else {
+            Link(destination: mapsURL(row.name, area: row.area)) { line }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(row.spoken)
+                .accessibilityHint("Opens in Maps")
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(row.spoken)
-        .accessibilityHint("Opens in Maps")
+    }
+
+    private var line: some View {
+        HStack(alignment: .center, spacing: 14) {
+            dot
+            words
+        }
+        .frame(minHeight: CGFloat(NightSkyV4Stops.rowMinHeight))
+        .background(alignment: .leading) { rail }
+        .overlay(alignment: .bottom) { hairline }
+        .contentShape(Rectangle())
     }
 
     /// The numbered dot: on `fill`, or filled with the text color on the last stop.

@@ -70,8 +70,10 @@ final class WeekSavedPlaces: ObservableObject {
     }
 
     var open: [SBWantToTry] { rows.filter { !$0.isDone } }
-    var keys: Set<String> { Set(open.map { WeekPlace.key($0.placeName) }) }
-    var places: [WeekPlace] { open.map { WeekPlace(name: $0.placeName, latitude: $0.lat, longitude: $0.lng) } }
+    /// The saved places. A saved night's row has the night's title for a name, which is no place.
+    private var openPlaces: [SBWantToTry] { open.filter { UserLists.nightId($0.sourceNightId) == nil } }
+    var keys: Set<String> { Set(openPlaces.map { WeekPlace.key($0.placeName) }) }
+    var places: [WeekPlace] { openPlaces.map { WeekPlace(name: $0.placeName, latitude: $0.lat, longitude: $0.lng) } }
     var dots: [SavedPlaceDot] {
         SavedPlaceDot.dots(rows.map { (name: $0.placeName, latitude: $0.lat, longitude: $0.lng, done: $0.isDone) })
     }
@@ -96,13 +98,16 @@ final class WeekSavedPlaces: ObservableObject {
     @MainActor
     func toggle(name: String, latitude: Double? = nil, longitude: Double? = nil) async -> String? {
         let key = WeekPlace.key(name)
+        let saved = openPlaces.first { WeekPlace.key($0.placeName) == key }
+        // Taking it off here would lose what was written on it, as on the place's own page.
+        if let note = saved?.note, !note.isEmpty { return PlacePage.hasNoteLine }
         guard busy.insert(key).inserted else { return nil }
         loads.beginChange()
         defer {
             busy.remove(key)
             if loads.endChange() { Task { @MainActor in await self.refresh() } }
         }
-        if let row = open.first(where: { WeekPlace.key($0.placeName) == key }) {
+        if let row = saved {
             let at = rows.firstIndex { $0.id == row.id } ?? 0
             rows.removeAll { $0.id == row.id }
             guard live else { return WeekCopy.removedToast }
@@ -716,7 +721,9 @@ enum WeekDraftWriter {
             stop.area = s.area
             stop.latitude = s.latitude
             stop.longitude = s.longitude
-            stop.timeMinutes = draft.hour * 60 + i * 75
+            // Past midnight it's 12:45 AM, not 24:45: later than a day has, the time was left out or
+            // sorted wrong.
+            stop.timeMinutes = steppedTime(draft.hour * 60, by: i * 75)
             return stop
         }
         let saved = store.save(flow)

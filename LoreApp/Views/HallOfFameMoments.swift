@@ -54,16 +54,38 @@ enum HallOfFameMomentData {
                                      neighborhood: OnThisDay.neighborhood(stops.map(\.area)))
     }
 
-    /// The Hall of Fame share card's data for the night.
-    static func shareData(_ nightId: String, model: AppModel, photoURLs: [String]) -> ShareCardData? {
+    /// The Hall of Fame share card's data for the night, as its own page makes it: the cover you
+    /// chose leads, and each photo has its stop, so someone's place stays off the card. `shown` are
+    /// the photos already on screen, for when the rest can't be read (offline).
+    @MainActor
+    static func card(_ nightId: String, model: AppModel, shown: [String] = []) async -> ShareCardData? {
         guard let key = key(nightId, in: model), let ev = model.db.evenings[key] else { return nil }
+        await NightCoverStore.shared.load(nightIds: [key])
+        let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true, covers: true)
+        return shareData(key, model: model, index: index, chosenCover: NightCoverStore.shared.chosen(for: key),
+                         shown: shown)
+    }
+
+    static func shareData(_ nightId: String, model: AppModel, index: NightPhotoIndex, chosenCover: String?,
+                          shown: [String] = []) -> ShareCardData? {
+        guard let key = key(nightId, in: model) else { return nil }
+        let photos = index.shareCardPhotosCoverFirst(nightId: key, stopIds: stops(key, model: model).map(\.id),
+                                                     chosen: chosenCover)
+        guard !photos.urls.isEmpty else { return shareData(key, model: model, photoURLs: shown) }
+        return shareData(key, model: model, photoURLs: photos.urls, photoStops: photos.stops)?
+            .sentAsItIs(coverChosen: NightCover.isChosen(chosenCover, in: index.refsByNight[key] ?? []))
+    }
+
+    private static func shareData(_ key: String, model: AppModel, photoURLs: [String],
+                                  photoStops: [String: Int] = [:]) -> ShareCardData? {
+        guard let ev = model.db.evenings[key] else { return nil }
         let stops = stops(key, model: model)
         return ShareCardData(
             title: ev.title, person: ev.person,
             score: NightRecapView.shareScore(key, model: model),
             dateLabel: formatShareCardDate(ev.date),
             venues: stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
-            photoURLs: photoURLs,
+            photoURLs: photoURLs, photoStops: photoStops,
             bandLabel: model.db.eveningBucket[key].map { band(for: $0).label },
             nightDate: ev.date,
             coverURL: photoURLs.first,
@@ -267,8 +289,7 @@ struct JanFirstPackView: View {
         guard !preparing, let night = nightToShare else { return }
         preparing = true
         Task { @MainActor in
-            let photos = await HallOfFameMomentData.photos(night.id)
-            if let data = HallOfFameMomentData.shareData(night.id, model: model, photoURLs: photos) {
+            if let data = await HallOfFameMomentData.card(night.id, model: model) {
                 send = HallOfFameSendRequest(data: data)
             }
             preparing = false
@@ -698,10 +719,7 @@ struct OnThisDayMemoryView: View {
         guard !preparing else { return }
         preparing = true
         Task { @MainActor in
-            // Tapped before the memory's photos were in: the card waits for them.
-            var urls = photos
-            if urls.isEmpty { urls = await HallOfFameMomentData.photos(night.id) }
-            if let data = HallOfFameMomentData.shareData(night.id, model: model, photoURLs: urls) {
+            if let data = await HallOfFameMomentData.card(night.id, model: model, shown: photos) {
                 send = HallOfFameSendRequest(data: data)
             }
             preparing = false

@@ -745,3 +745,27 @@ public enum BalancedLines {
         return lines
     }
 }
+
+// MARK: - Apple's name
+
+/// The name Sign in with Apple gave the clip, kept until the profile is made. Apple gives it only
+/// the first time someone continues, so a try that failed after it (no signal, say) made the next
+/// one's account with no name.
+public struct ClipAppleName {
+    static let key = "lore.clip.appleName"
+    let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    /// Apple's name when it gave one (kept from now on), else the kept one.
+    public func name(given: String?, family: String?) -> (given: String?, family: String?) {
+        if [given, family].contains(where: { !($0 ?? "").isEmpty }) {
+            defaults.set([given ?? "", family ?? ""], forKey: Self.key)
+            return (given, family)
+        }
+        guard let kept = defaults.stringArray(forKey: Self.key), kept.count == 2 else { return (given, family) }
+        return (kept[0].isEmpty ? nil : kept[0], kept[1].isEmpty ? nil : kept[1])
+    }
+
+    public func forget() { defaults.removeObject(forKey: Self.key) }
+}

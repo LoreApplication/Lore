@@ -1,0 +1,50 @@
+  203.6s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+  215.4s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  224.8s tap field you@email.com
+  226.6s type "casey@fake.lore"
+  230.1s tap field yourname
+  231.7s type "casey"
+  235.3s tap field Password
+  237.0s type "lorefake1"
+  237.1s probe sign-up-filled: 85 elements, snapshot 0.1 s
+  237.4s screenshot 01-sign-up-filled
+  239.4s tap Sign up
+  241.2s tap I'm 18 or older
+  246.4s slow: 5.2 s found the first-run intro
+  246.6s probe onboarding: 44 elements, snapshot 0.2 s
+  246.9s screenshot 02-onboarding
+  248.9s tap Log last night →
+  256.9s tap Add a stop
+  260.7s tap field Search a place
+  262.9s type "Taco Spot"
+  269.0s tap add stop Taco Spot
+  274.2s tap field Name the night
+  277.4s type "First night out"
+  285.6s tap Add a stop
+  289.7s tap field Search a place
+  291.8s type "Corner Bar"
+  297.3s tap add stop Corner Bar
+  298.9s probe first-night-filled: 64 elements, snapshot 0.2 s
+  299.2s screenshot 03-first-night-filled
+  303.3s tap Rank this night
+  308.4s tap gut take rank.bucket.loved
+  314.3s tap gut take rank.bucket.loved
+  314.5s ranking done after 2 answers
+  315.9s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  316.1s probe reveal: 51 elements, snapshot 0.1 s
+  316.3s screenshot 04-reveal
+  318.5s tap Done
+  321.0s probe share-the-night: 52 elements, snapshot 0.1 s
+  321.3s screenshot 05-share-the-night
+  331.2s tap Search for someone
+  335.8s tap field Search people
+  337.6s type "maya"
+  343.6s probe who-was-there-search: 105 elements, snapshot 0.2 s
+  343.9s screenshot 06-who-was-there-search
+  346.3s tap Skip
+  350.1s tap Done on Who was there?
+  365.9s slow: 8.9 s scrolling to "share.done" Button
+  366.8s tap Done on the share card
+  371.0s probe nights-after-first-night: 30 elements, snapshot 1.9 s
+  371.3s screenshot 07-nights-after-first-night
+  371.4s app_errors reported by the app: 12

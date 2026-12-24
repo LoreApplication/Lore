@@ -319,7 +319,8 @@ final class RankSession: ObservableObject {
     /// Night): it is only appended to its list, so its index there isn't a rank.
     var currentPositionText: String? {
         guard isValid, originalBucket != nil else { return nil }
-        let list = listFor()
+        // A stop with no rank is in its category's list too, and isn't one of the "of 5".
+        let list = curCategory == nil ? listFor() : listFor().filter { bucketOf($0) != nil }
         guard let i = list.firstIndex(of: curId) else { return nil }
         if let cat = curCategory { return "#\(i + 1) of \(list.count) in \(cat.label)" }
         return "#\(i + 1) of \(list.count)"

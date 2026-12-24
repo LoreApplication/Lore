@@ -92,6 +92,23 @@ final class AppleSignInTests: XCTestCase {
         XCTAssertTrue(auth.isLoggedIn)
     }
 
+    /// The name went between the check and the save. The session was ended all the same, so the next
+    /// name signed in with a session the server had already closed, and was signed out within the hour.
+    func testAUsernameTakenAtTheLastMomentCanBeChangedToo() async throws {
+        let auth = AuthModel()
+        let held = try await held(by: auth)
+        server.insertReply = (409, #"{"code":"23505","message":"duplicate key value violates unique constraint"}"#)
+        let taken = await auth.finishAppleSignUp(held, username: "maya", phone: nil, inviteCode: "")
+        XCTAssertEqual(taken, usernameTakenMessage)
+        XCTAssertEqual(requests("/auth/v1/logout").count, 0, "the session is still good")
+        XCTAssertFalse(auth.isLoggedIn)
+        server.insertReply = nil
+        let second = await auth.finishAppleSignUp(held, username: "dana", phone: nil, inviteCode: "")
+        XCTAssertNil(second)
+        XCTAssertTrue(auth.isLoggedIn)
+        XCTAssertEqual(requests("/auth/v1/logout").count, 0)
+    }
+
     func testAProfileThatDoesNotSaveLeavesThePhoneSignedOut() async throws {
         let auth = AuthModel()
         let held = try await held(by: auth)

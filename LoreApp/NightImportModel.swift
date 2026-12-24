@@ -461,8 +461,10 @@ extension ImportCard {
         var out = ImportCardEdits()
         let before = Dictionary(original.stops.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let now = Set(stops.map(\.id))
-        if title != original.title { out.title = title }
         out.removed = original.stops.map(\.id).filter { !now.contains($0) }
+        // Taking a stop off can take the calendar's name with it (`removeStop`), so then the name is
+        // kept even when it's the one that was suggested.
+        if title != original.title || !out.removed.isEmpty { out.title = title }
         for stop in stops {
             guard let old = before[stop.id] else {
                 out.added.append(ImportCardEdits.Stop(id: stop.id, place: ImportCardEdits.Place(stop.place),
@@ -838,6 +840,9 @@ final class NightImportModel: ObservableObject {
             }
             do {
                 let stops = try await match(night)
+                // Your nights can finish loading while the places are looked up: the check above, again,
+                // or a night you've logged comes up to be kept twice.
+                if loggedDates().contains(night.date) { continue }
                 if !stops.isEmpty {
                     turnedUp += 1
                     showedCard = true

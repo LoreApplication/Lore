@@ -347,11 +347,10 @@ struct LoreApp: App {
 /// - `settings-trends`, `settings-trends-off`: Data and privacy with Anonymous trends pushed, the
 ///   switch on (the default) or off. A fixed setting, never the server.
 /// - `import-one-page`: "Was this a night out?" (Add past nights) on a made-up night of three stops,
-///   with drawn placeholder photos on the map's pins. Bar Pisellino, a guess from photos, shows
-///   its next two likeliest places (Via Carota, Buvette) as one-tap pills; every stop has the House
-///   party and "Search another place" pills. `import-card-open`: the same with "Change" open on
-///   the second stop (all its other places, Search, House party, its time, its take and Remove). A
-///   `-dark` ending takes any of them in Dark mode.
+///   with drawn placeholder photos on the map's pins. Lore isn't sure of Bar Pisellino, so it shows
+///   its three likeliest places; the other two are sure, with only Change. `import-card-open`: the
+///   same with "Change" open on the second stop (all its other places, Search, House party, its time,
+///   its take and Remove). A `-dark` ending takes any of them in Dark mode.
 /// - `import-card-photos`: the same night with "Tap a photo" done: the pager on Dante's first
 ///   photo, "Added to the night". `import-card-photos-off`: that photo unchecked ("Not added").
 /// - `import-card-search`: "Search" on Bar Pisellino: "Where were you?", with "Via Carota" typed.
@@ -1428,7 +1427,11 @@ private struct ShotImportCard: View {
                                    place("Buvette", .dinner, 40.7327, -74.0049),
                                    place("Little Branch", .drinks, 40.7302, -74.0047)],
                     arrivedAt: at(12, 22, 45), photoCount: 4, eventTitle: nil,
-                    timeZone: newYork, photoIds: ["p1", "p2", "p3", "p4"]),
+                    timeZone: newYork, photoIds: ["p1", "p2", "p3", "p4"],
+                    verdict: DeepvisionVerdict(confidence: 0.4, decision: .likely, fired: [.gps]),
+                    topOptions: [DeepvisionOption(place: place("Bar Pisellino", .drinks, 40.7331, -74.0040), distance: 9),
+                                 DeepvisionOption(place: place("Via Carota", .dinner, 40.7332, -74.0043), distance: 27),
+                                 DeepvisionOption(place: place("Buvette", .dinner, 40.7327, -74.0049), distance: 64)]),
         MatchedStop(id: "3", place: place("Employees Only", .drinks, 40.7335, -74.0062), alternatives: [],
                     arrivedAt: at(13, 0, 15), photoCount: 2, eventTitle: nil,
                     timeZone: newYork, photoIds: ["e1", "e2"]),

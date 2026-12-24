@@ -200,6 +200,10 @@ final class RankSessionRerankTests: XCTestCase {
         db.catRanks[.dinner] = ["d1", "d2"]
         XCTAssertEqual(RankSession(rerank: .stop("d2"), db: db).currentPositionText, "#2 of 2 in Dinner")
         XCTAssertEqual(RankSession(rerank: .night("n2"), db: db).currentPositionText, "#2 of 3")
+        // A stop from "I was there" is in the list with no rank: it isn't one of the "of 2".
+        db.items["there"] = Venue(id: "there", name: "There", category: .dinner, eveningId: "n1", bucket: nil)
+        db.catRanks[.dinner] = ["d1", "d2", "there"]
+        XCTAssertEqual(RankSession(rerank: .stop("d2"), db: db).currentPositionText, "#2 of 2 in Dinner")
     }
 
     // MARK: Score visibility in the app model

@@ -505,7 +505,7 @@ struct ImportCardView: View {
     /// On a stop from the morning after the night (brunch the next day).
     static let nextDayLabel = "Next day"
     static let searchAction = "Search"
-    /// The search on a closed card, beside the house party pill: the place isn't one of the choices.
+    /// The morning draft's search, beside its house party pill: the place isn't one of the choices.
     static let searchAnotherAction = "Search another place"
     static let mapCaption = "Tap a photo to see them all"
     static let chooseAction = "Choose"
@@ -771,13 +771,13 @@ struct ImportCardView: View {
         .accessibilityHint(open ? "" : "Its place, its time or your take, or take it off the night")
     }
 
-    /// The next likeliest places for a stop guessed from photos, as pills on the closed card:
-    /// one tap fixes a wrong guess. With the guess itself on the card, that's its top three. The rest
-    /// stay under "Change".
+    /// The next likeliest places for a stop Lore isn't sure of, as pills on the closed card, when it
+    /// has no `unsureChoices` to show: one tap fixes a wrong guess. A sure stop has none: the rest of
+    /// its places, a house party and Search are under "Change".
     static let quickAlternativeCount = 2
 
     static func quickAlternatives(_ stop: MatchedStop) -> [ImportPlace] {
-        stop.photoCount > 0 ? Array(listedAlternatives(stop).prefix(quickAlternativeCount)) : []
+        stop.isUnsure && stop.photoCount > 0 ? Array(listedAlternatives(stop).prefix(quickAlternativeCount)) : []
     }
 
     /// The stop's other places as pills show them: by name, so each name once and never the place
@@ -788,7 +788,7 @@ struct ImportCardView: View {
 
     /// The stop's top places when Lore isn't sure which it was (`MatchedStop.unsureOptions`): the
     /// guess first, then the next likeliest, three at most. One tap picks one; tapping the guess
-    /// confirms it. Empty for a sure stop, which keeps the two quick pills.
+    /// confirms it. Empty for a sure stop.
     static func unsureChoices(_ stop: MatchedStop) -> [DeepvisionOption<ImportPlace>] {
         Array(stop.unsureOptions.prefix(Deepvision.optionCount))
     }
@@ -799,15 +799,6 @@ struct ImportCardView: View {
         "\(option.place == stop.place ? "Keep" : "Choose") \(option.spokenLabel())"
     }
 
-    /// "Search another place" shows on a closed card guessed from photos, until the person picks. A
-    /// stop from the calendar alone was named by its event, so there's nothing to second-guess.
-    static func offersSearch(_ stop: MatchedStop) -> Bool { stop.photoCount > 0 && !stop.pickedByHand }
-
-    /// So does the house party pill, unless the stop is someone's place already.
-    static func offersHouseParty(_ stop: MatchedStop) -> Bool {
-        offersSearch(stop) && !PrivatePlace.isPrivate(subtype: stop.place.subtype)
-    }
-
     /// The open card's house party pill: unless the stop is someone's place, or "Someone's place" is on
     /// its list already (it was picked, then changed).
     static func listsHouseParty(_ stop: MatchedStop) -> Bool {
@@ -816,8 +807,7 @@ struct ImportCardView: View {
             && !stop.alternatives.contains { PlaceChoices.isSame($0, party) }
     }
 
-    /// What VoiceOver says for the closed card's two ways out. They name the stop, since every
-    /// card has them.
+    /// What VoiceOver says for the morning draft's two ways out while it asks "Were you here?".
     static func housePartyLabel(for name: String) -> String { "\(PrivatePlace.defaultName) instead of \(name)" }
     static func searchLabel(for name: String) -> String { "\(searchAnotherAction) instead of \(name)" }
 
@@ -827,8 +817,7 @@ struct ImportCardView: View {
     static func housePartyId(stop number: Int) -> String { "stop.\(number).houseParty" }
     static func searchId(stop number: Int) -> String { "stop.\(number).search" }
 
-    /// The closed card's one-tap answers: the top three places when Lore isn't sure (or the next
-    /// two when it is), then the house party pill and Search for when it was none of them.
+    /// The closed card's one-tap answers, only while Lore isn't sure of the stop: its likeliest places.
     @ViewBuilder
     private func quickFixes(_ stop: MatchedStop, number: Int) -> some View {
         let choices = Self.unsureChoices(stop)
@@ -846,22 +835,12 @@ struct ImportCardView: View {
                 }
             }
         }
-        if !quick.isEmpty || Self.offersSearch(stop) {
+        if !quick.isEmpty {
             ChipFlow(spacing: Theme.spaceSM) {
                 ForEach(Array(quick.enumerated()), id: \.offset) { i, place in
                     ImportPill(title: place.name, icon: Self.icon(for: place), label: "Change to \(place.name)") { pick(place, for: stop) }
                         // The guess, on the card already, is the first choice.
                         .accessibilityIdentifier(Self.choiceId(stop: number, rank: i + 2))
-                }
-                if Self.offersHouseParty(stop) {
-                    ImportPill(title: PrivatePlace.defaultName, icon: PrivatePlace.icon, accent: true,
-                               label: Self.housePartyLabel(for: stop.place.name)) { pickHouseParty(for: stop) }
-                        .accessibilityIdentifier(Self.housePartyId(stop: number))
-                }
-                if Self.offersSearch(stop) {
-                    ImportPill(title: Self.searchAnotherAction, icon: "magnifyingglass", accent: true,
-                               label: Self.searchLabel(for: stop.place.name)) { searching = SearchingStop(stop: stop) }
-                        .accessibilityIdentifier(Self.searchId(stop: number))
                 }
             }
         }

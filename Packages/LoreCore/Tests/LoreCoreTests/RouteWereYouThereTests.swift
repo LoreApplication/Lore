@@ -218,4 +218,37 @@ final class RouteWereYouThereTests: XCTestCase {
         XCTAssertEqual(d.stops[1].latitude, 40.7)
         XCTAssertEqual(d.person(sam)?.nightId, "s-night")
     }
+
+    // MARK: Kept on the phone
+
+    /// Added offline, then Lore was closed: the night came back with the stop, but the stop was in no
+    /// list, so search and Lists didn't have the place.
+    func testAStopKeptOnThePhoneComesBackIntoItsList() throws {
+        let before = library(mine)
+        let added = try XCTUnwrap(RouteWereYouThere.adding(RouteWereYouThere.stop(from: display.stops[2], id: "new"),
+                                                           to: "n", in: before))
+        let kept = try XCTUnwrap(OutboxNight.forEdit(nightId: "n", in: added, ownerId: me, now: Date()))
+        var loaded = before
+        kept.replace(in: &loaded)
+        XCTAssertEqual(loaded.evenings["n"]?.stopIds, ["v1", "v2", "new"])
+        XCTAssertEqual(loaded.catRanks[.drinks], ["v1", "v2", "new"], "last, as when it was added")
+        kept.replace(in: &loaded)
+        XCTAssertEqual(loaded.catRanks[.drinks], ["v1", "v2", "new"], "once")
+    }
+
+    // MARK: A private place, said once
+
+    func testAHiddenPlaceSaysItIsPrivateOnce() throws {
+        var n = night
+        n.stops[3].privateKind = "Private place"
+        XCTAssertEqual(n.stops[3].kindLine, "Private place", "under its own name, for someone who was there")
+        let hidden = try XCTUnwrap(n.display(for: me).stops.last)
+        XCTAssertEqual(hidden.name, "A private place")
+        XCTAssertNil(hidden.kindLine)
+        n.stops[3].area = "Bed-Stuy"
+        let there = try XCTUnwrap(n.display(for: me).stops.last)
+        XCTAssertEqual(there.name, "A private place in Bed-Stuy")
+        XCTAssertNil(there.kindLine)
+        XCTAssertEqual(display.stops[2].kindLine, Category.drinks.label)
+    }
 }

@@ -350,6 +350,10 @@ public struct OutboxNight: Codable, Identifiable {
             }
             d.catRanks[v.category] = ids
         }
+        // A stop with no rank goes last in its list, as it does in a library that loads.
+        for v in stops where v.bucket == nil && d.catRanks[v.category]?.contains(v.id) != true {
+            d.catRanks[v.category, default: []].append(v.id)
+        }
         for h in highlights { d.highlights.insert(h) }
         guard !d.eveningRank.contains(id) else { return }
         if let b = bucket {

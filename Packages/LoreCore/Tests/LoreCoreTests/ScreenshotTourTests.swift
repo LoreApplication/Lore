@@ -461,7 +461,8 @@ final class ScreenshotTourTests: XCTestCase {
     func testTheGuideIsInTheTour() throws {
         let screens = try defaultScreens()
         let views = try text("LoreApp/Views/FirstStepsViews.swift")
-        for name in ["guide-feed", "guide-plan", "guide-people", "guide-lit", "guide-sky", "guide-sky-new"] {
+        for name in ["guide-feed", "guide-plan", "guide-people", "guide-lit", "guide-sky", "guide-sky-new",
+                     "guide-log", "guide-log-first"] {
             XCTAssertTrue(screens.contains(name) && screens.contains(name + "-dark"), "\(name) isn't shot on PRs")
             XCTAssertTrue(views.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }

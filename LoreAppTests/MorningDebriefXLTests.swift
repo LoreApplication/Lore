@@ -34,15 +34,23 @@ final class MorningDebriefXLTests: XCTestCase {
         return found.sorted { $0.frame.height > $1.frame.height }
     }
 
+    private static let morning = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 10)) ?? Date()
+
     private func debrief(username: String) -> MorningDebriefView {
         let auth = AuthModel()
         auth.currentUsername = username
-        return MorningDebriefView(model: AppModel(), auth: auth, isPresented: .constant(true),
-                                  detectedPlace: "Dante", onEditNight: { _ in }, onStartNight: {})
+        // Last night, logged: the recap.
+        let model = AppModel()
+        model.db.evenings["n1"] = Evening(id: "n1", title: "WV Holiday Bar Crawl", person: "Sam and Ava",
+                                          date: "2026-12-19", stopIds: [])
+        model.db.eveningRank = ["n1"]
+        model.db.eveningBucket["n1"] = .loved
+        return MorningDebriefView(model: model, auth: auth, isPresented: .constant(true),
+                                  onEditNight: { _ in }, now: { Self.morning })
     }
 
     /// Regression (#123 XL review): the debrief was a fixed-height stack, so at accessibility
-    /// sizes SwiftUI squeezed its text and cut it off ("Good morning, ma…", "Log it before…").
+    /// sizes SwiftUI squeezed its text and cut it off ("Good morning, ma…").
     /// It now scrolls: the copy keeps its full height and the screen scrolls instead.
     func testDebriefScrollsInsteadOfCuttingTextAtAccessibilitySizes() {
         for size in [DynamicTypeSize.accessibility3, .accessibility5] {

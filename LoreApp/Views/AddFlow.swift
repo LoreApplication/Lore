@@ -120,6 +120,7 @@ struct AddFlowView: View {
                 LogNightView(flow: $flow, auth: auth, draft: draft, newYearsEve: newYearsEve,
                              onClose: { isPresented = false },
                              photoSource: flow.isImport || flow.taggedFromNightId != nil ? nil : DeviceNightDraftSources.shared,
+                             makeDraft: { AutoDraftModel.onThisPhone($0, model: model) },
                              pastPlaces: pastPlaces)
             case "rank":
                 if let session = rankSession {
@@ -612,6 +613,9 @@ struct LogNightView: View {
     var photoSource: NightDraftSources? = nil
     /// "Not a night out" answers (`NightDraftDismissalStore`): a dismissed night isn't filled in.
     var dismissals: NightDraftDismissalStore = .shared
+    /// The night's draft, with what this account knows: its places, and what was answered on the
+    /// morning's draft. Nil (tests): from `photoSource` alone.
+    var makeDraft: ((String) -> AutoDraftModel)? = nil
     /// Your own past places, for when there's nothing from the photos.
     var pastPlaces: [LogPastPlace] = []
     /// Screenshots: the pins already down.
@@ -839,7 +843,9 @@ struct LogNightView: View {
             if drafting {
                 HStack(spacing: Theme.spaceSM) {
                     ProgressView()
-                    Text(PhotoSuggestText.reading(date: flow.date)).lnMono(11.5).foregroundColor(LN.text2)
+                    // Not "photos" when they're off: then it's from the calendar and the places Lore noticed.
+                    Text(photoAccess == .allowed ? PhotoSuggestText.reading(date: flow.date)
+                         : "Filling in \(PhotoSuggestText.day(flow.date))").lnMono(11.5).foregroundColor(LN.text2)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44)
             } else if shownPins == nil {
@@ -1065,13 +1071,16 @@ struct LogNightView: View {
         guard !triedPhotos else { return }
         triedPhotos = true
         readPhotoAccess()
-        // New Year's Eve fills in from the places Lore noticed too, with photos off.
-        guard photoAccess == .allowed || isNYE else { return }
         // A night you said wasn't a night out stays empty here too, unless new photos came (#370).
         guard !dismissals.isDismissed(nightDate: flow.date, sources: source, calendar: .current) else { return }
         let night = flow.date
+        // With photos off, the places Lore noticed and the calendar can still fill it in.
+        if photoAccess != .allowed && !isNYE {
+            let found = await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: source, dismissals: dismissals)
+            guard found, flow.date == night, flow.stops.isEmpty else { return }
+        }
         draftingNight = night
-        let model = AutoDraftModel(nightDate: night, sources: source, dismissals: dismissals)
+        let model = makeDraft?(night) ?? AutoDraftModel(nightDate: night, sources: source, dismissals: dismissals)
         await model.build()
         guard model.phase == .ready, flow.stops.isEmpty else { draftingNight = nil; return }
         // Rank waits for these, so never for long: one only in iCloud can take minutes.
@@ -1098,6 +1107,9 @@ struct LogNightView: View {
         draftingNight = nil
         // The date was changed while the photos were read: those stops are another night's.
         guard flow.date == night, flow.stops.isEmpty, !drafts.isEmpty else { return }
+        // What was already typed or chosen on the morning's draft.
+        if flow.title.isEmpty { flow.title = model.title }
+        if model.onlyMe { flow.onlyMe = true }
         photoNight = night
         photoCount = model.stops.reduce(0) { $0 + $1.photoIds.count }
         eventTitle = model.stops.compactMap(\.eventTitle).first

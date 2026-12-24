@@ -1,8 +1,8 @@
 import XCTest
 @testable import LoreCore
 
-/// New night out opens on the night you mean (`defaultLogNightDate`), and "+" opens last night's
-/// draft only when that night is the one it would open on (`NightDraftRules.plusDraftNight`).
+/// New night out opens on the night you mean (`defaultLogNightDate`), and the feed asks about
+/// last night only while that night is the one it would open on (`NightDraftRules.lastNightToLog`).
 final class DefaultLogNightDateTests: XCTestCase {
 
     private func calendar(_ id: Calendar.Identifier = .gregorian, zone: String = "America/New_York") -> Calendar {
@@ -98,55 +98,55 @@ final class DefaultLogNightDateTests: XCTestCase {
         XCTAssertEqual(night(2026, 12, 12, 20, cal: cal), "2026-12-12")
     }
 
-    // MARK: "+" and last night's draft
+    // MARK: Last night, still to log
 
-    private func plus(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int = 0,
+    private func toLog(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int = 0,
                       logged: Set<String> = [], cal: Calendar? = nil) -> String? {
         let cal = cal ?? calendar()
-        return NightDraftRules.plusDraftNight(now: at(y, m, d, h, min, in: cal), calendar: cal,
+        return NightDraftRules.lastNightToLog(now: at(y, m, d, h, min, in: cal), calendar: cal,
                                               loggedNightDates: logged)
     }
 
-    func testPlusOffersLastNightsDraftTheMorningAfter() {
-        XCTAssertEqual(plus(2026, 12, 12, 7, 0), "2026-12-11")
-        XCTAssertEqual(plus(2026, 12, 12, 11), "2026-12-11")
-        XCTAssertEqual(plus(2026, 12, 12, 16, 59), "2026-12-11")
+    func testLastNightIsToLogTheMorningAfter() {
+        XCTAssertEqual(toLog(2026, 12, 12, 7, 0), "2026-12-11")
+        XCTAssertEqual(toLog(2026, 12, 12, 11), "2026-12-11")
+        XCTAssertEqual(toLog(2026, 12, 12, 16, 59), "2026-12-11")
     }
 
-    func testPlusOffersNoDraftWhileTheNightIsGoing() {
-        XCTAssertNil(plus(2026, 12, 12, 1))
-        XCTAssertNil(plus(2026, 12, 12, 6, 59))
+    func testNothingIsToLogWhileTheNightIsGoing() {
+        XCTAssertNil(toLog(2026, 12, 12, 1))
+        XCTAssertNil(toLog(2026, 12, 12, 6, 59))
     }
 
-    func testPlusOffersNoDraftFrom5PM() {
-        // The morning debrief can still draft last night until 7 PM; "+" is for tonight by then.
+    func testNothingIsToLogFrom5PM() {
+        // The morning debrief can still draft last night until 7 PM; Lore is about tonight by then.
         XCTAssertEqual(NightDraftRules.draftNight(now: at(2026, 12, 12, 18, in: calendar()), calendar: calendar()),
                        "2026-12-11")
-        XCTAssertNil(plus(2026, 12, 12, 17, 0))
-        XCTAssertNil(plus(2026, 12, 12, 18))
-        XCTAssertNil(plus(2026, 12, 12, 22))
+        XCTAssertNil(toLog(2026, 12, 12, 17, 0))
+        XCTAssertNil(toLog(2026, 12, 12, 18))
+        XCTAssertNil(toLog(2026, 12, 12, 22))
     }
 
-    func testPlusOffersNoDraftOnceLastNightIsLogged() {
-        XCTAssertNil(plus(2026, 12, 12, 10, logged: ["2026-12-11"]))
+    func testNothingIsToLogOnceLastNightIsLogged() {
+        XCTAssertNil(toLog(2026, 12, 12, 10, logged: ["2026-12-11"]))
     }
 
-    func testPlusOpensTheDraftEvenAfterTheDebriefAskedAboutIt() {
-        // The debrief asks once; "+" is someone asking, so it still opens the draft.
+    func testItIsStillToLogAfterTheDebriefAskedAboutIt() {
+        // The debrief asks once; the feed's card stays until it's logged or closed.
         let cal = calendar()
         let now = at(2026, 12, 12, 10, in: cal)
         XCTAssertNil(NightDraftRules.promptNight(now: now, calendar: cal, loggedNightDates: [],
                                                  debriefShownNight: "2026-12-11"))
-        XCTAssertEqual(plus(2026, 12, 12, 10), "2026-12-11")
+        XCTAssertEqual(toLog(2026, 12, 12, 10), "2026-12-11")
     }
 
-    func testPlusDraftNightIsAlwaysTheNightTheFormWouldOpenOn() {
+    func testLastNightToLogIsAlwaysTheNightTheFormWouldOpenOn() {
         let cal = calendar()
         var now = at(2026, 12, 12, 0, in: cal)
         let end = at(2026, 12, 13, 0, in: cal)
         while now < end {
             for logged in [Set<String>(), ["2026-12-11"]] {
-                if let draft = NightDraftRules.plusDraftNight(now: now, calendar: cal, loggedNightDates: logged) {
+                if let draft = NightDraftRules.lastNightToLog(now: now, calendar: cal, loggedNightDates: logged) {
                     XCTAssertEqual(draft, defaultLogNightDate(now: now, calendar: cal, loggedNightDates: logged))
                 }
             }
@@ -154,12 +154,12 @@ final class DefaultLogNightDateTests: XCTestCase {
         }
     }
 
-    func testPlusUsesThePhonesTimeZone() {
+    func testLastNightToLogUsesThePhonesTimeZone() {
         // 15:00 UTC on Dec 12: 10 AM in New York and 3 PM in London (draft); midnight in Tokyo
         // and 10 PM in Bangkok (none).
         let instant = self.at(2026, 12, 12, 15, in: calendar(zone: "UTC"))
         func draft(_ zone: String) -> String? {
-            NightDraftRules.plusDraftNight(now: instant, calendar: calendar(zone: zone), loggedNightDates: [])
+            NightDraftRules.lastNightToLog(now: instant, calendar: calendar(zone: zone), loggedNightDates: [])
         }
         XCTAssertEqual(draft("America/New_York"), "2026-12-11")
         XCTAssertEqual(draft("Europe/London"), "2026-12-11")

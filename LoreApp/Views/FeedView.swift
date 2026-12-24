@@ -784,9 +784,15 @@ extension FeedView {
         let me = weekMeId
         let mine = WeekFeedPlan.ranked(weekMine.map { $0.weekNight(me: me) })
         let index = WeekNightIndex.shared
-        let saved = weekSaved.places.map { p in
-            WeekPlace(name: p.name, area: p.area ?? index.nights.lazy.flatMap(\.stops).first { $0.key == p.key }?.area,
-                      latitude: p.latitude, longitude: p.longitude)
+        // Written out: as one expression the compiler gives up on it.
+        var knownAreas: [String: String] = [:]
+        for night in index.nights {
+            for stop in night.stops where knownAreas[stop.key] == nil { knownAreas[stop.key] = stop.area }
+        }
+        var saved: [WeekPlace] = []
+        for p in weekSaved.places {
+            let area: String? = p.area ?? knownAreas[p.key]
+            saved.append(WeekPlace(name: p.name, area: area, latitude: p.latitude, longitude: p.longitude))
         }
         return WeekFeedPlan.make(nights: posts.map { $0.weekNight(me: me) }, mine: mine, saved: saved, seen: weekSeen,
                                  publicNights: [], catalog: Self.weekCatalog, trend: nil,

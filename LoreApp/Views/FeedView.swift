@@ -147,7 +147,7 @@ struct FeedView: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
             }
             // Only you see this, about your own nights, and only you decide.
-            JoinedLinkCards(offers: joinedOffers, onAnswer: onAnswerJoined)
+            if topCard == .joined { JoinedLinkCards(offers: joinedOffers, onAnswer: onAnswerJoined) }
             FirstStepsFeed(showsGuide: topCard == .guide, showsNight: emptyState != .none,
                            suggested: suggested, following: followingSuggested)
             if showsFirstRun {
@@ -156,7 +156,7 @@ struct FeedView: View {
                 // The week's lead: last weekend early in the week, a plan from a saved place later.
                 if let week, !isLoading { weekLead(week) }
                 // "Were you out?" or the friends-went-out card, at the very top.
-                leadCard
+                if topCard == .lastNight { leadCard }
 
                 inviteAndFindFriends
 
@@ -806,8 +806,8 @@ extension FeedView {
         Group {
             if let recap = week.recap {
                 VStack(spacing: 12) {
-                    // The guide asks about the weekend itself.
-                    if recap.showsAddRow, !firstSteps.isActive { WeekAddRow(meName: "you", onAdd: onAddWeekend) }
+                    // The guide asks about the weekend itself, and another card's question comes first.
+                    if recap.showsAddRow, !firstSteps.isActive, topCard == nil { WeekAddRow(meName: "you", onAdd: onAddWeekend) }
                     WeekendRecapCard(recap: recap,
                                      photos: Dictionary(recap.tiles.map { ($0.id, weekCover($0.id) ?? "") }.filter { !$0.1.isEmpty },
                                                         uniquingKeysWith: { a, _ in a }),
@@ -1018,8 +1018,10 @@ extension FeedView {
     /// Once it shows, it is today's prompt, and that night's pending reminder is dropped.
     @MainActor
     private func loadWereYouOut() async {
-        // A morning card: not asked for at night (`isMorningPromptTime`).
-        guard isMorningPromptTime(now: Date(), calendar: .current) else {
+        // A morning card: not asked for at night (`isMorningPromptTime`). Nor while a card above it is
+        // asking: it wouldn't show, and would still use up the morning's one prompt.
+        guard isMorningPromptTime(now: Date(), calendar: .current),
+              !firstSteps.newYearsCard, joinedOffers.isEmpty else {
             wereYouOut = nil
             return
         }

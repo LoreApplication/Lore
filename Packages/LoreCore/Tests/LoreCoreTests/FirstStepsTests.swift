@@ -219,6 +219,18 @@ final class FirstStepsTests: XCTestCase {
         XCTAssertNil(FeedTopCard.pick([]))
     }
 
+    /// The feed asks `FeedTopCard` before drawing each of them. Without it, New Year's, "Is this the
+    /// Theo…", "Were you out?" and "Out this weekend?" could all ask at once.
+    func testTheFeedDrawsOnlyTheTopCard() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let feed = try String(contentsOf: root.appendingPathComponent("LoreApp/Views/FeedView.swift"), encoding: .utf8)
+        XCTAssertTrue(feed.contains("if topCard == .joined { JoinedLinkCards("))
+        XCTAssertTrue(feed.contains("if topCard == .lastNight { leadCard }"))
+        XCTAssertTrue(feed.contains("showsGuide: topCard == .guide"))
+        XCTAssertTrue(feed.contains("!firstSteps.isActive, topCard == nil { WeekAddRow("))
+    }
+
     func testTheCopyHasNoCountsOrPressure() {
         let questions: [GuideQuestion] = [.foundNights, .lastNight("2026-11-20"), .weekend(["2026-11-13"]),
                                           .plan(.tonight), .plan(.weekend), .plan(.nextWeekend),

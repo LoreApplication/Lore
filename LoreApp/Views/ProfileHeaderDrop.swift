@@ -58,6 +58,8 @@ struct ProfileHeaderDropIn<Content: View>: View {
     let visit: Int
     /// False on a fixed screenshot: the tile is in place at once.
     var plays = true
+    /// Unit tests are held still; the drop's own test passes false to watch it fall.
+    var still = MotionEnv.still
     @ViewBuilder let content: () -> Content
 
     @State private var dropped = false
@@ -70,7 +72,7 @@ struct ProfileHeaderDropIn<Content: View>: View {
     /// `MotionEnv.still` (the screenshot harness, unit tests, the simulator journeys): in place
     /// at once, like every other entrance of the motion pass.
     private var entrance: ProfileHeaderMotion.Entrance {
-        ProfileHeaderMotion.entrance(reduceMotion: reduceMotion, plays: plays && !MotionEnv.still)
+        ProfileHeaderMotion.entrance(reduceMotion: reduceMotion, plays: plays && !still)
     }
 
     private var yOffset: CGFloat {
@@ -80,6 +82,9 @@ struct ProfileHeaderDropIn<Content: View>: View {
     var body: some View {
         content()
             .background { heightProbe }
+            // The tile falls as one piece. Without this each view inside animates its own position,
+            // and a photo that loads mid-fall has no animation to join: it shows up at the end spot.
+            .geometryGroup()
             .offset(y: yOffset)
             .onPreferenceChange(ProfileHeaderMetricsKey.self) { (metrics: ProfileHeaderMetrics) in
                 if let height = metrics.tileHeight { tileHeight = height }

@@ -156,7 +156,8 @@ struct SpotRow: View {
     }
 
     private var indexLabel: some View {
-        Text("\(index)").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+        // A place you haven't ranked has no number.
+        Text(v.bucket == nil ? "" : "\(index)").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
             .lineLimit(1).fixedSize()
             .frame(minWidth: 22)
     }

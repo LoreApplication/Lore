@@ -17,7 +17,10 @@ struct SharedRouteList: View {
     var onCard = false
     /// The card's room: later stops become "+N more stops".
     var maxStops: Int? = nil
+    /// Your own night's page: "I was there", and Edit and Undo on a stop just added. Nil elsewhere.
+    var actions: SharedRouteActions? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var shownStops: [(index: Int, stop: OverlapStop)] {
         let all = Array(display.stops.enumerated()).map { (index: $0.offset, stop: $0.element) }
@@ -38,13 +41,15 @@ struct SharedRouteList: View {
                 }
                 SharedRouteRow(display: display, stop: item.stop,
                                caption: story.first(where: \.isStopCaption).map { $0.text(names: display.names($0)) },
-                               onCard: onCard, stacked: typeSize.isAccessibilitySize && !onCard)
+                               onCard: onCard, stacked: typeSize.isAccessibilitySize && !onCard,
+                               actions: onCard ? nil : actions)
             }
             if let maxStops, display.stops.count > maxStops {
                 Text("+\(display.stops.count - maxStops) more stops")
                     .font(.system(size: 10, weight: .medium)).foregroundColor(GroupCardInk.muted)
             }
         }
+        .animation(actions == nil ? nil : OverlapMotion.animation(reduceMotion), value: display)
     }
 
     /// One grey line between stops, with the face of whoever it's about.
@@ -72,10 +77,23 @@ private struct SharedRouteRow: View {
     let onCard: Bool
     /// At accessibility sizes: the time above the name, and faces wrapping below.
     let stacked: Bool
+    var actions: SharedRouteActions? = nil
 
     private var mine: Bool { display.isMine(stop) }
 
     var body: some View {
+        // The buttons are elements of their own, after the stop.
+        VStack(alignment: .leading, spacing: 0) {
+            row
+            if let actions {
+                SharedRouteStopActions(stop: stop, actions: actions)
+                    // Under the stop's name.
+                    .padding(.leading, stacked ? 0 : (mine ? 96 : 108))
+            }
+        }
+    }
+
+    private var row: some View {
         Group {
             if stacked {
                 VStack(alignment: .leading, spacing: Theme.spaceXS) {
@@ -152,7 +170,7 @@ private struct SharedRouteRow: View {
     /// The faces that were there, at most 4 and "+N". None when everyone was everywhere: then the
     /// faces show once, at the top.
     @ViewBuilder private var faces: some View {
-        if display.pathsDiffer {
+        if display.pathsDiffer || actions?.keepsFaces == true {
             let f = display.faces(at: stop)
             let size: CGFloat = onCard ? 18 : 24
             if stacked {

@@ -104,6 +104,7 @@ invite-who invite-who-dark invite-who-light invite-who-added invite-who-new invi
 motion-trails motion-trails-dark motion-strings motion-strings-dark motion-count-mid
 invite-activity-ask invite-activity-ask-light invite-night-ask invite-night-asked invite-night-ask-light
 prompts-activity prompts-activity-dark prompts-activity-more prompts-activity-more-dark
+route-were-you-there route-were-you-there-dark route-added route-added-dark
 week-mon-feed-dark week-mon-feed-quiet-dark week-mon-explore-dark week-mon-trending-dark week-thu-feed-dark
 week-thu-explore-dark week-thu-ideas-dark week-sat-feed-dark week-sat-explore-dark week-sat-tonight-dark
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark

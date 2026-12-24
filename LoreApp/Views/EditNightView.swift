@@ -2,9 +2,11 @@ import SwiftUI
 import LoreCore
 
 /// Where Edit night opens. The night page's ••• opens it on the part it named: "Add a stop" on
-/// the add-a-stop search (focused), "Add photos" on the stops (each stop takes its photos).
+/// the add-a-stop search (focused), "Add photos" on the stops (each stop takes its photos). The
+/// shared route's Edit opens it on that stop.
 enum EditNightFocus: Equatable {
     case details, addStop, photos
+    case stop(String)
 
     static let addStopAnchor = "edit-night-add-stop"
     static let stopsAnchor = "edit-night-stops"
@@ -15,6 +17,8 @@ enum EditNightFocus: Equatable {
         case .details: return nil
         case .addStop: return Self.addStopAnchor
         case .photos: return Self.stopsAnchor
+        // Each stop's card goes by the stop's id (`TimelineSection`).
+        case .stop(let id): return id
         }
     }
 }

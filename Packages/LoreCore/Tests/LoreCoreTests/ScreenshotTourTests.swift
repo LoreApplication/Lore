@@ -336,6 +336,17 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// "I was there" on a shared route (Dec 23), before and after the tap, light and dark.
+    func testIWasThereOnTheRouteIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/RouteWereYouThereViews.swift")
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("RouteWereYouThereShots.screens.contains(name)"))
+        for name in ["route-were-you-there", "route-were-you-there-dark", "route-added", "route-added-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
     /// First run's intro is shot on PRs at each of its moments, light and dark.
     func testTheFirstRunIntroIsInTheTour() throws {
         let screens = try defaultScreens()

@@ -305,6 +305,9 @@ struct SyncStop {
     let timeMinutes: Int?
     let latitude: Double?
     let longitude: Double?
+    /// A stop on your night that you haven't ranked ("I was there" on a shared route): saved as it
+    /// is. False for one just added on Edit night, which is held until it is ranked.
+    var savesUnranked = false
 }
 
 /// One stop to insert or patch, with the `sort_order` it should have on the night.
@@ -315,8 +318,8 @@ struct StopWrite {
 
 /// How an Edit Night save lines up with the stop rows already stored for that night.
 struct EditedStopSync {
-    /// Ranked stops that are not on the server yet. These are inserted as their own rows,
-    /// with their rank in the same row.
+    /// Stops that are not on the server yet: ranked ones, with their rank in the same row, and
+    /// ones on the night with no rank (`SyncStop.savesUnranked`).
     let insert: [StopWrite]
     /// Ids that already have a row. The row stays; time, highlight, and order are patched.
     let update: [StopWrite]
@@ -327,8 +330,8 @@ struct EditedStopSync {
 /// Splits an edited night's stops into inserts, updates, and deletes.
 /// `ordered` is timeline order; its index is `sort_order`. A ranked stop is inserted when its
 /// id is not already a row, so a failed insert is retried next save instead of patched into
-/// nothing. A stop with no rank and no row is never inserted: a stop is never saved without
-/// its rank. Those are the stops just added in Edit Night, held on the phone until they are
+/// nothing. A stop with no rank and no row is only inserted when it says so
+/// (`SyncStop.savesUnranked`). The others are the stops just added in Edit Night, held on the phone until they are
 /// ranked (`EditNightNewStops`); they keep their slot, so the others' `sort_order` leaves
 /// room for them. Ids that are not uuids are ignored (they only exist on this phone).
 /// Only a stop in `removed` is deleted: any other the server has and `ordered` doesn't was added
@@ -345,7 +348,7 @@ func planEditedStopSync(ordered: [SyncStop], serverStopIds: [String],
         let write = StopWrite(sortOrder: index, stop: stop)
         if server.contains(key) {
             update.append(write)
-        } else if stop.bucket != nil, stop.categoryRank != nil {
+        } else if (stop.bucket != nil && stop.categoryRank != nil) || stop.savesUnranked {
             insert.append(write)
         }
     }
@@ -4271,7 +4274,7 @@ final class SupabaseAPI {
         let plan = planEditedStopSync(ordered: ordered, serverStopIds: refs.map { $0.id }, removed: removed)
 
         if !plan.insert.isEmpty {
-            // New stops always go with their rank. If the insert fails (rank columns included),
+            // New stops always go with the rank they have. If the insert fails (rank columns included),
             // it surfaces as EditedStopsFailedError; it is never retried without rank.
             let rows = editedStopInsertRows(plan.insert, nightId: nightId)
             let groups = Dictionary(grouping: rows) { $0.keys.sorted().joined(separator: ",") }

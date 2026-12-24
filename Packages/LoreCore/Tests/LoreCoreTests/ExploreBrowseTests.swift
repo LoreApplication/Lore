@@ -88,7 +88,7 @@ final class ExploreSectionTests: XCTestCase {
 
     /// Popular places are the last month's, and picks are nobody's night: no title says tonight.
     func testNoTitleSaysWhen() {
-        for title in ExploreSection.allCases.map(\.title) + [ExplorePeekCopy.picksTitle] {
+        for title in ExploreSection.allCases.map(\.title) + [ExplorePeekCopy.picksTitle, ExplorePeekCopy.picksShelfTitle] {
             XCTAssertNil(title.range(of: "tonight|today|now|week|month", options: [.regularExpression, .caseInsensitive]), title)
         }
     }

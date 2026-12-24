@@ -300,14 +300,16 @@ public enum ExploreRouteBuilder {
 
 /// What Explore says. Never a count of people out, never "right now", never what someone missed.
 public enum ExplorePeekCopy {
-    /// The sheet's title: when your friends' nights in front of you were, else what the row holds
-    /// instead (`first`, its first card), else what this page becomes.
-    public static func title(_ latest: ExploreLatest, first: ExploreRouteKind? = nil, phase: ExploreLoadPhase) -> String {
-        if !latest.nights.isEmpty { return latest.window == .allTime ? latestTitle : latest.window.title }
+    /// The sheet's title, which always agrees with the time control: the time it's on, or, on all time,
+    /// whose nights these are and no time at all (each card has its own date). With no friend's night, what
+    /// the row holds instead (`first`, its first card), else what this page becomes.
+    public static func title(_ time: ExploreTimeFilter, first: ExploreRouteKind? = nil, phase: ExploreLoadPhase) -> String {
+        let allTime = time.window == .allTime
+        if !time.latest.nights.isEmpty { return allTime ? latestTitle : time.window.title }
         if phase == .loading { return loadingTitle }
         switch first {
         case .pick?, .crowd?: return picksTitle
-        case .mine?: return ExploreSection.yours.title
+        case .mine?: return allTime ? ownTitle : time.window.title
         case .friend?, nil: return placesTitle
         }
     }
@@ -319,21 +321,25 @@ public enum ExplorePeekCopy {
         if time.isWidened && time.friends.isEmpty && !time.own.isEmpty {
             return "None of yours from " + time.asked.title.lowercased() + ", so the map goes further back"
         }
+        let allTime = time.window == .allTime
+        if row.first?.kind == .mine { return allTime ? nil : ExploreSection.yours.title }
         guard row.contains(where: { $0.kind == .friend }) else { return nil }
         if time.isWidened { return "None from " + time.asked.title.lowercased() + ", so this goes further back" }
         let suggested = row.contains { $0.kind == .pick || $0.kind == .crowd }
-        if time.latest.window == .allTime { return suggested ? "And some nights to try" : nil }
+        if allTime { return suggested ? "And some nights to try" : nil }
         return suggested ? "Your friends' nights, then some to try" : "Your friends' nights"
     }
 
     /// The same for VoiceOver, which has no faces beside it: "Your friends' nights, last night".
-    public static func spokenTitle(_ latest: ExploreLatest, first: ExploreRouteKind? = nil, phase: ExploreLoadPhase) -> String {
-        let words = title(latest, first: first, phase: phase)
-        return latest.nights.isEmpty || latest.window == .allTime ? words : "Your friends' nights, \(words.lowercased())"
+    public static func spokenTitle(_ time: ExploreTimeFilter, first: ExploreRouteKind? = nil, phase: ExploreLoadPhase) -> String {
+        let words = title(time, first: first, phase: phase)
+        return time.latest.nights.isEmpty || time.window == .allTime ? words : "Your friends' nights, \(words.lowercased())"
     }
 
     /// Over friends' nights from any time.
-    public static let latestTitle = "Your friends' latest"
+    public static let latestTitle = "Latest from friends"
+    /// Over your own nights in the row, where Lore has nothing to suggest. The list has all of them.
+    static let ownTitle = "Your nights around here"
     /// What VoiceOver calls the time control; its window is read after it.
     public static let timeLabel = "Nights from"
     /// Over the places friends have been, and over the page before there are any.
@@ -341,8 +347,10 @@ public enum ExplorePeekCopy {
     /// Under it when no friend's night is here: what Explore becomes.
     public static let emptyLine = "When friends post a night around here, it shows up on this map."
     public static let findFriends = "Find friends"
-    /// Over Lore's suggested nights.
+    /// Over the row when suggested nights are all it has.
     public static let picksTitle = "Nights to try"
+    /// Over the same nights in the list, under Places to try.
+    public static let picksShelfTitle = "Lore's picks"
     /// The label on a Pick's card: it always says the night is a suggestion.
     public static let pickShortLabel = "A pick · suggested"
     /// At the foot of the list.

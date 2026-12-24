@@ -54,7 +54,7 @@ struct NightPhotoCard: View {
             words
         }
         .frame(maxWidth: .infinity)
-        .background { NightCoverArt(url: photoURL) }
+        .background { NightCoverArt(url: photoURL, seed: title) }
         .clipShape(shape)
         .overlay {
             if fresh {
@@ -157,11 +157,13 @@ extension NightBrief {
 /// if it can't, and on a night with no photos. Never a grey box.
 struct NightCoverArt: View {
     let url: String?
+    /// The night's title, for a sky of its own.
+    let seed: String
 
     static let shade = Color(hex: "0A0706")
 
     var body: some View {
-        NightCoverSky()
+        LNSkyArt(seed: seed, category: nil, showsIcon: url == nil)
             .overlay {
                 if let number = IntroPhotoAddress.number(url) {
                     IntroPhoto(number: number)
@@ -182,33 +184,5 @@ struct NightCoverArt: View {
             .clipped()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-    }
-}
-
-/// The app's star trails, still, on a warm night: the same in light and dark mode, as a photo is.
-struct NightCoverSky: View {
-    private static let trails = StarTrailsSpec.trails()
-    private static let tints: [Color] = [Color(hex: "F9A8C9"), Color(hex: "FFCBA4"), Color(hex: "CDB4F6")]
-
-    var body: some View {
-        LinearGradient(colors: [Color(hex: "3A2A33"), Color(hex: "1F1D1B")], startPoint: .top, endPoint: .bottom)
-            .overlay {
-                Canvas { ctx, size in
-                    let reach = StarTrailsSpec.reach(width: Double(size.width), height: Double(size.height))
-                    let pole = CGPoint(x: size.width * CGFloat(StarTrailsSpec.poleX),
-                                       y: size.height * CGFloat(StarTrailsSpec.poleY))
-                    for (i, trail) in Self.trails.enumerated() {
-                        var path = Path()
-                        path.addArc(center: pole, radius: CGFloat(trail.radius * reach),
-                                    startAngle: .degrees(trail.start),
-                                    endAngle: .degrees(trail.start + StarTrailsSpec.stillArc * trail.share),
-                                    clockwise: false)
-                        // One in five in a pastel, the rest pale.
-                        let color = i % 5 == 0 ? Self.tints[(i / 5) % Self.tints.count] : Color.white
-                        ctx.stroke(path, with: .color(color.opacity(trail.brightness * 0.55)),
-                                   style: StrokeStyle(lineWidth: CGFloat(trail.width), lineCap: .round))
-                    }
-                }
-            }
     }
 }

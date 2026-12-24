@@ -272,6 +272,18 @@ public enum ExplorePlaceType: String, CaseIterable {
         self = ExplorePlaceType(rawValue: rec.rawValue) ?? .other
     }
 
+    /// The kind of stop it is, for the picture that stands in for a missing photo.
+    public var category: Category {
+        switch self {
+        case .cocktailBar, .wineBar, .pub, .dive, .rooftop: return .drinks
+        case .club: return .club
+        case .restaurant, .lateNight: return .dinner
+        case .coffee: return .coffee
+        case .activity: return .activity
+        case .other: return .other
+        }
+    }
+
     /// The SF Symbol: the recommendations' own for their categories.
     public var symbolName: String {
         if let rec = NightRecommendation.Category(rawValue: rawValue) { return rec.symbolName }

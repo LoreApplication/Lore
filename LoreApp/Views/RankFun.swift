@@ -454,6 +454,8 @@ struct RankPhotoCard: View {
 
 /// A small square thumbnail for list rows.
 struct RankThumb: View {
+    /// Its name, for a sky of its own when there's no photo.
+    let name: String
     let category: Category
     let image: UIImage?
     let url: String?
@@ -465,10 +467,10 @@ struct RankThumb: View {
                 Image(uiImage: image).resizable().scaledToFill()
             } else if let url = url.flatMap(URL.init(string:)) {
                 AsyncImage(url: url) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() } else { PlaceArt(category: category, compact: true) }
+                    if let image = phase.image { image.resizable().scaledToFill() } else { LNSkyArt(seed: name, category: category) }
                 }
             } else {
-                PlaceArt(category: category, compact: true)
+                LNSkyArt(seed: name, category: category)
             }
         }
         .frame(width: size, height: size)
@@ -1054,7 +1056,7 @@ struct RankClimbView: View {
                 .foregroundColor(row.isNew ? LN.faceColor(.loved) : LN.text2)
                 .frame(minWidth: 26)
             if !typeSize.isAccessibilitySize {
-                RankThumb(category: row.category, image: images[row.id], url: urls[row.id], size: 48)
+                RankThumb(name: row.name, category: row.category, image: images[row.id], url: urls[row.id], size: 48)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.name).ln(15.5, .semibold)

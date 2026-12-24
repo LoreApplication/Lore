@@ -811,7 +811,7 @@ struct HallOfFameShelf: View {
     private func tile(_ night: HallOfFameShelfNight, _ i: Int) -> some View {
         Button { onOpen(night.id) } label: {
             ZStack(alignment: .bottomLeading) {
-                NightCoverArt(url: night.photoURL)
+                NightCoverArt(url: night.photoURL, seed: night.title)
                     .frame(width: 138, height: 180)
                 LinearGradient(stops: [.init(color: .clear, location: 0.38),
                                        .init(color: Color(red: 10 / 255, green: 7 / 255, blue: 6 / 255).opacity(0.85),

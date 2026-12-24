@@ -1521,8 +1521,7 @@ struct NightsFilmStrip: View {
 
     private func frame(_ row: FriendSharedNightRow) -> some View {
         ZStack(alignment: .topLeading) {
-            Color(red: 0x1A / 255, green: 0x17 / 255, blue: 0x16 / 255)
-            if let url = row.coverURL { ProfilePhoto(url: url) }
+            if let url = row.coverURL { ProfilePhoto(url: url) } else { LNSkyArt(seed: row.title, category: nil) }
             LinearGradient(stops: [.init(color: Color.black.opacity(0.28), location: 0),
                                    .init(color: .clear, location: 0.26), .init(color: .clear, location: 0.44),
                                    .init(color: Color(red: 8 / 255, green: 6 / 255, blue: 5 / 255).opacity(0.9), location: 1)],
@@ -1572,8 +1571,7 @@ struct FriendOneNightCard: View {
         Button(action: onOpen) {
             HStack(spacing: 12) {
                 ZStack {
-                    Facelift.Colors.fill
-                    if let url = row.coverURL { ProfilePhoto(url: url) }
+                    if let url = row.coverURL { ProfilePhoto(url: url) } else { LNSkyArt(seed: row.title, category: nil) }
                 }
                 .frame(width: 72, height: 72)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

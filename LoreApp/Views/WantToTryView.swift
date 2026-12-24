@@ -371,7 +371,7 @@ private struct WantToTryTile: View {
 
     /// A square: a photo taken there (or the saved night's), else the shared fallback.
     private var picture: some View {
-        PlaceThumb(face: face, isNight: isNight, looksAround: true, glyphSize: 30)
+        PlaceThumb(face: face, isNight: isNight, looksAround: true)
             .aspectRatio(1, contentMode: .fit)
             .overlay(alignment: .bottomTrailing) { if item.isDone { doneBadge } }
             .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))

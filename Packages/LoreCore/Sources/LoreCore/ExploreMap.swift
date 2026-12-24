@@ -162,6 +162,11 @@ public enum ExploreRouteKind: String, Equatable {
     case crowd
 }
 
+extension ExploreRoute {
+    /// A Pick or a crowd route: nobody's night, so it can stay open when the lists no longer have it.
+    public var isSuggested: Bool { kind == .pick || kind == .crowd }
+}
+
 /// A night (or a Pick) as a route on the map.
 public struct ExploreRoute: Identifiable, Equatable {
     public let id: String

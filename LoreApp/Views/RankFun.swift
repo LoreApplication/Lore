@@ -1219,7 +1219,7 @@ struct RankClimbView: View {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 Text(RankFunCopy.nextLine(climb.nextName))
                     .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-Text(RankFunCopy.tapToContinue).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                Text(RankFunCopy.tapToContinue).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
             }
             .padding(.top, Theme.spaceMD)
             .frame(maxWidth: .infinity, alignment: .leading)

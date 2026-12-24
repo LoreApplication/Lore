@@ -101,7 +101,8 @@ struct ExploreView: View {
     @State private var openSpot: ExploreOpenPlace?
     /// Only the newest place lookup may move the map.
     @State private var placeLookup = LatestRequest<String>()
-    /// The open night, when it's a Pick: it stays open when the server's layers land and Picks step back.
+    /// The open night, when it's a Pick or a crowd route (`ExploreRoute.isSuggested`): it stays open when
+    /// the server's layers land without it.
     @State private var openPick: ExploreRoute?
     /// The person has moved the map: a load that lands afterwards leaves it where it is.
     @State private var movedByHand = false
@@ -228,7 +229,7 @@ struct ExploreView: View {
     static let placeTileWidth: CGFloat = 200
 
     var body: some View {
-        watched(screen)
+        asked(watched(screen))
     }
 
     /// Nothing on the map moves on its own: Reduce Motion, tests and screenshots.
@@ -241,12 +242,6 @@ struct ExploreView: View {
         content
             .onChange(of: reach, initial: true) { _, area in explore.look(at: area) }
             .onChange(of: lists.opening?.id) { old, new in leadChanged(from: old, to: new) }
-            .onChange(of: explore.requestedPlace, initial: true) { _, asked in
-                guard asked != nil, let place = explore.takeRequestedPlace() else { return }
-                searchOpen = false
-                recapId = nil
-                openPlace(place)
-            }
             // Your nights finished loading and they're somewhere else: open there after all.
             .onChange(of: home.center) { old, new in
                 guard scope == .home, ExploreBrowse.shouldReframe(previous: old, new: new),
@@ -268,6 +263,25 @@ struct ExploreView: View {
             }
             .onChange(of: lists.allIds) { _, _ in closeIfGone() }
             .onChange(of: selectedId) { _, _ in loadOwnVisibility() }
+    }
+
+    /// What the feed asked Explore to open: a place, or a whole night.
+    private func asked<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: explore.requestedPlace, initial: true) { _, asked in
+                guard asked != nil, let place = explore.takeRequestedPlace() else { return }
+                searchOpen = false
+                recapId = nil
+                openPlace(place)
+            }
+            .onChange(of: explore.requestedRoute, initial: true) { _, asked in
+                guard asked != nil, let route = explore.takeRequestedRoute() else { return }
+                searchOpen = false
+                recapId = nil
+                closeFocus()
+                detent = .low
+                openNight(route)
+            }
     }
 
     private func refreshWeekPlans() {
@@ -1116,12 +1130,23 @@ struct ExploreView: View {
                     .overlay(alignment: .topTrailing) {
                         if type != .other { ExplorePlaceGlyph(type: type, size: 28).padding(Theme.spaceSM) }
                     }
-                Text(name).font(Self.nameFont)
-                    .foregroundColor(Theme.text).lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let line {
-                    Text(line).font(Self.smallFont).foregroundColor(Theme.textSecondary).lineLimit(1)
+                ZStack(alignment: .topLeading) {
+                    // Every tile has room for a two-line name: a lazy row is as tall as its first tile, and
+                    // cut the area off under a longer name further along.
+                    VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                        Text(verbatim: " ").font(Self.nameFont).lineLimit(2, reservesSpace: true)
+                        Text(verbatim: " ").font(Self.smallFont)
+                    }
+                    .hidden()
+                    VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                        Text(name).font(Self.nameFont)
+                            .foregroundColor(Theme.text).lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let line {
+                            Text(line).font(Self.smallFont).foregroundColor(Theme.textSecondary).lineLimit(1)
+                        }
+                    }
                 }
             }
             .frame(width: Self.placeTileWidth, alignment: .leading)
@@ -1536,10 +1561,15 @@ struct ExploreView: View {
     private func select(_ id: String, animate: Bool = true, area: ExploreHighlight? = nil) {
         revealTask?.cancel()
         guard let route = allRoutes.first(where: { $0.id == id }) else { return }
+        openNight(route, animate: animate, area: area)
+    }
+
+    /// The same for a night in hand, which the lists may not have: a trending one from the feed.
+    private func openNight(_ route: ExploreRoute, animate: Bool = true, area: ExploreHighlight? = nil) {
         dropPlaceLookup()
         atPlace = false
         openSpot = nil
-        if area == nil && !(areaPaging && areaRoutes.contains { $0.id == id }) {
+        if area == nil && !(areaPaging && areaRoutes.contains { $0.id == route.id }) {
             // From the sheet's row or list: the pager swipes every night, and the map focuses
             // each one's neighbourhood.
             areaPaging = false
@@ -1547,9 +1577,9 @@ struct ExploreView: View {
         }
         if route.kind == .friend { explore.leadStore.opened(route.nightId, now: explore.now()) }
         glidedId = nil
-        openPick = route.kind == .pick ? route : nil
-        selectedId = id
-        if pageId != id { pageId = id }
+        openPick = route.isSuggested ? route : nil
+        selectedId = route.id
+        if pageId != route.id { pageId = route.id }
         let areaId = area?.id ?? focusArea?.id
         draw(route, in: area ?? highlights.first { $0.id == areaId }, animate: animate)
     }

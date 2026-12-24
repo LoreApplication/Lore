@@ -79,6 +79,8 @@ struct FeedView: View {
     var onOpenExplore: () -> Void = {}
     /// Opens Explore on one place (a pick, or the first place of a plan).
     var onOpenPlace: (WeekPlace) -> Void = { _ in }
+    /// Opens Explore on a whole night (the trending one).
+    var onOpenRoute: (ExploreRoute) -> Void = { _ in }
     /// Monday's "Out this weekend? Add it": opens Log, set to last night.
     var onAddWeekend: () -> Void = {}
     /// One line over the feed for a moment: a pick saved or taken off, or why it wasn't.
@@ -94,6 +96,7 @@ struct FeedView: View {
     init(showScores: Bool, visit: Int = 0, joinedOffers: [JoinedLinkOffer] = [],
          onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in },
          onOpenExplore: @escaping () -> Void = {}, onOpenPlace: @escaping (WeekPlace) -> Void = { _ in },
+         onOpenRoute: @escaping (ExploreRoute) -> Void = { _ in },
          onAddWeekend: @escaping () -> Void = {},
          onToast: @escaping (String) -> Void = { _ in },
          onFollowing: @escaping (Int) -> Void = { _ in }) {
@@ -103,6 +106,7 @@ struct FeedView: View {
         self.onAnswerJoined = onAnswerJoined
         self.onOpenExplore = onOpenExplore
         self.onOpenPlace = onOpenPlace
+        self.onOpenRoute = onOpenRoute
         self.onAddWeekend = onAddWeekend
         self.onToast = onToast
         self.onFollowing = onFollowing
@@ -907,7 +911,10 @@ extension FeedView {
             })
         case .trending:
             if case .crowd(let route)? = feedMix.mix.extra {
-                FeedTrendingCard(route: route, onOpen: { openOnMap(NightPlan.copy(of: route)?.start) })
+                FeedTrendingCard(route: route, onOpen: {
+                    FaceliftHaptics.play(.logTap)
+                    onOpenRoute(route)
+                })
             }
         case .lorePick:
             if case .pick(let place)? = feedMix.mix.extra {

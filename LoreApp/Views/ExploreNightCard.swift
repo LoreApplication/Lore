@@ -29,17 +29,9 @@ struct ExploreNightCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             cover
-            Group {
-                Text(content.title)
-                    .font(FeedPostCard.titleFont)
-                    .foregroundColor(Theme.text)
-                    // Two lines, so a row's cards stay close in height.
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, Theme.spaceMD)
-                whoAndWhen
-                routeLine
+            ZStack(alignment: .topLeading) {
+                fullest.hidden()
+                words
             }
             .padding(.horizontal, textInset)
         }
@@ -70,6 +62,37 @@ struct ExploreNightCard: View {
     }
 
     // MARK: The words
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(content.title)
+                .font(FeedPostCard.titleFont)
+                .foregroundColor(Theme.text)
+                .lineLimit(Self.mostLines)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, Theme.spaceMD)
+            whoAndWhen
+            routeLine
+        }
+    }
+
+    /// The most lines a title, a name or a route takes in a row's card.
+    static let mostLines = 2
+
+    /// The room the longest words take, so every card in a row is one height: a lazy row is as tall as
+    /// its first card, and cut the bottom off a fuller one further along.
+    private var fullest: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: " ").font(FeedPostCard.titleFont).lineLimit(Self.mostLines, reservesSpace: true)
+                .padding(.top, Theme.spaceMD)
+            Text(verbatim: " ").font(FeedPostCard.bylineFont).lineLimit(Self.mostLines, reservesSpace: true)
+                .frame(minHeight: 48)
+                .padding(.vertical, Theme.spaceXS)
+            Text(verbatim: " ").font(FeedPostCard.routeFont).lineLimit(Self.mostLines, reservesSpace: true)
+                .padding(.top, 3)
+        }
+    }
 
     /// The face and the name, with when it happened at the row's end. At accessibility sizes the date
     /// goes under the name; a Pick's or a crowd favorite's label is a whole line, so what follows it
@@ -108,6 +131,7 @@ struct ExploreNightCard: View {
                 }
                 personWords
                     .font(FeedPostCard.bylineFont)
+                    .lineLimit(large ? nil : Self.mostLines)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -135,6 +159,7 @@ struct ExploreNightCard: View {
         if !line.isEmpty {
             Text(line)
                 .font(FeedPostCard.routeFont).foregroundColor(Theme.textSecondary)
+                .lineLimit(large ? nil : Self.mostLines)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 3)

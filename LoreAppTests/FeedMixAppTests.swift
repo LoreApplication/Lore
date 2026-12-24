@@ -45,6 +45,17 @@ final class FeedMixAppTests: XCTestCase {
         XCTAssertEqual(store.mix, FeedMix(people: ["p"], popular: "e"))
     }
 
+    /// Offline, the crowd's answer is empty. Pulling down asks again; a real answer is kept.
+    func testAPullAsksAgainForATrendingNightThatNeverCame() {
+        let store = FeedMixStore(defaults: makeDefaults())
+        store.crowd = []
+        store.startOver()
+        XCTAssertNil(store.crowd)
+        store.crowd = [FeedMixShot.route]
+        store.startOver()
+        XCTAssertEqual(store.crowd, [FeedMixShot.route])
+    }
+
     func testTheXPutsTheRowAwayForAWeek() {
         let defaults = makeDefaults()
         let store = FeedMixStore(defaults: defaults)

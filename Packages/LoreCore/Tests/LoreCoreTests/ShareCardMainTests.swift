@@ -130,4 +130,21 @@ final class ShareCardMainTests: XCTestCase {
         XCTAssertNil(SavedCovers.decode(nil))
         XCTAssertNil(SavedCovers.decode(Data("not json".utf8)))
     }
+
+    /// Share used to work while the photos were still coming, and sent the card with none.
+    func testShareWaitsForTheCardsPhotoWhilePhotosLoad() {
+        func waits(_ loading: Bool, off: Bool = false, main: String?, loaded: Set<String> = []) -> Bool {
+            ShareCardMain.photosAreComing(loading: loading, leftOff: off, main: main, loaded: loaded)
+        }
+        XCTAssertTrue(waits(true, main: nil))
+        XCTAssertTrue(waits(true, main: "cover", loaded: ["other"]))
+        XCTAssertFalse(waits(true, main: "cover", loaded: ["cover"]), "the prints aren't waited for")
+        XCTAssertFalse(waits(true, off: true, main: nil), "taken off: the card has no photo on purpose")
+        XCTAssertFalse(waits(false, main: nil))
+    }
+
+    func testTheWayOutIsOneThatWorks() {
+        XCTAssertEqual(ShareCardMain.wayOut(hasOthers: true), "Or tap another photo to use that one.")
+        XCTAssertEqual(ShareCardMain.wayOut(hasOthers: false), "Or tap the photo below to share without it.")
+    }
 }

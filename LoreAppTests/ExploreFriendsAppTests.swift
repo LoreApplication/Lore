@@ -145,6 +145,24 @@ final class ExploreFriendsAppTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(XLLayoutProbe.fittingSize(ExploreSuggestionCard(spot: spot) {}, width: 320, size: .large).height, 44)
     }
 
+    /// A row is as tall as its first card, so a fuller night further along must not be taller.
+    func testEveryNightCardInARowIsOneHeight() {
+        func height(_ title: String, _ stops: [String], with: String? = nil) -> CGFloat {
+            let placed = stops.map { ExploreStop(name: $0, coordinate: ExploreCoordinate(latitude: 40.73, longitude: -74.0)) }
+            let route = ExploreRoute(id: "friend:" + title, kind: .friend, nightId: title, ownerId: "sam", ownerUsername: "sam",
+                                     title: title, nightDate: "2026-12-19", stops: placed, withLine: with)
+            let content = NightCardContent.explore(route: route, scoreVisible: false)
+            let face = NightCardFace(key: "sam", name: "Sam")
+            let card = ExploreNightCard(content: content, route: route, face: face)
+            return XLLayoutProbe.fittingSize(card, width: 320, size: .large).height
+        }
+        let short = height("Smalls", ["Smalls"])
+        let names = ["Dante", "Bar Pisellino", "Employees Only", "Smalls", "Little Branch", "Katana Kitten", "Bar Goto",
+                     "Joe's Pub", "Joe's Pizza"]
+        let full = height("The night we started at Dante and ended up on a rooftop", names, with: "Jake, Maya, Ben and Ava")
+        XCTAssertEqual(short, full, accuracy: 1)
+    }
+
     // MARK: The keyboard
 
     /// The nav bar stays behind the keyboard, so the results make their own room: only what's covered,

@@ -3086,6 +3086,10 @@ struct RootView: View {
                              explore.open(place)
                              tapTab(.explore)
                          },
+                         onOpenRoute: { route in
+                             explore.open(route)
+                             tapTab(.explore)
+                         },
                          onAddWeekend: { logLastNight() },
                          onToast: { showFeedToast($0) },
                          onFollowing: { skyFollowing = $0 })

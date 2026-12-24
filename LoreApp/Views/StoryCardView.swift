@@ -427,6 +427,20 @@ extension ShareCardData {
         if out.privateStops.count == out.venues.count, !out.venues.isEmpty { out.area = nil }
         return out
     }
+
+    /// For a card that goes straight to the share sheet, with nobody looking its photos over: it
+    /// leads with a photo from a public stop, not one from someone's place (or one tied to no stop,
+    /// which could be from there). A cover its owner chose stays, and so does the order when there's
+    /// no such photo.
+    func sentAsItIs(coverChosen: Bool) -> ShareCardData {
+        func isOpen(_ url: String) -> Bool { photoStops[url].map { !privateStops.contains($0) } ?? false }
+        guard !privateStops.isEmpty, !coverChosen, let first = photoURLs.first, !isOpen(first),
+              let lead = photoURLs.first(where: isOpen) else { return self }
+        var out = self
+        out.photoURLs = NightCover.leading(lead, in: photoURLs)
+        out.coverURL = lead
+        return out
+    }
 }
 
 #if DEBUG

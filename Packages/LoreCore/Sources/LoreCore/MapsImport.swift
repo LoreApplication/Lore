@@ -286,7 +286,8 @@ public enum MapsImportMatcher {
 
     /// The known place `spot` is, or nil. With a spot on both sides: within `nearMeters` and the
     /// names agree. Otherwise only the very same name counts, since two places can share a name.
-    /// The same name wins over a near one; then the nearest.
+    /// The same name wins over a near one; then the nearest. A spot with no place of its own matches
+    /// nothing when the name is in several places: which branch was saved can't be told.
     public static func bestMatch(for spot: SavedSpot, among candidates: [MapsKnownPlace]) -> MapsKnownPlace? {
         let target = normalizedName(spot.name)
         let scored: [(place: MapsKnownPlace, exact: Bool, meters: Double)] = candidates.compactMap { place in
@@ -296,6 +297,13 @@ public enum MapsImportMatcher {
                 return (place, exact, d)
             }
             return exact ? (place, true, .greatestFiniteMagnitude) : nil
+        }
+        if spot.latitude == nil || spot.longitude == nil {
+            let placed = scored.map(\.place).filter { $0.latitude != nil && $0.longitude != nil }
+            if let first = placed.first, let lat = first.latitude, let lng = first.longitude {
+                let apart = placed.contains { meters(lat, lng, $0.latitude ?? lat, $0.longitude ?? lng) > nearMeters }
+                return apart ? nil : first
+            }
         }
         return scored.min { a, b in
             if a.exact != b.exact { return a.exact }
@@ -375,6 +383,14 @@ public enum MapsImportMatcher {
             if isAlreadySaved(spot, in: wantToTry, names: names) { already.append(spot) } else { toMatch.append(spot) }
         }
         return (toMatch, already)
+    }
+
+    /// The middle of the places you've been: where to look for a saved spot that has no place of its
+    /// own. Nil with none.
+    public static func middle(of places: [(latitude: Double, longitude: Double)]) -> (latitude: Double, longitude: Double)? {
+        guard !places.isEmpty else { return nil }
+        let lat = places.map(\.latitude).sorted(), lng = places.map(\.longitude).sorted()
+        return (lat[lat.count / 2], lng[lng.count / 2])
     }
 
     static func distance(_ spot: SavedSpot, _ place: MapsKnownPlace) -> Double? {

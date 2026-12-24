@@ -98,6 +98,7 @@ final class NightAsksModel: ObservableObject {
 
 struct NightAsksSection: View {
     @StateObject private var model: NightAsksModel
+    @ObservedObject private var blocks = BlockList.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var loads = true
     var now: () -> Date = Date.init
@@ -118,12 +119,18 @@ struct NightAsksSection: View {
         self.now = now
     }
 
+    /// Without anyone you've blocked, at once.
+    static func shown(_ asks: [NightAsk], blocked: Set<String>) -> [NightAsk] {
+        asks.filter { !blocked.contains($0.askerId.lowercased()) }
+    }
+
     var body: some View {
+        let asks = Self.shown(model.asks, blocked: blocks.ids)
         VStack(alignment: .leading, spacing: 0) {
-            if !model.asks.isEmpty {
+            if !asks.isEmpty {
                 // .acl: the rows on one card, 28 pt round, hairlines between them.
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(model.asks.enumerated()), id: \.element.id) { i, ask in
+                    ForEach(Array(asks.enumerated()), id: \.element.id) { i, ask in
                         if i > 0 { Rectangle().fill(Facelift.Colors.line).frame(height: 1) }
                         NightAskRow(ask: ask, detail: NightAskRules.activityDetail(ask, now: now()),
                                     busy: model.busy.contains(ask.id),
@@ -154,8 +161,8 @@ struct NightAsksSection: View {
             }
         }
         .padding(.horizontal, Facelift.Space.pageEdge)
-        .padding(.top, model.asks.isEmpty && model.note == nil && model.failure == nil ? 0 : 18)
-        .animation(Facelift.Motion.resolved(Facelift.Motion.settle, reduceMotion: reduceMotion), value: model.asks.map(\.id))
+        .padding(.top, asks.isEmpty && model.note == nil && model.failure == nil ? 0 : 18)
+        .animation(Facelift.Motion.resolved(Facelift.Motion.settle, reduceMotion: reduceMotion), value: asks.map(\.id))
         .task { if loads { await model.load() } }
     }
 }

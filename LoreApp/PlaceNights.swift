@@ -75,7 +75,7 @@ final class PlaceNightsStore: ObservableObject {
 
     // The server, swapped in tests and screenshots.
     var fetchFriends: () async throws -> [PlaceNight] = {
-        let nights = try await SupabaseAPI.shared.fetchMapNights(friends: true)
+        let nights = try await SupabaseAPI.shared.fetchMapNights(friends: true, named: false)
         let profiles = await SupabaseAPI.shared.publicProfiles(ids: nights.map(\.userId))
         return nights.map { $0.placeNight(owner: profiles[$0.userId.lowercased()]) }
     }
@@ -92,7 +92,25 @@ final class PlaceNightsStore: ObservableObject {
     var sign: ([String]) async -> [String: String] = { await SupabaseAPI.shared.resolveNightPhotoURLs($0) }
     var me: () -> String? = { SupabaseAPI.shared.userId }
 
-    init() {}
+    private var follows: NSObjectProtocol?
+
+    init() {
+        // Someone followed, or unfollowed: their nights belong here now, or don't.
+        follows = NotificationCenter.default.addObserver(forName: SupabaseAPI.followStateChanged, object: nil,
+                                                         queue: .main) { [weak self] _ in
+            Task { @MainActor in await self?.followsChanged() }
+        }
+    }
+
+    deinit { if let follows { NotificationCenter.default.removeObserver(follows) } }
+
+    /// Reads friends' nights again, if they were read before. What's here stays until the answer.
+    func followsChanged() async {
+        guard loadedAt != nil || inFlight != nil else { return }
+        // A read already out may have been asked before the follow.
+        if let inFlight { await inFlight.value }
+        await refresh(maxAge: 0)
+    }
 
     /// Signing out: the next account starts with none of this one's nights.
     func clear() {

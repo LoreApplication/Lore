@@ -76,6 +76,9 @@ struct AddedToNight: Equatable {
 enum OverlapServiceError: Error, Equatable {
     /// The server doesn't have the function yet (its migration isn't applied).
     case missingFunction
+    /// The server read it and said no (42501): the stop is gone, or not yours to add any more. The
+    /// same request never lands.
+    case refused
     case failed(String)
 }
 
@@ -182,8 +185,8 @@ func overlapRetrying<T>(delays: [UInt64], _ work: () async throws -> T) async th
         if attempt > 0 { try? await Task.sleep(nanoseconds: delays[attempt - 1]) }
         do {
             return try await work()
-        } catch OverlapServiceError.missingFunction {
-            throw OverlapServiceError.missingFunction
+        } catch let error as OverlapServiceError where error == .missingFunction || error == .refused {
+            throw error
         } catch let error as CancellationError {
             throw error
         } catch {
@@ -203,6 +206,8 @@ struct LiveOverlapService: OverlapService {
         let row: AddedToMyNight?
         do {
             row = try await SupabaseAPI.shared.addStopToMyNight(sourceStopId: stopId)
+        } catch let error as SupabaseAPI.Err where error.isRefused {
+            throw OverlapServiceError.refused
         } catch {
             throw OverlapServiceError.failed(plainMessage(error, fallback: "Try again."))
         }
@@ -647,9 +652,9 @@ final class OverlapAddOutbox: @unchecked Sendable {
             }
             handler?(false)
             return result
-        } catch OverlapServiceError.missingFunction {
+        } catch let error as OverlapServiceError where error == .missingFunction || error == .refused {
             drop(add)
-            throw OverlapServiceError.missingFunction
+            throw error
         } catch {
             let handler = lock.withLock { () -> (([String]) -> Void)? in
                 busy.remove(add.id)
@@ -692,7 +697,8 @@ final class OverlapAddOutbox: @unchecked Sendable {
                     failedIds.remove(add.id)
                 }
                 landed += 1
-            } catch OverlapServiceError.missingFunction {
+            } catch let error as OverlapServiceError where error == .missingFunction || error == .refused {
+                // Kept, it failed again with a banner at every launch.
                 drop(add)
             } catch {
                 let handler = lock.withLock { () -> (([String]) -> Void)? in
@@ -894,13 +900,14 @@ final class AddToMyNightModel: ObservableObject {
             }
         }
         held = []
+        // Some landed even when others didn't: your night has them now.
+        if !committed.isEmpty { onCommitted() }
         guard !failed else {
             phase = .failed
             message = nil
             self.error = "Couldn't add them yet."
             return
         }
-        onCommitted()
     }
 }
 
@@ -1013,10 +1020,14 @@ final class MorningSuggestionsModel: ObservableObject {
     private var windows = UndoWindowLedger<String>()
     /// Adds waiting out their window, by suggestion id, for Undo.
     private var held: [String: PendingStopAdd] = [:]
+    /// An add is on the server: your library reads the night again, so the stop shows.
+    private let onAdded: () -> Void
 
     init(service: OverlapService = OverlapServices.live, preloaded: [OverlapSuggestion] = [],
          seen: OverlapSeen = OverlapSeen(), meId: @escaping () -> String? = { SupabaseAPI.shared.userId },
-         outbox: OverlapAddOutbox = .shared) {
+         outbox: OverlapAddOutbox = .shared,
+         onAdded: @escaping () -> Void = { NotificationCenter.default.post(name: .overlapAddedToNight, object: nil) }) {
+        self.onAdded = onAdded
         self.service = service
         self.seen = seen
         self.meId = meId
@@ -1024,7 +1035,7 @@ final class MorningSuggestionsModel: ObservableObject {
         suggestions = preloaded
     }
 
-    static func notMeKey(_ s: OverlapSuggestion) -> String { "not-me:" + s.stopId.lowercased() }
+    static func notMeKey(_ s: OverlapSuggestion) -> String { "not-me:" + s.groupId.lowercased() }
 
     /// `autoLink` is the Settings switch: on, only stops you didn't log are asked about (the rest
     /// linked on their own); off, places you logged too are asked about as well (ask first). Nil
@@ -1065,6 +1076,11 @@ final class MorningSuggestionsModel: ObservableObject {
         do {
             try await outbox.send(add, service: service, retryDelays: retryDelays,
                                   isSignedIn: stillAnswers(meId))
+            onAdded()
+        } catch OverlapServiceError.refused {
+            // Never going to land, so it isn't offered again.
+            if done?.suggestion == s { done = nil }
+            note = "Couldn't add \(s.placeName). It isn't on their night any more."
         } catch {
             // No dead end: the line comes back with its Add button.
             if done?.suggestion == s { done = nil }
@@ -1104,6 +1120,9 @@ final class FakeOverlapService: OverlapService {
     /// Every call throws `missingFunction`, like a server without the migration.
     var missingFunctions = false
     var failAdds = false
+    /// The server reads each add and says no.
+    var refusesAdds = false
+    private(set) var refused = 0
     private(set) var added: [(nightId: String, stopId: String)] = []
     private(set) var stopPeople: [String: [StopPeopleWrite]] = [:]
     private(set) var fetches = 0
@@ -1131,6 +1150,10 @@ final class FakeOverlapService: OverlapService {
         defer { addsInFlight -= 1 }
         if addLatency > 0 { try? await Task.sleep(nanoseconds: addLatency) }
         if missingFunctions { throw OverlapServiceError.missingFunction }
+        if refusesAdds {
+            refused += 1
+            throw OverlapServiceError.refused
+        }
         if failAdds { throw OverlapServiceError.failed("offline") }
         if failAddsFirst > 0 {
             failAddsFirst -= 1

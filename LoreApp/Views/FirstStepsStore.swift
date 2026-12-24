@@ -274,7 +274,7 @@ struct FirstStepsHost: ViewModifier {
         let evenings = Array(model.db.evenings.values)
         let logged = LastNightReminderScheduler.loggedNightDates(evenings, calendar: .current)
         let named = evenings.contains { !$0.person.trimmingCharacters(in: .whitespaces).isEmpty }
-            || model.db.nightTags.values.contains { !$0.isEmpty }
+            || model.allTags.values.contains { !$0.isEmpty }
         let newest = evenings.max { $0.date < $1.date }
         store.update(FirstStepsFacts(loggedNights: logged, nightCount: evenings.count,
                                      hasPerson: named ? true : following.map { $0 > 0 },

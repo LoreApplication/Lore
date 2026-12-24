@@ -6,7 +6,8 @@ import LoreCore
 // quietly at the end of the nights line, in grey with a small gold sparkle, the same as yours. If
 // they turned it off, have too few nights, or are below the top half, the server sends nothing
 // and the line just ends: no lock, no "hidden", and the three look the same. A tap explains it in
-// their terms: a rough band, not a ranking, and anyone can turn theirs off in Edit profile.
+// their terms: a rough band, not a ranking, and anyone can turn theirs off in Settings
+// (Anonymous trends).
 // Words: `FriendCityRankCopy` in LoreCore.
 
 /// One friend's "Top x% in NYC", or nothing. A failed call is nothing too: the line just ends.

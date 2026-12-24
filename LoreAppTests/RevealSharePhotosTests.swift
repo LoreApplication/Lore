@@ -75,6 +75,16 @@ final class RevealSharePhotosTests: XCTestCase {
         }
     }
 
+    /// The last page shares this photo as it is, so it isn't one from a friend's home.
+    func testTheDefaultCoverIsNotFromSomeonesPlace() throws {
+        var flow = loggedNight().flow
+        flow.stops[1].subtype = PrivatePlace.subtype   // dinner, the first stop, was at someone's place
+        let data = RevealStepView.shareData(for: try revealResultWithPhotos(flow))
+        let cover = try XCTUnwrap(data.coverURL)
+        XCTAssertEqual(data.photoStops[cover], 1, "the bar's photo leads")
+        XCTAssertEqual(data.photoURLs.first, cover)
+    }
+
     /// The editor starts the card from these photos the way it does for downloaded ones, so the
     /// first picks are spread across the stops.
     func testStartingPicksSpreadAcrossTheStops() throws {

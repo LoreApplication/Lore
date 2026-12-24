@@ -9,7 +9,7 @@ The site file `https://loreapplication.github.io/.well-known/apple-app-site-asso
 | `/Lore/reset-password.html?code=…` | Password reset (`PasswordResetLink`, docs/password-reset.md) |
 | `/Lore/invite.html?code=CODE&t=TOKEN` | Keeps the friend's optional invite code (to credit and follow them at sign-up) and the claim token for the night they were added to (`PendingClaimStore`) |
 | `/Lore/invite.html?night=ID` (with or without `code`) | Opens the night (`NightLink`) |
-| `/Lore/plan.html?t=TOKEN` (also `lore://plan?t=TOKEN`) | Joins the plan a friend sent (`PlanLink`), once signed in. **Not live yet:** the site file needs a `/Lore/plan*` component and the page has to be published |
+| `/Lore/plan.html?t=TOKEN` (also `lore://plan?t=TOKEN`) | Joins the plan a friend sent (`PlanLink`), once signed in. **Not live yet:** the site file (docs/password-reset-site, which has the `/Lore/plan*` component) and the page have to be published |
 
 The component `/Lore/invite*` also covers `/Lore/invite` and `/Lore/invite/`, which Pages serves as the same page.
 

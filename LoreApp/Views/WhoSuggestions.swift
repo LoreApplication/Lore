@@ -269,6 +269,9 @@ final class PersonalInviteSender: ObservableObject {
     }
 
     func markSent(_ key: String) { sent.insert(key) }
+
+    /// Only these are still on the night.
+    func keepSent(_ keys: Set<String>) { sent.formIntersection(keys) }
 }
 
 // MARK: - The screen (Noah's mockup, Dec 19: shots 01-who, 02-who-added, 09-who-new, 11-who-new-picked)

@@ -821,6 +821,55 @@ final class AppModel: ObservableObject {
         return save.saved
     }
 
+    /// Who is tagged on your nights, from the server. `db.nightTags` only has tags added since Lore
+    /// opened: read alone, a friend you tagged last week looked like just a name.
+    @Published private(set) var savedTags: NightTagFetch = .idle
+    /// The nights `savedTags` was asked about.
+    private var savedTagNights: Set<String> = []
+
+    /// Reads every night's tags. A failed read keeps the last answer.
+    @MainActor
+    func loadSavedTags(fetch: ([String]) async -> NightTagFetch = { await NightTagFetch.load(nightIds: $0) }) async {
+        let owner = SupabaseAPI.shared.userId
+        let ids = db.evenings.keys.filter(SupabaseAPI.isUUID)
+        let answer = await fetch(ids)
+        guard isStillSignedIn(as: owner), case .loaded = answer else { return }
+        savedTagNights = Set(ids)
+        savedTags = answer
+    }
+
+    var savedTagsLoaded: Bool {
+        if case .loaded = savedTags { return true }
+        return false
+    }
+
+    /// Every friend tagged on your nights: the server's tags and this phone's, without anyone taken
+    /// off since.
+    var allTags: [String: [NightTag]] { tags(adding: savedTags, to: db.nightTags) }
+
+    func tags(adding saved: NightTagFetch, to local: [String: [NightTag]]) -> [String: [NightTag]] {
+        guard case .loaded(let byNight) = saved else { return local }
+        var out = local
+        for (night, tags) in byNight {
+            let here = Set((local[night] ?? []).map { "\($0.friend.id)|\($0.stopId ?? "")" })
+            let more = tags.filter {
+                !here.contains("\($0.friend.id)|\($0.stopId ?? "")") && !isTakenOff($0.friend.id, nightId: night)
+                    && !SupabaseAPI.shared.isBlocked($0.friend.id)
+            }
+            if !more.isEmpty { out[night] = more + (local[night] ?? []) }
+        }
+        return out
+    }
+
+    /// The nights whose tags are all known: read from the server, or only ever on this phone. A name
+    /// on any other night might be a friend who is tagged there.
+    var nightsWithKnownTags: [Evening] {
+        db.evenings.values.filter {
+            !SupabaseAPI.isUUID($0.id) || savedTagNights.contains($0.id) || syncedNights.contains($0.id)
+                || nightsNotYetSaved.contains($0.id)
+        }
+    }
+
     /// The Lore accounts on one of your nights: the server's tags and this phone's, without anyone
     /// taken off since the server's were read.
     func friendsOn(_ nightId: String, fetch: NightTagFetch) -> [SBFriend] {
@@ -935,6 +984,7 @@ final class AppModel: ObservableObject {
     func linkAndCelebrate(nightId: String, meId: String? = SupabaseAPI.shared.userId,
                           seen: OverlapSeen = OverlapSeen(),
                           autoLink: Bool? = nil) async {
+        let account = SupabaseAPI.shared.userId
         let on: Bool
         if let autoLink {
             on = autoLink
@@ -945,6 +995,8 @@ final class AppModel: ObservableObject {
         let linked = await overlapService.linkMyNight(nightId: nightId)
         guard linked > 0, let meId,
               let night = try? await overlapService.fetchSharedNight(nightId: nightId),
+              // Logged out, or into another account, while that was out: not theirs to see.
+              SupabaseAPI.shared.userId == account,
               let moment = night.display(for: meId).moment,
               seen.firstTime("moment:" + nightId.lowercased()) else { return }
         overlapMoment = moment
@@ -990,6 +1042,8 @@ final class AppModel: ObservableObject {
             let before = peopleWrites[nightId]
             peopleWrites[nightId] = Task { @MainActor in
                 await before?.value
+                // Another account now: this isn't its night to write, nor its banner to read.
+                guard owner == nil || isStillSignedIn(as: owner) else { return }
                 self.report(await job())
             }
         }
@@ -1020,14 +1074,17 @@ final class AppModel: ObservableObject {
     func linkNameOnly(_ plan: NameOnlyLinkPlan, to target: NameOnlyTarget, phoneHash: String? = nil,
                       answers: NameOnlyAnswerStore = NameOnlyAnswerStore(),
                       writer: NameOnlyLinkWriter = .live) -> NameOnlyLinkUndo {
-        let changes = nameOnlyLinkChanges(plan, to: target, evenings: db.evenings, nightTags: db.nightTags)
+        let changes = nameOnlyLinkChanges(plan, to: target, evenings: db.evenings, nightTags: allTags)
         let undo = NameOnlyLinkUndo(changes: changes)
         undo.phoneHash = phoneHash
         guard !changes.isEmpty else { return undo }
         var next = db
         for c in changes {
             next.evenings[c.nightId]?.person = c.newPerson
-            if let f = c.tag { next.nightTags[c.nightId, default: []].append(NightTag(friend: f, stopId: nil)) }
+            if let f = c.tag {
+                next.nightTags[c.nightId, default: []].append(NightTag(friend: f, stopId: nil))
+                takenOff[c.nightId]?.remove(f.id.lowercased())
+            }
         }
         let before = db
         db = next
@@ -1145,7 +1202,10 @@ final class AppModel: ObservableObject {
         var next = db
         for c in undo.changes {
             next.evenings[c.nightId]?.person = c.oldPerson
-            if let f = c.tag { next.nightTags[c.nightId]?.removeAll { $0.friend.id == f.id && $0.stopId == nil } }
+            if let f = c.tag {
+                next.nightTags[c.nightId]?.removeAll { $0.friend.id == f.id && $0.stopId == nil }
+                takenOff[c.nightId, default: []].insert(f.id.lowercased())
+            }
         }
         let before = db
         db = next
@@ -1196,15 +1256,22 @@ final class AppModel: ObservableObject {
     /// there), and works out what to ask. Only once your nights are in.
     @MainActor
     func refreshJoinedOffers(claims: [ClaimedNightInvite]? = nil, answers: NameOnlyAnswerStore = NameOnlyAnswerStore(),
-                             writer: NameOnlyLinkWriter = .live) async {
+                             writer: NameOnlyLinkWriter = .live,
+                             tags: ([String]) async -> NightTagFetch = { await NightTagFetch.load(nightIds: $0) }) async {
         guard serverLibraryApplied || claims != nil else { return }
+        let account = SupabaseAPI.shared.userId
         let found: [ClaimedNightInvite]
         if let claims { found = claims } else { found = await SupabaseAPI.shared.fetchClaimedNightInvites() }
+        // The claim tagged them on the server, so that is where to look: this phone never knew, and
+        // nobody was asked about.
+        if !found.isEmpty || !savedTagsLoaded { await loadSavedTags(fetch: tags) }
+        guard isStillSignedIn(as: account) else { return }
+        let nightTags = allTags
         var next = db
         var tidied: [(String, String)] = []
         for c in found {
             guard let e = next.evenings[c.nightId] else { continue }
-            let tagged = (next.nightTags[c.nightId] ?? []).map(\.friend)
+            let tagged = (nightTags[c.nightId] ?? []).map(\.friend)
             guard tagged.contains(where: { $0.id == c.claimedBy }),
                   let person = personAfterClaim(person: e.person, tagged: tagged, displayName: c.displayName) else { continue }
             next.evenings[c.nightId]?.person = person
@@ -1228,7 +1295,7 @@ final class AppModel: ObservableObject {
             }
             report(out)
         }
-        joinedOffers = joinedLinkOffers(claims: found, evenings: Array(db.evenings.values), nightTags: db.nightTags,
+        joinedOffers = joinedLinkOffers(claims: found, evenings: nightsWithKnownTags, nightTags: allTags,
                                         answered: answers.answered)
     }
 
@@ -1268,7 +1335,7 @@ final class AppModel: ObservableObject {
         loggedNightToShow = addedId
         if let atCommit = newNightSave(next, nightId: addedId) {
             // That night is logged, so the "Out last night?" reminder has nothing to ask.
-            LastNightReminderScheduler.nightLogged(date: atCommit.date)
+            LastNightReminderScheduler.nightLogged(date: atCommit.date, id: addedId)
             EveningNudgeScheduler.nightLogged(date: atCommit.date)
             // What was changed on its morning draft is on the night now.
             NightDraftEditStore().clear(date: atCommit.date)
@@ -2509,6 +2576,9 @@ final class AppModel: ObservableObject {
         let version = keepRanks(ownerId: userId)
         rankWrites.enqueue { @MainActor in
             guard isStillSignedIn(as: userId) else { return }
+            // Made while the night was being saved for the first time: that save is over, and took the
+            // night's record with it. Kept now, or closing Lore before this is sent lost the edit.
+            let kept = kept > 0 ? kept : self.keepEdit(eveningId, ownerId: userId, removed: removed, base: base)
             var messages: [String] = []
             var editError: Error? = nil
             var held = false
@@ -2637,9 +2707,13 @@ final class AppModel: ObservableObject {
         return nil
     }
 
+    /// Nights deleted since Lore opened: a list read from the server before that still has them.
+    private(set) var deletedNights: Set<String> = []
+
     /// Drops a deleted night from everything this phone keeps about it.
     @MainActor
     private func forgetNight(_ id: String) {
+        deletedNights.insert(id.lowercased())
         db = removingNight(id, from: db)
         localEditCount += 1
         unsavedNights.remove(id)
@@ -2680,14 +2754,19 @@ final class AppModel: ObservableObject {
         next.keepPrivacy(from: db)
         db = next
         localEditCount += 1
+        let userId = SupabaseAPI.shared.userId
+        // A night still on its way for the first time goes as it is now, with this stop: closing Lore
+        // before it was saved lost the stop.
+        refreshUnsent(nightsNotYetSaved, ownerId: userId)
         let (nightRows, stopRows) = rankRows(next, excludingStops: [params.stopId ?? ""])
         let server = editNightServer
-        let userId = SupabaseAPI.shared.userId
         let kept = keepEdit(params.nightId, ownerId: userId, removed: [], base: base)
         let mine = NightEditSnapshot(nightId: params.nightId, in: next)
         let version = keepRanks(ownerId: userId)
         return rankWrites.enqueue { @MainActor in
             guard isStillSignedIn(as: userId) else { return }
+            // As in `updateNight`: the first save took the night's record with it.
+            let kept = kept > 0 ? kept : self.keepEdit(params.nightId, ownerId: userId, removed: [], base: base)
             var messages: [String] = []
             var held = false
             var checkError: Error? = nil
@@ -3331,13 +3410,22 @@ struct RootView: View {
                 // Someone joined from one of your night links: is it the name-only person on your
                 // other nights? (Asked of you only.)
                 if applied { Task { await model.refreshJoinedOffers() } }
+                // Which nights are logged is known now: a reminder about one of them goes.
+                if applied { LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates) }
             }
     }
 
     private func lifecycle<Content: View>(_ content: Content) -> some View {
         content
             // Friend profiles (sheets opened from anywhere) read your library from here.
-            .onReceive(model.$db) { db in MyNightsSnapshot.shared.db = db }
+            .onReceive(model.$db) { db in
+                var mine = db
+                mine.nightTags = model.tags(adding: model.savedTags, to: db.nightTags)
+                MyNightsSnapshot.shared.db = mine
+            }
+            .onReceive(model.$savedTags) { saved in
+                MyNightsSnapshot.shared.db.nightTags = model.tags(adding: saved, to: model.db.nightTags)
+            }
             .onAppear {
                 OnlyMeHost.model = model
                 MyNightsSnapshot.shared.userId = SupabaseAPI.shared.userId
@@ -3402,7 +3490,10 @@ struct RootView: View {
             // Tonight's photo nudge first, then the morning reminder, which steps aside for a
             // night the nudge has (one push a night). Kept running briefly in the background.
             // "On this day" last: it gives way to both on their day (one push a day).
-            let logged = loggedNightDates
+            // Left before your nights loaded: the ones kept on the phone, or the reminder would ask
+            // about a night that's logged.
+            let logged = model.serverLibraryApplied
+                ? loggedNightDates : loggedNightDates.union(EveningNudgeScheduler.loadNights().keys)
             let nights = eveningNudgeNights
             let hallOfFameNights = OnThisDayScheduler.knownNights(model: model)
             EveningNudgeScheduler.withBackgroundTime {
@@ -3440,6 +3531,10 @@ struct RootView: View {
     @MainActor
     private func openLastNightReminder(_ nightDate: String?) async {
         let account = SupabaseAPI.shared.userId
+        // A tap that starts Lore gets here before your nights do. Until then a night you've logged, or
+        // one a friend built with you on it, looks like neither, and an empty night opened.
+        await waitForLibrary()
+        guard isStillSignedIn(as: account) else { return }
         if nightDate == nil || nightDate == MorningRecap.lastNight(now: Date(), calendar: .current),
            await openFriendsLastNight(evenIfSeen: true) { return }
         let draftNight = await autoDraftNight()
@@ -3454,8 +3549,7 @@ struct RootView: View {
         switch isNewYearsEve ? .logFlow : destination {
         case .morningDebrief:
             // Not when it's already up (opening Lore brought it) or can't go over these.
-            if !showDebrief, !showAddFlow, !showOnboarding, !showPastNights, openNight == nil,
-               whatsNew == nil { presentDebrief(drafting: draftNight) }
+            if !anythingInTheWay { presentDebrief(drafting: draftNight) }
             return
         case .none:
             // Logged already, or the debrief already asked: nothing more to ask.
@@ -3464,8 +3558,13 @@ struct RootView: View {
             break
         }
         guard !showAddFlow, !showDebrief else { return }
+        if isNewYearsEve, let nightDate {
+            openNewYearsEve(nightDate)
+            letGoOfNewYearsEveIfItCouldNotOpen()
+            return
+        }
         auth.prefillNightDate = nightDate
-        addFlowIsNewYearsEve = isNewYearsEve
+        addFlowIsNewYearsEve = false
         showAddFlow = true
         // With another sheet open (Settings, Edit night, onboarding…) the add flow
         // can't be presented. Then drop the date, so the next "+" isn't dated to
@@ -3474,9 +3573,25 @@ struct RootView: View {
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard !addFlowOnScreen else { return }
             auth.prefillNightDate = nil
-            addFlowIsNewYearsEve = false
             showAddFlow = false
         }
+    }
+
+    /// Your nights are in, or have had `seconds` to be (offline, they may not come).
+    @MainActor
+    private func waitForLibrary(seconds: TimeInterval = 5) async {
+        let until = Date().addingTimeInterval(seconds)
+        while !model.serverLibraryApplied, Date() < until, !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
+    /// Something is up, or on its way up, that the debrief can't go over. Asked for anyway, it never
+    /// showed, and the day's one morning prompt was spent.
+    private var anythingInTheWay: Bool {
+        somethingOnScreen || addFlowOnScreen || openNight != nil || whatsNewOnScreen != nil
+            || addedNight.shown != nil || auth.pendingNightId != nil
+            || JanFirstPackPresenter.shared.open != nil || JanFirstPackPresenter.shared.onScreen
     }
 
     /// Explore and Activity: full-bleed, no header.
@@ -3901,10 +4016,7 @@ struct RootView: View {
     /// It's morning-prompt time (never at night), nothing else is up, and the day's one morning
     /// prompt hasn't been used.
     private var canPresentDebrief: Bool {
-        isMorningPromptTime(now: Date(), calendar: .current)
-            && !showDebrief && !showOnboarding && !showPastNights && !showAddFlow && openNight == nil
-            && whatsNew == nil && whatsNewOnScreen == nil
-            && JanFirstPackPresenter.shared.open == nil && !JanFirstPackPresenter.shared.onScreen
+        isMorningPromptTime(now: Date(), calendar: .current) && !anythingInTheWay
             && !morningDebriefShownToday && unloggedNewYearsEve == nil
     }
 

@@ -71,28 +71,34 @@ extension FeedPost {
     var tryRoute: TryThisNightRoute? {
         guard let id = nightId ?? (SupabaseAPI.isServerNightId(self.id) ? self.id : nil),
               SupabaseAPI.isServerNightId(id) else { return nil }
-        let coords: [(lat: Double, lng: Double)?] = stops.map { stop in
+        let open = tryStops
+        let coords: [(lat: Double, lng: Double)?] = open.map { stop in
             guard let lat = stop.latitude, let lng = stop.longitude else { return nil }
             return (lat: lat, lng: lng)
         }
         return TryThisNightRoute(nightId: id, title: title,
-                                 stops: TryThisNight.stops(names: stops.map(\.name),
-                                                           minutes: stops.map(\.timeMinutes),
+                                 stops: TryThisNight.stops(names: open.map(\.name),
+                                                           minutes: open.map(\.timeMinutes),
                                                            coordinates: coords))
     }
+
+    /// The stops anyone could go to. Someone's place is never named in a message, and isn't a plan.
+    private var tryStops: [FeedStop] { stops.filter { !PrivatePlace.isPrivate(subtype: $0.subtype) } }
 
     /// Whether this post's ••• offers "Try this night". Your own night needs to be known public.
     func offersTryThisNight(me: String?, ownPrivate: Bool?) -> Bool {
         let own = me != nil && ownerId?.lowercased() == me?.lowercased()
-        return TryThisNight.isOffered(isServerNight: tryRoute != nil, stopCount: stops.count,
+        return TryThisNight.isOffered(isServerNight: tryRoute != nil, stopCount: tryStops.count,
                                       isOwnNight: own, ownNightIsPrivate: ownPrivate)
     }
 }
 
-/// The route of one of your nights, in the order of the night (by time, then as saved).
+/// The route of one of your nights, in the order of the night (by time, then as saved), without
+/// someone's place.
 func tryRoute(evening ev: Evening, db: AppDatabase) -> TryThisNightRoute? {
     guard SupabaseAPI.isServerNightId(ev.id) else { return nil }
     let venues = ev.stopIds.enumerated().compactMap { i, sid in db.items[sid].map { (i, $0) } }
+        .filter { !PrivatePlace.isPrivate(subtype: $0.1.subtype) }
         .sorted { a, b in
             let ka = nightTimelineKey(a.1.timeMinutes ?? 20 * 60), kb = nightTimelineKey(b.1.timeMinutes ?? 20 * 60)
             return ka != kb ? ka < kb : a.0 < b.0

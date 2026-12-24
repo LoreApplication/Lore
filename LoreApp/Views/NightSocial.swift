@@ -28,6 +28,57 @@ final class ReactionWrites {
     }
 }
 
+extension Array where Element == FeedPost {
+    /// The server's like and comment counts for these nights. `likedBefore` and `stamps` were taken
+    /// before asking.
+    @MainActor
+    mutating func apply(_ rows: [SBNightSocial], likedBefore: [String: Bool], stamps: [String: Int]) {
+        let byNight = Dictionary(rows.map { ($0.nightId.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        for i in indices {
+            guard let social = byNight[self[i].id.lowercased()] else { continue }
+            self[i].comments = social.commentCount
+            if self[i].likedByMe == likedBefore[self[i].id], ReactionWrites.shared.isCurrent(stamps, for: self[i].id) {
+                self[i].likes = social.likeCount
+                self[i].likedByMe = social.likedByMe
+            } else {
+                // A like tapped while this was loading is newer than the answer, so the
+                // pill stays as it is. The count is still the server's: everyone
+                // else's likes, plus yours if the pill is on.
+                let others = social.likeCount - (social.likedByMe ? 1 : 0)
+                self[i].likes = Swift.max(0, others + (self[i].likedByMe ? 1 : 0))
+            }
+        }
+    }
+
+    /// Who reacted with which word, and the Hall of Fame marks. Nil is an answer that didn't come:
+    /// the cards stay as they are.
+    @MainActor
+    mutating func apply(reactions: [String: [NightReaction]]?, flags: Set<String>?, people: [String: [HallOfFamePerson]]?,
+                        asked: [String], mineBefore: [String: ReactionKind?], stamps: [String: Int], me: String?) {
+        let me = me?.lowercased(), asked = Set(asked.map { $0.lowercased() })
+        for i in indices where asked.contains(self[i].id.lowercased()) {
+            let key = self[i].id.lowercased()
+            if let reactions, self[i].myReaction == mineBefore[self[i].id] ?? nil,
+               ReactionWrites.shared.isCurrent(stamps, for: key) {
+                self[i].reactions = reactions[key] ?? []
+                self[i].myReaction = self[i].reactions.first { $0.userId.lowercased() == me }?.kind
+            }
+            if let flags { self[i].hallOfFame = flags.contains(key) }
+            if let people { self[i].hallOfFamePeople = people[key] ?? [] }
+        }
+    }
+
+    /// These cards without anyone blocked: their nights go, and their tag on other people's.
+    func leavingOut(_ blocked: Set<String>) -> [FeedPost] {
+        filter { !blocked.contains(($0.ownerId ?? "").lowercased()) }.map { post in
+            guard post.tagged.contains(where: { blocked.contains($0.id.lowercased()) }) else { return post }
+            var post = post
+            post.tagged.removeAll { blocked.contains($0.id.lowercased()) }
+            return post
+        }
+    }
+}
+
 // MARK: - Feed card footer
 
 /// The footer of a feed card for a night that lives on the server: a like pill and

@@ -35,6 +35,13 @@ final class PlacesMapTests: XCTestCase {
         XCTAssertEqual(pins.map { $0.name }, ["Real"])
     }
 
+    func testSomeonesPlaceIsNeverAPin() {
+        let home = SBStopRow(id: "s1", name: "Sam's place", category: "Drinks", subtype: PrivatePlace.subtype,
+                             area: nil, highlight: false, sortOrder: 0, timeMinutes: nil,
+                             latitude: 40.72, longitude: -73.98)
+        XCTAssertEqual(placePins(from: [night("n1", score: 8, stops: [home, stop("Real", 40.73, -73.99)])]).map(\.name), ["Real"])
+    }
+
     func testSamePlaceAcrossNightsIsOnePinCountingDistinctNights() {
         let pins = placePins(from: [
             night("n1", score: 6, stops: [stop("Trick Dog", 37.7593, -122.4115),

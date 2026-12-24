@@ -50,6 +50,25 @@ public enum NightCover {
         index(in: photos, chosen: chosen, starredStopIds: starredStopIds).map { photos[$0] }
     }
 
+    /// Whether `chosen` is one of these photos (its row may have been deleted since).
+    public static func isChosen(_ chosen: String?, in photos: [NightPhotoRef]) -> Bool {
+        key(chosen).map { chosen in photos.contains { key($0.id) == chosen } } ?? false
+    }
+
+    /// The cover for a card that goes out with nobody having looked its photos over: the chosen one, as
+    /// ever, else the default among the photos that weren't taken at someone's place. On a night with
+    /// one, a photo tied to no stop could be from there, so it isn't picked either. When every photo is
+    /// (or could be) from there, the usual default.
+    public static func sharedCover(in photos: [NightPhotoRef], chosen: String?, starredStopIds: [String],
+                                   privateStopIds: [String]) -> NightPhotoRef? {
+        let hidden = Set(privateStopIds.compactMap(key))
+        if !hidden.isEmpty, !isChosen(chosen, in: photos) {
+            let open = photos.filter { photo in key(photo.stopId).map { !hidden.contains($0) } ?? false }
+            if !open.isEmpty { return cover(in: open, chosen: nil, starredStopIds: starredStopIds) }
+        }
+        return cover(in: photos, chosen: chosen, starredStopIds: starredStopIds)
+    }
+
     /// The photos with the cover moved to the front; the rest keep their order. Everything that
     /// shows "the first photo" of a night shows the cover this way.
     public static func coverFirst(_ photos: [NightPhotoRef], chosen: String?, starredStopIds: [String]) -> [NightPhotoRef] {

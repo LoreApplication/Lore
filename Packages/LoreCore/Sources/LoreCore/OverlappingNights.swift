@@ -690,7 +690,10 @@ public struct OverlapSuggestion: Equatable, Identifiable {
     public var id: String { stopId }
     /// The night the stop is on (the friend's).
     public let sourceNightId: String
+    /// The stop to copy: one a friend logged (`OverlapStop.addStopId`).
     public let stopId: String
+    /// The place on the shared night, whoever's copy of it is shown. What "Not me" is about.
+    public let groupId: String
     public let friendName: String
     public let placeName: String
     public let timeMinutes: Int?
@@ -698,9 +701,10 @@ public struct OverlapSuggestion: Equatable, Identifiable {
     public let date: String
 
     public init(sourceNightId: String, stopId: String, friendName: String, placeName: String, timeMinutes: Int?,
-                date: String = "") {
+                date: String = "", groupId: String? = nil) {
         self.sourceNightId = sourceNightId
         self.stopId = stopId
+        self.groupId = groupId ?? stopId
         self.friendName = friendName
         self.placeName = placeName
         self.timeMinutes = timeMinutes
@@ -730,8 +734,11 @@ public func overlapSuggestions(_ night: OverlapNight, meId: String,
               !stop.isOnMyNight,
               !autoLink || !mine.contains(stop.name.lowercased()),
               let friend = display.person(by) else { return nil }
-        return OverlapSuggestion(sourceNightId: night.nightId, stopId: stop.id, friendName: friend.firstName,
-                                 placeName: stop.name, timeMinutes: stop.timeMinutes, date: night.date)
+        // The server copies a stop someone logged. The group's own id is another stop when several
+        // people logged the place, and adding that one was refused.
+        return OverlapSuggestion(sourceNightId: night.nightId, stopId: stop.addStopId ?? stop.id,
+                                 friendName: friend.firstName, placeName: stop.name, timeMinutes: stop.timeMinutes,
+                                 date: night.date, groupId: stop.id)
     }
 }
 

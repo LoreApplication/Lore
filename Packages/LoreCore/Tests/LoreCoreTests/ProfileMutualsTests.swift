@@ -106,6 +106,7 @@ final class ProfileMutualsTests: XCTestCase {
         XCTAssertFalse(FriendCityRankCopy.headline(firstName: "Ben").lowercased().contains("you"))
         XCTAssertTrue(FriendCityRankCopy.explainer.contains("rough band, not a ranking"))
         XCTAssertTrue(FriendCityRankCopy.explainer.contains("Anyone can turn theirs off"))
+        XCTAssertTrue(FriendCityRankCopy.explainer.contains("Settings, under Anonymous trends"), "where the switch is")
         XCTAssertEqual(FriendCityRankCopy.accessibilityLabel(.top1), "Top 1 percent in NYC")
     }
 }

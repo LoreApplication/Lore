@@ -97,6 +97,8 @@ final class MapsImportModel: ObservableObject {
 
     /// One of your own spots, the curated list, then Apple Maps.
     private let knownPlaces: [MapsKnownPlace]
+    /// Where to look for a spot with no place of its own: around your own spots, else New York.
+    private let usualSpot: ImportSpot
     private let store: MapsImportStore
     private let lookup: ImportPlaceSearching
     /// Apple Maps limits how fast an app may search; this keeps a long list under it.
@@ -105,6 +107,9 @@ final class MapsImportModel: ObservableObject {
     init(knownSpots: [Venue] = [], store: MapsImportStore = MapsImportStore(),
          lookup: ImportPlaceSearching? = nil, lookupSpacing: UInt64 = 1_200_000_000) {
         self.knownPlaces = Self.knownPlaces(spots: knownSpots)
+        let placed = knownSpots.compactMap { v in v.latitude.flatMap { lat in v.longitude.map { (latitude: lat, longitude: $0) } } }
+        self.usualSpot = MapsImportMatcher.middle(of: placed).map { ImportSpot(latitude: $0.latitude, longitude: $0.longitude) }
+            ?? ImportSpot(latitude: 40.7230, longitude: -73.9700)
         self.store = store
         self.lookup = lookup ?? AppleMapsImportPlaces()
         self.lookupSpacing = lookupSpacing
@@ -175,6 +180,8 @@ final class MapsImportModel: ObservableObject {
         // The account these places are for. A session the server ended leaves this running, and the
         // rest used to be saved to whoever signed in next.
         let owner = SupabaseAPI.shared.userId
+        // Before the first wait: the sheet stayed on its steps meanwhile, and could be closed.
+        phase = .matching(done: 0, total: spots.count)
         let wantToTry: [MapsKnownPlace]
         do {
             wantToTry = try await SupabaseAPI.shared.fetchWantToTry()
@@ -184,7 +191,6 @@ final class MapsImportModel: ObservableObject {
             wantToTry = []  // The server still refuses a second open row with the same name.
         }
         // Off the main thread: a long list is compared with itself, and the page froze meanwhile.
-        phase = .matching(done: 0, total: spots.count)
         let plan = await Task.detached(priority: .userInitiated) { [wantToTry] in
             MapsImportMatcher.plan(spots, wantToTry: wantToTry)
         }.value
@@ -230,7 +236,7 @@ final class MapsImportModel: ObservableObject {
     private func match(_ spot: SavedSpot) async -> MapsKnownPlace? {
         if let known = MapsImportMatcher.bestMatch(for: spot, among: knownPlaces) { return known }
         let near = (spot.latitude).flatMap { lat in spot.longitude.map { ImportSpot(latitude: lat, longitude: $0) } }
-            ?? ImportSpot(latitude: 40.7230, longitude: -73.9700)
+            ?? usualSpot
         for attempt in 0..<2 {
             try? await Task.sleep(nanoseconds: lookupSpacing * UInt64(attempt * 2 + 1))
             if Task.isCancelled { return nil }

@@ -68,8 +68,6 @@ struct AddFlowView: View {
     private var sunPlaysHaptics: Bool {
         FaceliftHapticPlan.sunOpeningPlaysOwnHaptics(openedFromNavSun: sunFolded != nil)
     }
-    /// People on your web before tonight, for "You're up to 5 nights with Ava" on the end page.
-    @State private var webBefore: [WhoPastPerson] = []
     /// Badges before tonight, and the tiers earned tonight (the end page's rewards).
     @State private var badgesBefore: [BadgeProgress]? = nil
     @State private var rewards: [BadgeProgress] = []
@@ -169,6 +167,7 @@ struct AddFlowView: View {
                                        },
                                        onDone: {
                                            savePeople(nightId: result.nightId, person: flow.person, friends: tagged)
+                                           forgetInvitesOfPeopleTakenOff()
                                            whoDone()
                                        })
                 }
@@ -205,8 +204,8 @@ struct AddFlowView: View {
                                     guard let id = flow.result?.nightId else { return }
                                     model.setStopPeople(nightId: id, writes: writes)
                                 },
-                                nights: Array(model.db.evenings.values),
-                                nightTags: model.db.nightTags,
+                                nights: model.nightsWithKnownTags,
+                                nightTags: model.allTags,
                                 nightId: flow.result?.nightId,
                                 onLink: { plan, target, hash in model.linkNameOnly(plan, to: target, phoneHash: hash) },
                                 onUndoLink: { model.undoLinkNameOnly($0) },
@@ -286,7 +285,6 @@ struct AddFlowView: View {
         .onAppear {
             model.loadLibraryForRanking()
             startRankingIfReady()
-            webBefore = whoPastPeople(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags)
             pastPlaces = LogPastPlace.from(model.db)
             if badgesBefore == nil, SupabaseAPI.shared.userId != nil {
                 Task { @MainActor in badgesBefore = (try? await SupabaseAPI.shared.fetchMyBadgeProgress()) ?? [] }
@@ -379,8 +377,12 @@ struct AddFlowView: View {
 
     /// "You're up to 5 nights with Ava", else a badge earned tonight, for the end page.
     private var endMoment: String? {
-        let after = whoPastPeople(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags)
-        if let moved = LogEnd.webMoment(before: webBefore, after: after) { return moved.title }
+        if model.savedTagsLoaded, let night = flow.result?.nightId {
+            let evenings = Array(model.db.evenings.values), tags = model.allTags
+            let before = whoPastPeople(evenings: evenings, nightTags: tags, excludingNight: night)
+            let after = whoPastPeople(evenings: evenings, nightTags: tags)
+            if let moved = LogEnd.webMoment(before: before, after: after) { return moved.title }
+        }
         return rewards.first.map { ShareEnding.earned(LogEnd.rewardTitle($0, name: $0.kind.displayName)) }
     }
 
@@ -480,6 +482,14 @@ struct AddFlowView: View {
         flow.phase = "moment"
     }
 
+    /// Sent the night, then tapped off before Done: their link stops adding them, and "Sent" goes.
+    private func forgetInvitesOfPeopleTakenOff() {
+        let waiting = Set(WhoPeople(person: flow.person, tagged: tagged).pending.map(whoKey))
+        whoSender.keepSent(waiting)
+        let maker = tokenMaker
+        Task { @MainActor in await maker.forgetAll(keeping: waiting) }
+    }
+
     /// Saves who was there: the people on screen are the night's people. The night was logged with
     /// a "with" text already, so that counts as saved before the first time.
     private func savePeople(nightId: String, person: String, friends: [SBFriend]) {
@@ -494,7 +504,7 @@ struct AddFlowView: View {
         for p in invitees where p.phone == nil {
             askFriends[p.key] = askForNumberFriend(
                 for: p.name, tagged: friends, evenings: Array(model.db.evenings.values),
-                nightTags: model.db.nightTags, excludingNight: flow.result?.nightId)
+                nightTags: model.allTags, excludingNight: flow.result?.nightId)
         }
         self.invitees = invitees
         flow.phase = "invite"
@@ -505,11 +515,13 @@ struct AddFlowView: View {
     /// get one moment at the end (`ImportWebMomentView`).
     @MainActor
     private func rankMoment(person: String, friends: [SBFriend]) -> RankMomentData? {
-        guard let result = flow.result else { return nil }
+        // Without your nights' tags a friend you've been out with counts as someone new, and the tier
+        // it "unlocks" would be kept for good.
+        guard let result = flow.result, model.savedTagsLoaded else { return nil }
         let store = WebTierStore.shared
         let me = SupabaseAPI.shared.userId
         let tonight = WebNightPerson.everyone(person: person, tagged: friends)
-        let before = WebTally.people(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags,
+        let before = WebTally.people(evenings: Array(model.db.evenings.values), nightTags: model.allTags,
                                      excluding: result.nightId)
         guard let moment = WebMoment.make(before: before, tonight: tonight, date: result.date,
                                           thresholds: store.thresholds, seen: store.seen,
@@ -681,7 +693,9 @@ struct LogNightView: View {
 
     private var chips: [String] {
         Array(NightNameChips.suggestions(autoName: autoName, date: flow.date, areas: flow.stops.map(\.area),
-                                         categories: flow.stops.map(\.category), eventTitle: eventTitle).dropFirst())
+                                         categories: flow.stops.map(\.category),
+                                         // The calendar event is the photos' night's: not on another date.
+                                         eventTitle: photoNight == flow.date ? eventTitle : nil).dropFirst())
     }
 
     /// "from 14 photos · west village", "sat, dec 19 · tap where you went".
@@ -999,9 +1013,10 @@ struct LogNightView: View {
             flow.stops[i].guessAlternatives = [DraftPlaceCandidate(
                 name: flow.stops[i].name, category: flow.stops[i].category,
                 latitude: flow.stops[i].latitude ?? place.latitude, longitude: flow.stops[i].longitude ?? place.longitude,
-                area: flow.stops[i].area)] + flow.stops[i].guessAlternatives.filter { $0 != place }
+                area: flow.stops[i].area, subtype: flow.stops[i].subtype)] + flow.stops[i].guessAlternatives.filter { $0 != place }
             flow.stops[i].name = place.name
             flow.stops[i].category = place.category
+            flow.stops[i].subtype = place.subtype
             flow.stops[i].area = place.area
             flow.stops[i].latitude = place.latitude
             flow.stops[i].longitude = place.longitude
@@ -1013,7 +1028,7 @@ struct LogNightView: View {
     /// One of your past places, on the night.
     private func addPastPlace(_ p: LogPastPlace) {
         LNHaptics.selection()
-        flow.stops.append(StopDraft(tmpId: IDGen.next(), name: p.name, category: p.category, area: p.area,
+        flow.stops.append(StopDraft(tmpId: IDGen.next(), name: p.name, category: p.category, subtype: p.subtype, area: p.area,
                                     pending: false, timeMinutes: newStopTime(after: flow.stops.map(\.timeMinutes)),
                                     latitude: p.latitude, longitude: p.longitude))
     }
@@ -1025,7 +1040,8 @@ struct LogNightView: View {
         guard let photoSource else { return }
         LNHaptics.play(.soft)
         let id = IDGen.next()
-        var stop = StopDraft(tmpId: id, name: s.place.name, category: s.place.category, area: s.place.area, pending: false,
+        var stop = StopDraft(tmpId: id, name: s.place.name, category: s.place.category, subtype: s.place.subtype,
+                             area: s.place.area, pending: false,
                              timeMinutes: NightDraftRules.timelineMinutes(s.at, calendar: .current),
                              latitude: s.place.latitude, longitude: s.place.longitude,
                              photosInLibrary: s.photoIds.count)
@@ -1321,7 +1337,10 @@ struct WhoWasThereView: View {
 
     /// Picked contacts, newest last. Only their rows' data, for this screen.
     @State private var contactResults: [ContactPickResult]
-    @State private var matching = false
+    /// Cards still being looked up: several can be picked before the first is done. Save waits for
+    /// them, or whoever they were wouldn't be on the night.
+    @State private var lookups = 0
+    private var matching: Bool { lookups > 0 }
     @State private var contactNote: String?
     @State private var followStates: [String: FollowState] = [:]
     @State private var followBusy: Set<String> = []
@@ -1331,6 +1350,9 @@ struct WhoWasThereView: View {
     /// People on the night who aren't on Lore yet, by `whoKey` of their name: their number,
     /// claim token and whether an invite went out. Only in memory.
     @State private var pendingPeople: [String: PendingPerson]
+
+    /// Who had been sent the night when this opened: taking them off and then Skip changes nothing.
+    @State private var openedInvited: Set<String>
 
     /// The last removal, for Undo: who it was and the screen as it was just before.
     @State private var undo: WhoUndo?
@@ -1374,6 +1396,7 @@ struct WhoWasThereView: View {
         var byKey: [String: PendingPerson] = [:]
         for p in pendingPeople { byKey[p.key] = p }
         _pendingPeople = State(initialValue: byKey)
+        _openedInvited = State(initialValue: Set(byKey.values.filter(\.invited).map(\.key)))
         _friends = State(initialValue: friends)
         let fixed = !contacts.isEmpty || !contactsOnLore.isEmpty
         _book = StateObject(wrappedValue: book ?? (fixed ? WhoContactBook(fixed: contacts, accounts: contactsOnLore)
@@ -1521,7 +1544,7 @@ struct WhoWasThereView: View {
         } actions: {
             VStack(spacing: Theme.spaceMD) {
                 // Taking the last person off is a change to save too.
-                PrimaryButton(title: "Save", disabled: resolved.isEmpty && tagged.isEmpty && !openedWithPeople) { save() }
+                PrimaryButton(title: "Save", disabled: matching || resolved.isEmpty && tagged.isEmpty && !openedWithPeople) { save() }
                 Button(action: skip) {
                     Text(skipTitle).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                         .padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 44)
@@ -1783,27 +1806,27 @@ struct WhoWasThereView: View {
 
     private func remove(_ icon: WhoIcon, from group: NightGroups.Group = .first) {
         let before = state
-        let groupsBefore = groups
-        undoGroups = groupsBefore
+        undoGroups = groups
+        undo = WhoUndo(name: icon.shortName, icon: icon, before: before)
         // Two groups: off this group's row only, while they're still in the other one.
-        guard groups.remove(icon.id, from: group) else {
-            undo = WhoUndo(name: icon.shortName, before: before)
-            return
-        }
+        guard groups.remove(icon.id, from: group) else { return }
+        // Their claim row goes when this is saved (`save`): a link may be out already, and Undo or
+        // Skip leaves them on the night with it.
         mutate { $0.remove(icon) }
-        undo = WhoUndo(name: icon.shortName, before: before)
-        if case .pending = icon.kind {
-            let maker = tokenMaker
-            Task { @MainActor in await maker.forget(icon.name) }
-        }
     }
 
-    /// Puts back whoever was just removed. Their claim row was taken back with them
-    /// (`PendingTokenMaker.forget`), so a new one is made when their invite goes out.
+    /// Puts back whoever was just removed. Anyone a contact lookup added meanwhile stays.
     private func undoRemove() {
         guard let undo else { return }
-        write(undo.before)
-        if let undoGroups { groups = undoGroups }
+        var s = state
+        s.putBack(undo.icon, from: undo.before)
+        write(s)
+        if let undoGroups {
+            for group in [NightGroups.Group.first, .second]
+            where !undoGroups.people(in: group, everyone: [undo.icon.id]).isEmpty {
+                groups.add(undo.icon.id, to: group)
+            }
+        }
         self.undo = nil
         undoGroups = nil
     }
@@ -1845,12 +1868,13 @@ struct WhoWasThereView: View {
             results = ContactPickResolver.unmatched(picks, myPhone: myPhone)
             note = plainMessage(error, fallback: "Couldn't check who's on Lore, so they're added by name.")
         }
+        var problem: String?
         mutate { s in
             replaceMatched(&s)
-            s.apply(results)
+            problem = s.apply(results)
         }
         matchName = nil
-        contactNote = note
+        contactNote = problem ?? note
         // Theo Lam from your contacts: the Theo on your other nights can become him.
         for r in results {
             switch r.outcome {
@@ -1865,12 +1889,12 @@ struct WhoWasThereView: View {
 
     private func addPicked(_ picks: [PickedContact]) {
         guard !picks.isEmpty else { return }
-        matching = true
+        lookups += 1
         contactNote = nil
         undo = nil
         Task { @MainActor in
             await resolveAndApply(picks)
-            matching = false
+            lookups -= 1
         }
     }
 
@@ -1961,7 +1985,10 @@ struct WhoWasThereView: View {
         let invitees = s.invitees
         let inviteeKeys = Set(invitees.map(\.key))
         let maker = tokenMaker
+        let onNight = Set(waiting.map(\.key))
         Task { @MainActor in
+            // Whoever was taken off: their link stops adding them.
+            await maker.forgetAll(keeping: onNight)
             for person in waiting where !inviteeKeys.contains(person.key) {
                 _ = await maker.token(for: person)
             }
@@ -1979,7 +2006,7 @@ struct WhoWasThereView: View {
     /// texted from this screen: their link is out, and still gets them the night.
     private func skip() {
         let maker = tokenMaker
-        let keep = state.invitedKeys
+        let keep = state.invitedKeys.union(openedInvited)
         Task { @MainActor in await maker.forgetAll(keeping: keep) }
         onSkip()
     }
@@ -2004,6 +2031,7 @@ struct WhoLinked {
 struct WhoUndo {
     /// Their first name: "Removed Jess".
     let name: String
+    let icon: WhoIcon
     let before: WhoNightState
 }
 

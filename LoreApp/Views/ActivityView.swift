@@ -81,7 +81,8 @@ struct ActivityView: View {
                 NightAsksSection(loads: loads, now: now)
                 // The invite inbox: people you tagged who aren't on Lore yet, with Invite and Invite
                 // all. Gone when there is nobody to invite.
-                InviteInboxSection(loads: loads, nights: inviteNights)
+                InviteInboxSection(loads: loads, nights: inviteNights,
+                                   onlyMe: { Set(model.db.evenings.values.filter { $0.privacy != nil }.map(\.id)) })
                 if let failure {
                     Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
                         .padding(.horizontal, 24).padding(.top, 4)

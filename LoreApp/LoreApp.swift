@@ -79,6 +79,8 @@ struct LoreApp: App {
         .overlay {
             if updateGate.mustUpdate { UpdateRequiredView() }
         }
+        // Over sheets too: an open one covered the overlay, and Lore went on being used under it.
+        .onChange(of: updateGate.mustUpdate) { _, must in UpdateRequiredWindow.shared.show(must) }
         .task { await updateGate.check() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await updateGate.check() } }

@@ -220,6 +220,16 @@ final class NightSkyV4Tests: XCTestCase {
         XCTAssertGreaterThanOrEqual(NightSkyV4Stops.rowMinHeight, 44, "a row is a full tap target")
     }
 
+    /// Two bars can share a name, and a friend's home isn't in Maps at all.
+    func testARowKnowsItsNeighborhoodAndSomeonesPlace() {
+        let rows = NightSkyV4Stops.rows(places: [
+            (name: "Dante", minutes: nil, highlight: false, area: "West Village", subtype: nil),
+            (name: "Sam's place", minutes: nil, highlight: false, area: nil, subtype: PrivatePlace.subtype),
+        ])
+        XCTAssertEqual(rows.map(\.area), ["West Village", nil])
+        XCTAssertEqual(rows.map(\.isPrivate), [false, true])
+    }
+
     // MARK: Opening
 
     func testTheCardZoomsOpenAndHoldsStillWhenAsked() {

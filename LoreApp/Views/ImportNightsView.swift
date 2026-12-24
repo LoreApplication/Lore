@@ -225,12 +225,12 @@ struct ImportNightsView: View {
 
     /// Everyone on your nights, closest first, as this phone counts them.
     private var webPeople: [WebPerson] {
-        WebMoment.ordered(WebTally.people(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags))
+        WebMoment.ordered(WebTally.people(evenings: Array(model.db.evenings.values), nightTags: model.allTags))
     }
 
     /// Once, after at least one night came in with someone on your nights.
     private var showsWebMoment: Bool {
-        !webMomentDone && (webMomentStarted || WebImportMoment.shows(keptNights: imports.keptCount, people: webPeople.count,
+        !webMomentDone && model.savedTagsLoaded && (webMomentStarted || WebImportMoment.shows(keptNights: imports.keptCount, people: webPeople.count,
                                                 alreadyShown: webTiers.importMomentShown(userId: SupabaseAPI.shared.userId)))
     }
 
@@ -316,8 +316,8 @@ struct ImportNightsView: View {
         return kept == 0 && !hasSkipped ? "Nothing to suggest" : "All caught up"
     }
 
-    /// `unsaved` of the `kept` nights didn't reach Lore. They're gone when the app closes, and
-    /// then they can be suggested again.
+    /// `unsaved` of the `kept` nights haven't reached Lore. They're kept on the phone (`NightOutbox`)
+    /// and sent on their own, so adding them here again would log them twice.
     static func doneDetail(kept: Int, unsaved: Int = 0, hasSkipped: Bool = false, hasOlder: Bool = false) -> String {
         let saved = max(0, kept - unsaved)
         var lines: [String] = []
@@ -332,9 +332,9 @@ struct ImportNightsView: View {
         default: lines.append("You added \(saved) nights. They're in your rankings.")
         }
         if unsaved == 1 {
-            lines.append("1 night didn't save. Close and reopen Lore, then add it here again.")
+            lines.append("1 night hasn't saved yet. Lore keeps it on this phone and sends it when you're back online.")
         } else if unsaved > 1 {
-            lines.append("\(unsaved) nights didn't save. Close and reopen Lore, then add them here again.")
+            lines.append("\(unsaved) nights haven't saved yet. Lore keeps them on this phone and sends them when you're back online.")
         }
         if hasOlder { lines.append("Lore has older nights to suggest too.") }
         return lines.joined(separator: " ")

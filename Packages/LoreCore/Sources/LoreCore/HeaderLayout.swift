@@ -32,7 +32,7 @@ public enum FeedHeaderSpec {
 public enum ProfileBannerSpec {
     /// The strip of page left between the status bar and the banner, where the app name was.
     public static let topStrip = 4.0
-    /// Around the card. With `inner` the text lines up with the bio under it, 24 pt in.
+    /// Around the card. With `inner` the text lines up with what's under the card, 24 pt in.
     public static let outer = 8.0
     public static let inner = 16.0
     public static let radius = 32.0
@@ -42,6 +42,8 @@ public enum ProfileBannerSpec {
     public static let nameGap = 2.0
     public static let nameSize = 40.0
     public static let statsGap = 10.0
+    /// Over your bio, when you have one.
+    public static let bioGap = 4.0
     public static let buttonsGap = 10.0
     public static let bottom = 16.0
 
@@ -54,6 +56,8 @@ public enum ProfileBannerSpec {
     /// because the banner is.
     public static let buttonFillOpacity = 0.55
     public static let buttonEdgeOpacity = 0.18
+    /// Your bio (ink) over the pastel: a little stronger than the labels, since it's sentences.
+    public static let bioOpacity = 0.80
     /// The stats' labels (ink) over the pastel: 4.5:1 on its deepest stop (0.62 was under 4:1).
     public static let labelOpacity = 0.70
 

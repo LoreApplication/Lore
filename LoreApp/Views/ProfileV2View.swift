@@ -324,14 +324,16 @@ struct ProfileTileStat: Identifiable, Equatable {
 
 /// The profile header as the mockups draw it (`.phead`): the pastel gradient with a grain and two
 /// soft blobs; a dark round avatar with its initial in Gelasio and your @handle beside it; round
-/// glass buttons on the right (share, settings); your name; then your stats, Gelasio numbers over
-/// DM Mono labels, with Following and Edit profile by them. A card of its own since Profile lost
+/// glass buttons on the right (share, settings); your name and your bio; then your stats, Gelasio
+/// numbers over DM Mono labels, with Following and Edit profile by them. A card of its own since Profile lost
 /// the app name over it (Ben, Dec 22 2026). Its sizes are LoreCore's `ProfileBannerSpec`. The
 /// gradient is the same in light and dark mode, so everything on it is too.
 struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
     let name: String
     let username: String
     let stats: [ProfileTileStat]
+    /// Your bio, under your name and over the stats. Empty: no line and no gap.
+    var bio: String = ""
     /// Your name font (Make it yours, `NameFontChoice`); Glam, the mockups' Playfair, by default.
     var nameFont: Font = Facelift.Fonts.name(CGFloat(ProfileBannerSpec.nameSize), relativeTo: .largeTitle)
     /// Your header color (Make it yours).
@@ -365,6 +367,7 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
                 .padding(.top, CGFloat(Spec.nameGap))
                 .accessibilityAddTraits(.isHeader)
             if !handleByPhoto { handle }
+            bioText
             foot.padding(.top, CGFloat(Spec.statsGap))
         }
         .padding(.horizontal, CGFloat(Spec.inner))
@@ -381,6 +384,20 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
                 .foregroundColor(Facelift.Colors.ink.opacity(0.72))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
+        }
+    }
+
+    /// The whole bio, however many lines: ink, like everything on the pastel.
+    @ViewBuilder private var bioText: some View {
+        let shown = bio.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !shown.isEmpty {
+            Text(shown)
+                .font(.system(.subheadline))
+                .foregroundColor(Facelift.Colors.ink.opacity(Spec.bioOpacity))
+                .lineSpacing(2)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, CGFloat(Spec.bioGap))
         }
     }
 

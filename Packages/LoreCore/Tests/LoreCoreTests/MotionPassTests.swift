@@ -127,6 +127,45 @@ final class MotionPassTests: XCTestCase {
         XCTAssertEqual(ClimbMotion.hapticDelay(reduceMotion: false, animatesIn: false), 0)
     }
 
+    func testTheClimbPassesEachRowItBeat() {
+        // Five rows, landing second: from the bottom, past three.
+        XCTAssertEqual(ClimbMotion.passes(rowCount: 5, newIndex: 1), 3)
+        XCTAssertEqual(ClimbMotion.order(count: 5, newIndex: 1, slot: 4), [0, 2, 3, 4, 1])
+        XCTAssertEqual(ClimbMotion.order(count: 5, newIndex: 1, slot: 2), [0, 2, 1, 3, 4])
+        XCTAssertEqual(ClimbMotion.order(count: 5, newIndex: 1, slot: 1), [0, 1, 2, 3, 4], "it lands in the real order")
+        XCTAssertEqual(ClimbMotion.passes(rowCount: 1, newIndex: 0), 0)
+        XCTAssertEqual(ClimbMotion.order(count: 1, newIndex: 0, slot: 0), [0])
+        XCTAssertEqual(ClimbMotion.order(count: 0, newIndex: 0, slot: -1), [])
+        // The tap waits for the landing, which is never long.
+        XCTAssertEqual(ClimbMotion.landTime(passing: 0), ClimbMotion.landTime)
+        XCTAssertLessThan(ClimbMotion.landTime(passing: 4), 1.2)
+        XCTAssertEqual(ClimbMotion.hapticDelay(reduceMotion: false, animatesIn: true, passing: 4),
+                       ClimbMotion.landTime(passing: 4))
+    }
+
+    func testTheFaceOffCardsLeanInAndPartOnAnAnswer() {
+        func tilt(_ right: Bool, won: Bool = false, lost: Bool = false, reduce: Bool = false) -> Double {
+            FaceOffMotion.tilt(isRight: right, won: won, lost: lost, reduceMotion: reduce)
+        }
+        XCTAssertEqual(tilt(false), 2)
+        XCTAssertEqual(tilt(true), -2)
+        XCTAssertEqual(tilt(true, won: true), 0)
+        XCTAssertEqual(tilt(true, lost: true), 4)
+        XCTAssertEqual(tilt(true, won: true, reduce: true), -2, "nothing turns with Reduce Motion")
+        XCTAssertEqual(FaceOffMotion.slide(isRight: false, lost: true, reduceMotion: false), -12)
+        XCTAssertEqual(FaceOffMotion.slide(isRight: true, lost: true, reduceMotion: true), 0)
+        XCTAssertEqual(FaceOffMotion.lift(won: true, reduceMotion: false), 8)
+        XCTAssertEqual(FaceOffMotion.lift(won: true, reduceMotion: true), 0)
+        XCTAssertEqual(FaceOffMotion.startTilt(isRight: true, reduceMotion: true), 0)
+    }
+
+    func testTheFaceOffPhotosFillTheScreenTheyreOn() {
+        XCTAssertEqual(FaceOffLayout.photoHeight(viewport: 600), 310)
+        XCTAssertEqual(FaceOffLayout.photoHeight(viewport: 480), 190)
+        XCTAssertEqual(FaceOffLayout.photoHeight(viewport: 900), 320)
+        XCTAssertEqual(FaceOffLayout.photoHeight(viewport: 0), 180)
+    }
+
     // MARK: The rank counting up
 
     func testTheRankCountsUpIntoPlace() {

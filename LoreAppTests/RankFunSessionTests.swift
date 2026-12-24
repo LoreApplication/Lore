@@ -184,4 +184,20 @@ final class RankFunSessionTests: XCTestCase {
         XCTAssertEqual(RankFunCopy.tapToContinue, "Tap to continue")
         XCTAssertEqual(RankFunCopy.savedRankSub(total: 1), "Your first night")
     }
+
+    // MARK: The ranking screenshots
+
+    /// Each shot stops on the screen it's named for.
+    func testTheRankingShotsReachTheirScreens() throws {
+        let climb = try XCTUnwrap(LogNightShotScreen.session("climb").climbs.first)
+        XCTAssertGreaterThan(climb.rows.count, 1, "a climb with rows to pass")
+
+        let night = LogNightShotScreen.session("night")
+        XCTAssertTrue(night.climbs.isEmpty)
+        guard case .night? = night.ranker?.step else { return XCTFail("not the night's face-off") }
+
+        let plain = LogNightShotScreen.session("faceoff-plain")
+        XCTAssertTrue(plain.stopImages.isEmpty, "no photo on either side")
+        guard case .compare? = plain.ranker?.step else { return XCTFail("not a face-off") }
+    }
 }

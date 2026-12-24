@@ -13,7 +13,7 @@ Counts are characters (keywords: bytes), checked with Python. Limits are from Ap
 | Subtitle | 30 | 24 | Every night out, ranked. |
 | Promotional text | 170 | 166 | Your nights out with friends, ranked. Log each stop, settle a few face-offs, and share the night as a card: your best photo, the route you took and the night's score. |
 | Keywords | 100 bytes | 97 | restaurant,bar,cocktail,night out,diary,journal,places,timeline,collage,friends,map,dinner,review |
-| Description | 4000 | 1657 | below (updated Dec 16 for #185 and #213, Dec 20 for open sign-up) |
+| Description | 4000 | 1795 | below (updated Dec 16 for #185 and #213, Dec 20 for open sign-up, Dec 23 for who can see a night) |
 
 Old promotional text (Dec 9, 156): "Every night out deserves a rank. Log where you went, pick the better of two, and watch your scores unlock. Then share the best ones as a torn-paper collage."
 
@@ -33,13 +33,14 @@ Old promotional text (Dec 9, 156): "Every night out deserves a rank. Log where y
 - **Privacy Policy URL (required):** https://loreapplication.github.io/Lore/privacy.html
 - **Copyright:** © 2026 Noah Butler
 
-**Description** (1657/4000; 1682 on Dec 16, 1569 on Dec 9, 1251 before that).
+**Description** (1795/4000; 1657 before Dec 23, 1682 on Dec 16, 1569 on Dec 9, 1251 before that).
 
 Dec 16 changes, checked against code on `main` (c682824d):
 - **RANK IT** is rewritten for #213's flow (`RankFunCopy`): a gut take per stop (Loved it, Good or Meh), a few "Which was better?" face-offs, then the night's own place. The heading is now "RANK IT IN A FEW TAPS", since a log is capped at 12 taps. Scores still unlock at 10 ranked (`RankingConfig.minRankedBeforeScores`).
 - **SHARE IT** describes #185's card instead of the torn-paper collage: the main photo you pick, a background made from its colors, "The route" and the "Night score" ticket. The ticket shows the verdict instead of the number while scores are locked. The card is story-sized (1080×1920), and Share opens the system share sheet.
 - **PRIVATE BY DESIGN:** Report and Block are now in the menu on a night, a friend's profile and a comment (`ModerationMenu` in `NightView`, `FriendProfileView`, `NightSocial`). The old line said "on their night or in Find Friends". Since Explore, finding people mostly happens in search, so the profile is the clearer place to name.
 - The other paragraphs are unchanged. The features they name are still on `main`: Want to try, Year in review, Search nights, private accounts, invite codes and Delete account. The paths they name are unchanged since the Dec 9 audit.
+- **Dec 23, who can see a night:** PRIVATE BY DESIGN no longer says nights are shown "only to people who follow you". People tagged on a night see it too, and anyone with a night's link can see a short version of it, unless the owner's account is private (`public_night`, `docs/night-link.md`). The live privacy page (#400) says the same. `README.md` and `docs/support-faq.md` are updated to match. The App Store Connect description needs the same edit.
 - **Dec 20, open sign-up (#361, in launch-1.1):** PRIVATE BY DESIGN no longer says invite-only. Sign-up has no invite code box, and a friend's invite link only credits the friend (and follows them). The server side is `20261220050000_open_signup.sql`, which must be applied before this description ships.
 
 Dec 9 changes (consultant audit, see [consultant-audit.md](consultant-audit.md)):
@@ -70,7 +71,7 @@ Dec 9 changes (consultant audit, see [consultant-audit.md](consultant-audit.md))
   Save spots to Want to try, and Lore checks them off when you log a night there.
 
   PRIVATE BY DESIGN
-  Anyone can join Lore, no invite code needed. Your nights are shown only to people who follow you. Keep them to friends you choose with a private account: new followers need your OK first. Report or block anyone from the menu on their night, profile or comment, and delete your account anytime in Settings.
+  Anyone can join Lore, no invite code needed. Your nights are shown to people who follow you and people tagged on them. If you share a night's link, anyone who has it can see a short version of the night, unless your account is private. Keep them to friends you choose with a private account: new followers need your OK first. Report or block anyone from the menu on their night, profile or comment, and delete your account anytime in Settings.
 
 **Alternates from the Consultant draft** (accurate and within limits; for Noah's pick, not applied). Promotional text can be swapped any time without a build.
 

@@ -34,13 +34,13 @@ On the Feed, tap **Find Friends**. Search by username, or tap **Sync contacts** 
 After you log a night, tap the faces on "Who was there?" or search for someone. Later, tap **Anyone else?** on the night. You can also tag one friend on each stop with **Tag a friend here**. You can tag people you follow, people you've been out with and contacts who are on Lore. If they follow you back and have notifications on, they'll get a notification. To take someone off, open the same screen, tap their face and save.
 
 ### 10. Who can see my nights?
-Only people who follow you. Anyone signed in to Lore can see your name, @username, photo, bio and taste tags.
+People who follow you and people tagged on the night. If you share a night's link, anyone who has it can see a short version of the night (its title, date, stops and who was there), unless your account is private. A night set to Only me is shown only to you. Anyone signed in to Lore can see your name, @username, photo, bio and taste tags.
 
 ### 11. Can I make my account private?
 Yes. Go to **Profile → gear (Settings) → Private account**, or use the Private account switch on your Profile. When it's on, new followers need your OK, and you'll see their requests under **Profile → Follow requests**. People who already follow you still can. Turning it off accepts everyone who's waiting.
 
 ### 12. Can I share a night with someone who doesn't have Lore?
-Yes, as a picture. Tap **Share** on a night (press and hold it in your nights list, or **Share this night** on the night itself), pick a layout and photos, then send the card anywhere or tap **Save Image**. It's an image, so anyone you send it to can see it and pass it on. There's no web link to a night.
+Yes, as a picture. Tap **Share** on a night (press and hold it in your nights list, or **Share this night** on the night itself), pick a layout and photos, then send the card anywhere or tap **Save Image**. It's an image, so anyone you send it to can see it and pass it on. You can also share a night's link with **Share link** on your night. The link opens a web page with a short version of the night: its title and date, its stops with their times, and who was there. Private accounts are never named, a friend's home shows only as "A private place", and rankings and photos aren't included. Nights set to Only me, and nights from a private account, don't get a link others can open.
 
 ### 13. How do I block someone?
 Tap **•••** on one of their nights in your Feed, or next to their name in Find Friends, then **Block @name**. You'll stop seeing each other's nights, tags, likes and comments, and neither of you can follow or tag the other. They aren't told. To unblock: **Profile → gear (Settings) → Blocked people → Unblock**. Unblocking doesn't follow anyone again.

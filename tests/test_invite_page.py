@@ -9,6 +9,9 @@ import ctypes
 import json
 import pathlib
 import re
+import shutil
+import subprocess
+import sys
 import unittest
 from html.parser import HTMLParser
 from urllib.parse import quote
@@ -89,6 +92,15 @@ class StartState(HTMLParser):
 
 
 def run_js(source):
+    if sys.platform != "darwin":  # Node stands in for JavaScriptCore anywhere else.
+        node = shutil.which("node")
+        if not node:
+            raise unittest.SkipTest("needs macOS or Node")
+        runner = "const s=require('fs').readFileSync(0,'utf8');process.stdout.write(String(require('vm').runInNewContext(s)))"
+        done = subprocess.run([node, "-e", runner], input=source, capture_output=True, text=True, encoding="utf-8")
+        if done.returncode:
+            raise AssertionError("JavaScript error: " + done.stderr)
+        return done.stdout
     js = ctypes.CDLL("/System/Library/Frameworks/JavaScriptCore.framework/JavaScriptCore")
     ptr, size = ctypes.c_void_p, ctypes.c_size_t
     for name, result, args in [
@@ -230,7 +242,7 @@ class NightLinks(unittest.TestCase):
         self.assertEqual(page["stops"], ["Corner Bar"])
         self.assertEqual(page["text"]["code"], "ABC")
         self.assertEqual(page["open"], "lore://night/" + NIGHT + "?code=ABC")
-        for id in ("night", "code-box", "join-with-code", "open-with-code"):
+        for id in ("night", "code-box", "join-night"):
             self.assertIn(id, page["shown"])
         self.assertNotIn("join-without-code", page["shown"])
 
@@ -533,8 +545,30 @@ class InvitedToANight(unittest.TestCase):
         self.assertNotIn("invited", page["shown"])
         self.assertEqual(page["open"], "lore://night/" + NIGHT + "?code=ABC")
 
+    def test_a_shared_night_survives_the_install(self):
+        # The share token goes on to the app by both ways in: Open in Lore, and the copied link.
+        search = "?night=" + NIGHT + "&code=abc&s=" + TOKEN.upper()
+        page = open_page(search, route("Dumplings", "Corner Bar"))
+        self.assertEqual(page["open"], "lore://night/" + NIGHT + "?code=ABC&s=" + TOKEN)
+        self.assertEqual(page["copy"]["data-copy"],
+                         "https://loreapplication.github.io/Lore/invite.html?night=" + NIGHT + "&code=ABC&s=" + TOKEN)
+        self.assertEqual(page["text"]["copy"], "Copy invite")
+        for id in ("join-with-code", "open-with-code"):
+            self.assertNotIn(id, page["shown"])
+
+    def test_a_bad_share_token_is_left_out(self):
+        for bad in ("", "x", TOKEN + "0", "<b>"):
+            page = open_page("?night=" + NIGHT + "&code=abc&s=" + quote(bad), route("Dumplings", "Corner Bar"))
+            self.assertEqual(page["open"], "lore://night/" + NIGHT + "?code=ABC", bad)
+            self.assertNotIn("&s=", page["copy"]["data-copy"], bad)
+
 
 class StaticPage(unittest.TestCase):
+    def test_nothing_says_invite_only(self):
+        for name in ("invite.html", "index.html", "terms.html"):
+            page = (pathlib.Path(__file__).resolve().parent.parent / name).read_text(encoding="utf-8")
+            self.assertNotIn("invite-only", page.lower(), name)
+
     def test_preview_tags_match_and_have_no_canonical_url(self):
         def content(name):
             return re.search(r'<meta (?:name|property)="%s" content="([^"]*)"' % re.escape(name), PAGE).group(1)

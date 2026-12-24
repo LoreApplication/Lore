@@ -1024,7 +1024,7 @@ struct LNDatePill: View {
     private var showsCalendar: Bool { typeSize <= .xLarge || typeSize.isAccessibilitySize }
 
     var body: some View {
-        Button { picking = true } label: {
+        Button { FaceliftHaptics.play(.open); picking = true } label: {
             HStack(spacing: 7) {
                 if showsCalendar {
                     Image(systemName: "calendar").font(.system(size: 15, weight: .semibold))
@@ -1196,7 +1196,7 @@ struct LNStopRow: View {
     }
 
     var body: some View {
-        Button(action: action) {
+        Button(action: { FaceliftHaptics.play(.open); action() }) {
             HStack(spacing: 12) {
                 LNThumb(image: stop.photos.first, category: stop.category)
                     .overlay(alignment: .topLeading) { LNStopNumber(number: number).padding(3) }
@@ -1248,7 +1248,7 @@ struct LNAddStopButton: View {
 
     var body: some View {
         let lines: Int? = typeSize.isAccessibilitySize ? nil : 1
-        Button(action: action) {
+        Button(action: { FaceliftHaptics.play(.open); action() }) {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .bold)).foregroundColor(LN.pink)
                 VStack(alignment: .leading, spacing: 1) {

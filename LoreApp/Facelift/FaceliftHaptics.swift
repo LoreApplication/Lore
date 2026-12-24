@@ -30,14 +30,25 @@ enum FaceliftHaptics {
         userEnabled(defaults) && hardwareSupportsHaptics
     }
 
+    #if DEBUG
+    /// Tests: told of each haptic asked for, once per call, also where there's no Taptic Engine to play it.
+    static var onPlay: ((String) -> Void)?
+    #endif
+
     /// Plays `moment`'s steps, each at its delay.
     static func play(_ moment: FaceliftHapticMoment) {
+        #if DEBUG
+        onPlay?("\(moment)")
+        #endif
         play(FaceliftHapticPlan.steps(for: moment, enabled: isEnabled()))
     }
 
     // MARK: The shared set
     //
-    // The three every screen uses, so the same thing feels the same everywhere. A screen that
+    // The ones every screen uses, so the same thing feels the same everywhere, with `play(.open)`
+    // for opening something. One haptic for each tap, at the tap: none for closing, Back or Done,
+    // none while scrolling, none on the system's own switches, wheels and pull to refresh (they tap
+    // by themselves), and none on a button that opens Log a night (its sun plays). A screen that
     // shows a failure line uses `.failureHaptic(line)` rather than calling `error()` itself.
 
     /// The plus's feel, for the app's main actions: reacting, saving, following, adding someone,
@@ -75,6 +86,9 @@ enum FaceliftHaptics {
     /// generators; two or more go to the Taptic Engine as one Core Haptics pattern, so "success,
     /// then three rising heavies" keeps its timing. If the engine can't play it, the generators do.
     static func play(_ pattern: [RevealHaptic], after delay: Double = 0) {
+        #if DEBUG
+        onPlay?("\(pattern)")
+        #endif
         let route = MotionHapticPattern.route(pattern, enabled: isEnabled(),
                                               engineAvailable: hardwareSupportsHaptics)
         switch route {

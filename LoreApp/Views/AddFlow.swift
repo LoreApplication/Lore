@@ -743,7 +743,7 @@ struct LogNightView: View {
                 .padding(.bottom, Theme.spaceLG)
             }
         } actions: {
-            LNButton(title: "Rank this night\u{00A0}→", disabled: !ready, glow: ready) { rank() }
+            LNButton(title: "Rank this night\u{00A0}→", disabled: !ready, glow: ready) { FaceliftHaptics.answer(); rank() }
         }
         .background(LN.bg)
         .scrollDismissesKeyboard(.interactively)
@@ -858,7 +858,7 @@ struct LogNightView: View {
     /// The one quiet choice about who sees it. Off is shared, as ever.
     private var onlyMeRow: some View {
         OnlyMeRow(isOn: Binding(get: { flow.onlyMe }, set: { on in
-            FaceliftHaptics.answer(adds: on)
+            // The switch taps by itself.
             flow.onlyMe = on
         }))
         .padding(.top, Theme.spaceSM)
@@ -960,11 +960,13 @@ struct LogNightView: View {
                                    // The place it's changed to can be anywhere, so the guess itself is
                                    // what says not to offer it again. While it's still on the night,
                                    // it isn't offered anyway.
+                                   FaceliftHaptics.play(.open)
                                    notStops[flow.date, default: []].append(stop.photoSuggestStop)
                                    sheet = nil
                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sheet = .replace(id) }
                                },
                                onNotAStop: {
+                                   FaceliftHaptics.answer(adds: false)
                                    notStops[flow.date, default: []].append(stop.photoSuggestStop)
                                    flow.stops.removeAll { $0.tmpId == id }
                                    sheet = nil
@@ -1137,6 +1139,7 @@ struct LogNightView: View {
     }
 
     private func discardAndClose() {
+        FaceliftHaptics.answer(adds: false)
         confirmDiscard = false
         draft.discard()
         onClose()
@@ -1225,6 +1228,10 @@ struct NightDateSheet: View {
                     Button("Done") { dismiss() }.foregroundColor(Theme.accent)
                 }
             }
+        }
+        // Another day, once: spinning the month and year wheels keeps the day, and they tick by themselves.
+        .onChange(of: date) { old, new in
+            if old.suffix(2) != new.suffix(2) { FaceliftHaptics.selection() }
         }
         // The calendar needs the full height at accessibility text sizes.
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
@@ -1542,7 +1549,7 @@ struct WhoWasThereView: View {
         } actions: {
             VStack(spacing: Theme.spaceMD) {
                 // Taking the last person off is a change to save too.
-                PrimaryButton(title: "Save", disabled: matching || resolved.isEmpty && tagged.isEmpty && !openedWithPeople) { save() }
+                PrimaryButton(title: "Save", disabled: matching || resolved.isEmpty && tagged.isEmpty && !openedWithPeople) { FaceliftHaptics.answer(); save() }
                 Button(action: skip) {
                     Text(skipTitle).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                         .padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 44)
@@ -1653,6 +1660,7 @@ struct WhoWasThereView: View {
         } else {
             WhoActionRow(symbol: "plus", title: "Add to this group",
                          accessibilityLabel: "Add to \(title)") {
+                FaceliftHaptics.selection()
                 addTarget = group
                 searchFocused = true
             }
@@ -1662,6 +1670,7 @@ struct WhoWasThereView: View {
     /// "New group from here" before stop `index`: everyone so far stays in the first group, and
     /// the people added next go in the new one.
     private func startGroup(at index: Int) {
+        FaceliftHaptics.selection()
         withAnimation(OverlapMotion.animation(reduceMotion)) {
             groups.split(at: index, everyone: icons.map(\.id))
         }
@@ -1764,6 +1773,7 @@ struct WhoWasThereView: View {
     }
 
     private func link(_ offer: WhoLinkOffer) {
+        FaceliftHaptics.answer()
         // This night's own "Theo", if he's here as just a name too, is the account now. (A
         // contact is already here under the name the night calls them.)
         var removedHere: String?
@@ -1782,6 +1792,7 @@ struct WhoWasThereView: View {
 
     /// "Someone else": not asked again for this person and this name.
     private func declineLink(_ offer: WhoLinkOffer) {
+        FaceliftHaptics.answer(adds: false)
         declinedLinks.insert(offer.plan.id)
         NameOnlyAnswerStore().answer(Self.declineId(offer.plan, offer.target))
         linkOffer = nil
@@ -1795,6 +1806,7 @@ struct WhoWasThereView: View {
     }
 
     private func undoLink(_ l: WhoLinked) {
+        FaceliftHaptics.answer(adds: false)
         if let u = l.undo { onUndoLink(u) }
         if let name = l.removedHere { mutate { _ = $0.addNameOnly(name) } }
         linked = nil
@@ -1830,6 +1842,7 @@ struct WhoWasThereView: View {
     /// Puts back whoever was just removed. Anyone a contact lookup added meanwhile stays.
     private func undoRemove() {
         guard let undo else { return }
+        FaceliftHaptics.answer(adds: false)
         var s = state
         s.putBack(undo.icon, from: undo.before)
         write(s)
@@ -2302,6 +2315,7 @@ struct StopSearchField: View {
             ForEach(mapModel.pins, id: \.index) { pin in
                 Annotation("", coordinate: CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude)) {
                     Button {
+                        LNHaptics.selection()
                         searchFocused = false
                         withAnimation(.easeOut(duration: 0.15)) { mapModel.tapPin(pin.index) }
                         withAnimation(.easeOut(duration: 0.3)) { look(at: camera.pinTapped(mapModel)) }
@@ -2435,6 +2449,7 @@ struct StopSearchField: View {
 
     /// "Someone's place": the typed name (or "Someone's place"), no lookup, no map spot.
     private func addSomeonesPlace() {
+        LNHaptics.play(.soft)
         stops.append(StopDraft(tmpId: IDGen.next(), name: PrivatePlace.name(typed: name), category: .other,
                                subtype: PrivatePlace.subtype, pending: false,
                                timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
@@ -2444,6 +2459,7 @@ struct StopSearchField: View {
     private func addStop() {
         let nm = name.trimmingCharacters(in: .whitespaces)
         guard !nm.isEmpty else { return }
+        LNHaptics.play(.soft)
         let tmpId = IDGen.next()
         let chosen = cat
         let scope = self.scope
@@ -2461,6 +2477,7 @@ struct StopSearchField: View {
     }
 
     private func pickSuggestion(_ r: PlaceResult) {
+        LNHaptics.play(.soft)
         let tmpId = IDGen.next()
         let chosen = r.category
         stops.append(StopDraft(tmpId: tmpId, name: r.name, category: r.category, highlight: false,

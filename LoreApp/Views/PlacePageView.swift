@@ -137,7 +137,7 @@ struct PlacePageView: View {
     private func photoPages(_ urls: [String], type: ExplorePlaceType) -> some View {
         TabView {
             ForEach(Array(urls.enumerated()), id: \.element) { i, url in
-                Button { pager = PhotoPage(index: i) } label: {
+                Button { FaceliftHaptics.play(.open); pager = PhotoPage(index: i) } label: {
                     PlaceThumb(face: PlaceFace(url: url, type: type))
                         .contentShape(Rectangle())
                 }
@@ -248,7 +248,7 @@ struct PlacePageView: View {
     private func saveButton(_ shown: PlaceRef) -> some View {
         let savedOn = self.savedOn(shown)
         let isSaved = !savedOn.isEmpty
-        return Button { saving = true } label: {
+        return Button { FaceliftHaptics.play(.open); saving = true } label: {
             HStack(spacing: Theme.spaceSM) {
                 Image(systemName: isSaved ? "bookmark.fill" : "bookmark").accessibilityHidden(true)
                 Text(PlacePage.saveTitle(savedOn: savedOn))

@@ -406,6 +406,7 @@ struct FindFriendsView: View {
     private func invite(_ contact: DeviceContact?) {
         // A second tap before the sheet is up would swap the draft and re-present it.
         guard inviteBusy == nil, inviteDraft == nil else { return }
+        FaceliftHaptics.play(.open)
         let rowId = contact?.id ?? Self.anyoneRow
         inviteNote = nil
         Task {

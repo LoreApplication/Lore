@@ -118,6 +118,7 @@ struct EditProfileView: View {
                             ForEach(TASTE_TAG_OPTIONS, id: \.self) { tag in
                                 let on = profile.tasteTags.contains(tag)
                                 Button(action: {
+                                    FaceliftHaptics.selection()
                                     if on { profile.tasteTags.removeAll { $0 == tag } }
                                     else { profile.tasteTags.append(tag) }
                                 }) {
@@ -143,6 +144,7 @@ struct EditProfileView: View {
                     PrimaryButton(title: status.saveTitle, disabled: status.saveDisabled) {
                         // Set before the task starts, so a second tap can't start another save.
                         guard !saving else { return }
+                        FaceliftHaptics.answer()
                         saving = true
                         Task {
                             error = await profile.save()

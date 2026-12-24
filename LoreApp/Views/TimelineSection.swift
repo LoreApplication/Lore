@@ -65,6 +65,7 @@ struct TimelineSection: View {
     }
 
     private func removeStop(id: String) {
+        FaceliftHaptics.answer(adds: false)
         stops.removeAll { $0.tmpId == id }
     }
 }
@@ -204,7 +205,7 @@ struct TimelineStopCard: View {
                             ChoiceCardView.MetaLine(line: rankLabel ?? "Not ranked yet")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             if !large { Spacer(minLength: 4) }
-                            Button(action: onRerank) {
+                            Button(action: { FaceliftHaptics.play(.open); onRerank() }) {
                                 HStack(spacing: 4) {
                                     Image(systemName: "arrow.up.arrow.down").font(Theme.caption.weight(.semibold))
                                     Text("Re-rank").font(Theme.caption.weight(.semibold))

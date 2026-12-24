@@ -78,6 +78,7 @@ struct RerankView: View {
                         seedLabel: "current",
                         onPick: { b in
                             guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                            LNHaptics.selection()
                             session.beginSearch(b)
                         }
                     )
@@ -86,23 +87,27 @@ struct RerankView: View {
                 if session.mode == "compare", let cards = session.compareCards() {
                     CompareCardView(newCard: cards.newCard, oppCard: cards.oppCard,
                                     canUndo: session.canUndo,
-                                    onUndo: { session.undoCompare() },
+                                    onUndo: { LNHaptics.selection(); session.undoCompare() },
                                     onSkip: {
                                         guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                                        LNHaptics.selection()
                                         session.skipCompare()
                                     },
                                     onTooTough: {
                                         guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                                        LNHaptics.selection()
                                         session.tooTough()
                                     },
                                     newTag: copy.newTag) { newWins in
                         guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                        LNHaptics.play(.medium)
                         session.answerCompare(newIsBetter: newWins)
                     }
                 }
 
                 if mustRank, let newStop = newStop {
                     Button(action: {
+                        FaceliftHaptics.answer(adds: false)
                         newStop.onRemove()
                         isPresented = false
                     }) {

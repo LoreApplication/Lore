@@ -11,7 +11,7 @@ struct WhoWasThereAskRow: View {
     @ScaledMetric(relativeTo: .body) private var circle: CGFloat = 30
 
     var body: some View {
-        Button(action: action) {
+        Button(action: { FaceliftHaptics.play(.open); action() }) {
             // At accessibility sizes "Add people" goes under the title instead of squeezing it.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Theme.spaceMD) {

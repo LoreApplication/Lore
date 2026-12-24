@@ -897,7 +897,7 @@ struct PeoplePairCard: View {
 
     var body: some View {
         let layout = PeopleWeb.layout(people: [row], tier: .twoOfYou, width: 170, scale: 0.78, height: 92)
-        Button(action: onTap) {
+        Button(action: { FaceliftHaptics.play(.open); onTap() }) {
             HStack(spacing: 4) {
                 ZStack(alignment: .topLeading) {
                     WebGlow(layout: layout)

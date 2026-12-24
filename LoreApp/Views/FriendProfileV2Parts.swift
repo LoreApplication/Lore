@@ -82,6 +82,8 @@ struct ProfilePopupFrame<Content: View>: View {
         content(shown.map { ProfilePopupContext(popup: $0, onExpand: { isLarge = true }) })
             .presentationDetents(detents(popup), selection: selection(popup))
             .presentationDragIndicator(shown == nil ? .automatic : .visible)
+            // Full height, once, by a pull or by the button.
+            .onChange(of: isLarge) { _, large in if large { FaceliftHaptics.play(.open) } }
             .task(id: isLarge) {
                 guard isLarge else { return }
                 try? await Task.sleep(nanoseconds: 600_000_000)

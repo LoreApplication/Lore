@@ -445,7 +445,7 @@ struct FeedView: View {
         if !LaunchFlags.exploreTab {
         HStack {
             Spacer()
-            Button(action: { findFriends = .browse }) {
+            Button(action: { FaceliftHaptics.play(.open); findFriends = .browse }) {
                 HStack(spacing: 5) {
                     Image(systemName: "person.badge.plus").font(Theme.caption)
                     Text("Find friends").font(Theme.caption).fontWeight(.semibold)
@@ -497,6 +497,7 @@ struct FeedView: View {
     /// would be a dead end. Without one it says so under the button.
     private func prepareInviteAndShare() async {
         guard !preparingInvite else { return }
+        FaceliftHaptics.play(.open)
         preparingInvite = true
         inviteError = nil
         await loadInviteCode()
@@ -826,8 +827,8 @@ extension FeedView {
 
     /// Opens a place on Explore's map, with the plus button's tap. With none, Explore as it is.
     fileprivate func openOnMap(_ place: WeekPlace?) {
-        guard let place else { return onOpenExplore() }
         FaceliftHaptics.play(.logTap)
+        guard let place else { return onOpenExplore() }
         onOpenPlace(place)
     }
 
@@ -845,10 +846,12 @@ extension FeedView {
                                      onOpen: { n in
                                          // A tile opens its night, the way the Last night sheet shows one.
                                          if let post = posts.first(where: { $0.id == n.id }) ?? weekMine.first(where: { $0.id == n.id }) {
+                                             FaceliftHaptics.play(.open)
                                              lastNight = LastNightRequest(nightDate: post.nightDate ?? n.nightDate, posts: [post])
                                          }
                                      },
                                      onAll: {
+                                         FaceliftHaptics.play(.open)
                                          let ids = Set(week.recap?.tiles.map(\.id) ?? [])
                                          let weekend = WeekRhythm.lastWeekend(before: Date(), calendar: .current)
                                          let all = LastNightRequest.weekendNights(posts: posts, mine: weekMine, weekend: weekend, tiles: ids)
@@ -892,6 +895,7 @@ extension FeedView {
             if let row = week.dayRow {
                 WeekLeadRow(kicker: row.kicker, title: row.title, line: row.line, photos: weekPhotos(row)) {
                     if row.photosAreNights, let id = row.photoKeys.first {
+                        FaceliftHaptics.play(.open)
                         let night = posts.first { $0.id == id } ?? weekMine.first { $0.id == id }
                         // Your own Only me night opens instead: there is nobody to send it to.
                         if let night, FeedPostCard.hidesSharing(night) {
@@ -925,6 +929,7 @@ extension FeedView {
             if let n = week.onThisDay {
                 WeekOnThisDayCard(night: n, photoURL: weekCover(n.id)) {
                     if let post = weekMine.first(where: { $0.id == n.id }) {
+                        FaceliftHaptics.play(.open)
                         lastNight = LastNightRequest(nightDate: post.nightDate ?? "", posts: [post])
                     }
                 }
@@ -1345,7 +1350,7 @@ struct FeedPostCard: View {
                        // The face and the name open the author's profile.
                        ownerRef: Self.authorRef(post),
                        onOpen: night.moment == nil ? nil : { setExpanded(true, haptic: true) },
-                       onPhotos: { showPhotos = true }) {
+                       onPhotos: { FaceliftHaptics.play(.open); showPhotos = true }) {
             FeedNightFooter(post: $post, showScore: showScore, compact: true)
         }
         .modifier(NightSkyZoomSource(id: post.id, namespace: zoom))
@@ -1558,6 +1563,7 @@ struct FeedNightFooter: View {
         if let source = taggedSourceId {
             let link = OverlapUI.taggedNightLink(ranked: RankedCopies.copy(of: source) != nil)
             TextLinkButton(title: OverlapUI.title(link)) {
+                FaceliftHaptics.play(.open)
                 switch link {
                 case .compare: showCompare = true
                 case .rankItToo: RankTooRouter.shared.request = post
@@ -1585,7 +1591,7 @@ struct FeedNightFooter: View {
             // Leave this night too, on a night you're tagged on.
             // Nothing to send from a night of yours that is Only me.
             ModerationMenu(target: moderationTarget, circled: false,
-                           onShare: FeedPostCard.hidesSharing(post) ? nil : { showShareCard = true },
+                           onShare: FeedPostCard.hidesSharing(post) ? nil : { FaceliftHaptics.play(.open); showShareCard = true },
                            onTry: tryAction,
                            onOnlyMe: isOwnPost && post.isServerNight ? { onlyMe = $0 } : nil,
                            confirmLeave: taggedSourceId == nil ? nil : $confirmLeave)
@@ -1756,7 +1762,7 @@ struct FeedNightSkyPage: View {
         VStack(alignment: .leading, spacing: 0) {
             FeedNightSkyHeader(post: post, showScore: showScore, moment: moment,
                                safeTop: safeTop,
-                               onPhoto: { pager = PhotoPage(index: 0) })
+                               onPhoto: { FaceliftHaptics.play(.open); pager = PhotoPage(index: 0) })
             // Tagged on it: your take in one tap, before any scrolling. Your own: your friends' takes.
             if let nightId = post.nightId, post.isServerNight {
                 NightTakesPanel(nightId: nightId,
@@ -1792,7 +1798,7 @@ struct FeedNightSkyPage: View {
     /// Not on your own Only me night.
     @ViewBuilder private var shareButton: some View {
         if !FeedPostCard.hidesSharing(post) {
-            Button { showShareCard = true } label: { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
+            Button { FaceliftHaptics.play(.open); showShareCard = true } label: { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Share this night")
         }

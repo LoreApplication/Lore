@@ -85,10 +85,6 @@ public struct OrbitCollapse: Equatable, Sendable {
         reduceMotion ? .fade(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.78)
     }
 
-    /// The light tap plays when it opens out again, not when it folds (scrolling down is
-    /// reading; a tap there would nag).
-    public static func playsHaptic(nowCollapsed: Bool) -> Bool { !nowCollapsed }
-
     // MARK: Layout, folded
 
     /// The sun's size folded: still well over 44 pt.

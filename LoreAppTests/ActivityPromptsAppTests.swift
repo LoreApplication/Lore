@@ -111,6 +111,30 @@ final class ActivityPromptsAppTests: XCTestCase {
         XCTAssertEqual(m.items.map(\.kind), [.added])
     }
 
+    /// Noah, Dec 24: one haptic for a tap, never two on top of each other.
+    func testEachTapPlaysOneHaptic() async throws {
+        var played: [String] = []
+        FaceliftHaptics.onPlay = { played.append($0) }
+        defer { FaceliftHaptics.onPlay = nil }
+
+        let m = model(source(night: try samsNight()))
+        await m.load(db: myDatabase())
+        XCTAssertEqual(played, [], "loading is silent")
+        let row = try XCTUnwrap(m.items.first)
+        m.open(row)
+        XCTAssertEqual(played, ["logTap"])
+
+        played = []
+        await m.ask(row)
+        XCTAssertEqual(played, ["saved"], "it reached Sam")
+
+        played = []
+        let other = model(source(night: try samsNight(kind: "venue")))
+        await other.load(db: myDatabase())
+        other.no(row)
+        XCTAssertEqual(played, ["selection"])
+    }
+
     func testLoggingOutClearsThem() async throws {
         let m = model(source(night: try samsNight()))
         await m.load(db: myDatabase())

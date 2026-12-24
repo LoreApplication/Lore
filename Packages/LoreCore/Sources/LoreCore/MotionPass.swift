@@ -126,8 +126,16 @@ public enum FaceOffMotion {
     /// The right card starts this much after the left.
     public static let enterStagger = 0.07
 
+    /// Degrees each card leans toward the other, and how far off that it comes in.
+    public static let restTilt = 2.0
+    public static let enterTilt = 6.0
+    /// "vs" lands once the cards are nearly down.
+    public static let vsDelay = 0.36
+
     public static let winnerPeak = 1.06
     public static let winnerRest = 1.03
+    public static let winnerLift = 8.0
+    public static let loserSlide = 12.0
     public static let loserScale = 0.92
     public static let loserDrop = 8.0
     public static let loserOpacity = 0.45
@@ -142,6 +150,28 @@ public enum FaceOffMotion {
     /// Where a card sits before it enters: left of its place for the left card, right for the right.
     public static func startOffset(isRight: Bool, reduceMotion: Bool) -> Double {
         reduceMotion ? 0 : (isRight ? enterOffset : -enterOffset)
+    }
+
+    public static func startTilt(isRight: Bool, reduceMotion: Bool) -> Double {
+        reduceMotion ? 0 : (isRight ? enterTilt : -enterTilt)
+    }
+
+    /// A card's lean: toward the other one, straight once it wins, away once it loses. With Reduce
+    /// Motion it never changes.
+    public static func tilt(isRight: Bool, won: Bool, lost: Bool, reduceMotion: Bool) -> Double {
+        let rest = isRight ? -restTilt : restTilt
+        guard !reduceMotion else { return rest }
+        return won ? 0 : (lost ? -rest * 2 : rest)
+    }
+
+    /// The loser goes back to the side it came from.
+    public static func slide(isRight: Bool, lost: Bool, reduceMotion: Bool) -> Double {
+        guard lost, !reduceMotion else { return 0 }
+        return isRight ? loserSlide : -loserSlide
+    }
+
+    public static func lift(won: Bool, reduceMotion: Bool) -> Double {
+        won && !reduceMotion ? winnerLift : 0
     }
 
     public static func enterDelay(isRight: Bool) -> Double { isRight ? enterStagger : 0 }
@@ -160,6 +190,20 @@ public enum FaceOffMotion {
 
 // MARK: - A stop landing in its list
 
+/// How tall the two photos are: as tall as the screen allows with the question over them, the names
+/// and stops under them, and nothing pushed off it on a small phone.
+public enum FaceOffLayout {
+    public static let shortest = 180.0
+    public static let tallest = 320.0
+    /// The question, the words on the cards and the room between them, at the standard text size.
+    public static let words = 290.0
+
+    /// `viewport` is the height above Too tough and Skip.
+    public static func photoHeight(viewport: Double) -> Double {
+        min(max(viewport - words, shortest), tallest)
+    }
+}
+
 /// The stop climbs into its row, then one tap as it lands: success for a new #1, soft otherwise.
 public enum ClimbMotion {
     /// When the row lands (the mockup's 760 ms).
@@ -170,6 +214,27 @@ public enum ClimbMotion {
     public static let riseDelay = 0.18
     public static let riseDuration = 0.76
 
+    /// From one row passed to the next, and what the last one takes to settle.
+    public static let passGap = 0.15
+    public static let settle = 0.32
+
+    /// The rows under the new one's place, which it climbs past.
+    public static func passes(rowCount: Int, newIndex: Int) -> Int { max(0, rowCount - 1 - newIndex) }
+
+    /// When the row lands, having passed that many.
+    public static func landTime(passing passes: Int) -> Double {
+        max(landTime, riseDelay + Double(max(0, passes)) * passGap + settle)
+    }
+
+    /// The rows from top to bottom (as indices into the finished list) while the new one is at `slot`.
+    public static func order(count: Int, newIndex: Int, slot: Int) -> [Int] {
+        guard count > 0, (0..<count).contains(newIndex) else { return Array(0..<max(0, count)) }
+        var rows = Array(0..<count)
+        rows.remove(at: newIndex)
+        rows.insert(newIndex, at: min(max(slot, 0), count - 1))
+        return rows
+    }
+
     /// Where the new row sits before it climbs: in place with Reduce Motion (it fades).
     public static func startOffset(reduceMotion: Bool) -> Double { reduceMotion ? 0 : riseFrom }
 
@@ -178,8 +243,8 @@ public enum ClimbMotion {
     }
 
     /// Seconds after the screen appears that the tap plays: at once when nothing moves.
-    public static func hapticDelay(reduceMotion: Bool, animatesIn: Bool) -> Double {
-        reduceMotion || !animatesIn ? 0 : landTime
+    public static func hapticDelay(reduceMotion: Bool, animatesIn: Bool, passing passes: Int = 0) -> Double {
+        reduceMotion || !animatesIn ? 0 : landTime(passing: passes)
     }
 }
 

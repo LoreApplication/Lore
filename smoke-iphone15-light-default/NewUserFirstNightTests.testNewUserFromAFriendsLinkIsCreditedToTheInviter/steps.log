@@ -1,0 +1,48 @@
+    3.8s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=smoke-iphone15-light-default
+   37.1s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   47.5s slow: 6.0 s found Sign up as the first screen
+   61.8s open lore://invite/LOREFAKE
+   72.5s tap Log in, with an invite waiting
+   78.5s tap back to Sign up
+   95.6s tap field 
+  101.0s type "Riley"
+  103.8s probe sign-up-name-from-link: 92 elements, snapshot 0.2 s
+  104.4s screenshot 01-sign-up-name-from-link
+  107.3s tap Continue
+  112.8s tap field you@email.com
+  115.7s type "riley@fake.lore"
+  121.0s tap field Password
+  122.7s type "lorefake1"
+  122.9s probe sign-up-filled-from-link: 87 elements, snapshot 0.1 s
+  123.2s screenshot 02-sign-up-filled-from-link
+  125.1s tap Sign up
+  126.8s tap I'm 18 or older
+  140.7s slow: 13.9 s found Make it yours
+  142.0s probe onboarding-from-link: 54 elements, snapshot 1.3 s
+  142.3s screenshot 03-onboarding-from-link
+  153.9s tap a first-run step
+  162.0s tap a first-run step
+  180.5s screenshot failure
+  180.6s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Step 3 of 6" @155,82
+  9 id=chevron.left "Back" @16,64
+  48 id= "Without photos" @24,122
+  48 id= "You'd add past nights one at a time." @24,172
+  48 id= "No past nights found for you, Lore finds them from when and where you took photos." @24,213
+  43 id=photo.on.rectangle "photo.on.rectangle" @24,213
+  48 id= "No past nights found for you" @82,213
+  48 id= "Lore finds them from when and where you took photos." @82,235
+  48 id= "Fewer stops filled in, Photos help Lore name the bar." @24,291
+  43 id=mappin "Map Pin" @24,291
+  48 id= "Fewer stops filled in" @82,291
+  48 id= "Photos help Lore name the bar." @82,313
+  1 id= "Vertical scroll bar, 1 page" @369,110
+  1 id= "Vertical scroll bar, 1 page" @369,110
+  9 id=firstRun.changedMind "I changed my mind" @24,722
+  9 id=firstRun.quiet "Go on without it" @24,784
+  180.6s FAILED
+  180.6s app_errors reported by the app: 13
+  180.6s hangs: 2026-12-24T19:18:14.186Z main thread blocked 6.2 s
+2026-12-24T19:19:02.207Z main thread blocked 8.2 s
+

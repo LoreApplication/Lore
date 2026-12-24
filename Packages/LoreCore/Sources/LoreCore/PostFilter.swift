@@ -32,7 +32,7 @@ public enum PostFilter {
 
     /// Lowercased, accents off, and the usual stand-ins for letters read as the letters.
     private static func plain(_ text: String) -> String {
-        let swaps: [Character: Character] = ["0": "o", "1": "i", "!": "i", "3": "e", "4": "a", "@": "a", "5": "s", "$": "s"]
+        let swaps: [Character: Character] = ["0": "o", "1": "i", "3": "e", "4": "a", "@": "a", "5": "s", "$": "s"]
         let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
                                   locale: Locale(identifier: "en_US")).lowercased()
         return String(folded.map { swaps[$0] ?? $0 })

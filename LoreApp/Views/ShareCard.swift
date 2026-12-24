@@ -37,7 +37,7 @@ struct ShareCardData {
     var hallOfFame: Bool = false
     /// Where each of `venues` is, when known: the sky card's sky is over the last one with a place.
     var venuePlaces: [NightSkyPlace?] = []
-    /// The neighborhood most stops were in ("West Village"), for the invite card's date line.
+    /// The night's neighborhood ("West Village"), for the share card's top and the invite card's date line.
     var area: String? = nil
     /// Which of `venues` are someone's place (`hidingPrivatePlaces`).
     var privateStops: Set<Int> = []

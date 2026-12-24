@@ -800,6 +800,8 @@ struct RevealStepView: View {
     var nightTitle: (String) -> String? = { _ in nil }
     /// "Who was there? →" when that comes next (Log a night v2); "Done" otherwise.
     var doneTitle: String? = nil
+    /// Adds what only the add flow knows to the share card: where the stops are.
+    var cardScene: (ShareCardData) -> ShareCardData = { $0 }
     @State private var showShareCard = false
     @State private var popped = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -867,8 +869,7 @@ struct RevealStepView: View {
         .background(LN.bg)
         .onAppear(perform: enter)
         .sheet(isPresented: $showShareCard) {
-            // nightId nil: the night may not be on the server yet, so the card isn't saved to it here.
-            ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
+            ShareCardEditor(data: shareData, isPresented: $showShareCard)
         }
     }
 
@@ -1235,7 +1236,7 @@ struct RevealStepView: View {
 
     /// The card, with the Hall of Fame stub once the night is in yours.
     private var shareData: ShareCardData {
-        var data = Self.shareData(for: result)
+        var data = cardScene(Self.shareData(for: result))
         data.hallOfFame = hallOfFame.isMarked(result.nightId)
         return data
     }

@@ -38,6 +38,8 @@ struct NightSkyView: View {
     /// The words on the sky, in this view's points: the sky is dimmed behind each.
     var pockets: [NightSkyPocket] = []
     var layer: NightSkyLayer = .all
+    /// How big the Moon is drawn, when it's up: the share card's is larger.
+    var moonRadius: Double = NightSkyScene.moonRadius
 
     init(place: NightSkyPlace, time: Date, slot: NightSkySlot = NightSkyVariant.current.slot,
          pockets: [NightSkyPocket] = []) {
@@ -46,16 +48,19 @@ struct NightSkyView: View {
         self.pockets = pockets
     }
 
-    init(sky: NightSkySnapshot, slot: NightSkySlot, pockets: [NightSkyPocket] = [], layer: NightSkyLayer = .all) {
+    init(sky: NightSkySnapshot, slot: NightSkySlot, pockets: [NightSkyPocket] = [], layer: NightSkyLayer = .all,
+         moonRadius: Double = NightSkyScene.moonRadius) {
         self.sky = sky
         self.slot = slot
         self.pockets = pockets
         self.layer = layer
+        self.moonRadius = moonRadius
     }
 
     var body: some View {
         Canvas { context, size in
-            let scene = NightSkyScene(sky: sky, width: Double(size.width), height: Double(size.height), slot: slot)
+            let scene = NightSkyScene(sky: sky, width: Double(size.width), height: Double(size.height), slot: slot,
+                                      moonRadius: moonRadius)
             NightSkyPainter.paint(&context, size: size, scene: scene, pockets: pockets, layer: layer)
         }
         .allowsHitTesting(false)

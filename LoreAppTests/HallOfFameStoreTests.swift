@@ -141,7 +141,7 @@ final class HallOfFameStoreTests: XCTestCase {
         XCTAssertEqual(s.marks.map(\.nightId), ["x"], "no answer (column not there yet): the copy stays")
     }
 
-    /// The share card's stub is drawn only for a Hall of Fame night.
+    /// The older card's stub is drawn only for a Hall of Fame night.
     func testTheShareCardCarriesTheMark() {
         var data = ShareCardData(title: "WV Holiday Bar Crawl", person: "Ben, Jake", score: 9.6, dateLabel: "Dec 18, 2026",
                                  venues: [], photoURLs: [])

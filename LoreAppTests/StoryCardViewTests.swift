@@ -4,8 +4,8 @@ import XCTest
 import LoreCore
 @testable import LoreApp
 
-/// The share card (Dec 23) drawn: every case is 1080x1920, words sit between Instagram's bars, and
-/// a private stop's name reaches no design of the card.
+/// The share card (Dec 23) drawn: every case is 1080x1920, the words fit in their real fonts, the
+/// score and the small prints follow their rules, and a private stop reaches no design of the card.
 @MainActor
 final class StoryCardViewTests: XCTestCase {
 
@@ -36,10 +36,73 @@ final class StoryCardViewTests: XCTestCase {
             ("long name", data(String(repeating: "Smalls until close ", count: 12), many), tall),
         ]
         for (name, data, photo) in cases {
-            let image = try XCTUnwrap(StoryCardView.render(data: data, photo: photo)?.cgImage, name)
+            for prints in [[], [wide], [wide, tall], [UIImage(), tall, wide, wide]] {
+                let image = try XCTUnwrap(StoryCardView.render(data: data, photo: photo, prints: prints)?.cgImage, name)
+                XCTAssertEqual(image.width, 1080, name)
+                XCTAssertEqual(image.height, 1920, name)
+            }
+        }
+    }
+
+    /// Every harness screen draws, with its real sky.
+    func testEveryHarnessCardRenders() throws {
+        for name in StoryCardShotScreen.screens {
+            let data = StoryCardShotScreen.data(name), photos = StoryCardShotScreen.photos(name)
+            XCTAssertNotNil(data.storySky, name)
+            let prints = data.storyPrints(main: "main", images: photos)
+            XCTAssertEqual(prints.count, 2, name)
+            let image = try XCTUnwrap(StoryCardView.render(data: data, photo: photos["main"], prints: prints)?.cgImage, name)
             XCTAssertEqual(image.width, 1080, name)
             XCTAssertEqual(image.height, 1920, name)
         }
+    }
+
+    /// The score is there on a night you loved, and never on another or while scores are locked.
+    func testTheScoreIsOnlyOnANightYouLoved() {
+        var card = data("Night", ["Dante"])
+        XCTAssertNil(card.storyContent.score, "no band known")
+        for (bucket, shown) in [(Bucket.loved, "9.1"), (.fine, nil), (.meh, nil)] as [(Bucket, String?)] {
+            card.bandLabel = band(for: bucket).label
+            XCTAssertEqual(card.storyContent.score, shown, "\(bucket)")
+        }
+        var locked = ShareCardData(title: "Night", person: "", score: nil, dateLabel: "", venues: [], photoURLs: [])
+        locked.bandLabel = band(for: .loved).label
+        XCTAssertNil(locked.storyContent.score)
+        XCTAssertFalse(locked.storyContent.hasRow)
+    }
+
+    /// Who was there fits beside the score in the real fonts, and the count is right.
+    func testThePeopleFitBesideTheScore() throws {
+        for name in ["story-card", "story-card-many", "story-card-long"] {
+            let content = StoryCardShotScreen.data(name).storyContent
+            let people = try XCTUnwrap(StoryCardView.fittedPeople(content), name)
+            let who = try XCTUnwrap(content.people)
+            XCTAssertTrue(who.wordings.contains(people.words), people.words)
+            XCTAssertLessThanOrEqual(people.faces, who.faces.count)
+        }
+        XCTAssertEqual(StoryCardView.fittedPeople(StoryCardShotScreen.data("story-card").storyContent)?.words, "with Sam and Ava")
+        XCTAssertEqual(StoryCardView.fittedPeople(StoryCardShotScreen.data("story-card-many").storyContent)?.words,
+                       "with Ade, Jess and 4 more")
+        XCTAssertNil(StoryCardView.fittedPeople(StoryCardShotScreen.data("story-card-solo").storyContent))
+    }
+
+    /// A print whose photo hasn't come, or came empty, is left out. The library's photo can lead.
+    func testAPrintThatHasntLoadedIsLeftOut() {
+        let card = StoryCardShotScreen.data("story-card")
+        let real = photo(.orange, CGSize(width: 90, height: 160))
+        XCTAssertEqual(card.storyPrints(main: "main", images: ["main": real]).count, 0)
+        XCTAssertEqual(card.storyPrints(main: "main", images: ["main": real, "one": real, "two": UIImage()]).count, 1)
+        XCTAssertEqual(card.storyPrints(main: "library:1", images: ["main": real, "one": real, "two": real]).count, 2)
+        XCTAssertEqual(card.storyPrints(main: nil, images: ["main": real, "one": real]).count, 0)
+    }
+
+    /// Without a stop on the map there's no guess at the moon.
+    func testTheSkyNeedsAPlace() {
+        XCTAssertNil(data("Night", ["Dante"]).storySky)
+        var card = StoryCardShotScreen.data("story-card")
+        XCTAssertNotNil(card.storySky)
+        card.nightDate = ""
+        XCTAssertNil(card.storySky)
     }
 
     /// The name is measured in the bundled font, so each line fits the card.
@@ -68,7 +131,7 @@ final class StoryCardViewTests: XCTestCase {
                                   showStopScores: true, date: "2026-12-12")
         let card = RevealStepView.shareData(for: result)
         XCTAssertEqual(card.venues.map { $0.name }, ["Dante", "A private place"], "the older designs")
-        XCTAssertEqual(card.storyContent.names, ["Dante"], "the photo card leaves it out")
+        XCTAssertEqual(card.storyContent.rows.map(\.name), ["Dante"], "the photo card leaves it out")
 
         var placed = data("Night", ["Dante", "Sam's place"])
         placed.venuePlaces = [NightSkyPlace(latitude: 40.7, longitude: -74), NightSkyPlace(latitude: 40.6, longitude: -73.9)]
@@ -76,5 +139,16 @@ final class StoryCardViewTests: XCTestCase {
         XCTAssertNotNil(hidden.venuePlaces[0])
         XCTAssertNil(hidden.venuePlaces[1])
         XCTAssertEqual(hidden.privateStops, [1])
+
+        // Nor its photos, its place in the sky, or, on a night of nothing else, its neighborhood.
+        let real = photo(.orange, CGSize(width: 90, height: 160))
+        let shots = StoryCardShotScreen.data("story-card")
+        let off = shots.hidingPrivatePlaces([nil, PrivatePlace.subtype, nil, nil])
+        XCTAssertEqual(off.storyPrints(main: "main", images: ["main": real, "one": real, "two": real]).count, 1)
+        XCTAssertEqual(off.area, "West Village")
+        let all = shots.hidingPrivatePlaces(Array(repeating: PrivatePlace.subtype, count: 4))
+        XCTAssertNil(all.area)
+        XCTAssertNil(all.storySky)
+        XCTAssertEqual(all.storyContent.rows, [])
     }
 }

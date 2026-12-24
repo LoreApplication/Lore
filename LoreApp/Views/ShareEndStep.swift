@@ -23,7 +23,9 @@ struct ShareEndView: View {
     @State private var sharing: SharedImage? = nil
     @State private var status: String? = nil
 
-    private var photo: UIImage? { Self.startingPicks(data).first.flatMap { data.localImages[$0] } }
+    private var mainPhoto: String? { Self.startingPicks(data).first }
+    private var photo: UIImage? { mainPhoto.flatMap { data.localImages[$0] } }
+    private var prints: [UIImage] { data.storyPrints(main: mainPhoto, images: data.localImages) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
@@ -117,7 +119,7 @@ struct ShareEndView: View {
 
     /// The card as it will be shared, scaled to fit. Read as one image.
     private func card(scale: CGFloat) -> some View {
-        StoryCardView(data: data, photo: photo)
+        StoryCardView(data: data, photo: photo, prints: prints)
             .scaleEffect(scale)
             .frame(width: ShareCardCanvas.size.width * scale, height: ShareCardCanvas.size.height * scale)
             .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous))
@@ -182,7 +184,7 @@ struct ShareEndView: View {
 
     private func share() {
         FaceliftHaptics.answer()
-        if let shared = SharedImage(StoryCardView.render(data: data, photo: photo)) {
+        if let shared = SharedImage(StoryCardView.render(data: data, photo: photo, prints: prints)) {
             status = nil
             sharing = shared
         } else {

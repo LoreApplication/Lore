@@ -90,10 +90,16 @@ final class ShareEndUntaggedTests: XCTestCase {
         XCTAssertTrue(ShareEndView.startingPicks(AddFlowView.shareEndData(result(), savedPerson: nil)).isEmpty)
     }
 
-    /// VoiceOver says what's on the card: the name and the stops, and nobody's names.
-    func testTheCardReadsAsOneImageToVoiceOver() {
-        let data = AddFlowView.shareEndData(result(), savedPerson: "Ben, Jake & Sam")
-        XCTAssertEqual(data.storyContent.spoken, "Share card: WV Holiday Bar Crawl. Dante, Employees Only")
+    /// VoiceOver says what's on the card, who was there and the score of a night you loved included
+    /// (Noah, Dec 23: the card shows the best of the night's page).
+    func testTheCardReadsAsOneImageToVoiceOver() throws {
+        let content = AddFlowView.shareEndData(result(), savedPerson: "Ben, Jake & Sam").storyContent
+        let people = try XCTUnwrap(StoryCardView.fittedPeople(content)?.words)
+        XCTAssertEqual(people, "with Ben, Jake and 1 more")
+        let day = formatDateLabelWeekday("2026-12-12")
+        XCTAssertEqual(content.spoken(people: people, prints: 0),
+                       "Share card: WV Holiday Bar Crawl. \(day). Scored 8.6, with Ben, Jake and 1 more. "
+                           + "Dante, 9:40 PM. Employees Only, 1:05 AM")
     }
 
     /// Closing the flow still lands on Profile → Nights on the night (#304's fix).

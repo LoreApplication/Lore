@@ -13,7 +13,7 @@ import LoreCore
 //   then the orb fills and "In your Hall of Fame", with Send under it. A full year offers the swap.
 // - `HallOfFameFriendsLine`: "Ben and Jake put this in their Hall of Fame", with their faces.
 // - `HallOfFameShelf`: the profile's row of Hall of Fame nights.
-// - `HallOfFameStub`: the share card's ticket stub.
+// - `HallOfFameStub`: the older polaroid card's ticket stub.
 // - `HallOfFameSend`: "Send to Ben and Jake" renders the card and opens the iOS share sheet
 //   (Messages is one tap in it). Lore never sends anything itself.
 
@@ -976,7 +976,7 @@ struct HallOfFameStub: View {
 
 // MARK: - Send to Ben and Jake
 
-/// "Send to Ben and Jake": the night's card with the Hall of Fame stub, rendered here and handed
+/// "Send to Ben and Jake": the night's share card (`StoryCardView`), rendered here and handed
 /// to the iOS share sheet with one line ("In my Hall of Fame: …"). Messages is one tap in it; the
 /// person picks who it goes to and sends it themselves.
 struct HallOfFameSendRequest: Identifiable {
@@ -1016,18 +1016,15 @@ struct HallOfFameShareItems: Identifiable {
     let items: [Any]
 
     @MainActor
-    static func make(_ source: ShareCardData) async -> HallOfFameShareItems? {
-        var data = source
-        data.hallOfFame = true
+    static func make(_ data: ShareCardData) async -> HallOfFameShareItems? {
         var images = data.localImages
         for url in data.photoURLs.prefix(ShareCardView.maxPhotos) where images[url] == nil {
             if let image = await downloadCardPhoto(url) { images[url] = image }
         }
-        let picked = data.photoURLs.filter { images[$0] != nil }
-        let main = picked.first.flatMap { images[$0] }
-        let backdrop = main.flatMap(NightBackdrop.make(from:))
+        let main = data.photoURLs.first { images[$0] != nil }
         let text = HallOfFame.shareText(title: data.title)
-        guard let card = ShareCardView.render(data: data, images: images, picked: picked, backdrop: backdrop) else {
+        guard let card = StoryCardView.render(data: data, photo: main.flatMap { images[$0] },
+                                              prints: data.storyPrints(main: main, images: images)) else {
             return HallOfFameShareItems(items: [text])
         }
         return HallOfFameShareItems(items: [card, text])

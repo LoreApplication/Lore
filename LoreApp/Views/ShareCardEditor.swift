@@ -5,7 +5,6 @@ import LoreCore
 
 /// Preview + customize + export the share card for a night.
 struct ShareCardEditor: View {
-    let nightId: String?           // nil for a feed post we don't own (share only)
     /// Kept as it was when the editor opened. Photos are keyed by their signed URL, and the
     /// screen behind may re-sign its photos while this is open (`signedPhotoReload`); new URLs
     /// here would no longer match the downloaded photos or the picks.
@@ -16,19 +15,13 @@ struct ShareCardEditor: View {
     /// The card's design: the app's one, unless a screenshot asks for an older one.
     let style: ShareCardStyle
 
-    init(nightId: String?, data: ShareCardData, isPresented: Binding<Bool>,
+    init(data: ShareCardData, isPresented: Binding<Bool>,
          cover: NightCoverControl? = nil, style: ShareCardStyle = .standard) {
-        self.nightId = nightId
         _data = State(initialValue: data)
         _isPresented = isPresented
         self.cover = cover
         self.style = style
     }
-
-    static let savedLine = "Saved to your night."
-    /// Shown instead of `savedLine` for a private night: nothing is uploaded.
-    static let privateNightNotSaved =
-        "This night is private, so the card stays on your phone. You can still share it."
 
     /// Every photo that can go on the card: night photos keyed by URL, library photos by a
     /// "library:" key. The card only draws the picked ones.
@@ -36,7 +29,6 @@ struct ShareCardEditor: View {
     @State private var loadingPhotos = true
     /// Set by Share; presents the share sheet with the rendered card (BB-41).
     @State private var sharing: SharedImage? = nil
-    @State private var saving = false
     @State private var status: String?
 
     // Picking photos
@@ -76,7 +68,8 @@ struct ShareCardEditor: View {
     }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            closeBar
             ScrollView {
                 VStack(spacing: 18) {
                     // Live preview. One design (`ShareCardStyle.standard`), so no style picker.
@@ -105,56 +98,54 @@ struct ShareCardEditor: View {
                     VStack(spacing: 10) {
                         // Off while library photos load: they aren't on the card yet. Off while the
                         // Main photo hasn't downloaded: the card would draw another photo as Main.
-                        PrimaryButton(title: saving ? "Saving…" : "Share",
-                                      disabled: saving || importing || mainIsWaiting) {
+                        PrimaryButton(title: "Share", disabled: importing || mainIsWaiting) {
                             exportAndShare()
-                        }
-                        if nightId != nil {
-                            Button(action: { saveToNight() }) {
-                                Text(saving ? "Saving…" : "Save to this night")
-                                    .font(.system(.subheadline, weight: .semibold))
-                                    .foregroundColor(Theme.accent)
-                                    .minTapTarget()
-                            }
-                            .disabled(saving || importing || mainIsWaiting)
                         }
                     }
                     .padding(.horizontal, 20).padding(.bottom, 24)
                 }
             }
-            .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Share card")
-            .navigationBarTitleDisplayMode(.inline)
-            // Solid, so the photos scrolling under it never show behind the title, Done or the clock.
-            .toolbarBackground(Theme.background, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            // The title and the clock stay the bar's own ink. Left to itself the bar went by the dark
-            // card scrolling under it, and drew both in white on the light bar.
-            .toolbarColorScheme(colorScheme, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    // The accent, like Done on the app's other sheets.
-                    Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
-                }
-            }
-            .task { await loadPhotos() }
-            // A new main photo (or its image arriving) makes its background once.
-            .task(id: backdropTaskID) { await makeBackdrop() }
-            // The cover didn't download: keep trying while the editor is open, so it takes its
-            // place as Main as soon as it can.
-            .task(id: coverRetryTaskID) { await keepLoadingCover() }
-            .onChange(of: libraryItems) { _, items in
-                guard !items.isEmpty else { return }
-                // Set before the task starts, so Share and Save are off from the moment of the pick,
-                // and so night photos that finish downloading mid-import can't replace these picks.
-                importing = true
-                // The photo card's picks stay the night's own: a library photo is its one photo.
-                if !takesOnePhoto { picksTouched = true }
-                Task { await importFromLibrary(items) }
-            }
-            .shareSheet($sharing)
         }
-        .failureHaptic(status == Self.savedLine ? nil : status)
+        .background(Theme.background.ignoresSafeArea())
+        .task { await loadPhotos() }
+        // A new main photo (or its image arriving) makes its background once.
+        .task(id: backdropTaskID) { await makeBackdrop() }
+        // The cover didn't download: keep trying while the editor is open, so it takes its
+        // place as Main as soon as it can.
+        .task(id: coverRetryTaskID) { await keepLoadingCover() }
+        .onChange(of: libraryItems) { _, items in
+            guard !items.isEmpty else { return }
+            // Set before the task starts, so Share is off from the moment of the pick,
+            // and so night photos that finish downloading mid-import can't replace these picks.
+            importing = true
+            // The photo card's picks stay the night's own: a library photo is its one photo.
+            if !takesOnePhoto { picksTouched = true }
+            Task { await importFromLibrary(items) }
+        }
+        .shareSheet($sharing)
+        .failureHaptic(status)
+    }
+
+    /// The way out, over the scrolling page so it's always there (Noah, Dec 23).
+    private var closeBar: some View {
+        ZStack {
+            Text("Share card")
+                .font(Theme.body).fontWeight(.semibold)
+                .foregroundColor(Theme.text)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .padding(.horizontal, Facelift.minTarget + Theme.spaceSM)
+                .accessibilityAddTraits(.isHeader)
+            HStack {
+                Button { isPresented = false } label: { FaceliftCircle(symbol: "xmark", glass: true) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close")
+                    .accessibilityIdentifier("sharecard.close")
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, Theme.spaceMD)
+        .padding(.top, Theme.spaceMD).padding(.bottom, Theme.spaceSM)
+        .background(Theme.background)
     }
 
     /// The sky card's place and time (C1), or nil for the other designs.
@@ -166,10 +157,14 @@ struct ShareCardEditor: View {
     /// The photo the card leads with: its only one, or the Main.
     private var leadPhoto: String? { takesOnePhoto ? onlyPhoto.key(cover: picks.main) : picks.main }
 
+    /// The night's other photos on the photo card, as small prints. One that hasn't downloaded is
+    /// left off, and Share never waits for it.
+    private var smallPrints: [UIImage] { data.storyPrints(main: leadPhoto, images: images) }
+
     /// The card as it will be shared: the photo card, or an older design (`ShareCardStyle`).
     @ViewBuilder private var preview: some View {
         if takesOnePhoto {
-            StoryCardView(data: data, photo: leadPhoto.flatMap { images[$0] })
+            StoryCardView(data: data, photo: leadPhoto.flatMap { images[$0] }, prints: smallPrints)
         } else if let moment = skyMoment {
             NightSkyCardView(data: data, moment: moment, photo: picks.main.flatMap { images[$0] }, rounded: true)
         } else {
@@ -431,7 +426,6 @@ struct ShareCardEditor: View {
     /// The arrow buttons grow with the text size, and the empty slot's spacer grows with them.
     @ScaledMetric(relativeTo: .caption) private var moveButtonSize: CGFloat = 28
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.colorScheme) private var colorScheme
 
     /// How much the chevrons and the badges grow with the text size (1 at the standard size).
     @ScaledMetric(relativeTo: .caption) private var markScale: CGFloat = 1
@@ -892,8 +886,8 @@ struct ShareCardEditor: View {
         return CardPicks.starting(with: candidates.map { (id: $0, stop: stops[$0]) }, cap: cap, main: cover)
     }
 
-    /// Slot 1 holds a photo that hasn't downloaded (the cover, after a failed download). Share and
-    /// Save wait, since the card would draw the next photo as Main.
+    /// Slot 1 holds a photo that hasn't downloaded (the cover, after a failed download). Share
+    /// waits, since the card would draw the next photo as Main.
     private var mainIsWaiting: Bool {
         !loadingPhotos && ShareCardMain.mainIsWaiting(main: leadPhoto, loaded: Set(images.keys))
     }
@@ -1025,7 +1019,7 @@ struct ShareCardEditor: View {
     @MainActor
     private func renderCard() -> UIImage? {
         if takesOnePhoto {
-            return StoryCardView.render(data: data, photo: leadPhoto.flatMap { images[$0] })
+            return StoryCardView.render(data: data, photo: leadPhoto.flatMap { images[$0] }, prints: smallPrints)
         }
         var background = backdrop
         if background == nil, let key = picks.main, let photo = images[key] {
@@ -1045,30 +1039,6 @@ struct ShareCardEditor: View {
         } else {
             ErrorReporter.shared.report(message: "Share card render returned no image", source: "share_card.render")
             status = "Couldn't build the card. Try again."
-        }
-    }
-
-    private func saveToNight() {
-        guard !saving, let nightId = nightId else { return }
-        guard let jpeg = renderCard()?.jpegData(compressionQuality: 0.9) else {
-            ErrorReporter.shared.report(message: "Share card render returned no image", source: "share_card.save")
-            status = "Couldn't build the card. Try again."
-            return
-        }
-        saving = true; status = nil
-        Task {
-            do {
-                switch try await SupabaseAPI.shared.saveNightCard(jpeg, nightId: nightId) {
-                case .saved:
-                    status = Self.savedLine
-                    FaceliftHaptics.success()
-                case .skippedPrivate:
-                    status = Self.privateNightNotSaved
-                }
-            } catch {
-                status = plainMessage(error, fallback: "Couldn't save the card to your night. Try again.")
-            }
-            saving = false
         }
     }
 }

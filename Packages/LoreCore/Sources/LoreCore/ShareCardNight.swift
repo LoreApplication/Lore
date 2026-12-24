@@ -246,18 +246,22 @@ public enum ShareCardScore: Equatable {
 /// "Sam and Maya" 3, "Ben, Jake & Sam" 4. People counted but not named add up too: "Sam, Nia and
 /// 2 more" and "Sam, Nia +2" are 5. "You" and "just me" are you, so they add nobody. Names aren't
 /// compared: two friends called Sam are two people.
-public func sharePartySize(person: String) -> Int {
+public func sharePartySize(person: String) -> Int { 1 + shareParty(person: person).others }
+
+/// The same text taken apart: the names in it, and how many people that is without you.
+func shareParty(person: String) -> (names: [String], others: Int) {
     let joiners = #"\s+and\s+|[&+;/\n]"#
     let text = (" " + person + " ").replacingOccurrences(of: joiners, with: " , ",
                                                          options: [.regularExpression, .caseInsensitive])
     let onlyYou: Set<String> = ["you", "me", "myself", "just me", "solo", "alone", "no one", "nobody"]
-    var others = 0
+    var names: [String] = []
+    var unnamed = 0
     for part in text.split(separator: ",") {
         let name = part.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !onlyYou.contains(name.lowercased()) else { continue }
-        others += unnamedPeople(name) ?? 1
+        if let more = unnamedPeople(name) { unnamed += more } else { names.append(name) }
     }
-    return 1 + others
+    return (names, names.count + unnamed)
 }
 
 /// 2 for "2", "2 more", "2 others" and "2 friends"; nil for a name ("Sam", "50 Cent").

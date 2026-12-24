@@ -290,7 +290,7 @@ Shared components live in `LoreApp/Views/Shared.swift` unless noted. Use them be
 | `ItineraryLine(stops:)` | The night's route: start time, the stops joined by arrows, and the highlight. Flows stop by stop (`RouteFlow`): an arrow leads a wrapped row, the dot before the highlight drops at a wrap (`FeedView.swift`) |
 | `TimelineSection(stops:)` | Editable stop list on a time rail (`TimelineSection.swift`) |
 | `NightPhotosSection(images:)` | Photo picker strip (`NightPhotosSection.swift`) |
-| `ShareCardEditor(nightId:data:isPresented:)` | The share-card sheet. Pass `nightId: nil` for a night the user does not own. |
+| `ShareCardEditor(data:isPresented:cover:)` | The share-card sheet. Pass `cover` only for a night the user owns. |
 | `ShareSheet(items:)` | The iOS share sheet (`ShareSheet.swift`) |
 | `ModerationMenu(target:circled:onBlocked:confirmLeave:)` | The "…" menu with Report and Block for someone else's night, comment or account (`ReportBlock.swift`). Hides itself on your own content. Pass `confirmLeave` on a night you're tagged on to add "Leave this night", with `.leaveNight(_:isPresented:onLeft:)` to ask first. |
 | `.question(_:message:action:isPresented:onConfirm:)` | A question before something is removed, in a sheet as tall as its text with the action and **Cancel** (`Shared.swift`). Use it instead of `confirmationDialog` when the message is more than a short line: iOS 26 cuts long ones off at the largest text sizes and shows no Cancel. |
@@ -306,7 +306,7 @@ Listed from most to least prominent. A screen has at most one primary.
 - Busy: swap the title and disable, e.g. `title: saving ? "Saving…" : "Save changes", disabled: saving`.
 - A button that advances a flow ends in an arrow: "Add the stops →", "Rank this night →".
 
-**Text link.** `accent`, semibold, `body` or `caption`, no background: "Log out", "Save to this night", "Don't have an account? Sign up".
+**Text link.** `accent`, semibold, `body` or `caption`, no background: "Log out", "Don't have an account? Sign up".
 
 **Pill.** A compact action that sits inside content.
 
@@ -638,7 +638,7 @@ The shape is "Couldn't *verb* *thing*." plus a next step. The fallback is "Somet
 
 **Confirmations** are one quiet sentence.
 
-> "Saved to your night."
+> "Saved to Next bar crawl"
 
 **Privacy and permissions** state what Lore does, then what it does not do.
 

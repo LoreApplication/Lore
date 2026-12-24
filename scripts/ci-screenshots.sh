@@ -62,7 +62,7 @@ explore-friends explore-friends-dark explore-friends-up explore-friends-up-dark
 explore-one-night explore-one-night-dark explore-big-night explore-big-night-dark explore-no-friends explore-no-friends-dark explore-no-friends-up explore-no-friends-up-dark
 explore-neighbourhood-focus explore-neighbourhood-focus-dark explore-sheet-mid explore-sheet-mid-dark
 explore-place explore-place-dark feed-picks feed-picks-dark
-explore-try explore-try-dark explore-try-plan explore-try-plan-dark
+explore-try explore-try-dark explore-taller-night-dark explore-try-plan explore-try-plan-dark
 report-form report-sending report-failed report-sent
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search
 feed-own feed-own-night feed-own-first-run feed-own-first-run-night

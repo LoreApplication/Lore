@@ -1788,6 +1788,13 @@ struct ExploreCardPager<Card: View>: View {
     let start: String
     @ViewBuilder let card: (ExploreRoute) -> Card
 
+    /// Each card's own height, by night. A lazy row is only as tall as its first card, which cut the
+    /// bottom off a taller one further along: the row takes the height of the one on screen.
+    @State private var heights: [String: CGFloat] = [:]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var height: CGFloat? { heights[page ?? start] ?? heights[start] }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
@@ -1797,14 +1804,22 @@ struct ExploreCardPager<Card: View>: View {
                     ForEach(routes) { route in
                         card(route)
                             .containerRelativeFrame(.horizontal)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .background(GeometryReader { g in
+                                Color.clear.onChange(of: g.size.height, initial: true) { _, h in heights[route.id] = h }
+                            })
                             .id(route.id)
                     }
                 }
                 .scrollTargetLayout()
+                // On what scrolls too, or a row shorter than its frame sits in the middle of it.
+                .frame(height: height, alignment: .top)
             }
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $page)
             .environment(\.isScrollEnabled, true)
+            .frame(height: height, alignment: .top)
+            .animation(reduceMotion || MotionEnv.still ? nil : .easeInOut(duration: 0.25), value: height)
             .onAppear { proxy.scrollTo(start, anchor: .leading) }
         }
     }

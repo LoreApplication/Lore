@@ -54,7 +54,7 @@ enum HallOfFameMomentData {
                                      neighborhood: OnThisDay.neighborhood(stops.map(\.area)))
     }
 
-    /// The Hall of Fame share card's data for the night (`HallOfFameSendRequest` adds the stub).
+    /// The Hall of Fame share card's data for the night.
     static func shareData(_ nightId: String, model: AppModel, photoURLs: [String]) -> ShareCardData? {
         guard let key = key(nightId, in: model), let ev = model.db.evenings[key] else { return nil }
         let stops = stops(key, model: model)
@@ -68,6 +68,7 @@ enum HallOfFameMomentData {
             nightDate: ev.date,
             coverURL: photoURLs.first,
             hallOfFame: true,
+            venuePlaces: stops.map(NightRecapView.skyPlace),
             area: OnThisDay.neighborhood(stops.filter { !PrivatePlace.isPrivate(subtype: $0.subtype) }.map(\.area))
         ).hidingPrivatePlaces(stops.map(\.subtype))
     }

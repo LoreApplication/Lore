@@ -917,15 +917,9 @@ enum HeroCardCache {
         let requested = Array(data.photoURLs.prefix(ShareCardView.maxPhotos))
         let images = await loadImages(requested)
         guard !Task.isCancelled else { return nil }
-        // Night mode (#185): the background comes from the main photo (the first that loaded),
-        // made off the main thread as in the share editor.
-        let main = SendableImage(image: data.photoURLs.lazy.compactMap { images[$0] }.first)
-        let backdrop = await Task.detached(priority: .userInitiated) {
-            SendableImage(image: main.image.flatMap(NightBackdrop.make(from:)))
-        }.value.image
-        guard !Task.isCancelled else { return nil }
-        let renderer = ImageRenderer(content: ShareCardView(data: data, images: images, backdrop: backdrop,
-                                                            showsWordmark: false))
+        let main = data.photoURLs.first { images[$0] != nil }
+        let renderer = ImageRenderer(content: StoryCardView(data: data, photo: main.flatMap { images[$0] },
+                                                            prints: data.storyPrints(main: main, images: images)))
         renderer.scale = 2
         guard let image = renderer.uiImage else { return nil }
         // Kept only when every photo made it. A card drawn offline (as the no-photo receipt, or
@@ -959,7 +953,7 @@ enum HeroCardCache {
     }
 }
 
-/// The #1 night as its share card, full width, without the wordmark. A tap opens the night.
+/// The #1 night as its share card, full width. A tap opens the night.
 struct HeroNightCard: View {
     let data: ShareCardData
     let cacheKey: String

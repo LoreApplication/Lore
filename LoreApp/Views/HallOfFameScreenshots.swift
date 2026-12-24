@@ -16,8 +16,7 @@ import LoreCore
 //   this in their Hall of Fame", "You did too", and Send to Sam, Ben and Maya.
 // - `hof-profile`(-dark): your profile with the Hall of Fame shelf, over the calendar.
 // - `hof-profile-friend`: Sam's profile with his Hall of Fame shelf.
-// - `hof-card`: the share card with the orb and "Hall of Fame" on the ticket's stub, and
-//   `hof-card-plain`, the same night's card without it ("Admit two").
+// - `hof-card`: the card "Send to Ben and Jake" makes.
 // - `hof-feed`(-dark): friends' nights in the feed: the rank chip ("#4 · 8.9") on a top-10 night,
 //   in dark glass on the cover, the score alone on a #14, faces and words for reactions, and
 //   "maya and Jake put this in their Hall of Fame".
@@ -26,7 +25,7 @@ import LoreCore
 enum HallOfFameShots {
     static let screens = ["hof-reveal-ask", "hof-reveal-ask-dark", "hof-reveal-marked", "hof-reveal-marked-dark", "hof-reveal-full", "hof-reveal-full-dark",
                           "hof-swap", "hof-swap-dark", "hof-night", "hof-night-dark", "hof-profile", "hof-profile-dark",
-                          "hof-profile-friend", "hof-card", "hof-card-plain", "hof-feed", "hof-feed-dark", "hof-orbs", "hof-orbs-dark"]
+                          "hof-profile-friend", "hof-card", "hof-feed", "hof-feed-dark", "hof-orbs", "hof-orbs-dark"]
 
     static func base(_ name: String) -> String {
         name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
@@ -167,8 +166,8 @@ struct HallOfFameShotScreen: View {
                                   fixture: ProfileShots.samFixture, v2Fixture: friendFixture)
                     .environment(\.nightScoresVisible, true)
             }
-        case "hof-card", "hof-card-plain":
-            card(hallOfFame: base == "hof-card")
+        case "hof-card":
+            card
         case "hof-feed":
             // As RootView draws Feed: header, the cards, the tab bar.
             FeedCardsShot(posts: HallOfFameShots.feedPosts, initial: "R")
@@ -192,11 +191,11 @@ struct HallOfFameShotScreen: View {
         return v2
     }
 
-    private func card(hallOfFame: Bool) -> some View {
-        var data = RevealStepView.shareData(for: HallOfFameShots.revealResult(person: "Ben, Jake"))
-        data.hallOfFame = hallOfFame
-        let main = data.photoURLs.first.flatMap { data.localImages[$0] }
-        return ShareCardView(data: data, images: data.localImages, backdrop: main.flatMap(NightBackdrop.make(from:)))
+    private var card: some View {
+        let data = RevealStepView.shareData(for: HallOfFameShots.revealResult(person: "Ben, Jake"))
+        let main = data.photoURLs.first
+        return StoryCardView(data: data, photo: main.flatMap { data.localImages[$0] },
+                             prints: data.storyPrints(main: main, images: data.localImages))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

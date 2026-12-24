@@ -335,7 +335,7 @@ struct NightRecapView: View {
                 await openShareCard()
             }
             .sheet(isPresented: $showShareCard) {
-                ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard,
+                ShareCardEditor(data: shareData, isPresented: $showShareCard,
                                 cover: shareCover)
             }
             .sheet(isPresented: $showCompare) {

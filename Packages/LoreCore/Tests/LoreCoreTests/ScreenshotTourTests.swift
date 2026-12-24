@@ -286,7 +286,7 @@ final class ScreenshotTourTests: XCTestCase {
         XCTAssertTrue(harness.contains("HallOfFameShots.screens.contains(name)"), "the harness doesn't open them")
         for name in ["hof-reveal-ask", "hof-reveal-ask-dark", "hof-reveal-marked", "hof-reveal-marked-dark",
                      "hof-reveal-full", "hof-reveal-full-dark", "hof-swap", "hof-swap-dark", "hof-orbs-dark", "hof-night", "hof-night-dark", "hof-profile", "hof-profile-dark", "hof-profile-friend",
-                     "hof-card", "hof-card-plain", "hof-feed", "hof-feed-dark", "hof-orbs"] {
+                     "hof-card", "hof-feed", "hof-feed-dark", "hof-orbs"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
@@ -323,6 +323,20 @@ final class ScreenshotTourTests: XCTestCase {
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
         XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("StoryCardShotScreen(name: name)"), "not in the harness")
+    }
+
+    /// The two older card designs (the polaroids with the ticket, the sky card) are drawn only by the
+    /// editor, and only when a debug screen asks for one (Noah, Dec 23: "These look terrible").
+    func testTheOlderCardsAreOnlyOnDebugScreens() throws {
+        let views = CopyLintTests.repoRoot.appendingPathComponent("LoreApp/Views")
+        let own: Set<String> = ["ShareCard.swift", "NightSkyView.swift", "ShareCardEditor.swift"]
+        for file in try FileManager.default.contentsOfDirectory(atPath: views.path)
+        where file.hasSuffix(".swift") && !own.contains(file) {
+            let code = try text("LoreApp/Views/\(file)")
+            for old in ["ShareCardView(", "ShareCardView.render", "NightSkyCardView", "style: .sky", "style: .polaroids"] {
+                XCTAssertFalse(code.contains(old), "\(file) draws an older share card: \(old)")
+            }
+        }
     }
 
     /// Activity's own rows (Dec 23) are shot on PRs, light and dark, and each is a harness screen.

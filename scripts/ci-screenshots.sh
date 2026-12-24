@@ -82,7 +82,7 @@ lists-detail-empty-dark lists-detail-dark lists-add-places-dark lists-want-to-tr
 place-photos place-photos-dark place-map place-map-dark place-new place-new-dark place-unknown place-unknown-dark
 feed-cards feed-cards-dark night-page-scrolled night-page-scrolled-dark profile-v2-nights-dark activity-requests-dark
 hof-reveal-ask hof-reveal-ask-dark hof-reveal-marked hof-reveal-marked-dark hof-reveal-full hof-reveal-full-dark hof-swap hof-swap-dark hof-night hof-night-dark
-hof-profile hof-profile-dark hof-profile-friend hof-card hof-card-plain hof-feed hof-feed-dark hof-orbs hof-orbs-dark
+hof-profile hof-profile-dark hof-profile-friend hof-card hof-feed hof-feed-dark hof-orbs hof-orbs-dark
 intro-stack intro-ranked intro-fold intro-faces intro-end intro-reduced
 intro-stack-dark intro-ranked-dark intro-fold-dark intro-faces-dark intro-end-dark intro-reduced-dark
 intro-full intro-fading intro-yours intro-feed intro-full-dark intro-fading-dark intro-yours-dark intro-feed-dark

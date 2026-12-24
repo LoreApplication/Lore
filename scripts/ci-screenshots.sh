@@ -202,6 +202,8 @@ wait_for() {
     feed-own*) echo 6 ;;
     # rank-*: the made-up nights load, then the page scrolls 1.5 s later.
     rank-*) echo 7 ;;
+    # The cards' maps are drawn from Apple's tiles.
+    night-card*|feed-cards*) echo 8 ;;
     # The week's rhythm: photos from disk, map tiles, and a scroll 0.6 to 0.8 s after it lays out.
     week-*) echo 6 ;;
     *) echo 4 ;;

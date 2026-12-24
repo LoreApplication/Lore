@@ -176,6 +176,10 @@ struct FeedMixShot: View {
     var body: some View {
         ScrollView {
             VStack(spacing: FeedView.postSpacing) {
+                // The day's lead with nothing saved: a friend's last night out.
+                WeekLeadRow(kicker: WeekCopy.fromNight("Ava"), title: WeekCopy.weekendTitle, line: "Dante, then Smalls",
+                            photos: [], place: WeekPlace(name: "Dante", area: "West Village"), action: {})
+                    .padding(.horizontal, 12 - Theme.pageEdge)
                 VStack(alignment: .leading, spacing: 10) {
                     WeekSourceLine(text: FeedMixCopy.popular)
                     FeedPostCard(post: .constant(WeekShots.satRecent[2]), showScore: true)

@@ -452,16 +452,26 @@ struct WeekLeadRow: View {
     let title: String
     let line: String
     let photos: [String?]
+    /// One picture of this place, in place of the two thumbnails.
+    var place: WeekPlace? = nil
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                ZStack(alignment: .topLeading) {
-                    thumb(photos.first ?? nil)
-                    thumb(photos.count > 1 ? photos[1] : nil).offset(x: 24, y: 24)
+                Group {
+                    if let place {
+                        PlacePicture(name: place.name, area: place.area, coordinate: place.coordinate, photoURL: photos.first ?? nil)
+                            .frame(width: 76, height: 76)
+                            .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                    } else {
+                        ZStack(alignment: .topLeading) {
+                            thumb(photos.first ?? nil)
+                            thumb(photos.count > 1 ? photos[1] : nil).offset(x: 24, y: 24)
+                        }
+                        .frame(width: 76, height: 76, alignment: .topLeading)
+                    }
                 }
-                .frame(width: 76, height: 76, alignment: .topLeading)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(kicker).font(WeekType.mono(11.5)).foregroundColor(Facelift.Colors.textSecondary)
                     Text(title).font(WeekType.serif(21)).tracking(-0.015 * 21).foregroundColor(Facelift.Colors.text)
@@ -804,7 +814,8 @@ extension FeedPost {
         return WeekNight(id: id, ownerId: ownerId ?? who, ownerName: who, isMine: mine, title: title,
                          nightDate: nightDate ?? "", withNames: with,
                          stops: stops.map { WeekStop(name: $0.name, area: $0.area, highlight: $0.highlight,
-                                                     latitude: $0.latitude, longitude: $0.longitude) },
+                                                     latitude: $0.latitude, longitude: $0.longitude,
+                                                     isPrivate: PrivatePlace.isPrivate(subtype: $0.subtype)) },
                          ownRank: nil, score: score, needsMyTake: needsMyTake)
     }
 }

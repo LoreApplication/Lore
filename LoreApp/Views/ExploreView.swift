@@ -1520,14 +1520,19 @@ struct ExploreView: View {
     /// "① Noodle Bar", with the place type's glyph; places with no spot on the map are listed
     /// by name after the numbered ones.
     @ViewBuilder private func stopList(_ r: ExploreRoute) -> some View {
-        let numbered = Array(r.stops.prefix(4).enumerated())
+        let total = max(r.stops.count, r.stopNames.count)
+        // Four fit; past that, three and "+2 more", so the card and its buttons fit the sheet.
+        let numbered = Array(r.stops.prefix(total > 4 ? 3 : 4).enumerated())
         VStack(alignment: .leading, spacing: 3) {
             ForEach(numbered, id: \.offset) { i, stop in
                 stopRow(number: i + 1, stop: stop)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Stop \(i + 1): \(stop.name), \(stop.placeType.label)")
             }
-            if r.stops.count > 4 || r.stopNames.count > r.stops.count {
+            if total > 4 {
+                Text("+\(total - numbered.count) more").font(Self.smallFont).foregroundColor(Theme.textSecondary)
+                    .accessibilityLabel("\(total - numbered.count) more stops")
+            } else if r.stopNames.count > r.stops.count {
                 Text(r.stopsLine).font(Self.smallFont).foregroundColor(Theme.textSecondary).lineLimit(1)
             }
         }

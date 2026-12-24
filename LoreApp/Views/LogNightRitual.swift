@@ -1054,8 +1054,8 @@ struct LNDatePill: View {
 }
 
 /// The night's name on Log a night, made to look like something you type on: "Name this night", the
-/// name over a line, and a pencil. A tap anywhere on it types. The night's automatic name is only the
-/// prompt, so typing replaces it; a name of your own gets a clear button while it's being edited.
+/// name over a line, and a pencil. A tap anywhere on it types. The night's automatic name only stands
+/// in for yours, so typing replaces it; a name of your own gets a clear button while it's being edited.
 struct LNNightNameField: View {
     static let label = "Name this night"
     @Binding var title: String
@@ -1079,7 +1079,11 @@ struct LNNightNameField: View {
                 }
             }
             HStack(spacing: 8) {
-                field
+                ZStack(alignment: .topLeading) {
+                    automaticName
+                    field
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 trailingButton
             }
             line
@@ -1099,10 +1103,7 @@ struct LNNightNameField: View {
     }
 
     private var field: some View {
-        // The automatic name steps back once you're typing, so it never looks like text to delete.
-        TextField("", text: $title,
-                  prompt: Text(autoName).foregroundColor(focused ? LN.text2.opacity(0.6) : LN.text),
-                  axis: .vertical)
+        TextField("", text: $title, axis: .vertical)
             .lnSerif(size).tracking(-0.02 * size)
             .foregroundColor(LN.text)
             .lineLimit(1...3)
@@ -1113,8 +1114,25 @@ struct LNNightNameField: View {
                 if t.contains("\n") { title = singleLineText(t); focused = false }
             }
             .accessibilityLabel("Name the night")
+            .accessibilityHint(title.isEmpty ? "Saved as \(autoName) if you leave it empty" : "")
             // Simulator tests find the field by this (LoreAppUITests).
             .accessibilityIdentifier("night.name")
+    }
+
+    /// The automatic name where yours will go, while there's none. Not the field's own prompt: that
+    /// stays on one line and cut "Noah's Saturday night" off beside the pencil. It steps back once
+    /// you're typing, so it never looks like text to delete.
+    @ViewBuilder
+    private var automaticName: some View {
+        if title.isEmpty {
+            Text(autoName)
+                .lnSerif(size).tracking(-0.02 * size)
+                .foregroundColor(focused ? LN.text2.opacity(0.6) : LN.text)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 
     /// The pencil, or, while a name of yours is being edited, the clear button.

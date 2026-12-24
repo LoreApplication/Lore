@@ -903,7 +903,9 @@ struct ImportCardView: View {
                 }
             }
             TimeStepper(minutes: Binding(get: { stop.clockMinutes() }, set: { onTime(stop.id, $0) }),
-                        stopName: stop.place.name)
+                        stopName: stop.place.name,
+                        others: card.stops.filter { $0.id != stop.id && !$0.isNextDay }.map { $0.clockMinutes() },
+                        morningAfter: stop.isNextDay)
             // One under the other at accessibility sizes, where both wrap.
             let row = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))

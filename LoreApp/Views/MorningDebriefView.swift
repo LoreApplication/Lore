@@ -2060,7 +2060,8 @@ struct DraftStopRow: View {
                 }
                 if editingTime {
                     TimeStepper(minutes: Binding(get: { draft.timelineMinutes(of: stop) },
-                                                 set: { draft.setTime(stop.id, $0) }), stopName: stop.name)
+                                                 set: { draft.setTime(stop.id, $0) }), stopName: stop.name,
+                                others: draft.stops.filter { $0.id != stop.id }.map { draft.timelineMinutes(of: $0) })
                         .padding(.top, Theme.spaceXS)
                 }
                 if !stop.options.isEmpty {

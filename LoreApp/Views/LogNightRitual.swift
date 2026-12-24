@@ -407,7 +407,13 @@ struct NightRibbonView: View {
     var highlight: Int? = nil
     /// A face still flying up: its dot waits for it.
     var landing: Int? = nil
+    /// Log a night, where the dots can be dragged (`LogNightRibbon`): the stretch of night to show,
+    /// instead of the stops' own.
+    var span: NightRibbonLayout? = nil
+    /// Where `highlight`'s dot is while it's dragged, 0...1 along the line.
+    var heldAt: Double? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     static let height: CGFloat = 40
     static let inset: CGFloat = 30
@@ -418,12 +424,15 @@ struct NightRibbonView: View {
     static let labelOverhang: CGFloat = 16
 
     var body: some View {
-        let layout = NightRibbonLayout(stopMinutes: stops.map(\.minutes))
+        let layout = span ?? NightRibbonLayout(stopMinutes: stops.map(\.minutes))
         let order = stops.indices.sorted { nightTimelineKey(stops[$0].minutes) < nightTimelineKey(stops[$1].minutes) }
         let visible = Array(order.prefix(shown ?? order.count))
         GeometryReader { geo in
             let w = geo.size.width - Self.inset * 2
-            let x: (Int) -> CGFloat = { m in Self.inset + w * CGFloat(layout?.fraction(m) ?? 0) }
+            let x: (Int) -> CGFloat = { i in
+                if let heldAt, highlight == i { return Self.inset + w * CGFloat(heldAt) }
+                return Self.inset + w * CGFloat(layout?.fraction(stops[i].minutes) ?? 0)
+            }
             ZStack(alignment: .topLeading) {
                 // The dotted track (`.tr`): 2.2 pt dots every 6 pt.
                 Path { p in
@@ -435,21 +444,25 @@ struct NightRibbonView: View {
                 }
                 .fill(LN.line)
                 if let layout {
-                    ForEach(layout.ticks, id: \.key) { t in
+                    // Every hour, or fewer on a night too long to fit them.
+                    ForEach(layout.ticks(atMost: typeSize.isAccessibilitySize ? 5 : 9), id: \.key) { t in
                         Text(t.label).lnMono(10).foregroundColor(LN.text2).fixedSize()
                             .position(x: Self.inset + w * CGFloat(t.fraction), y: Self.labelY)
                     }
                 }
                 // The filled line between the first and the last dot (`.fl`).
-                if let first = visible.map({ x(stops[$0].minutes) }).min(),
-                   let last = visible.map({ x(stops[$0].minutes) }).max(), last > first {
+                if let first = visible.map(x).min(),
+                   let last = visible.map(x).max(), last > first {
                     Capsule().fill(LN.gradient)
                         .frame(width: last - first, height: 5)
                         .shadow(color: LN.g1.opacity(0.35), radius: 6)
                         .offset(x: first, y: 25.5)
                 }
                 ForEach(visible, id: \.self) { i in
-                    dot(i).position(x: x(stops[i].minutes), y: 28)
+                    dot(i)
+                        // The night slid past it while another stop is held at an end.
+                        .opacity(isOff(i, layout) ? 0 : 1)
+                        .position(x: x(i), y: 28)
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.2).combined(with: .opacity))
                 }
                 Image(systemName: "moon").font(.system(size: 13, weight: .regular))
@@ -461,6 +474,11 @@ struct NightRibbonView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(NightRibbonText.spoken(visible.map { stops[$0] }))
         .accessibilityAddTraits(.isImage)
+    }
+
+    private func isOff(_ i: Int, _ layout: NightRibbonLayout?) -> Bool {
+        guard let layout, highlight != i else { return false }
+        return !layout.covers(key: nightTimelineKey(stops[i].minutes))
     }
 
     @ViewBuilder
@@ -1762,7 +1780,8 @@ struct StopEditSheet: View {
                     .accessibilityIdentifier("stop.done")
                 }
                 LNSheetHeader(kicker: "change the place or the time", title: stops.first { $0.tmpId == tmpId }?.name ?? "")
-                TimelineSection(stops: one, quiet: true)
+                TimelineSection(stops: one, quiet: true,
+                                otherTimes: stops.filter { $0.tmpId != tmpId && $0.hasTime }.map(\.timeMinutes))
             }
             .padding(.horizontal, LN.edge).padding(.top, 8).padding(.bottom, 20)
         }
@@ -1789,14 +1808,16 @@ struct StopEditSheet: View {
 struct LogNightShotScreen: View {
     /// `photos…` are the places from the day's photos: found, with one added already, none that day,
     /// and photos off.
-    static let steps = ["sun", "stars", "stops", "named", "guess", "add", "nophotos", "photos", "photos-added",
+    /// `drag` holds a dot on the ribbon mid-drag; `time` is a stop's sheet, and `time-drag` its time
+    /// mid-drag.
+    static let steps = ["sun", "stars", "stops", "drag", "time", "time-drag", "named", "guess", "add", "nophotos", "photos", "photos-added",
                         "photos-empty", "photos-off", "gut", "gut-guess",
                         "showdown", "faceoff", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
                         "end"]
-    /// Dark (the mockup's default) for every step, and light for the four the mockup shows light and
-    /// the photo places.
+    /// Dark (the mockup's default) for every step, and light for the four the mockup shows light,
+    /// the photo places and a stop's time.
     static let screens: [String] = steps.map { "lognight-\($0)-dark" }
-        + ["stops", "photos", "gut", "reveal", "end"].map { "lognight-\($0)" }
+        + ["stops", "drag", "time", "time-drag", "photos", "gut", "reveal", "end"].map { "lognight-\($0)" }
 
     let name: String
     @State private var person = ""
@@ -1828,6 +1849,14 @@ struct LogNightShotScreen: View {
             }
         case "stops", "named":
             LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false)
+        case "drag":
+            LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false)
+                .environment(\.nightTrackHold, NightTrackHold(from: 0.88, to: 0.28))
+        case "time":
+            StopEditSheet(stops: $flow.stops, tmpId: "shot-eo", onPhotosLoading: { _ in }, onDone: {}).background(LN.card)
+        case "time-drag":
+            StopEditSheet(stops: $flow.stops, tmpId: "shot-eo", onPhotosLoading: { _ in }, onDone: {}).background(LN.card)
+                .environment(\.nightTrackHold, NightTrackHold(from: 0.47, to: 0.7))
         case "guess":
             BestGuessSheet(stop: Self.stops[2], onPick: { _ in }, onSomewhereElse: {}, onNotAStop: {})
                 .background(LN.card)

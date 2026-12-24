@@ -3,7 +3,7 @@ import Foundation
 /// Minutes in a day. Stop times wrap around midnight.
 private let minutesPerDay = 24 * 60
 
-/// The step the time control's − / + buttons (and VoiceOver's swipe up / down) move a stop by.
+/// The step a stop's time moves by: dragging it along the night, and VoiceOver's swipe up / down.
 public let timeStepMinutes = 15
 
 /// `minutes` moved by `delta`, wrapped into 0..<1440 (11:45 PM + 15 min is 12:00 AM).
@@ -27,19 +27,8 @@ public func stopTimeLabel(_ minutes: Int, hasTime: Bool) -> String {
     hasTime ? fullClockLabel(minutes) : "No time"
 }
 
-/// The stop's name for a VoiceOver label, or "this stop" while it has none.
-private func spokenStopName(_ name: String) -> String {
-    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-    return trimmed.isEmpty ? "this stop" : trimmed
-}
-
-/// VoiceOver label for a time step button, naming the stop: "Move Westlight 15 minutes earlier".
-public func timeStepLabel(stopName: String, earlier: Bool) -> String {
-    "Move \(spokenStopName(stopName)) \(timeStepMinutes) minutes \(earlier ? "earlier" : "later")"
-}
-
 /// VoiceOver label for the adjustable time itself: "Westlight time". Its value is the clock time.
 public func timeAdjustLabel(stopName: String) -> String {
-    let name = spokenStopName(stopName)
-    return name == "this stop" ? "Stop time" : "\(name) time"
+    let name = stopName.trimmingCharacters(in: .whitespacesAndNewlines)
+    return name.isEmpty ? "Stop time" : "\(name) time"
 }

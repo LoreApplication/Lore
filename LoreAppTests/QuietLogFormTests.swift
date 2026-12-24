@@ -6,7 +6,7 @@ import LoreCore
 
 /// A quieter New night out (the effortless-logging proposal, B2): the stops hint no longer talks
 /// about a star, the optional name sits under the stops with the auto name as its placeholder,
-/// each stop has one "Photos" link (no "0/6"), and its time is a pill that opens the stepper.
+/// each stop has one "Photos" link (no "0/6"), and its time is a dot on the night from the start.
 @MainActor
 final class QuietLogFormTests: XCTestCase {
 
@@ -21,20 +21,22 @@ final class QuietLogFormTests: XCTestCase {
         XCTAssertFalse(LogNightView.stopsHint.contains("Star"))
     }
 
-    func testQuietCardsShowATimePillAndOnePhotosLink() throws {
+    func testQuietCardsShowTheTimeAndOnePhotosLink() throws {
         let quiet = TimelineSection(stops: .constant(stops()), quiet: true).padding()
         try ScreenElements.read(quiet) { elements in
             let labels = ScreenElements.labels(elements)
             XCTAssertEqual(labels.filter { $0 == "Add photos" }.count, 3, "one Photos link a stop: \(labels)")
-            XCTAssertNotNil(ScreenElements.button("Dante time", in: elements), "the time is a button: \(labels)")
-            XCTAssertFalse(labels.contains { $0.hasPrefix("Move ") }, "the stepper waits for a tap: \(labels)")
+            // No tap to get to it: the time is one adjustable element a stop, with no − or +.
+            let times = elements.filter { $0.accessibilityTraits.contains(.adjustable) }.compactMap(\.accessibilityLabel)
+            XCTAssertEqual(times, ["Dante time", "Bar Pisellino time", "Employees Only time"], "\(labels)")
+            XCTAssertFalse(labels.contains { $0.hasPrefix("Move ") }, "\(labels)")
             XCTAssertFalse(labels.contains { $0.hasSuffix("/6") }, "no photo count: \(labels)")
         }
-        // Edit night keeps the stepper and the photo row as they were.
+        // Edit night has the same time control, and keeps its photo row.
         let full = TimelineSection(stops: .constant(stops())).padding()
         try ScreenElements.read(full) { elements in
             let labels = ScreenElements.labels(elements)
-            XCTAssertTrue(labels.contains(timeStepLabel(stopName: "Dante", earlier: true)), "\(labels)")
+            XCTAssertTrue(labels.contains("Dante time"), "\(labels)")
             XCTAssertTrue(labels.contains("0/6"), "\(labels)")
         }
     }

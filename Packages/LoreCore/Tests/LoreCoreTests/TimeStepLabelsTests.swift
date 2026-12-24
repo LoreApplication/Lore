@@ -2,22 +2,16 @@ import XCTest
 @testable import LoreCore
 
 /// BB-33: the timeline's time control names its stop for VoiceOver, and steps 15 minutes
-/// (wrapping at midnight) for the buttons, the drag and VoiceOver's adjustable action alike.
+/// (wrapping at midnight) for VoiceOver's adjustable action. (Dragging it: `NightTrackTests`.)
 final class TimeStepLabelsTests: XCTestCase {
 
-    func testButtonLabelsNameTheStop() {
-        XCTAssertEqual(timeStepLabel(stopName: "Westlight", earlier: true), "Move Westlight 15 minutes earlier")
-        XCTAssertEqual(timeStepLabel(stopName: "Westlight", earlier: false), "Move Westlight 15 minutes later")
-    }
-
     func testLabelsTrimTheName() {
-        XCTAssertEqual(timeStepLabel(stopName: "  Le Bain \n", earlier: true), "Move Le Bain 15 minutes earlier")
+        XCTAssertEqual(timeAdjustLabel(stopName: "  Le Bain \n"), "Le Bain time")
     }
 
-    func testUnnamedStopStillReadsAsASentence() {
-        XCTAssertEqual(timeStepLabel(stopName: "", earlier: true), "Move this stop 15 minutes earlier")
-        XCTAssertEqual(timeStepLabel(stopName: "   ", earlier: false), "Move this stop 15 minutes later")
+    func testUnnamedStopStillHasALabel() {
         XCTAssertEqual(timeAdjustLabel(stopName: ""), "Stop time")
+        XCTAssertEqual(timeAdjustLabel(stopName: "   "), "Stop time")
     }
 
     func testAdjustableLabelNamesTheStop() {

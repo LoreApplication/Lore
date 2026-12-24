@@ -709,8 +709,6 @@ struct LogNightView: View {
         return [day, area].compactMap { $0 }.joined(separator: " · ")
     }
 
-    private var ribbonStops: [NightRibbonStop] { ordered.map { NightRibbonStop(name: $0.name, minutes: $0.timeMinutes) } }
-
     private var showsMap: Bool {
         !typeSize.isAccessibilitySize && flow.stops.contains { $0.latitude != nil && $0.longitude != nil }
     }
@@ -724,7 +722,7 @@ struct LogNightView: View {
                     LNDatePill(date: $flow.date)
                 }
                 VStack(alignment: .leading, spacing: 9) {
-                    NightRibbonView(stops: ribbonStops, shown: shownPins)
+                    LogNightRibbon(stops: $flow.stops, shown: shownPins)
                         .padding(.horizontal, -LN.edge)
                     if flow.stops.isEmpty && !drafting {
                         // A name typed before any stop (a draft put back) stays the headline.

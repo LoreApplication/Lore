@@ -163,8 +163,8 @@ struct EditNightView: View {
                         VStack(alignment: .leading, spacing: Theme.spaceSM) {
                             FieldLabel(label: "Stops")
                             Text(model.rerankEnabled
-                                 ? "Set each stop's time with − / +, or drag the time to scrub. Re-rank a stop within its category."
-                                 : "Set each stop's time with − / +, or drag the time to scrub.")
+                                 ? "Drag a stop's dot to change its time. Re-rank a stop within its category."
+                                 : "Drag a stop's dot to change its time.")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             if !nightIsOnServer {
                                 Text("Photos can't attach to this night. It only exists on this phone, so there's no server row to link them to.")

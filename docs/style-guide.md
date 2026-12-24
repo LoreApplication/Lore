@@ -160,7 +160,7 @@ A night's rank ("#4") and the times are `body`, not serif. Everything else is `b
 | `display` | `StepHeader` title. The reveal's night title and its hero score or rank. The debrief greeting ("Good morning, …"). `StatCard` value. Avatar initials, scaled down with `.minimumScaleFactor(0.3)` so the initial fits the circle. Empty-state icons. |
 | `score` | `ScorePill` when it shows a number. Per-stop scores on the reveal. The throwback score. The debrief score. |
 | `title` | Card and row headlines: feed post, `NightCard`, throwback, compare and triage cards, profile name, the debrief night title, the "Log it before the details fade." prompt. Also the add button's `plus`. |
-| `body` | Button labels, inputs, row titles and names, body copy, empty-state copy, the feed byline, text links, triage option labels, a night's "#4", the time stepper. Add `.fontWeight(.semibold)` where the text is a title or a control. |
+| `body` | Button labels, inputs, row titles and names, body copy, empty-state copy, the feed byline, text links, triage option labels, a night's "#4", a stop's time. Add `.fontWeight(.semibold)` where the text is a title or a control. |
 | `caption` | Field labels, chips, pills, tags, metadata, timestamps, help under a field, inline errors, status text, overlines, tab labels, `StepHeader` subtitles, prompts above a choice, "vs", the band label inside a hidden `ScorePill`. |
 
 Symbols take the same tokens: `Image(systemName:).font(Theme.caption)` rather than a point size. `.fontWeight(.semibold)` on an icon button, `.bold()` on an overline.
@@ -507,7 +507,7 @@ One symbol, one meaning is the aim. Reuse these before choosing a new one.
 | Symbol | Meaning |
 |---|---|
 | `fork.knife` `wineglass` `music.note` `ticket` `cup.and.saucer` `ellipsis.circle` | Dinner, Drinks, Club, Activity, Coffee, Other. Always via `Category.icon`, never hardcoded. |
-| `plus` | Add (a night, a stop, a photo); also the time stepper's increment, with `minus` |
+| `plus` | Add (a night, a stop, a photo) |
 | `xmark` | Close or remove (`xmark.circle.fill` on a photo thumbnail, in `onScrim` on `scrim`) |
 | `arrow.left` | Back within a flow |
 | `pencil` | Edit |
@@ -605,7 +605,7 @@ The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It wa
 | Date | "May 3" | `formatDateLabel(_:)` |
 | Relative time | "5m", "2h", "Yesterday", "3d" | `timeAgo(_:)` |
 | Time, read-only | "9 PM", "9:30 PM" | `shortTime(_:)` drops ":00" |
-| Time, editable | "9:00 PM" | The timeline stepper always shows minutes |
+| Time, editable | "9:00 PM" | A stop's time over its dot always shows minutes |
 | Price | "$" to "$$$$" | `priceStr(_:)` |
 
 ### Patterns with examples

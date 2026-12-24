@@ -2267,7 +2267,7 @@ final class SupabaseAPI {
         let data = try await call("/auth/v1/token?grant_type=password", method: "POST",
                                   body: ["email": email, "password": password], authd: false)
         let auth = try decode(SBAuthResponse.self, data)
-        try await finishSignIn(auth, email: email)
+        try await finishSignIn(auth)
     }
 
     // MARK: Sign in with Apple
@@ -2471,7 +2471,7 @@ final class SupabaseAPI {
         await willSignIn(r.uid)
         do {
             try await finishSignIn(SBAuthResponse(accessToken: r.access, refreshToken: r.refresh,
-                                                  user: SBUser(id: r.uid)), email: "")
+                                                  user: SBUser(id: r.uid)))
         } catch let error as Err where error.errorDescription == unfinishedSignUpNotice {
             throw error
         } catch {
@@ -2483,29 +2483,27 @@ final class SupabaseAPI {
     private var passwordSetByReset = false
 
     /// Stores the session, then looks up the username for it.
-    private func finishSignIn(_ auth: SBAuthResponse, email: String) async throws {
-        // Store the token before reading users: that table no longer answers anon requests.
-        save(auth, username: email)
-        let pd: Data
+    private func finishSignIn(_ auth: SBAuthResponse) async throws {
+        // Read with the new token, before anything is kept: the email used to be saved as the
+        // username meanwhile, and it stayed when iOS closed Lore before the answer.
+        let username: String?
         do {
-            pd = try await call("/rest/v1/users", params: ["id": "eq.\(auth.user.id)", "select": "username"])
+            username = try await profileUsername(userId: auth.user.id, bearer: auth.accessToken)
         } catch {
+            // After a password reset someone can still be signed in here: not any more.
             clearSession()
             // Offline stays a URLError ("No connection. Try again."). The users table's own reply
             // ("HTTP 503", a PostgREST body) is not a sentence for the login screen.
             if error is URLError { throw error }
             throw Err.api(signInUnfinishedMessage)
         }
-        struct UsernameOnly: Codable { let username: String }
-        let rows = try? decode([UsernameOnly].self, pd)
-        if let rows, rows.isEmpty {
+        guard let username else {
             // The login exists but its sign-up stopped before the profile row: don't open a
             // signed-in app with no profile. Signing up again with the same details finishes it.
             clearSession()
             await revokeSession(auth.accessToken)
             throw Err.api(unfinishedSignUpNotice)
         }
-        let username = rows?.first?.username ?? email
         save(auth, username: username)
     }
 
@@ -5718,10 +5716,10 @@ extension SupabaseAPI {
             out += try decode([SBNightSocial].self, data)
         }
         return out
+    }
+
     /// `night_social_summary` reads the first 200 ids it is given and leaves out the rest.
     static let maxNightsPerSocialRead = 200
-
-    }
 
     /// Liking a night you already like is a no-op, not an error.
     func likeNight(_ nightId: String) async throws {
@@ -7286,9 +7284,9 @@ extension SupabaseAPI {
         }
         if parts.count > 1 {
             nights.sort { ($0.date, $0.createdAt) > ($1.date, $1.createdAt) }
-        let owners = await publicProfiles(ids: nights.map { $0.userId.lowercased() })
             nights = Array(nights.prefix(SupabaseAPI.exploreNightsLimit))
         }
+        let owners = await publicProfiles(ids: nights.map { $0.userId.lowercased() })
         return ExploreNightsPage(nights: nights, owners: owners)
     }
 

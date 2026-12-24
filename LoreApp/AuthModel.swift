@@ -43,14 +43,20 @@ final class AuthModel: ObservableObject {
     /// arrived signed out, or once whatever is on screen closes.
     /// Kept on the phone too (`HeldNight`): iOS can close Lore partway through first run.
     @Published var pendingNightId: String? = nil {
-        didSet { HeldNight().keep(pendingNightId, shareToken: pendingNightId.flatMap { shareToken(forNight: $0) }) }
+        didSet { if !restoringHeld { HeldNight().keep(pendingNightId, shareToken: pendingNightId.flatMap { shareToken(forNight: $0) }) } }
     }
     /// The plan a link asked to join (`PlanLink`), until RootView can join it: after signing in
     /// when the link arrived signed out, or once whatever is on screen closes. Kept on the phone as a
     /// night is. Not an empty one (a link cut short): that is only good for saying so now.
     @Published var pendingPlanToken: String? = nil {
-        didSet { HeldNight(slot: HeldNight.planSlot).keep(pendingPlanToken?.isEmpty == false ? pendingPlanToken : nil) }
+        didSet {
+            guard !restoringHeld else { return }
+            HeldNight(slot: HeldNight.planSlot).keep(pendingPlanToken?.isEmpty == false ? pendingPlanToken : nil)
+        }
     }
+    /// Reading a held link back doesn't keep it again: each launch gave it another 24 hours, so an
+    /// old one never ran out.
+    private var restoringHeld = false
     /// Share tokens (`s`) that night links carried, by night id: whoever opened the owner's own
     /// share link can ask to be added (the invite loop). In memory; the one for the night
     /// that waits is kept with it (`HeldNight`).
@@ -159,9 +165,10 @@ final class AuthModel: ObservableObject {
     /// At launch: the friend's night or plan a link asked for before iOS closed Lore, if it never
     /// opened.
     func restoreHeldNight(_ held: HeldNight = HeldNight(), plan: HeldNight = HeldNight(slot: HeldNight.planSlot)) {
+        restoringHeld = true
+        defer { restoringHeld = false }
         if pendingPlanToken == nil, let token = plan.current() { pendingPlanToken = token }
         guard pendingNightId == nil, let night = held.current() else { return }
-        // First: setting the night keeps it again, with its token.
         if let token = held.shareToken() { nightShareTokens[night.lowercased()] = token }
         pendingNightId = night
     }
@@ -828,9 +835,12 @@ final class AuthModel: ObservableObject {
         clearThisPhonesAccountData(of: deletedId, forGood: true)
         // Every preference Lore has saved on this phone (onboarding seen, prompts dismissed,
         // sort order, the last debrief date), including keys added after this was written.
+        // Except that iOS has asked for Always: it never asks twice, and "Always allow" did nothing.
+        let askedAlways = AlwaysLocationAskStore().systemPromptShown
         if let domain = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: domain)
         }
+        if askedAlways { AlwaysLocationAskStore().markSystemPromptShown() }
         UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
         Self.markNotANewInstall()
         pendingInviteCode = ""

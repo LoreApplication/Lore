@@ -26,6 +26,32 @@ extension LoginView {
     }
 }
 
+/// Asked once Apple has signed someone in and Lore has no account for it, before one is made. With
+/// Hide My Email, Apple gives an address nobody has seen before, so an account made with an email
+/// can't be found, and going on would make a second, empty one.
+struct HaveAccountCard: View {
+    static let question = "Already have a Lore account?"
+    static let action = "Log in to it"
+    var disabled = false
+    let onLogIn: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(Self.question)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            TextLinkButton(title: Self.action, action: onLogIn)
+                .disabled(disabled)
+        }
+        .padding(.horizontal, Theme.spaceLG)
+        .padding(.top, Theme.spaceMD)
+        .padding(.bottom, Theme.spaceXS)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.accentWash)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+    }
+}
+
 /// "Noah added you to / WV Holiday Bar Crawl / Dante → Bar Pisellino → Employees Only / Your spot
 /// is saved. Sign up and the night is yours." Only what the link carries (`InvitedNight`).
 struct InvitedNightCard: View {

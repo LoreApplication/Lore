@@ -255,7 +255,9 @@ struct LoreApp: App {
 /// - `route-were-you-there`, `route-added` (each `-dark`): your night's shared route with "I was there"
 ///   on a friend's stop, and that stop once it's yours (RouteWereYouThereViews.swift).
 /// - `signup-first-launch`: a new install's first screen, Sign up. `signup-invited` (`-dark`):
-///   sign-up opened from an invite link holding a spot on WV Holiday Bar Crawl.
+///   sign-up opened from an invite link holding a spot on WV Holiday Bar Crawl. `signup-apple`,
+///   `signup-apple-form` (each `-dark`): after Continue with Apple with no account found, the name
+///   page and the form, asking "Already have a Lore account?".
 ///   Each `night…` screen also takes `-dark` (`night-public-dark`): dark appearance.
 /// - `who`: "Who was there?" empty: the search field, the people you go out with most as faces,
 ///   and the contacts row when it's needed.

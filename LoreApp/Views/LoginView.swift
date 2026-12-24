@@ -38,6 +38,8 @@ struct LoginView: View {
     /// Signed in with Apple with no profile yet: the sign-up form then asks for no email or password.
     @State private var appleSignUp: SupabaseAPI.AppleSignUp?
     @State private var appleNonce: String?
+    /// Left that sign-up to log in: the account they have was made with an email.
+    @State private var leftApple = false
     @Environment(\.colorScheme) private var scheme
     private var showsName: Bool { asksName && mode == .signUp && !nameDone }
 
@@ -60,7 +62,9 @@ struct LoginView: View {
     }
 
     /// The line under the wordmark. A night link opened signed out waits for the login, and says so.
-    static func subtitle(_ mode: Mode, nightHeld: Bool, planHeld: Bool = false) -> String {
+    /// `leftApple`: Apple's button didn't find their account, so it says what will.
+    static func subtitle(_ mode: Mode, nightHeld: Bool, planHeld: Bool = false, leftApple: Bool = false) -> String {
+        if mode == .signIn && leftApple { return "Log in with the email you joined with." }
         if planHeld && !nightHeld {
             return mode == .signIn ? "Log in to open that plan." : "Sign up to open that plan."
         }
@@ -107,6 +111,7 @@ struct LoginView: View {
         if showsName {
             FirstRunNameView(name: $firstName, model: handleModel,
                              invited: holdsNight ? auth.pendingInviteNight : nil,
+                             asksAboutAccount: appleSignUp != nil,
                              onContinue: { username = handleModel.handle; nameDone = true },
                              onLogIn: switchForm)
                 .onAppear { applyPendingInvite(appeared: true); applySignUpNotice() }
@@ -124,7 +129,8 @@ struct LoginView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     LoreWordmark(isHeader: true)
                         .padding(.top, Self.topSpace(at: typeSize)).padding(.bottom, Theme.spaceXS + 7)
-                    Text(LoginView.subtitle(mode, nightHeld: auth.pendingNightId != nil, planHeld: auth.pendingPlanToken != nil))
+                    Text(LoginView.subtitle(mode, nightHeld: auth.pendingNightId != nil, planHeld: auth.pendingPlanToken != nil,
+                                            leftApple: leftApple))
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 28)
@@ -205,6 +211,10 @@ struct LoginView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 0) {
+                        if appleSignUp != nil {
+                            HaveAccountCard(disabled: loading, onLogIn: switchForm)
+                                .padding(.bottom, Theme.spaceSM)
+                        }
                         if let error = error {
                             Text(error)
                                 .font(Theme.caption).foregroundColor(Theme.accent)
@@ -236,18 +246,21 @@ struct LoginView: View {
                         }
                     }
 
-                    Button(action: switchForm) {
-                        Text(AccountForm.switchTitle(mode))
-                            .font(Theme.body).fontWeight(.semibold)
-                            .foregroundColor(Theme.accent)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .minTapTarget()
+                    // The question above the button says it instead.
+                    if appleSignUp == nil {
+                        Button(action: switchForm) {
+                            Text(AccountForm.switchTitle(mode))
+                                .font(Theme.body).fontWeight(.semibold)
+                                .foregroundColor(Theme.accent)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .minTapTarget()
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, Theme.spaceSM)
+                        // The form on screen is the one being sent.
+                        .disabled(loading)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, Theme.spaceSM)
-                    // The form on screen is the one being sent.
-                    .disabled(loading)
                 }
                 .padding(.horizontal, Theme.spaceXL)
                 .padding(.bottom, Theme.spaceLG)
@@ -316,10 +329,12 @@ struct LoginView: View {
         }
     }
 
-    /// Someone new to Lore. With a username already picked, this goes on as the Sign up button does.
-    /// From Log in, the name page comes first, filled in with Apple's name when it gave one.
+    /// Lore has no account for this Apple login. With a username already picked, this goes on as the
+    /// Sign up button does. From Log in, the name page comes first, filled in with Apple's name when
+    /// it gave one. Until the account is made, both ask about one they may already have.
     private func startProfile(_ held: SupabaseAPI.AppleSignUp, givenName: String?) {
-        let ready = mode == .signUp && AccountForm.usernameProblem(username) == nil
+        let ready = AccountForm.finishesAppleAtOnce(mode, username: username,
+                                                    hasHadAccount: AccountOnThisPhone().hasHadAccount)
         show(.signUp)
         appleSignUp = held
         if ready { submit(); return }
@@ -344,8 +359,10 @@ struct LoginView: View {
 
     /// Changes between log in and sign up. The password never carries over (see `AccountForm.switching`).
     private func show(_ target: Mode) {
+        leftApple = false
         if target == .signIn, let held = appleSignUp {
             appleSignUp = nil
+            leftApple = true
             Task { await SupabaseAPI.shared.dropAppleSignUp(held) }
         }
         let next = AccountForm.switching(to: target, from: (mode, email, password))
@@ -455,6 +472,21 @@ extension LoginView {
         _showReset = State(initialValue: true)
     }
 
+    /// ScreenshotHarness and tests: just after Apple signed in someone Lore has no account for. On the
+    /// name page, or on the form with `username` picked.
+    init(auth: AuthModel, appleSignUp held: SupabaseAPI.AppleSignUp, username: String? = nil) {
+        self.auth = auth
+        asksName = true
+        _pickedMode = State(initialValue: .signUp)
+        _appleSignUp = State(initialValue: held)
+        _firstName = State(initialValue: "Maya")
+        _username = State(initialValue: username ?? "")
+        _nameDone = State(initialValue: username != nil)
+        let handles = FirstRunHandleModel { _ in true }
+        handles.nameChanged("Maya")
+        _handleModel = StateObject(wrappedValue: handles)
+    }
+
     /// ScreenshotHarness only: the sign up form filled in with made-up values, with the 18+
     /// check's card on screen (`dialog`) or its under-18 line under the form (`error`). Apple's
     /// own sheet is system UI and can't be drawn here.
@@ -524,6 +556,13 @@ enum AccountForm {
     /// All a sign-up with Apple has left to check.
     static func usernameProblem(_ username: String) -> String? {
         blank(username) ? "Choose a username." : nil
+    }
+
+    /// Whether Continue with Apple makes the new account without another tap: on Sign up, with a
+    /// username picked. Not on a phone that has had an account: that may be the one they're after, so
+    /// the form stays, with the question over its button (`HaveAccountCard`).
+    static func finishesAppleAtOnce(_ mode: LoginView.Mode, username: String, hasHadAccount: Bool) -> Bool {
+        mode == .signUp && usernameProblem(username) == nil && !hasHadAccount
     }
 
     /// The code sign-up sends: the one a friend's invite link brought, which credits that friend,

@@ -154,6 +154,7 @@ struct NightRecapView: View {
             keepsFaces: !wereThere.added.isEmpty,
             offers: { RouteWereYouThere.offers($0, on: display, mine: mine, canSave: canSave) },
             justAdded: { wereThere.justAdded($0) },
+            canUndo: { wereThere.canUndo($0, in: model.db) },
             failure: { wereThere.failures[$0.id] },
             add: { wereThere.add($0, on: display, nightId: eveningId, app: model) },
             edit: { stop in
@@ -459,6 +460,7 @@ struct NightRecapView: View {
                     .disabled(deleting)
             }
             .onAppear { wereThere.note(orderedStops) }
+            .onReceive(uploads.$items) { wereThere.notePhotos($0.map(\.localStopId)) }
             .onChange(of: orderedStops.map(\.id)) { _, _ in wereThere.note(orderedStops) }
             .padding(.top, Theme.spaceXL)
             .background(alignment: .top) { scrollMarker(NightPageAnchor.route, barBottom: barBottom) }

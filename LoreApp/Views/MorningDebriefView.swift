@@ -653,6 +653,10 @@ final class AutoDraftModel: ObservableObject {
         var asked: DeepvisionFeedbackContext? = nil
         /// When the phone was there, once the person has moved the stop to another time.
         var detected: DateInterval? = nil
+        /// From "Add a place": the phone has nothing from it.
+        var isAdded = false
+        /// Put back after Lore was closed (`NightDraftEdits`), until the draft finds the stop again.
+        var restored = false
 
         /// Goes into the log flow: sure, or confirmed.
         var included: Bool { isSure || confirmed }
@@ -667,6 +671,12 @@ final class AutoDraftModel: ObservableObject {
                                             latitude: latitude, longitude: longitude)
         }
 
+        /// The place it has now, as one to choose.
+        var candidate: DraftPlaceCandidate {
+            DraftPlaceCandidate(name: name, category: category, latitude: latitude, longitude: longitude, area: area,
+                                subtype: isPrivatePlace ? PrivatePlace.subtype : nil)
+        }
+
         /// Where the stop is, for the city a search stays in (`PlaceSearchCity`).
         var searchSpot: StopSearchMapModel.Spot {
             StopSearchMapModel.Spot(name: name, area: area, latitude: latitude, longitude: longitude)
@@ -676,19 +686,20 @@ final class AutoDraftModel: ObservableObject {
         func spot(id: String) -> DraftRebuild.Spot {
             DraftRebuild.Spot(id: id, latitude: stopSpot?.latitude ?? latitude,
                               longitude: stopSpot?.longitude ?? longitude,
-                              arrival: detected?.start ?? arrival, departure: detected?.end ?? departure)
+                              arrival: detected?.start ?? arrival, departure: detected?.end ?? departure,
+                              hasPlace: !restored || isAdded)
         }
     }
 
     let nightDate: String
     @Published private(set) var phase: Phase
-    @Published private(set) var stops: [ReviewStop]
+    @Published private(set) var stops: [ReviewStop] { didSet { keepEdits() } }
     @Published private(set) var photoAccess: DraftPhotoAccess
     @Published private(set) var thumbnails: [String: UIImage]
     /// The name typed for the night. Empty: `suggestedTitle`.
-    @Published var title = ""
+    @Published var title = "" { didSet { keepEdits() } }
     /// "Only me": the night is saved private from the start.
-    @Published var onlyMe = false
+    @Published var onlyMe = false { didSet { keepEdits() } }
     /// True while "Rank it" loads the photos for the log flow.
     @Published private(set) var opening = false
     private(set) var fromVisits = false
@@ -715,13 +726,19 @@ final class AutoDraftModel: ObservableObject {
     /// night is kept (`DeepvisionFeedback`). Nil: answers aren't held. Held and sent only while
     /// `LaunchFlags.deepvisionFeedback` is on, which it is.
     private let feedback: DeepvisionFeedbackOutbox?
+    /// Where the changes made here are kept, so iOS closing Lore doesn't lose them. Nil: not kept.
+    private let edits: NightDraftEditStore?
+    /// Whose draft this is: nothing is kept once someone else is signed in.
+    private let owner: String?
 
     init(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
          now: @escaping () -> Date = Date.init, loggedPlaces: @escaping () async -> [KnownPlace] = { [] },
          corrections: PlaceCorrectionStore? = nil, feedback: DeepvisionFeedbackOutbox? = nil,
-         dismissals: NightDraftDismissalStore = .shared) {
+         dismissals: NightDraftDismissalStore = .shared, edits: NightDraftEditStore? = nil) {
         self.nightDate = nightDate
         self.sources = sources
+        self.edits = edits
+        owner = edits?.userId()
         self.calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
         self.now = now
         self.dismissals = dismissals
@@ -729,9 +746,23 @@ final class AutoDraftModel: ObservableObject {
         self.corrections = corrections
         self.feedback = feedback
         phase = .drafting
-        stops = []
+        // Left part way through, and Lore was closed since: `build` puts these on the draft, as it does
+        // when photos are allowed part way through.
+        let left = edits?.load(nightDate)
+        stops = left?.stops.map(\.reviewStop) ?? []
+        takenOff = left?.takenOffSpots ?? []
         photoAccess = sources.photoAccess
         thumbnails = [:]
+        title = left?.title ?? ""
+        onlyMe = left?.onlyMe ?? false
+    }
+
+    private func keepEdits() {
+        guard let edits, let owner, edits.userId() == owner else { return }
+        guard isEdited else { return edits.clear(date: nightDate) }
+        edits.save(NightDraftEdits(ownerId: owner, date: nightDate, title: title, onlyMe: onlyMe,
+                                   stops: stops.filter(\.confirmed).map(NightDraftEdits.Stop.init),
+                                   takenOff: takenOff.map { DateInterval(start: $0.arrival, end: $0.departure) }))
     }
 
     /// A finished draft, for screenshots and layout tests.
@@ -742,6 +773,8 @@ final class AutoDraftModel: ObservableObject {
         self.sources = sources
         self.calendar = calendar
         self.dismissals = dismissals
+        edits = nil
+        owner = nil
         now = Date.init
         loggedPlaces = { [] }
         corrections = nil
@@ -1032,18 +1065,21 @@ final class AutoDraftModel: ObservableObject {
         var out = fresh.filter { !gone.contains($0.id) }
         for old in answered {
             if let i = out.firstIndex(where: { $0.id == matches[old.id] }) {
+                // What was put back has no list of its own: the guess made again, and its others.
+                let guess = out[i].isPrivatePlace || out[i].isUnplaced ? [] : [out[i].candidate]
+                let choices = PlaceChoices.distinct(guess + out[i].alternatives, besides: old.candidate)
                 out[i].name = old.name
                 out[i].category = old.category
                 out[i].area = old.area
                 out[i].latitude = old.latitude
                 out[i].longitude = old.longitude
-                out[i].alternatives = old.alternatives
+                out[i].alternatives = old.restored ? choices : old.alternatives
                 out[i].options = []
                 out[i].isPrivatePlace = old.isPrivatePlace
                 // A street with no place on it, often a home, still keeps no map spot.
                 out[i].isUnplaced = old.isUnplaced
                 out[i].eventTitle = old.eventTitle ?? out[i].eventTitle
-                out[i].asked = old.asked
+                if !old.restored { out[i].asked = old.asked }
                 out[i].confirmed = true
                 // A time set by hand stands too.
                 if old.detected != nil {
@@ -1061,7 +1097,7 @@ final class AutoDraftModel: ObservableObject {
                                       confirmed: true, alternatives: old.alternatives,
                                       isPrivatePlace: old.isPrivatePlace, isUnplaced: old.isUnplaced,
                                       eventTitle: old.eventTitle, stopSpot: old.stopSpot, clipCount: old.clipCount, asked: old.asked,
-                                      detected: old.detected))
+                                      detected: old.detected, isAdded: old.isAdded, restored: old.restored))
             }
         }
         return out.sorted { $0.arrival < $1.arrival }
@@ -1178,6 +1214,7 @@ final class AutoDraftModel: ObservableObject {
     /// "Not a night out": the draft is put away, and what was answered on it is forgotten.
     func putAway() {
         isPutAway = true
+        keepEdits()
         feedback?.discard(nightDate: nightDate)
     }
 
@@ -1234,7 +1271,8 @@ final class AutoDraftModel: ObservableObject {
     }
 
     func remove(_ id: String) {
-        if let stop = stops.first(where: { $0.id == id }) {
+        // A place the person added isn't on the phone, so there's nothing a rebuild could put back.
+        if let stop = stops.first(where: { $0.id == id }), !stop.isAdded {
             takenOff.append(stop.spot(id: "off-\(takenOff.count)"))
         }
         forgetAnswer(for: id)
@@ -1273,7 +1311,8 @@ final class AutoDraftModel: ObservableObject {
         stops.append(ReviewStop(id: "added-\(place.tmpId)", name: place.name, category: place.category, area: place.area,
                                 latitude: place.latitude ?? 0, longitude: place.longitude ?? 0,
                                 arrival: moment, departure: moment, fromVisit: false, photoIds: [], isSure: true,
-                                confirmed: true, isPrivatePlace: PrivatePlace.isPrivate(subtype: place.subtype)))
+                                confirmed: true, isPrivatePlace: PrivatePlace.isPrivate(subtype: place.subtype),
+                                isAdded: true))
         stops.sort { $0.arrival < $1.arrival }
     }
 
@@ -1410,6 +1449,98 @@ final class AutoDraftModel: ObservableObject {
                                         photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count) + late))
         }
         return flow
+    }
+}
+
+/// What the person changed on the morning draft, kept on this phone until the night is logged or put
+/// away, so iOS closing Lore loses none of it.
+struct NightDraftEdits: Codable, Equatable {
+    /// A stop answered, changed, moved or added.
+    struct Stop: Codable, Equatable {
+        var id: String
+        var name: String
+        var category: LoreCore.Category
+        var area: String?
+        /// Nil for someone's place, or a street with none on it: where a home is isn't written down.
+        var latitude: Double?
+        var longitude: Double?
+        var arrival: Date
+        var departure: Date
+        /// When the phone was there, once it was moved to another time.
+        var detected: DateInterval?
+        var fromVisit: Bool
+        var photoIds: [String]
+        var isSure: Bool
+        var isPrivatePlace: Bool
+        var isUnplaced: Bool
+        var isAdded: Bool
+
+        init(_ stop: AutoDraftModel.ReviewStop) {
+            id = stop.id
+            name = stop.name
+            category = stop.category
+            area = stop.area
+            (latitude, longitude) = stop.savedSpot
+            arrival = stop.arrival
+            departure = stop.departure
+            detected = stop.detected
+            fromVisit = stop.fromVisit
+            photoIds = stop.photoIds
+            isSure = stop.isSure
+            isPrivatePlace = stop.isPrivatePlace
+            isUnplaced = stop.isUnplaced
+            isAdded = stop.isAdded
+        }
+
+        var reviewStop: AutoDraftModel.ReviewStop {
+            AutoDraftModel.ReviewStop(id: id, name: name, category: category, area: area, latitude: latitude ?? 0,
+                                      longitude: longitude ?? 0, arrival: arrival, departure: departure,
+                                      fromVisit: fromVisit, photoIds: photoIds, isSure: isSure, confirmed: true,
+                                      isPrivatePlace: isPrivatePlace, isUnplaced: isUnplaced, detected: detected,
+                                      isAdded: isAdded, restored: true)
+        }
+    }
+
+    var ownerId: String
+    var date: String
+    var title = ""
+    var onlyMe = false
+    var stops: [Stop] = []
+    /// When the phone was at the stops taken off.
+    var takenOff: [DateInterval] = []
+
+    var takenOffSpots: [DraftRebuild.Spot] {
+        takenOff.enumerated().map { i, time in
+            DraftRebuild.Spot(id: "off-\(i)", latitude: 0, longitude: 0, arrival: time.start, departure: time.end,
+                              hasPlace: false)
+        }
+    }
+}
+
+/// One night's changes: the morning draft is only ever last night's. Given back only to the account that
+/// made them.
+struct NightDraftEditStore {
+    static let key = "lore.nightDraft.edits"
+    var defaults: UserDefaults = .standard
+    var userId: () -> String? = { SupabaseAPI.shared.userId }
+
+    private var kept: NightDraftEdits? {
+        defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(NightDraftEdits.self, from: $0) }
+    }
+
+    func load(_ date: String) -> NightDraftEdits? {
+        kept.flatMap { $0.date == date && $0.ownerId == userId() ? $0 : nil }
+    }
+
+    func save(_ edits: NightDraftEdits) {
+        guard let data = try? JSONEncoder().encode(edits) else { return }
+        defaults.set(data, forKey: Self.key)
+    }
+
+    /// The night was logged or put away. No `date`: signed out, whatever night it was.
+    func clear(date: String? = nil) {
+        guard date == nil || kept?.date == date else { return }
+        defaults.removeObject(forKey: Self.key)
     }
 }
 

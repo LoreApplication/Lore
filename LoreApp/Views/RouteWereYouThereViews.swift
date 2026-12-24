@@ -17,6 +17,8 @@ final class RouteWereYouThereModel: ObservableObject {
     @Published private(set) var failures: [String: String] = [:]
     /// Your stops this page has shown (`SharedNightDisplay.following`).
     private var seen: Set<String> = []
+    /// Stops that had a photo added while this page was open, sent or not.
+    @Published private(set) var withPhotos: Set<String> = []
     private let prompts: ActivityPromptsModel
 
     init(added: [String: String] = [:], prompts: ActivityPromptsModel? = nil) {
@@ -39,6 +41,16 @@ final class RouteWereYouThereModel: ObservableObject {
     }
 
     func justAdded(_ stop: OverlapStop) -> Bool { stop.myStopId.map { added[$0] != nil } ?? false }
+
+    func notePhotos(_ stopIds: [String]) {
+        let next = withPhotos.union(stopIds)
+        if next != withPhotos { withPhotos = next }
+    }
+
+    func canUndo(_ stop: OverlapStop, in db: AppDatabase) -> Bool {
+        guard justAdded(stop), let id = stop.myStopId else { return false }
+        return RouteWereYouThere.canUndo(db.items[id], hasPhotos: withPhotos.contains(id))
+    }
 
     /// The tap. The stop is on your night when this returns; the task ends when its save has.
     @discardableResult
@@ -73,7 +85,7 @@ final class RouteWereYouThereModel: ObservableObject {
     }
 
     func undo(_ stop: OverlapStop, nightId: String, app: AppModel) {
-        guard let id = stop.myStopId, added[id] != nil else { return }
+        guard let id = stop.myStopId, canUndo(stop, in: app.db) else { return }
         FaceliftHaptics.play(.selection)
         app.removeStop(id, from: nightId)
         added[id] = nil
@@ -94,13 +106,15 @@ struct SharedRouteActions {
     let keepsFaces: Bool
     let offers: (OverlapStop) -> Bool
     let justAdded: (OverlapStop) -> Bool
+    let canUndo: (OverlapStop) -> Bool
     let failure: (OverlapStop) -> String?
     let add: (OverlapStop) -> Void
     let edit: (OverlapStop) -> Void
     let undo: (OverlapStop) -> Void
 }
 
-/// Under a stop's name: "I was there", or Edit and Undo once it's yours. Nothing on any other row.
+/// Under a stop's name: "I was there", or Edit and Undo once it's yours (Undo until it's ranked or has
+/// photos). Nothing on any other row.
 struct SharedRouteStopActions: View {
     let stop: OverlapStop
     let actions: SharedRouteActions
@@ -111,9 +125,11 @@ struct SharedRouteStopActions: View {
                 quiet(RouteWereYouThere.edit) { actions.edit(stop) }
                     .accessibilityHint("Change its time, or say how it was")
                     .accessibilityIdentifier("route.edit")
-                quiet(RouteWereYouThere.undo) { actions.undo(stop) }
-                    .accessibilityHint("Takes it off your night")
-                    .accessibilityIdentifier("route.undo")
+                if actions.canUndo(stop) {
+                    quiet(RouteWereYouThere.undo) { actions.undo(stop) }
+                        .accessibilityHint("Takes it off your night")
+                        .accessibilityIdentifier("route.undo")
+                }
             }
         } else if actions.offers(stop) {
             VStack(alignment: .leading, spacing: 0) {

@@ -234,6 +234,29 @@ final class RouteWereYouThereAppTests: XCTestCase {
         XCTAssertEqual(mine(m).count, 2)
     }
 
+    /// Undo took off a stop with its rank and photos, in one tap. Edit night removes it from then on.
+    func testUndoGoesOnceTheStopIsRankedOrHasPhotos() async throws {
+        let server = Server(), m = app(server), there = RouteWereYouThereModel(prompts: prompts())
+        await (try tapVonBar(there, m))?.value
+        let id = try XCTUnwrap(mine(m).last?.id)
+        let row = try route(there, m).stops[2]
+        XCTAssertTrue(there.canUndo(row, in: m.db))
+        m.db.items[id]?.bucket = .loved
+        XCTAssertTrue(there.justAdded(row), "Edit stays")
+        XCTAssertFalse(there.canUndo(row, in: m.db))
+        there.undo(row, nightId: Shots.nightId, app: m)
+        XCTAssertEqual(mine(m).count, 3, "a tap that was already on its way does nothing")
+
+        m.db.items[id]?.bucket = nil
+        there.notePhotos([Shots.spaniard])
+        XCTAssertTrue(there.canUndo(row, in: m.db), "another stop's")
+        there.notePhotos([id])
+        there.notePhotos([])
+        XCTAssertFalse(there.canUndo(row, in: m.db), "sent since, and still its photo")
+        there.undo(row, nightId: Shots.nightId, app: m)
+        XCTAssertEqual(mine(m).count, 3)
+    }
+
     // MARK: On the page
 
     private func page(_ m: AppModel, _ there: RouteWereYouThereModel) -> NightRecapView {

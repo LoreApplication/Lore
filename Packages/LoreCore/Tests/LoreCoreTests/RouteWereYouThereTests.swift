@@ -219,6 +219,13 @@ final class RouteWereYouThereTests: XCTestCase {
         XCTAssertEqual(d.person(sam)?.nightId, "s-night")
     }
 
+    func testUndoIsForAStopNothingWasAddedTo() {
+        XCTAssertTrue(RouteWereYouThere.canUndo(venue("v3", "Von Bar", 23 * 60, bucket: nil), hasPhotos: false))
+        XCTAssertFalse(RouteWereYouThere.canUndo(venue("v3", "Von Bar", 23 * 60), hasPhotos: false), "ranked")
+        XCTAssertFalse(RouteWereYouThere.canUndo(venue("v3", "Von Bar", 23 * 60, bucket: nil), hasPhotos: true))
+        XCTAssertFalse(RouteWereYouThere.canUndo(nil, hasPhotos: false))
+    }
+
     // MARK: Kept on the phone
 
     /// Added offline, then Lore was closed: the night came back with the stop, but the stop was in no

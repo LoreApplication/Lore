@@ -681,6 +681,8 @@ final class AuthModel: ObservableObject {
         }
         // A half-logged night on New night out, and its photos.
         LogDraftStore.shared.clear()
+        // What was changed on last night's morning draft.
+        NightDraftEditStore().clear()
         // Visit detection, and a detected visit waiting for the morning debrief (it names this
         // account's place).
         LocationManager.shared.stopMonitoring()

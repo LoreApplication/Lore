@@ -110,11 +110,9 @@ struct AddFlowView: View {
         self.sunFolded = sunFolded
         _hiddenUnderSun = State(initialValue: prefill == nil && sunFolded != nil
                                 && !UIAccessibility.isReduceMotionEnabled)
-        let keepsDraft = LogDraftSession.keepsDraft(start)
         let store = draftStore ?? LogDraftStore.shared
         self.draftStore = store
-        _draft = StateObject(wrappedValue: LogDraftSession(store: keepsDraft ? store : nil,
-                                                             encodesInBackground: true))
+        _draft = StateObject(wrappedValue: LogDraftSession.opening(start, store: store))
     }
 
     var body: some View {
@@ -2748,6 +2746,13 @@ final class LogDraftSession: ObservableObject {
         flow.taggedFromNightId == nil && !flow.isImport && flow.phase == "log"
     }
 
+    /// The session for a flow that opens as `start`. One that opens on ranking ("Rank it" on the morning
+    /// draft) has the store too: X goes back to its details, which are saved from there on.
+    static func opening(_ start: FlowState, store: LogDraftStore) -> LogDraftSession {
+        let isNew = start.taggedFromNightId == nil && !start.isImport
+        return LogDraftSession(store: isNew ? store : nil, encodesInBackground: true)
+    }
+
     /// Called once, when New night out first appears. Applies Morning debrief's date, then puts
     /// back a saved draft if the form is empty (the draft's own date wins). A form that opens
     /// already filled in is saved as the draft straight away.
@@ -2835,11 +2840,12 @@ final class LogDraftSession: ObservableObject {
         if !leavesDraftAlone { store?.clear() }
     }
 
-    /// Ranking finished and the night is committed: the draft has done its job.
+    /// Ranking finished and the night is committed: the draft has done its job. Never on New night out
+    /// (`begin`), it has none: what's on disk is another night's.
     func nightSaved() {
         ended = true
         waiting = nil
-        if !leavesDraftAlone { store?.clear() }
+        if startDate != nil, !leavesDraftAlone { store?.clear() }
     }
 }
 

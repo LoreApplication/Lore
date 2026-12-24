@@ -66,6 +66,13 @@ public enum RouteWereYouThere {
         return next
     }
 
+    /// Whether Undo may still take the stop off: only while it's as the tap left it. Ranked, or with
+    /// photos, it's more than a tap, and Edit night removes it.
+    public static func canUndo(_ stop: Venue?, hasPhotos: Bool) -> Bool {
+        guard let stop else { return false }
+        return stop.bucket == nil && !hasPhotos
+    }
+
     /// Before the first stop later in the night, else last. After midnight is late that night.
     static func place(of time: Int?, among stopIds: [String], in db: AppDatabase) -> Int {
         guard let time else { return stopIds.count }

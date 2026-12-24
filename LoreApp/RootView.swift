@@ -1270,6 +1270,8 @@ final class AppModel: ObservableObject {
             // That night is logged, so the "Out last night?" reminder has nothing to ask.
             LastNightReminderScheduler.nightLogged(date: atCommit.date)
             EveningNudgeScheduler.nightLogged(date: atCommit.date)
+            // What was changed on its morning draft is on the night now.
+            NightDraftEditStore().clear(date: atCommit.date)
             // Encoded in the background while the night was ranked (`UploadJPEGs`).
             let photoData = pendingPhotos.compactMap { $0.uploadJPEG() }
             let unencodable = pendingPhotos.count - photoData.count
@@ -3696,7 +3698,8 @@ struct RootView: View {
                                   guard let db = model?.db else { return [] }
                                   return await PlaceHistory.loadLoggedPlaces(db)
                               },
-                              corrections: PlaceCorrectionStore(), feedback: DeepvisionFeedbackOutbox.shared)
+                              corrections: PlaceCorrectionStore(), feedback: DeepvisionFeedbackOutbox.shared,
+                              edits: NightDraftEditStore())
     }
 
     /// Log last night, from anywhere: when the phone has something to draft last night from

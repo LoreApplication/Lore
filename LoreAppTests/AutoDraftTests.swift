@@ -455,6 +455,95 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertNil(flow, "only the unanswered short stop is left")
     }
 
+    // MARK: Kept when iOS closes Lore
+
+    /// Lore was closed part way through: a new model, with only what's on the phone.
+    private func left(_ store: NightDraftEditStore, _ from: FixtureNightDraftSources? = nil) -> AutoDraftModel {
+        AutoDraftModel(nightDate: night, sources: from ?? sources(), calendar: calendar, now: { self.at(13, 10, 42) },
+                       dismissals: NightDraftDismissalStore(defaults: store.defaults), edits: store)
+    }
+
+    private func editStore(_ user: String? = "user-a", _ suite: String = "NightDraftEdits-\(UUID().uuidString)") -> NightDraftEditStore {
+        NightDraftEditStore(defaults: UserDefaults(suiteName: suite)!, userId: { user })
+    }
+
+    func testEveryChangeSurvivesLoreBeingClosed() async throws {
+        let store = editStore()
+        let first = left(store)
+        await first.build()
+        XCTAssertNil(store.load(night), "nothing changed, nothing kept")
+        func id(_ name: String) throws -> String { try XCTUnwrap(first.stops.first { $0.name == name }).id }
+        first.remove(try id("The Standard Grill"))
+        first.change(try id("Le Bain"), to: place("The Standard, High Line", .other, leBain))
+        first.setTime(try id("Pacha"), 2 * 60)
+        first.add(StopDraft(tmpId: "vb", name: "Von Bar", category: .drinks, timeMinutes: 21 * 60,
+                            latitude: 40.7256, longitude: -73.9925))
+        first.title = "WV Holiday Bar Crawl"
+        first.onlyMe = true
+
+        let second = left(store)
+        XCTAssertTrue(second.isEdited)
+        await second.build()
+        XCTAssertEqual(second.stops.map(\.name), ["Von Bar", "The Standard, High Line", "Pacha"])
+        XCTAssertEqual(second.stops.map(\.arrival), first.stops.map(\.arrival))
+        XCTAssertEqual(second.stops.map(\.photoIds), first.stops.map(\.photoIds))
+        XCTAssertFalse(second.stops.contains { $0.asking })
+        XCTAssertTrue(second.stops[1].alternatives.contains { $0.name == "Le Bain" }, "the guess can be picked again")
+        XCTAssertEqual(second.title, "WV Holiday Bar Crawl")
+        XCTAssertTrue(second.onlyMe)
+        // Closed and opened once more, and it is still the same night.
+        let third = left(store)
+        await third.build()
+        XCTAssertEqual(third.stops.map(\.name), second.stops.map(\.name))
+        XCTAssertEqual(third.stops.map(\.arrival), second.stops.map(\.arrival))
+        XCTAssertNil(NightDraftEditStore(defaults: store.defaults, userId: { "user-b" }).load(night), "not another account's")
+        XCTAssertNil(store.load("2026-12-13"), "nor another night's")
+    }
+
+    /// Someone's place comes back once, and where it is isn't written down.
+    func testSomeonesPlaceComesBackWithoutItsSpotBeingKept() async throws {
+        let store = editStore()
+        let first = left(store)
+        await first.build()
+        first.makeSomeonesPlace(try XCTUnwrap(first.stops.first { $0.name == "Pacha" }).id, name: "Sam's place")
+        first.remove(try XCTUnwrap(first.stops.first { $0.name == "Le Bain" }).id)
+        let kept = try XCTUnwrap(store.defaults.data(forKey: NightDraftEditStore.key))
+        let text = String(decoding: kept, as: UTF8.self)
+        XCTAssertFalse(text.contains("40.7") || text.contains("73.9") || text.contains("74.0"), text)
+        let second = left(store)
+        await second.build()
+        XCTAssertEqual(second.stops.map(\.name), ["The Standard Grill", "Sam's place"])
+        XCTAssertNil(second.stops[1].savedSpot.latitude)
+        XCTAssertEqual(second.stops[1].photoIds.count, 8)
+    }
+
+    func testADraftPutAwayKeepsNothing() async throws {
+        let store = editStore()
+        let draft = left(store)
+        await draft.build()
+        draft.title = "Friday"
+        XCTAssertNotNil(store.load(night))
+        store.clear(date: "2026-12-11")
+        XCTAssertNotNil(store.load(night), "another night was logged")
+        draft.notANightOut()
+        XCTAssertNil(store.load(night))
+        draft.title = "Saturday"
+        XCTAssertNil(store.load(night), "put away for good")
+    }
+
+    /// Signed out while the draft was open: nothing more is written for either account.
+    func testNothingIsKeptForSomeoneElse() async {
+        var user: String? = "user-a"
+        let store = NightDraftEditStore(defaults: UserDefaults(suiteName: "NightDraftEdits-\(UUID().uuidString)")!, userId: { user })
+        let draft = left(store)
+        await draft.build()
+        draft.title = "Friday"
+        store.clear()
+        user = "user-b"
+        draft.title = "Friday night"
+        XCTAssertNil(store.defaults.data(forKey: NightDraftEditStore.key))
+    }
+
     // MARK: The visit log
 
     func testVisitsAreLoggedOnlyWhileSignedInAndClearedAtLogOut() {

@@ -23,8 +23,10 @@ final class FeedMixStore: ObservableObject {
         reached = max(reached, at + 1)
     }
 
-    /// Pulled to refresh: the feed starts again from the top.
+    /// Pulled to refresh: the feed starts again from the top. An empty answer about the crowd may have
+    /// been a lost connection, so it's asked again.
     func startOver() {
+        if crowd?.isEmpty == true { crowd = nil }
         reached = 0
         mix = FeedMix()
     }

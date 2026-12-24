@@ -77,7 +77,7 @@ struct ShareCardEditor: View {
                         .scaleEffect(0.82)
                         .frame(width: 360 * 0.82, height: 640 * 0.82)
                         .overlay {
-                            if loadingPhotos && !data.photoURLs.isEmpty {
+                            if photosAreComing {
                                 ProgressView().tint(Theme.accent)
                             } else if mainIsWaiting {
                                 waitingForMainNote
@@ -97,8 +97,9 @@ struct ShareCardEditor: View {
 
                     VStack(spacing: 10) {
                         // Off while library photos load: they aren't on the card yet. Off while the
-                        // Main photo hasn't downloaded: the card would draw another photo as Main.
-                        PrimaryButton(title: "Share", disabled: importing || mainIsWaiting) {
+                        // Main photo hasn't downloaded: the card would draw another photo as Main,
+                        // or none.
+                        PrimaryButton(title: "Share", disabled: importing || photosAreComing || mainIsWaiting) {
                             exportAndShare()
                         }
                     }
@@ -675,7 +676,7 @@ struct ShareCardEditor: View {
             tileSquare(key, mark: mark, broken: broken)
         }
         .buttonStyle(.plain)
-        .disabled(images[key] == nil)
+        .disabled(images[key] == nil && !canLeaveOff(key))
         .accessibilityLabel(spokenName)
         .accessibilityValue(takesOnePhoto ? ShareEditorStrip.spokenOnePhoto(on: mark != .off)
                                           : ShareEditorStrip.spokenState(mark))
@@ -745,8 +746,12 @@ struct ShareCardEditor: View {
         return data.venues[i].name
     }
 
+    /// The photo card's photo comes off with a tap even when it never downloaded: on a night with no
+    /// other photo, Share would wait for it forever.
+    private func canLeaveOff(_ key: String) -> Bool { takesOnePhoto && key == leadPhoto }
+
     private func togglePick(_ key: String) {
-        guard images[key] != nil else { return }
+        guard images[key] != nil || canLeaveOff(key) else { return }
         if takesOnePhoto {
             onlyPhoto = onlyPhoto.tapping(key, cover: picks.main)
             pickHint = nil
@@ -849,6 +854,9 @@ struct ShareCardEditor: View {
         guard !urls.isEmpty else { loadingPhotos = false; return }
         // Photos already on the phone (the reveal's) need no download.
         var out: [String: UIImage] = data.localImages.filter { urls.contains($0.key) }
+        // The cover leads from the start, so it can be tapped off while it's still coming.
+        images.merge(out) { _, local in local }
+        if !picksTouched { startPicks(loaded: Set(out.keys)) }
         // A few at a time: every one at once piled up dozens of full downloads in memory.
         let waiting = urls.filter { out[$0] == nil }
         await withTaskGroup(of: (String, UIImage?).self) { group in
@@ -859,7 +867,10 @@ struct ShareCardEditor: View {
                 group.addTask { (url, await downloadCardPhoto(url)) }
             }
             while let (url, img) = await group.next() {
-                if let img { out[url] = img }
+                if let img {
+                    out[url] = img
+                    images[url] = img
+                }
                 guard next < waiting.count else { continue }
                 let another = waiting[next]
                 next += 1
@@ -873,9 +884,13 @@ struct ShareCardEditor: View {
         if !picksTouched {
             // The cover keeps slot 1 even if it didn't download: the card waits for it (and keeps
             // trying) rather than quietly opening with another photo as Main.
-            picks = Self.startingPicks(urls: urls, loaded: Set(out.keys), stops: data.photoStops,
-                                       cover: data.coverURL, cap: ShareCardView.maxPhotos)
+            startPicks(loaded: Set(out.keys))
         }
+    }
+
+    private func startPicks(loaded: Set<String>) {
+        picks = Self.startingPicks(urls: nightURLs, loaded: loaded, stops: data.photoStops,
+                                   cover: data.coverURL, cap: ShareCardView.maxPhotos)
     }
 
     /// The picks the card opens with: the cover in slot 1, then the downloaded photos spread
@@ -884,6 +899,14 @@ struct ShareCardEditor: View {
                               cover: String?, cap: Int) -> CardPicks {
         let candidates = ShareCardMain.startingCandidates(urls: urls, loaded: loaded, cover: cover)
         return CardPicks.starting(with: candidates.map { (id: $0, stop: stops[$0]) }, cap: cap, main: cover)
+    }
+
+    /// The night's photos are on their way and the card's isn't here: Share waits, or it would send the
+    /// card with no photo on it.
+    private var photosAreComing: Bool {
+        ShareCardMain.photosAreComing(loading: loadingPhotos && !data.photoURLs.isEmpty,
+                                      leftOff: takesOnePhoto && onlyPhoto == CardPhotoPick.none,
+                                      main: leadPhoto, loaded: Set(images.keys))
     }
 
     /// Slot 1 holds a photo that hasn't downloaded (the cover, after a failed download). Share
@@ -967,7 +990,7 @@ struct ShareCardEditor: View {
     }
 
     private var waitingWayOut: Text {
-        if takesOnePhoto { return Text("Or tap another photo to use that one.") }
+        if takesOnePhoto { return Text(ShareCardMain.wayOut(hasOthers: !images.isEmpty)) }
         return Text("Or tap ") + Text(Image(systemName: "star"))
             + Text(" on another photo on the card to use that one.")
     }

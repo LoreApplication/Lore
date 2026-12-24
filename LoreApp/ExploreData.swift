@@ -130,12 +130,28 @@ final class ExploreModel: ObservableObject {
     /// up, which may be a moment later.
     @Published private(set) var requestedPlace: WeekPlace?
 
-    func open(_ place: WeekPlace) { requestedPlace = place }
+    /// A whole night to open: the feed's trending one. Only the last thing asked for opens.
+    @Published private(set) var requestedRoute: ExploreRoute?
+
+    func open(_ place: WeekPlace) {
+        requestedRoute = nil
+        requestedPlace = place
+    }
+
+    func open(_ route: ExploreRoute) {
+        requestedPlace = nil
+        requestedRoute = route
+    }
 
     /// The place to open, once: coming back to Explore later doesn't open it again.
     func takeRequestedPlace() -> WeekPlace? {
         defer { requestedPlace = nil }
         return requestedPlace
+    }
+
+    func takeRequestedRoute() -> ExploreRoute? {
+        defer { requestedRoute = nil }
+        return requestedRoute
     }
 
     /// Loads a month of your people's nights.

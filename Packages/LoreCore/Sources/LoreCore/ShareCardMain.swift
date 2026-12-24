@@ -19,6 +19,19 @@ public enum ShareCardMain {
         return !loaded.contains(main)
     }
 
+    /// Whether Share waits for the night's photos: they're still loading and the card's own isn't here
+    /// yet. Not once the person has taken the photo off (`leftOff`).
+    public static func photosAreComing(loading: Bool, leftOff: Bool, main: String?, loaded: Set<String>) -> Bool {
+        guard loading, !leftOff else { return false }
+        guard let main else { return true }
+        return !loaded.contains(main)
+    }
+
+    /// What to do instead of waiting for the photo card's photo: another one, or none.
+    public static func wayOut(hasOthers: Bool) -> String {
+        hasOthers ? "Or tap another photo to use that one." : "Or tap the photo below to share without it."
+    }
+
     /// The photo that just took slot 1, or nil when slot 1 didn't change. Make main and the
     /// arrows both put a photo there, and either one saves it as the cover.
     public static func newMain(before: String?, after: String?) -> String? {

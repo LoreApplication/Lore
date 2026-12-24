@@ -71,6 +71,19 @@ final class ExploreHomeAppTests: XCTestCase {
         XCTAssertNil(explore.takeRequestedPlace(), "coming back later doesn't open it again")
     }
 
+    /// The feed's trending night opens whole, once, and only the last thing tapped opens.
+    func testATrendingNightOpensWhole() {
+        let explore = ExploreModel()
+        explore.open(WeekPlace(name: "Little Branch", area: "West Village"))
+        explore.open(FeedMixShot.route)
+        XCTAssertNil(explore.takeRequestedPlace())
+        XCTAssertEqual(explore.takeRequestedRoute()?.stops.map(\.name), ["Via Carota", "Employees Only", "Smalls"])
+        XCTAssertNil(explore.takeRequestedRoute(), "coming back later doesn't open it again")
+        explore.open(FeedMixShot.route)
+        explore.open(WeekPlace(name: "Little Branch", area: "West Village"))
+        XCTAssertNil(explore.takeRequestedRoute())
+    }
+
     func testOfflineThePlaceIsNotFoundRatherThanWrong() async {
         struct Offline: ImportPlaceSearching {
             func places(nearLatitude latitude: Double, longitude: Double) async throws -> [ImportPlace] {

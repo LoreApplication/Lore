@@ -92,4 +92,14 @@ final class ExploreSectionTests: XCTestCase {
             XCTAssertNil(title.range(of: "tonight|today|now|week|month", options: [.regularExpression, .caseInsensitive]), title)
         }
     }
+
+    /// The feed's trending night opens on Explore even when Explore's own lists don't have it.
+    func testANightInHandIsDrawnWhileItIsOpen() {
+        let stops = [ExploreStop(name: "Smalls", coordinate: ExploreCoordinate(latitude: 40.7346, longitude: -74.0027))]
+        let crowd = ExploreRoute(id: "crowd:x", kind: .crowd, title: "A bar", stops: stops)
+        XCTAssertTrue(crowd.isSuggested)
+        XCTAssertFalse(ExploreRoute(id: "friend:x", kind: .friend, title: "A bar", stops: stops).isSuggested)
+        XCTAssertEqual(ExploreBrowse.withSelected([], from: [crowd], selectedId: "crowd:x").map(\.id), ["crowd:x"])
+        XCTAssertTrue(ExploreBrowse.withSelected([], from: [crowd], selectedId: nil).isEmpty)
+    }
 }

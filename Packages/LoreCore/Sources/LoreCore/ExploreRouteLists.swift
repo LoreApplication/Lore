@@ -1,80 +1,45 @@
 import Foundation
 
-/// Every list of nights Explore's screen draws, worked out together from what has loaded.
+/// Every list Explore's screen draws, worked out together from what has loaded.
 ///
 /// These were computed properties built on each other, so one redraw rebuilt the whole night
 /// library several times, and dragging the sheet redraws on every tick. The screen keeps one of
 /// these (`LastAnswer`) until something it was made from changes.
 public struct ExploreRouteLists {
-    /// Your people's nights in the window.
-    public let friends: [ExploreRoute]
+    /// The friends' nights Explore shows, and what it calls them (`ExploreLatest`).
+    public let latest: ExploreLatest
+    /// The same nights in the row's order: the one that leads, then newest first. The pager's too.
+    public let browse: [ExploreRoute]
+    /// Where friends have been, from every night of theirs that's loaded (`ExploreFriendPlace`).
+    public let places: [ExploreFriendPlace]
     /// All your own nights with a place.
     public let own: [ExploreRoute]
-    /// Your own nights in the window.
-    public let ownInWindow: [ExploreRoute]
-    public let picks: [ExploreRoute]
-    public let crowd: [ExploreRoute]
-    /// "Your people" and "Your nights", filled from other windows while the city layers have
-    /// nothing (`ExploreListOrder.filled`).
-    public let peopleListed: [ExploreRoute]
-    public let yoursListed: [ExploreRoute]
-    /// Every night on screen, and what the map can draw. `peopleListed` is in it, so a night the
-    /// list filled in from another window opens with its line and pins.
+    /// Every night the map can draw: an open area's nights come in this order.
     public let all: [ExploreRoute]
     public let allIds: [String]
-    /// Every night, in the sheet's order, nearest first on Near me: the peek's row and the pager.
-    public let browse: [ExploreRoute]
-    /// The night the row leads with (`ExploreLead`), first in `browse`. Nil on Near me, whose row
-    /// is nearest first, and before anything has loaded.
-    public let lead: ExploreRoute?
-    /// `browse`, then whatever else is on the map: the order an open area's nights come in.
-    public let everyInOrder: [ExploreRoute]
-    /// The glowing areas: yours from every night you've logged, the rest from the window's. Picks
-    /// never light one.
+    /// The glowing areas: bright where you've logged a night, dim where only others have.
     public let highlights: [ExploreHighlight]
 
+    /// The first card.
+    public var lead: ExploreRoute? { browse.first }
+
     /// - Parameters:
-    ///   - allFriends: your people's nights from every window.
+    ///   - friends: your friends' nights in the area.
     ///   - own: your own nights, every one.
-    ///   - layersAnswerWindow: false while another window's server layers are still the ones held.
-    ///     Then they're unknown, not empty, so the lists wait rather than fill in and un-fill.
-    ///   - near: where you are, on Near me.
-    ///   - leads: whether the row leads with a night at all: not until the first load is over.
-    ///   - leadId: your people's night to lead with, when the window lists it.
-    ///   - reach: the area Explore is about: nights in your own neighborhoods lead each list.
-    public init(allFriends: [ExploreRoute], own: [ExploreRoute], picks: [ExploreRoute],
-                modules: ExploreServerModules, layersAnswerWindow: Bool, window: ExploreTimeWindow,
-                now: Date, near: ExploreCoordinate? = nil, reach: ExploreReach? = nil,
-                leads: Bool = false, leadId: String? = nil, calendar: Calendar = .current) {
-        func led(_ routes: [ExploreRoute]) -> [ExploreRoute] { reach?.leading(routes) ?? routes }
-        let friends = led(exploreRoutes(allFriends, in: window, now: now, calendar: calendar))
-        let ownInWindow = exploreRoutes(own, in: window, now: now, calendar: calendar)
-        let crowd = led(modules.crowdMapRoutes(window: window))
-        let ledPicks = led(picks)
-        let cityLayersEmpty = layersAnswerWindow
-            && modules.hotPlaces.isEmpty && crowd.isEmpty && modules.trends.isEmpty
-        let people = ExploreListOrder.filled(inWindow: friends, all: led(allFriends), cityLayersEmpty: cityLayersEmpty)
-        let yours = Array(ExploreListOrder.filled(inWindow: ownInWindow, all: own,
-                                                  cityLayersEmpty: cityLayersEmpty).prefix(10))
-        let all = people + own + ledPicks + crowd
-        let lead: ExploreRoute? = !leads || near != nil ? nil
-            : people.first { $0.id == leadId } ?? ExploreLead.fallback(picks: ledPicks, crowd: crowd)
-        let first: [ExploreRoute] = lead.map { [$0] } ?? []
-        let browse = ExploreBrowse.order(
-            [first] + ExploreListOrder.browseGroups(people: people, crowd: crowd, picks: ledPicks, yours: yours), near: near)
-        self.friends = friends
+    ///   - reach: the area Explore is about.
+    ///   - leadId: the night that leads (`ExploreLead`), when it's one of those shown.
+    public init(friends: [ExploreRoute], own: [ExploreRoute], modules: ExploreServerModules, now: Date,
+                reach: ExploreReach? = nil, leadId: String? = nil, calendar: Calendar = .current) {
+        let latest = ExploreLatest.make(friends, now: now, calendar: calendar)
+        let lead = latest.nights.filter { $0.id == leadId }
+        let crowd = modules.crowdMapRoutes()
+        self.latest = latest
+        browse = ExploreBrowse.order([lead, latest.nights])
+        places = ExploreFriendPlace.make(friends, in: reach)
         self.own = own
-        self.ownInWindow = ownInWindow
-        self.picks = ledPicks
-        self.crowd = crowd
-        self.peopleListed = people
-        self.yoursListed = yours
-        self.all = all
-        self.allIds = all.map(\.id)
-        self.browse = browse
-        self.lead = lead
-        self.everyInOrder = ExploreBrowse.order([browse, all])
-        self.highlights = ExploreHighlights.make(routes: friends + own + crowd, heat: modules.heat)
+        all = ExploreBrowse.order([browse, friends, crowd, own])
+        allIds = all.map(\.id)
+        highlights = ExploreHighlights.make(routes: friends + own + crowd, heat: modules.heat)
     }
 }
 

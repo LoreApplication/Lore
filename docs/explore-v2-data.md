@@ -1,6 +1,8 @@
 # Explore v2 data
 
-Four read-only RPCs for the Explore map: popular spots, heat, crowd routes and trends. Each returns **no rows** until enough real people are behind an answer, then starts by itself. There is no flag and no app release. An empty answer means "show the Picks here".
+Four read-only RPCs for the Explore map: popular spots, heat, crowd routes and trends. Each returns **no rows** until enough real people are behind an answer, then starts by itself. There is no flag and no app release.
+
+The app asks for the first three only, always for `month` (since Dec 23 2026: Explore has no time tabs). `trend_lines` is on the server but not asked for.
 
 **Status: not applied.** Migration: `supabase/migrations/20261214045056_explore_v2_data.sql`. Tests: `supabase/tests/explore_v2.sql`. Ben applies it by hand. Until then, a call fails as a missing function; treat that as empty, as `Err.isMissingFunction` does for the other RPCs.
 

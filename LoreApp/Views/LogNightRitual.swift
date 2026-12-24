@@ -1126,6 +1126,7 @@ struct LNStopRow: View {
 /// "Add a stop": the way to put any place on the night, at the top of the stops. It looks like the
 /// search it opens, in Lore's pink with a solid + (it was a faint dashed pill under the place tiles).
 struct LNAddStopButton: View {
+    var title = LNAddStopButton.title
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -1138,7 +1139,7 @@ struct LNAddStopButton: View {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .bold)).foregroundColor(LN.pink)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(Self.title).ln(16.5, .bold).foregroundColor(LN.text).lineLimit(lines)
+                    Text(title).ln(16.5, .bold).foregroundColor(LN.text).lineLimit(lines)
                     Text(Self.hint).lnMono(11.5).foregroundColor(LN.text2).lineLimit(lines).minimumScaleFactor(0.8)
                 }
                 .multilineTextAlignment(.leading)
@@ -1152,7 +1153,7 @@ struct LNAddStopButton: View {
             .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
         }
         .buttonStyle(LNPressStyle())
-        .accessibilityLabel(Self.title)
+        .accessibilityLabel(title)
         .accessibilityHint("Search for a place")
         .accessibilityIdentifier("log.addAStop")
     }

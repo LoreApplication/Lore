@@ -38,7 +38,7 @@ final class ExploreHomeTests: XCTestCase {
     }
 
     func testAFriendsNightsNeverSetIt() {
-        XCTAssertEqual(home([night("ben", .friend, "2026-12-22", boston), night("pick", .pick, nil, williamsburg)]), .manhattan)
+        XCTAssertEqual(home([night("ben", .friend, "2026-12-22", boston), night("crowd", .crowd, nil, williamsburg)]), .manhattan)
     }
 
     func testLoggingInBrooklynOpensOnBrooklyn() {
@@ -115,52 +115,23 @@ final class ExploreHomeTests: XCTestCase {
 
     // MARK: What's in it
 
-    private func lists(_ friends: [ExploreRoute], own: [ExploreRoute] = [], reach: ExploreReach) -> ExploreRouteLists {
-        ExploreRouteLists(allFriends: friends.filter { reach.includes($0) }, own: own, picks: [], modules: .none,
-                          layersAnswerWindow: true, window: .month, now: now, reach: reach)
-    }
-
-    func testAFarFriendsNightIsNeverFiller() {
-        let l = lists([night("ben", .friend, "2026-12-22", boston)], reach: ExploreHome.manhattan.reach)
-        XCTAssertTrue(l.peopleListed.isEmpty)
-        XCTAssertTrue(l.all.isEmpty)
-        XCTAssertTrue(l.highlights.isEmpty)
-        // Your own trip stays yours, on the map and in Your nights.
-        let own = lists([], own: [night("trip", .mine, "2026-12-15", miami)], reach: ExploreHome.manhattan.reach)
-        XCTAssertEqual(own.yoursListed.map(\.id), ["trip"])
-    }
-
-    func testYourOwnNeighborhoodsLead() {
-        let h = home([night("a", .mine, "2026-12-19", westVillage)])
-        let l = lists([night("harlem", .friend, "2026-12-22", harlem), night("village", .friend, "2026-12-20", westVillage),
-                       night("ev", .friend, "2026-12-19", eastVillage)], reach: h.reach)
-        XCTAssertEqual(l.peopleListed.map(\.id), ["village", "harlem", "ev"], "then the rest, newest first")
-        XCTAssertEqual(ExploreHome.manhattan.reach.leading(l.friends).map(\.id), l.friends.map(\.id))
-    }
-
-    func testTheFeedsNightsAreReadByPlaceThenByNeighborhood() {
-        func week(_ stops: [WeekStop]) -> WeekNight {
-            WeekNight(id: "n", ownerId: "ben", ownerName: "Ben", isMine: false, title: "n", nightDate: "2026-12-19", stops: stops)
-        }
-        let reach = ExploreHome.manhattan.reach
-        XCTAssertTrue(reach.includes(week([WeekStop(name: "Smalls", latitude: 40.7346, longitude: -74.0027)])))
-        XCTAssertFalse(reach.includes(week([WeekStop(name: "Drink", area: "West Village", latitude: 42.35, longitude: -71.05)])))
-        XCTAssertTrue(reach.includes(week([WeekStop(name: "Smalls", area: "West Village")])))
-        XCTAssertFalse(reach.includes(week([WeekStop(name: "Drink", area: "Back Bay")])))
-        XCTAssertFalse(reach.includes(week([WeekStop(name: "Somewhere")])))
+    func testYourOwnTripIsOnTheMapButNeverACard() {
+        let trip = night("trip", .mine, "2026-12-15", miami)
+        let l = ExploreRouteLists(friends: [], own: [trip], modules: .none, now: now, reach: ExploreHome.manhattan.reach)
+        XCTAssertEqual(l.all.map(\.id), ["trip"])
+        XCTAssertTrue(l.browse.isEmpty)
+        XCTAssertTrue(l.places.isEmpty)
     }
 
     func testTheCitysLayersAndPlacesFollowTheArea() {
         let all = ExploreServerModules(
             hotPlaces: [.init(name: "Smalls", coordinate: westVillage), .init(name: "Maison Premiere", coordinate: williamsburg)],
             heat: [.init(coordinate: eastVillage, strength: 2), .init(coordinate: bushwick, strength: 3)],
-            crowdRoutes: [.init(stops: [ExploreStop(name: "Union Pool", coordinate: williamsburg)])],
-            trends: ["Clubs are up this week", "Williamsburg is new this month", "East Village is up this week"])
+            crowdRoutes: [.init(stops: [ExploreStop(name: "Union Pool", coordinate: williamsburg)])])
         let seen = ExploreHome.manhattan.reach.layers(all)
         XCTAssertEqual(seen.hotPlaces.map(\.name), ["Smalls"])
         XCTAssertEqual(seen.heat.map(\.strength), [2])
         XCTAssertTrue(seen.crowdRoutes.isEmpty)
-        XCTAssertEqual(seen.trends, ["Clubs are up this week", "East Village is up this week"])
 
         let places = ExploreHome.manhattan.reach.places(.newYork)
         XCTAssertFalse(places.all.isEmpty)

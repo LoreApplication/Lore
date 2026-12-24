@@ -77,38 +77,18 @@ final class LaunchAuditWave2Tests: XCTestCase {
         ExploreRoute(id: id, kind: kind, ownerId: owner, title: id, nightDate: date, stops: [smalls])
     }
 
-    private func lists(friends: [ExploreRoute], own: [ExploreRoute], modules: ExploreServerModules = .none,
-                       answers: Bool = true) -> ExploreRouteLists {
-        ExploreRouteLists(allFriends: friends, own: own, picks: [route("pick", .pick, nil)], modules: modules,
-                          layersAnswerWindow: answers, window: .tonight, now: Self.at(2026, 12, 16, 20),
-                          calendar: Self.calendar(.gregorian))
-    }
-
-    /// The lists Explore keeps say what its computed properties said.
+    /// The lists Explore keeps say what the rules they're made from say.
     func testExploreListsMatchTheRulesTheyWereMadeFrom() {
-        let friends = [route("f1", .friend, "2026-12-16", owner: "a"), route("f2", .friend, "2026-12-01", owner: "b")]
+        let friends = [route("f1", .friend, "2026-12-15", owner: "a"), route("f2", .friend, "2026-12-01", owner: "b")]
         let own = [route("m1", .mine, "2026-12-15"), route("m2", .mine, "2025-06-01")]
-        let l = lists(friends: friends, own: own)
-        XCTAssertEqual(l.friends.map(\.id), ["f1"])
-        XCTAssertEqual(l.ownInWindow.map(\.id), ["m1"])
-        XCTAssertEqual(l.allIds, ["f1", "m1", "m2", "pick"], "every night of yours is on the map")
+        let l = ExploreRouteLists(friends: friends, own: own, modules: .none, now: Self.at(2026, 12, 16, 20),
+                                  calendar: Self.calendar(.gregorian))
+        XCTAssertEqual(l.latest.window, .month)
+        XCTAssertEqual(l.browse.map(\.id), ["f1", "f2"], "friends only: never your own nights")
+        XCTAssertEqual(l.places.map(\.name), ["Smalls"])
+        XCTAssertEqual(l.allIds, ["f1", "f2", "m1", "m2"], "every night of yours is on the map")
         XCTAssertEqual(l.all.map(\.id), l.allIds)
-        XCTAssertEqual(l.browse.map(\.id), ["f1", "pick", "m1"], "your people, places to try, your nights")
-        XCTAssertEqual(l.everyInOrder.map(\.id), ["f1", "pick", "m1", "m2"])
-        XCTAssertEqual(l.highlights.flatMap(\.routeIds), ["f1", "m1", "m2"], "a Pick never lights an area")
-    }
-
-    func testExploreListsFillInOnlyOnceTheCityLayersAreKnownToBeEmpty() {
-        let friends = [route("f2", .friend, "2026-12-01", owner: "b")]
-        let own = [route("m2", .mine, "2025-06-01")]
-        let known = lists(friends: friends, own: own)
-        XCTAssertEqual(known.peopleListed.map(\.id), ["f2"])
-        XCTAssertEqual(known.yoursListed.map(\.id), ["m2"])
-        let waiting = lists(friends: friends, own: own, answers: false)
-        XCTAssertTrue(waiting.peopleListed.isEmpty)
-        XCTAssertTrue(waiting.yoursListed.isEmpty)
-        let trending = lists(friends: friends, own: own, modules: ExploreServerModules(trends: ["Rooftops are up this week"]))
-        XCTAssertTrue(trending.peopleListed.isEmpty)
+        XCTAssertEqual(l.highlights.flatMap(\.routeIds), ["f1", "f2", "m1", "m2"])
     }
 
     /// The kept lists are thrown away exactly when the day, or the night, moves on.

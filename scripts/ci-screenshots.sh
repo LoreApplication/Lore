@@ -55,18 +55,19 @@ people-web-follows people-web-private-card people-web-sam-card
 web-tier-you-1 web-tier-you-2 web-tier-you-3 web-tier-you-4 web-tier-you-1-light
 web-moment-table web-moment-orbit web-moment-sky web-moment-one web-moment-one-light web-moment-same
 web-moment-new web-moment-solo web-import
-settings settings-privacy settings-data-privacy settings-trends settings-trends-off explore
-explore-highlights explore-highlights-dark explore-neighbourhood-focus explore-neighbourhood-focus-dark
-explore-sheet-up explore-sheet-up-dark explore-sheet-mid explore-sheet-mid-dark explore-new-here explore-new-here-dark explore-first-run
+settings settings-privacy settings-data-privacy settings-trends settings-trends-off
+explore-friends explore-friends-dark explore-friends-up explore-friends-up-dark
+explore-one-night explore-one-night-dark explore-no-friends explore-no-friends-dark
+explore-neighbourhood-focus explore-neighbourhood-focus-dark explore-sheet-mid explore-sheet-mid-dark
 explore-place explore-place-dark feed-picks feed-picks-dark
-explore-tonight explore-tonight-dark explore-tonight-new explore-tonight-new-dark
 explore-try explore-try-dark explore-try-plan explore-try-plan-dark
 report-form report-sending report-failed report-sent
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search
-feed-own feed-own-night feed-own-first-run feed-own-first-run-night import-card import-card-dark
+feed-own feed-own-night feed-own-first-run feed-own-first-run-night
 signed-photos-nights signed-photos-sharecard
 import-card-open import-card-open-dark import-card-end import-card-open-end import-card-photos
-import-card-photos-off import-card-search import-sources import-sources-end
+import-card-photos-off import-card-search import-one-page import-one-page-dark
+import-one-page-added import-one-page-added-dark import-sources import-sources-end
 forgot-password forgot-password-sent new-password new-password-link-retry new-password-link-expired
 feed-quiet feed-quiet-own empty-profile-nights empty-profile-gallery empty-profile-gallery-solo
 empty-activity empty-contacts-none empty-contacts-off
@@ -100,16 +101,16 @@ rank-gut rank-showdown rank-compare rank-night rank-night-dark
 profile-v2-people@2 profile-v2-nights@2 profile-v2-nights@3 profile-v2-nights@4 shelf-own-plain@2 profile-v2-nights-untagged@2
 profile-v2-nights-untagged@3 profile-v2-gallery@2 people-web-8@2 people-web-40@2 people-web-follows@2
 people-web-friend@2 people-web-xl@2 people-web-xl@3 people-list@2 people-list-empty@2 shelf-own-hidden@2
-empty-profile-gallery-solo@2 explore-new-here@2 explore-sheet-up@2 import-card-open@2
+empty-profile-gallery-solo@2 explore-friends-up@2 import-card-open@2
 invite-who invite-who-dark invite-who-light invite-who-added invite-who-new invite-who-new-picked invite-who-new-dark invite-who-new-contacts invite-who-new-contacts-dark invite-who-story-hint invite-card
 motion-trails motion-trails-dark motion-strings motion-strings-dark motion-count-mid
 invite-activity-ask invite-activity-ask-light invite-night-ask invite-night-asked invite-night-ask-light
 prompts-activity prompts-activity-dark prompts-activity-more prompts-activity-more-dark
 route-were-you-there route-were-you-there-dark route-added route-added-dark
-week-mon-feed-dark week-mon-feed-quiet-dark week-mon-explore-dark week-mon-trending-dark week-thu-feed-dark
-week-thu-explore-dark week-thu-ideas-dark week-sat-feed-dark week-sat-explore-dark week-sat-tonight-dark
+week-mon-feed-dark week-mon-feed-quiet-dark week-thu-feed-dark
+week-sat-feed-dark
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
-week-mon-feed week-mon-explore week-sat-explore week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
+week-mon-feed week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
 guide-feed guide-plan guide-people guide-lit guide-sky guide-sky-new
 guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark
 night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless

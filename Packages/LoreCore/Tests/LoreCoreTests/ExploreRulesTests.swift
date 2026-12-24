@@ -25,12 +25,11 @@ final class ExploreRulesTests: XCTestCase {
 
     func testAnAnswerForSomewhereTheMapLeftIsAskedForAgain() {
         var state = ExploreModulesState()
-        XCTAssertFalse(state.isLeftBehind(window: .tonight, center: brooklyn), "nothing landed yet")
-        state.land(.none, for: ExploreModulesKey(window: .tonight, center: village))
-        XCTAssertTrue(state.isLeftBehind(window: .tonight, center: brooklyn))
-        XCTAssertFalse(state.isLeftBehind(window: .tonight, center: village))
-        XCTAssertFalse(state.isLeftBehind(window: .weekend, center: brooklyn), "the change of window asks for itself")
-        XCTAssertFalse(state.isLeftBehind(window: .tonight, center: ExploreCoordinate(latitude: 0, longitude: 0)),
+        XCTAssertFalse(state.isLeftBehind(center: brooklyn), "nothing landed yet")
+        state.land(.none, for: ExploreModulesKey(center: village))
+        XCTAssertTrue(state.isLeftBehind(center: brooklyn))
+        XCTAssertFalse(state.isLeftBehind(center: village))
+        XCTAssertFalse(state.isLeftBehind(center: ExploreCoordinate(latitude: 0, longitude: 0)),
                        "not a real place")
     }
 
@@ -44,21 +43,7 @@ final class ExploreRulesTests: XCTestCase {
         XCTAssertEqual(ExploreFollowChange.make(userId: "u-sam", state: nil), .nothing)
     }
 
-    // MARK: The week's neighbourhoods and places
-
-    func testANeighbourhoodThatIsntGlowingStillShowsOnTheMap() throws {
-        XCTAssertEqual(ExploreAreaOpen.action(name: "East Village", highlightIds: ["hood:East Village"]), .area("hood:East Village"))
-        guard case .region(let region) = ExploreAreaOpen.action(name: "East Village", highlightIds: []) else {
-            return XCTFail("a pill with no glow did nothing")
-        }
-        XCTAssertEqual(ExploreNeighbourhoods.area(for: region.center).name, "East Village")
-        XCTAssertEqual(ExploreAreaOpen.action(name: "Atlantis", highlightIds: []), .nothing)
-    }
-
-    func testTheCataloguesNamesForANeighbourhoodCount() {
-        XCTAssertEqual(ExploreAreaOpen.action(name: "Financial District", highlightIds: ["hood:FiDi"]), .area("hood:FiDi"))
-        XCTAssertEqual(ExploreAreaOpen.action(name: "west village", highlightIds: ["hood:West Village"]), .area("hood:West Village"))
-    }
+    // MARK: Finding a place
 
     func testAPlaceIsFoundInWhatExploreHolds() {
         let places = [WeekPlace(name: "Smalls", area: "West Village"),
@@ -91,8 +76,8 @@ final class ExploreRulesTests: XCTestCase {
         let smalls = ExploreStop(name: "Smalls", coordinate: village)
         let a = ExploreServerModules.CrowdRoute(stops: [lilia, pool], bucket: "3+", title: "Dinner, then a bar")
         let b = ExploreServerModules.CrowdRoute(stops: [pool, smalls], bucket: "3+", title: nil)
-        let first = ExploreServerModules(crowdRoutes: [a, b]).crowdMapRoutes(window: .weekend)
-        let next = ExploreServerModules(crowdRoutes: [b, a, a]).crowdMapRoutes(window: .weekend)
+        let first = ExploreServerModules(crowdRoutes: [a, b]).crowdMapRoutes()
+        let next = ExploreServerModules(crowdRoutes: [b, a, a]).crowdMapRoutes()
         XCTAssertEqual(first.map(\.id), next.map(\.id).reversed(), "the same places keep their id, each once")
         XCTAssertTrue(ExploreBrowse.keepsSelection(first[0].id, in: next))
     }
@@ -108,7 +93,7 @@ final class ExploreRulesTests: XCTestCase {
     // MARK: Toasts tell the truth
 
     func testFailedSavesHaveTheirOwnWords() {
-        for line in [WeekCopy.saveFailedToast, WeekCopy.removeFailedToast, WeekCopy.draftKeptToast] {
+        for line in [WeekCopy.saveFailedToast, WeekCopy.removeFailedToast] {
             XCTAssertTrue(line.hasSuffix("."))
             XCTAssertFalse(line.contains("Saved"))
         }

@@ -42,13 +42,13 @@ extension SimTestCase {
 
     /// "+" to New night out. The morning after, "+" opens last night's draft instead when the
     /// phone has something to draft it from (visits, photos, calendar; the simulator has none
-    /// today): then "Edit details", to the form, as someone who wants to type their night does.
+    /// today): then "Log another night", to the form, as someone who wants to type their night does.
     func openNewNight() {
         tap(button("tab.add"), "+ Log a night")
         let form = text(containing: "New night out")
-        let edit = button("Edit details")
+        let edit = button("Log another night")
         if !exists(form, within: 8), exists(edit, within: 2) {
-            tap(edit, "Edit details (on last night's draft)")
+            tap(edit, "Log another night (on last night's draft)")
         }
         wait(form, "New night out")
     }

@@ -2,14 +2,14 @@ import Foundation
 
 // Explore's city view: instead of every route at once, soft glowing areas where nights are. The glow
 // means one thing (Noah, Dec 23): bright where you've logged a night, ever, and dim where only
-// others have, in the chosen window. A few of yours have a gently pulsing light.
+// others have. A few of yours have a gently pulsing light.
 // Tap one and the map focuses that neighbourhood and the sheet pages through its nights.
 //
 // Computed on the phone from what Explore already loads (your people's posted nights, the
 // server's unnamed crowd routes and its heat cells): no new server call.
 //
 // Rules (docs/emotion-guardrails.md, Map / Tonight / explore):
-// - Only posted nights and the server's aggregates feed the glow. Picks and recommendations are
+// - Only posted nights and the server's aggregates feed the glow. Recommendations are
 //   suggestions, never drawn as heat, so they never light an area.
 // - A highlight is yours or it isn't: never a count of people or nights, or how busy it is.
 
@@ -112,7 +112,7 @@ public enum ExploreNeighbourhoods {
 
 /// One glowing area on the city map.
 public struct ExploreHighlight: Identifiable, Equatable {
-    /// The area's id: the same area keeps its id across windows, so its glow cross-fades.
+    /// The area's id: the same area keeps its id as nights come and go, so its glow cross-fades.
     public let id: String
     /// The neighbourhood's name; nil for an unnamed square.
     public let name: String?
@@ -158,9 +158,9 @@ public enum ExploreHighlights {
 
     /// The glowing areas, the ones with the most nights first.
     ///
-    /// - `routes`: every night of yours, and the window's posted nights (your people's, crowd
+    /// - `routes`: every night of yours, and the area's posted nights (your friends', crowd
     ///   routes). A night adds once to each area its stops touch, and a night of yours makes it
-    ///   yours. Picks are skipped: suggestions are never heat.
+    ///   yours. Suggested spots aren't nights, so they never light an area.
     /// - `heat`: the server's lit squares; each adds its strength (1...3) to its area.
     public static func make(routes: [ExploreRoute], heat: [ExploreServerModules.HeatCell] = [],
                             table: [ExploreNeighbourhood] = ExploreNeighbourhoods.newYork) -> [ExploreHighlight] {
@@ -175,7 +175,7 @@ public enum ExploreHighlights {
         var pools: [String: Pool] = [:]
         func pool(_ area: ExploreArea) -> Pool { pools[area.id] ?? Pool(area: area, order: pools.count) }
 
-        for route in routes where route.kind != .pick {
+        for route in routes {
             var touched = Set<String>()
             for stop in route.stops {
                 let area = ExploreNeighbourhoods.area(for: stop.coordinate, in: table)

@@ -156,7 +156,7 @@ final class DeepvisionV4AuditTests: XCTestCase {
     }
 
     /// Other blocks, a thousand of them. The only miss there may be is a true tie: three other bars
-    /// at least as near the phone as the right one, and even then it's on the card, under "Not here?".
+    /// at least as near the phone as the right one, and even then it's on the card, under "Change".
     func testTheOnlyMissIsAFourWayTie() throws {
         var dice = Dice(state: 14)
         var misses = 0

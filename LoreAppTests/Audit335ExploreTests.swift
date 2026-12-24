@@ -41,10 +41,8 @@ final class Audit335ExploreTests: XCTestCase {
 
     /// 17 and 185: pins sat behind the status bar and the search bar when the sheet left no map.
     func testPinsShowOnlyWhenTheOpenMapHasRoomForThem() {
-        let resting = ExploreView.restingCap(total: 700, accessibility: false, topBar: 70)
-        XCTAssertTrue(ExploreView.showsPins(total: 700, sheet: resting, topBar: 70))
-        let openNight = ExploreView.peekCap(total: 700, accessibility: false, topBar: 70)
-        XCTAssertTrue(ExploreView.showsPins(total: 700, sheet: openNight, topBar: 70))
+        let tallest = ExploreView.peekCap(total: 700, accessibility: false, topBar: 70)
+        XCTAssertTrue(ExploreView.showsPins(total: 700, sheet: tallest, topBar: 70))
         let full = ExploreView.fullHeight(total: 700, topBar: 70)
         XCTAssertFalse(ExploreView.showsPins(total: 700, sheet: full, topBar: 70))
     }

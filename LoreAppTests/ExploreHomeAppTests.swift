@@ -16,7 +16,7 @@ final class ExploreHomeAppTests: XCTestCase {
     }
 
     private func lists(_ explore: ExploreModel, _ cache: ExploreListsCache, _ model: AppModel) -> ExploreRouteLists {
-        cache.lists(ExploreListsCache.key(model: model, explore: explore, center: explore.reach?.center, near: nil),
+        cache.lists(ExploreListsCache.key(model: model, explore: explore),
                     model: model, explore: explore)
     }
 
@@ -29,12 +29,12 @@ final class ExploreHomeAppTests: XCTestCase {
         XCTAssertEqual(home, .manhattan)
 
         explore.look(at: ExploreScope.opening.reach(home: home, you: boston))
-        XCTAssertEqual(lists(explore, cache, model).peopleListed.map(\.id), ["village"])
+        XCTAssertEqual(lists(explore, cache, model).browse.map(\.id), ["village"])
         XCTAssertFalse(lists(explore, cache, model).all.contains { $0.id == "boston" })
 
         // The location button, in Boston.
         explore.look(at: ExploreScope.nearMe.reach(home: home, you: boston))
-        XCTAssertEqual(lists(explore, cache, model).peopleListed.map(\.id), ["boston"])
+        XCTAssertEqual(lists(explore, cache, model).browse.map(\.id), ["boston"])
         // Nothing was thrown away: the nights are all still loaded.
         XCTAssertEqual(explore.friendRoutes.count, 2)
     }
@@ -50,17 +50,12 @@ final class ExploreHomeAppTests: XCTestCase {
         XCTAssertEqual(cache.home(model: model, now: Date()).reach.boroughs, [.brooklyn])
     }
 
-    func testWithNobodyNearbyThePicksAreFromYourArea() async {
+    func testWithNobodyNearbyTheSuggestedSpotsAreFromYourArea() {
         let explore = ExploreModel()
-        explore.server = FixedExploreServer(value: .none)
         explore.look(at: ExploreHome.manhattan.reach)
-        explore.nightsSource = { _ in ExploreNightsPage(nights: [], owners: [:]) }
-        await explore.load()
-        XCTAssertEqual(explore.window, .tonight)
-        XCTAssertFalse(explore.picks(near: ExploreHome.manhattan.center).isEmpty, "never an empty page")
-        for stop in explore.picks(near: nil).flatMap(\.stops) {
-            XCTAssertTrue(ExploreHome.manhattan.reach.includes(stop.coordinate), stop.name)
-        }
+        let hoods = explore.nearbyRecommendations.neighborhoods
+        XCTAssertFalse(hoods.isEmpty, "never an empty page")
+        XCTAssertFalse(hoods.contains("Williamsburg"))
     }
 
     // MARK: A place from the feed

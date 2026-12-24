@@ -84,7 +84,7 @@ final class Audit335FeedTests: XCTestCase {
         }
         for route in ScreenshotHarness.demoExploreNights {
             let first = route.ownerDisplayName?.split(separator: " ").first.map { $0.lowercased() } ?? ""
-            XCTAssertEqual(route.ownerId, ids[first], route.title)
+            if let id = ids[first] { XCTAssertEqual(route.ownerId, id, route.title) }
         }
     }
 

@@ -106,7 +106,7 @@ final class ExploreMapTests: XCTestCase {
         XCTAssertEqual(r.ownerShortName, "kemi")
     }
 
-    // MARK: Time control
+    // MARK: The night
 
     func testTheNightRunsToSevenAM() {
         XCTAssertEqual(storedDayString(ExploreTimeWindow.currentNight(now: date("2026-12-13 02:30"), calendar: nyc),
@@ -115,91 +115,7 @@ final class ExploreMapTests: XCTestCase {
                                        timeZone: nyc.timeZone), "2026-12-13")
     }
 
-    func testTonightIsTonightAndLastNight() {
-        // Sunday Dec 13, 2026, 9 PM.
-        XCTAssertEqual(ExploreTimeWindow.tonight.nightDates(now: date("2026-12-13 21:00"), calendar: nyc),
-                       ["2026-12-13", "2026-12-12"])
-        // 1 AM Monday still belongs to Sunday night.
-        XCTAssertEqual(ExploreTimeWindow.tonight.nightDates(now: date("2026-12-14 01:00"), calendar: nyc),
-                       ["2026-12-13", "2026-12-12"])
-    }
-
-    func testThisWeekendDuringTheWeekendStopsAtTonight() {
-        // Saturday Dec 12: Friday and Saturday, never Sunday yet.
-        XCTAssertEqual(ExploreTimeWindow.weekend.nightDates(now: date("2026-12-12 22:00"), calendar: nyc),
-                       ["2026-12-11", "2026-12-12"])
-        // Sunday: the whole weekend.
-        XCTAssertEqual(ExploreTimeWindow.weekend.nightDates(now: date("2026-12-13 20:00"), calendar: nyc),
-                       ["2026-12-11", "2026-12-12", "2026-12-13"])
-        // Friday: just Friday.
-        XCTAssertEqual(ExploreTimeWindow.weekend.nightDates(now: date("2026-12-11 20:00"), calendar: nyc),
-                       ["2026-12-11"])
-    }
-
-    func testThisWeekendOnAWeekdayIsTheWeekendJustGone() {
-        let fri12 = Set(["2026-12-11", "2026-12-12", "2026-12-13"])
-        for day in ["2026-12-14 12:00", "2026-12-15 12:00", "2026-12-16 12:00", "2026-12-17 23:00"] {
-            XCTAssertEqual(ExploreTimeWindow.weekend.nightDates(now: date(day), calendar: nyc), fri12, day)
-        }
-        // 3 AM Friday is still Thursday night.
-        XCTAssertEqual(ExploreTimeWindow.weekend.nightDates(now: date("2026-12-18 03:00"), calendar: nyc), fri12)
-    }
-
-    func testThisMonthIsTheLastThirtyNights() {
-        let nights = ExploreTimeWindow.month.nightDates(now: date("2026-12-13 21:00"), calendar: nyc)
-        XCTAssertEqual(nights.count, 30)
-        XCTAssertTrue(nights.contains("2026-12-13"))
-        XCTAssertTrue(nights.contains("2026-11-14"))
-        XCTAssertFalse(nights.contains("2026-11-13"))
-        XCTAssertEqual(ExploreTimeWindow.month.earliestNightDate(now: date("2026-12-13 21:00"), calendar: nyc), "2026-11-14")
-    }
-
-    func testRoutesFilterByWindowNewestFirstAndPicksPassThrough() {
-        func r(_ id: String, _ d: String?, _ kind: ExploreRouteKind = .friend, score: Double? = nil) -> ExploreRoute {
-            ExploreRoute(id: id, kind: kind, title: id, score: score, nightDate: d, stops: [])
-        }
-        let routes = [r("old", "2026-11-01"), r("fri", "2026-12-11", score: 7), r("sat", "2026-12-12"),
-                      r("fri2", "2026-12-11", score: 9), r("pick", nil, .pick), r("undated", nil)]
-        let weekend = exploreRoutes(routes, in: .weekend, now: date("2026-12-13 12:00"), calendar: nyc)
-        XCTAssertEqual(weekend.map(\.id), ["sat", "fri2", "fri", "pick"])
-        XCTAssertEqual(ExploreTimeWindow.allCases.map(\.label), ["Tonight", "This weekend", "This month"])
-    }
-
     // MARK: Copy
-
-    func testPeekCopyNeverCountsPeopleOrSaysQuiet() {
-        for window in ExploreTimeWindow.allCases {
-            for friends in [0, 1, 4] {
-                for own in [0, 3] {
-                    for picks in [0, 3] {
-                        let c = ExplorePeekCopy.make(window: window, friendRoutes: friends, ownRoutes: own, picks: picks)
-                        let all = (c.title + " " + c.subtitle).lowercased()
-                        XCTAssertFalse(all.contains("quiet"), all)
-                        XCTAssertFalse(all.contains("right now"), all)
-                        XCTAssertFalse(all.contains("out tonight"), all)
-                        XCTAssertFalse(all.contains("tonight"), "posted nights, never live: \(all)")
-                        XCTAssertFalse(all.contains(" now"), all)
-                        XCTAssertNil(all.range(of: #"\d"#, options: .regularExpression), "no counts: \(all)")
-                        XCTAssertFalse(c.title.isEmpty)
-                    }
-                }
-            }
-        }
-        XCTAssertEqual(ExplorePeekCopy.make(window: .weekend, friendRoutes: 2, ownRoutes: 0, picks: 3),
-                       ExplorePeekCopy(title: "Your people's weekend", subtitle: "Posted nights · tap a glow to see them"))
-        XCTAssertEqual(ExplorePeekCopy.make(window: .tonight, friendRoutes: 2, ownRoutes: 0, picks: 3).title,
-                       "Your people's latest nights")
-        XCTAssertEqual(ExplorePeekCopy.make(window: .tonight, friendRoutes: 0, ownRoutes: 2, picks: 3),
-                       ExplorePeekCopy(title: "Picks to start",
-                                       subtitle: "Suggested from well-known spots, plus your own nights"))
-    }
-
-    func testTheTagRowShowsOnlyWithoutYourPeoplesNights() {
-        XCTAssertTrue(ExplorePeekCopy.showsTagRow(friendRoutes: 0))
-        XCTAssertFalse(ExplorePeekCopy.showsTagRow(friendRoutes: 1))
-        XCTAssertEqual(ExplorePeekCopy.tagRow, "Tag your people in your next night. They'll show up here.")
-        XCTAssertEqual(ExplorePeekCopy.firstRunNote, "Only posted nights. Never where anyone is right now.")
-    }
 
     func testCardByline() {
         let route = ExploreRoute(id: "n", kind: .friend, ownerUsername: "samokafor", ownerDisplayName: "Sam Okafor",
@@ -229,21 +145,6 @@ final class ExploreMapTests: XCTestCase {
         XCTAssertEqual(plan.start.coordinate, noodle.coordinate)
         let text = plan.shareText(title: plan.title(weekday: "Saturday"), dateLabel: "Sat, Dec 19", hour: 21, link: nil)
         XCTAssertFalse(text.contains("Sam") || text.contains("Kemi") || text.contains("Karaoke"), text)
-    }
-
-    // MARK: v2 seam
-
-    func testServerModulesAreEmptyInV1() async {
-        XCTAssertTrue(ExploreServerModules.none.isEmpty)
-        let modules = await NoExploreServerModules().modules(window: .weekend, near: .newYork)
-        XCTAssertTrue(modules.isEmpty)
-        var lit = ExploreServerModules.none
-        lit.trends = ["Rooftops are up this week"]
-        XCTAssertFalse(lit.isEmpty, "a module with data lights up")
-        XCTAssertFalse(lit.replacesPicks, "a trend line alone doesn't fill the map")
-        lit.heat = [.init(coordinate: ExploreCoordinate(latitude: 40.72, longitude: -73.96), strength: 9)]
-        XCTAssertTrue(lit.replacesPicks)
-        XCTAssertEqual(lit.heat[0].strength, 3, "strength is a bucket, 1...3")
     }
 
     func testExploreIsOnInEveryBuild() {

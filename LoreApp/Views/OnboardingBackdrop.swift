@@ -349,13 +349,12 @@ struct TabSkyHost: ViewModifier {
 
     @State private var clock = PeopleOrbitClock()
     @State private var screen = CGSize.zero
-    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.scenePhase) private var scenePhase
 
     private var still: Bool {
-        MotionEnv.still || TabSkySpec.isStill(reduceMotion: reduceMotion, lowPower: lowPower)
+        MotionEnv.still || TabSkySpec.isStill(reduceMotion: reduceMotion)
     }
     private var resting: Bool { covered || scenePhase == .background }
 
@@ -379,10 +378,6 @@ struct TabSkyHost: ViewModifier {
                 .accessibilityHidden(true)
             }
             .onChange(of: still || resting, initial: true) { _, stopped in clock.set(running: !stopped) }
-            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
-                .receive(on: DispatchQueue.main)) { _ in
-                lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-            }
     }
 }
 

@@ -17,7 +17,7 @@ struct MorningDebriefView: View {
     /// set, the debrief shows the draft (or, with nothing to offer, the plain prompt) instead of
     /// a recap.
     var draft: AutoDraftModel? = nil
-    /// "Rank it →" (the flow opens on ranking) or "Edit details" (New night out, filled in).
+    /// "Rank it →" (the flow opens on ranking) or "Log another night" (New night out, empty).
     var onOpenDraft: (FlowState) -> Void = { _ in }
 
     /// The time now. Screenshots pass a morning, so they come out the same at any hour.
@@ -620,8 +620,8 @@ final class AutoDraftModel: ObservableObject {
         var area: String?
         var latitude: Double
         var longitude: Double
-        let arrival: Date
-        let departure: Date
+        var arrival: Date
+        var departure: Date
         let fromVisit: Bool
         /// The stop's photos, oldest first.
         let photoIds: [String]
@@ -651,6 +651,8 @@ final class AutoDraftModel: ObservableObject {
         /// What Lore guessed here and where the phone was, for telling Lore's crowd data what the
         /// person answered (`DeepvisionFeedbackContext`). Nil for a stop with no guess to answer.
         var asked: DeepvisionFeedbackContext? = nil
+        /// When the phone was there, once the person has moved the stop to another time.
+        var detected: DateInterval? = nil
 
         /// Goes into the log flow: sure, or confirmed.
         var included: Bool { isSure || confirmed }
@@ -674,7 +676,7 @@ final class AutoDraftModel: ObservableObject {
         func spot(id: String) -> DraftRebuild.Spot {
             DraftRebuild.Spot(id: id, latitude: stopSpot?.latitude ?? latitude,
                               longitude: stopSpot?.longitude ?? longitude,
-                              arrival: arrival, departure: departure)
+                              arrival: detected?.start ?? arrival, departure: detected?.end ?? departure)
         }
     }
 
@@ -683,7 +685,11 @@ final class AutoDraftModel: ObservableObject {
     @Published private(set) var stops: [ReviewStop]
     @Published private(set) var photoAccess: DraftPhotoAccess
     @Published private(set) var thumbnails: [String: UIImage]
-    /// True while "Rank it" or "Edit details" loads the photos for the log flow.
+    /// The name typed for the night. Empty: `suggestedTitle`.
+    @Published var title = ""
+    /// "Only me": the night is saved private from the start.
+    @Published var onlyMe = false
+    /// True while "Rank it" loads the photos for the log flow.
     @Published private(set) var opening = false
     private(set) var fromVisits = false
     private(set) var fromPhotos = false
@@ -807,13 +813,17 @@ final class AutoDraftModel: ObservableObject {
         return night
     }
 
-    /// Something on the draft was answered: a stop confirmed, changed or taken off.
-    private var isAnswered: Bool { stops.contains(where: \.confirmed) || !takenOff.isEmpty }
+    /// Something on the draft was answered or changed (a stop, the name, who sees it), so closing it
+    /// mustn't lose it. Never once it was put away.
+    var isEdited: Bool {
+        !isPutAway && (stops.contains(where: \.confirmed) || !takenOff.isEmpty || !title.isEmpty || onlyMe)
+    }
+    private var isPutAway = false
 
     /// Whether this draft, on screen, stays when `night`'s is asked for: it is that night's, or it has
     /// answers a new one would lose.
     func staysOnScreen(asking night: String) -> Bool {
-        isAnswered || (night == nightDate && phase != .nothing)
+        isEdited || (night == nightDate && phase != .nothing)
     }
 
     /// "Not a night out": kept on this phone for this night, with the photos its window has now,
@@ -1035,6 +1045,12 @@ final class AutoDraftModel: ObservableObject {
                 out[i].eventTitle = old.eventTitle ?? out[i].eventTitle
                 out[i].asked = old.asked
                 out[i].confirmed = true
+                // A time set by hand stands too.
+                if old.detected != nil {
+                    out[i].detected = DateInterval(start: out[i].arrival, end: max(out[i].arrival, out[i].departure))
+                    out[i].arrival = old.arrival
+                    out[i].departure = old.departure
+                }
             } else {
                 // Its photos, unless another stop has them now.
                 let elsewhere = Set(out.flatMap(\.photoIds))
@@ -1044,7 +1060,8 @@ final class AutoDraftModel: ObservableObject {
                                       photoIds: old.photoIds.filter { !elsewhere.contains($0) }, isSure: old.isSure,
                                       confirmed: true, alternatives: old.alternatives,
                                       isPrivatePlace: old.isPrivatePlace, isUnplaced: old.isUnplaced,
-                                      eventTitle: old.eventTitle, stopSpot: old.stopSpot, clipCount: old.clipCount, asked: old.asked))
+                                      eventTitle: old.eventTitle, stopSpot: old.stopSpot, clipCount: old.clipCount, asked: old.asked,
+                                      detected: old.detected))
             }
         }
         return out.sorted { $0.arrival < $1.arrival }
@@ -1160,6 +1177,7 @@ final class AutoDraftModel: ObservableObject {
 
     /// "Not a night out": the draft is put away, and what was answered on it is forgotten.
     func putAway() {
+        isPutAway = true
         feedback?.discard(nightDate: nightDate)
     }
 
@@ -1221,6 +1239,42 @@ final class AutoDraftModel: ObservableObject {
         }
         forgetAnswer(for: id)
         stops.removeAll { $0.id == id }
+    }
+
+    /// The stop was at another time: it takes its place in the night, as long a stay as before.
+    func setTime(_ id: String, _ minutes: Int) {
+        guard let i = stops.firstIndex(where: { $0.id == id }),
+              let moment = nightMoment(nightDate: nightDate, minutes: minutes, timeZone: calendar.timeZone) else { return }
+        let stay = max(0, stops[i].departure.timeIntervalSince(stops[i].arrival))
+        if stops[i].detected == nil {
+            stops[i].detected = DateInterval(start: stops[i].arrival, duration: stay)
+        }
+        stops[i].arrival = moment
+        stops[i].departure = moment.addingTimeInterval(stay)
+        stops[i].confirmed = true
+        stops.sort { $0.arrival < $1.arrival }
+    }
+
+    /// The night as "Add a place" sees it.
+    var placesSoFar: [StopDraft] {
+        stops.map { stop in
+            let spot = stop.savedSpot
+            return StopDraft(tmpId: stop.id, name: stop.name, category: stop.category,
+                             subtype: stop.isPrivatePlace ? PrivatePlace.subtype : nil, area: stop.area,
+                             timeMinutes: timelineMinutes(of: stop), latitude: spot.latitude, longitude: spot.longitude)
+        }
+    }
+
+    /// "Add a place": somewhere the phone has no visit or photo from, at its time in the night.
+    func add(_ place: StopDraft) {
+        guard let moment = nightMoment(nightDate: nightDate, minutes: place.timeMinutes, timeZone: calendar.timeZone)
+        else { return }
+        // No spot on the map is 0,0, which a night never keeps (`savedSpot`).
+        stops.append(ReviewStop(id: "added-\(place.tmpId)", name: place.name, category: place.category, area: place.area,
+                                latitude: place.latitude ?? 0, longitude: place.longitude ?? 0,
+                                arrival: moment, departure: moment, fromVisit: false, photoIds: [], isSure: true,
+                                confirmed: true, isPrivatePlace: PrivatePlace.isPrivate(subtype: place.subtype)))
+        stops.sort { $0.arrival < $1.arrival }
     }
 
     /// "Someone's place": a friend's home or a house party. Keeps its photos and time, loses the
@@ -1307,7 +1361,14 @@ final class AutoDraftModel: ObservableObject {
 
     // MARK: Into the log flow
 
-    /// New night out, filled in: the night's date, a name ("Le Bain, then Pacha"), and each
+    /// The night's name unless one is typed: its calendar event's, else its places ("Le Bain, then
+    /// Pacha"). An event names the night only through a stop that's kept (sure, or "Were you here?"
+    /// answered Yes): a plan the person said No to doesn't title the night.
+    var suggestedTitle: String {
+        NightDraftText.title(names: includedStops.map(\.name), eventTitles: includedStops.map(\.eventTitle))
+    }
+
+    /// The night as the log flow takes it: its date, its name (`title`, or `suggestedTitle`), and each
     /// stop kept on the card with its place, time and up to 6 photos (and how many more stayed
     /// in the library, for "+2 more in your library"). Nil with no stops left.
     ///
@@ -1333,9 +1394,9 @@ final class AutoDraftModel: ObservableObject {
         guard !Task.isCancelled, !kept.isEmpty else { return nil }
         var flow = FlowState()
         flow.date = nightDate
-        // A calendar event names the night only through a stop that's kept (sure, or "Were you
-        // here?" answered Yes): a plan the person said No to doesn't title the night.
-        flow.title = NightDraftText.title(names: kept.map(\.name), eventTitles: kept.map(\.eventTitle))
+        let typed = singleLineText(title)
+        flow.title = typed.isEmpty ? suggestedTitle : typed
+        flow.onlyMe = onlyMe
         for stop in kept {
             let subtype = stop.isPrivatePlace ? PrivatePlace.subtype : nil
             let spot = stop.savedSpot
@@ -1614,10 +1675,11 @@ final class ResumeOnce: @unchecked Sendable {
     }
 }
 
-/// The morning draft in the debrief: drafting, then the route to check ("Change", "Were you
-/// here?"), the night's photos, the permission row when one would help (`PermissionNudgeRule`),
-/// then "Rank it →" (straight to ranking, so the rank is part of the post) or
-/// "Edit details" (New night out, filled in). With nothing to offer it shows `fallback`, the plain
+/// The morning draft in the debrief: drafting, then the night to check and edit in one place: its name,
+/// its stops ("Change", "Were you here?"), "Add a place", its photos, the permission row when one
+/// would help (`PermissionNudgeRule`) and "Only me". Then "Rank it →" goes straight to ranking, so the
+/// rank is part of the post. "Log another night" is for when last night isn't the one to log. With
+/// nothing to offer it shows `fallback`, the plain
 /// "Log last night" prompt, with the row under it when a permission is why.
 struct NightDraftCard<Fallback: View>: View {
     @ObservedObject var draft: AutoDraftModel
@@ -1627,16 +1689,17 @@ struct NightDraftCard<Fallback: View>: View {
     @ViewBuilder let fallback: () -> Fallback
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
-    /// "Rank it" or "Edit details", while its photos load.
+    /// "Rank it", while its photos load.
     @State private var openTask: Task<Void, Never>?
+    @State private var addingPlace = false
 
     static var title: String { "Your night's ready ✨" }
     static var draftingTitle: String { "Drafting last night…" }
     static var privacyNote: String { "Drafted on your phone. Nothing is shared until you post." }
     /// A non-breaking space, so at XL the arrow never wraps onto a line of its own.
     static var rankAction: String { "Rank it\u{00A0}→" }
-    static var editAction: String { "Edit details" }
-    /// The gap between "Not a night out" and "Edit details" when they stack at accessibility
+    static var anotherAction: String { "Log another night" }
+    /// The gap between "Not a night out" and "Log another night" when they stack at accessibility
     /// sizes (it was 0, and the two read as one block).
     static var stackedActionSpacing: CGFloat { Theme.spaceMD }
 
@@ -1697,20 +1760,28 @@ struct NightDraftCard<Fallback: View>: View {
         }
         .padding(.top, Theme.spaceMD)
 
+        NightNameField(title: $draft.title, placeholder: draft.suggestedTitle)
+            .padding(.top, Theme.spaceSM)
+
         VStack(spacing: Theme.spaceSM) {
             ForEach(draft.stops) { stop in
                 DraftStopRow(draft: draft, stop: stop)
             }
+            LNAddStopButton(title: AddPlaceSheet.action) { addingPlace = true }
         }
         .padding(.top, Theme.spaceLG)
+        .sheet(isPresented: $addingPlace) {
+            AddPlaceSheet(night: draft.placesSoFar) { draft.add($0) }
+        }
 
         if !draft.photoIds.isEmpty { photoStrip.padding(.top, Theme.spaceLG) }
         permissionRow(hasStops: true)
+        OnlyMeRow(isOn: $draft.onlyMe).padding(.top, Theme.spaceLG)
 
         VStack(spacing: Theme.spaceXS) {
             PrimaryButton(title: draft.opening ? "Getting your photos…" : Self.rankAction,
                           disabled: draft.includedStops.isEmpty || draft.opening) {
-                open(onRanking: true)
+                rank()
             }
             secondaryActions
         }
@@ -1734,28 +1805,26 @@ struct NightDraftCard<Fallback: View>: View {
                 openTask?.cancel()
                 onNotANightOut()
             })
-            secondary(Self.editAction, action: { open(onRanking: false) })
+            secondary(Self.anotherAction, action: {
+                openTask?.cancel()
+                onReview(FlowState())
+            })
         }
     }
 
-    /// The add flow for the draft: on ranking ("Rank it →"), or on its filled-in details ("Edit
-    /// details"; the night's date alone when every stop was taken off).
-    private func open(onRanking: Bool) {
+    /// The add flow for the draft, on ranking.
+    private func rank() {
         guard !draft.opening else { return }
         openTask = Task {
-            let made = await draft.makeFlow()
-            guard !Task.isCancelled else { return }
-            if onRanking, made == nil { return }
-            var flow = made ?? FlowState()
-            if made == nil { flow.date = draft.nightDate }
-            onReview(Self.opened(flow, onRanking: onRanking))
+            guard let made = await draft.makeFlow(), !Task.isCancelled else { return }
+            onReview(Self.ranked(made))
         }
     }
 
-    /// The draft's flow as the add flow opens it: on ranking, or on its details.
-    static func opened(_ flow: FlowState, onRanking: Bool) -> FlowState {
+    /// The draft's flow as the add flow opens it: straight on ranking.
+    static func ranked(_ flow: FlowState) -> FlowState {
         var opened = flow
-        opened.phase = onRanking ? "rank" : "log"
+        opened.phase = "rank"
         return opened
     }
 
@@ -1824,12 +1893,15 @@ struct NightDraftCard<Fallback: View>: View {
     }
 }
 
-/// One stop on the draft: its time, place and photos, and "Change". A stop the draft isn't sure
+/// One stop on the draft: its time, place and photos, and "Change" (its place, its time, or off). A
+/// stop the draft isn't sure
 /// of is dashed and asks "Were you here?".
 struct DraftStopRow: View {
     @ObservedObject var draft: AutoDraftModel
     let stop: AutoDraftModel.ReviewStop
     @State private var searching = false
+    /// "Change the time" was picked.
+    @State private var editingTime = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -1854,6 +1926,11 @@ struct DraftStopRow: View {
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel(meta)
+                }
+                if editingTime {
+                    TimeStepper(minutes: Binding(get: { draft.timelineMinutes(of: stop) },
+                                                 set: { draft.setTime(stop.id, $0) }), stopName: stop.name)
+                        .padding(.top, Theme.spaceXS)
                 }
                 if !stop.options.isEmpty {
                     // Deepvision's top choices take the place of the yes/no question.
@@ -1908,7 +1985,9 @@ struct DraftStopRow: View {
         }
     }
 
-    /// The other places nearby, a house party, Search, and Remove.
+    static let timeAction = "Change the time"
+
+    /// The other places nearby, a house party, Search, the time, and Remove.
     private var changeMenu: some View {
         Menu {
             // By position: two branches can share a name.
@@ -1926,6 +2005,10 @@ struct DraftStopRow: View {
                 searching = true
             } label: {
                 Label(ImportCardView.searchAnotherAction, systemImage: "magnifyingglass")
+            }
+            // Once it's a stop: moving one that's still asking would answer "Were you here?" too.
+            if !stop.asking {
+                Button { editingTime = true } label: { Label(Self.timeAction, systemImage: "clock") }
             }
             Divider()
             Button("Remove stop", role: .destructive) { draft.remove(stop.id) }
@@ -2265,7 +2348,7 @@ enum AutoDraftShots {
                        sources: FixtureNightDraftSources(photoAccess: .denied))
     }
 
-    /// New night out, filled in from the draft ("Edit details"), as `makeFlow` builds it.
+    /// New night out, filled in from the draft, as `makeFlow` builds it (closing its ranking goes there).
     static var flow: FlowState {
         var flow = FlowState()
         flow.date = nightDate

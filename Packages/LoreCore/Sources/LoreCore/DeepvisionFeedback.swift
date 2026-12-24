@@ -37,7 +37,7 @@ public struct DeepvisionFeedback: Equatable, Sendable {
         /// Tapped the second or the third of the top choices.
         case option2
         case option3
-        /// Picked another of the places nearby ("Change", "Not here?").
+        /// Picked another of the places nearby ("Change").
         case changed
         /// Found the place with Search.
         case searched

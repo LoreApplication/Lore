@@ -370,12 +370,12 @@ final class ImportedNightRankTests: XCTestCase {
                         photoCount: 2, eventTitle: nil)
         })
         card.setTake("Westlight", .meh)
-        // The take menu is inside a stop opened with "Not here?"; a closed stop says its own take
+        // The take menu is inside a stop opened with "Change"; a closed stop says its own take
         // on its line.
         func view(open: String?) -> ImportCardView {
             ImportCardView(card: card, defaultTitle: "Sam's Friday night", title: .constant(""),
                            onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
-                           onEdit: {}, onSkip: {}, onClose: {}, expandedStop: open)
+                           onSkip: {}, onClose: {}, expandedStop: open)
         }
         for size in [DynamicTypeSize.large, .accessibility3] {
             try ScreenElements.read(view(open: "Dante"), size: size, height: 3_000) { elements in

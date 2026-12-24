@@ -638,7 +638,7 @@ final class LogDraftAutosaveTests: XCTestCase {
 
     // MARK: Cleared after a successful save
 
-    /// The morning draft's "Edit details" wrote over a night typed earlier.
+    /// A night opened filled in wrote over a night typed earlier.
     func testAFilledNewNightLeavesAnotherNightsDraftAlone() {
         let s = store()
         let typed = LogDraftSession(store: s)

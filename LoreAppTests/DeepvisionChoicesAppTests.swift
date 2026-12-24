@@ -65,7 +65,7 @@ final class DeepvisionChoicesAppTests: XCTestCase {
         card.stops[0].choose(trattoria)
         XCTAssertEqual(card.stops[0].place, trattoria)
         XCTAssertEqual(ImportCardView.unsureChoices(card.stops[0]), [], "picked by hand: nothing left to ask")
-        XCTAssertTrue(card.stops[0].alternatives.contains(handroll), "\"Not here?\" still has the old guess")
+        XCTAssertTrue(card.stops[0].alternatives.contains(handroll), "\"Change\" still has the old guess")
 
         // Tapping the guess confirms it.
         var kept = stop(decision: .ask, places: [handroll, trattoria, bistro])

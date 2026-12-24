@@ -2874,6 +2874,8 @@ struct RootView: View {
     /// "The night writes itself": last night's draft, when the open debrief shows one. Set when
     /// the debrief is presented (`presentDebrief`).
     @State private var debriefDraft: AutoDraftModel? = nil
+    /// The draft closed with changes on it: the same night opens as it was left.
+    @State private var leftDraft: AutoDraftModel? = nil
     /// The check for something to debrief that is out now. A newer one replaces it.
     @State private var debriefCheck: Task<Void, Never>? = nil
     @State private var showOnboarding = false
@@ -3152,9 +3154,10 @@ struct RootView: View {
             .engagementRoutes(showAddFlow: $showAddFlow, auth: auth)
             .fullScreenCover(isPresented: $showDebrief, onDismiss: {
                 markMorningDebriefShown()
+                if let debriefDraft { leftDraft = debriefDraft.isEdited ? debriefDraft : nil }
                 debriefDraft = nil
                 // Onboarding's last night came up as a draft: closed, on to calendar and photos;
-                // "Rank it" or "Edit details", the add flow's close does that instead.
+                // "Rank it" or "Log another night", the add flow's close does that instead.
                 switch OnboardingPath.next(pastNightsPending: pastNightsAfterFirstNight, addFlowOpening: showAddFlow) {
                 case .pastNights:
                     pastNightsAfterFirstNight = false
@@ -3169,7 +3172,7 @@ struct RootView: View {
                     onEditNight: { id in debriefEditId = id },
                     onStartNight: {
                         // The plain prompt's "Log last night": that night when there's a draft
-                        // (its "Edit details" opens it filled in instead). Otherwise last night.
+                        // (the draft itself is edited where it is). Otherwise last night.
                         if let night = debriefDraft?.nightDate {
                             auth.prefillNightDate = night
                             showAddFlow = true
@@ -3179,8 +3182,8 @@ struct RootView: View {
                     },
                     draft: debriefDraft,
                     onOpenDraft: { flow in
-                        // "Rank it →" (straight to ranking) or "Edit details" (New night out,
-                        // filled in from the draft).
+                        // "Rank it →" (straight to ranking) or "Log another night" (New night out,
+                        // empty).
                         addPrefill = flow
                         showAddFlow = true
                     }
@@ -3659,12 +3662,13 @@ struct RootView: View {
     /// places and remember the ones you pick instead (`PlaceCorrectionStore`).
     @MainActor
     private func makeDraft(_ night: String) -> AutoDraftModel {
-        AutoDraftModel(nightDate: night, sources: DeviceNightDraftSources.shared,
-                       loggedPlaces: { [weak model] in
-                           guard let db = model?.db else { return [] }
-                           return await PlaceHistory.loadLoggedPlaces(db)
-                       },
-                       corrections: PlaceCorrectionStore(), feedback: DeepvisionFeedbackOutbox.shared)
+        if let leftDraft, leftDraft.nightDate == night { return leftDraft }
+        return AutoDraftModel(nightDate: night, sources: DeviceNightDraftSources.shared,
+                              loggedPlaces: { [weak model] in
+                                  guard let db = model?.db else { return [] }
+                                  return await PlaceHistory.loadLoggedPlaces(db)
+                              },
+                              corrections: PlaceCorrectionStore(), feedback: DeepvisionFeedbackOutbox.shared)
     }
 
     /// Log last night, from anywhere: when the phone has something to draft last night from

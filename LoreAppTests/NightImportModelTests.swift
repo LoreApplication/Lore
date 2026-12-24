@@ -723,7 +723,7 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(ImportNightsView.doneDetail(kept: 1), "You added 1 night. It's in your rankings.")
         // A night that didn't save is never counted as being in your rankings.
         XCTAssertEqual(ImportNightsView.doneDetail(kept: 3, unsaved: 1),
-                       "You added 2 nights. They're in your rankings. 1 night didn't save. Close and reopen Lore, then add it here again.")
+                       "You added 2 nights. They're in your rankings. 1 night hasn't saved yet. Lore keeps it on this phone and sends it when you're back online.")
         let none = ImportNightsView.doneDetail(kept: 1, unsaved: 1)
         XCTAssertFalse(none.contains("rankings"), none)
         // Finding nothing and skipping everything read differently.

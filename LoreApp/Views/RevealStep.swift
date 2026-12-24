@@ -146,11 +146,13 @@ struct RankStepView: View {
     private func replaceGuess(_ venueId: String, with place: DraftPlaceCandidate) {
         let matched = Self.matchedStops(session, drafts: flow.stops).first { $0.venue.id == venueId }
         session.work.items[venueId]?.name = place.name
+        session.work.items[venueId]?.subtype = place.subtype
         session.work.items[venueId]?.area = place.area
         session.work.items[venueId]?.latitude = place.latitude
         session.work.items[venueId]?.longitude = place.longitude
         if let m = matched, let i = flow.stops.firstIndex(where: { $0.tmpId == m.draft.tmpId }) {
             flow.stops[i].name = place.name
+            flow.stops[i].subtype = place.subtype
             flow.stops[i].area = place.area
             flow.stops[i].latitude = place.latitude
             flow.stops[i].longitude = place.longitude

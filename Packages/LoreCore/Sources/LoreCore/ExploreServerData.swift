@@ -1,19 +1,18 @@
 import Foundation
 
 // Explore's v2 layers from Ben's read-only RPCs (#240, docs/explore-v2-data.md, live as
-// 20261214045056): `popular_spots`, `heat_cells`, `hot_routes` and `trend_lines`. Each returns no
-// rows until enough real people are behind an answer; an empty answer means "Picks here". This
-// file reads their rows and words the trends. None of them carries ids, names of people, dates or
-// counts, and nothing here adds any.
+// 20261214045056): `popular_spots`, `heat_cells` and `hot_routes`. Each returns no rows until enough
+// real people are behind an answer. This file reads their rows. None of them carries ids, names of
+// people, dates or counts, and nothing here adds any. (`trend_lines` isn't asked for.)
 
-/// The request side: windows are named, the coordinate is sent rounded to 2 decimals.
+/// The request side: the coordinate is sent rounded to 2 decimals.
 public enum ExploreServerRequest {
     public static func coordinate(_ c: ExploreCoordinate) -> (lat: Double, lng: Double) {
         ((c.latitude * 100).rounded() / 100, (c.longitude * 100).rounded() / 100)
     }
 
-    /// `p_window`: "tonight", "weekend" or "month".
-    public static func window(_ w: ExploreTimeWindow) -> String { w.rawValue }
+    /// `p_window`: always the last month, the likeliest to have enough people behind it.
+    public static let window = "month"
 }
 
 /// One `popular_spots` row.
@@ -52,23 +51,6 @@ public struct HotRouteRow: Decodable, Equatable {
     }
 }
 
-/// One `trend_lines` row.
-public struct TrendLineRow: Decodable, Equatable {
-    public let period: String
-    public let kind: String
-    public let label: String
-    public let direction: String
-    public let strength: Int
-
-    public init(period: String, kind: String, label: String, direction: String, strength: Int) {
-        self.period = period
-        self.kind = kind
-        self.label = label
-        self.direction = direction
-        self.strength = strength
-    }
-}
-
 /// One row that may not decode; nil then, so one bad row doesn't sink the answer.
 private struct LenientRow<T: Decodable>: Decodable {
     let value: T?
@@ -81,10 +63,9 @@ public enum ExploreServerData {
         ((try? JSONDecoder().decode([LenientRow<T>].self, from: data)) ?? []).compactMap(\.value)
     }
 
-    /// The four answers as the map's layers. Places and stops without a valid coordinate are
-    /// left off the map; a route needs at least 2 drawable stops. Trends are worded, at most 2.
-    public static func modules(spots: [PopularSpotRow], heat: [HeatCellRow], routes: [HotRouteRow],
-                               trends: [TrendLineRow]) -> ExploreServerModules {
+    /// The three answers as the map's layers. Places and stops without a valid coordinate are left
+    /// off the map; a route needs at least 2 drawable stops.
+    public static func modules(spots: [PopularSpotRow], heat: [HeatCellRow], routes: [HotRouteRow]) -> ExploreServerModules {
         let places = spots.map { s -> ExploreServerModules.HotPlace in
             let c = coordinate(s.latitude, s.longitude)
             return .init(name: s.name, coordinate: c, area: shortArea(s.area), category: s.category)
@@ -101,10 +82,7 @@ public enum ExploreServerData {
             guard stops.count >= 2 else { return nil }
             return .init(stops: stops, bucket: r.peopleBucket, title: crowdTitle(r.stops.map(\.category)))
         }
-        var seen = Set<String>()
-        let lines = trends.compactMap(trendText).filter { seen.insert($0).inserted }
-        return ExploreServerModules(hotPlaces: places, heat: cells, crowdRoutes: crowd,
-                                    trends: Array(lines.prefix(2)))
+        return ExploreServerModules(hotPlaces: places, heat: cells, crowdRoutes: crowd)
     }
 
     private static func coordinate(_ lat: Double?, _ lng: Double?) -> ExploreCoordinate? {
@@ -146,41 +124,6 @@ public enum ExploreServerData {
         guard let a = area?.trimmingCharacters(in: .whitespacesAndNewlines), !a.isEmpty else { return nil }
         return a.split(separator: ",").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? a
     }
-
-    /// A trend in words, without numbers: "Clubs are up this week", "Greenpoint is new this
-    /// month". Nil for a row this build can't word.
-    public static func trendText(_ t: TrendLineRow) -> String? {
-        let when: String
-        switch t.period {
-        case "week": when = "this week"
-        case "month": when = "this month"
-        default: return nil
-        }
-        let what: String
-        switch t.direction {
-        case "up": what = "up"
-        case "new": what = "new"
-        default: return nil
-        }
-        switch t.kind {
-        case "category":
-            let noun: (word: String, plural: Bool)
-            switch t.label.lowercased() {
-            case "dinner": noun = ("Dinners out", true)
-            case "drinks": noun = ("Drinks", true)
-            case "club": noun = ("Clubs", true)
-            case "activity": noun = ("Activities", true)
-            case "coffee": noun = ("Coffee", false)
-            default: return nil
-            }
-            return "\(noun.word) \(noun.plural ? "are" : "is") \(what) \(when)"
-        case "area":
-            guard let area = shortArea(t.label) else { return nil }
-            return "\(area) is \(what) \(when)"
-        default:
-            return nil
-        }
-    }
 }
 
 extension ExploreServerModules {
@@ -192,21 +135,9 @@ extension ExploreServerModules {
         return Array(placed.prefix(max(0, limit)))
     }
 
-    /// Every place the real layers cover, so Picks step back there (module by module, area by
-    /// area) and stay everywhere else.
-    public var coveredCoordinates: [ExploreCoordinate] {
-        heat.map(\.coordinate) + crowdRoutes.flatMap { $0.stops.map(\.coordinate) } + hotPlaces.compactMap(\.coordinate)
-    }
-
     /// The crowd routes as unnamed map routes: no person, no face, no score. The note is the
-    /// server's bucket ("10+ people did this one this weekend"), never a raw count.
-    public func crowdMapRoutes(window: ExploreTimeWindow) -> [ExploreRoute] {
-        let when: String
-        switch window {
-        case .tonight: when = ""
-        case .weekend: when = " this weekend"
-        case .month: when = " this month"
-        }
+    /// server's bucket ("10+ people did this one this month"), never a raw count.
+    public func crowdMapRoutes() -> [ExploreRoute] {
         // Keyed by the places, each once: keyed by position, the open route closed (or turned
         // into its neighbor) when a fresh answer came in another order.
         var seen = Set<String>()
@@ -215,7 +146,7 @@ extension ExploreServerModules {
             guard seen.insert(id).inserted else { return nil }
             return ExploreRoute(id: id, kind: .crowd,
                          title: r.title ?? r.stops.map(\.name).joined(separator: " → "), stops: r.stops,
-                         note: r.bucket.map { "\($0) people did this one\(when)" })
+                         note: r.bucket.map { "\($0) people did this one this month" })
         }
     }
 

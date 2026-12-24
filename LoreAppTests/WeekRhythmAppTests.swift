@@ -5,8 +5,8 @@ import LoreCore
 @testable import LoreApp
 
 /// The week's rhythm in the app (`LaunchFlags.weekRhythm`): the feed's posts read as
-/// week nights, the PR screenshots' made-up week gives the mockup's copy on a fixed clock, Explore's
-/// sections, the seen store, saved places and their dots, the draft writer, and the views at
+/// week nights, the PR screenshots' made-up week gives the mockup's copy on a fixed clock, the
+/// seen store, saved places and their dots, the draft writer, and the views at
 /// standard and XL text. Offline: no session, no network.
 @MainActor
 final class WeekRhythmAppTests: XCTestCase {
@@ -112,47 +112,6 @@ final class WeekRhythmAppTests: XCTestCase {
         XCTAssertEqual(plan.subtitle(dateLabel: draft.dateLabel, hour: draft.hour), "Sat, Dec 19 \u{00B7} starts around 9 PM at Bar Pisellino")
         XCTAssertEqual((0..<3).map { plan.draftMeta($0, favorites: draft.favorites) }, ["saved", "Sam's favorite", "Ava's favorite"])
         XCTAssertEqual(NightPlan.cardKicker(dateLabel: draft.dateLabel, hour: draft.hour), "sat, dec 19 \u{00B7} from 9 pm")
-        XCTAssertEqual(plan.listMeta(0, favorites: draft.favorites), "saved \u{00B7} wine bar")
-    }
-
-    // MARK: - Explore
-
-    private func exploreData(_ day: String, crowd: [String]) -> WeekExploreData {
-        let now = WeekShots.now("week-\(day)")
-        let lens = WeekRhythm.lens(at: now, calendar: WeekShots.ny)
-        let nights = (WeekShots.feed(day, quiet: false).posts + [WeekShots.myCrawl]).map { $0.weekNight(me: WeekShots.me) }
-        return WeekExploreData.make(lens: lens, weekday: WeekRhythm.weekdayName(at: now, calendar: WeekShots.ny), nights: nights,
-                                    weekend: WeekRhythm.lastWeekend(before: now, calendar: WeekShots.ny),
-                                    crowd: crowd.map(WeekShots.place), picks: [], saved: WeekShots.saved(day),
-                                    photos: WeekShots.placePhotos, trend: lens == .yourWeekend ? WeekShots.trend : nil)
-    }
-
-    func testMondaysExploreIsFriendsFirstThenTheCrowd() {
-        let d = exploreData("mon", crowd: ["amor", "deathco", "attaboy", "dcp", "babys"])
-        XCTAssertEqual(d.hoods.map(\.area), ["West Village", "Williamsburg", "East Village", "Lower East Side"])
-        XCTAssertEqual(d.hoods.first?.who, "You, Ava, Sam and Jake")
-        XCTAssertEqual(d.trend?.bucket, "10+", "one quiet bucket")
-        XCTAssertEqual(d.rising.prefix(2).map(\.name), ["Attaboy", "Double Chicken Please"])
-        XCTAssertTrue(d.rising.allSatisfy { $0.why == "rising" })
-        XCTAssertTrue(d.starts.isEmpty, "no plan on Monday")
-    }
-
-    func testThursdaysExploreBuildsYourNight() {
-        let d = exploreData("thu", crowd: ["deathco", "attaboy", "dante"])
-        XCTAssertEqual(d.savedCount, 9)
-        XCTAssertEqual(WeekCopy.fromSaved(count: d.savedCount), "from your 9 saved places")
-        XCTAssertEqual(d.starts.first?.name, "Joe's Pub")
-        XCTAssertEqual(d.plans["joe's pub"]?.stops.map(\.name), ["Joe's Pub", "Amor y Amargo", "Death & Co"])
-        XCTAssertEqual(d.ideas.first?.why, "Jake's favorite", "friends' favorites first")
-        XCTAssertTrue(d.ideas.contains { $0.why == "good on Thursdays" })
-        XCTAssertEqual(d.pillAreas, ["East Village", "Lower East Side", "West Village"])
-    }
-
-    func testSaturdaysExploreHasTheIdeaAndTonight() {
-        let d = exploreData("sat", crowd: ["westlight", "employees", "attaboy", "dcp"])
-        XCTAssertEqual(d.starts.first?.name, "Bar Pisellino")
-        XCTAssertTrue(d.ideas.contains { $0.why == "loved on Saturdays" })
-        XCTAssertEqual(WeekCopy.pillsCaption(weekday: d.weekday, lens: d.lens), "neighborhoods people love on a Saturday")
     }
 
     // MARK: - Saved places, dots, the seen store and the draft
@@ -300,18 +259,13 @@ final class WeekRhythmAppTests: XCTestCase {
     func testEveryButtonIsAtLeast44Points() {
         XCTAssertGreaterThanOrEqual(fits(WeekPill(title: "All 7", action: {}).fixedSize()).height, 44)
         XCTAssertGreaterThanOrEqual(fits(WeekPill(title: WeekCopy.sendButton, gradient: true, action: {}).fixedSize()).height, 44)
-        XCTAssertGreaterThanOrEqual(fits(WeekCTA(title: WeekCopy.addToNight, action: {}).frame(width: 330)).height, 54)
+        XCTAssertGreaterThanOrEqual(fits(WeekCTA(title: WeekCopy.sendTitle, action: {}).frame(width: 330)).height, 54)
         let card = WeekPlaceCardView(name: "Attaboy", area: "Lower East Side", why: "rising", whyIsPersonal: false,
                                      photoURL: nil, saved: false, onOpen: {}, onSave: {})
         XCTAssertEqual(fits(card).width, 158)
     }
 
-    func testTheExploreSectionsAndTheDraftDraw() throws {
-        for (day, crowd) in [("mon", ["amor", "attaboy"]), ("thu", ["deathco", "attaboy"]), ("sat", ["westlight", "dcp"])] {
-            let d = exploreData(day, crowd: crowd)
-            let s = fits(WeekExploreSections(data: d, start: .constant(nil)), size: .accessibility3)
-            XCTAssertGreaterThan(s.height, 300, day)
-        }
+    func testTheDraftDraws() throws {
         let plan = try XCTUnwrap(feedPlan("sat").lead?.plan)
         let draft = WeekDraft(plan: plan, favorites: [:], weekday: "Saturday", dateLabel: "Sat, Dec 19", hour: 21, photos: [:])
         XCTAssertGreaterThan(fits(WeekPlanShareCard(draft: draft)).width, 280)
@@ -319,10 +273,10 @@ final class WeekRhythmAppTests: XCTestCase {
     }
 
     func testTheHarnessHasEveryMockupScreen() {
-        // The mockup's 20, and "nights you've seen" (Dec 23) light and dark.
-        XCTAssertEqual(WeekShots.screens.count, 22)
-        XCTAssertEqual(Set(WeekShots.screens).count, 22)
-        XCTAssertEqual(WeekShots.screens.filter { $0.hasSuffix("-dark") }.count, 16)
+        // The mockup's feed, draft and plan screens, and "nights you've seen" (Dec 23) light and dark.
+        XCTAssertEqual(WeekShots.screens.count, 14)
+        XCTAssertEqual(Set(WeekShots.screens).count, 14)
+        XCTAssertEqual(WeekShots.screens.filter { $0.hasSuffix("-dark") }.count, 10)
         XCTAssertEqual(WeekShots.photoFiles.count, 10, "the mockup's ten place photos")
     }
 }

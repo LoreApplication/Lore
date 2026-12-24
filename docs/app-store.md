@@ -41,7 +41,7 @@ Counted with Python (keywords in bytes). Ben saved his Dec 23 wording (#401) in 
   Turn a night into a share card for your story or the group chat: one full-screen photo you pick, the night's name, its stops and the route you took. Follow friends to see their nights in your feed, and react to or comment on them. The best recommendations come from people you actually know.
 
   WHERE TO NEXT
-  Explore starts with one good night, from a friend or from Lore's picks in New York. Tap Try this night and its stops become a plan you can send. Save spots to Want to try, or share them to Lore from Apple Maps or Google Maps, and Lore checks them off when you log a night there.
+  Explore shows where your friends have been going, one night at a time. Tap Try this night and its stops become a plan you can send. Save spots to Want to try, or share them to Lore from Apple Maps or Google Maps, and Lore checks them off when you log a night there.
 
   PRIVATE BY DESIGN
   Anyone 18 or over can join Lore, no invite code needed. Your nights are shown to people who follow you and people tagged on them. If you share a night's link, anyone who has it can see a short version of the night. Set a night to Only me and nobody else sees it. Keep your nights to friends you choose with a private account: new followers need your OK first. Report or block anyone from the menu on their night, profile or comment, and delete your account anytime in Settings.
@@ -189,7 +189,7 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 | 2 | `lognight-named-dark` | Add each stop, with the photos you took there. |
 | 3 | `lognight-faceoff-dark` | No stars. Which was better? |
 | 4 | `lognight-reveal-dark` | See where the night lands. |
-| 5 | `explore-tonight-dark` | Where to next? Start with a friend's night. |
+| 5 | `explore-friends-dark` | See where your friends have been going. |
 | 6 | `nav-orbit-you-dark` | Your nights, all in one place. |
 | 7 | `lognight-end-dark` | One photo, ready for your story. |
 

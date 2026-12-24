@@ -46,23 +46,19 @@ public struct ExploreReach: Equatable {
     public let boroughs: Set<ExploreBorough>
     /// Elsewhere, and around you once the location button was tapped: within `spotMeters` of these.
     public let spots: [ExploreCoordinate]
-    /// The neighborhoods you've logged nights in (`ExploreArea.id`): their nights come first.
-    public let yourAreas: Set<String>
 
     /// About a borough.
     public static let spotMeters = 8_000.0
 
-    public init(center: ExploreCoordinate, boroughs: Set<ExploreBorough> = [], spots: [ExploreCoordinate] = [],
-                yourAreas: Set<String> = []) {
+    public init(center: ExploreCoordinate, boroughs: Set<ExploreBorough> = [], spots: [ExploreCoordinate] = []) {
         self.center = center
         self.boroughs = boroughs
         self.spots = spots
-        self.yourAreas = yourAreas
     }
 
     /// Around you, after a tap on the location button.
     public func around(_ you: ExploreCoordinate) -> ExploreReach {
-        ExploreReach(center: you, spots: [you], yourAreas: yourAreas)
+        ExploreReach(center: you, spots: [you])
     }
 
     public func includes(_ c: ExploreCoordinate) -> Bool {
@@ -76,39 +72,22 @@ public struct ExploreReach: Equatable {
         route.stops.contains { includes($0.coordinate) }
     }
 
-    /// A friend's night from the feed. One whose places have no spot on the map counts by its
-    /// neighborhood's name; one that says neither isn't shown.
-    public func includes(_ night: WeekNight) -> Bool {
-        night.stops.contains { stop in
-            if let lat = stop.latitude, let lng = stop.longitude {
-                let c = ExploreCoordinate(latitude: lat, longitude: lng)
-                if c.isValid { return includes(c) }
-            }
-            guard let area = stop.area else { return false }
-            return includes(hood: area)
-        }
-    }
-
     /// A neighborhood by name.
     public func includes(hood name: String) -> Bool {
-        guard let hood = ExploreNeighbourhoods.newYork.first(where: { ExploreShelves.matches(name, $0.name) })
+        guard let hood = ExploreNeighbourhoods.newYork.first(where: { ExploreNeighbourhoods.matches(name, $0.name) })
         else { return false }
         return includes(hood.center)
     }
 
-    /// The server's layers for this area: places, light and crowd routes in it, and no trend about a
-    /// neighborhood outside it.
+    /// The server's layers for this area: places, light and crowd routes in it.
     public func layers(_ m: ExploreServerModules) -> ExploreServerModules {
-        let elsewhere = ExploreNeighbourhoods.newYork.filter { !includes($0.center) }.map { $0.name + " " }
-        return ExploreServerModules(
+        ExploreServerModules(
             hotPlaces: m.hotPlaces.filter { place in
                 guard let c = place.coordinate else { return false }
                 return includes(c)
             },
             heat: m.heat.filter { includes($0.coordinate) },
-            crowdRoutes: m.crowdRoutes.filter { route in route.stops.contains { includes($0.coordinate) } },
-            trends: m.trends.filter { line in !elsewhere.contains { line.hasPrefix($0) } },
-            crown: m.crown.flatMap { includes($0) ? $0 : nil })
+            crowdRoutes: m.crowdRoutes.filter { route in route.stops.contains { includes($0.coordinate) } })
     }
 
     /// The curated places in this area; the whole list where Lore has none (away from New York).
@@ -117,15 +96,6 @@ public struct ExploreReach: Equatable {
         guard !hoods.isEmpty else { return catalog }
         return NightRecommendationCatalog(city: catalog.city,
                                           recommendations: catalog.all.filter { hoods.contains($0.neighborhood) })
-    }
-
-    /// `routes` with the ones in your own neighborhoods first, each part in the order it came.
-    public func leading(_ routes: [ExploreRoute]) -> [ExploreRoute] {
-        guard !yourAreas.isEmpty else { return routes }
-        let yours = routes.map { route in
-            route.stops.contains { yourAreas.contains(ExploreNeighbourhoods.area(for: $0.coordinate).id) }
-        }
-        return zip(routes, yours).filter { $0.1 }.map { $0.0 } + zip(routes, yours).filter { !$0.1 }.map { $0.0 }
     }
 }
 
@@ -160,7 +130,6 @@ public struct ExploreHome: Equatable {
 
     private struct Night {
         let at: ExploreCoordinate
-        let areas: Set<String>
         let boroughs: Set<ExploreBorough>
         /// Days before now.
         let age: Double
@@ -207,10 +176,7 @@ public struct ExploreHome: Equatable {
         }
         let own = ExploreBorough.of(center)
         if let own { boroughs.insert(own) }
-        var areas = Set<String>()
-        for n in city { areas.formUnion(n.areas) }
-        return ExploreHome(reach: ExploreReach(center: center, boroughs: boroughs, spots: own == nil ? [center] : [],
-                                               yourAreas: areas))
+        return ExploreHome(reach: ExploreReach(center: center, boroughs: boroughs, spots: own == nil ? [center] : []))
     }
 
     private static func total(_ nights: [Night]) -> Double { nights.reduce(0.0) { $0 + $1.weight } }
@@ -229,7 +195,7 @@ public struct ExploreHome: Equatable {
             age = max(0, now.timeIntervalSince(date) / 86_400)
         }
         // Never quite nothing, so a history from long ago still has a middle.
-        return Night(at: stops[i], areas: Set(areas), boroughs: Set(stops.compactMap { ExploreBorough.of($0) }),
+        return Night(at: stops[i], boroughs: Set(stops.compactMap { ExploreBorough.of($0) }),
                      age: age, weight: max(pow(0.5, age / halfLifeDays), 1e-9))
     }
 

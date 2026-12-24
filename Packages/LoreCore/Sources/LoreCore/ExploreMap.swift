@@ -1,17 +1,15 @@
 import Foundation
 
 // Explore v1 (mockups/people-search R7–R9, behind `LaunchFlags.exploreTab`): the pure logic
-// behind the map. Routes from a night's stops, the time control's windows, the sheet's copy,
-// and the seam for the server modules that come later (heat, crowd
-// routes, trends, the crown). No MapKit here: coordinates are plain numbers, so it all tests
-// on a Mac in seconds.
+// behind the map. Routes from a night's stops, the sheet's copy, and the server's layers (heat,
+// popular places, crowd routes). No MapKit here: coordinates are plain numbers, so it all tests on
+// a Mac in seconds. Which nights and places show is ExploreFriends.swift.
 //
 // Rules (docs/emotion-guardrails.md, Map / Tonight / explore):
 // - Only posted nights. A friend's night is a route once it's posted and public; never a live
 //   location, never "out right now".
-// - Picks are suggestions from well-known spots, labelled as such, never drawn as heat and never
-//   worded as if people went (ExplorePicks.swift).
-// - Strangers only as aggregates, and not in v1 at all.
+// - Suggested spots are never drawn as heat and never worded as if people went (ExploreSuggestions).
+// - Strangers only as aggregates.
 
 // MARK: - Coordinates
 
@@ -157,13 +155,11 @@ public enum ExploreRouteKind: String, Equatable {
     case friend
     /// One of your own past nights: a faint line, no face.
     case mine
-    /// An auto Pick: a dotted gold line, labelled as a suggestion.
-    case pick
     /// A crowd route from the server (`hot_routes`, v2): a dotted amber line, never named, no face.
     case crowd
 }
 
-/// A night (or a Pick) as a route on the map.
+/// A night as a route on the map.
 public struct ExploreRoute: Identifiable, Equatable {
     public let id: String
     public let kind: ExploreRouteKind
@@ -176,7 +172,7 @@ public struct ExploreRoute: Identifiable, Equatable {
     public let ownerAvatarURL: String?
     public let title: String
     public let score: Double?
-    /// The stored night date ("yyyy-MM-dd"). Nil for Picks.
+    /// The stored night date ("yyyy-MM-dd"). Nil for a crowd route.
     public let nightDate: String?
     /// The stops with a place, in the night's order. These are drawn.
     public let stops: [ExploreStop]
@@ -184,7 +180,7 @@ public struct ExploreRoute: Identifiable, Equatable {
     public let stopNames: [String]
     /// "with Kemi": the night's typed company line, for the card. Nil when empty.
     public let withLine: String?
-    /// A Pick's loose times ("Music around 9, dinner after 11").
+    /// A crowd route's bucket ("10+ people did this one this month").
     public let note: String?
     /// A friend's night: its place among their own nights (1 is their best). Shown only where
     /// `FriendRank` lets it.
@@ -288,170 +284,39 @@ public enum ExploreRouteBuilder {
     }
 }
 
-// MARK: - Time control
-
-/// The sheet's time control: Tonight · This weekend · This month. It filters which posted nights
-/// are routes. A night belongs to the night it's dated (nights run to 7 AM).
-public enum ExploreTimeWindow: String, CaseIterable, Identifiable {
-    case tonight, weekend, month
-
-    public var id: String { rawValue }
-
-    public var label: String {
-        switch self {
-        case .tonight: return "Tonight"
-        case .weekend: return "This weekend"
-        case .month: return "This month"
-        }
-    }
-
-    /// The night `now` belongs to ("yyyy-MM-dd"): before 7 AM it is still the night before.
-    public static func currentNight(now: Date, calendar: Calendar = .current) -> Date {
-        let hour = calendar.component(.hour, from: now)
-        let day = calendar.startOfDay(for: now)
-        return hour < nightAfterMidnightEndHour ? (calendar.date(byAdding: .day, value: -1, to: day) ?? day) : day
-    }
-
-    /// The nights this window covers, as stored dates:
-    /// - Tonight: tonight and last night. Nights only show once they're posted, which is usually
-    ///   the morning after, so last night is the freshest there is.
-    /// - This weekend: Friday to Sunday of this weekend when tonight is one of those nights, else
-    ///   the weekend just gone. Never a night after tonight.
-    /// - This month: the last 30 nights, tonight included.
-    public func nightDates(now: Date, calendar: Calendar = .current) -> Set<String> {
-        let tonight = Self.currentNight(now: now, calendar: calendar)
-        func day(_ offset: Int) -> Date? { calendar.date(byAdding: .day, value: offset, to: tonight) }
-        func stored(_ d: Date) -> String { storedDayString(d, timeZone: calendar.timeZone) }
-        switch self {
-        case .tonight:
-            return Set([day(0), day(-1)].compactMap { $0 }.map(stored))
-        case .weekend:
-            // `weekday`: 1 Sunday … 6 Friday, 7 Saturday, whatever the calendar's first day.
-            let weekday = calendar.component(.weekday, from: tonight)
-            let sinceFriday: Int
-            switch weekday {
-            case 6: sinceFriday = 0
-            case 7: sinceFriday = 1
-            case 1: sinceFriday = 2
-            default: sinceFriday = weekday + 1   // Mon 2 → 3 days since Friday … Thu 5 → 6
-            }
-            let friday = -sinceFriday
-            return Set((friday...min(friday + 2, 0)).compactMap { day($0) }.map(stored))
-        case .month:
-            return Set((-29...0).compactMap { day($0) }.map(stored))
-        }
-    }
-
-    /// Whether a night dated `nightDate` ("yyyy-MM-dd") is in this window.
-    public func contains(nightDate: String, now: Date, calendar: Calendar = .current) -> Bool {
-        nightDates(now: now, calendar: calendar).contains(String(nightDate.prefix(10)))
-    }
-
-    /// The oldest night in the window, for the server query's `date=gte.` filter.
-    public func earliestNightDate(now: Date, calendar: Calendar = .current) -> String {
-        nightDates(now: now, calendar: calendar).min() ?? storedDayString(now, timeZone: calendar.timeZone)
-    }
-}
-
-/// The routes a window shows: nights dated in the window, newest first, then by score. Picks
-/// are not dated and pass through.
-public func exploreRoutes(_ routes: [ExploreRoute], in window: ExploreTimeWindow, now: Date,
-                          calendar: Calendar = .current) -> [ExploreRoute] {
-    let dates = window.nightDates(now: now, calendar: calendar)
-    return routes.enumerated().filter { _, r in
-        guard let d = r.nightDate else { return r.kind == .pick || r.kind == .crowd }
-        return dates.contains(String(d.prefix(10)))
-    }.sorted { a, b in
-        let da = a.element.nightDate ?? "", db = b.element.nightDate ?? ""
-        if da != db { return da > db }
-        // A score that isn't a number sorts as no score: NaN compares false both ways, which
-        // left the order up to the sort.
-        let sa = NightScoreText.sortValue(a.element.score), sb = NightScoreText.sortValue(b.element.score)
-        return sa != sb ? sa > sb : a.offset < b.offset
-    }.map(\.element)
-}
-
 // MARK: - The sheet's copy
 
-/// The peek line: one serif title and one quiet line under it.
-public struct ExplorePeekCopy: Equatable {
-    public let title: String
-    public let subtitle: String
-
-    public init(title: String, subtitle: String) {
-        self.title = title
-        self.subtitle = subtitle
+/// What Explore says. Never a count of people out, never "right now", never what someone missed.
+public enum ExplorePeekCopy {
+    /// The sheet's title: when the nights in front of you were, or what this page becomes.
+    public static func title(_ latest: ExploreLatest, phase: ExploreLoadPhase) -> String {
+        if !latest.nights.isEmpty { return latest.window.title }
+        return phase == .loading ? loadingTitle : placesTitle
     }
 
-    /// What the peek says. Never a count of people out, never "right now", never what someone
-    /// missed. An empty map is never called quiet: Picks and your own nights fill it.
-    public static func make(window: ExploreTimeWindow, friendRoutes: Int, ownRoutes: Int,
-                            picks: Int) -> ExplorePeekCopy {
-        if friendRoutes > 0 {
-            // Posted language only: these nights already happened. Never "out tonight" or "now".
-            let title: String
-            switch window {
-            case .tonight: title = "Your people's latest nights"
-            case .weekend: title = "Your people's weekend"
-            case .month: title = "Your people's month"
-            }
-            return ExplorePeekCopy(title: title, subtitle: "Posted nights · tap a glow to see them")
-        }
-        if picks > 0 {
-            return ExplorePeekCopy(title: "Picks to start",
-                                   subtitle: ownRoutes > 0 ? "Suggested from well-known spots, plus your own nights"
-                                                           : "Suggested from well-known spots")
-        }
-        if ownRoutes > 0 {
-            return ExplorePeekCopy(title: "Your nights, mapped", subtitle: "Tap a line to see the night")
-        }
-        return ExplorePeekCopy(title: "Your map starts here", subtitle: "Log a night and it shows up here")
+    /// The same for VoiceOver, which has no faces beside it: "Your friends' nights, last night".
+    public static func spokenTitle(_ latest: ExploreLatest, phase: ExploreLoadPhase) -> String {
+        let words = title(latest, phase: phase)
+        return latest.nights.isEmpty ? words : "Your friends' nights, \(words.lowercased())"
     }
 
-    /// The one quiet row for a map without your people's nights (Noah, Dec 14).
-    public static let tagRow = "Tag your people in your next night. They'll show up here."
-    /// The first-run line, dismissible once.
-    public static let firstRunNote = "Only posted nights. Never where anyone is right now."
-    /// The label on a Pick's card.
-    public static let pickLabel = "A pick · suggested from well-known spots"
-    /// The same label where there's one short line for it (the peek's cards and the photo tiles):
-    /// it still says the night is a suggestion, and it's never cut to "suggested from well…".
-    public static let pickShortLabel = "A pick · suggested"
+    /// Over the places friends have been, and over the page before there are any.
+    public static let placesTitle = "Where your friends go"
+    /// Under it when no friend's night is here: what Explore becomes.
+    public static let emptyLine = "When friends post a night around here, it shows up on this map."
+    public static let findFriends = "Find friends"
+    /// The one row of suggestions.
+    public static let suggestionsTitle = "Spots to try"
+    /// At the foot of the list.
+    public static let foot = "Only posted nights. Never where anyone is right now."
     /// The label on a crowd route's card (v2): never named, never a face.
-    public static func crowdLabel(_ window: ExploreTimeWindow) -> String {
-        switch window {
-        case .tonight: return "A crowd favorite"
-        case .weekend: return "A crowd favorite this weekend"
-        case .month: return "A crowd favorite this month"
-        }
-    }
+    public static let crowdLabel = "A crowd favorite"
     /// The search bar's placeholder.
     public static let searchPlaceholder = "Search people, places, nights"
-
-    /// Whether the quiet tag row shows: only while no friend's night is on the map in this window.
-    public static func showsTagRow(friendRoutes: Int) -> Bool { friendRoutes == 0 }
-
-    /// The same row, once Explore knows: while the first load is still out (or failed) an empty
-    /// map isn't "none of your people posted", so the row waits.
-    public static func showsTagRow(friendRoutes: Int, phase: ExploreLoadPhase) -> Bool {
-        phase == .loaded && showsTagRow(friendRoutes: friendRoutes)
-    }
-
-    /// The peek's title while the first load is out and nothing of your people's is on the map.
-    public static let loadingTitle = "Finding your people's nights…"
-    public static let loadingSubtitle = "Only posted nights show here"
+    /// While the first load is out and nothing of your friends' is on the map.
+    public static let loadingTitle = "Finding your friends' nights"
     /// A failed load, inline: what happened, then what to do.
-    public static let loadFailedLine = "Couldn't load your people's nights. Try again."
-
-    /// What the peek says for a load `phase`. Loading with none of your people's nights yet
-    /// says so, instead of the copy for someone whose people haven't posted.
-    public static func make(window: ExploreTimeWindow, friendRoutes: Int, ownRoutes: Int, picks: Int,
-                            phase: ExploreLoadPhase) -> ExplorePeekCopy {
-        if phase == .loading && friendRoutes == 0 {
-            return ExplorePeekCopy(title: loadingTitle, subtitle: loadingSubtitle)
-        }
-        return make(window: window, friendRoutes: friendRoutes, ownRoutes: ownRoutes, picks: picks)
-    }
+    public static let loadFailedLine = "Couldn't load your friends' nights. Try again."
 }
 
 /// Where Explore's first load of your people's nights stands.
@@ -499,14 +364,13 @@ public func exploreCardWhen(nightDate: String?, now: Date = Date(), calendar: Ca
     return DateLabelFormatters.shared.string(date, format, locale: Locale(identifier: "en_US_POSIX"), calendar: stored)
 }
 
-// MARK: - Server modules (v2 seam)
+// MARK: - Server modules
 
-/// The map's server layers that light up once there is enough data: hot places, heat, crowd
-/// routes, trends and the weekly crown. v1 draws none of them. Each comes from an aggregate with
-/// thresholds in `algo_params` (≥ 3 people per place, crowd routes the next day at the earliest)
-/// that returns nothing below its threshold and never returns counts or ids (Ben's v2 data:
-/// `popular_spots` with Tonight / This weekend / This month windows, `heat_cells`, `hot_routes`,
-/// `trend_lines`). The app shows a layer or a section only when it's non-empty.
+/// The map's server layers that light up once there is enough data: popular places, heat and crowd
+/// routes, over the last month. Each comes from an aggregate with thresholds in `algo_params` (≥ 3
+/// people per place, crowd routes the next day at the earliest) that returns nothing below its
+/// threshold and never returns counts or ids (`popular_spots`, `heat_cells`, `hot_routes`). The app
+/// shows a layer only when it's non-empty.
 public struct ExploreServerModules: Equatable {
     /// A hot place: a public business, by name (`popular_spots`).
     public struct HotPlace: Equatable, Identifiable {
@@ -563,40 +427,19 @@ public struct ExploreServerModules: Equatable {
     public var hotPlaces: [HotPlace]
     public var heat: [HeatCell]
     public var crowdRoutes: [CrowdRoute]
-    /// Plain lines (`trend_lines`: "Rooftops are up this week"), at most two shown.
-    public var trends: [String]
-    /// The weekly crown's block, if any.
-    public var crown: ExploreCoordinate?
 
-    public init(hotPlaces: [HotPlace] = [], heat: [HeatCell] = [], crowdRoutes: [CrowdRoute] = [],
-                trends: [String] = [], crown: ExploreCoordinate? = nil) {
+    public init(hotPlaces: [HotPlace] = [], heat: [HeatCell] = [], crowdRoutes: [CrowdRoute] = []) {
         self.hotPlaces = hotPlaces
         self.heat = heat
         self.crowdRoutes = crowdRoutes
-        self.trends = trends
-        self.crown = crown
     }
 
-    /// v1: nothing from the server.
     public static let none = ExploreServerModules()
 
-    public var isEmpty: Bool {
-        hotPlaces.isEmpty && heat.isEmpty && crowdRoutes.isEmpty && trends.isEmpty && crown == nil
-    }
-
-    /// Whether Picks step back everywhere: once any real layer has data, the map no longer needs
-    /// them to feel alive. (Per area, `ExplorePicks.picks(avoiding:)` already steps them back.)
-    public var replacesPicks: Bool { !heat.isEmpty || !crowdRoutes.isEmpty || !hotPlaces.isEmpty }
+    public var isEmpty: Bool { hotPlaces.isEmpty && heat.isEmpty && crowdRoutes.isEmpty }
 }
 
-/// Where the server modules come from. v1's source answers `.none`; a later one reads the
-/// aggregates. The map and the sheet already ask for them.
+/// Where the server modules come from.
 public protocol ExploreServerSource {
-    func modules(window: ExploreTimeWindow, near region: ExploreRegion) async -> ExploreServerModules
-}
-
-/// v1: no server layers yet.
-public struct NoExploreServerModules: ExploreServerSource {
-    public init() {}
-    public func modules(window: ExploreTimeWindow, near region: ExploreRegion) async -> ExploreServerModules { .none }
+    func modules(near region: ExploreRegion) async -> ExploreServerModules
 }

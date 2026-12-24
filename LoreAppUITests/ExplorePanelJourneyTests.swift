@@ -65,11 +65,11 @@ final class ExplorePanelJourneyTests: SimTestCase {
         shot("explore-whole-screen")
 
         // Now the same drag scrolls the list, and the panel stays.
-        let tabs = element("explore.window.tonight")
-        let tabsBefore = tabs.frame.minY
+        let title = element("explore.title")
+        let titleBefore = title.frame.minY
         drag(from: CGVector(dx: 0.5, dy: 0.7), to: CGVector(dx: 0.5, dy: 0.5), "scroll the list")
         XCTAssertEqual(restingHandle(), high, accuracy: 2, "the panel stayed up")
-        XCTAssertTrue(!tabs.exists || tabs.frame.minY < tabsBefore - 20, "the list scrolled")
+        XCTAssertTrue(!title.exists || title.frame.minY < titleBefore - 20, "the list scrolled")
         XCTAssertTrue(map.exists)
 
         // One long pull: the list comes back to its top, then the panel comes down.
@@ -85,5 +85,25 @@ final class ExplorePanelJourneyTests: SimTestCase {
         tapWhenSettled(map, "Map")
         waitGone(map, "back to the map")
         XCTAssertEqual(restingHandle(), low, accuracy: 2)
+    }
+
+    /// Noah, Dec 23: "when searching for something the bottom bar gets pushed up above the keyboard".
+    func testTheNavBarStaysBehindTheKeyboard() throws {
+        launch("regular")
+        waitForFeed()
+        goToTab("explore")
+        let tab = element("tab.explore")
+        wait(tab, "the Explore tab")
+        let before = tab.frame.midY
+        tap(element("Search people, places, nights"), "Explore's search")
+        let field = app.textFields.firstMatch
+        wait(field, "the search field")
+        field.tap()
+        let keyboard = app.keyboards.firstMatch
+        guard keyboard.waitForExistence(timeout: 10) else { throw XCTSkip("this simulator has no on-screen keyboard") }
+        Thread.sleep(forTimeInterval: 1)
+        shot("explore-search-keyboard")
+        XCTAssertEqual(tab.frame.midY, before, accuracy: 2, "the nav bar rode up with the keyboard")
+        XCTAssertTrue(field.isHittable, "the search field is still there to type in")
     }
 }

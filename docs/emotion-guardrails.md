@@ -61,7 +61,9 @@ Every Lore feature should make people feel the right thing and never the wrong o
 ### Map / Tonight / explore
 - **Evoke:** anticipation. **Avoid:** pressure and creepiness.
 - Never live locations, and never "out right now". A friend's night shows only once it's posted, and only if you can already read it.
-- Explore leads with one night (Noah, Dec 23 2026; `ExploreLead` in LoreCore), with why: "Ava's #2 night", only while it's in her top 10, else whose it is and when. The closest people come first. It's always in your home area, never one you were on, and never says tonight is busy or that anyone is there. With no friend's night, a Lore pick leads under its own label. What you opened stays on your phone.
+- Explore answers one question: where have my friends been going? (Noah, Dec 23 2026.) One friend's night at a time, with whose it was and when. Lore picks how far back to look and says so ("last night", "this week", `ExploreLatest`); there are no time tabs. The closest people's nights come first (`ExploreLead`). What you opened stays on your phone.
+- Under it, the places friends have been (`ExploreFriendPlace`): "Sam and Ava have been", never a number, never when, and never that anyone is there.
+- Suggested spots are one quiet row at the bottom. It leads only when no friend's night is there, under a line that says what Explore becomes and one button, Find friends.
 - "Try this night" on an open night makes it a plan of yours: its places in order, never whose night it was, and never someone's place.
 - Strangers only as an aggregate glow or unnamed routes. Each rule is a row in `algo_params`, so it can be raised:
   - Heat needs **≥ 3 different people** per place or cell, from public nights on public accounts, each night at least 3 h old.
@@ -73,7 +75,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### The week's rhythm
 - **Evoke:** anticipation midweek, nostalgia on Monday. **Avoid:** pressure, homework and FOMO.
-- What leads changes by local weekday, switching at 5 AM (Mon to Wed: last weekend; Thu and Fri: your saved places; Sat and Sun: tonight). The tabs and layout never move.
+- On the feed, what leads changes by local weekday, switching at 5 AM (Mon to Wed: last weekend; Thu and Fri: your saved places; Sat and Sun: tonight). The layout never moves.
 - No new push. The day's one push stays the morning prompt (see Activity / notifications), and nothing in the week's rhythm schedules one (`WeekRhythmTests` checks the sources).
 - Friends appear only through nights they posted and you can already read. The crowd is places and neighbourhoods only, under the Map rules above, with at most one quiet bucket ("10+") on the trending neighbourhood and no numbers on ideas.
 - Monday's recap names a rank only when it flatters the night (#5 or better). With nothing logged, it offers one warm row ("Out this weekend? Add it"), never a count paired with a question about you.

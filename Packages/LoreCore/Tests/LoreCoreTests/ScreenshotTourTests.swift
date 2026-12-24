@@ -83,11 +83,12 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
-    /// The night Explore leads with, with and without friends' nights, and Try this night.
-    func testExploresLeadAndTryThisNightAreInTheTour() throws {
+    /// Explore in each of its states, on made-up nights, light and dark.
+    func testExploreIsInTheTour() throws {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/LoreApp.swift")
-        for name in ["explore-tonight", "explore-tonight-new", "explore-try", "explore-try-plan"] {
+        for name in ["explore-friends", "explore-friends-up", "explore-one-night", "explore-no-friends",
+                     "explore-sheet-mid", "explore-try", "explore-try-plan"] {
             XCTAssertTrue(screens.contains(name) && screens.contains(name + "-dark"), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
@@ -111,17 +112,6 @@ final class ScreenshotTourTests: XCTestCase {
         let harness = try text("LoreApp/Views/PermissionNudgeRow.swift")
         for name in ["nudge-location", "nudge-location-off", "nudge-motion", "nudge-notifications",
                      "nudge-always"] {
-            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
-            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
-            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
-        }
-    }
-
-    /// Explore's sheet at the whole screen and halfway there (Dec 23), light and dark.
-    func testExploresPanelIsInTheTour() throws {
-        let screens = try defaultScreens()
-        let harness = try text("LoreApp/LoreApp.swift")
-        for name in ["explore-sheet-up", "explore-sheet-mid"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
@@ -397,11 +387,9 @@ final class ScreenshotTourTests: XCTestCase {
     func testTheWeeksRhythmIsInTheTour() throws {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/Views/WeekRhythmShots.swift")
-        let names = ["week-mon-feed-dark", "week-mon-feed-quiet-dark", "week-mon-explore-dark", "week-mon-trending-dark",
-                     "week-thu-feed-dark", "week-thu-explore-dark", "week-thu-ideas-dark", "week-sat-feed-dark",
-                     "week-sat-explore-dark", "week-sat-tonight-dark", "week-sat-plan-dark", "week-sat-send-dark",
-                     "week-thu-send-dark", "week-sat-caught-up-dark", "week-mon-story-row-dark",
-                     "week-mon-feed", "week-mon-explore", "week-sat-explore", "week-sat-send", "week-sat-memory",
+        let names = ["week-mon-feed-dark", "week-mon-feed-quiet-dark", "week-thu-feed-dark", "week-sat-feed-dark",
+                     "week-sat-plan-dark", "week-sat-send-dark", "week-thu-send-dark", "week-sat-caught-up-dark",
+                     "week-mon-story-row-dark", "week-mon-feed", "week-sat-send", "week-sat-memory",
                      "week-sat-seen", "week-sat-seen-dark"]
         for name in names {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")

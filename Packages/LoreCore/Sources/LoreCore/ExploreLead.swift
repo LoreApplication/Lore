@@ -1,8 +1,7 @@
 import Foundation
 
-// The one night Explore leads with (Noah, Dec 23: "What do we need to change so people actually want
-// to use it?"): the first card of the low panel's row, a little larger, with why it's there, and its
-// route already on the map. It answers "where should we go tonight?".
+// Which of the nights Explore shows (`ExploreLatest`) is its first card, with its route already on the
+// map (Noah, Dec 23 2026). The rest follow newest first.
 //
 // A friend's night can lead when all of this holds:
 //   - two or more stops on the map, every one of them in the area Explore is about;
@@ -14,7 +13,7 @@ import Foundation
 // to Saturday, and a little of the day's shuffle, so tomorrow's is another.
 //
 // The day's pick stays the day's pick. Only posted public nights reach Explore, and blocked people's
-// never do. With no friend's night, a Lore pick leads (or a crowd favorite), under its own label.
+// never do. When none can lead, the newest is first.
 
 /// What the phone remembers for it, by lowercased night id. Days are the week's own
 /// (`WeekRhythm.dayString`: they change at 5 AM).
@@ -99,24 +98,8 @@ public enum ExploreLead {
 
     // MARK: Choosing
 
-    /// The leads for a load of your people's nights: the day's night of them all, and each time tab's
-    /// (the same one wherever that tab has it). A tab with none of theirs shows nights from any time,
-    /// as its lists do (`ExploreListOrder.filled`), so its lead comes from them all too.
-    public static func leads(from nights: [ExploreRoute], facts: Facts,
-                             memory: inout ExploreLeadMemory) -> (best: ExploreRoute?, byWindow: [ExploreTimeWindow: String]) {
-        let best = choose(from: nights, facts: facts, memory: &memory)
-        if let id = best.flatMap(key) { memory.lead(id, on: facts.day) }
-        var byWindow: [ExploreTimeWindow: String] = [:]
-        for window in ExploreTimeWindow.allCases {
-            let inWindow = exploreRoutes(nights, in: window, now: facts.now, calendar: facts.calendar)
-            let route = inWindow.isEmpty ? best : choose(from: inWindow, facts: facts, memory: &memory)
-            if let route { byWindow[window] = route.id }
-        }
-        return (best, byWindow)
-    }
-
     /// The night to lead with, out of `nights`: today's pick while it can still lead, else a new one.
-    static func choose(from nights: [ExploreRoute], facts: Facts, memory: inout ExploreLeadMemory) -> ExploreRoute? {
+    public static func choose(from nights: [ExploreRoute], facts: Facts, memory: inout ExploreLeadMemory) -> ExploreRoute? {
         let day = facts.day
         let possible = nights.filter { canLead($0, facts: facts) }
         for id in memory.picks(on: day) {
@@ -128,7 +111,10 @@ public enum ExploreLead {
         let places: [Place] = fresh.map { place(of: $0, facts: facts, memory: known) }
         guard let first = places.indices.min(by: { places[$0].comes(before: places[$1]) }) else { return nil }
         let chosen = fresh[first]
-        if let id = key(chosen) { memory.pick(id, on: day) }
+        if let id = key(chosen) {
+            memory.pick(id, on: day)
+            memory.lead(id, on: day)
+        }
         return chosen
     }
 
@@ -198,29 +184,4 @@ public enum ExploreLead {
     }
 
     private static let goingOut: Set<ExplorePlaceType> = [.cocktailBar, .wineBar, .pub, .dive, .club, .rooftop]
-
-    // MARK: With no friend's night
-
-    /// A Lore pick, else a crowd favorite. Both wear their own label.
-    public static func fallback(picks: [ExploreRoute], crowd: [ExploreRoute]) -> ExploreRoute? {
-        (picks + crowd).first { $0.stops.count >= 2 }
-    }
-
-    // MARK: Words
-
-    /// Why a friend's night leads: "Ava's #2 night" when it's in their top 10 (`FriendRank`, as on the
-    /// feed), else whose it is and when: "Ava · Sat". Nil for a pick or a crowd favorite: they have
-    /// their own labels.
-    public static func reason(_ night: ExploreRoute, now: Date, calendar: Calendar = .current) -> String? {
-        guard night.kind == .friend else { return nil }
-        let name = night.ownerShortName
-        if !name.isEmpty, let rank = night.ownerRank, FriendRank.shows(rank) { return "\(name)'s #\(rank) night" }
-        let line = exploreCardByline(route: night, now: now, calendar: calendar)
-        return line.isEmpty ? nil : line
-    }
-
-    /// Where it goes: "Dante, then Smalls".
-    public static func stopsLine(_ night: ExploreRoute) -> String {
-        night.stops.prefix(2).map(\.name).joined(separator: ", then ")
-    }
 }

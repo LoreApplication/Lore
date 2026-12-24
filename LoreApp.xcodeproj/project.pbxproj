@@ -90,7 +90,8 @@
 		E7A10F010000000000000002 /* ExploreMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000002 /* ExploreMapView.swift */; };
 		E7A30F010000000000000001 /* ExplorePhotos.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A30F020000000000000001 /* ExplorePhotos.swift */; };
 		E7A10F010000000000000003 /* ExploreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000003 /* ExploreView.swift */; };
-		B4C0DE010000000000000001 /* SharedNightCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C0DE020000000000000001 /* SharedNightCard.swift */; };
+		B4C0DE010000000000000001 /* ExploreNightCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C0DE020000000000000001 /* ExploreNightCard.swift */; };
+		E7B0A2D10000000000000001 /* KeyboardRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7B0A2D20000000000000001 /* KeyboardRoom.swift */; };
 		B4C0DE01000000000000CA4D /* NightBriefCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C0DE02000000000000CA4D /* NightBriefCard.swift */; };
 		E7A10F010000000000000004 /* PeopleSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000004 /* PeopleSearchView.swift */; };
 		E7A10F010000000000000005 /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000005 /* ActivityView.swift */; };
@@ -335,7 +336,8 @@
 		E7A10F020000000000000002 /* ExploreMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreMapView.swift; sourceTree = "<group>"; };
 		E7A30F020000000000000001 /* ExplorePhotos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorePhotos.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000003 /* ExploreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreView.swift; sourceTree = "<group>"; };
-		B4C0DE020000000000000001 /* SharedNightCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedNightCard.swift; sourceTree = "<group>"; };
+		B4C0DE020000000000000001 /* ExploreNightCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreNightCard.swift; sourceTree = "<group>"; };
+		E7B0A2D20000000000000001 /* KeyboardRoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardRoom.swift; sourceTree = "<group>"; };
 		B4C0DE02000000000000CA4D /* NightBriefCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightBriefCard.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000004 /* PeopleSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleSearchView.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000005 /* ActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityView.swift; sourceTree = "<group>"; };
@@ -610,7 +612,8 @@
 				E7A10F020000000000000002 /* ExploreMapView.swift */,
 				E7A30F020000000000000001 /* ExplorePhotos.swift */,
 				E7A10F020000000000000003 /* ExploreView.swift */,
-				B4C0DE020000000000000001 /* SharedNightCard.swift */,
+				B4C0DE020000000000000001 /* ExploreNightCard.swift */,
+				E7B0A2D20000000000000001 /* KeyboardRoom.swift */,
 				B4C0DE02000000000000CA4D /* NightBriefCard.swift */,
 				E7A10F020000000000000004 /* PeopleSearchView.swift */,
 				E7A10F020000000000000005 /* ActivityView.swift */,
@@ -1076,7 +1079,8 @@
 				E7A10F010000000000000002 /* ExploreMapView.swift in Sources */,
 				E7A30F010000000000000001 /* ExplorePhotos.swift in Sources */,
 				E7A10F010000000000000003 /* ExploreView.swift in Sources */,
-				B4C0DE010000000000000001 /* SharedNightCard.swift in Sources */,
+				B4C0DE010000000000000001 /* ExploreNightCard.swift in Sources */,
+				E7B0A2D10000000000000001 /* KeyboardRoom.swift in Sources */,
 				B4C0DE01000000000000CA4D /* NightBriefCard.swift in Sources */,
 				E7A10F010000000000000004 /* PeopleSearchView.swift in Sources */,
 				E7A10F010000000000000005 /* ActivityView.swift in Sources */,

@@ -1,9 +1,9 @@
 import Foundation
 
-// Explore's state rules from the Launch 1.1 audit: which server answer is on screen, which
-// window Explore opens on, who is left off after a block, what the week's sections read, when
-// an open night closes, what a place opens, and when "Try this night" is offered. Foundation
-// only, so every rule has a test (ExploreSyncTests).
+// Explore's state rules from the Launch 1.1 audit: which server answer is on screen, who is left
+// off after a block, which of the feed's nights a place's photo comes from, when an open night
+// closes, and when "Try this night" is offered. Foundation only, so every rule has a test
+// (ExploreSyncTests).
 
 // MARK: - Scores as text
 
@@ -27,15 +27,13 @@ public enum NightScoreText {
 
 // MARK: - Server layers: which answer is on screen
 
-/// What one request for the server layers asks: the window, and the centre as it is sent
-/// (rounded to 2 decimals, `ExploreServerRequest.coordinate`).
+/// What one request for the server layers asks: the centre as it is sent (rounded to 2 decimals,
+/// `ExploreServerRequest.coordinate`).
 public struct ExploreModulesKey: Equatable, Hashable {
-    public let window: ExploreTimeWindow
     public let latitude: Double
     public let longitude: Double
 
-    public init(window: ExploreTimeWindow, center: ExploreCoordinate) {
-        self.window = window
+    public init(center: ExploreCoordinate) {
         let sent = ExploreServerRequest.coordinate(center)
         latitude = sent.lat
         longitude = sent.lng
@@ -45,14 +43,9 @@ public struct ExploreModulesKey: Equatable, Hashable {
 }
 
 /// The server layers Explore holds, and the request they answer.
-///
-/// The layers used to be one value: after a change of window the last window's places, heat and
-/// crowd routes stayed on screen under the new window's words ("Popular this month" over
-/// tonight's places) until the next answer landed, and they were only ever asked for around the
-/// centre Explore opened on.
 public struct ExploreModulesState: Equatable {
     public private(set) var loaded: ExploreServerModules
-    /// Nil for layers handed in whole (screenshots and tests): they fit every window.
+    /// Nil for layers handed in whole (screenshots and tests).
     public private(set) var key: ExploreModulesKey?
 
     public init(loaded: ExploreServerModules = .none, key: ExploreModulesKey? = nil) {
@@ -64,25 +57,10 @@ public struct ExploreModulesState: Equatable {
     /// for again. The server reaches 10 km around the point it is sent.
     public static let reloadMeters = 4_000.0
 
-    /// The layers to draw for `window`: the loaded ones when they answer it, else none.
-    public func visible(for window: ExploreTimeWindow) -> ExploreServerModules {
-        guard let key else { return loaded }
-        return key.window == window ? loaded : .none
-    }
-
-    /// Whether what's loaded is this window's answer. While another window's is still the one
-    /// held, the layers aren't known to be empty: the lists wait for the answer before they
-    /// fill in from other windows, instead of filling and then un-filling.
-    public func answers(_ window: ExploreTimeWindow) -> Bool {
+    /// Whether to ask again around `center`: nothing has landed yet, or the map moved more than
+    /// `reloadMeters` from the loaded answer's centre.
+    public func needsReload(center: ExploreCoordinate) -> Bool {
         guard let key else { return true }
-        return key.window == window
-    }
-
-    /// Whether to ask again for `window` around `center`: nothing has landed yet, the window
-    /// changed, or the map moved more than `reloadMeters` from the loaded answer's centre.
-    public func needsReload(window: ExploreTimeWindow, center: ExploreCoordinate) -> Bool {
-        guard let key else { return true }
-        if key.window != window { return true }
         guard center.isValid else { return false }
         return key.center.distance(to: center) > Self.reloadMeters
     }
@@ -91,21 +69,6 @@ public struct ExploreModulesState: Equatable {
     public mutating func land(_ modules: ExploreServerModules, for key: ExploreModulesKey) {
         loaded = modules
         self.key = key
-    }
-}
-
-// MARK: - The window Explore opens on
-
-public enum ExploreWindowPick {
-    /// The window after the first load: the first that has one of your people's nights (Tonight,
-    /// then This weekend, then This month), so the map opens alive. Once the person has picked a
-    /// window themselves it stays theirs: the load used to land and move them off it.
-    public static func opening(current: ExploreTimeWindow, userPicked: Bool, routes: [ExploreRoute],
-                               now: Date, calendar: Calendar = .current) -> ExploreTimeWindow {
-        guard !userPicked else { return current }
-        return ExploreTimeWindow.allCases.first { window in
-            !exploreRoutes(routes, in: window, now: now, calendar: calendar).isEmpty
-        } ?? .tonight
     }
 }
 
@@ -161,7 +124,7 @@ extension ExploreBrowse {
 public enum ExploreTryOffer {
     /// Whether an open night on Explore offers "Try this night".
     ///
-    /// - A Pick or a crowd route: always (they name public places and nobody).
+    /// - A crowd route: always (it names public places and nobody).
     /// - A friend's night: always. Only public posted nights reach Explore.
     /// - Your own night: only once it's known to be public, as on the feed
     ///   (`TryThisNight.isOffered`). A private ("Only me") night, or one whose visibility hasn't
@@ -169,7 +132,7 @@ public enum ExploreTryOffer {
     public static func isOffered(kind: ExploreRouteKind, stopCount: Int, ownNightIsPrivate: Bool?) -> Bool {
         guard stopCount > 0 else { return false }
         switch kind {
-        case .pick, .crowd, .friend: return true
+        case .crowd, .friend: return true
         case .mine: return ownNightIsPrivate == false
         }
     }

@@ -34,10 +34,12 @@ public struct ExploreOpenPlace: Equatable {
 
     /// Street level: a few blocks around the place.
     public static let streetDelta = 0.006
+    /// How wide the map is framed around its neighborhood.
+    static let areaDelta = 0.022
 
     private var hood: ExploreNeighbourhood? {
         guard let area = place.area else { return nil }
-        return ExploreNeighbourhoods.newYork.first { ExploreShelves.matches(area, $0.name) }
+        return ExploreNeighbourhoods.newYork.first { ExploreNeighbourhoods.matches(area, $0.name) }
     }
 
     /// Its neighborhood, for the card: the one it came with, else the one it's in.
@@ -49,8 +51,8 @@ public struct ExploreOpenPlace: Equatable {
             return ExploreRegion(center: coordinate, latitudeDelta: Self.streetDelta, longitudeDelta: Self.streetDelta)
         }
         guard let hood else { return home }
-        return ExploreRegion(center: hood.center, latitudeDelta: ExploreAreaOpen.areaDelta,
-                             longitudeDelta: ExploreAreaOpen.areaDelta)
+        return ExploreRegion(center: hood.center, latitudeDelta: Self.areaDelta,
+                             longitudeDelta: Self.areaDelta)
     }
 
     /// Said on the card when the place couldn't be found; tapping it tries again.

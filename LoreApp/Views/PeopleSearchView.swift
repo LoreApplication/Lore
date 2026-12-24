@@ -75,6 +75,7 @@ struct PeopleSearchView: View {
             }
             .loaderFades(syncing || (searching && results.isEmpty))
             .scrollDismissesKeyboard(.interactively)
+            .keyboardRoom()
         }
         .background(Theme.background.ignoresSafeArea())
         .friendProfileHost()

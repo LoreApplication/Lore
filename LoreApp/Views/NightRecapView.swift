@@ -819,7 +819,9 @@ struct NightRecapView: View {
                                            initial: fixture?.myInitial ?? MyNightsSnapshot.shared.initial ?? "Y"))
                 if marked, !hidesSharing {
                     SecondaryPill(title: HallOfFame.sendTitle(hallOfFameNames), systemImage: "square.and.arrow.up") {
-                        hallOfFameSend = HallOfFameSendRequest(data: shareData)
+                        let chosen = NightCoverStore.shared.chosen(for: eveningId)
+                        hallOfFameSend = HallOfFameSendRequest(data: shareData.sentAsItIs(
+                            coverChosen: NightCover.isChosen(chosen, in: photoRefs)))
                     }
                 }
             }
@@ -1506,16 +1508,16 @@ struct NightPageStopRow: View {
                     Text(venue.name)
                         .font(Self.nameFont).foregroundColor(Theme.text)
                         .fixedSize(horizontal: false, vertical: true)
-                }
-                Text(nightStopMeta(timeMinutes: venue.timeMinutes, category: venue.category,
-                                   subtype: venue.subtype, area: venue.area))
-                    .font(Self.metaFont).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
                     if highlight {
                         Image(systemName: "star.fill")
                             .font(Theme.caption).foregroundStyle(Facelift.Gradients.pastel)
                             .accessibilityLabel("the highlight")
                     }
+                }
+                Text(nightStopMeta(timeMinutes: venue.timeMinutes, category: venue.category,
+                                   subtype: venue.subtype, area: venue.area))
+                    .font(Self.metaFont).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

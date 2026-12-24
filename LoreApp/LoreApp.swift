@@ -1856,10 +1856,9 @@ private struct ShotXLFollowup: View {
             .unfollowConfirmation($unfollow) { _ in }
         case "share-card-sky":
             // Share card C1: the crawl's photo, then its name on the real sky over Smalls at 1:20 AM.
-            ShareCardEditor(nightId: nil, data: Self.skyCardData, isPresented: .constant(true))
+            ShareCardEditor(data: Self.skyCardData, isPresented: .constant(true))
         default:
-            ShareCardEditor(nightId: nil,
-                            data: ShareCardData(title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 8.4,
+            ShareCardEditor(data: ShareCardData(title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 8.4,
                                                 dateLabel: "Dec 12, 2026",
                                                 venues: [("Dante", .drinks, 21 * 60 + 15),
                                                          ("Bar Pisellino", .drinks, 22 * 60 + 45),
@@ -2289,7 +2288,7 @@ struct RevealShareShotScreen: View {
     @State private var open = true
 
     var body: some View {
-        ShareCardEditor(nightId: nil, data: RevealStepView.shareData(for: Self.result(name)), isPresented: $open)
+        ShareCardEditor(data: RevealStepView.shareData(for: Self.result(name)), isPresented: $open)
     }
 
     private static func image(_ name: String) -> UIImage {
@@ -2542,7 +2541,7 @@ struct PhotoShotsScreen: View {
         if PhotoShots.screen == "sharecard" {
             Group {
                 if let card {
-                    ShareCardEditor(nightId: PhotoShots.nights[0].id, data: card, isPresented: $showCard)
+                    ShareCardEditor(data: card, isPresented: $showCard)
                 } else {
                     ProgressView()
                 }

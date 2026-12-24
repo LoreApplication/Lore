@@ -254,7 +254,7 @@ struct FeedView: View {
         .riseInScope("feed")
         .task { if LaunchFlags.weekRhythm && SupabaseAPI.shared.isLoggedIn { await weekSaved.refresh() } }
         .sheet(item: $weekShare) { post in
-            ShareCardEditor(nightId: nil, data: FeedPostCard.shareData(for: post, showScore: showScores),
+            ShareCardEditor(data: FeedPostCard.shareData(for: post, showScore: showScores),
                             isPresented: Binding(get: { weekShare != nil }, set: { if !$0 { weekShare = nil } }))
         }
         .signedPhotoReload(id: 0) { await resignPhotos() }
@@ -1350,7 +1350,7 @@ struct FeedNightFooter: View {
             }
         }
         .sheet(isPresented: $showShareCard) {
-            ShareCardEditor(nightId: nil, data: FeedPostCard.shareData(for: post, showScore: showScore),
+            ShareCardEditor(data: FeedPostCard.shareData(for: post, showScore: showScore),
                             isPresented: $showShareCard)
         }
         .sheet(isPresented: $showCompare) {
@@ -1533,7 +1533,7 @@ struct FeedNightSkyPage: View {
             PhotoPagerView(urls: photos, startIndex: page.index)
         }
         .sheet(isPresented: $showShareCard) {
-            ShareCardEditor(nightId: nil, data: FeedPostCard.shareData(for: post, showScore: showScore),
+            ShareCardEditor(data: FeedPostCard.shareData(for: post, showScore: showScore),
                             isPresented: $showShareCard)
         }
         // The face and name, and the people in the footer, open profiles from here.

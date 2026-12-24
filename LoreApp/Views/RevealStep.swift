@@ -867,8 +867,7 @@ struct RevealStepView: View {
         .background(LN.bg)
         .onAppear(perform: enter)
         .sheet(isPresented: $showShareCard) {
-            // nightId nil: the night may not be on the server yet, so the card isn't saved to it here.
-            ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
+            ShareCardEditor(data: shareData, isPresented: $showShareCard)
         }
     }
 

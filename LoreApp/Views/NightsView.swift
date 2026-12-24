@@ -196,7 +196,7 @@ struct NightsView: View {
         }
         .sheet(isPresented: $showShareCard) {
             if let data = shareData {
-                ShareCardEditor(nightId: shareNightId, data: data, isPresented: $showShareCard,
+                ShareCardEditor(data: data, isPresented: $showShareCard,
                                 cover: shareCover)
             }
         }
@@ -324,7 +324,6 @@ struct NightsView: View {
         .id(ProfileScrollID.night(ev.id))
     }
 
-    @State private var shareNightId: String? = nil
     /// Saves the share card's Main as this night's cover.
     @State private var shareCover: NightCoverControl? = nil
     @State private var shareRequest = LatestRequest<String>()
@@ -407,11 +406,10 @@ struct NightsView: View {
             let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true,
                                                             covers: true)
             // Nothing is awaited from here on. Only the latest Share tap goes on (`LatestRequest`),
-            // and its night id, cover control and card land together, so a stale tap can't pair
-            // one night's id with another's cover or photos.
+            // and its cover control and card land together, so a stale tap can't pair one
+            // night's cover with another's photos.
             guard shareRequest.isCurrent(ticket) else { return }
             shareRequest.finish(ticket)
-            shareNightId = ev.id
             // `photoIndex` signs every photo, so the card and the cover control both use the
             // signed URLs.
             shareCover = index.shareCoverControl(nightId: ev.id)

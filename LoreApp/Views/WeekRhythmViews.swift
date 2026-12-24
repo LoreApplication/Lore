@@ -769,7 +769,7 @@ final class WeekOwnNights: ObservableObject {
     }
 
     /// The photos' links signed again, for the ones that run out while the feed is open.
-    func replacePhotoURLs(_ links: [String: String]) { posts.replacePhotoURLs(links) }
+    func replacePhotoURLs(_ links: SignedPhotoLinks) { posts.replacePhotoURLs(links) }
 
     /// Whether a week card can show a night of this date: one from this day in an earlier year, or,
     /// Monday to Wednesday, last weekend's.

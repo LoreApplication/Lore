@@ -1238,6 +1238,11 @@ let unfinishedSignUpNotice =
 /// Log in (or a new password) was accepted, but reading the account's profile afterwards failed
 /// on the server. The stored session is cleared, so the person is on the login screen again.
 let signInUnfinishedMessage = "Couldn't finish logging in. Try again."
+/// Apple's sheet, or Supabase's check of its token, didn't work.
+let appleSignInFailedMessage = "Couldn't sign in with Apple. Try again."
+/// Signed in with Apple, but the profile didn't save. The next try starts at Apple's button.
+let appleSignUpUnfinishedMessage =
+    "Couldn't finish creating your account. Nothing was saved on this phone. Tap Continue with Apple to try again."
 /// A reset link's new password went through, and then the sign-in with it didn't.
 let passwordChangedMessage = "Your password was changed. Log in with it."
 
@@ -1412,10 +1417,9 @@ final class SupabaseAPI {
     /// The App Clip's hand-off (`ClipHandoff`): read once from the App Group container the clip and
     /// the app share, then deleted, used or not. Without the App Group capability there's no
     /// container and nothing happens.
-    func importClipHandoff(now: Date = Date()) {
-        guard !isLoggedIn,
-              let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: ClipHandoff.appGroup)
-        else { return }
+    func importClipHandoff(now: Date = Date(), from folder: URL? = FileManager.default
+        .containerURL(forSecurityApplicationGroupIdentifier: ClipHandoff.appGroup)) {
+        guard !isLoggedIn, let folder else { return }
         let file = folder.appendingPathComponent(ClipHandoff.fileName)
         guard let data = try? Data(contentsOf: file) else { return }
         try? FileManager.default.removeItem(at: file)
@@ -1795,15 +1799,27 @@ final class SupabaseAPI {
 
     /// When an access token (a JWT) stops working, read from its `exp` claim. Nil if it can't be read.
     static func tokenExpiry(_ jwt: String) -> Date? {
+        (tokenClaims(jwt)?["exp"] as? Double).map { Date(timeIntervalSince1970: $0) }
+    }
+
+    /// What a token says, unverified: only for what the phone itself decides. Nil when it can't be read.
+    private static func tokenClaims(_ jwt: String) -> [String: Any]? {
         let parts = jwt.split(separator: ".")
         guard parts.count == 3 else { return nil }
         var b64 = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         while b64.count % 4 != 0 { b64 += "=" }
-        guard let data = Data(base64Encoded: b64),
-              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let exp = obj["exp"] as? Double else { return nil }
-        return Date(timeIntervalSince1970: exp)
+        guard let data = Data(base64Encoded: b64) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
+
+    /// Whether this session's account signs in with Apple (on its own, or besides an email and
+    /// password): Supabase lists an account's providers in its access token.
+    static func usesApple(_ jwt: String) -> Bool {
+        let account = tokenClaims(jwt)?["app_metadata"] as? [String: Any]
+        return (account?["providers"] as? [String])?.contains("apple") ?? false
+    }
+
+    var usesApple: Bool { accessToken.map(Self.usesApple) ?? false }
 
     /// True when the token has expired or will within `leeway` seconds. An unreadable token is
     /// not treated as expiring: the 401 refresh-and-retry still covers it.
@@ -2214,6 +2230,72 @@ final class SupabaseAPI {
                                   body: ["email": email, "password": password], authd: false)
         let auth = try decode(SBAuthResponse.self, data)
         try await finishSignIn(auth, email: email)
+    }
+
+    // MARK: Sign in with Apple
+
+    /// Signed in with Apple with no profile yet: someone new, or a sign-up that stopped partway.
+    /// Held in memory until `finishAppleSignUp`, never stored, so the phone is never signed in to an
+    /// account with no profile.
+    struct AppleSignUp {
+        fileprivate let auth: SBAuthResponse
+    }
+
+    /// Swaps Apple's identity token for a session, as the App Clip does (`ClipAPI`). Nil: signed in to
+    /// an account that was already there, from the clip or the app. Otherwise it still needs a username.
+    func signInWithApple(idToken: String, nonce: String) async throws -> AppleSignUp? {
+        let auth: SBAuthResponse
+        do {
+            let data = try await call("/auth/v1/token?grant_type=id_token", method: "POST",
+                                      body: ["provider": "apple", "id_token": idToken, "nonce": nonce],
+                                      authd: false)
+            auth = try decode(SBAuthResponse.self, data)
+        } catch let error as Err {
+            // "Too many tries" helps. The rest ("Provider is not enabled") is for us.
+            if case .http(let status, _, _) = error, status == 429 { throw error }
+            throw Err.api(appleSignInFailedMessage)
+        }
+        let existing: String?
+        do {
+            existing = try await profileUsername(userId: auth.user.id, bearer: auth.accessToken)
+        } catch {
+            await revokeSession(auth.accessToken)
+            if error is URLError { throw error }
+            throw Err.api(signInUnfinishedMessage)
+        }
+        guard let existing else { return AppleSignUp(auth: auth) }
+        save(auth, username: existing)
+        return nil
+    }
+
+    /// The rest of a new Apple account: the invite and the profile, as in `signUp`. After
+    /// `usernameTakenMessage` the same `held` works with another name. After any other failure its
+    /// session is over, and Apple is asked again.
+    func finishAppleSignUp(_ held: AppleSignUp, username: String, phone: String?, inviteCode: String) async throws {
+        if await usernameIsFree(username) == false { throw Err.api(usernameTakenMessage) }
+        do {
+            try await finishSignUp(held.auth, username: username, phone: phone,
+                                   codeUsed: inviteCode.trimmingCharacters(in: .whitespaces).uppercased())
+        } catch Err.api(let message) where message == signUpUnfinishedMessage {
+            throw Err.api(appleSignUpUnfinishedMessage)
+        }
+    }
+
+    /// They went back to log in another way.
+    func dropAppleSignUp(_ held: AppleSignUp) async { await revokeSession(held.auth.accessToken) }
+
+    /// Takes Lore off the person's Apple Account, with the one-time code Apple's sheet just gave
+    /// (`supabase/functions/apple-revoke`). False when it didn't work for any reason but being
+    /// offline, which throws: the delete that follows couldn't work either.
+    func revokeApple(code: String) async throws -> Bool {
+        do {
+            _ = try await call("/functions/v1/apple-revoke", method: "POST", body: ["code": code], timeout: 25)
+            return true
+        } catch let error as URLError where error.code == .notConnectedToInternet || error.code == .dataNotAllowed {
+            throw DeleteAccountError.offline(filesRemoved: false)
+        } catch {
+            return false
+        }
     }
 
     // MARK: Password reset

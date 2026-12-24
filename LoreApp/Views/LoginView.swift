@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 import LoreCore
 #if canImport(DeclaredAgeRange)
@@ -32,6 +33,10 @@ struct LoginView: View {
     @StateObject private var handleModel = FirstRunHandleModel { await SupabaseAPI.shared.usernameIsFree($0) }
     /// An invite link has switched to Sign up already (`AccountForm.inviteOpensSignUp`).
     @State private var inviteOpened = false
+    /// Signed in with Apple with no profile yet: the sign-up form then asks for no email or password.
+    @State private var appleSignUp: SupabaseAPI.AppleSignUp?
+    @State private var appleNonce: String?
+    @Environment(\.colorScheme) private var scheme
     private var showsName: Bool { asksName && mode == .signUp && !nameDone }
 
     enum Mode { case signIn, signUp }
@@ -128,11 +133,13 @@ struct LoginView: View {
                             .padding(.bottom, 20)
                     }
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        FieldLabel(label: "Email")
-                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true,
-                                     input: LoginView.emailInput)
-                    }.padding(.bottom, 14)
+                    if appleSignUp == nil {
+                        VStack(alignment: .leading, spacing: 6) {
+                            FieldLabel(label: "Email")
+                            AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true,
+                                         input: LoginView.emailInput)
+                        }.padding(.bottom, 14)
+                    }
 
                     // Open sign-up: no invite code box. A friend's invite link still brings its code
                     // (`auth.pendingInviteCode`), which credits that friend; see `submit()`.
@@ -167,20 +174,22 @@ struct LoginView: View {
                         }.padding(.bottom, 14)
                     }
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        FieldLabel(label: "Password")
-                        // Same box, outline and text size as the email field above it.
-                        SecureField("", text: $password)
-                            .textContentType(LoginView.passwordContentType(mode))
-                            // The field has no title of its own, so VoiceOver read it with no name.
-                            .accessibilityLabel("Password")
-                            .modifier(AppFieldBox())
-                        if mode == .signUp {
-                            Text(AccountForm.passwordHint)
-                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }.padding(.bottom, Theme.spaceSM)
+                    if appleSignUp == nil {
+                        VStack(alignment: .leading, spacing: 6) {
+                            FieldLabel(label: "Password")
+                            // Same box, outline and text size as the email field above it.
+                            SecureField("", text: $password)
+                                .textContentType(LoginView.passwordContentType(mode))
+                                // The field has no title of its own, so VoiceOver read it with no name.
+                                .accessibilityLabel("Password")
+                                .modifier(AppFieldBox())
+                            if mode == .signUp {
+                                Text(AccountForm.passwordHint)
+                                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }.padding(.bottom, Theme.spaceSM)
+                    }
 
                     if mode == .signIn {
                         Button { showReset = true } label: {
@@ -208,6 +217,8 @@ struct LoginView: View {
                         .padding(.top, Theme.spaceSM)
                     }
                     .id(Self.answerID)
+
+                    if appleSignUp == nil { appleButton }
 
                     if mode == .signUp {
                         // App Review guideline 1.2: people agree to the terms (no tolerance for
@@ -265,6 +276,55 @@ struct LoginView: View {
         .animation(.easeOut(duration: 0.2), value: ageGate.dialog)
     }
 
+    /// Apple's own button, as in the App Clip. The same one on both forms: Apple knows whether the
+    /// person is new here, and Lore finds out after.
+    private var appleButton: some View {
+        SignInWithAppleButton(.continue) { appleNonce = AppleSignIn.prepare($0) } onCompletion: { finishApple($0) }
+            .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
+            // The style is only read when the button is made.
+            .id(scheme)
+            .frame(height: 50)
+            .clipShape(Capsule())
+            .disabled(loading)
+            .padding(.top, Theme.spaceMD)
+    }
+
+    private func finishApple(_ result: Result<ASAuthorization, Error>) {
+        guard !loading else { return }
+        error = nil
+        switch AppleSignIn.read(result) {
+        case .cancelled:
+            return
+        case .failed:
+            error = appleSignInFailedMessage
+        case let .answer(answer):
+            guard let nonce = appleNonce else { error = appleSignInFailedMessage; return }
+            loading = true
+            Task {
+                let outcome = await auth.signInWithApple(idToken: answer.idToken, nonce: nonce)
+                loading = false
+                switch outcome {
+                case .signedIn: break
+                case .failed(let problem): error = problem
+                case .needsProfile(let held): startProfile(held, givenName: answer.givenName)
+                }
+            }
+        }
+    }
+
+    /// Someone new to Lore. With a username already picked, this goes on as the Sign up button does.
+    /// From Log in, the name page comes first, filled in with Apple's name when it gave one.
+    private func startProfile(_ held: SupabaseAPI.AppleSignUp, givenName: String?) {
+        let ready = mode == .signUp && AccountForm.usernameProblem(username) == nil
+        show(.signUp)
+        appleSignUp = held
+        if ready { submit(); return }
+        if firstName.isEmpty, let givenName, !givenName.isEmpty {
+            firstName = String(givenName.prefix(40))
+            handleModel.nameChanged(firstName)
+        }
+    }
+
     /// Back to the name page. The username is asked about again: it may be why sign-up said no.
     private func changeUsername() {
         error = nil
@@ -280,6 +340,10 @@ struct LoginView: View {
 
     /// Changes between log in and sign up. The password never carries over (see `AccountForm.switching`).
     private func show(_ target: Mode) {
+        if target == .signIn, let held = appleSignUp {
+            appleSignUp = nil
+            Task { await SupabaseAPI.shared.dropAppleSignUp(held) }
+        }
         let next = AccountForm.switching(to: target, from: (mode, email, password))
         pickedMode = next.mode
         email = next.email
@@ -303,17 +367,24 @@ struct LoginView: View {
         show(.signUp)
     }
 
+    /// What to fix before asking the server, or nil.
+    private var formProblem: String? {
+        if mode == .signIn { return AccountForm.logInProblem(email: email, password: password) }
+        let problem = appleSignUp == nil
+            ? AccountForm.signUpProblem(email: email, username: username, password: password)
+            : AccountForm.usernameProblem(username)
+        return problem ?? (PostFilter.allows(username, firstName) ? nil : PostFilter.refusal)
+    }
+
     private func submit() {
         // Checked here too: a second tap can come in before the button redraws as disabled.
         guard !loading else { return }
-        error = mode == .signIn
-            ? AccountForm.logInProblem(email: email, password: password)
-            : AccountForm.signUpProblem(email: email, username: username, password: password)
-                ?? (PostFilter.allows(username, firstName) ? nil : PostFilter.refusal)
+        error = formProblem
         guard error == nil else { return }
         loading = true
         // As tapped: an invite link that arrives while this runs can still change the form.
         let (mode, email, password, username, phone) = (mode, email, password, username, phone)
+        let held = appleSignUp
         Task {
             // 18+ (LoreCore `AgeGate`): Apple's one-tap age range sheet, folded into the Sign up
             // tap. `AccountForm.signUpProblem` above has already passed, so every form error comes
@@ -327,8 +398,15 @@ struct LoginView: View {
             } else {
                 let u = username.trimmingCharacters(in: .whitespaces)
                 let code = AccountForm.signUpCode(fromLink: auth.pendingInviteCode) ?? ""
-                error = await auth.signUp(email: email, password: password, username: u,
-                                          phone: phone.isEmpty ? nil : phone, inviteCode: code)
+                if let held {
+                    error = await auth.finishAppleSignUp(held, username: u, phone: phone.isEmpty ? nil : phone,
+                                                         inviteCode: code)
+                    // A taken username can be changed. Anything else starts again at Apple's button.
+                    if error != nil, error != usernameTakenMessage { appleSignUp = nil }
+                } else {
+                    error = await auth.signUp(email: email, password: password, username: u,
+                                              phone: phone.isEmpty ? nil : phone, inviteCode: code)
+                }
                 // The name typed first is how friends see them. Never over an account that was
                 // already there (a sign-up with its email and password logs in to it).
                 let shown = firstName.trimmingCharacters(in: .whitespaces)
@@ -421,10 +499,15 @@ enum AccountForm {
     /// Open sign-up: there is no invite code to fill in.
     static func signUpProblem(email: String, username: String, password: String) -> String? {
         if let problem = emailProblem(email) { return problem }
-        if blank(username) { return "Choose a username." }
+        if let problem = usernameProblem(username) { return problem }
         if password.isEmpty { return "Choose a password." }
         if password.count < passwordMinimum { return "Use at least \(passwordMinimum) characters for your password." }
         return nil
+    }
+
+    /// All a sign-up with Apple has left to check.
+    static func usernameProblem(_ username: String) -> String? {
+        blank(username) ? "Choose a username." : nil
     }
 
     /// The code sign-up sends: the one a friend's invite link brought, which credits that friend,

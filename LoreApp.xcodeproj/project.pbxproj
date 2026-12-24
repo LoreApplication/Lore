@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		C11C00000000000000000021 /* SupabaseProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11C00000000000000000020 /* SupabaseProject.swift */; };
+		C11C000000000000000000A1 /* AppleSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11C000000000000000000A0 /* AppleSignIn.swift */; };
+		C11C000000000000000000A2 /* AppleSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11C000000000000000000A0 /* AppleSignIn.swift */; };
 		C11C00000000000000000022 /* SupabaseProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11C00000000000000000020 /* SupabaseProject.swift */; };
 		C11C00000000000000000023 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */; };
 		C11C00000000000000000015 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = C11C00000000000000000014 /* LoreCore */; };
@@ -428,6 +430,7 @@
 		FACEA771000000000000A102 /* Syne-ExtraBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Syne-ExtraBold.ttf; sourceTree = "<group>"; };
 		FACEA771000000000000A103 /* Syne-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Syne-OFL.txt; sourceTree = "<group>"; };
 		FACEA771000000000000A104 /* FaceliftScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceliftScreens.swift; sourceTree = "<group>"; };
+		C11C000000000000000000A0 /* AppleSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSignIn.swift; sourceTree = "<group>"; };
 		C11C00000000000000000020 /* SupabaseProject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseProject.swift; sourceTree = "<group>"; };
 		C11C00000000000000000003 /* LoreClip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LoreClip.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FACEA771000000000000A105 /* PlayfairDisplay-BoldItalic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = PlayfairDisplay-BoldItalic.ttf; sourceTree = "<group>"; };
@@ -692,6 +695,7 @@
 				IN0100012FF7600100395BE1 /* Info.plist */,
 				PRIVINF01FF7600100395BE1 /* PrivacyInfo.xcprivacy */,
 				C11C00000000000000000020 /* SupabaseProject.swift */,
+				C11C000000000000000000A0 /* AppleSignIn.swift */,
 				FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */,
 				AF2177C63AEE4339BC5A0830 /* ContactSync.swift */,
 				C0A7AC7500000000000000A1 /* PendingNightTags.swift */,
@@ -989,6 +993,7 @@
 			files = (
 				CA95EBE50B784DB38FCC4CF3 /* AuthModel.swift in Sources */,
 				C11C00000000000000000021 /* SupabaseProject.swift in Sources */,
+				C11C000000000000000000A1 /* AppleSignIn.swift in Sources */,
 				88CF283F654A4A75B6481193 /* ContactSync.swift in Sources */,
 				CB2600012FF7600100395BE1 /* ErrorReporter.swift in Sources */,
 				CB2600032FF7600100395BE1 /* MetricKitReporter.swift in Sources */,
@@ -1164,6 +1169,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C11C00000000000000000022 /* SupabaseProject.swift in Sources */,
+				C11C000000000000000000A2 /* AppleSignIn.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

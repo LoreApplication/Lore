@@ -1,8 +1,6 @@
 import Foundation
 import SwiftUI
 import AuthenticationServices
-import CryptoKit
-import Security
 import LoreCore
 
 /// The App Clip's one flow (AppClip.swift in LoreCore has the rules): the night with its one-tap
@@ -170,24 +168,23 @@ final class ClipModel: ObservableObject {
 
     /// The Apple request: name and email, and a nonce Supabase checks against the identity token.
     func prepare(_ request: ASAuthorizationAppleIDRequest) {
-        let raw = Self.randomNonce()
-        nonce = raw
-        request.requestedScopes = [.fullName, .email]
-        request.nonce = SHA256.hash(data: Data(raw.utf8)).map { String(format: "%02x", $0) }.joined()
+        nonce = AppleSignIn.prepare(request)
     }
 
     func finishApple(_ result: Result<ASAuthorization, Error>) async {
-        guard case let .success(auth) = result,
-              let credential = auth.credential as? ASAuthorizationAppleIDCredential,
-              let tokenData = credential.identityToken, let idToken = String(data: tokenData, encoding: .utf8),
-              let nonce else {
-            if case let .failure(error) = result, (error as? ASAuthorizationError)?.code == .canceled { return }
-            problem = ClipAPIError.signIn.errorDescription
+        switch AppleSignIn.read(result) {
+        case .cancelled:
             return
+        case .failed:
+            problem = ClipAPIError.signIn.errorDescription
+        case let .answer(answer):
+            guard let nonce else {
+                problem = ClipAPIError.signIn.errorDescription
+                return
+            }
+            await submit(idToken: answer.idToken, nonce: nonce, givenName: answer.givenName,
+                         familyName: answer.familyName)
         }
-        let given = credential.fullName?.givenName
-        let family = credential.fullName?.familyName
-        await submit(idToken: idToken, nonce: nonce, givenName: given, familyName: family)
     }
 
     func submit(idToken: String, nonce: String, givenName: String?, familyName: String?) async {
@@ -247,14 +244,6 @@ final class ClipModel: ObservableObject {
         ageDialog = nil
         ageAnswer?.resume(returning: choice)
         ageAnswer = nil
-    }
-
-    static func randomNonce() -> String {
-        var bytes = [UInt8](repeating: 0, count: 32)
-        if SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) != errSecSuccess {
-            bytes = (0..<32).map { _ in UInt8.random(in: 0...255) }
-        }
-        return bytes.map { String(format: "%02x", $0) }.joined()
     }
 
     #if DEBUG

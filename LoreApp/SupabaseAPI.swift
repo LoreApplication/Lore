@@ -3592,6 +3592,29 @@ final class SupabaseAPI {
         return nights
     }
 
+    /// One night as the feed reads it, with its photos, places and people: what the full night page
+    /// shows. Nil when you can't read it (the public version is `fetchLinkedNight`'s) or its owner is
+    /// blocked.
+    func fetchFeedNight(id: String) async throws -> SBNight? {
+        guard isLoggedIn, SupabaseAPI.isUUID(id) else { return nil }
+        var params = ["id": "eq.\(id)", "limit": "1", "night_photos.order": "created_at.asc"]
+        var index = feedSelectIndex
+        while true {
+            params["select"] = SupabaseAPI.feedSelects[index]
+            do {
+                let data = try await call("/rest/v1/nights", params: params)
+                var nights = try decode([SBNight].self, data).filter { !isBlocked($0.userId) }
+                for i in nights.indices {
+                    nights[i].nightTags = nights[i].nightTags?.filter { !isBlocked($0.taggedUserId) }
+                }
+                await enrichFeed(&nights)
+                return nights.first
+            } catch let error where isFeedSchemaError(error) && index + 1 < SupabaseAPI.feedSelects.count {
+                index += 1
+            }
+        }
+    }
+
     /// The most people one `user_id=in.(…)` filter names. Someone who follows several hundred (first
     /// run can follow 300 at once) made a URL too long to send, so the feed's older nights and
     /// friends' places didn't load.

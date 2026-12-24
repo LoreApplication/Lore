@@ -627,6 +627,17 @@ final class FriendProfileModel: ObservableObject {
         }
     }
 
+    /// One of their loaded nights, by its server id.
+    func post(nightId: String) -> FeedPost? {
+        let id = nightId.lowercased()
+        return posts.first { ($0.nightId ?? $0.id).lowercased() == id }
+    }
+
+    /// A like or a comment made on the night's own page.
+    func update(_ post: FeedPost) {
+        if let i = posts.firstIndex(where: { $0.id == post.id }) { posts[i] = post }
+    }
+
     func binding(for post: FeedPost) -> Binding<FeedPost> {
         Binding(
             get: { self.posts.first { $0.id == post.id } ?? post },

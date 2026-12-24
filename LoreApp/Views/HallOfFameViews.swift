@@ -947,7 +947,10 @@ struct FriendHallOfFameShelf: View {
             // A failed request keeps the shelf that had loaded.
             if let rows = await SupabaseAPI.shared.fetchHallOfFame(userId: model.userId) { loaded = rows }
         }
-        .sheet(item: $open) { item in NightView(nightId: item.value) }
+        .fullScreenCover(item: $open) { item in
+            FriendNightPage(nightId: item.value, loaded: model.post(nightId: item.value),
+                            onChange: { model.update($0) })
+        }
     }
 }
 

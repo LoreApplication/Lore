@@ -403,8 +403,8 @@ struct CircleNightsSheet: View {
             }
         }
         .task { if phase == .loading { await load() } }
-        .sheet(item: $openNight) { item in
-            NightView(nightId: item.value)
+        .fullScreenCover(item: $openNight) { item in
+            FriendNightPage(nightId: item.value)
         }
     }
 

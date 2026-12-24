@@ -1225,8 +1225,9 @@ struct FriendProfileV2Page: View {
             guard !model.isMe else { return }
             await together.load(me: myId, friend: model.userId, name: firstName)
         }
-        .sheet(item: $openNight) { item in
-            NightView(nightId: item.value)
+        .fullScreenCover(item: $openNight) { item in
+            FriendNightPage(nightId: item.value, loaded: model.post(nightId: item.value),
+                            onChange: { model.update($0) })
         }
         .sheet(item: $pair, onDismiss: {
             guard let ref = pendingProfile else { return }

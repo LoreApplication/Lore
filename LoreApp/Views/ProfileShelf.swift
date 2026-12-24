@@ -371,8 +371,9 @@ struct FriendNightsTab: View {
             guard model.canSeeNights else { return }
             await topModel.load(userId: model.userId)
         }
-        .sheet(item: $openNight) { item in
-            NightView(nightId: item.value)
+        .fullScreenCover(item: $openNight) { item in
+            FriendNightPage(nightId: item.value, loaded: model.post(nightId: item.value),
+                            onChange: { model.update($0) })
         }
         .sheet(isPresented: $showsAll) {
             AllNightsSheet(title: ProfileShelf.allNights) { timeline(ranks: ranks) }

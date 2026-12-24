@@ -93,8 +93,15 @@ struct FeedView: View {
     var joinedOffers: [JoinedLinkOffer] = []
     var onAnswerJoined: (JoinedLinkOffer, Bool) -> Void = { _, _ in }
 
+    /// A night still to log (`LogNightCard`), and what its button and its X do.
+    var logCard: LogNightCard? = nil
+    var onLogCard: (LogNightCard) -> Void = { _ in }
+    var onCloseLogCard: (LogNightCard) -> Void = { _ in }
+
     init(showScores: Bool, visit: Int = 0, joinedOffers: [JoinedLinkOffer] = [],
          onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in },
+         logCard: LogNightCard? = nil, onLogCard: @escaping (LogNightCard) -> Void = { _ in },
+         onCloseLogCard: @escaping (LogNightCard) -> Void = { _ in },
          onOpenExplore: @escaping () -> Void = {}, onOpenPlace: @escaping (WeekPlace) -> Void = { _ in },
          onOpenRoute: @escaping (ExploreRoute) -> Void = { _ in },
          onAddWeekend: @escaping () -> Void = {},
@@ -104,6 +111,9 @@ struct FeedView: View {
         self.visit = visit
         self.joinedOffers = joinedOffers
         self.onAnswerJoined = onAnswerJoined
+        self.logCard = logCard
+        self.onLogCard = onLogCard
+        self.onCloseLogCard = onCloseLogCard
         self.onOpenExplore = onOpenExplore
         self.onOpenPlace = onOpenPlace
         self.onOpenRoute = onOpenRoute
@@ -144,7 +154,7 @@ struct FeedView: View {
     /// outline. Nil until that's known.
     private var hasNothingYet: Bool? {
         guard !isLoading, loadError == nil else { return nil }
-        guard posts.isEmpty, topCard != .joined, topCard != .lastNight else { return false }
+        guard posts.isEmpty, topCard != .joined, topCard != .lastNight, topCard != .logNight else { return false }
         return !hasMore && emptyState != .none && firstSteps.isDrawn(.night) ? true : nil
     }
 
@@ -165,6 +175,10 @@ struct FeedView: View {
             }
             // Only you see this, about your own nights, and only you decide.
             if topCard == .joined { JoinedLinkCards(offers: joinedOffers, onAnswer: onAnswerJoined) }
+            if topCard == .logNight, let logCard {
+                LogNightCardView(card: logCard, onLog: { onLogCard(logCard) }, onClose: { onCloseLogCard(logCard) })
+                    .transition(.opacity)
+            }
             FirstStepsFeed(showsGuide: topCard == .guide, showsNight: emptyState != .none,
                            suggested: suggested, following: followingSuggested)
             if showsFirstRun {
@@ -380,8 +394,17 @@ struct FeedView: View {
         if firstSteps.newYearsCard { waiting.insert(.newYears) }
         if !joinedOffers.isEmpty { waiting.insert(.joined) }
         if hasLead { waiting.insert(.lastNight) }
+        if showsLogCard { waiting.insert(.logNight) }
         if firstSteps.card != nil { waiting.insert(.guide) }
         return FeedTopCard.pick(waiting)
+    }
+
+    /// The feed is in and the guide has had its say, so the card never comes up only to be replaced.
+    private var showsLogCard: Bool {
+        guard let logCard, !isLoading, firstSteps.ready || firstSteps.record.retired else { return false }
+        return logCard.shows(besideGuide: firstSteps.card?.question, record: firstSteps.record,
+                             outlineShown: emptyState != .none && firstSteps.isDrawn(.night),
+                             now: Date(), calendar: .current)
     }
 
     /// The invite button and Find Friends, once the user follows someone.

@@ -2955,8 +2955,13 @@ struct RootView: View {
     /// "The night writes itself": last night's draft, when the open debrief shows one. Set when
     /// the debrief is presented (`presentDebrief`).
     @State private var debriefDraft: AutoDraftModel? = nil
-    /// The draft closed with changes on it: the same night opens as it was left.
+    /// The draft being worked out before it comes up, or closed with changes on it: the same night
+    /// goes on from there.
     @State private var leftDraft: AutoDraftModel? = nil
+    /// The open debrief was asked for (the reminder tapped): with nothing to draft it goes to the log.
+    @State private var debriefWasTapped = false
+    /// The feed's card was closed, or a friend built that night: redraws the feed (`LogNightCardStore`).
+    @State private var logCardSkips = 0
     /// The check for something to debrief that is out now. A newer one replaces it.
     @State private var debriefCheck: Task<Void, Never>? = nil
     @State private var showOnboarding = false
@@ -3160,6 +3165,7 @@ struct RootView: View {
                 FeedView(showScores: model.nightScoresVisible, visit: feedVisits,
                          joinedOffers: model.joinedOffers,
                          onAnswerJoined: { model.answerJoinedOffer($0, link: $1) },
+                         logCard: logNightCard, onLogCard: openLogCard, onCloseLogCard: closeLogCard,
                          onOpenExplore: { tapTab(.explore) },
                          onOpenPlace: { place in
                              explore.open(place)
@@ -3169,7 +3175,7 @@ struct RootView: View {
                              explore.open(route)
                              tapTab(.explore)
                          },
-                         onAddWeekend: { logLastNight() },
+                         onAddWeekend: { openAddFlowForLastNight() },
                          onToast: { showFeedToast($0) },
                          onFollowing: { skyFollowing = $0 })
                     .id(feedIdentity)
@@ -3179,7 +3185,7 @@ struct RootView: View {
             // pins under the header as it scrolls.
             ProfileView(model: model, auth: auth, profileTab: $profileTab,
                         scrollRequest: $profileScroll, headerSheet: $profileSheet,
-                        onLogLastNight: logLastNight,
+                        onLogLastNight: openAddFlowForLastNight,
                         onAddPastNights: { showPastNights = true },
                         onFollowRequests: { followRequests = $0 },
                         visit: profileVisits)
@@ -3280,21 +3286,16 @@ struct RootView: View {
                     model: model, auth: auth,
                     isPresented: $showDebrief,
                     onEditNight: { id in debriefEditId = id },
-                    onStartNight: {
-                        // The plain prompt's "Log last night": that night when there's a draft
-                        // (the draft itself is edited where it is). Otherwise last night.
-                        if let night = debriefDraft?.nightDate {
-                            auth.prefillNightDate = night
-                            showAddFlow = true
-                        } else {
-                            openAddFlowForLastNight()
-                        }
-                    },
                     draft: debriefDraft,
                     onOpenDraft: { flow in
                         // "Rank it →" (straight to ranking) or "Log another night" (New night out,
                         // empty).
                         addPrefill = flow
+                        showAddFlow = true
+                    },
+                    onNothing: {
+                        guard debriefWasTapped, let night = debriefDraft?.nightDate else { return }
+                        auth.prefillNightDate = night
                         showAddFlow = true
                     }
                 )
@@ -3549,8 +3550,12 @@ struct RootView: View {
         switch isNewYearsEve ? .logFlow : destination {
         case .morningDebrief:
             // Not when it's already up (opening Lore brought it) or can't go over these.
-            if !anythingInTheWay { presentDebrief(drafting: draftNight) }
-            return
+            guard !anythingInTheWay else { return }
+            // Known to come to nothing: straight to the log.
+            if let draftNight, case let draft = makeDraft(draftNight), draft.phase != .nothing {
+                presentDebrief(draft, tapped: true)
+                return
+            }
         case .none:
             // Logged already, or the debrief already asked: nothing more to ask.
             return
@@ -3602,7 +3607,7 @@ struct RootView: View {
                 .signedPhotoReload(id: 0) { await ExplorePhotoIndex.shared.resignPhotos(week: .shared) }
         case .activity: ActivityView(model: model, activity: activity)
         // Profile v2's Lists tab (ListsHomeView.swift): a stand-in until its final layout.
-        case .lists: ListsHomeView(model: model, onLogLastNight: logLastNight)
+        case .lists: ListsHomeView(model: model, onLogLastNight: openAddFlowForLastNight)
         case .feed, .profile: EmptyView()
         }
     }
@@ -3775,36 +3780,68 @@ struct RootView: View {
                                    })
     }
 
-    /// "Log last night": the add flow with yesterday's date filled in.
+    /// "Log last night", from anywhere: the add flow dated last night, which fills itself in from what
+    /// the phone has (`LogNightView.fillFromPhotos`).
     private func openAddFlowForLastNight() {
         if let night = unloggedNewYearsEve { return openNewYearsEve(night) }
-        Task { @MainActor in
-            if await openLastNightDraft() { return }
-            auth.prefillNightDate = yesterdayNightDate()
-            showAddFlow = true
-        }
+        auth.prefillNightDate = yesterdayNightDate()
+        showAddFlow = true
     }
 
-    /// "+": last night's draft when there is one and New night out would open on last night
-    /// anyway (`NightDraftRules.plusDraftNight`: 7 AM to 5 PM, not logged yet). Otherwise New
-    /// night out, as always.
+    /// "+": always the log, as your finger lands, on the night you mean (`defaultLogNightDate`), with
+    /// nothing before it (Noah, Dec 24). It fills itself in from what the phone has.
     ///
     /// On January 1 that night is New Year's Eve, on the same screen as the card's: named for it, and
     /// filled in from its photos.
     private func openAddFlowFromPlus() {
-        Task { @MainActor in
-            let now = NewYearsClock.now()
-            if let night = unloggedNewYearsEve,
-               night == defaultLogNightDate(now: now, calendar: .current, loggedNightDates: loggedNightDates) {
-                prepareNewYearsEve(night)
-            } else if await openLastNightDraft(fromPlus: true) { return }
-            // The sheet doesn't slide up: the sun flies out of the nav instead. Reduce Motion
-            // keeps the usual sheet.
-            addFlowSunFolded = navCollapsed
-            var opening = Transaction()
-            opening.disablesAnimations = !UIAccessibility.isReduceMotionEnabled
-            withTransaction(opening) { showAddFlow = true }
+        if let night = unloggedNewYearsEve,
+           night == defaultLogNightDate(now: NewYearsClock.now(), calendar: .current, loggedNightDates: loggedNightDates) {
+            prepareNewYearsEve(night)
         }
+        // The sheet doesn't slide up: the sun flies out of the nav instead. Reduce Motion
+        // keeps the usual sheet.
+        addFlowSunFolded = navCollapsed
+        var opening = Transaction()
+        opening.disablesAnimations = !UIAccessibility.isReduceMotionEnabled
+        withTransaction(opening) { showAddFlow = true }
+    }
+
+    // MARK: The feed's "Out last night?" (the rule is LoreCore's `LogNightCard`)
+
+    private var logNightCard: LogNightCard? {
+        // Read so that closing the card draws the feed again.
+        _ = logCardSkips
+        let kept = LogNightCardStore()
+        var skipped = Set(NightDraftDismissalStore.shared.all.byNight.keys)
+        if let night = kept.skippedNight { skipped.insert(night) }
+        return LogNightCard.card(now: NewYearsClock.now(), calendar: .current,
+                                 libraryLoaded: model.serverLibraryApplied, nightCount: model.db.evenings.count,
+                                 loggedNightDates: loggedNightDates, skipped: skipped,
+                                 invitationClosedOn: kept.invitationClosedOn)
+    }
+
+    private func openLogCard(_ card: LogNightCard) {
+        switch card {
+        case .lastNight: openAddFlowForLastNight()
+        case .firstNight: showAddFlow = true
+        }
+    }
+
+    /// The X. Last night: it wasn't a night out, so the draft and the reminder leave it alone too.
+    private func closeLogCard(_ card: LogNightCard) {
+        let today = morningPromptDay(now: Date(), calendar: .current)
+        switch card {
+        case .lastNight(let night):
+            LogNightCardStore().skip(night)
+            MorningPromptLog.answered(nightDate: night, today: today)
+            Task { @MainActor in
+                await NightDraftDismissalStore.shared.dismissFromFeed(nightDate: night,
+                                                                      sources: DeviceNightDraftSources.shared)
+            }
+        case .firstNight:
+            LogNightCardStore().closeInvitation(on: today)
+        }
+        withAnimation(.easeOut(duration: 0.2)) { logCardSkips += 1 }
     }
 
     /// The morning draft for `night`, on the phone's own sources. Its guesses prefer your logged
@@ -3812,34 +3849,7 @@ struct RootView: View {
     @MainActor
     private func makeDraft(_ night: String) -> AutoDraftModel {
         if let leftDraft, leftDraft.nightDate == night { return leftDraft }
-        return AutoDraftModel(nightDate: night, sources: DeviceNightDraftSources.shared,
-                              loggedPlaces: { [weak model] in
-                                  guard let db = model?.db else { return [] }
-                                  return await PlaceHistory.loadLoggedPlaces(db)
-                              },
-                              corrections: PlaceCorrectionStore(), feedback: DeepvisionFeedbackOutbox.shared,
-                              edits: NightDraftEditStore())
-    }
-
-    /// Log last night, from anywhere: when the phone has something to draft last night from
-    /// (visits, photos or calendar), the draft comes up to review and post instead of an empty
-    /// night. True when it did. `fromPlus`: only for the night "+" opens on (`plusDraftNight`).
-    @MainActor
-    private func openLastNightDraft(fromPlus: Bool = false) async -> Bool {
-        let logged = loggedNightDates
-        let typed = LogDraftStore.shared.restorableDraft
-        // Never a night you said wasn't a night out, unless new photos came since (#370).
-        guard let night = await AutoDraftModel.nightToDraft(
-            fromPlus: fromPlus, hasTypedDraft: typed.map { !logged.contains($0.date) } ?? false,
-            now: Date(), calendar: .current, loggedNightDates: logged,
-            libraryApplied: model.serverLibraryApplied, sources: DeviceNightDraftSources.shared)
-        else { return false }
-        // Already on screen: opening it again would lose what was answered on it.
-        if showDebrief, debriefDraft?.staysOnScreen(asking: night) == true { return true }
-        LastNightReminderScheduler.debriefAsked(nightDate: night)
-        debriefDraft = makeDraft(night)
-        showDebrief = true
-        return true
+        return .onThisPhone(night, model: model, feedback: .shared)
     }
 
     // MARK: New Year's Eve (the rules are in LoreCore's NewYearsEve.swift)
@@ -3987,17 +3997,17 @@ struct RootView: View {
         let account = SupabaseAPI.shared.userId
         debriefCheck = Task { @MainActor in
             if await openFriendsLastNight() { return }
-            let draftNight = await autoDraftNight()
+            let draft = await readyDraft()
             guard !Task.isCancelled, isStillSignedIn(as: account), canPresentDebrief,
                   morningDebriefHasReason(now: Date(), calendar: .current,
-                                          hasDraftNight: draftNight != nil,
+                                          hasDraftNight: draft != nil,
                                           hasRecentNight: hasRecentNight) else { return }
-            presentDebrief(drafting: draftNight)
+            presentDebrief(draft)
         }
     }
 
     /// A friend already built last night with you on it: the day's one morning prompt opens theirs, and
-    /// nothing asks you to build a second one. ("+" still drafts your own.)
+    /// nothing asks you to build a second one, the feed's card included. ("+" still logs your own.)
     @MainActor
     private func openFriendsLastNight(evenIfSeen: Bool = false) async -> Bool {
         let now = NewYearsClock.now()
@@ -4006,6 +4016,8 @@ struct RootView: View {
         return await addedNight.openLastNight(night, loggedNightDates: loggedNightDates, evenIfSeen: evenIfSeen) {
             markMorningDebriefShown()
             LastNightReminderScheduler.debriefAsked(nightDate: night)
+            LogNightCardStore().skip(night)
+            logCardSkips += 1
             // New Year's Eve has had its turn: your own is the feed's card from here.
             if newYearsEveLastNight(now: now, calendar: .current) == night {
                 NewYearsEvePromptStore().markOpened(night: night, userId: SupabaseAPI.shared.userId)
@@ -4020,18 +4032,27 @@ struct RootView: View {
             && !morningDebriefShownToday && unloggedNewYearsEve == nil
     }
 
-    /// Shows the debrief. When the phone can draft last night (`autoDraftNight`), the debrief
-    /// shows the draft, and that night is recorded as asked with its "Out last night?" reminder
-    /// dropped (pending or delivered): one morning prompt, and neither the reminder nor this
-    /// cover comes back for that night. The draft replaces the old "Looks like you were at …".
-    private func presentDebrief(drafting draftNight: String?) {
-        if let night = draftNight {
-            LastNightReminderScheduler.debriefAsked(nightDate: night)
-            debriefDraft = makeDraft(night)
-        } else {
-            debriefDraft = nil
-        }
+    /// Shows the debrief: last night's draft, or the recap of one that's logged. The draft's night is
+    /// recorded as asked with its "Out last night?" reminder dropped (pending or delivered): one
+    /// morning prompt, and neither the reminder nor this cover comes back for that night.
+    /// `tapped`: the reminder brought it.
+    private func presentDebrief(_ draft: AutoDraftModel?, tapped: Bool = false) {
+        if let draft { LastNightReminderScheduler.debriefAsked(nightDate: draft.nightDate) }
+        debriefDraft = draft
+        debriefWasTapped = tapped
         showDebrief = true
+    }
+
+    /// Last night's draft, once there is one to show. Worked out before anything comes up, so Lore
+    /// never opens on a page with nothing on it; the feed's card asks instead. One that takes longer
+    /// than this goes on being made, and comes up the next time Lore does.
+    @MainActor
+    private func readyDraft() async -> AutoDraftModel? {
+        guard let night = await autoDraftNight() else { return nil }
+        let draft = makeDraft(night)
+        leftDraft = draft
+        guard await draft.isReady(within: 8), nightToPrompt == night else { return nil }
+        return draft
     }
 
     /// The night the morning debrief can draft ("the night writes itself"), or nil: last night,
@@ -4068,7 +4089,6 @@ struct RootView: View {
         LastNightReminderScheduler.loggedNightDates(model.db.evenings.values, calendar: .current)
     }
 
-    /// Log last night, Nothing to log, and the close button all dismiss the cover.
     /// "Rank it too": if you already ranked this night (another device, a reinstall), compare
     /// instead of making a second copy. Otherwise rank it as your own night, linked to theirs.
     /// If compare_night fails, the copy on this phone (filled from the server when your nights
@@ -4097,18 +4117,6 @@ struct RootView: View {
             showAddFlow = true
         case .cantCheck:
             model.report([rankTooCantCheckMessage])
-        }
-    }
-
-    /// "Log last night →" on the empty Nights and Spots screens: the add flow, dated yesterday.
-    private func logLastNight() {
-        if let night = unloggedNewYearsEve { return openNewYearsEve(night) }
-        Task { @MainActor in
-            if await openLastNightDraft() { return }
-            if let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()) {
-                auth.prefillNightDate = isoString(yesterday)
-            }
-            showAddFlow = true
         }
     }
 

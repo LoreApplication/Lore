@@ -226,6 +226,8 @@ final class FirstStepsTests: XCTestCase {
     func testOnlyOneTopCardShows() {
         XCTAssertEqual(FeedTopCard.pick(Set(FeedTopCard.allCases)), .newYears)
         XCTAssertEqual(FeedTopCard.pick([.guide, .lastNight]), .lastNight)
+        XCTAssertEqual(FeedTopCard.pick([.guide, .logNight]), .logNight)
+        XCTAssertEqual(FeedTopCard.pick([.logNight, .lastNight]), .lastNight)
         XCTAssertEqual(FeedTopCard.pick([.guide]), .guide)
         XCTAssertNil(FeedTopCard.pick([]))
     }
@@ -239,6 +241,7 @@ final class FirstStepsTests: XCTestCase {
         XCTAssertTrue(feed.contains("if topCard == .joined { JoinedLinkCards("))
         XCTAssertTrue(feed.contains("if topCard == .lastNight { leadCard }"))
         XCTAssertTrue(feed.contains("showsGuide: topCard == .guide"))
+        XCTAssertTrue(feed.contains("if topCard == .logNight, let logCard {"))
         XCTAssertTrue(feed.contains("!firstSteps.isActive, topCard == nil { WeekAddRow("))
         // Inviting and finding friends wait for it too: a new feed had three filled buttons at once.
         XCTAssertTrue(feed.contains("if topCard == nil { inviteAndFindFriends }"))

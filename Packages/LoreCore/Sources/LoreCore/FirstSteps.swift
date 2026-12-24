@@ -156,6 +156,9 @@ public struct FirstStepsRecord: Codable, Equatable, Sendable {
 
     func hasAsked(_ night: String) -> Bool { askedNights.contains(night) }
 
+    /// "Did you go out…" was answered that day.
+    func wasAskedAboutGoingOut(on day: String) -> Bool { answered["out"] == day }
+
     /// Answered recently enough to leave alone. Going out is a new question every day; the others
     /// wait a few days.
     func isResting(_ question: GuideQuestion, today: String) -> Bool {
@@ -261,6 +264,8 @@ public enum FeedTopCard: CaseIterable, Sendable {
     case joined
     /// "Were you out?" and the friends-went-out card.
     case lastNight
+    /// "Out last night?", or the invitation to log a first night (`LogNightCard`).
+    case logNight
     case guide
 
     public static func pick(_ waiting: Set<FeedTopCard>) -> FeedTopCard? {

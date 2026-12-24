@@ -8,17 +8,16 @@ struct MorningDebriefView: View {
     @ObservedObject var auth: AuthModel
     @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var isPresented: Bool
-    var detectedPlace: String? = nil
     var onEditNight: (String) -> Void
-    var onStartNight: () -> Void
     /// Overlapping nights (flag on): "Sam logged Bar Pisellino. You too? [Add]" under last night.
     @StateObject private var suggestions = MorningSuggestionsModel()
     /// "The night writes itself": last night drafted from the phone's visits and photos. When
-    /// set, the debrief shows the draft (or, with nothing to offer, the plain prompt) instead of
-    /// a recap.
+    /// set, the debrief shows the draft instead of a recap.
     var draft: AutoDraftModel? = nil
     /// "Rank it →" (the flow opens on ranking) or "Log another night" (New night out, empty).
     var onOpenDraft: (FlowState) -> Void = { _ in }
+    /// The draft came to nothing: the debrief has closed.
+    var onNothing: () -> Void = {}
 
     /// The time now. Screenshots pass a morning, so they come out the same at any hour.
     var now: () -> Date = { Date() }
@@ -32,9 +31,8 @@ struct MorningDebriefView: View {
 
     private var recentNight: Evening? {
         let last = MorningRecap.lastNight(now: now(), calendar: .current)
-        return model.db.eveningRank
-            .compactMap { model.db.evenings[$0] }
-            .first { $0.date == last }
+        let ranked = model.db.eveningRank.compactMap { model.db.evenings[$0] }.first { $0.date == last }
+        return ranked ?? model.db.evenings.values.first { $0.date == last }
     }
 
     var body: some View {
@@ -64,11 +62,12 @@ struct MorningDebriefView: View {
                         NightDraftCard(draft: draft,
                                        onReview: { flow in isPresented = false; onOpenDraft(flow) },
                                        onNotANightOut: { draft.notANightOut(); isPresented = false },
-                                       fallback: { prompt })
+                                       onNothing: { isPresented = false; onNothing() })
                     } else if let night = recentNight {
                         recap(night)
                     } else {
-                        prompt
+                        // The night was deleted meanwhile: nothing to say, and nothing to ask here.
+                        Color.clear.frame(height: 1).onAppear { isPresented = false }
                     }
                 }
                 .padding(Theme.spaceXL)
@@ -189,38 +188,6 @@ struct MorningDebriefView: View {
             }
             Button(action: { isPresented = false }) {
                 Text("Looks good")
-                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    .frame(maxWidth: .infinity).padding(.vertical, 15)
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border, lineWidth: 1))
-            }
-        }
-        .padding(.top, Theme.spaceXL)
-    }
-
-    @ViewBuilder
-    private var prompt: some View {
-        Text(detectedPlace != nil ? "Looks like you were at \(detectedPlace!)." : "Did you go out last night?")
-            .font(Theme.body).foregroundColor(Theme.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, Theme.spaceXS)
-        VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            Image(systemName: "moon.stars.fill").font(Theme.display).foregroundColor(Theme.textSecondary)
-                .accessibilityHidden(true)
-            Text("Log it before the details fade.")
-                .font(Theme.title).foregroundColor(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Theme.spaceXL).background(Theme.surface).cornerRadius(Theme.radiusLG).padding(.top, Theme.spaceXL)
-        VStack(spacing: 10) {
-            Button(action: { isPresented = false; onStartNight() }) {
-                Text("Log last night")
-                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.onAccent)
-                    .frame(maxWidth: .infinity).padding(.vertical, 15)
-                    .background(Theme.accent).cornerRadius(Theme.radiusLG)
-            }
-            Button(action: { isPresented = false }) {
-                Text("Nothing to log")
                     .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                     .frame(maxWidth: .infinity).padding(.vertical, 15)
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border, lineWidth: 1))
@@ -608,7 +575,7 @@ final class AutoDraftModel: ObservableObject {
         case drafting
         /// A draft to review.
         case ready
-        /// Nothing sure enough to offer: the debrief shows the plain "Log last night" prompt.
+        /// Nothing sure enough to offer: the debrief doesn't come up, or closes.
         case nothing
     }
 
@@ -824,26 +791,27 @@ final class AutoDraftModel: ObservableObject {
         return NightDraftRules.hasDraftMaterial(NightDraftRules.addingEvents(nightEvents, to: stops))
     }
 
-    /// The night "+" (`fromPlus`) or "Log last night" opens as a draft, or nil for New night out
-    /// as usual: only once your nights have loaded, and never a night you said wasn't a night
-    /// out (unless new photos came since). RootView's `openLastNightDraft`.
-    /// `hasTypedDraft`: a night you were in the middle of logging is saved on the phone. "+" opens
-    /// that one; what you typed comes before what the phone worked out.
-    static func nightToDraft(fromPlus: Bool, hasTypedDraft: Bool = false, now: Date, calendar: Calendar,
-                             loggedNightDates: Set<String>, libraryApplied: Bool,
-                             sources: NightDraftSources,
-                             dismissals: NightDraftDismissalStore = .shared) async -> String? {
-        if fromPlus, hasTypedDraft { return nil }
-        let night = fromPlus
-            ? NightDraftRules.plusDraftNight(now: now, calendar: calendar, loggedNightDates: loggedNightDates)
-            : NightDraftRules.promptNight(now: now, calendar: calendar, loggedNightDates: loggedNightDates,
-                                          debriefShownNight: nil)
-        guard libraryApplied, let night,
-              // The calendar is read off the main thread, so the tap never hitches.
-              await hasMaterialAsync(nightDate: night, sources: sources, calendar: calendar, now: now,
-                                     dismissals: dismissals)
-        else { return nil }
-        return night
+    /// The draft for `night` from this phone, with what the account knows: the places on its logged
+    /// nights, the ones it picked instead of a guess, and anything answered on the draft before.
+    static func onThisPhone(_ night: String, model: AppModel, feedback: DeepvisionFeedbackOutbox? = nil) -> AutoDraftModel {
+        AutoDraftModel(nightDate: night, sources: DeviceNightDraftSources.shared,
+                       loggedPlaces: { [weak model] in
+                           guard let db = model?.db else { return [] }
+                           return await PlaceHistory.loadLoggedPlaces(db)
+                       },
+                       corrections: PlaceCorrectionStore(), feedback: feedback, edits: NightDraftEditStore())
+    }
+
+    /// Built, for a check that waits for it (`build` goes on by itself past `seconds`): true when there
+    /// is a draft to show.
+    func isReady(within seconds: TimeInterval) async -> Bool {
+        Task { await buildIfNeeded() }
+        let end = ProcessInfo.processInfo.systemUptime + seconds
+        repeat {
+            // Lets the build start, and asks again after it.
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        } while phase == .drafting && !Task.isCancelled && ProcessInfo.processInfo.systemUptime < end
+        return phase == .ready
     }
 
     /// Something on the draft was answered or changed (a stop, the name, who sees it), so closing it
@@ -853,14 +821,8 @@ final class AutoDraftModel: ObservableObject {
     }
     private var isPutAway = false
 
-    /// Whether this draft, on screen, stays when `night`'s is asked for: it is that night's, or it has
-    /// answers a new one would lose.
-    func staysOnScreen(asking night: String) -> Bool {
-        isEdited || (night == nightDate && phase != .nothing)
-    }
-
     /// "Not a night out": kept on this phone for this night, with the photos its window has now,
-    /// so "+", the debrief and New night out don't offer it again (`NightDraftDismissalStore`).
+    /// so the feed, the debrief and New night out don't offer it again (`NightDraftDismissalStore`).
     /// What was answered on the draft is forgotten too (`putAway`).
     func notANightOut() {
         putAway()
@@ -1603,9 +1565,21 @@ final class NightDraftDismissalStore {
     }
 
     func dismiss(nightDate: String, sources: NightDraftSources, calendar: Calendar, now: Date = Date()) {
+        save(nightDate, Self.windowPhotoIds(nightDate: nightDate, sources: sources, calendar: calendar), at: now)
+    }
+
+    /// The same from a tap on the feed, with the photo library read off the main thread.
+    @MainActor
+    func dismissFromFeed(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
+                         now: Date = Date()) async {
+        guard let window = NightDraftRules.photoWindow(nightDate: nightDate, calendar: calendar) else { return }
+        let photos = await sources.loadPhotos(in: window)
+        save(nightDate, photos.map(\.id), at: now)
+    }
+
+    private func save(_ nightDate: String, _ photoIds: [String], at now: Date) {
         var value = all
-        value.dismiss(nightDate: nightDate,
-                      photoIds: Self.windowPhotoIds(nightDate: nightDate, sources: sources, calendar: calendar), at: now)
+        value.dismiss(nightDate: nightDate, photoIds: photoIds, at: now)
         if let data = value.encoded() { defaults.set(data, forKey: Self.key) }
     }
 
@@ -1812,14 +1786,13 @@ final class ResumeOnce: @unchecked Sendable {
 /// its stops ("Change", "Were you here?"), "Add a place", its photos, the permission row when one
 /// would help (`PermissionNudgeRule`) and "Only me". Then "Rank it →" goes straight to ranking, so the
 /// rank is part of the post. "Log another night" is for when last night isn't the one to log. With
-/// nothing to offer it shows `fallback`, the plain
-/// "Log last night" prompt, with the row under it when a permission is why.
-struct NightDraftCard<Fallback: View>: View {
+/// nothing to offer it says so to `onNothing`, and never asks about the night itself.
+struct NightDraftCard: View {
     @ObservedObject var draft: AutoDraftModel
     /// Opens the add flow on the draft's night (`opened`).
     let onReview: (FlowState) -> Void
     let onNotANightOut: () -> Void
-    @ViewBuilder let fallback: () -> Fallback
+    var onNothing: () -> Void = {}
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     /// "Rank it", while its photos load.
@@ -1839,12 +1812,13 @@ struct NightDraftCard<Fallback: View>: View {
     var body: some View {
         Group {
             switch draft.phase {
-            case .drafting: drafting
+            // With nothing, it's closing: no change on the way out.
+            case .drafting, .nothing: drafting
             case .ready: ready
-            case .nothing:
-                fallback()
-                permissionRow(hasStops: false)
             }
+        }
+        .onChange(of: draft.phase, initial: true) { _, phase in
+            if phase == .nothing { onNothing() }
         }
         // By draft: a second one put in this card's place has to be built too, or it says
         // "Drafting last night…" for good.
@@ -2371,7 +2345,7 @@ final class FixtureNightDraftSources: NightDraftSources {
 /// here?"), Le Bain at 11 PM with 6 photos, Pacha at 1:10 AM with 8. No real people.
 @MainActor
 enum AutoDraftShots {
-    static let screens = ["autodraft-card", "autodraft-photo-ask", "autodraft-fallback", "autodraft-log",
+    static let screens = ["autodraft-card", "autodraft-photo-ask", "autodraft-log",
                           "autodraft-changed", "autodraft-yes", "autodraft-no", "autodraft-photos-denied",
                           "autodraft-photos-limited"]
     static let nightDate = "2026-12-12"
@@ -2476,8 +2450,8 @@ enum AutoDraftShots {
                               thumbnails: pictures)
     }
 
-    /// Nothing sure enough: the plain prompt.
-    static func fallback() -> AutoDraftModel {
+    /// Nothing sure enough to offer.
+    static func nothing() -> AutoDraftModel {
         AutoDraftModel(nightDate: nightDate, readyStops: [],
                        sources: FixtureNightDraftSources(photoAccess: .denied))
     }
@@ -2516,8 +2490,6 @@ struct AutoDraftShotScreen: View {
             debrief(AutoDraftShots.draft())
         case "autodraft-photo-ask":
             debrief(AutoDraftShots.draft(photoAccess: .notAsked, withPhotos: false))
-        case "autodraft-fallback":
-            debrief(AutoDraftShots.fallback())
         case "autodraft-changed":
             // After Change: Le Bain swapped for the other place nearby (the menu itself is a
             // system menu and doesn't draw in a snapshot).
@@ -2548,7 +2520,7 @@ struct AutoDraftShotScreen: View {
     /// screen here came out changed.
     static func debrief(_ draft: AutoDraftModel, auth: AuthModel) -> MorningDebriefView {
         MorningDebriefView(model: AppModel(), auth: auth, isPresented: .constant(true),
-                           onEditNight: { _ in }, onStartNight: {}, draft: draft,
+                           onEditNight: { _ in }, draft: draft,
                            now: { AutoDraftShots.morning })
     }
 }

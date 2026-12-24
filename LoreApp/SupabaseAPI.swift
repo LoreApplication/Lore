@@ -2093,9 +2093,10 @@ final class SupabaseAPI {
 
     /// Redeems the invite (when there is a code) and inserts the profile with the new login's
     /// token, then stores the session. If either request fails nothing is stored and the new
-    /// session is signed out.
+    /// session is signed out. `keepsSessionIfTaken`: not when only the username was taken, for a
+    /// caller that tries another one with the same `auth`.
     private func finishSignUp(_ auth: SBAuthResponse, username: String, phone: String?,
-                              codeUsed: String) async throws {
+                              codeUsed: String, keepsSessionIfTaken: Bool = false) async throws {
         let token = auth.accessToken
         let created: Data
         var insertSent = false
@@ -2125,6 +2126,7 @@ final class SupabaseAPI {
                 save(auth, username: existing)
                 return
             }
+            if keepsSessionIfTaken, (error as? Err)?.isUniqueViolation == true { throw Err.api(usernameTakenMessage) }
             await revokeSession(token)
             if let e = error as? Err {
                 if case .api = e { throw e }
@@ -2301,7 +2303,8 @@ final class SupabaseAPI {
         if await usernameIsFree(username) == false { throw Err.api(usernameTakenMessage) }
         do {
             try await finishSignUp(held.auth, username: username, phone: phone,
-                                   codeUsed: inviteCode.trimmingCharacters(in: .whitespaces).uppercased())
+                                   codeUsed: inviteCode.trimmingCharacters(in: .whitespaces).uppercased(),
+                                   keepsSessionIfTaken: true)
         } catch Err.api(let message) where message == signUpUnfinishedMessage {
             throw Err.api(appleSignUpUnfinishedMessage)
         }

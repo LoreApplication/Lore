@@ -229,6 +229,52 @@ final class ImportOnePageTests: XCTestCase {
         XCTAssertTrue(ImportEditStore(defaults: defaults, userId: { "user-b" }).all.isEmpty)
     }
 
+    /// Taking off the stop from the calendar takes its name off the night too. Typed again, the name
+    /// was the suggested one, so it wasn't kept, and was gone after coming back.
+    func testANameTypedAgainAfterTakingItsStopOffIsKept() async throws {
+        let suggested = ImportCard(date: "2026-12-05", stops: [
+            MatchedStop(id: "e", place: dante, alternatives: [], arrivedAt: at(5, 20), photoCount: 0,
+                        eventTitle: "WV Holiday Bar Crawl", timeZone: newYork),
+            MatchedStop(id: "p", place: smalls, alternatives: [], arrivedAt: at(5, 22), photoCount: 2,
+                        eventTitle: nil, timeZone: newYork, photoIds: ["a", "b"]),
+        ])
+        var left = suggested
+        left.removeStop("e")
+        XCTAssertEqual(left.title, "")
+        var back = suggested
+        back.apply(left.edits(since: suggested))
+        XCTAssertEqual(back.title, "")
+        left.title = "WV Holiday Bar Crawl"
+        back = suggested
+        back.apply(left.edits(since: suggested))
+        XCTAssertEqual(back.stops.map(\.id), ["p"])
+        XCTAssertEqual(back.title, "WV Holiday Bar Crawl")
+    }
+
+    /// Your nights finished loading while the next one's places were looked up: a night you've logged
+    /// came up anyway, and keeping it logged it twice.
+    func testANightThatTurnsOutToBeLoggedDuringTheLookupIsPassedOver() async throws {
+        final class Slow: ImportPlaceSearching {
+            let all: [ImportPlace]
+            var onLookup: () -> Void = {}
+            init(_ all: [ImportPlace]) { self.all = all }
+            func places(nearLatitude latitude: Double, longitude: Double) async throws -> [ImportPlace] {
+                onLookup()
+                return all
+            }
+            func places(named name: String, city: String?, near: ImportSpot?) async throws -> [ImportPlace] { all }
+        }
+        let places = Slow([dante, employeesOnly]), now = at(13, 12), defaults = self.defaults!
+        let m = NightImportModel(calendar: NoCalendar(), photos: Library(found: photos(5, 21, dante) + photos(8, 21, dante)),
+                                 places: places, skipped: SkippedNightStore(defaults: defaults, userId: { "user-a" }),
+                                 now: { now }, timeZone: newYork)
+        var logged: Set<String> = []
+        m.loggedDates = { logged }
+        places.onLookup = { logged = ["2026-12-08"] }
+        await m.scan()
+        XCTAssertEqual(try card(m).date, "2026-12-05")
+    }
+
     /// Kept or put away, a night's changes are done with, and the next night starts as suggested.
     func testTheNextNightHasNoneOfTheLastOnesChanges() async throws {
         let edits = ImportEditStore(defaults: defaults, userId: { "user-a" })

@@ -2,7 +2,7 @@ import XCTest
 @testable import LoreCore
 
 /// Explore v1's map logic: routes from a night's stops, the time control, the sheet's copy,
-/// "Try this night", and the empty v2 seam.
+/// the plan "Try this night" makes, and the empty v2 seam.
 final class ExploreMapTests: XCTestCase {
     private var nyc: Calendar = {
         var c = Calendar(identifier: .gregorian)
@@ -217,41 +217,18 @@ final class ExploreMapTests: XCTestCase {
                        "at 3 AM Saturday is still tonight, so it gets its weekday")
     }
 
-    func testTryThisNightNamesPlacesNeverThePerson() throws {
+    /// The plan Try this night makes: the night's places in order, never the person, their title or
+    /// who they were with. A stop with no spot on the map comes by name.
+    func testTryThisNightIsThePlacesNeverThePerson() throws {
         let route = try XCTUnwrap(ExploreRouteBuilder.route(
             id: "n1", kind: .friend, nightId: "n1", ownerId: "sam", ownerUsername: "samokafor",
             ownerDisplayName: "Sam Okafor", title: "Karaoke for Kemi", score: 9.2, nightDate: "2026-12-12",
             withLine: "Kemi", stops: [noodle, song, insa]))
-        let text = exploreTryThisNightText(route: route, shouldDo: false)
-        XCTAssertEqual(text, "Try this night: Noodle Bar → Song Room → Insa\nFound on Lore")
-        XCTAssertFalse(text.contains("Sam"))
-        XCTAssertFalse(text.contains("Kemi"), "the title and company line stay in Lore")
-        let pick = ExploreRoute(id: "p", kind: .pick, title: "Jazz, then a late plate",
-                                stops: [ExploreStop(name: "Smalls", coordinate: noodle.coordinate!)],
-                                note: "Music around 9, a late plate after 11")
-        XCTAssertEqual(exploreTryThisNightText(route: pick, shouldDo: false),
-                       "Try this night: Smalls\nMusic around 9, a late plate after 11\nFound on Lore")
-    }
-
-    /// Regression: with Explore v2 on, a night's ••• shared "…We should do this 🙌" but Explore's
-    /// own Try this night button still sent the v1 "Try this night: … Found on Lore" text.
-    func testTryThisNightFollowsExploreV2() throws {
-        let route = try XCTUnwrap(ExploreRouteBuilder.route(
-            id: "n1", kind: .friend, nightId: "n1", ownerId: "sam", ownerUsername: "samokafor",
-            ownerDisplayName: "Sam Okafor", title: "Karaoke for Kemi", score: 9.2, nightDate: "2026-12-12",
-            withLine: "Kemi", stops: [noodle, song, insa]))
-        XCTAssertEqual(exploreTryThisNightText(route: route, shouldDo: true),
-                       "Noodle Bar → Song Room → Insa. We should do this 🙌")
-        XCTAssertEqual(exploreTryThisNightText(route: route),
-                       exploreTryThisNightText(route: route, shouldDo: LaunchFlags.exploreV2))
-        let text = exploreTryThisNightText(route: route, shouldDo: true)
-        XCTAssertFalse(text.contains("Sam") || text.contains("Kemi") || text.contains("Karaoke"),
-                       "still names the places, never the person or their title")
-        let pick = ExploreRoute(id: "p", kind: .pick, title: "Jazz, then a late plate",
-                                stops: [ExploreStop(name: "Smalls", coordinate: noodle.coordinate!)],
-                                note: "Music around 9, a late plate after 11")
-        XCTAssertEqual(exploreTryThisNightText(route: pick, shouldDo: true),
-                       "Smalls. We should do this 🙌\nMusic around 9, a late plate after 11")
+        let plan = try XCTUnwrap(NightPlan.copy(of: route))
+        XCTAssertEqual(plan.stops.map(\.name), ["Noodle Bar", "Song Room", "Insa"])
+        XCTAssertEqual(plan.start.coordinate, noodle.coordinate)
+        let text = plan.shareText(title: plan.title(weekday: "Saturday"), dateLabel: "Sat, Dec 19", hour: 21, link: nil)
+        XCTAssertFalse(text.contains("Sam") || text.contains("Kemi") || text.contains("Karaoke"), text)
     }
 
     // MARK: v2 seam

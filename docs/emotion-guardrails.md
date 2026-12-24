@@ -61,6 +61,8 @@ Every Lore feature should make people feel the right thing and never the wrong o
 ### Map / Tonight / explore
 - **Evoke:** anticipation. **Avoid:** pressure and creepiness.
 - Never live locations, and never "out right now". A friend's night shows only once it's posted, and only if you can already read it.
+- Explore leads with one night (Noah, Dec 23 2026; `ExploreLead` in LoreCore), with why: "Ava's #2 night", only while it's in her top 10, else whose it is and when. The closest people come first. It's always in your home area, never one you were on, and never says tonight is busy or that anyone is there. With no friend's night, a Lore pick leads under its own label. What you opened stays on your phone.
+- "Try this night" on an open night makes it a plan of yours: its places in order, never whose night it was, and never someone's place.
 - Strangers only as an aggregate glow or unnamed routes. Each rule is a row in `algo_params`, so it can be raised:
   - Heat needs **≥ 3 different people** per place or cell, from public nights on public accounts, each night at least 3 h old.
   - Crowd routes need **≥ 3 people** and are shown **the next day** at the earliest (Weekend and Month only, never Now).

@@ -1379,6 +1379,8 @@ struct FeedNightFooter: View {
     /// On the feed's short card: Hall of Fame is one line, and the row sits closer. The full page
     /// has the whole line with its faces.
     var compact = false
+    /// False where the page has its own Try this night button: the ••• leaves it out.
+    var triesInMenu = true
     @State private var showShareCard = false
     @State private var showCompare = false
     /// "+ Add to my night" (overlapping nights, behind the flag).
@@ -1513,7 +1515,8 @@ struct FeedNightFooter: View {
 
     /// "Try this night", first in the •••, on a night that offers it (never your private one).
     private var tryAction: (() -> Void)? {
-        guard post.offersTryThisNight(me: SupabaseAPI.shared.userId, ownPrivate: ownVisibility.isPrivate(post.nightId)),
+        guard triesInMenu,
+              post.offersTryThisNight(me: SupabaseAPI.shared.userId, ownPrivate: ownVisibility.isPrivate(post.nightId)),
               let route = post.tryRoute else { return nil }
         return { TryThisNightSharer.present(route) }
     }
@@ -1549,6 +1552,9 @@ struct FeedNightSkyPage: View {
 
     @State private var pager: PhotoPage?
     @State private var showShareCard = false
+    /// The night as a plan of yours, over the page.
+    @State private var trying: WeekDraft?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// False only while the page waits to fade in (Reduce Motion).
     @State private var shown: Bool
     /// The top bar's chrome, from the words' frame. The frame itself isn't kept: it changes on
@@ -1615,6 +1621,20 @@ struct FeedNightSkyPage: View {
         }
         // The face and name, and the people in the footer, open profiles from here.
         .friendProfileHost()
+        .modifier(TryNightChrome(draft: $trying))
+        .onAppear { if !FeedPostCard.isOwn(post) { ExploreLeadStore.shared.opened(post.nightId) } }
+    }
+
+    /// A friend's night to try. Your own keeps it in the •••.
+    private var tryPlan: NightPlan? {
+        guard !FeedPostCard.isOwn(post),
+              post.offersTryThisNight(me: SupabaseAPI.shared.userId, ownPrivate: nil) else { return nil }
+        return post.plan
+    }
+
+    private func open(_ plan: NightPlan) {
+        let draft = WeekDraft.trying(plan)
+        withAnimation(Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion)) { trying = draft }
     }
 
     /// Reduce Motion: the page is there at once and its content fades in.
@@ -1636,7 +1656,12 @@ struct FeedNightSkyPage: View {
                                 hasRanked: RankedCopies.copy(of: nightId) != nil, topPadding: Theme.spaceLG)
                     .padding(.horizontal, Self.cardEdge)
             }
-            FeedNightFooter(post: $post, showScore: showScore)
+            if let plan = tryPlan {
+                TryNightButton { open(plan) }
+                    .padding(.horizontal, Self.cardEdge)
+                    .padding(.top, Theme.spaceLG)
+            }
+            FeedNightFooter(post: $post, showScore: showScore, triesInMenu: FeedPostCard.isOwn(post))
                 .padding(.horizontal, Self.textEdge - CGFloat(SpruceCard.textInset))
                 .padding(.top, Theme.spaceXS)
             // The route on its map, as your own night's page has it.

@@ -469,4 +469,16 @@ public enum AppleMapsLink {
         parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return parts.url
     }
+
+    /// Opens Apple Maps on directions through these spots in order (iOS 18.4 and later). Nil with
+    /// fewer than two.
+    public static func directions(through spots: [ExploreCoordinate]) -> URL? {
+        guard spots.count >= 2, var parts = URLComponents(string: "https://maps.apple.com/directions") else { return nil }
+        let last = spots.count - 1
+        parts.queryItems = spots.enumerated().map { i, at in
+            let name = i == 0 ? "source" : i == last ? "destination" : "waypoint"
+            return URLQueryItem(name: name, value: String(format: "%.6f,%.6f", at.latitude, at.longitude))
+        }
+        return parts.url
+    }
 }

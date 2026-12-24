@@ -7106,8 +7106,8 @@ extension SupabaseAPI {
             "date": "gte.\(since)",
             "order": "date.desc,created_at.desc",
             "limit": "\(SupabaseAPI.exploreNightsLimit)",
-            "select": "id,user_id,title,person,date,score,created_at,"
-                + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes,latitude,longitude)",
+            // `stops(*)` says which stops are someone's place (`place_kind`); the tags, who was there.
+            "select": "id,user_id,title,person,date,score,created_at,rank_index,stops(*),night_tags(tagged_user_id)",
         ])
         let nights = try decode([SBNight].self, data).filter { !isBlocked($0.userId) }
         var owners: [String: SBProfile] = [:]

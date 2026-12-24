@@ -680,6 +680,7 @@ final class AuthModel: ObservableObject {
         // The friends' nights this account has scrolled past, and what was on them.
         WeekSeenStore.shared.clear()
         SeenAgainStore.shared.clear()
+        ExploreLeadStore.shared.clear()
         // The plans you sent and joined.
         WeekPlans.shared.clear()
         // A place shared from Maps that was still waiting to be shown.

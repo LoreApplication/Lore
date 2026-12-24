@@ -2,7 +2,7 @@ import Foundation
 
 // Explore v1 (mockups/people-search R7–R9, behind `LaunchFlags.exploreTab`): the pure logic
 // behind the map. Routes from a night's stops, the time control's windows, the sheet's copy,
-// the "Try this night" text, and the seam for the server modules that come later (heat, crowd
+// and the seam for the server modules that come later (heat, crowd
 // routes, trends, the crown). No MapKit here: coordinates are plain numbers, so it all tests
 // on a Mac in seconds.
 //
@@ -186,11 +186,17 @@ public struct ExploreRoute: Identifiable, Equatable {
     public let withLine: String?
     /// A Pick's loose times ("Music around 9, dinner after 11").
     public let note: String?
+    /// A friend's night: its place among their own nights (1 is their best). Shown only where
+    /// `FriendRank` lets it.
+    public let ownerRank: Int?
+    /// A friend's night you're tagged on.
+    public let includesYou: Bool
 
     public init(id: String, kind: ExploreRouteKind, nightId: String? = nil, ownerId: String? = nil,
                 ownerUsername: String? = nil, ownerDisplayName: String? = nil, ownerAvatarURL: String? = nil,
                 title: String, score: Double? = nil, nightDate: String? = nil, stops: [ExploreStop],
-                stopNames: [String]? = nil, withLine: String? = nil, note: String? = nil) {
+                stopNames: [String]? = nil, withLine: String? = nil, note: String? = nil,
+                ownerRank: Int? = nil, includesYou: Bool = false) {
         self.id = id
         self.kind = kind
         self.nightId = nightId
@@ -206,6 +212,8 @@ public struct ExploreRoute: Identifiable, Equatable {
         let trimmed = withLine?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.withLine = trimmed.isEmpty ? nil : trimmed
         self.note = note
+        self.ownerRank = ownerRank
+        self.includesYou = includesYou
     }
 
     /// Where the face sits: the first stop.
@@ -260,15 +268,16 @@ public enum ExploreRouteBuilder {
     public static func route(id: String, kind: ExploreRouteKind, nightId: String?, ownerId: String? = nil,
                              ownerUsername: String? = nil, ownerDisplayName: String? = nil,
                              ownerAvatarURL: String? = nil, title: String, score: Double?,
-                             nightDate: String?, withLine: String? = nil,
-                             stops: [ExploreStopInput]) -> ExploreRoute? {
+                             nightDate: String?, withLine: String? = nil, ownerRank: Int? = nil,
+                             includesYou: Bool = false, stops: [ExploreStopInput]) -> ExploreRoute? {
         let drawn = points(stops)
         guard !drawn.isEmpty else { return nil }
         return ExploreRoute(id: id, kind: kind, nightId: nightId, ownerId: ownerId,
                             ownerUsername: ownerUsername, ownerDisplayName: ownerDisplayName,
                             ownerAvatarURL: ownerAvatarURL, title: title, score: score,
                             nightDate: nightDate, stops: drawn,
-                            stopNames: ordered(stops).map(\.name), withLine: withLine)
+                            stopNames: ordered(stops).map(\.name), withLine: withLine,
+                            ownerRank: ownerRank, includesYou: includesYou)
     }
 
     /// How many stops are drawn at each step of a tapped route's reveal: 1, 2, … n, one leg at
@@ -488,26 +497,6 @@ public func exploreCardWhen(nightDate: String?, now: Date = Date(), calendar: Ca
     let otherYear = stored.component(.year, from: date) != stored.component(.year, from: tonight)
     let format = days >= 0 && days < 7 ? "EEE" : (otherYear ? "MMM d, yyyy" : "MMM d")
     return DateLabelFormatters.shared.string(date, format, locale: Locale(identifier: "en_US_POSIX"), calendar: stored)
-}
-
-// MARK: - Try this night
-
-/// "Try this night" goes straight to the share sheet with the route, so the group chat does the
-/// rest. It's an idea, not a plan. The text names the places, never the person whose night it
-/// was, so nothing about them leaves Lore.
-/// With Explore v2 on (`LaunchFlags.exploreV2`, on in every build) it is the same "We should do
-/// this 🙌" text a night's ••• shares (`TryThisNight.shouldDoMessage`), still without the title (a
-/// friend's title can name them) and without a link.
-public func exploreTryThisNightText(route: ExploreRoute, shouldDo: Bool = LaunchFlags.exploreV2) -> String {
-    let names = route.stopNames.isEmpty ? route.stops.map(\.name) : route.stopNames
-    if shouldDo {
-        return TryThisNight.shouldDoMessage(title: "", stops: names, nightLink: nil, isPublic: false,
-                                            note: route.kind == .pick ? route.note : nil).text
-    }
-    var lines = ["Try this night: " + names.joined(separator: " → ")]
-    if route.kind == .pick, let note = route.note { lines.append(note) }
-    lines.append("Found on Lore")
-    return lines.joined(separator: "\n")
 }
 
 // MARK: - Server modules (v2 seam)

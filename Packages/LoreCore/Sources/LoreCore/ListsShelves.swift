@@ -111,12 +111,15 @@ public enum ListsShelves {
 
     /// The shelf for one kind, from the user's own ranking. Order is the ranked list's
     /// (`catRanks`), best first; equal scores keep that order. A place visited on several nights
-    /// shows once, at its best-ranked visit. Ids with no stop behind them are skipped.
+    /// shows once, at its best-ranked visit. Ids with no stop behind them are skipped, and so is a
+    /// stop you haven't ranked beside ones you have: it has no place in the order yet.
     public static func shelf(_ kind: ListShelfKind, db: AppDatabase, scores: [String: Double]) -> ListShelf {
         var seen: Set<String> = []
         var spots: [ListShelfSpot] = []
-        for id in db.catRanks[kind.category] ?? [] {
-            guard let v = db.items[id] else { continue }
+        let ids = db.catRanks[kind.category] ?? []
+        let anyRanked = ids.contains { db.items[$0]?.bucket != nil }
+        for id in ids {
+            guard let v = db.items[id], v.bucket != nil || !anyRanked else { continue }
             let key = nameKey(v.name)
             guard !key.isEmpty, seen.insert(key).inserted else { continue }
             let area = v.area?.trimmingCharacters(in: .whitespacesAndNewlines)

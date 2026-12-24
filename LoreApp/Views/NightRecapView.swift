@@ -75,6 +75,8 @@ struct NightRecapView: View {
     @StateObject private var nudge: ShareNudgeModel
     /// Overlapping nights (flag on): friends' linked copies of this night. Nil keeps the page as today.
     @StateObject private var shared: SharedNightModel
+    /// "I was there" on the shared route, and what it added while this page is open.
+    @StateObject private var wereThere: RouteWereYouThereModel
     /// PR screenshots only: the shared night is already loaded (on a fake service) and the page is
     /// drawn with the flag on, whatever it is set to. Nil everywhere else.
     private let sharedPreview: Bool
@@ -105,7 +107,8 @@ struct NightRecapView: View {
     @ScaledMetric(relativeTo: .subheadline) private var skyPeopleSize: CGFloat = 14.5
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
-         sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false) {
+         sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false,
+         wereThere: RouteWereYouThereModel? = nil) {
         self.eveningId = eveningId
         self.opensShareCard = opensShareCard
         self._model = ObservedObject(wrappedValue: model)
@@ -113,6 +116,7 @@ struct NightRecapView: View {
         self.fixture = fixture
         _nudge = StateObject(wrappedValue: ShareNudgeModel(nightId: eveningId))
         _shared = StateObject(wrappedValue: sharedPreview ?? SharedNightModel())
+        _wereThere = StateObject(wrappedValue: wereThere ?? RouteWereYouThereModel())
         self.sharedPreview = sharedPreview != nil
         let ev = model.db.evenings[eveningId]
         _commentsPost = State(initialValue: FeedPost(
@@ -134,9 +138,29 @@ struct NightRecapView: View {
     /// `LaunchFlags.overlappingNights`, or on for a screenshot preview.
     private var overlapOn: Bool { sharedPreview || LaunchFlags.overlappingNights }
 
-    /// Overlapping nights (flag on): the linked shared night, when there is one to show.
+    /// Overlapping nights (flag on): the linked shared night, when there is one to show, with your
+    /// own stops as they are on this phone now.
     private var sharedDisplay: SharedNightDisplay? {
-        !hidesSharing && OverlapUI.showsSharedSection(shared.display, flag: overlapOn) ? shared.display : nil
+        guard !hidesSharing, OverlapUI.showsSharedSection(shared.display, flag: overlapOn) else { return nil }
+        return wereThere.route(shared.display, mine: orderedStops)
+    }
+
+    /// What the shared route's rows can do: your own saved night, signed in.
+    @MainActor
+    private func routeActions(_ display: SharedNightDisplay) -> SharedRouteActions {
+        let mine = orderedStops
+        let canSave = onServer && !deleting && (sharedPreview || SupabaseAPI.shared.userId != nil)
+        return SharedRouteActions(
+            keepsFaces: !wereThere.added.isEmpty,
+            offers: { RouteWereYouThere.offers($0, on: display, mine: mine, canSave: canSave) },
+            justAdded: { wereThere.justAdded($0) },
+            failure: { wereThere.failures[$0.id] },
+            add: { wereThere.add($0, on: display, nightId: eveningId, app: model) },
+            edit: { stop in
+                guard let id = stop.myStopId else { return }
+                editing = EditNightOpen(focus: .stop(id))
+            },
+            undo: { wereThere.undo($0, nightId: eveningId, app: model) })
     }
 
     /// The evening this night is about, so a New Year's Eve logged at 2 AM (dated Jan 1) still
@@ -417,16 +441,25 @@ struct NightRecapView: View {
             // `#nMap`: the route on a map card, when the stops have places.
             if NightRouteMapCard.hasPlaces(orderedStops) {
                 NightRouteMapCard(stops: orderedStops, drawn: fixture?.drawsMap == true)
+                    // Drawn again around the stops when one is added or taken off.
+                    .id(orderedStops.map(\.id))
                     .padding(.top, Theme.spaceMD)
             }
-            Group {
-                if let display = sharedDisplay, display.pathsDiffer {
-                    SharedRouteList(display: display)
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                // A stop just added stays on the list it was added from, even if that means everyone
+                // was everywhere.
+                if let display = sharedDisplay, display.pathsDiffer || !wereThere.added.isEmpty {
+                    SharedRouteList(display: display, actions: routeActions(display))
                         .padding(.horizontal, Self.textEdge - Self.cardEdge)
                 } else {
                     route
                 }
+                RouteAddStopButton { editing = EditNightOpen(focus: .addStop) }
+                    .padding(.horizontal, Self.textEdge - Self.cardEdge)
+                    .disabled(deleting)
             }
+            .onAppear { wereThere.note(orderedStops) }
+            .onChange(of: orderedStops.map(\.id)) { _, _ in wereThere.note(orderedStops) }
             .padding(.top, Theme.spaceXL)
             .background(alignment: .top) { scrollMarker(NightPageAnchor.route, barBottom: barBottom) }
             // Layout spruce-up 3's "the details", kept, after the stops.

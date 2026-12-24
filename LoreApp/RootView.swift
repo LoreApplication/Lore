@@ -676,7 +676,7 @@ final class AppModel: ObservableObject {
                             bucket: v.bucket,
                             categoryRank: v.bucket == nil ? nil : d.catRanks[v.category]?.firstIndex(of: sid),
                             timeMinutes: v.timeMinutes,
-                            latitude: v.latitude, longitude: v.longitude)
+                            latitude: v.latitude, longitude: v.longitude, savesUnranked: v.bucket == nil)
         }
         let bucket = d.eveningBucket[nightId]
         return NewNightSave(title: ev.title, person: ev.person, date: ev.date,
@@ -2481,7 +2481,8 @@ final class AppModel: ObservableObject {
 
         // Every stop stays in this list, including ones that only exist on this phone and the
         // held-back new ones, so a real stop keeps the sort_order of its place on the timeline.
-        // A new stop has no bucket here, and `saveEditedStops` never inserts a stop without one.
+        // A new stop has no bucket here, and `saveEditedStops` only inserts one without it when it
+        // is on the night already (`savesUnranked`).
         let serverStops: [SyncStop] = ordered.map { s in
             let v = next.items[s.tmpId]
             let category = v?.category ?? s.category
@@ -2492,7 +2493,8 @@ final class AppModel: ObservableObject {
                             highlight: next.highlights.contains(s.tmpId),
                             bucket: bucket, categoryRank: rank,
                             timeMinutes: v == nil ? s.savedTime : v?.timeMinutes,
-                            latitude: v?.latitude ?? s.latitude, longitude: v?.longitude ?? s.longitude)
+                            latitude: v?.latitude ?? s.latitude, longitude: v?.longitude ?? s.longitude,
+                            savesUnranked: v != nil && bucket == nil)
         }
         let (nightRows, stopRows) = rankRows(next)
         let server = editNightServer
@@ -2732,6 +2734,109 @@ final class AppModel: ObservableObject {
             }
             self.report(messages)
         }
+    }
+
+    // MARK: "I was there" on a shared route
+
+    /// How saving a stop from "I was there" ended.
+    enum AddedStopOutcome: Equatable {
+        case saved
+        /// Not sent yet: kept on the phone with its night, and sent again, like any edit.
+        case kept
+        /// It couldn't be saved, and is off the night again.
+        case refused
+        /// Taken off before it was sent.
+        case gone
+    }
+
+    @MainActor
+    private final class AddedStopResult {
+        var outcome: AddedStopOutcome = .kept
+    }
+
+    /// Puts a stop on one of your nights with no rank, and saves it as an Edit Night save does
+    /// (`saveEditedStops`, in the same queue, kept on disk until it lands). The night has it when
+    /// this returns; the task ends with how the save went. Your rankings, and everyone else's
+    /// nights, aren't written. Nil, with nothing changed, when it couldn't be saved at all.
+    @MainActor
+    func addUnrankedStop(_ stop: UnsavedStop, to nightId: String) -> Task<AddedStopOutcome, Never>? {
+        guard isServerUUID(nightId), let userId = SupabaseAPI.shared.userId,
+              let next = RouteWereYouThere.adding(stop, to: nightId, in: db) else { return nil }
+        let base = NightEditSnapshot(nightId: nightId, in: db)
+        db = next
+        localEditCount += 1
+        refreshUnsent(nightsNotYetSaved, ownerId: userId)
+        let kept = keepEdit(nightId, ownerId: userId, removed: [], base: base)
+        let result = AddedStopResult()
+        let write = rankWrites.enqueue { @MainActor in
+            result.outcome = await self.sendUnrankedStop(stop.id, nightId: nightId, base: base, kept: kept,
+                                                         userId: userId)
+        }
+        return Task { @MainActor in
+            await write.value
+            return result.outcome
+        }
+    }
+
+    @MainActor
+    private func sendUnrankedStop(_ stopId: String, nightId: String, base: NightEditSnapshot?, kept: Int,
+                                  userId: String) async -> AddedStopOutcome {
+        // Signed out meanwhile: it stays on disk for this account.
+        guard isStillSignedIn(as: userId) else { return .kept }
+        guard db.items[stopId] != nil, let night = newNightSave(db, nightId: nightId) else {
+            editsLanded(nightId, ownerId: userId, count: min(kept, 1))
+            return .gone
+        }
+        let server = editNightServer
+        let mine = NightEditSnapshot(nightId: nightId, in: db)
+        var ordered = night.stops
+        do {
+            // As `updateNight`: after an edit that didn't get through, look before writing over it.
+            let record = outbox?.night(nightId, ownerId: userId)
+            if let record, record.isHeldForConflict || record.lastError != nil {
+                switch await checkQueuedEdit(nightId, ownerId: userId, mine: mine, server: server) {
+                case .send(let theirs):
+                    let gone = outbox?.night(nightId, ownerId: userId)?.removedStopIds ?? []
+                    ordered = keepingAddedStops(ordered, server: theirs, removed: gone)
+                // The person chooses, and the stop goes with their edit.
+                case .held: return .kept
+                case .failed(let error): throw error
+                }
+            } else if let mine {
+                outbox?.update(nightId, ownerId: userId) { $0.noteSentVersion(mine) }
+            }
+            try await server.saveEditedStops(nightId: nightId, ordered: ordered,
+                                             removed: outbox?.night(nightId, ownerId: userId)?.removedStopIds ?? [])
+        } catch {
+            guard isStillSignedIn(as: userId) else { return .kept }
+            let kind = sendFailureKind(error)
+            let line = saveFailureMessage(error, lead: AppModel.stopEditLead)
+            // Ranked while it was on its way: it is more than a tap now, so it isn't thrown away.
+            let ranked = db.items[stopId]?.bucket != nil
+            if kind == .passing || ranked,
+               editFailed(nightId, ownerId: userId, removed: [], counted: kept, base: base, reason: line, kind: kind) {
+                reportKeptEdit([line])
+                return .kept
+            }
+            guard db.items[stopId] != nil else { return .gone }
+            db = RouteWereYouThere.removing(stopId, from: nightId, in: db)
+            localEditCount += 1
+            // Nothing of it is left to send. An earlier edit still waiting stays kept.
+            refreshUnsent([nightId], ownerId: userId)
+            editsLanded(nightId, ownerId: userId, count: min(kept, 1))
+            return .refused
+        }
+        editsLanded(nightId, ownerId: userId, count: min(kept, 1))
+        return .saved
+    }
+
+    /// Takes a stop off one of your nights, as removing it on Edit night does.
+    func removeStop(_ stopId: String, from nightId: String) {
+        guard let night = db.evenings[nightId], night.stopIds.contains(stopId) else { return }
+        let opened = night.stopIds.filter { db.items[$0] != nil }
+        let stops = StopDraft.saved(opened.compactMap { db.items[$0] }, highlights: db.highlights)
+        updateNight(eveningId: nightId, title: night.title, person: night.person, date: night.date,
+                    stops: stops.filter { $0.tmpId != stopId }, opened: opened)
     }
 }
 

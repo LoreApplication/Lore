@@ -359,6 +359,19 @@ final class ActivityPromptsModel: ObservableObject {
         settle("anyone:" + night, ActivityPromptCopy.peopleAdded, me: me)
     }
 
+    /// "I was there" on one of these friends' stops, on the route of your own night: it's answered,
+    /// so "Were you there?" about their night goes, and each is a plain row.
+    func answeredOnRoute(friendNights ids: [String]) {
+        guard let me = userId() else { return }
+        for id in ids.map({ "were:" + $0.lowercased() }) {
+            store.answer(id, userId: me)
+            settled[id] = nil
+            failures[id] = nil
+            items.removeAll { $0.id == id && $0.kind == .wereYouThere }
+        }
+        rebuild()
+    }
+
     /// You ranked your own copy of a night you were asked about.
     func copiesChanged() {
         guard let me = userId() else { return }

@@ -170,13 +170,15 @@ public func venueScoresFor(_ db: AppDatabase, config: RankingConfig = .standard)
     return out
 }
 
-/// Weighted stop average for one night ("its stops average" hint).
+/// Weighted stop average for one night ("its stops average" hint). A stop with no score (not
+/// ranked) isn't counted, rather than counted as a zero.
 public func stopAverage(_ ev: Evening, scores: [String: Double], highlights: Set<String>,
                         config: RankingConfig = .standard) -> Double {
     var wsum = 0.0, w = 0.0
     for sid in ev.stopIds {
+        guard let score = scores[sid] else { continue }
         let wt = highlights.contains(sid) ? config.highlightWeight : config.unhighlightedWeight
-        wsum += (scores[sid] ?? 0) * wt
+        wsum += score * wt
         w += wt
     }
     return w > 0 ? RankingEngine.roundScore(wsum / w, config: config) : 0

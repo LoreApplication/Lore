@@ -250,6 +250,8 @@ struct LoreApp: App {
 ///   "Jules asked to be added" with Add and Ignore, and the asker's side (NightAsks.swift).
 /// - `prompts-activity`, `prompts-activity-more` (each `-dark`): Activity with the rows Lore works
 ///   out itself (ActivityPromptRows.swift).
+/// - `route-were-you-there`, `route-added` (each `-dark`): your night's shared route with "I was there"
+///   on a friend's stop, and that stop once it's yours (RouteWereYouThereViews.swift).
 /// - `signup-first-launch`: a new install's first screen, Sign up. `signup-invited` (`-dark`):
 ///   sign-up opened from an invite link holding a spot on WV Holiday Bar Crawl.
 ///   Each `night…` screen also takes `-dark` (`night-public-dark`): dark appearance.
@@ -631,6 +633,8 @@ struct ScreenshotHarness: View {
             case let name where NightAskShots.screens.contains(name): NightAskShotScreen(name: name)
             // Activity's own rows: "Were you there?", a friend's new nights, a year ago tonight.
             case let name where ActivityPromptShots.screens.contains(name): ActivityPromptShotScreen(name: name)
+            // A shared night's route: "I was there" on a friend's stop, and just after it.
+            case let name where RouteWereYouThereShots.screens.contains(name): RouteWereYouThereShot(name: name)
             case "feed-picks", "feed-picks-dark": PicksShelfShot()
             // The week's rhythm (WeekRhythmShots.swift): the mockup's Monday, Thursday and Saturday.
             case let name where name.hasPrefix("week-"): WeekShotScreen(name: name)

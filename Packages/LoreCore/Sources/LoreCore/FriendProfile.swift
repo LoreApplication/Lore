@@ -61,6 +61,25 @@ public struct TogetherSummary: Equatable, Sendable {
     }
 }
 
+/// What someone likes, under their name: a few, in the order they picked them, so a long list doesn't
+/// push their people and nights off the first screen. "+5" shows the rest.
+public enum ProfileTastes {
+    public static let limit = 3
+
+    /// The ones to show, and how many "+5" stands for. One more than the limit shows whole: "+1" would
+    /// take the same room.
+    public static func shown(_ tags: [String], expanded: Bool) -> (tags: [String], more: Int) {
+        var seen = Set<String>()
+        let all = tags.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+        guard !expanded, all.count > limit + 1 else { return (all, 0) }
+        return (Array(all.prefix(limit)), all.count - limit)
+    }
+
+    public static func moreLabel(_ n: Int) -> String { "+\(n)" }
+    public static func moreSpoken(_ n: Int) -> String { "Show \(n) more" }
+}
+
 public enum FriendProfileCopy {
     /// Over the small sheet's nights: "12 nights together"; before they have all loaded, no number.
     public static func popupTitle(nights: Int?) -> String {
@@ -68,11 +87,20 @@ public enum FriendProfileCopy {
     }
 
     // Their empty tabs, as Gallery says it.
-    public static let noPeople = "People they go out with show up here."
+    public static let noPeople = "Nobody on their nights yet."
     public static let noNights = "Nights they post show up here."
 }
 
 public extension CirclePayload {
+    /// Someone's people with you among them, when you two have nights together and the server left you
+    /// out: `circle` only names people with two nights or more this year. Unchanged otherwise.
+    func including(you id: String?, nightsTogether nights: Int) -> CirclePayload {
+        guard let id, !id.isEmpty, nights > 0,
+              !members.contains(where: { $0.userId.lowercased() == id.lowercased() }) else { return self }
+        let you = CircleMember(userId: id, username: "", nightsTogether: nights, weight: nights)
+        return CirclePayload(userId: userId, members: members + [you], edges: edges, privateCount: privateCount)
+    }
+
     /// The most people someone's People tab lists (`profile_people`'s own limit).
     static let everyoneLimit = 200
 

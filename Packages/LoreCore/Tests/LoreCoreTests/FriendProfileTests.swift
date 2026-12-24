@@ -89,4 +89,23 @@ final class FriendProfileTests: XCTestCase {
         XCTAssertEqual(list.rows.last?.kind, .you)
         XCTAssertEqual(payload.normalized(owner: "sam").members.count, CircleLayout.maxMembers, "circle's own limit stays")
     }
+
+    /// `circle` leaves out anyone with one night this year: you're still on it with them.
+    func testYouAreAmongTheirPeopleAfterOneNight() {
+        let alone = CirclePayload(userId: "sam", members: [], edges: [], privateCount: 0)
+        let withYou = alone.including(you: "ME", nightsTogether: 1)
+        XCTAssertEqual(PeopleList.friend(circle: withYou, myId: "me").rows.map(\.kind), [.you])
+        XCTAssertEqual(withYou.including(you: "me", nightsTogether: 4).members.count, 1, "once")
+        XCTAssertTrue(alone.including(you: "me", nightsTogether: 0).members.isEmpty)
+        XCTAssertTrue(alone.including(you: nil, nightsTogether: 3).members.isEmpty)
+    }
+
+    func testAFewTastesThenMore() {
+        let many = ["Jazz", "Techno", "Dive bars", "Cocktails", "Karaoke", "jazz "]
+        let few = ProfileTastes.shown(many, expanded: false)
+        XCTAssertEqual(few.tags, ["Jazz", "Techno", "Dive bars"])
+        XCTAssertEqual(few.more, 2)
+        XCTAssertEqual(ProfileTastes.shown(many, expanded: true).tags.count, 5)
+        XCTAssertEqual(ProfileTastes.shown(Array(many.prefix(4)), expanded: false).more, 0, "never a lone +1")
+    }
 }

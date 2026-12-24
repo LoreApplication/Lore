@@ -27,7 +27,8 @@ struct PlacePin: Identifiable {
 // The grouping key, `placeKey(name:latitude:longitude:)`, lives in LoreCore (PlaceKey.swift).
 
 /// Builds the pins from server nights. Stops without both coordinates are skipped, which
-/// is every stop saved before the stop_coordinates migration.
+/// is every stop saved before the stop_coordinates migration, and so is someone's place (an older
+/// build could save one with a spot).
 func placePins(from nights: [SBNight]) -> [PlacePin] {
     struct Tally {
         let name: String
@@ -40,7 +41,8 @@ func placePins(from nights: [SBNight]) -> [PlacePin] {
     var order: [String] = []
     for night in nights {
         for stop in night.stops ?? [] {
-            guard let lat = stop.latitude, let lng = stop.longitude else { continue }
+            guard let lat = stop.latitude, let lng = stop.longitude,
+                  !PrivatePlace.isPrivate(subtype: stop.subtype) else { continue }
             let coordinate = CLLocationCoordinate2D(latitude: lat, longitude: lng)
             guard CLLocationCoordinate2DIsValid(coordinate) else { continue }
             let key = placeKey(name: stop.name, latitude: lat, longitude: lng)

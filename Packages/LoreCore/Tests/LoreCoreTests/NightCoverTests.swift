@@ -56,6 +56,24 @@ final class NightCoverTests: XCTestCase {
                        "a photo with no id can't be marked as the cover")
     }
 
+    // MARK: A cover that's shared without a look (`sharedCover`)
+
+    func testASharedCoverIsNeverFromSomeonesPlaceWhileThereIsAnother() {
+        XCTAssertEqual(NightCover.sharedCover(in: photos, chosen: nil, starredStopIds: ["s1"], privateStopIds: ["S1"]), b,
+                       "the starred stop is someone's place, so the next photo leads")
+        XCTAssertEqual(NightCover.sharedCover(in: [d, b], chosen: nil, starredStopIds: [], privateStopIds: ["s1"]), b,
+                       "a photo tied to no stop could be from there")
+    }
+
+    func testASharedCoverKeepsTheChosenPhotoAndTheUsualDefault() {
+        XCTAssertEqual(NightCover.sharedCover(in: photos, chosen: "p-a", starredStopIds: [], privateStopIds: ["s1"]), a,
+                       "a photo its owner chose stays the cover")
+        XCTAssertEqual(NightCover.sharedCover(in: photos, chosen: nil, starredStopIds: ["s2"], privateStopIds: []), b)
+        XCTAssertEqual(NightCover.sharedCover(in: [a, d], chosen: nil, starredStopIds: [], privateStopIds: ["s1"]), a,
+                       "nothing else to show")
+        XCTAssertNil(NightCover.sharedCover(in: [], chosen: nil, starredStopIds: [], privateStopIds: ["s1"]))
+    }
+
     func testCoverFirstMovesOnlyTheCover() {
         XCTAssertEqual(NightCover.coverFirst(photos, chosen: "p-c", starredStopIds: []).map(\.url),
                        ["c.jpg", "a.jpg", "b.jpg", "d.jpg"])

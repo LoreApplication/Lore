@@ -1702,7 +1702,8 @@ struct FeedNightSkyPage: View {
     }
 
     private var stopRows: [NightSkyV4Stop] {
-        NightSkyV4Stops.rows(post.stops.map { (name: $0.name, minutes: $0.timeMinutes, highlight: $0.highlight) })
+        NightSkyV4Stops.rows(places: post.stops.map { (name: $0.name, minutes: $0.timeMinutes, highlight: $0.highlight,
+                                               area: $0.area, subtype: $0.subtype) })
     }
 
     var body: some View {
@@ -1946,7 +1947,7 @@ private struct FeedNightSkyStops: View {
     }
 }
 
-/// One stop on the timeline. A tap opens it in Maps.
+/// One stop on the timeline. A tap opens it in Maps; someone's place has nothing to open.
 private struct FeedNightSkyStopRow: View {
     let row: NightSkyV4Stop
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -1957,20 +1958,27 @@ private struct FeedNightSkyStopRow: View {
     static let numberFont = Facelift.Fonts.mono(11.5, relativeTo: .caption2, medium: true)
 
     var body: some View {
-        Link(destination: mapsURL(row.name)) {
-            HStack(alignment: .center, spacing: 14) {
-                dot
-                words
-            }
-            .frame(minHeight: CGFloat(NightSkyV4Stops.rowMinHeight))
-            .background(alignment: .leading) { rail }
-            .overlay(alignment: .bottom) { hairline }
-            .contentShape(Rectangle())
+        if row.isPrivate {
+            line.accessibilityElement(children: .combine)
+                .accessibilityLabel(row.spoken)
+        } else {
+            Link(destination: mapsURL(row.name, area: row.area)) { line }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(row.spoken)
+                .accessibilityHint("Opens in Maps")
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(row.spoken)
-        .accessibilityHint("Opens in Maps")
+    }
+
+    private var line: some View {
+        HStack(alignment: .center, spacing: 14) {
+            dot
+            words
+        }
+        .frame(minHeight: CGFloat(NightSkyV4Stops.rowMinHeight))
+        .background(alignment: .leading) { rail }
+        .overlay(alignment: .bottom) { hairline }
+        .contentShape(Rectangle())
     }
 
     /// The numbered dot: on `fill`, or filled with the text color on the last stop.

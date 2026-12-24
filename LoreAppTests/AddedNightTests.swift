@@ -236,6 +236,19 @@ final class AddedNightTests: XCTestCase {
         XCTAssertEqual(flow.date, "2026-12-12")
     }
 
+    /// Saved as a venue, a friend's home on your copy was public: on your feed card and the maps.
+    func testSomeonesPlaceStaysOneOnYourCopy() {
+        let d = AddedNightShots.demo
+        let home = LinkedNight.Stop(name: "Sam's place", category: .drinks, area: nil, highlight: false,
+                                    timeMinutes: nil, latitude: nil, longitude: nil, isPrivatePlace: true)
+        let night = AddedNight(nightId: d.nightId, ownerId: d.ownerId, ownerName: d.ownerName,
+                               ownerUsername: d.ownerUsername, title: d.title, date: d.date, people: d.people,
+                               stops: d.stops + [home], photoURLs: [])
+        XCTAssertEqual(night.rankPost.stops.map { PrivatePlace.isPrivate(subtype: $0.subtype) }, [false, false, false, true])
+        let flow = FlowState(rankingTaggedNight: night.rankPost)
+        XCTAssertEqual(flow.stops.last?.subtype, PrivatePlace.subtype)
+    }
+
     // MARK: The morning after
 
     private func morning(_ rows: [TaggedNightRow], night: AddedNight?) -> AddedNightPresenter {

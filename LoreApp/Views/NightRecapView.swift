@@ -1470,51 +1470,58 @@ struct NightPageStopRow: View {
     static let metaFont = Facelift.Fonts.mono(12, relativeTo: .caption)
 
     var body: some View {
-        Link(destination: mapsURL(venue.name, area: venue.area)) {
-            // The facelift's stop card (`.srow`): a 58 x 62 photo, the number, the name in
-            // Gelasio with the gradient star on the highlight, and the meta in mono.
-            HStack(spacing: 12) {
-                if let photoURL {
-                    Color.clear
-                        .frame(width: 58, height: 62)
-                        .overlay(NightPagePhoto(url: photoURL))
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .accessibilityHidden(true)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        if let number {
-                            Text("\(number)")
-                                .font(.system(size: 11.5, weight: .bold))
-                                .foregroundColor(Theme.text)
-                                .frame(width: numberSide, height: numberSide)
-                                .background(Facelift.Colors.fill, in: Circle())
-                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-                                .accessibilityHidden(true)
-                        }
-                        Text(venue.name)
-                            .font(Self.nameFont).foregroundColor(Theme.text)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if highlight {
-                            Image(systemName: "star.fill")
-                                .font(Theme.caption).foregroundStyle(Facelift.Gradients.pastel)
-                                .accessibilityLabel("the highlight")
-                        }
+        if PrivatePlace.isPrivate(subtype: venue.subtype) {
+            // Someone's place isn't in Maps: looking it up found some other place with that name.
+            line.accessibilityElement(children: .combine)
+        } else {
+            Link(destination: mapsURL(venue.name, area: venue.area)) { line }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Opens in Maps")
+        }
+    }
+
+    private var line: some View {
+        // The facelift's stop card (`.srow`): a 58 x 62 photo, the number, the name in
+        // Gelasio with the gradient star on the highlight, and the meta in mono.
+        HStack(spacing: 12) {
+            if let photoURL {
+                Color.clear
+                    .frame(width: 58, height: 62)
+                    .overlay(NightPagePhoto(url: photoURL))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if let number {
+                        Text("\(number)")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundColor(Theme.text)
+                            .frame(width: numberSide, height: numberSide)
+                            .background(Facelift.Colors.fill, in: Circle())
+                            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                            .accessibilityHidden(true)
                     }
-                    Text(nightStopMeta(timeMinutes: venue.timeMinutes, category: venue.category,
-                                       subtype: venue.subtype, area: venue.area))
-                        .font(Self.metaFont).foregroundColor(Theme.textSecondary)
+                    Text(venue.name)
+                        .font(Self.nameFont).foregroundColor(Theme.text)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(nightStopMeta(timeMinutes: venue.timeMinutes, category: venue.category,
+                                   subtype: venue.subtype, area: venue.area))
+                    .font(Self.metaFont).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    if highlight {
+                        Image(systemName: "star.fill")
+                            .font(Theme.caption).foregroundStyle(Facelift.Gradients.pastel)
+                            .accessibilityLabel("the highlight")
+                    }
             }
-            .padding(.horizontal, 12).padding(.vertical, vertical)
-            .faceliftCard(radius: 24)
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Opens in Maps")
+        .padding(.horizontal, 12).padding(.vertical, vertical)
+        .faceliftCard(radius: 24)
+        .contentShape(Rectangle())
     }
 }
 

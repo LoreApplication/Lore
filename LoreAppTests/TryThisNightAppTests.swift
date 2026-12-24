@@ -37,6 +37,25 @@ final class TryThisNightAppTests: XCTestCase {
         XCTAssertNotNil(route.stops[0].point)
     }
 
+    /// The message names every stop, so it never names a friend's home.
+    func testTheRouteLeavesOutSomeonesPlace() throws {
+        let home = FeedStop(name: "Sam's place", category: .drinks, subtype: PrivatePlace.subtype, highlight: false,
+                            repeatCount: 1, timeMinutes: 21 * 60)
+        let bar = FeedStop(name: "Disco Basement", category: .activity, subtype: nil, highlight: false,
+                           repeatCount: 1, timeMinutes: 23 * 60)
+        XCTAssertEqual(try XCTUnwrap(post(owner: friend, stops: [home, bar]).tryRoute).stops.map(\.name), ["Disco Basement"])
+        XCTAssertFalse(post(owner: friend, stops: [home]).offersTryThisNight(me: me, ownPrivate: nil),
+                       "a night at someone's place only is no route")
+
+        var db = emptyDatabase()
+        db.evenings[nightId] = Evening(id: nightId, title: "x", person: "", date: "2026-12-06", stopIds: ["home", "bar"])
+        db.items["home"] = Venue(id: "home", name: "Sam's place", category: .drinks, eveningId: nightId,
+                                 subtype: PrivatePlace.subtype, timeMinutes: 21 * 60)
+        db.items["bar"] = Venue(id: "bar", name: "Wine Bar", category: .drinks, eveningId: nightId, timeMinutes: 23 * 60)
+        let own = try XCTUnwrap(tryRoute(evening: try XCTUnwrap(db.evenings[nightId]), db: db))
+        XCTAssertEqual(own.stops.map(\.name), ["Wine Bar"])
+    }
+
     func testNoRouteForANightThatIsNotOnTheServer() {
         XCTAssertNil(post(owner: friend, nightId: "sample-1").tryRoute)
     }

@@ -80,6 +80,15 @@ final class WeeklyRecapTests: XCTestCase {
         XCTAssertEqual(weeklyRecap(db: d, today: "2026-12-09")?.newSpots, ["Dante", "Lucien"])
     }
 
+    /// The recap goes out as an image: a friend's home was named on it as a "New spot".
+    func testSomeonesPlaceIsNeverANewSpot() {
+        var d = db([night("a", "2026-12-01", stops: [("Sam's place", 1200), ("Dante", 1320)])])
+        d.items["a-s0"]?.subtype = PrivatePlace.subtype
+        let r = weeklyRecap(db: d, today: "2026-12-09")
+        XCTAssertEqual(r?.newSpots, ["Dante"])
+        XCTAssertEqual(r?.stops, 2, "it still counts as a stop")
+    }
+
     func testNewSpotsFollowTheNightsTimeline() {
         // 1 AM sorts after 11 PM in a night.
         let d = db([night("a", "2026-12-05", stops: [("Late", 60), ("Early", 1380)])])

@@ -100,7 +100,9 @@ struct AddedNight: Identifiable, Equatable {
         return FeedPost(id: nightId, who: who, initials: String(who.prefix(1)).uppercased(), when: "",
                         dateLabel: formatNightDate(date), title: title, person: "", score: 0,
                         stops: stops.map {
-                            FeedStop(name: $0.name, category: $0.category, subtype: nil, highlight: $0.highlight,
+                            // Someone's place stays one on your copy: saved as a venue, it would be public.
+                            FeedStop(name: $0.name, category: $0.category,
+                                     subtype: $0.isPrivatePlace ? PrivatePlace.subtype : nil, highlight: $0.highlight,
                                      repeatCount: 1, timeMinutes: $0.timeMinutes, area: $0.area,
                                      latitude: $0.latitude, longitude: $0.longitude)
                         },

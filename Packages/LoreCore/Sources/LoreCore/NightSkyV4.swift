@@ -198,6 +198,10 @@ public struct NightSkyV4Stop: Equatable, Identifiable {
     public let time: String?
     public let isLast: Bool
     public let isHighlight: Bool
+    /// Its neighborhood, so Maps finds the right one of two bars with a name.
+    public let area: String?
+    /// Someone's place: nothing to look up in Maps.
+    public let isPrivate: Bool
     public var id: Int { number }
 
     /// "Stop 3, Smalls, 1:20 AM, the highlight".
@@ -219,12 +223,19 @@ public enum NightSkyV4Stops {
     /// The rows, in the order the night has its stops (the card's route order). Stops with no
     /// name are left out and the rest renumbered.
     public static func rows(_ stops: [(name: String, minutes: Int?, highlight: Bool)]) -> [NightSkyV4Stop] {
-        let named = stops.map { (name: $0.name.trimmingCharacters(in: .whitespacesAndNewlines),
-                                 minutes: $0.minutes, highlight: $0.highlight) }
+        rows(places: stops.map { (name: $0.name, minutes: $0.minutes, highlight: $0.highlight, area: nil, subtype: nil) })
+    }
+
+    /// The same, each stop with its neighborhood and kind of place, for its Maps link.
+    public static func rows(places: [(name: String, minutes: Int?, highlight: Bool, area: String?,
+                                      subtype: String?)]) -> [NightSkyV4Stop] {
+        let named = places.map { (name: $0.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                 minutes: $0.minutes, highlight: $0.highlight, area: $0.area, subtype: $0.subtype) }
             .filter { !$0.name.isEmpty }
         return named.enumerated().map { i, stop in
             NightSkyV4Stop(number: i + 1, name: stop.name, time: stop.minutes.map(clockLabel),
-                           isLast: i == named.count - 1, isHighlight: stop.highlight)
+                           isLast: i == named.count - 1, isHighlight: stop.highlight, area: stop.area,
+                           isPrivate: PrivatePlace.isPrivate(subtype: stop.subtype))
         }
     }
 

@@ -1258,7 +1258,11 @@ struct RevealStepView: View {
         // the first. It goes first, and the card opens with it as Main.
         let refs = keys.map { NightPhotoRef(id: $0, url: $0, stopId: photoStops[$0].map(String.init)) }
         let starred = result.stops.indices.filter { result.stops[$0].highlight }.map(String.init)
-        let cover = NightCover.cover(in: refs, chosen: nil, starredStopIds: starred)?.url
+        // Never one from someone's place while there's another: the last page shares it as it is.
+        let someonesPlace = result.stops.indices
+            .filter { PrivatePlace.isPrivate(subtype: result.stops[$0].subtype) }.map(String.init)
+        let cover = NightCover.sharedCover(in: refs, chosen: nil, starredStopIds: starred,
+                                           privateStopIds: someonesPlace)?.url
         return ShareCardData(
             title: result.title, person: person ?? result.person,
             // Hidden until night scores unlock; a nil score hides the number on the card.

@@ -820,7 +820,7 @@ struct FlyingFace: View {
 
 // MARK: - Face-off cards (`.fo`)
 
-/// A this-or-that card: the photo (222 pt), then the name in italic serif and, under it, a mono
+/// A this-or-that card: the photo, or Lore's night sky without one (`LNSkyArt`), then the name in italic serif and, under it, a mono
 /// line (a spot) or the route of stops (a night), never over the photo. The winner gets the gradient
 /// ring and a check; the other goes grey.
 struct LNFaceOffCard: View {
@@ -828,17 +828,17 @@ struct LNFaceOffCard: View {
     var tag: String? = nil
     var won = false
     var lost = false
-    /// Accessibility sizes: a shorter photo, so both cards and the actions fit.
+    /// Accessibility sizes, where the cards are stacked.
     var compact = false
+    /// From `FaceOffLayout`, so the cards fill the screen they're on.
+    var photoHeight: CGFloat = 222
     /// Stretches to the height it's offered, so two cards side by side match.
     var fillsHeight = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    static let photoHeight: CGFloat = 222
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Color.clear.frame(height: compact ? 120 : Self.photoHeight)
+            Color.clear.frame(height: photoHeight)
                 .overlay(photo)
                 .clipped()
                 .overlay(alignment: .topLeading) {
@@ -868,7 +868,7 @@ struct LNFaceOffCard: View {
         .background(LN.card)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-            .strokeBorder(won ? LN.g1 : LN.glassline, lineWidth: won ? 2.5 : 1))
+            .strokeBorder(won ? AnyShapeStyle(LN.gradient) : AnyShapeStyle(LN.glassline), lineWidth: won ? 3 : 1))
         .overlay(alignment: .topTrailing) {
             if won {
                 Image(systemName: "checkmark").font(.system(size: 15, weight: .heavy)).foregroundColor(LN.ink)
@@ -878,7 +878,7 @@ struct LNFaceOffCard: View {
             }
         }
         .saturation(lost ? 0.25 : 1)
-        .shadow(color: won ? LN.g1.opacity(0.25) : .black.opacity(0.35), radius: won ? 20 : 16, y: won ? 18 : 14)
+        .shadow(color: won ? LN.g1.opacity(0.5) : .black.opacity(0.35), radius: won ? 26 : 16, y: won ? 8 : 14)
         .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(card.spokenLabel)
@@ -947,7 +947,8 @@ struct LNFaceOffCard: View {
 
     @ViewBuilder
     private var fallback: some View {
-        if card.isNight { NightArt(seed: card.title) } else { PlaceArt(category: card.category ?? .other) }
+        LNSkyArt(seed: card.title, category: card.isNight ? nil : (card.category ?? .other),
+                 stopCount: card.stops.names.count + card.stops.hidden)
     }
 }
 
@@ -1067,6 +1068,115 @@ struct LNDatePill: View {
         .accessibilityValue(formatDateLabelLong(date))
         .accessibilityHint(NightDate.accessibilityHint)
         .sheet(isPresented: $picking) { NightDateSheet(date: $date) }
+    }
+}
+
+/// The night's name on Log a night, made to look like something you type on: "Name this night", the
+/// name over a line, and a pencil. A tap anywhere on it types. The night's automatic name only stands
+/// in for yours, so typing replaces it; a name of your own gets a clear button while it's being edited.
+struct LNNightNameField: View {
+    static let label = "Name this night"
+    @Binding var title: String
+    let autoName: String
+    /// The mono line beside the label ("sat, dec 19 · west village").
+    var kicker: String? = nil
+    var size: CGFloat = 31
+    @FocusState.Binding var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    labelText
+                    Spacer(minLength: 4)
+                    kickerText.lineLimit(1)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    kickerText
+                    labelText
+                }
+            }
+            HStack(spacing: 8) {
+                ZStack(alignment: .topLeading) {
+                    automaticName
+                    field
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                trailingButton
+            }
+            line
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
+    }
+
+    private var labelText: some View {
+        // The field says it to VoiceOver.
+        Text(Self.label).ln(13, .semibold).foregroundColor(LN.pink).accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var kickerText: some View {
+        if let kicker { Text(kicker).lnMono(11.5).foregroundColor(LN.text2) }
+    }
+
+    private var field: some View {
+        TextField("", text: $title, axis: .vertical)
+            .lnSerif(size).tracking(-0.02 * size)
+            .foregroundColor(LN.text)
+            .lineLimit(1...3)
+            .focused($focused)
+            .submitLabel(.done)
+            .onChange(of: title) { _, t in
+                // A name is one line: Return puts the keyboard away instead.
+                if t.contains("\n") { title = singleLineText(t); focused = false }
+            }
+            .accessibilityLabel("Name the night")
+            .accessibilityHint(title.isEmpty ? "Saved as \(autoName) if you leave it empty" : "")
+            // Simulator tests find the field by this (LoreAppUITests).
+            .accessibilityIdentifier("night.name")
+    }
+
+    /// The automatic name where yours will go, while there's none. Not the field's own prompt: that
+    /// stays on one line and cut "Noah's Saturday night" off beside the pencil. It steps back once
+    /// you're typing, so it never looks like text to delete.
+    @ViewBuilder
+    private var automaticName: some View {
+        if title.isEmpty {
+            Text(autoName)
+                .lnSerif(size).tracking(-0.02 * size)
+                .foregroundColor(focused ? LN.text2.opacity(0.6) : LN.text)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// The pencil, or, while a name of yours is being edited, the clear button.
+    private var trailingButton: some View {
+        let clears = focused && !title.isEmpty
+        return Button {
+            if clears { title = "" }
+            focused = true
+        } label: {
+            Image(systemName: clears ? "xmark" : "pencil")
+                .font(.system(size: clears ? 13 : 16, weight: .semibold))
+                .foregroundColor(clears ? LN.text2 : LN.pink)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(clears ? LN.fill : LN.pinkWash))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(LNPressStyle(scale: 0.95))
+        .accessibilityLabel(clears ? "Clear the name" : "Type a name")
+    }
+
+    private var line: some View {
+        Capsule().fill(focused ? LN.pink : LN.text2.opacity(0.5))
+            .frame(height: focused ? 2 : 1)
+            .frame(height: 2)
+            .accessibilityHidden(true)
     }
 }
 
@@ -1812,7 +1922,7 @@ struct LogNightShotScreen: View {
     /// mid-drag.
     static let steps = ["sun", "stars", "stops", "drag", "time", "time-drag", "named", "guess", "add", "nophotos", "photos", "photos-added",
                         "photos-empty", "photos-off", "gut", "gut-guess",
-                        "showdown", "faceoff", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
+                        "showdown", "faceoff", "faceoff-plain", "climb", "night", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
                         "end"]
     /// Dark (the mockup's default) for every step, and light for the four the mockup shows light,
     /// the photo places and a stop's time.
@@ -1872,7 +1982,7 @@ struct LogNightShotScreen: View {
             photosShot(FixtureNightDraftSources())
         case "photos-off":
             photosShot(FixtureNightDraftSources(photoAccess: .denied))
-        case "gut", "gut-guess", "showdown", "faceoff":
+        case "gut", "gut-guess", "showdown", "faceoff", "faceoff-plain", "climb", "night":
             RankShot(step: step)
         case "reveal":
             RevealStepView(result: Self.result(.loved, position: 1), onDone: {}, offersShareLink: false,
@@ -1997,6 +2107,10 @@ struct LogNightShotScreen: View {
         spot("shot-lb", "Little Branch", .drinks, .loved, "shot-n1")
         spot("shot-bem", "Bemelmans Bar", .drinks, .fine, "shot-n2")
         spot("shot-vg", "Village Vanguard", .club, .loved, "shot-n1")
+        for id in db.items.keys.sorted() {
+            guard let night = db.items[id]?.eveningId else { continue }
+            db.evenings[night]?.stopIds.append(id)
+        }
         return db
     }
 
@@ -2020,20 +2134,45 @@ struct LogNightShotScreen: View {
     static func session(_ step: String) -> RankSession {
         var f = flow(named: true)
         if step != "gut-guess" { f.stops[2].bestGuess = false }
+        if step == "faceoff-plain" {
+            for i in f.stops.indices { f.stops[i].photos = [] }
+        }
         let s = RankSession(flow: f, db: db)
         switch step {
         case "gut-guess":
             s.logGut(.loved); s.logGut(.loved)
         case "showdown":
             s.logGut(.loved); s.logGut(.loved); s.logGut(.loved)
-        case "faceoff":
+        case "faceoff", "faceoff-plain":
             s.logGut(.loved); s.logGut(.loved); s.logGut(.loved)
             s.answerCompare(newIsBetter: true)
+            s.climbs = []
+        case "climb":
+            // The first stop to land, with the ones it beat under it.
+            answer(s) { !s.climbs.isEmpty }
+        case "night":
+            answer(s) {
+                if case .night? = s.ranker?.step { return true }
+                return false
+            }
             s.climbs = []
         default:
             break
         }
         return s
+    }
+
+    /// Loved it, and better every time, until `done`.
+    private static func answer(_ s: RankSession, _ done: () -> Bool) {
+        // Every answer moves on a step, so this ends well before 40.
+        for _ in 0..<40 {
+            guard !done(), let step = s.ranker?.step else { return }
+            switch step {
+            case .gut, .nightGut: s.logGut(.loved)
+            case .showdown, .compare, .night: s.answerCompare(newIsBetter: true)
+            case .done: return
+            }
+        }
     }
 
     static func smallsId(_ s: RankSession) -> String {

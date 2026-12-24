@@ -96,7 +96,7 @@ final class ScreenshotTourTests: XCTestCase {
     func testExploreIsInTheTour() throws {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/LoreApp.swift")
-        for name in ["explore-friends", "explore-friends-up", "explore-one-night", "explore-no-friends",
+        for name in ["explore-friends", "explore-friends-up", "explore-one-night", "explore-big-night", "explore-no-friends",
                      "explore-no-friends-up", "explore-sheet-mid", "explore-try", "explore-try-plan"] {
             XCTAssertTrue(screens.contains(name) && screens.contains(name + "-dark"), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
@@ -260,7 +260,9 @@ final class ScreenshotTourTests: XCTestCase {
         let harness = try text("LoreApp/Views/PeopleListScreenshots.swift") + text("LoreApp/Views/ProfileV2Screenshots.swift")
         for name in ["people-web-8", "people-web-40", "people-web-private-card", "people-web-sam-card",
                      "people-web-friend", "people-web-follows", "people-list", "people-list-empty", "people-web-xl",
-                     "profile-v2-people", "profile-v2-friend", "profile-v2-friend-one", "profile-v2-friend-zero"] {
+                     "profile-v2-people", "profile-v2-friend", "profile-v2-friend-dark", "profile-v2-friend-one",
+                     "profile-v2-friend-zero", "profile-v2-friend-people", "profile-v2-friend-popup",
+                     "profile-v2-friend-popup-dark", "profile-v2-friend-popup-one"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
@@ -417,7 +419,7 @@ final class ScreenshotTourTests: XCTestCase {
         XCTAssertTrue(harness.contains("LogNightShotScreen.screens.contains(name)"), "not in the harness")
         let steps = ["sun", "stars", "stops", "named", "guess", "add", "nophotos", "photos", "photos-added",
                      "photos-empty", "photos-off", "gut", "gut-guess",
-                     "showdown", "faceoff", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
+                     "showdown", "faceoff", "faceoff-plain", "climb", "night", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
                      "end"]
         for step in steps {
             XCTAssertTrue(screens.contains("lognight-\(step)-dark"), "lognight-\(step)-dark isn't shot on PRs")

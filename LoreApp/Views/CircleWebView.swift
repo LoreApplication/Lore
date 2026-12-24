@@ -368,6 +368,9 @@ struct CircleNightsSheet: View {
     let pair: CirclePair
     /// Screenshot screens: the rows, given up front.
     var fixture: [SBNightBrief]? = nil
+    /// Over the list, as wide as the page (a friend's shared web and film strip). It is handed
+    /// what opens a night from here.
+    var top: ((@escaping (String) -> Void) -> AnyView)? = nil
 
     private enum Phase: Equatable {
         case loading
@@ -382,9 +385,12 @@ struct CircleNightsSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                content
-                    .padding(.horizontal, Theme.pageEdge).padding(.vertical, Theme.spaceLG)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 0) {
+                    if let top { top({ openNight = ProfileV2NightID(value: $0) }) }
+                    content
+                        .padding(.horizontal, Theme.pageEdge).padding(.vertical, Theme.spaceLG)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             .loaderFades(phase == .loading)
             .background(Theme.background.ignoresSafeArea())

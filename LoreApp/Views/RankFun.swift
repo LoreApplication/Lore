@@ -31,7 +31,6 @@ struct RankFunFlowView: View {
                     header(r, label: kicker(for: r.stops.first { $0.id == climb.placement.stopId }?.id), highlight: i)
                     RankClimbView(climb: climb, images: session.stopImages, urls: session.photoURLs,
                                   onDone: { session.climbShown() })
-                        .padding(.horizontal, LN.edge)
                         .id(climb.id)
                 } else if let r = session.ranker {
                     header(r, label: stepKicker(r), highlight: r.currentStopIndex)
@@ -138,7 +137,6 @@ struct RankFunFlowView: View {
                                  onSkip: { session.skipCompare() },
                                  onTooTough: { session.tooTough() },
                                  onUndo: { session.undoCompare() })
-                    .padding(.horizontal, LN.edge)
                     .id("showdown-\(newId)-\(opp)")
             }
         case .compare(let i, let opp):
@@ -156,7 +154,6 @@ struct RankFunFlowView: View {
                     onPick: { session.answerCompare(newIsBetter: $0) },
                     onSkip: { session.skipCompare() }, onTooTough: { session.tooTough() },
                     onUndo: { session.undoCompare() })
-                    .padding(.horizontal, LN.edge)
                     .id("compare-\(v.id)-\(opp)")
             }
         case .night(let opp):
@@ -174,7 +171,6 @@ struct RankFunFlowView: View {
                     onPick: { session.answerCompare(newIsBetter: $0) },
                     onSkip: { session.skipCompare() }, onTooTough: { session.tooTough() },
                     onUndo: { session.undoCompare() })
-                    .padding(.horizontal, LN.edge)
                     .id("night-\(opp)-\(r.nightBand?.rawValue ?? "")")
             }
         case .nightGut:
@@ -627,7 +623,7 @@ struct RankGutView: View {
         ZStack {
             if let next {
                 Group {
-                    if let img = next.0 { Image(uiImage: img).resizable().scaledToFill() } else { PlaceArt(category: next.1) }
+                    if let img = next.0 { Image(uiImage: img).resizable().scaledToFill() } else { LNSkyArt(seed: next.1.label, category: next.1) }
                 }
                 .frame(width: 250, height: 286)
                 .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -638,7 +634,7 @@ struct RankGutView: View {
             }
             VStack(spacing: 0) {
                 Group {
-                    if let image { Image(uiImage: image).resizable().scaledToFill() } else { PlaceArt(category: venue.category) }
+                    if let image { Image(uiImage: image).resizable().scaledToFill() } else { LNSkyArt(seed: venue.name, category: venue.category) }
                 }
                 .frame(width: 282, height: 262)
                 .clipped()
@@ -747,186 +743,34 @@ struct RankShowdownView: View {
     let onUndo: () -> Void
     /// Screenshots show the tapped state.
     var initialWinnerIsRight: Bool? = nil
-    @State private var winnerIsRight: Bool? = nil
-    /// The cards have slid in from their sides (`FaceOffMotion`).
-    @State private var entered = false
-    /// The winner is at its peak (1.06), before it settles at 1.03.
-    @State private var swells = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                    Text(RankFunCopy.showdownKicker.lowercased() + " · " + (RankFunCopy.showdownSub(bucket).split(separator: ".").first.map { String($0).lowercased() } ?? ""))
-                        .ln(12).foregroundColor(LN.text2)
-                    Text(RankFunCopy.showdownTitle(left.name, right.name))
-                        .lnSerif(31).tracking(-0.62).foregroundColor(LN.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 6)
-                    Text(RankFunCopy.showdownSub(bucket)).ln(14.5).foregroundColor(LN.text2).padding(.top, 6)
-                }
-                // Inset so the winner's 1.03 growth, ring, glow and sparkle stay inside the scroll
-                // view (it clips at the content edge).
-                Group {
-                    if typeSize.isAccessibilitySize {
-                        VStack(spacing: Theme.spaceLG) {
-                            card(left, isRight: false)
-                            card(right, isRight: true)
-                        }
-                    } else {
-                        HStack(spacing: Theme.spaceMD) {
-                            card(left, isRight: false)
-                            card(right, isRight: true)
-                        }
-                    }
-                }
-                .padding(.top, 12)
-                .overlay(alignment: .top) { if !typeSize.isAccessibilitySize { VsDisc().padding(.top, 12 + LNFaceOffCard.photoHeight / 2 - 22) } }
-                // `.res`: "Employees Only takes it", under the cards once one wins.
-                Group {
-                    if let w = winner {
-                        (Text((w ? right : left).name).font(.system(size: 18, weight: .semibold, design: .serif).italic())
-                            .foregroundColor(LN.text)
-                         + Text(" takes it").foregroundColor(LN.text2))
-                            .ln(15)
-                            .transition(.opacity)
-                    } else {
-                        Text(" ").ln(15)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                RankQuietActions(canUndo: canUndo, onTooTough: onTooTough, onSkip: onSkip, onUndo: onUndo)
-                    .frame(maxWidth: .infinity)
-                    .disabled(winner != nil)
+        FaceOffStage(left: side(left, identifier: "rank.compare.other"),
+                     // The right card is the stop being placed. Simulator tests pick a side by this
+                     // (LoreAppUITests).
+                     right: side(right, identifier: "rank.compare.new"),
+                     canUndo: canUndo, onPick: onPick, onTooTough: onTooTough, onSkip: onSkip, onUndo: onUndo,
+                     initialWinnerIsRight: initialWinnerIsRight) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(kicker).ln(12).foregroundColor(LN.text2)
+                Text(RankFunCopy.showdownTitle(left.name, right.name))
+                    .lnSerif(31).tracking(-0.62).foregroundColor(LN.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(RankFunCopy.showdownSub(bucket)).ln(14.5).foregroundColor(LN.text2)
             }
-            .padding(.bottom, Theme.spaceXL)
-        }
-        .fadesAtBottom()
-        .onAppear {
-            if winnerIsRight == nil { winnerIsRight = initialWinnerIsRight }
-            enter()
-        }
-        // Screenshots show the tapped state and stay on it.
-        .modifier(FaceOffAnswerTask(winner: winnerIsRight, active: initialWinnerIsRight == nil,
-                                    reduceMotion: reduceMotion, swells: $swells, onPick: onPick))
-    }
-
-    private var winner: Bool? { winnerIsRight }
-
-    /// The two cards slide in from their own sides, the right one a beat later. A fade with
-    /// Reduce Motion; in place at once for screenshots.
-    private func enter() {
-        guard !entered else { return }
-        entered = true
-    }
-
-    private func card(_ v: Venue, isRight: Bool) -> some View {
-        let won = winner == isRight
-        let lost = winner != nil && !won
-        return Button(action: { pick(isRight) }) {
-            LNFaceOffCard(card: RankCardModel(spot: v, sub: sub(v), image: images[v.id], url: nil),
-                          won: won, lost: lost, compact: typeSize.isAccessibilitySize)
-                .modifier(FaceOffOutcome(won: won, lost: lost, swells: swells, reduceMotion: reduceMotion))
-        }
-        .modifier(FaceOffEntrance(isRight: isRight, entered: entered, holdsStill: initialWinnerIsRight != nil,
-                                  reduceMotion: reduceMotion))
-        // Not disabled after the tap: a disabled plain button fades the winner too. `pick`
-        // ignores a second tap.
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(v.name), \(sub(v))")
-        .accessibilityHint("Tap if it was better")
-        // The right card is the stop being placed. Simulator tests pick a side by this (LoreAppUITests).
-        .accessibilityIdentifier(isRight ? "rank.compare.new" : "rank.compare.other")
-    }
-
-    private func sub(_ v: Venue) -> String {
-        RankFunCopy.meta([v.category.label, v.area])
-    }
-
-    /// The tap is the answer: the winner swells past its rest size and settles (1.06, then 1.03),
-    /// the loser steps back, and after a beat the flow moves on (`FaceOffAnswerTask`).
-    private func pick(_ isRight: Bool) {
-        guard winnerIsRight == nil else { return }
-        LNHaptics.play(.medium)
-        withAnimation(FaceOffAnswerTask.animation(reduceMotion: reduceMotion)) {
-            winnerIsRight = isRight
-            swells = !reduceMotion && !MotionEnv.still
         }
     }
-}
 
-// MARK: - The face-off's motion (the showdown's and the face-offs')
-
-/// A face-off card slides in from its own side (`FaceOffMotion`): a fade with Reduce Motion, in
-/// place at once for tests, the simulator journeys and screenshots of a tapped state.
-private struct FaceOffEntrance: ViewModifier {
-    let isRight: Bool
-    let entered: Bool
-    let holdsStill: Bool
-    let reduceMotion: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .offset(x: entered ? 0 : CGFloat(FaceOffMotion.startOffset(isRight: isRight, reduceMotion: reduceMotion)))
-            .opacity(entered ? 1 : 0)
-            .animation(animation, value: entered)
+    /// "tonight's showdown · both great".
+    private var kicker: String {
+        let both = RankFunCopy.showdownSub(bucket).split(separator: ".").first.map { String($0).lowercased() } ?? ""
+        return RankFunCopy.showdownKicker.lowercased() + " · " + both
     }
 
-    private var animation: Animation? {
-        if MotionEnv.still || holdsStill { return nil }
-        if reduceMotion { return Facelift.Motion.crossfade }
-        return Animation.timingCurve(0.34, 1.25, 0.5, 1, duration: FaceOffMotion.enterDuration)
-            .delay(FaceOffMotion.enterDelay(isRight: isRight))
-    }
-}
-
-/// Once one card wins: the winner at 1.06 while it `swells`, then 1.03; the loser smaller, 8 pt
-/// down and dimmed. With Reduce Motion the loser only dims.
-private struct FaceOffOutcome: ViewModifier {
-    let won: Bool
-    let lost: Bool
-    let swells: Bool
-    let reduceMotion: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .scaleEffect(CGFloat(FaceOffMotion.scale(won: won, lost: lost, swells: swells && won,
-                                                     reduceMotion: reduceMotion)))
-            .offset(y: CGFloat(FaceOffMotion.drop(lost: lost, reduceMotion: reduceMotion)))
-            .opacity(lost ? FaceOffMotion.loserOpacity : 1)
-    }
-}
-
-/// After the tap: the winner settles from its peak at `winnerSettleAfter`, and the answer goes
-/// in at `answerHold`. Leaving the screen first (Undo) cancels it, so a late answer never lands
-/// on another question.
-private struct FaceOffAnswerTask: ViewModifier {
-    let winner: Bool?
-    /// False for a screenshot of the tapped state: it stays on it.
-    let active: Bool
-    let reduceMotion: Bool
-    @Binding var swells: Bool
-    let onPick: (Bool) -> Void
-
-    /// The answer's spring; a crossfade with Reduce Motion.
-    static func animation(reduceMotion: Bool) -> Animation {
-        reduceMotion ? Facelift.Motion.crossfade
-            : .spring(response: FaceOffMotion.answerResponse, dampingFraction: FaceOffMotion.answerDamping)
-    }
-
-    func body(content: Content) -> some View {
-        content.task(id: winner) {
-            guard active, let winner else { return }
-            try? await Task.sleep(nanoseconds: UInt64(FaceOffMotion.winnerSettleAfter * 1_000_000_000))
-            guard !Task.isCancelled else { return }
-            withAnimation(Self.animation(reduceMotion: reduceMotion)) { swells = false }
-            let rest = FaceOffMotion.answerHold - FaceOffMotion.winnerSettleAfter
-            try? await Task.sleep(nanoseconds: UInt64(rest * 1_000_000_000))
-            guard !Task.isCancelled else { return }
-            onPick(winner)
-        }
+    private func side(_ v: Venue, identifier: String) -> FaceOffSide {
+        let sub = RankFunCopy.meta([v.category.label, v.area])
+        return FaceOffSide(card: RankCardModel(spot: v, sub: sub, image: images[v.id], url: nil),
+                           spoken: "\(v.name), \(sub)", identifier: identifier)
     }
 }
 
@@ -980,17 +824,14 @@ struct RankCompareView: View {
     let onSkip: () -> Void
     let onTooTough: () -> Void
     let onUndo: () -> Void
-    /// The card picked: true for the new one. The win shows for a beat before `onPick`.
-    @State private var picked: Bool? = nil
-    /// The cards have slid in from their sides (`FaceOffMotion`, as on the showdown).
-    @State private var entered = false
-    @State private var swells = false
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.spaceLG) {
+        // The new card is on the left, so it comes in from the left.
+        FaceOffStage(left: side(newCard, isNew: true), right: side(oppCard, isNew: false),
+                     canUndo: canUndo, onPick: { rightWon in onPick(!rightWon) },
+                     onTooTough: onTooTough, onSkip: onSkip, onUndo: onUndo) {
+            VStack(alignment: .leading, spacing: Theme.spaceMD) {
                 if let chip = chip {
                     Label(chip, systemImage: "arrow.up")
                         .ln(11.5).foregroundColor(LN.text)
@@ -1001,72 +842,17 @@ struct RankCompareView: View {
                     .lnSerif(31).tracking(-0.62).foregroundColor(LN.text)
                     .fixedSize(horizontal: false, vertical: true)
                 if let night = nightChip { nightBandRow(night) }
-                // Side by side; stacked at accessibility text sizes, where two columns squeeze the
-                // names into hyphenated scraps.
-                if typeSize.isAccessibilitySize {
-                    VStack(spacing: Theme.spaceMD) {
-                        pickCard(newCard, isNew: true)
-                        pickCard(oppCard, isNew: false)
-                    }
-                } else {
-                    HStack(alignment: .top, spacing: Theme.spaceMD) {
-                        pickCard(newCard, isNew: true)
-                        pickCard(oppCard, isNew: false)
-                    }
-                    // Both take the taller card's height, however many stops each lists.
-                    .fixedSize(horizontal: false, vertical: true)
-                    .overlay(alignment: .top) { VsDisc().padding(.top, LNFaceOffCard.photoHeight / 2 - 22) }
-                    .padding(.top, Theme.spaceSM)
-                }
-                RankQuietActions(pillStyle: true, canUndo: canUndo, onTooTough: onTooTough, onSkip: onSkip,
-                                 onUndo: onUndo)
-                    // Centered under the two cards, as on the showdown.
-                    .frame(maxWidth: .infinity)
-                    .disabled(picked != nil)
             }
-            .padding(.bottom, Theme.spaceXL)
         }
-        .fadesAtBottom()
-        .onAppear { entered = true }
-        .modifier(FaceOffAnswerTask(winner: picked, active: true, reduceMotion: reduceMotion,
-                                    swells: $swells, onPick: onPick))
     }
 
-    /// The new card is on the left, so it comes in from the left.
-    private func pickCard(_ card: RankCardModel, isNew: Bool) -> some View {
-        let won = picked == isNew
-        let lost = picked != nil && !won
-        return Button(action: { pick(isNew) }) {
-            LNFaceOffCard(card: card, tag: isNew ? "tonight" : nil, won: won, lost: lost,
-                          compact: typeSize.isAccessibilitySize,
-                          fillsHeight: !typeSize.isAccessibilitySize)
-                .modifier(FaceOffOutcome(won: won, lost: lost, swells: swells, reduceMotion: reduceMotion))
-        }
-        .modifier(FaceOffEntrance(isRight: !isNew, entered: entered, holdsStill: false, reduceMotion: reduceMotion))
-        // Not disabled after the tap: a disabled plain button fades the winner too. `pick`
-        // ignores a second tap.
-        .buttonStyle(.plain)
-        .accessibilityLabel(card.spokenLabel)
+    private func side(_ card: RankCardModel, isNew: Bool) -> FaceOffSide {
         // The photo's "tonight" badge; a night's card says it nowhere else.
-        .accessibilityValue(isNew && card.isNight && card.title != "Tonight" ? "tonight" : "")
-        .accessibilityHint("Tap if it was better")
-        // Simulator tests pick a side by this (LoreAppUITests).
-        .accessibilityIdentifier(isNew ? "rank.compare.new" : "rank.compare.other")
-    }
-
-    /// The tap is the answer, as on the showdown: a medium tap, the winner swells and settles, the
-    /// other steps back, then the flow moves on. Tests and the simulator journeys answer at once.
-    private func pick(_ isNew: Bool) {
-        guard picked == nil else { return }
-        LNHaptics.play(.medium)
-        if MotionEnv.still {
-            onPick(isNew)
-            return
-        }
-        withAnimation(FaceOffAnswerTask.animation(reduceMotion: reduceMotion)) {
-            picked = isNew
-            swells = !reduceMotion
-        }
+        let saysTonight = isNew && card.isNight && card.title != "Tonight"
+        return FaceOffSide(card: card, tag: isNew ? "tonight" : nil, spoken: card.spokenLabel,
+                           spokenValue: saysTonight ? "tonight" : "",
+                           // Simulator tests pick a side by this (LoreAppUITests).
+                           identifier: isNew ? "rank.compare.new" : "rank.compare.other")
     }
 
     /// The band's pill, then where it came from; under the pill at accessibility sizes, where side
@@ -1094,20 +880,6 @@ struct RankCompareView: View {
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-}
-
-struct VsDisc: View {
-    var body: some View {
-        // `.vs`: 44 pt, the page's ground, italic serif 18.
-        Text("vs")
-            .lnSerif(18)
-            .foregroundColor(LN.text)
-            .frame(width: 44, height: 44)
-            .background(Circle().fill(LN.bg))
-            .overlay(Circle().strokeBorder(LN.glassline, lineWidth: 1))
-            .shadow(color: .black.opacity(0.3), radius: 8, y: 6)
-            .accessibilityHidden(true)
     }
 }
 
@@ -1162,6 +934,8 @@ struct RankNightGutView: View {
 
 // MARK: - The climb
 
+/// Where a stop landed: its row starts at the bottom of the list and climbs past each one it beat,
+/// which step down as it goes by, into its place. It waits there for a tap.
 struct RankClimbView: View {
     let climb: ClimbInfo
     let images: [String: UIImage]
@@ -1173,6 +947,8 @@ struct RankClimbView: View {
     /// screenshot never catches it mid-slide.
     var animatesIn: Bool = true
     @State private var landed = false
+    /// Where the new row is on its way up; nil before it sets off.
+    @State private var slot: Int? = nil
     @State private var confetti: Double = 0
     @State private var finished = false
     /// Taps count from here on: once the row has landed, so the tap that picked the last face-off
@@ -1182,8 +958,21 @@ struct RankClimbView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     private var reduceMotion: Bool { reduceMotionOverride ?? systemReduceMotion }
 
+    private var newIndex: Int { climb.rows.firstIndex { $0.isNew } ?? 0 }
+    /// How many rows it climbs past.
+    private var passes: Int { ClimbMotion.passes(rowCount: climb.rows.count, newIndex: newIndex) }
+    private var animates: Bool { animatesIn && !MotionEnv.still }
+
+    /// The rows as they stand right now.
+    private var shownRows: [ClimbInfo.Row] {
+        let start = animates && !reduceMotion ? climb.rows.count - 1 : newIndex
+        return ClimbMotion.order(count: climb.rows.count, newIndex: newIndex, slot: slot ?? start)
+            .map { climb.rows[$0] }
+    }
+
     var body: some View {
         let p = climb.placement
+        let shown = shownRows
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
@@ -1207,14 +996,17 @@ struct RankClimbView: View {
                         Text(RankFunCopy.landsSub(name: climb.name, p))
                             .font(Theme.body).foregroundColor(Theme.textSecondary)
                     }
-                    VStack(spacing: 2) {
-                        ForEach(climb.rows) { row in rowView(row, p) }
+                    VStack(spacing: 6) {
+                        ForEach(shown) { row in rowView(row, number: number(of: row, in: shown), p) }
                     }
                     if p.estimated {
                         Label(RankFunCopy.sharpen, systemImage: "sparkle")
                             .font(Theme.body).foregroundColor(Theme.textSecondary)
                     }
                 }
+                // Inside the scroll view, so the new row's glow isn't cut.
+                .padding(.horizontal, LN.edge)
+                .padding(.bottom, Theme.spaceLG)
             }
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 Text(RankFunCopy.nextLine(climb.nextName))
@@ -1222,6 +1014,7 @@ struct RankClimbView: View {
                 Text(RankFunCopy.tapToContinue).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
             }
             .padding(.top, Theme.spaceMD)
+            .padding(.horizontal, LN.edge)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
@@ -1234,6 +1027,7 @@ struct RankClimbView: View {
             advance()
         }
         .onAppear(perform: start)
+        .task { await climbUp() }
     }
 
     @ViewBuilder
@@ -1246,14 +1040,21 @@ struct RankClimbView: View {
         }
     }
 
-    private func rowView(_ row: ClimbInfo.Row, _ p: SpotPlacement) -> some View {
+    /// A rank belongs to its place in the list, so the ones passed count down a place as it goes by.
+    private func number(of row: ClimbInfo.Row, in shown: [ClimbInfo.Row]) -> Int {
+        guard let at = shown.firstIndex(where: { $0.id == row.id }) else { return row.position }
+        return climb.rows[at].position
+    }
+
+    private func rowView(_ row: ClimbInfo.Row, number: Int, _ p: SpotPlacement) -> some View {
         HStack(spacing: Theme.spaceMD) {
-            Text("\(row.position)")
+            Text("\(number)")
+                .contentTransition(.numericText())
                 .font(.system(.title3, design: .serif, weight: .semibold))
                 .foregroundColor(row.isNew ? LN.faceColor(.loved) : LN.text2)
                 .frame(minWidth: 26)
             if !typeSize.isAccessibilitySize {
-                RankThumb(category: row.category, image: images[row.id], url: urls[row.id])
+                RankThumb(category: row.category, image: images[row.id], url: urls[row.id], size: 48)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.name).ln(15.5, .semibold)
@@ -1267,6 +1068,9 @@ struct RankClimbView: View {
                     .padding(.horizontal, 10).frame(minHeight: 26)
                     .background(Capsule().fill(LN.gradient))
                     .fixedSize()
+                    // It's earned on landing.
+                    .scaleEffect(landed || reduceMotion ? 1 : 0.6)
+                    .opacity(landed ? 1 : 0)
             }
         }
         .padding(.horizontal, 10).padding(.vertical, Theme.spaceSM)
@@ -1274,11 +1078,22 @@ struct RankClimbView: View {
         .background(row.isNew ? LN.card : Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .strokeBorder(row.isNew ? LN.g1.opacity(0.7) : Color.clear, lineWidth: 1.5))
-        .offset(y: row.isNew && !landed ? CGFloat(ClimbMotion.startOffset(reduceMotion: reduceMotion)) : 0)
-        .opacity(row.isNew && !landed ? (reduceMotion ? 0 : 0.3) : 1)
+            .strokeBorder(row.isNew ? AnyShapeStyle(LN.gradient) : AnyShapeStyle(Color.clear), lineWidth: 1.5))
+        .shadow(color: row.isNew ? LN.g1.opacity(landed ? 0.22 : 0.45) : .clear, radius: landed ? 10 : 18)
+        .offset(y: row.isNew && !landed ? startOffset : 0)
+        .opacity(row.isNew && !landed ? startOpacity : 1)
         .zIndex(row.isNew ? 1 : 0)
         .accessibilityElement(children: .combine)
+    }
+
+    /// With nobody to pass, the row still rises into its place from below.
+    private var startOffset: CGFloat {
+        passes == 0 ? CGFloat(ClimbMotion.startOffset(reduceMotion: reduceMotion)) : 0
+    }
+
+    private var startOpacity: Double {
+        if reduceMotion { return 0 }
+        return passes == 0 ? 0.3 : 1
     }
 
     @ViewBuilder
@@ -1295,24 +1110,40 @@ struct RankClimbView: View {
     }
 
     private func start() {
-        let animates = animatesIn && !MotionEnv.still
+        let landTime = ClimbMotion.landTime(passing: passes)
         if !animates {
             landed = true
             confetti = 1
         } else if reduceMotion {
             withAnimation(Facelift.Motion.crossfade) { landed = true }
         } else {
-            // The row climbs into its place from below (the mockup's `.clr.new`), then the tap.
-            withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: ClimbMotion.riseDuration)
-                .delay(ClimbMotion.riseDelay)) { landed = true }
+            if passes == 0 {
+                // The row climbs into its place from below (the mockup's `.clr.new`), then the tap.
+                withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: ClimbMotion.riseDuration)
+                    .delay(ClimbMotion.riseDelay)) { landed = true }
+            }
             if climb.placement.isNewNumberOne {
-                withAnimation(.easeOut(duration: 0.25).delay(ClimbMotion.landTime)) { confetti = 1 }
+                withAnimation(.easeOut(duration: 0.25).delay(landTime)) { confetti = 1 }
             }
         }
         LNHaptics.play([ClimbMotion.landHaptic(isNewNumberOne: climb.placement.isNewNumberOne)],
-                       after: ClimbMotion.hapticDelay(reduceMotion: reduceMotion, animatesIn: animates))
+                       after: ClimbMotion.hapticDelay(reduceMotion: reduceMotion, animatesIn: animates, passing: passes))
         // It stays until a tap (Noah, Dec 23: moving on by itself was too fast to read).
-        readyAt = ProcessInfo.processInfo.systemUptime + (animates && !reduceMotion ? ClimbMotion.landTime : 0)
+        readyAt = ProcessInfo.processInfo.systemUptime + (animates && !reduceMotion ? landTime : 0)
+    }
+
+    /// Up the list one row at a time. Each step starts before the last has settled, so the springs
+    /// run together into one smooth climb.
+    private func climbUp() async {
+        guard animates, !reduceMotion, passes > 0, slot == nil else { return }
+        try? await Task.sleep(nanoseconds: UInt64(ClimbMotion.riseDelay * 1_000_000_000))
+        for step in 1...passes {
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { slot = climb.rows.count - 1 - step }
+            try? await Task.sleep(nanoseconds: UInt64(ClimbMotion.passGap * 1_000_000_000))
+        }
+        guard !Task.isCancelled else { return }
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { landed = true }
     }
 
     private func advance() {

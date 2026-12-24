@@ -907,8 +907,9 @@ final class AutoDraftModel: ObservableObject {
         let found = NightDraftRules.candidateStops(visits: visits, photos: photos, nightDate: nightDate,
                                                    now: now(), calendar: calendar)
         // Every stop of the night, and not a long day of errands before it.
-        let possible = NightDraftRules.lookupStops(NightDraftRules.addingEvents(events, to: found),
-                                                   nightDate: nightDate, calendar: calendar)
+        let planned = NightDraftRules.addingUnlocatedPhotos(photos, toPlansIn: NightDraftRules.addingEvents(events, to: found),
+                                                            nightDate: nightDate, calendar: calendar)
+        let possible = NightDraftRules.lookupStops(planned, nightDate: nightDate, calendar: calendar)
         let history = PlaceHistory(logged: await loggedPlaces(), corrections: corrections?.all ?? [])
         let reader = sources
         // A lone photo from the back of a cab isn't a stop. The few photo stops that are only a
@@ -1441,12 +1442,13 @@ final class AutoDraftModel: ObservableObject {
             let spot = stop.savedSpot
             let picked = NightDraftRules.pickPhotos(stop.photoIds)
             let photos = picked.compactMap { images[$0] }
-            let late = picked.filter(loader.late.contains).count
+            // Late, or in iCloud with no signal: said on the stop, not dropped with nothing said.
+            let unread = picked.count - photos.count
             flow.stops.append(StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
                                         subtype: subtype, area: stop.area, pending: false,
                                         timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),
                                         latitude: spot.latitude, longitude: spot.longitude, photos: photos,
-                                        photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count) + late))
+                                        photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count) + unread))
         }
         return flow
     }

@@ -69,6 +69,25 @@ final class QuietLogFormTests: XCTestCase {
                        "Noah's Saturday night")
     }
 
+    /// Noah, Dec 24: it wasn't clear a night can be named. The field and its pencil are there before
+    /// the first stop too, on screen and big enough to tap.
+    func testTheNameCanBeTypedBeforeAndAfterTheFirstStop() throws {
+        for withStops in [false, true] {
+            var flow = FlowState()
+            flow.date = "2026-12-12"
+            flow.stops = withStops ? stops() : []
+            let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {}))
+            try ScreenElements.read(view) { elements in
+                let labels = ScreenElements.labels(elements)
+                XCTAssertTrue(labels.contains("Name the night"), "stops: \(withStops): the field: \(labels)")
+                let pencil = try XCTUnwrap(ScreenElements.button("Type a name", in: elements), "\(labels)")
+                XCTAssertGreaterThanOrEqual(pencil.accessibilityFrame.height, 43.5)
+                XCTAssertLessThanOrEqual(pencil.accessibilityFrame.maxX, XLLayoutProbe.phone.width,
+                                         "stops: \(withStops): the pencil is off the screen")
+            }
+        }
+    }
+
     /// A best guess ("Smalls?") never blocks Rank: the screen's button is on with one standing.
     func testABestGuessLeavesRankOn() throws {
         var flow = FlowState()

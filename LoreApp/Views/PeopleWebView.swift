@@ -130,6 +130,9 @@ struct PeopleTabView<ListContent: View>: View {
         Group {
             if let tier {
                 tieredBody(tier)
+            } else if !isOwn {
+                // Someone else's: their whole web, under the same heading and See all as yours.
+                tieredBody(.sky)
             } else {
                 plainBody
             }
@@ -161,7 +164,7 @@ struct PeopleTabView<ListContent: View>: View {
     /// card for a table), and one line under it.
     private func tieredBody(_ tier: WebTier) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            WebSectionHeading(title: PeopleListCopy.heading(isOwn: true, firstName: owner.firstName),
+            WebSectionHeading(title: PeopleListCopy.heading(isOwn: isOwn, firstName: owner.firstName),
                               action: (title: shownMode == .web ? PeopleWebCopy.seeAll : PeopleWebCopy.webTitle, run: {
                                   withAnimation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)) {
                                       mode = shownMode == .web ? .list : .web

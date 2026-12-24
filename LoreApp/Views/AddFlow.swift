@@ -725,8 +725,6 @@ struct LogNightView: View {
                     LogNightRibbon(stops: $flow.stops, shown: shownPins)
                         .padding(.horizontal, -LN.edge)
                     if flow.stops.isEmpty && !drafting {
-                        // A name typed before any stop (a draft put back) stays the headline.
-                        if !flow.title.isEmpty { nameBlock }
                         emptyState
                     } else {
                         nameBlock
@@ -795,50 +793,32 @@ struct LogNightView: View {
 
     // MARK: The name: chips, the auto name as the default
 
-    /// The kicker, the night's name as the headline (a field: the pencil types), then the chips.
+    /// The night's name as the headline, over a line you type on (`LNNightNameField`), then the chips.
     private var nameBlock: some View {
         VStack(alignment: .leading, spacing: 9) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(kicker).ln(11.5, .regular, .mono).foregroundColor(LN.text2)
-                TextField("", text: $flow.title, prompt: Text(autoName).foregroundColor(LN.text), axis: .vertical)
-                    .lnSerif(31).tracking(-0.62)
-                    .foregroundColor(LN.text)
-                    .lineLimit(1...3)
-                    .focused($nameFocused)
-                    .submitLabel(.done)
-                    .onChange(of: flow.title) { _, t in
-                        // A name is one line: Return puts the keyboard away instead.
-                        if t.contains("\n") { flow.title = singleLineText(t); nameFocused = false }
-                    }
-                    .accessibilityLabel("Name the night")
-                    // Simulator tests find the field by this (LoreAppUITests).
-                    .accessibilityIdentifier("night.name")
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(chips, id: \.self) { chip in
-                        LNNameChip(title: chip, on: flow.title == chip) {
-                            LNHaptics.selection()
-                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.46)) {
-                                flow.title = flow.title == chip ? "" : chip
-                            }
+            LNNightNameField(title: $flow.title, autoName: autoName, kicker: kicker, focused: $nameFocused)
+            if !chips.isEmpty { nameChips }
+        }
+    }
+
+    private var nameChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(chips, id: \.self) { chip in
+                    LNNameChip(title: chip, on: flow.title == chip) {
+                        LNHaptics.selection()
+                        nameFocused = false
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.46)) {
+                            flow.title = flow.title == chip ? "" : chip
                         }
                     }
-                    Button { nameFocused = true } label: {
-                        Image(systemName: "pencil").font(.system(size: 16, weight: .semibold)).foregroundColor(LN.text2)
-                            .frame(width: 44, height: 44)
-                            .background(Circle().fill(LN.card))
-                            .overlay(Circle().stroke(LN.line, lineWidth: 1))
-                    }
-                    .buttonStyle(LNPressStyle(scale: 0.95))
-                    .accessibilityLabel("Type a name")
                 }
-                .padding(.horizontal, LN.edge)
             }
-            .padding(.horizontal, -LN.edge)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Name the night: suggestions")
+            .padding(.horizontal, LN.edge)
         }
+        .padding(.horizontal, -LN.edge)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Name the night: suggestions")
     }
 
     // MARK: The stops
@@ -880,16 +860,16 @@ struct LogNightView: View {
     /// Your own past places come last, and only when the photos have nothing.
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 9) {
-            if flow.title.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(kicker).ln(11.5, .regular, .mono).foregroundColor(LN.text2)
-                    Text(isNYE ? NewYearsEvePromptCard.title
-                         : PhotoSuggestText.headline(date: flow.date, now: Date(), calendar: .current))
-                        .lnSerif(31).tracking(-0.62).foregroundColor(LN.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(kicker).ln(11.5, .regular, .mono).foregroundColor(LN.text2)
+                Text(isNYE ? NewYearsEvePromptCard.title
+                     : PhotoSuggestText.headline(date: flow.date, now: Date(), calendar: .current))
+                    .lnSerif(31).tracking(-0.62).foregroundColor(LN.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
             }
+            // The same name, smaller, before there's a stop.
+            LNNightNameField(title: $flow.title, autoName: autoName, size: 20, focused: $nameFocused)
             LNAddStopButton { sheet = .add }.padding(.top, 3)
             photoSuggestions
             permissionRow
@@ -1101,13 +1081,14 @@ struct LogNightView: View {
             for id in picked {
                 if let image = await loader.image(id) { photos.append(image) }
             }
-            let late = picked.filter(loader.late.contains).count
+            // Late, or in iCloud with no signal: said on the stop, not dropped with nothing said.
+            let unread = picked.count - photos.count
             let spot = s.savedSpot
             var d = StopDraft(tmpId: IDGen.next(), name: s.name, category: s.category,
                               subtype: s.isPrivatePlace ? PrivatePlace.subtype : nil, area: s.area, pending: false,
                               timeMinutes: model.timelineMinutes(of: s),
                               latitude: spot.latitude, longitude: spot.longitude, photos: photos,
-                              photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count) + late)
+                              photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count) + unread)
             d.bestGuess = s.asking
             d.guessAlternatives = s.alternatives
             drafts.append(d)
@@ -1472,7 +1453,10 @@ struct WhoWasThereView: View {
     var body: some View {
         // Save and Skip are pinned under the list at standard sizes; at accessibility sizes they
         // follow it, where a pinned pair took a third of the screen and cut the list off.
-        ScreenWithActions {
+        // While a name is being typed they step aside: with the keyboard up they covered the people it
+        // found. They're back as soon as someone is picked or the keyboard goes down.
+        ScrollViewReader { proxy in
+        ScreenWithActions(hidesActionsWithKeyboard: !whoFold(query).isEmpty) {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
                     StepHeader(title: matchName.map(WhoMatchCopy.title) ?? "Who was there?",
                                sub: matchName == nil ? "Optional. Anyone not on Lore yet gets the night when they join."
@@ -1514,6 +1498,7 @@ struct WhoWasThereView: View {
                     }
 
                     WhoSearchField(text: $query, focused: $searchFocused, onSubmit: submit)
+                        .id(Self.searchID)
 
                     if whoFold(query).isEmpty {
                         let shown = faces
@@ -1550,6 +1535,14 @@ struct WhoWasThereView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        // The first letter brings the field to the top, so the people it finds show under it.
+        .onChange(of: whoFold(query).isEmpty) { _, empty in
+            guard !empty else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                proxy.scrollTo(Self.searchID, anchor: .top)
+            }
+        }
+        }
         // On its own, so an offline phone can search its contacts at once.
         .task { await book.load() }
         .task {
@@ -1557,6 +1550,9 @@ struct WhoWasThereView: View {
             if myPhone == nil { myPhone = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone }
         }
     }
+
+    /// The search field, which typing scrolls to.
+    private static let searchID = "who.search.field"
 
     /// Your contacts on Lore, best first (`whoContactsOnLore`).
     private var contactsOnLore: [SBFriend] {

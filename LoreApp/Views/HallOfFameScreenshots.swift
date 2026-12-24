@@ -183,7 +183,8 @@ struct HallOfFameShotScreen: View {
     }
 
     private var friendFixture: ProfileV2Fixture {
-        var v2 = ProfileV2Shots.friendFixture
+        // Their shelf is on the Nights tab.
+        var v2 = ProfileV2Shots.friendFixtureOpening(.nights)
         v2.friendHallOfFame = [
             SBHallOfFameNight(id: "0de00000-0000-4000-8000-00000000d001", date: "2026-11-14", title: "Ade's 30th on the roof"),
             SBHallOfFameNight(id: "0de00000-0000-4000-8000-00000000d002", date: "2026-12-05", title: "Karaoke for Kemi"),

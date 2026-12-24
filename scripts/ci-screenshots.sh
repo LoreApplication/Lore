@@ -78,6 +78,7 @@ night-take night-take-dark night-take-in night-take-in-dark night-takes-own nigh
 signup-first-launch signup-invited signup-invited-dark
 stop-search-map stop-search-map-dark
 night-card night-card-dark night-card-plain night-card-plain-dark
+night night-dark night-friend night-friend-dark night-public night-public-dark night-gone night-gone-dark
 night-page night-page-dark night-page-details night-page-details-dark lists-dark
 lists-detail-empty-dark lists-detail-dark lists-add-places-dark lists-want-to-try lists-want-to-try-dark
 place-photos place-photos-dark place-map place-map-dark place-new place-new-dark place-unknown place-unknown-dark
@@ -138,6 +139,7 @@ people-web-40@5 people-web-follows@4 people-web-follows@5 people-web-xl@4 people
 people-web-friend@3 people-list@3 people-list-empty@3 profile-v2-friend@2 profile-v2-friend@3
 shelf-own@2 shelf-own-dark@2 shelf-own-card@2 shelf-own-hidden@3 shelf-friend@2 shelf-friend-dark@2
 night-card@2 night-card-plain@2 empty-profile-nights@2 empty-profile-gallery@2 empty-profile-gallery-solo@3 empty-profile-gallery-solo@4 night-page-solo@2 night-page-solo@3
+night@2 night-friend@2 night-public@2
 invite-who@2 invite-who-added@2 invite-who-new@2 invite-who-new-picked@2
 hof-reveal-marked@2 hof-night@2 hof-profile@2 hof-profile-friend@3 hof-feed@2
 prompts-activity@2"

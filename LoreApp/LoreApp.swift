@@ -1202,9 +1202,9 @@ struct ScreenshotHarness: View {
     /// The night the `night` screens show: made-up people and places.
     private static let demoLinkedNight: LinkedNight = {
         func stop(_ i: Int, _ name: String, _ category: Category, _ area: String, _ minutes: Int,
-                  highlight: Bool = false) -> SBStopRow {
+                  highlight: Bool = false, at spot: (Double, Double)? = nil) -> SBStopRow {
             SBStopRow(id: nil, name: name, category: category.rawValue, subtype: nil, area: area,
-                      highlight: highlight, sortOrder: i, timeMinutes: minutes, latitude: nil, longitude: nil)
+                      highlight: highlight, sortOrder: i, timeMinutes: minutes, latitude: spot?.0, longitude: spot?.1)
         }
         func profile(_ id: String, _ username: String, _ name: String?) -> SBProfile {
             SBProfile(id: id, username: username, phone: nil, displayName: name, bio: nil, avatarUrl: nil,
@@ -1216,7 +1216,8 @@ struct ScreenshotHarness: View {
                             createdAt: "", stops: [
                                 stop(0, "Dumpling House", .dinner, "Lower East Side", 19 * 60),
                                 stop(1, "Corner Bar", .drinks, "East Village", 21 * 60 + 30),
-                                stop(2, "Disco Basement", .club, "Bushwick", 30, highlight: true),
+                                stop(2, "Disco Basement", .club, "Bushwick", 30, highlight: true,
+                                     at: (40.7033, -73.9240)),
                             ], users: nil, nightPhotos: nil, nightTags: nil, visibility: "public")
         return LinkedNight(night: night, taggedIds: [demoSam.id, leo, dee],
                            profiles: [owner: profile(owner, "mayaf", "Maya Fields"),

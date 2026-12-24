@@ -38,6 +38,8 @@ struct LinkedNight: Equatable {
     let owner: NightLink.Person
     /// The people tagged on the night, without its owner, each once.
     let tagged: [NightLink.Person]
+    /// The owner's own photo, on the whole night only.
+    let ownerPhotoURL: String?
 
     /// The whole night, from `nights`. `publicIds` (any case) are the accounts known to be public;
     /// everyone else counts as private in the link, so leaving it empty never names anyone there.
@@ -60,6 +62,7 @@ struct LinkedNight: Equatable {
                  longitude: $0.longitude, isPrivatePlace: $0.placeKind == "private")
         }
         owner = person(night.userId)
+        ownerPhotoURL = profiles[night.userId.lowercased()]?.avatarUrl
         var seen: Set<String> = [night.userId.lowercased()]
         tagged = taggedIds.filter { seen.insert($0.lowercased()).inserted }.map(person)
     }
@@ -90,6 +93,7 @@ struct LinkedNight: Equatable {
         }
         owner = ownerRow.map(person)
             ?? NightLink.Person(id: night.userId, displayName: nil, username: nil, isPrivate: true)
+        ownerPhotoURL = nil
         var seen: Set<String> = [night.userId.lowercased()]
         tagged = night.people
             .filter { !blocked.contains($0.id.lowercased()) && seen.insert($0.id.lowercased()).inserted }
@@ -113,6 +117,57 @@ struct LinkedNight: Equatable {
             }
         }
         return NightLink.People(names: names, others: others)
+    }
+
+    /// Who was there, as the page's sky says it. The whole night leads with whose it was ("Maya",
+    /// "with you, Sam and Leo"). The public version is one line, "With Maya, Leo and 1 other": it
+    /// never says whose night it was, so `who` is empty there (and for an owner with no name).
+    func whoLine(viewerId: String?, blockedIds: Set<String>) -> (who: String, with: String?) {
+        guard access == .full else {
+            return (who: "", with: NightLink.withLine(publicPeople(blockedIds: blockedIds)))
+        }
+        guard let lead = isOwner(viewerId) ? "You" : NightLink.shownName(owner) else {
+            return (who: "", with: NightLink.withLine(names(viewerId: viewerId)))
+        }
+        var rest: [String] = []
+        var others = 0
+        for person in tagged {
+            if person.id.lowercased() == viewerId?.lowercased() {
+                rest.append("you")
+            } else if let name = NightLink.shownName(person) {
+                rest.append(name)
+            } else {
+                others += 1
+            }
+        }
+        let list = NightLink.list(NightLink.People(names: rest, others: others))
+        return (who: lead, with: list.map { "with " + $0 })
+    }
+
+    /// "Fri, Dec 11 · East Village": the line over the name. The public version has no areas.
+    var dateLine: String {
+        let open = stops.filter { !$0.isPrivatePlace }
+        return NightSkyV4Words.dateLine(nightDate: date, dateLabel: formatShareCardDate(date),
+                                        area: access == .full ? NightSkyV4Words.area(open.map(\.area)) : nil,
+                                        posted: nil)
+    }
+
+    /// Where and when the night's sky is. Nil for the calm one: always on the public version, which
+    /// isn't told where the night was.
+    var skyMoment: NightSkyMoment? {
+        guard access == .full else { return nil }
+        return NightSkyV4Words.linkedMoment(nightDate: date, stops: stops.map {
+            (name: $0.name, minutes: $0.timeMinutes, latitude: $0.latitude, longitude: $0.longitude,
+             isPrivate: $0.isPrivatePlace)
+        })
+    }
+
+    /// The stops as the page's timeline has them.
+    var stopRows: [NightSkyV4Stop] {
+        NightSkyV4Stops.rows(places: stops.map {
+            (name: $0.name, minutes: $0.timeMinutes, highlight: $0.highlight, area: $0.area,
+             subtype: $0.isPrivatePlace ? PrivatePlace.subtype : nil)
+        })
     }
 
     /// Who was there, for the public version: public accounts named, private ones counted.
@@ -289,6 +344,7 @@ struct NightView: View {
     @State private var trying: WeekDraft?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// One message for every night that can't be shown. It must never say, or hint, why.
     static let notAvailableMessage = "This night isn't available. Ask your friend to tell you about it."
@@ -311,22 +367,13 @@ struct NightView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                content
-                    .padding(18)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .loaderFades(model.state == .loading)
-            .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Night")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { dismiss() }.foregroundColor(Theme.accent)
-                }
-            }
+        NightSkyPageFrame(title: barTitle, onClose: { dismiss() }) {
+            menu
+        } content: { safeTop in
+            page(safeTop: safeTop)
         }
+        .loaderFades(model.state == .loading)
+        .background(Theme.background.ignoresSafeArea())
         .task { if model.state == .loading { await model.load() } }
         .onChange(of: model.state, initial: true) { _, state in
             if case .loaded(let night) = state { AddedNightStore().openedOnItsPage(night, userId: viewerId) }
@@ -337,63 +384,110 @@ struct NightView: View {
         .modifier(TryNightChrome(draft: $trying))
     }
 
-    @ViewBuilder private var content: some View {
+    /// The name in the top bar once the page's own has scrolled under it.
+    private var barTitle: String {
+        if case .loaded(let night) = model.state { return night.title }
+        return "Night"
+    }
+
+    /// Report or block, across from Close. Nothing on your own night. No name passed: this screen
+    /// shows first names only, so the menu says "this account", not the @username.
+    @ViewBuilder private var menu: some View {
+        if case .loaded(let night) = model.state {
+            ModerationMenu(target: .night(id: night.id, ownerId: night.ownerId, ownerName: ""), onGlass: true,
+                           onBlocked: { model.ownerBlocked() })
+        }
+    }
+
+    @ViewBuilder private func page(safeTop: CGFloat) -> some View {
         switch model.state {
         case .loading:
-            ScreenLoading(screen: .night, padding: 50)
+            VStack(spacing: 0) {
+                NightSkyPageBlock(sky: .calm, safeTop: safeTop, drift: nil) { EmptyView() }
+                ScreenLoading(screen: .night, padding: 50)
+                    .padding(.horizontal, FeedNightSkyPage.textEdge)
+            }
         case .loaded(let night):
-            loaded(night)
+            loaded(night, safeTop: safeTop)
         case .notAvailable:
-            message(Self.notAvailableMessage)
+            message(Self.notAvailableMessage, safeTop: safeTop)
         case .deleted:
-            message(Self.deletedMessage)
+            message(Self.deletedMessage, safeTop: safeTop)
         case .failed:
-            VStack(spacing: Theme.spaceSM) {
-                message(Self.failedMessage)
+            VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                message(Self.failedMessage, safeTop: safeTop)
                 TextLinkButton(title: "Try again") { Task { await model.load() } }
+                    .padding(.horizontal, FeedNightSkyPage.textEdge)
             }
         }
     }
 
-    private func message(_ text: String) -> some View {
-        VStack(spacing: Theme.spaceSM) {
-            Image(systemName: "moon.stars.fill").font(Theme.display).foregroundColor(Theme.border)
-                .accessibilityHidden(true)
+    /// A few words on the calm sky, where a night's name would be.
+    private func message(_ text: String, safeTop: CGFloat) -> some View {
+        let size = Theme.scaledSize(CGFloat(NightSkyV4Layout.cardTitleSize), relativeTo: .title2, at: typeSize)
+        return NightSkyPageBlock(sky: .calm, safeTop: safeTop, drift: nil) {
             Text(text)
-                .font(Theme.body).foregroundColor(Theme.textSecondary)
-                .multilineTextAlignment(.center)
+                .font(NightSkyType.title(size))
+                .foregroundColor(skyInk(NightSkyInk.title))
+                .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
+                .onNightSky(lineHeight: NightSkyType.titleLineHeight(size))
+                .tracksNightTitle()
+                .padding(.horizontal, 8)
+                .padding(.top, 20)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, Theme.spaceXL)
     }
 
-    @ViewBuilder private func loaded(_ night: LinkedNight) -> some View {
-        switch night.access {
-        case .full:
-            VStack(alignment: .leading, spacing: Theme.spaceXL) {
-                VStack(alignment: .leading, spacing: 0) {
-                    header(night, with: nil)
-                    // Tagged: your take in one tap, before any scrolling. Your own: your friends'.
-                    NightTakesPanel(nightId: night.id,
-                                    role: NightTakes.role(viewerId: viewerId, ownerId: night.ownerId,
-                                                          taggedIds: night.tagged.map(\.id)),
-                                    hasRanked: RankedCopies.copy(of: night.id) != nil, topPadding: Theme.spaceXL)
-                }
+    private func loaded(_ night: LinkedNight, safeTop: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header(night, safeTop: safeTop)
+            if night.access == .full {
+                // Tagged: your take in one tap, before any scrolling. Your own: your friends'.
+                NightTakesPanel(nightId: night.id,
+                                role: NightTakes.role(viewerId: viewerId, ownerId: night.ownerId,
+                                                      taggedIds: night.tagged.map(\.id)),
+                                hasRanked: RankedCopies.copy(of: night.id) != nil, topPadding: Theme.spaceLG)
+                    .padding(.horizontal, FeedNightSkyPage.cardEdge)
                 tryButton(night)
-                stops(night.stops)
-                people(NightLink.list(night.names(viewerId: viewerId)))
-                ask(night)
-                share(night)
+                    .padding(.horizontal, FeedNightSkyPage.cardEdge)
+                    .padding(.top, Theme.spaceLG)
             }
-        case .publicOnly:
-            // What the public page shows, nothing more: no ratings, takes or photos.
             VStack(alignment: .leading, spacing: Theme.spaceXL) {
-                header(night, with: NightLink.withLine(night.publicPeople(blockedIds: SupabaseAPI.shared.blockedIds)))
-                stops(night.stops)
+                stops(night)
                 ask(night)
-                followOwner(night)
+                    .padding(.horizontal, Self.underEdge)
+                Group {
+                    switch night.access {
+                    case .full: share(night)
+                    // What the public page shows, nothing more: no ratings, takes or photos.
+                    case .publicOnly: followOwner(night)
+                    }
+                }
+                .padding(.horizontal, Self.underEdge)
             }
+            .padding(.horizontal, FeedNightSkyPage.cardEdge)
+            .padding(.top, Theme.spaceXL)
+        }
+        .padding(.bottom, Theme.spaceXL * 2)
+    }
+
+    /// From the stops card's edge in to the page's text edge.
+    private static let underEdge = FeedNightSkyPage.textEdge - FeedNightSkyPage.cardEdge
+
+    /// The date, the name and who was there on the night's sky, or on the calm one.
+    private func header(_ night: LinkedNight, safeTop: CGFloat) -> some View {
+        let moment = night.skyMoment
+        let sky = moment.map(NightSkyCache.sky) ?? .calm
+        let line = night.whoLine(viewerId: viewerId, blockedIds: SupabaseAPI.shared.blockedIds)
+        let face = line.who.isEmpty ? nil : NightCardFace(key: night.ownerId, name: line.who, photoURL: night.ownerPhotoURL)
+        return NightSkyPageBlock(sky: sky, safeTop: safeTop, drift: night.id) {
+            NightSkyV4WordsView(dateLine: night.dateLine, title: night.title, score: nil, face: face,
+                                who: line.who, with: line.with, ownerRef: nil,
+                                skySpoken: moment.map { NightSkyV4Words.skySpoken(sky, moment: $0) } ?? "",
+                                style: .page, nightId: night.isOwner(viewerId) ? night.id : nil)
+                .tracksNightTitle()
+                .padding(.horizontal, 8)
+                .padding(.top, 20)
         }
     }
 
@@ -408,54 +502,18 @@ struct NightView: View {
         }
     }
 
-    private func header(_ night: LinkedNight, with: String?) -> some View {
-        HStack(alignment: .top, spacing: Theme.spaceMD) {
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                OnlyMeDated(nightId: night.isOwner(viewerId) ? night.id : nil) {
-                    Text(formatShareCardDate(night.date))
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                }
-                Text(night.title)
-                    .font(Theme.display).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                if let with {
-                    Text(with)
-                        .font(Theme.body).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, Theme.spaceXS)
-                }
-            }
-            Spacer(minLength: 0)
-            // Report or block. Nothing on your own night. No name passed: this screen shows first
-            // names only, so the menu says "this account", not the @username.
-            ModerationMenu(target: .night(id: night.id, ownerId: night.ownerId, ownerName: ""),
-                           onBlocked: { model.ownerBlocked() })
-        }
-    }
-
-    private func stops(_ stops: [LinkedNight.Stop]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            FieldLabel(label: "The stops")
-            if stops.isEmpty {
+    @ViewBuilder private func stops(_ night: LinkedNight) -> some View {
+        let rows = night.stopRows
+        if rows.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                FaceliftSectionLabel(title: NightSkyV4Words.stopsTitle)
                 Text("No stops on this night.")
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
-                    .padding(.top, Theme.spaceSM)
-            }
-            ForEach(Array(stops.enumerated()), id: \.offset) { _, stop in
-                NightStopRow(stop: stop)
-            }
-        }
-    }
-
-    @ViewBuilder private func people(_ list: String?) -> some View {
-        if let list {
-            VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                FieldLabel(label: "Who was there")
-                Text(list)
-                    .font(Theme.body).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.horizontal, Self.underEdge)
+        } else {
+            FeedNightSkyStops(rows: rows, opensMaps: night.access == .full)
         }
     }
 
@@ -526,14 +584,13 @@ struct NightView: View {
     }
 }
 
-/// One stop: category icon, name, area, and the time on the trailing edge (under the name at the
-/// accessibility text sizes, where a column beside it would squeeze the name).
 /// A stop's name, and the star when it's the highlight. The star rides in the same text as the
 /// name, so at the largest sizes it wraps after the name instead of taking width from it and
 /// breaking a one-word name mid-word.
 struct NightStopName: View {
     let name: String
     let highlight: Bool
+    var font: Font = Theme.body
 
     var body: some View {
         (Text(name).fontWeight(.semibold).foregroundColor(Theme.text)
@@ -541,42 +598,8 @@ struct NightStopName: View {
                 ? Text("  ") + Text(Image(systemName: "star.fill")).font(Theme.caption)
                     .foregroundColor(Theme.accent).accessibilityLabel("Highlight")
                 : Text("")))
-            .font(Theme.body)
+            .font(font)
             .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-private struct NightStopRow: View {
-    let stop: LinkedNight.Stop
-    @Environment(\.dynamicTypeSize) private var typeSize
-    /// One width for every category icon, so the stop names line up. Grows with the text.
-    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 24
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
-            Image(systemName: stop.category.icon)
-                .font(Theme.body).foregroundColor(Theme.accent)
-                .frame(width: iconWidth)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                NightStopName(name: stop.name, highlight: stop.highlight)
-                PlaceMeta(area: stop.area, price: nil)
-                if typeSize.isAccessibilitySize { time }
-            }
-            Spacer(minLength: 0)
-            if !typeSize.isAccessibilitySize { time }
-        }
-        .padding(.vertical, Theme.spaceMD)
-        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder private var time: some View {
-        if let minutes = stop.timeMinutes {
-            Text(shortTime(minutes))
-                .font(Theme.body).foregroundColor(Theme.textSecondary)
-                .fixedSize()
-        }
     }
 }
 

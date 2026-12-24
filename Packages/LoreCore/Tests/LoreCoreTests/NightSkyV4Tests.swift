@@ -230,6 +230,35 @@ final class NightSkyV4Tests: XCTestCase {
         XCTAssertEqual(rows.map(\.isPrivate), [false, true])
     }
 
+    // MARK: A night opened by its link
+
+    /// Over the last stop whose place is known, never someone's place, and no stand-in city.
+    func testALinkedNightsSkyIsOnlyOverAPlaceTheViewerWasGiven() throws {
+        let dante = (name: "Dante", minutes: Int?.some(19 * 60), latitude: Double?.some(40.7290),
+                     longitude: Double?.some(-74.0006), isPrivate: false)
+        let home = (name: "Sam's place", minutes: Int?.some(23 * 60), latitude: Double?.some(40.6872),
+                    longitude: Double?.some(-73.9418), isPrivate: true)
+        let unplaced = (name: "Smalls", minutes: Int?.some(80), latitude: Double?.none,
+                        longitude: Double?.none, isPrivate: false)
+        let moment = try XCTUnwrap(NightSkyV4Words.linkedMoment(nightDate: "2026-12-19", stops: [dante, home, unplaced],
+                                                                timeZone: newYork))
+        XCTAssertEqual(moment.stopName, "Dante")
+        XCTAssertEqual(moment.place, NightSkyPlace(latitude: 40.7290, longitude: -74.0006))
+        XCTAssertNil(NightSkyV4Words.linkedMoment(nightDate: "2026-12-19", stops: [home, unplaced]))
+        XCTAssertNil(NightSkyV4Words.linkedMoment(nightDate: "2026-12-19", stops: []))
+        XCTAssertNil(NightSkyV4Words.linkedMoment(nightDate: "", stops: [dante]))
+        XCTAssertNil(NightSkyV4Words.linkedMoment(nightDate: "some night", stops: [dante]))
+    }
+
+    /// The calm sky has stars, and no moon or planets to be wrong about.
+    func testTheCalmSkyHasStarsAndNoMoon() {
+        let scene = NightSkyScene(sky: .calm, width: 393, height: 260, slot: NightSkyV4Layout.pageSlot(top: 16))
+        XCTAssertNil(scene.moon)
+        XCTAssertGreaterThan(scene.dots.count, 10)
+        XCTAssertTrue(NightSkyScene.planetsUp(.calm).isEmpty)
+        XCTAssertNotEqual(NightSkySnapshot.calm.place, .newYork)
+    }
+
     // MARK: Opening
 
     func testTheCardZoomsOpenAndHoldsStillWhenAsked() {

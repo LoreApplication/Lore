@@ -305,6 +305,16 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// The night a shared link opens (Dec 24): the whole night, the public version and "not available".
+    func testTheSharedNightIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/LoreApp.swift")
+        for name in ["night", "night-friend", "night-public", "night-gone"] {
+            XCTAssertTrue(screens.contains(name) && screens.contains(name + "-dark"), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("case \"\(name)\":"), "\(name) isn't a harness screen")
+        }
+    }
+
     /// Adding people (Dec 23): matching an old night's name, the contacts row and Edit night's faces.
     func testAddingPeopleIsInTheTour() throws {
         let screens = try defaultScreens()

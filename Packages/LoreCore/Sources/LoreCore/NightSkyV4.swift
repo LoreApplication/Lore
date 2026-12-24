@@ -83,6 +83,21 @@ public extension NightSkyPocket {
     }
 }
 
+// MARK: - The calm sky
+
+public extension NightSkySnapshot {
+    /// The sky when a night's own can't be drawn (no known date or place, or a viewer who isn't told
+    /// where it was): the same quiet stars every time, as seen from the North Pole, with no moon and
+    /// no planets. It says nothing about the night.
+    static let calm: NightSkySnapshot = {
+        var sky = NightSkySnapshot(place: NightSkyPlace(latitude: 90, longitude: 0),
+                                   time: Date(timeIntervalSince1970: 946_728_000))
+        sky.moon.position.altitude = -90
+        sky.planets = []
+        return sky
+    }()
+}
+
 // MARK: - The score on the sky
 
 /// The score as V4 sets it on the sky: the number in the pastel gradient over a small caption.
@@ -171,6 +186,20 @@ public enum NightSkyV4Words {
                               timeZone: TimeZone? = nil) -> NightSkyMoment? {
         guard let nightDate, year(of: nightDate) != nil else { return nil }
         return NightSkyMoment.of(date: nightDate, stops: stops, timeZone: timeZone)
+    }
+
+    /// The sky of a night opened by its link: over its last stop whose real place the viewer was
+    /// given. Someone's place is never where it's drawn, and there's no stand-in city. Nil (no known
+    /// date, or no known place) is the calm sky, `NightSkySnapshot.calm`.
+    public static func linkedMoment(nightDate: String,
+                                    stops: [(name: String, minutes: Int?, latitude: Double?, longitude: Double?,
+                                             isPrivate: Bool)],
+                                    timeZone: TimeZone? = nil) -> NightSkyMoment? {
+        guard year(of: nightDate) != nil else { return nil }
+        let open = stops.filter { !$0.isPrivate }.map {
+            (name: $0.name, minutes: $0.minutes, latitude: $0.latitude, longitude: $0.longitude)
+        }
+        return NightSkyMoment.known(date: nightDate, stops: open, timeZone: timeZone)
     }
 
     /// The sky in words after the name, for VoiceOver.

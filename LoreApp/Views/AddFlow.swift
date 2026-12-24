@@ -1083,13 +1083,14 @@ struct LogNightView: View {
             for id in picked {
                 if let image = await loader.image(id) { photos.append(image) }
             }
-            let late = picked.filter(loader.late.contains).count
+            // Late, or in iCloud with no signal: said on the stop, not dropped with nothing said.
+            let unread = picked.count - photos.count
             let spot = s.savedSpot
             var d = StopDraft(tmpId: IDGen.next(), name: s.name, category: s.category,
                               subtype: s.isPrivatePlace ? PrivatePlace.subtype : nil, area: s.area, pending: false,
                               timeMinutes: model.timelineMinutes(of: s),
                               latitude: spot.latitude, longitude: spot.longitude, photos: photos,
-                              photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count) + late)
+                              photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count) + unread)
             d.bestGuess = s.asking
             d.guessAlternatives = s.alternatives
             drafts.append(d)

@@ -67,6 +67,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 ### Profile
 - **Evoke:** self-expression. **Avoid:** a popularity contest.
 - No follower or following counts on any profile, yours or a friend's (copy lint checks this).
+- **Followers** (Noah, Dec 24 2026; `FollowersCopy`): beside Following on your own profile, as names, never a number. Remove is quiet, asks once and says what happens; the person isn't told.
 - Like counts on profile night cards: Ben hasn't decided yet (Dec 14), so they stay as they are on main for now.
 - Badges celebrate what you did ("Night owl"). They don't compare you with a named friend ("more than Sam").
 - The **friend leaderboard** stays (Ben, Dec 14). It also shows a Beli-style "Top x% in NYC" rank. Keep both warm: lead with what you did, never say how far behind anyone is, and leave out people with nothing to show yet.

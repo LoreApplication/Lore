@@ -32,6 +32,9 @@ struct ModerationMenu: View {
     /// turns this on. The caller shows the question with `.leaveNight(_:isPresented:onLeft:)`. A
     /// binding, not a second closure: callers pass `onBlocked` as a trailing closure.
     var confirmLeave: Binding<Bool>? = nil
+    /// Set on the profile of someone who follows you: adds "Remove follower", which turns this on.
+    /// The caller asks, with `.removeFollowerConfirmation(_:)`.
+    var askRemoveFollower: Binding<Bool>? = nil
 
     @State private var showReport = false
     @State private var confirmBlock = false
@@ -59,6 +62,11 @@ struct ModerationMenu: View {
                         if let confirmLeave {
                             Button(action: { confirmLeave.wrappedValue = true }) {
                                 Label("Leave this night", systemImage: "person.crop.circle.badge.minus")
+                            }
+                        }
+                        if let askRemoveFollower {
+                            Button(action: { askRemoveFollower.wrappedValue = true }) {
+                                Label(FollowersCopy.menuItem, systemImage: "person.badge.minus")
                             }
                         }
                         Button(action: { showReport = true }) {

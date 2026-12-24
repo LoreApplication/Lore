@@ -212,21 +212,8 @@ final class AuthModel: ObservableObject {
             try await SupabaseAPI.shared.signUp(email: email, password: password,
                                                 username: username, phone: phone,
                                                 inviteCode: inviteCode)
-            clearDataLeftBy(lastUserId)
             // A sign-up that found an already complete account signs in to it, under its own name.
-            currentUsername = SupabaseAPI.shared.storedUsername ?? username
-            isLoggedIn = true
-            AccountOnThisPhone().remember()
-            ErrorReporter.shared.flush()
-            PushManager.shared.sessionDidStart()
-            // Asks for location if the phone hasn't been asked, and starts visit detection when
-            // it's allowed. Logging out or deleting the account stops it.
-            LocationManager.shared.sessionDidStart()
-            // A night someone added them to before they joined (the link's claim token).
-            Task { await self.claimPendingNight() }
-            // The invite that came through the App Store install has done its job.
-            DeferredInvite().clear()
-            forgetInviteState(includingNightLink: false)
+            didSignIn(after: lastUserId, fallbackName: username)
             return nil
         } catch {
             // A cancelled sign-up is not a success either: no sign-out stops a signed-out screen's
@@ -294,24 +281,71 @@ final class AuthModel: ObservableObject {
         let lastUserId = SupabaseAPI.shared.userId
         do {
             try await SupabaseAPI.shared.signIn(email: email, password: password)
-            clearDataLeftBy(lastUserId)
-            currentUsername = SupabaseAPI.shared.storedUsername ?? ""
-            isLoggedIn = true
-            AccountOnThisPhone().remember()
-            ErrorReporter.shared.flush()
-            PushManager.shared.sessionDidStart()
-            // Asks for location if the phone hasn't been asked, and starts visit detection when
-            // it's allowed. Logging out or deleting the account stops it.
-            LocationManager.shared.sessionDidStart()
-            Task { await self.claimPendingNight() }
-            DeferredInvite().clear()
-            forgetInviteState(includingNightLink: false)
+            didSignIn(after: lastUserId)
             return nil
         } catch {
             // A sign-in that fails after its session was stored also takes the last id with it.
             clearDataLeftBy(lastUserId)
             // Cancelled: still a sentence, never nothing (#298 B2).
             return authFailureMessage(error, fallback: "Couldn't log in. Try again.")
+        }
+    }
+
+    /// The session is stored: opens the signed-in app. `lastUserId` is the account this phone had before.
+    @MainActor
+    private func didSignIn(after lastUserId: String?, fallbackName: String = "") {
+        clearDataLeftBy(lastUserId)
+        currentUsername = SupabaseAPI.shared.storedUsername ?? fallbackName
+        isLoggedIn = true
+        AccountOnThisPhone().remember()
+        ErrorReporter.shared.flush()
+        PushManager.shared.sessionDidStart()
+        // Asks for location if the phone hasn't been asked, and starts visit detection when
+        // it's allowed. Logging out or deleting the account stops it.
+        LocationManager.shared.sessionDidStart()
+        // A night someone added them to before they joined (the link's claim token).
+        Task { await self.claimPendingNight() }
+        // The invite that came through the App Store install has done its job.
+        DeferredInvite().clear()
+        forgetInviteState(includingNightLink: false)
+    }
+
+    // MARK: Sign in with Apple
+
+    enum AppleSignInResult {
+        case signedIn
+        /// No profile yet: a username and the 18+ check come next, then `finishAppleSignUp`.
+        case needsProfile(SupabaseAPI.AppleSignUp)
+        case failed(String)
+    }
+
+    @MainActor
+    func signInWithApple(idToken: String, nonce: String) async -> AppleSignInResult {
+        sessionUnreadAtLaunch = false
+        let lastUserId = SupabaseAPI.shared.userId
+        do {
+            if let held = try await SupabaseAPI.shared.signInWithApple(idToken: idToken, nonce: nonce) {
+                return .needsProfile(held)
+            }
+            didSignIn(after: lastUserId)
+            return .signedIn
+        } catch {
+            return .failed(authFailureMessage(error, fallback: appleSignInFailedMessage))
+        }
+    }
+
+    /// Returns a sentence to show if it failed.
+    @MainActor
+    func finishAppleSignUp(_ held: SupabaseAPI.AppleSignUp, username: String, phone: String?,
+                           inviteCode: String) async -> String? {
+        let lastUserId = SupabaseAPI.shared.userId
+        do {
+            try await SupabaseAPI.shared.finishAppleSignUp(held, username: username, phone: phone,
+                                                           inviteCode: inviteCode)
+            didSignIn(after: lastUserId, fallbackName: username)
+            return nil
+        } catch {
+            return authFailureMessage(error, fallback: appleSignUpUnfinishedMessage)
         }
     }
 
@@ -717,6 +751,30 @@ final class AuthModel: ObservableObject {
     static func markNotANewInstall(defaults: UserDefaults = .standard) {
         defaults.set(true, forKey: DeferredInvite.checkedKey)
         defaults.set(true, forKey: FirstRunIntroStore.key)
+    }
+
+    enum AppleRevocation: Equatable {
+        /// Apple has taken Lore off their Apple Account, or this account never used Apple.
+        case done
+        /// It didn't work (the sheet was closed, Apple or the server said no). The person can still
+        /// delete, and is told how to take Lore off themselves, as Apple asks (TN3194).
+        case notDone
+        /// Offline: nothing can be deleted now.
+        case failed(String)
+    }
+
+    /// The step before `deleteAccount`, for someone who signs in with Apple. `askForCode` shows
+    /// Apple's sheet and returns its one-time code, so Lore never has to keep a token of Apple's.
+    @MainActor
+    func revokeApple(askForCode: @MainActor () async -> String?) async -> AppleRevocation {
+        // While photos upload, `deleteAccount` says to wait: no point asking Apple first.
+        guard SupabaseAPI.shared.usesApple, StopPhotoUploads.shared.busyNights.isEmpty else { return .done }
+        guard let code = await askForCode() else { return .notDone }
+        do {
+            return try await SupabaseAPI.shared.revokeApple(code: code) ? .done : .notDone
+        } catch {
+            return .failed(authFailureMessage(error, fallback: "Couldn't delete your account. Try again."))
+        }
     }
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.

@@ -9,7 +9,7 @@ Lore lets you log your nights out, rank them, and share them with friends. We co
 
 ## What we collect
 **You give us directly**
-- Account: username, display name, optional bio, taste tags and avatar, and the email and password used to sign in. If you add a phone number at signup (it's optional), we keep it so friends who have your number can find you.
+- Account: username, display name, optional bio, taste tags and avatar, and the email and password used to sign in. If you use Continue with Apple instead, there's no password, and we get the name and email Apple shares with us (the email can be Apple's private relay address). If you add a phone number at signup (it's optional), we keep it so friends who have your number can find you.
 - Invite: if you joined through a friend's invite link, the invite code it carried and a record of who invited you, and who you invited. Anyone can join Lore. An invite code credits the friend who brought you and starts you off following them.
 - Content you create: nights, places/stops, times, ratings and rankings, notes, photos you add, share cards you save, and places you save to Want to try (with their location).
 - Lists you make: each list's name and the places and nights you save to it (with the place's location). They're kept with your account, only you can see them, and they're deleted when you delete them or your account.
@@ -59,7 +59,7 @@ To operate core features (logging, ranking, feed, sharing, follows), to find and
 Your data is stored with our backend provider (Supabase). We apply row-level security so users can only access data they're permitted to. We keep your data while your account is active.
 
 ## Deleting your account
-You can delete your account in the app (Profile → the gear (Settings) → **Delete account**, the last row). Deleting removes your account and associated content from active systems; backups age out on our provider's schedule. Some things aren't removed:
+You can delete your account in the app (Profile → the gear (Settings) → **Delete account**, the last row). If you only used the App Clip, get the free app and tap Continue with Apple: it opens the same account, and you can delete it there. Or email us and we'll delete it. If you sign in with Apple, Apple asks you to confirm when you delete, so Lore can take itself off your Apple Account. We use Apple's one-time code for that and don't keep it. Deleting removes your account and associated content from active systems; backups age out on our provider's schedule. Some things aren't removed:
 - reports you made or that were made about you (we keep them to deal with abuse; your name is removed from reports you made);
 - names other people typed in "Who with?" on their own nights;
 - share cards or screenshots someone already saved or sent outside Lore.

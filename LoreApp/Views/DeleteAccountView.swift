@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 
 /// Settings → Delete account, as a sheet. Two steps so it can't happen by accident: what goes,
@@ -11,6 +12,9 @@ struct DeleteAccountView: View {
     @State private var typed = ""
     @State private var deleting = false
     @State private var error: String?
+    /// Apple couldn't be told: asks whether to delete anyway.
+    @State private var appleNotTold = false
+    @Environment(\.authorizationController) private var authorizationController
     /// The icon column in the list of what goes. Grows with the text so the icons line up and
     /// none is clipped at the larger sizes.
     @ScaledMetric(relativeTo: .body) private var iconColumn: CGFloat = 24
@@ -133,13 +137,43 @@ struct DeleteAccountView: View {
         .navigationTitle("Confirm")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(deleting)
+        .alert("Delete without Apple?", isPresented: $appleNotTold) {
+            Button("Delete my account", role: .destructive) { deleteAccount(tellApple: false) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Apple didn't confirm, so nothing was deleted yet. You can still delete your account. Then, to take Lore off your Apple Account, open Settings, tap your name, then Sign in with Apple, then Lore, and tap Delete.")
+        }
     }
 
-    private func deleteAccount() {
+    /// Apple's own sheet, for the one-time code that takes Lore off their Apple Account. Nil when it
+    /// was closed or didn't work.
+    @MainActor
+    private func appleCode() async -> String? {
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        guard let result = try? await authorizationController.performRequest(request),
+              case let .appleID(credential) = result, let code = credential.authorizationCode else { return nil }
+        return String(data: code, encoding: .utf8)
+    }
+
+    private func deleteAccount(tellApple: Bool = true) {
         guard typedMatches, !deleting else { return }
         error = nil
         deleting = true
         Task {
+            if tellApple {
+                switch await auth.revokeApple(askForCode: { await appleCode() }) {
+                case .done:
+                    break
+                case .notDone:
+                    deleting = false
+                    appleNotTold = true
+                    return
+                case .failed(let problem):
+                    deleting = false
+                    error = problem
+                    return
+                }
+            }
             let result = await auth.deleteAccount()
             // On success the app is already back on the login screen and this sheet went with it.
             deleting = false

@@ -72,8 +72,8 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 
 | Type | What Lore collects | Proof in the code | Against the last version of this file |
 |---|---|---|---|
-| Contact Info → **Name** | Display name, username | `users`; `updateProfile` | Same |
-| Contact Info → **Email Address** | Sign-in email | `/auth/v1/signup` | Same |
+| Contact Info → **Name** | Display name, username, the name Apple shares | `users`; `updateProfile`; `signInWithApple` | Same type |
+| Contact Info → **Email Address** | Sign-in email, or the one Apple shares | `/auth/v1/signup`, `/auth/v1/token` | Same type |
 | Contact Info → **Phone Number** | Your own number, optional, and a hash of it for matching | `users.phone`, `user_phone_hashes` | Same type; the hash wasn't listed |
 | Contacts → **Contacts** | Numbers sent to find friends (hashed in setup, plain after), not stored. Stored: the name and a keyed hash of the number of someone not on Lore whom you add to a night | `match_contact_hashes`, `match_contacts`, `pending_night_tags` | Same |
 | Location → **Precise Location** | Map spots of places you log and save. The draft's stops, to about 11 m: sent, not stored. For a kept night, where its photos or visit were, stored | `stops`, `want_to_do`, `list_items`, `deepvision_signals`, `deepvision_feedback` | Same type; the stored `deepvision_feedback` was only in the notes |
@@ -196,7 +196,7 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 App Store Connect has no caption field: captions have to be drawn above the picture. Plain screens are fine to submit with. Look at all seven before uploading. #5 needs the network for its map.
 
 ## Reviewer notes (paste into App Review → Notes)
-2973/4000. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [launch-friday.md](launch-friday.md) does that. For a build **with** the App Clip, add the last paragraph too (3114/4000).
+3378/4000 with the App Clip, 3070/4000 without. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [launch-friday.md](launch-friday.md) does that.
 
 ```
 Lore is an iPhone app for logging nights out with friends. One person adds each stop of a night and ranks it; friends tagged on it add their take. Sign-up is open, 18+, no invite code. The demo account in Sign-in Information follows accounts with nights and has nights of its own.
@@ -217,18 +217,16 @@ Explore sends its map area rounded to about 1 km. Google Places gets a place's n
 SAFETY
 - 18+: sign-up asks Apple's Declared Age Range, or asks the person to confirm. Under 18 can't join.
 - Report and Block: ••• on a friend's night, on a comment (or press and hold it), and at the top right of a profile. Unblock: Profile > gear > Blocked people. Slurs are refused in comments, names and bios. Reports are reviewed within 24 hours. Contact: Profile > gear > Send feedback.
-- Delete account: Profile > gear > Delete account, the last row. Type the username to confirm. It is immediate.
+- Delete account: Profile > gear > Delete account, the last row. Type the username to confirm. It is immediate. If the account uses Sign in with Apple, Apple's sheet comes up first so we can revoke the token.
 
 SHARE EXTENSION: share a place from Apple Maps or Google Maps and pick Lore; it opens Lore on "Save to Want to try".
+
+APP CLIP: a friend's night link opens the night with no install (use the link in App Clip URLs). Tap Loved, Fine or Meh, then Continue with Apple: this makes a Lore account, 18+ as above. All of it is in the app too. In the app, Log in > Continue with Apple opens the same account, where it can be deleted.
 
 There are no purchases, ads or tracking.
 ```
 
-Only with the App Clip:
-
-```
-APP CLIP: a friend's night link opens the night. Tap Loved, Fine or Meh, then Continue with Apple. This makes a Lore account, 18+ as above.
-```
+**If the App Clip is left out**, delete the APP CLIP paragraph. If Sign in with Apple is left out too, also delete the last sentence of the Delete account line.
 
 The demo login goes in App Review → Sign-in information, never in this file.
 
@@ -236,8 +234,8 @@ The demo login goes in App Review → Sign-in information, never in this file.
 
 | # | Risk | Guideline | What the code does | Smallest fix | Before Friday? |
 |---|---|---|---|---|---|
-| 1 | **The App Clip** | 2.5.16(a), 5.1.1(v) | The clip makes accounts with Sign in with Apple; the app has no Sign in with Apple. The hand-off to the app needs an App Group that neither entitlements file has (`ClipHandoffStore` then saves nothing). So someone who joins in the clip can't sign in to the app, and can't delete that account | **Leave the clip out of 1.0** (below) | Yes |
-| 2 | **Deleting an Apple account doesn't revoke its token** | 5.1.1(v) | `delete_my_account` removes the login; nothing calls Apple's revoke endpoint anywhere | Gone without the clip. With it: a server function holding an Apple key, called before the delete | Yes, if the clip ships |
+| 1 | **The App Clip and Sign in with Apple aren't set up in time** | 2.1 | The code is done. It needs Apple's App IDs, group and key, Supabase's Apple provider, `clip-night` and `apple-revoke`. A Continue with Apple button that fails is a rejection | The go/no-go in [launch-friday.md](launch-friday.md), 8 PM December 24. If it's no, leave them out (below) | **Yes** |
+| 2 | **Deleting an Apple account** | 5.1.1(v) | Apple is asked for a fresh code, `apple-revoke` revokes, then the account goes. If Apple can't be told, the person can still delete and is told how to finish in iOS Settings | Deploy the function with its three secrets and delete one real Apple account | **Yes** |
 | 3 | **The live support page contradicts the app** | 1.5, 2.1 | It says Lore is invite-only and points to the wrong place for Delete account. Fixed on `claude/pages-launch`, never published | Publish `index.html` from that branch | **Yes** |
 | 4 | **Asks before iOS's prompts** | 5.1.1(iv) | The page about Always had a Not now, and two buttons said "Allow". Apple rejects both. **Fixed on this branch.** Still there: "Turn on location", "Turn on motion" and "Turn on notifications" in setup. Apple suggests Continue or Next | Change three words in `PermissionStepsCopy` | Recommended; Noah's wording to decide |
 | 5 | **"Select all" and "Invite all" on people from contacts** | 5.1.2(v) | Apple: no Select All when contacting people from Contacts. "Select all" in setup only follows accounts, and "Invite all" opens one text at a time, each sent by hand. A reviewer may still go by the words | "Select all" → "Follow all"; hide Invite all (`InviteInbox.offersInviteAll`) | Recommended; Noah's call |
@@ -252,16 +250,24 @@ The demo login goes in App Review → Sign-in information, never in this file.
 **Not checked:** state app store age laws (Texas, Utah and others). Ask Apple or a lawyer if in doubt.
 
 ### Without the App Clip
-**Recommendation: submit without it.** It removes risks 1 and 2 and four setup jobs (App Group, the clip's App ID, its header image, the advanced experience).
+**The fallback, if the 8 PM go/no-go is a no.** What it costs: a night's link opens the web page instead of the clip. The page shows the night and leads to the App Store, and the link still opens the app for people who have it.
 
-What it costs: a night's link opens the web page instead of the clip. The page shows the night and leads to the App Store, and the link still opens the app for people who have it. Someone without Lore can't add a take without installing. The clip can come back in 1.1, with Sign in with Apple in the app and token revocation.
+**Leave out the clip only**, when Continue with Apple works in the app but the clip doesn't:
+1. `project.pbxproj`, LoreApp target: take `Embed App Clips` out of its build phases and the LoreClip `PBXTargetDependency` out of its dependencies.
+2. `LoreApp.entitlements`: remove `com.apple.developer.associated-appclip-app-identifiers` and the `appclips:` domain.
+3. `.github/workflows/swift.yml`: remove the `LoreApp.app/AppClips/LoreClip.app` check. `screenshots.yml` builds the clip through the app, so skip its clip step.
+4. Delete the APP CLIP paragraph from the review notes.
 
-The change is five small edits: drop the "Embed App Clips" phase and the LoreClip dependency from the LoreApp target, drop two entitlements, and two CI checks. The clip's code stays.
+**Leave out both**, when Continue with Apple doesn't work: do the four above, then remove `if appleSignUp == nil { appleButton }` from `LoginView` and `com.apple.developer.applesignin` and the App Group from `LoreApp.entitlements` (and the app's line in `AppClipPackagingTests`). Email sign-in is unchanged. The rest can stay: nothing reaches it.
+
+Either way the clip can come in 1.1. Once a version with the clip is out, every later one has to carry it.
 
 ## Sources
 - App Review Guidelines: https://developer.apple.com/app-store/review/guidelines/
 - Human Interface Guidelines, Privacy (screens before an iOS prompt): https://developer.apple.com/design/human-interface-guidelines/privacy
 - Offering account deletion in your app: https://developer.apple.com/support/offering-account-deletion-in-your-app/
+- TN3194, account deletion and revoking Sign in with Apple tokens: https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple
+- App Store Connect Help, Overview of App Clips (required experience, review URLs): https://developer.apple.com/help/app-store-connect/offer-app-clip-experiences/overview-of-app-clips
 - App Store Connect Help, App information (name and subtitle are 30 characters each): https://developer.apple.com/help/app-store-connect/reference/app-information/app-information
 - App Store Connect Help, Platform version information (promotional text 170, description 4000, keywords 100 bytes, no other app names): https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information
 - App Store Connect Help, Screenshot specifications: https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications

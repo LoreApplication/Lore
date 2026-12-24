@@ -136,7 +136,8 @@ struct AddFlowView: View {
                     // Your nights haven't loaded yet: ranking now would rank against an empty list.
                     RankWaitView(gate: model.rankGate,
                                  onRetry: { model.loadLibraryForRanking() },
-                                 onBack: flow.taggedFromNightId == nil ? backToDetails : nil,
+                                 // A suggested past night's details are its card, which closing goes back to.
+                                 onBack: opensOnRanking ? nil : backToDetails,
                                  onClose: opensOnRanking ? closeFlow : nil)
                         .padding(Self.edgePadding)
                 }
@@ -2721,9 +2722,8 @@ final class LogDraftSession: ObservableObject {
     /// Discarded, closed or saved: nothing after this writes the draft again (a photo that
     /// finishes loading as the sheet slides away, say).
     private(set) var ended = false
-    /// The saved draft on disk is another night's, typed earlier. This opening came filled in (the
-    /// morning draft's "Edit details") and can be made again from the phone, so it keeps none itself
-    /// and leaves that one alone.
+    /// The saved draft on disk is another night's, typed earlier. This opening came filled in and can be
+    /// made again from the phone, so it keeps none itself and leaves that one alone.
     private var leavesDraftAlone = false
     /// The form as it is in the draft on disk, or nil when there is none. Putting a draft back
     /// changes the form, so the screen reports a change nobody made; this is how it's told apart

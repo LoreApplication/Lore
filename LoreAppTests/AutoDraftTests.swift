@@ -578,14 +578,13 @@ final class AutoDraftAuditDec13Tests: XCTestCase {
     }
 
     /// "Rank it →" opens the drafted night straight on ranking, so the rank is part of the post;
-    /// "Edit details" (was "Log it myself") opens New night out filled in (was "Review and post").
-    func testRankItGoesStraightToRankingAndEditDetailsToTheFilledForm() async throws {
+    /// everything there was to edit is on the draft itself.
+    func testRankItGoesStraightToRanking() async throws {
         XCTAssertEqual(NightDraftCard<EmptyView>.rankAction, "Rank it\u{00A0}→")
-        XCTAssertEqual(NightDraftCard<EmptyView>.editAction, "Edit details")
         let made = await AutoDraftShots.draft().makeFlow()
         let flow = try XCTUnwrap(made)
 
-        let ranking = NightDraftCard<EmptyView>.opened(flow, onRanking: true)
+        let ranking = NightDraftCard<EmptyView>.ranked(flow)
         XCTAssertEqual(ranking.phase, "rank")
         XCTAssertEqual(ranking.stops.map(\.name), ["Le Bain", "Pacha"])
         XCTAssertEqual(ranking.date, flow.date)
@@ -596,11 +595,62 @@ final class AutoDraftAuditDec13Tests: XCTestCase {
         let session = RankSession(flow: ranking, db: emptyDatabase())
         XCTAssertEqual(session.ranker?.stops.count, 2)
         XCTAssertEqual(session.ranker?.step, .gut(stop: 0))
+    }
 
-        let details = NightDraftCard<EmptyView>.opened(flow, onRanking: false)
-        XCTAssertEqual(details.phase, "log")
-        XCTAssertEqual(details.stops.map(\.name), ["Le Bain", "Pacha"])
-        XCTAssertTrue(LogDraftSession.keepsDraft(details), "the filled form keeps a draft like any new night")
+    /// Everything about the night is changed on the draft: no form behind it.
+    func testTheDraftIsWhereTheNightIsEdited() throws {
+        try ScreenElements.read(VStack { NightDraftCard(draft: AutoDraftShots.draft(), onReview: { _ in },
+                                                        onNotANightOut: {}, fallback: { EmptyView() }) },
+                                height: 2_400) { elements in
+            let labels = ScreenElements.labels(elements)
+            XCTAssertNotNil(ScreenElements.button(AddPlaceSheet.action, in: elements), "\(labels)")
+            XCTAssertTrue(labels.contains(NightNameField.label), "\(labels)")
+            XCTAssertFalse(labels.contains("Edit details"), "\(labels)")
+        }
+    }
+
+    func testAPlaceWithNoPhotoGoesOnTheDraftInOrder() async throws {
+        let draft = AutoDraftShots.draft()
+        draft.add(StopDraft(tmpId: "vb", name: "Von Bar", category: .drinks, timeMinutes: 60,
+                            latitude: 40.7256, longitude: -73.9925))
+        XCTAssertEqual(draft.includedStops.map(\.name), ["Le Bain", "Von Bar", "Pacha"], "1 AM, before 1:10")
+        draft.add(StopDraft(tmpId: "home", name: "Sam's place", category: .other, subtype: PrivatePlace.subtype,
+                            timeMinutes: 4 * 60))
+        draft.title = " Von\nand on "
+        draft.onlyMe = true
+        let made = await draft.makeFlow()
+        let flow = try XCTUnwrap(made)
+        XCTAssertEqual(flow.stops.map(\.timeMinutes), [23 * 60, 60, 70, 4 * 60])
+        XCTAssertEqual(flow.stops[1].latitude, 40.7256)
+        XCTAssertNil(flow.stops[3].latitude, "a home has no spot")
+        XCTAssertEqual(flow.stops[3].subtype, PrivatePlace.subtype)
+        XCTAssertEqual(flow.title, "Von and on")
+        XCTAssertTrue(flow.onlyMe)
+    }
+
+    func testAStopOnTheDraftMovesToAnotherTime() throws {
+        let draft = AutoDraftShots.draft()
+        XCTAssertFalse(draft.isEdited)
+        draft.setTime("pacha", 22 * 60 + 30)
+        XCTAssertEqual(draft.includedStops.map(\.name), ["Pacha", "Le Bain"])
+        let pacha = try XCTUnwrap(draft.stops.first { $0.id == "pacha" })
+        XCTAssertEqual(draft.timelineMinutes(of: pacha), 22 * 60 + 30)
+        XCTAssertEqual(draft.meta(of: pacha), "Club · 2 h 30 min · 6 photos", "as long a stay as before")
+        XCTAssertTrue(draft.isEdited, "closing it keeps it")
+
+        // Photos allowed after that: the draft is built again, and the time stands.
+        let fresh = try XCTUnwrap(AutoDraftShots.stops().first { $0.id == "pacha" })
+        let kept = AutoDraftModel.keepingAnswers([pacha], takenOff: [], in: [fresh], build: 2)
+        XCTAssertEqual(kept.map(\.arrival), [pacha.arrival])
+    }
+
+    func testADraftWithEveryStopTakenOffCanStillBeFilled() async {
+        let draft = AutoDraftShots.draft()
+        for id in draft.stops.map(\.id) { draft.remove(id) }
+        let none = await draft.makeFlow()
+        XCTAssertNil(none)
+        draft.add(StopDraft(tmpId: "vb", name: "Von Bar", category: .drinks, timeMinutes: 22 * 60))
+        XCTAssertEqual(draft.includedStops.map(\.name), ["Von Bar"])
     }
 
     /// "Were you here?": neither answer is pre-selected (a filled Yes read as answered).
@@ -627,7 +677,7 @@ final class AutoDraftAuditDec13Tests: XCTestCase {
         XCTAssertEqual(IconCircleMetrics.glyph(circle: 36), 16)
     }
 
-    /// At XL "Not a night out" and "Edit details" stack with room between them.
+    /// At XL "Not a night out" and "Log another night" stack with room between them.
     func testStackedSecondaryActionsHaveRoom() {
         XCTAssertGreaterThanOrEqual(NightDraftCard<EmptyView>.stackedActionSpacing, 8)
     }

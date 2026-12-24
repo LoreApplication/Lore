@@ -45,7 +45,7 @@ final class PastNightDotsXLTests: XCTestCase {
                         photoCount: 3, eventTitle: "Friday dinner", photoIds: ["a1", "a2", "a3"]),
         ])
         let view = ImportCardView(card: card, defaultTitle: "", title: .constant(""), onChangeStop: { _, _ in },
-                                  onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {}, onEdit: {}, onSkip: {}, onClose: {},
+                                  onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {}, onSkip: {}, onClose: {},
                                   photos: NoImages())
         let time = shortTime(card.stops[0].timeMinutes())
         // The reason is on the date line now: "Friday, Dec 4, 2026 · Friday dinner · 3 photos".

@@ -346,18 +346,19 @@ struct LoreApp: App {
 ///   switch on (the default) or off. A fixed setting, never the server.
 /// - `explore`: Explore on This weekend with made-up v2 layers (heat, two hot
 ///   places, one crowd route, two trend lines) and no one's nights.
-/// - `import-card`: "Was this a night out?" (Add past nights) on a made-up night of three stops,
+/// - `import-one-page`: "Was this a night out?" (Add past nights) on a made-up night of three stops,
 ///   with drawn placeholder photos on the map's pins. Bar Pisellino, a guess from photos, shows
 ///   its next two likeliest places (Via Carota, Buvette) as one-tap pills; every stop has the House
-///   party and "Search another place" pills. `import-card-open`: the same with "Not here?" open on
-///   the second stop (all its other places, Search, House party). A `-dark` ending takes either in
-///   Dark mode.
+///   party and "Search another place" pills. `import-card-open`: the same with "Change" open on
+///   the second stop (all its other places, Search, House party, its time, its take and Remove). A
+///   `-dark` ending takes any of them in Dark mode.
 /// - `import-card-photos`: the same night with "Tap a photo" done: the pager on Dante's first
 ///   photo, "Added to the night". `import-card-photos-off`: that photo unchecked ("Not added").
 /// - `import-card-search`: "Search" on Bar Pisellino: "Where were you?", with "Via Carota" typed.
-/// - `import-card-end`: the card scrolled to its end: the last stop, the name and the buttons
-///   (which scroll with the card at accessibility sizes). `import-card-open-end`: the same with
-///   Employees Only open: Search, its take and the X.
+/// - `import-card-end`: the card scrolled to its end: the last stop, "Add a place", Only me and
+///   the buttons (which scroll with the card at accessibility sizes). `import-card-open-end`: the same
+///   with Employees Only open.
+/// - `import-one-page-added`: its end, just after Bar Goto, which has no photo, was added.
 /// - `import-sources`: Add past nights' first screen, with the Photos row's new line.
 ///   `import-sources-end`: the same scrolled to its end.
 /// - XL follow-up (#177), on made-up data: `feed-card` (a feed card with no rank line, then
@@ -715,7 +716,7 @@ struct ScreenshotHarness: View {
                  "feed-own-first-run", "feed-own-first-run-night", "feed-quiet", "feed-quiet-own":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
-            case let name where name.hasPrefix("import-card"):
+            case let name where name.hasPrefix("import-card") || name.hasPrefix("import-one-page"):
                 ShotImportCard(screen: name)
             case "import-sources", "import-sources-end":
                 ImportSourcesView(calendar: .allowed, photos: .notAsked, onCalendar: {}, onPhotos: {},
@@ -1395,7 +1396,7 @@ private struct ShotEndAtXL: ViewModifier {
     }
 }
 
-/// `import-card`: a made-up night in the West Village. Dante, Bar Pisellino (with three other
+/// `import-one-page`, `import-card-…`: a made-up night in the West Village. Dante, Bar Pisellino (with three other
 /// places it could have been) and Employees Only, with drawn photos.
 private struct ShotImportCard: View {
     let screen: String
@@ -1405,6 +1406,7 @@ private struct ShotImportCard: View {
     private var shownCard: ImportCard {
         var card = Self.card
         if screen.contains("-photos-off") { card.togglePhoto("d1") }
+        if screen.contains("-added") { card.add(Self.added) }
         return card
     }
 
@@ -1444,6 +1446,10 @@ private struct ShotImportCard: View {
                     timeZone: newYork, photoIds: ["e1", "e2"]),
     ])
 
+    /// "Add a place" picked it: after midnight, last on the night.
+    private static let added = StopDraft(tmpId: "goto", name: "Bar Goto", category: .drinks, area: "New York, NY",
+                                         timeMinutes: 90, latitude: 40.7232, longitude: -73.9886)
+
     /// "Via Carota" typed, with the made-up search's answer under it: no Apple Maps request.
     @MainActor
     private static func searchField(_ stops: Binding<[StopDraft]>) -> StopSearchField {
@@ -1458,16 +1464,21 @@ private struct ShotImportCard: View {
                                user: StopSearchMapShot.you, pickedPin: nil)
     }
 
+    private var openStop: String? {
+        if screen.contains("-added") { return ImportCard.addedId(Self.added) }
+        if screen.contains("-open-end") { return "3" }
+        return screen.contains("-open") ? "2" : nil
+    }
+
     var body: some View {
         ImportCardView(card: shownCard, defaultTitle: "WV Holiday Bar Crawl", title: $title,
                        onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
-                       onEdit: {}, onSkip: {}, onClose: {}, photos: Photos(),
-                       expandedStop: screen.contains("-open-end") ? "3" : (screen.contains("-open") ? "2" : nil),
+                       onSkip: {}, onClose: {}, photos: Photos(), expandedStop: openStop,
                        photosOpenAt: screen.contains("-photos") ? "1" : nil,
                        searchingStop: screen.contains("-search") ? "2" : nil,
                        searchField: { Self.searchField($0) })
             // `-end`: scrolled to the bottom, where the buttons are at accessibility sizes.
-            .defaultScrollAnchor(screen.contains("-end") ? .bottom : .top)
+            .defaultScrollAnchor(screen.contains("-end") || screen.contains("-added") ? .bottom : .top)
             .padding(AddFlowView.edgePadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(Theme.background.ignoresSafeArea())

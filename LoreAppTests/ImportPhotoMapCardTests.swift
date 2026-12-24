@@ -5,7 +5,7 @@ import LoreCore
 @testable import LoreApp
 
 /// The "Was this a night out?" card with its photo map (Noah's design A): the photos reaching the
-/// card, when the map shows, "Not here?" and what's inside it, "Not a night out", and the checked
+/// card, when the map shows, "Change" and what's inside it, "Not a night out", and the checked
 /// photos going up with a kept night. Made-up places and photo ids only; nothing reads this Mac's
 /// photos, asks Apple Maps or uploads anything.
 @MainActor
@@ -91,7 +91,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
                       photos: ImportPhotoImages = NoImages()) -> ImportCardView {
         ImportCardView(card: card, defaultTitle: "Sam's Saturday night", title: .constant(""),
                        onChangeStop: onChange, onRemoveStop: onRemove, onTake: { _, _ in }, onKeep: {},
-                       onEdit: {}, onSkip: onSkip, onClose: {}, photos: photos, expandedStop: expanded)
+                       onSkip: onSkip, onClose: {}, photos: photos, expandedStop: expanded)
     }
 
     // MARK: The photos reach the card
@@ -115,7 +115,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
                        "in the order they were taken")
         XCTAssertEqual(card.stops.map(\.photoCount), [3, 2])
         // The photos stay on the phone: a kept night's stops carry none of them.
-        let flow = FlowState(importing: card, username: "dante", editFirst: false)
+        let flow = FlowState(importing: card, username: "dante")
         XCTAssertEqual(flow.stops.map(\.photos.count), [0, 0])
     }
 
@@ -163,11 +163,11 @@ final class ImportPhotoMapCardTests: XCTestCase {
         XCTAssertEqual(ImportCardView.stopLine(s, take: .meh), "9 PM · 3 photos · Not great")
     }
 
-    func testNotHereIsOnEveryClosedStopAndBigEnough() throws {
+    func testChangeIsOnEveryClosedStopAndBigEnough() throws {
         for size in [DynamicTypeSize.large, .accessibility3] {
             try ScreenElements.read(view(night), size: size, height: 4_500) { elements in
                 for name in ["Dante", "Bar Pisellino", "Employees Only"] {
-                    let link = try XCTUnwrap(ScreenElements.button("Not at \(name)?", in: elements),
+                    let link = try XCTUnwrap(ScreenElements.button("Change \(name)", in: elements),
                                              "\(ScreenElements.labels(elements))")
                     XCTAssertGreaterThanOrEqual(link.accessibilityFrame.height, 44, "\(name) at \(size)")
                     XCTAssertGreaterThanOrEqual(link.accessibilityFrame.width, 44, "\(name) at \(size)")
@@ -180,7 +180,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
     // MARK: One-tap fixes on the closed card
 
     /// A photo guess shows its next likeliest places on the closed card, so a wrong guess is one
-    /// tap to fix (it used to be two: "Not here?", then the pill). The rest stay under "Not here?".
+    /// tap to fix (it used to be two: "Change", then the pill). The rest stay under "Change".
     func testTheNextLikeliestPlacesAreOneTapOnTheClosedCard() throws {
         var card = night
         card.stops[1].alternatives = [viaCarota, employeesOnly, dante]
@@ -254,7 +254,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
         var card = night
         card.stops[1].choose(DeepvisionHouseParty.place(latitude: pisellino.latitude, longitude: pisellino.longitude))
         XCTAssertEqual(ImportCardView.quickAlternatives(card.stops[1]), [pisellino, viaCarota])
-        let flow = FlowState(importing: card, username: "sam", editFirst: false)
+        let flow = FlowState(importing: card, username: "sam")
         XCTAssertEqual(flow.stops[1].name, DeepvisionConfig.defaultHousePartyLabel)
         XCTAssertEqual(flow.stops[1].subtype, PrivatePlace.subtype)
         XCTAssertNil(flow.stops[1].latitude)
@@ -312,7 +312,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
         XCTAssertNotEqual(ImportCardView.searchId(stop: 1), ImportCardView.searchId(stop: 2))
     }
 
-    // MARK: Inside "Not here?"
+    // MARK: Inside "Change"
 
     func testPickingAPillSwapsThePlace() throws {
         var changed: [(String, ImportPlace)] = []
@@ -341,7 +341,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
         XCTAssertEqual(card.stops[1].alternatives, [pisellino])
     }
 
-    func testTheOpenCardsXRemovesTheStop() throws {
+    func testTheOpenCardRemovesTheStop() throws {
         var removed: [String] = []
         try ScreenElements.read(view(night, expanded: "3", onRemove: { removed.append($0) }), height: 4_500) { elements in
             let x = try XCTUnwrap(ScreenElements.button("Remove Employees Only", in: elements),
@@ -474,7 +474,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
         XCTAssertEqual(images.fullSize, ["d1", "d2", "d3", "p1", "p3", "p4", "e2"])
         XCTAssertEqual(photos.mapValues(\.count), ["1": 3, "2": 3, "3": 1])
 
-        let flow = FlowState(importing: card, username: "sam", editFirst: false, photos: photos)
+        let flow = FlowState(importing: card, username: "sam", photos: photos)
         XCTAssertEqual(flow.stops.map(\.photos.count), [3, 3, 1])
         let session = RankSession(flow: flow, db: emptyDatabase())
         session.beginSearch(.loved)
@@ -493,7 +493,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
         let images = RecordingImages()
         let photos = await card.loadAddedPhotos(from: images)
         XCTAssertEqual(images.fullSize, [])
-        let flow = FlowState(importing: card, username: "sam", editFirst: false, photos: photos)
+        let flow = FlowState(importing: card, username: "sam", photos: photos)
         let session = RankSession(flow: flow, db: emptyDatabase())
         session.beginSearch(.loved)
         XCTAssertEqual(RankStepView.stopPhotoGroups(flow: flow, work: session.work, eveningId: session.eveningId).count, 0)

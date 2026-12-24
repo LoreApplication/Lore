@@ -83,6 +83,15 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// A suggested night, the one page it's edited on, and the same with a place added.
+    func testTheSuggestedNightsPageIsInTheTour() throws {
+        let screens = try defaultScreens()
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("\"import-one-page\""))
+        for name in ["import-one-page", "import-one-page-added"] {
+            XCTAssertTrue(screens.contains(name) && screens.contains("\(name)-dark"), "\(name) isn't shot on PRs")
+        }
+    }
+
     /// The night Explore leads with, with and without friends' nights, and Try this night.
     func testExploresLeadAndTryThisNightAreInTheTour() throws {
         let screens = try defaultScreens()

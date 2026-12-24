@@ -270,6 +270,8 @@ struct ImportCard: Equatable, Identifiable {
     /// Photos the person unchecked. Every photo starts checked, to be added to its stop when the
     /// night is kept.
     private(set) var unchecked: Set<String> = []
+    /// "Only me": the night is saved private from the start.
+    var onlyMe = false
     var id: String { date }
 
     /// `clipIds`: which of the night's photos are video clips. A clip says where you were, and the
@@ -298,6 +300,37 @@ struct ImportCard: Equatable, Identifiable {
     mutating func setTake(_ id: String, _ take: Bucket?) {
         guard stops.contains(where: { $0.id == id }) else { return }
         takes[id] = take
+    }
+
+    // MARK: Times and places
+
+    /// Moves a stop to another time (`MatchedStop.setClock`); the stops stay in the night's order.
+    mutating func setTime(_ id: String, _ minutes: Int) {
+        guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
+        stops[i].setClock(minutes, nightDate: date)
+        stops = inNightOrder(stops)
+    }
+
+    /// The id an added place's stop gets.
+    static func addedId(_ place: StopDraft) -> String { "added-\(place.tmpId)" }
+
+    /// A place with no photo, from "Add a place", at its time in the night.
+    mutating func add(_ place: StopDraft) {
+        let name = place.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        // No spot on the map (someone's place, or a name search couldn't place) is 0,0, as a missing one
+        // comes in: it has no pin, and none is saved.
+        let found = ImportPlace(name: name, category: place.category, subtype: place.subtype, area: place.area,
+                                latitude: place.latitude ?? 0, longitude: place.longitude ?? 0)
+        stops.append(MatchedStop.added(id: Self.addedId(place), place: found, minutes: place.timeMinutes,
+                                       nightDate: date, beside: stops))
+        stops = inNightOrder(stops)
+    }
+
+    /// The night as "Add a place" sees it. A stop from the morning after is left out: a place is
+    /// added to the night, before it.
+    var placesSoFar: [StopDraft] {
+        stops.filter { !$0.isNextDay }.map { StopDraft($0, tmpId: $0.id) }
     }
 
     var photoCount: Int { stops.reduce(0) { $0 + $1.photoCount } }
@@ -368,6 +401,141 @@ struct ImportCard: Equatable, Identifiable {
     }
 }
 
+/// What the person changed on a suggested night's card, kept on this phone until the night is kept or
+/// put away, so closing the screen part way loses nothing.
+struct ImportCardEdits: Codable, Equatable {
+    struct Place: Codable, Equatable {
+        var name: String
+        var category: LoreCore.Category
+        var subtype: String?
+        var area: String?
+        /// Nil for someone's place: where a home is isn't written down.
+        var latitude: Double?
+        var longitude: Double?
+
+        init(_ place: ImportPlace) {
+            name = place.name
+            category = place.category
+            subtype = place.subtype
+            area = place.area
+            let spot = PrivatePlace.coordinates(subtype: place.subtype, latitude: place.latitude,
+                                                longitude: place.longitude)
+            latitude = spot.latitude
+            longitude = spot.longitude
+        }
+
+        /// `spot`: where the stop was, for a place that kept none of its own.
+        func importPlace(at spot: ImportSpot? = nil) -> ImportPlace {
+            ImportPlace(name: name, category: category, subtype: subtype, area: area,
+                        latitude: latitude ?? spot?.latitude ?? 0, longitude: longitude ?? spot?.longitude ?? 0)
+        }
+    }
+
+    struct Stop: Codable, Equatable {
+        var id: String
+        /// The place picked. Nil: as Lore guessed it.
+        var place: Place?
+        /// The time it was moved to. Nil: as it was.
+        var arrivedAt: Date?
+        var isNextDay = false
+        /// The clock an added place is on.
+        var timeZone: TimeZone?
+    }
+
+    /// Nil: as it was suggested.
+    var title: String?
+    var removed: [String] = []
+    var changed: [Stop] = []
+    var added: [Stop] = []
+    var takes: [String: Bucket] = [:]
+    /// Photos checked or unchecked, by the person.
+    var toggledPhotos: Set<String> = []
+    var onlyMe = false
+
+    var isEmpty: Bool { self == ImportCardEdits() }
+}
+
+extension ImportCard {
+    /// What's different from the night as it was suggested.
+    func edits(since original: ImportCard) -> ImportCardEdits {
+        var out = ImportCardEdits()
+        let before = Dictionary(original.stops.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let now = Set(stops.map(\.id))
+        if title != original.title { out.title = title }
+        out.removed = original.stops.map(\.id).filter { !now.contains($0) }
+        for stop in stops {
+            guard let old = before[stop.id] else {
+                out.added.append(ImportCardEdits.Stop(id: stop.id, place: ImportCardEdits.Place(stop.place),
+                                                      arrivedAt: stop.arrivedAt, isNextDay: stop.isNextDay,
+                                                      timeZone: stop.timeZone))
+                continue
+            }
+            let picked = stop.pickedByHand && !old.pickedByHand
+            let moved = stop.arrivedAt != old.arrivedAt
+            guard picked || moved else { continue }
+            out.changed.append(ImportCardEdits.Stop(id: stop.id, place: picked ? ImportCardEdits.Place(stop.place) : nil,
+                                                    arrivedAt: moved ? stop.arrivedAt : nil, isNextDay: stop.isNextDay))
+        }
+        out.takes = takes
+        out.toggledPhotos = unchecked.symmetricDifference(original.unchecked)
+        out.onlyMe = onlyMe
+        return out
+    }
+
+    /// Puts the person's changes back on the night as it's suggested now. A change to a stop that
+    /// isn't there any more (its photos were deleted) is left out.
+    mutating func apply(_ edits: ImportCardEdits) {
+        for id in edits.removed { removeStop(id) }
+        for change in edits.changed {
+            guard let i = stops.firstIndex(where: { $0.id == change.id }) else { continue }
+            if let place = change.place {
+                let was = ImportSpot(latitude: stops[i].place.latitude, longitude: stops[i].place.longitude)
+                stops[i].choose(place.importPlace(at: stops[i].photoSpot ?? was))
+            }
+            if let moved = change.arrivedAt {
+                stops[i].arrivedAt = moved
+                stops[i].isNextDay = change.isNextDay
+            }
+        }
+        for new in edits.added {
+            guard let place = new.place, let arrived = new.arrivedAt else { continue }
+            var stop = MatchedStop(id: new.id, place: place.importPlace(), alternatives: [], arrivedAt: arrived,
+                                   photoCount: 0, eventTitle: nil, timeZone: new.timeZone, isNextDay: new.isNextDay)
+            stop.choose(stop.place)
+            stops.append(stop)
+        }
+        stops = inNightOrder(stops)
+        for (id, take) in edits.takes { setTake(id, take) }
+        for id in edits.toggledPhotos { togglePhoto(id) }
+        if let title = edits.title { self.title = title }
+        onlyMe = edits.onlyMe
+    }
+}
+
+/// The changes on nights not kept yet, by date, per account on this phone.
+struct ImportEditStore {
+    var defaults: UserDefaults = .standard
+    var userId: () -> String? = { SupabaseAPI.shared.userId }
+
+    private var key: String { "lore.import.edits.\(userId() ?? "")" }
+
+    var all: [String: ImportCardEdits] {
+        guard let data = defaults.data(forKey: key) else { return [:] }
+        return (try? JSONDecoder().decode([String: ImportCardEdits].self, from: data)) ?? [:]
+    }
+
+    /// Nil, or nothing changed: the night has none.
+    func save(_ edits: ImportCardEdits?, for date: String) {
+        var next = all
+        let kept = edits.flatMap { $0.isEmpty ? nil : $0 }
+        guard next[date] != kept else { return }
+        next[date] = kept
+        guard !next.isEmpty else { return defaults.removeObject(forKey: key) }
+        guard let data = try? JSONEncoder().encode(next) else { return }
+        defaults.set(data, forKey: key)
+    }
+}
+
 @MainActor
 final class NightImportModel: ObservableObject {
     enum Phase: Equatable {
@@ -410,6 +578,10 @@ final class NightImportModel: ObservableObject {
     private let photos: ImportPhotoReading
     private let places: ImportPlaceSearching
     private let skipped: SkippedNightStore
+    /// The changes on the card, kept beside the skipped nights until the night is kept or put away.
+    private let edits: ImportEditStore
+    /// The night on the card as it was suggested.
+    private var original: ImportCard?
     private let now: () -> Date
     /// The phone's, for events that don't say where they were.
     private let timeZone: TimeZone
@@ -464,6 +636,7 @@ final class NightImportModel: ObservableObject {
         self.photos = photos
         self.places = places ?? AppleMapsImportPlaces()
         self.skipped = skipped
+        edits = ImportEditStore(defaults: skipped.defaults, userId: skipped.userId)
         self.now = now
         self.timeZone = timeZone
         calendarAccess = calendar.access
@@ -601,6 +774,9 @@ final class NightImportModel: ObservableObject {
     }
     func setTake(_ id: String, _ take: Bucket?) { edit { $0.setTake(id, take) } }
     func togglePhoto(_ id: String) { edit { $0.togglePhoto(id) } }
+    func setTime(_ id: String, _ minutes: Int) { edit { $0.setTime(id, minutes) } }
+    func addPlace(_ place: StopDraft) { edit { $0.add(place) } }
+    func setOnlyMe(_ on: Bool) { edit { $0.onlyMe = on } }
     /// To one of the stop's alternatives, or a place found with Search.
     /// The guess was wrong, so the pick is remembered where the photos were (`corrections`).
     /// Either way it's the person's answer about the stop (the guess kept, the second or third
@@ -638,10 +814,12 @@ final class NightImportModel: ObservableObject {
         guard case .card(var card) = phase else { return }
         change(&card)
         phase = .card(card)
+        if let original, original.date == card.date { edits.save(card.edits(since: original), for: card.date) }
     }
 
     private func finishCard(_ card: ImportCard) async {
         phase = .working
+        edits.save(nil, for: card.date)
         queue.removeAll { $0.date == card.date }
         await showNext()
     }
@@ -654,6 +832,7 @@ final class NightImportModel: ObservableObject {
             if queue.isEmpty { queue = lookback.next(shown: turnedUp) }
             guard let night = queue.first else { break }
             if loggedDates().contains(night.date) {
+                edits.save(nil, for: night.date)
                 queue.removeFirst()
                 continue
             }
@@ -666,7 +845,11 @@ final class NightImportModel: ObservableObject {
                     // answer from the time before may be about a stop that's grouped differently now.
                     feedback?.discard(nightDate: night.date)
                     asked = Self.asked(stops, nightDate: night.date, altitudes: altitudes, accuracies: accuracies)
-                    phase = .card(ImportCard(date: night.date, stops: stops, clipIds: clipIds))
+                    var card = ImportCard(date: night.date, stops: stops, clipIds: clipIds)
+                    original = card
+                    // Left part way through: it's as it was left.
+                    if let left = edits.all[night.date] { card.apply(left) }
+                    phase = .card(card)
                     return
                 }
                 queue.removeFirst()
@@ -799,26 +982,37 @@ final class NightImportModel: ObservableObject {
 // MARK: - Into the add flow
 
 extension FlowState {
-    /// A kept suggestion as a night to rank, through the same flow and save as any other night.
-    /// `editFirst` opens New night out filled in; otherwise it starts at ranking. Either way the
-    /// ranking asks for one take for the whole night (`RankSession.oneTake`). `photos` are the
-    /// checked photos read at Keep (`ImportCard.loadAddedPhotos`), by stop id: they go up with the
-    /// night through the same upload as photos added in New night out.
-    init(importing card: ImportCard, username: String, editFirst: Bool, photos: [String: [UIImage]] = [:]) {
+    /// A kept suggestion as a night to rank, through the same flow and save as any other night. Its
+    /// card is where it was edited, so it starts at ranking, which asks for one take for the whole
+    /// night (`RankSession.oneTake`). `photos` are the checked photos read at Keep
+    /// (`ImportCard.loadAddedPhotos`), by stop id: they go up with the night through the same upload
+    /// as photos added in New night out.
+    init(importing card: ImportCard, username: String, photos: [String: [UIImage]] = [:]) {
         self.init()
         isImport = true
-        phase = editFirst ? "log" : "rank"
+        phase = "rank"
         let name = singleLineText(card.title)
         title = name.isEmpty ? autoTitle(date: card.date, username: username) : name
         date = card.date
+        onlyMe = card.onlyMe
         stops = card.stops.map { s in
-            // Someone's place keeps no map spot, not even on the phone.
-            let spot = PrivatePlace.coordinates(subtype: s.place.subtype, latitude: s.place.latitude,
-                                                longitude: s.place.longitude)
-            return StopDraft(tmpId: IDGen.next(), name: s.place.name, category: s.place.category,
-                      subtype: s.place.subtype, area: s.place.area, timeMinutes: s.timeMinutes(),
-                      latitude: spot.latitude, longitude: spot.longitude, photos: photos[s.id] ?? [],
-                      photosInLibrary: card.photosLeftInLibrary(s), take: card.takes[s.id])
+            var stop = StopDraft(s, tmpId: IDGen.next())
+            stop.photos = photos[s.id] ?? []
+            stop.photosInLibrary = card.photosLeftInLibrary(s)
+            stop.take = card.takes[s.id]
+            return stop
         }
+    }
+}
+
+extension StopDraft {
+    /// A suggested night's stop: its place and its time in the night.
+    init(_ stop: MatchedStop, tmpId: String) {
+        // Someone's place keeps no map spot, not even on the phone.
+        let spot = PrivatePlace.coordinates(subtype: stop.place.subtype, latitude: stop.place.latitude,
+                                            longitude: stop.place.longitude)
+        self.init(tmpId: tmpId, name: stop.place.name, category: stop.place.category, subtype: stop.place.subtype,
+                  area: stop.place.area, timeMinutes: stop.timeMinutes(), latitude: spot.latitude,
+                  longitude: spot.longitude)
     }
 }

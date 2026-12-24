@@ -539,10 +539,7 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(try card(m).takes, [ids[0]: .meh])
         m.change(ids[0], to: reggio)
         XCTAssertEqual(try card(m).takes, [ids[0]: .meh], "changing the place corrects Lore's guess, not the take")
-        for editFirst in [true, false] {
-            let flow = FlowState(importing: try card(m), username: "", editFirst: editFirst)
-            XCTAssertEqual(flow.stops.map(\.take), [.meh, nil])
-        }
+        XCTAssertEqual(FlowState(importing: try card(m), username: "").stops.map(\.take), [.meh, nil])
         m.setTake(ids[0], nil)
         XCTAssertTrue(try card(m).takes.isEmpty, "back to the same as the night")
         m.setTake(ids[1], .fine)
@@ -621,7 +618,7 @@ final class NightImportModelTests: XCTestCase {
     }
 
     func testAKeptNightFillsInTheFlow() {
-        let flow = FlowState(importing: importCard(), username: "maya", editFirst: false)
+        let flow = FlowState(importing: importCard(), username: "maya")
         XCTAssertEqual(flow.phase, "rank")
         XCTAssertEqual(flow.date, "2026-12-05")
         XCTAssertEqual(flow.title, "Sarah's birthday", "the event's name, unless it was changed on the card")
@@ -633,16 +630,16 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertFalse(flow.stops.contains(where: \.pending))
         XCTAssertNil(flow.taggedFromNightId)
 
-        XCTAssertEqual(FlowState(importing: importCard(title: " "), username: "maya", editFirst: false).title,
+        XCTAssertEqual(FlowState(importing: importCard(title: " "), username: "maya").title,
                        "Maya's Saturday night", "a cleared name gets the usual one")
-        XCTAssertEqual(FlowState(importing: importCard(title: " Two\nbars "), username: "", editFirst: true).phase, "log")
-        XCTAssertEqual(FlowState(importing: importCard(title: "Two bars"), username: "", editFirst: false).title, "Two bars")
+        XCTAssertEqual(FlowState(importing: importCard(title: " Two\nbars "), username: "").title, "Two bars")
+        XCTAssertEqual(FlowState(importing: importCard(title: "Two bars"), username: "").title, "Two bars")
     }
 
     /// "Rank every stop" is the full ranking: it finishes only with every stop, and the night,
     /// ranked. (One take for the night is the usual way: ImportedNightRankTests.)
     func testRankEveryStopRanksEveryStopOfAKeptNight() throws {
-        let flow = FlowState(importing: importCard(), username: "maya", editFirst: false)
+        let flow = FlowState(importing: importCard(), username: "maya")
         let session = RankSession(flow: flow, db: AppDatabase())
         session.rankEveryStop()
         XCTAssertEqual(session.progress.total, 3)
@@ -671,10 +668,9 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(name(""), "Your Saturday night")
     }
 
-    /// Edit first must not replace a night the person is in the middle of logging.
+    /// Keeping one must not replace a night the person is in the middle of logging.
     func testASuggestedNightNeverBecomesTheDraft() {
-        XCTAssertFalse(LogDraftSession.keepsDraft(FlowState(importing: importCard(), username: "", editFirst: true)))
-        XCTAssertFalse(LogDraftSession.keepsDraft(FlowState(importing: importCard(), username: "", editFirst: false)))
+        XCTAssertFalse(LogDraftSession.keepsDraft(FlowState(importing: importCard(), username: "")))
         XCTAssertTrue(LogDraftSession.keepsDraft(FlowState()))
     }
 
@@ -684,7 +680,7 @@ final class NightImportModelTests: XCTestCase {
         XLLayoutProbe.flowPage(
             ImportCardView(card: card, defaultTitle: "Maya's Saturday night", title: .constant(""),
                            onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
-                           onEdit: {}, onSkip: {}, onClose: {}, photos: NoImages()))
+                           onSkip: {}, onClose: {}, photos: NoImages()))
     }
     /// Nothing reads this Mac's photos.
     private struct NoImages: ImportPhotoImages {
@@ -743,9 +739,8 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertTrue(ImportSourcesView.subtitle.contains("the past 3 months"), ImportSourcesView.subtitle)
         XCTAssertTrue(ImportSourcesView.privacyNote.contains("Apple Maps"), "says what leaves the phone")
         XCTAssertTrue(ImportSourcesView.photosDetail.contains("stay on your phone"), ImportSourcesView.photosDetail)
-        XCTAssertEqual([ImportCardView.keepAction, ImportCardView.editAction, ImportCardView.skipAction],
-                       ["Keep and rank →", "Edit first", "Not a night out"])
-        XCTAssertEqual(ImportCardView.notHereAction, "Not here?")
+        XCTAssertEqual([ImportCardView.keepAction, AddPlaceSheet.action, ImportCardView.skipAction],
+                       ["Keep and rank →", "Add a place", "Not a night out"])
         XCTAssertEqual(ImportCardView.mapCaption, "Tap a photo to see them all")
         XCTAssertEqual(ImportSourcesView.title, "Add past nights")
     }

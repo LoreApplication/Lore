@@ -19,6 +19,7 @@ final class TogetherStatsStub: URLProtocol {
 
     static func start(_ server: Server) {
         lock.withLock { self.server = server }
+        NoNetwork.on
         URLProtocol.registerClass(TogetherStatsStub.self)
     }
 

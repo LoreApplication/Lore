@@ -160,8 +160,16 @@ public enum NightBriefLayout {
 
 // MARK: - The map
 
-/// Where the pins go: the stops' real places, north up, fitted to the tile. No map tiles, so it
-/// needs no network and is the same on every draw.
+/// A rectangle of the Mercator world, which is 1 x 1 from its top left.
+public struct NightBriefGround: Hashable, Sendable {
+    public let x: Double
+    public let y: Double
+    public let width: Double
+    public let height: Double
+}
+
+/// Where the pins go: the stops' real places, north up, fitted to the tile. The same on every draw,
+/// with or without the map under them.
 public enum NightBriefMap {
     /// Room for a pin at every edge, and for the neighbourhood's name at the foot.
     public static let margin = 20.0
@@ -178,7 +186,22 @@ public enum NightBriefMap {
     /// Each pin's centre in a `width` x `height` tile, in the pins' order.
     public static func points(_ pins: [NightBriefPin], width: Double, height: Double,
                               foot: Double = NightBriefMap.foot) -> [NightSkyPoint] {
-        guard !pins.isEmpty else { return [] }
+        guard let fit = fit(pins, width: width, height: height, foot: foot) else { return [] }
+        return fit.places.map { NightSkyPoint(x: ($0.x - fit.left) * fit.scale, y: ($0.y - fit.top) * fit.scale) }
+    }
+
+    /// The ground the tile covers, as fractions of the whole Mercator world from its top left: a real
+    /// map of it lies exactly under `points`. Nil with no pins.
+    public static func ground(_ pins: [NightBriefPin], width: Double, height: Double,
+                              foot: Double = NightBriefMap.foot) -> NightBriefGround? {
+        fit(pins, width: width, height: height, foot: foot).map {
+            NightBriefGround(x: $0.left, y: $0.top, width: width / $0.scale, height: height / $0.scale)
+        }
+    }
+
+    private static func fit(_ pins: [NightBriefPin], width: Double, height: Double, foot: Double)
+        -> (places: [(x: Double, y: Double)], left: Double, top: Double, scale: Double)? {
+        guard !pins.isEmpty else { return nil }
         let places = pins.map { mercator(latitude: $0.latitude, longitude: $0.longitude) }
         let xs = places.map(\.x), ys = places.map(\.y)
         let minX = xs.min() ?? 0, maxX = xs.max() ?? 0
@@ -190,10 +213,7 @@ public enum NightBriefMap {
         if maxX > minX { scale = min(scale, roomX / (maxX - minX)) }
         if maxY > minY { scale = min(scale, roomY / (maxY - minY)) }
         let midX = (minX + maxX) / 2, midY = (minY + maxY) / 2
-        return places.map {
-            NightSkyPoint(x: margin + roomX / 2 + ($0.x - midX) * scale,
-                          y: margin + roomY / 2 + ($0.y - midY) * scale)
-        }
+        return (places, midX - (margin + roomX / 2) / scale, midY - (margin + roomY / 2) / scale, scale)
     }
 
     /// Web Mercator, the whole world as 1 x 1 with north at the top.

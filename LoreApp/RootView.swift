@@ -194,6 +194,13 @@ final class AppModel: ObservableObject {
         await rankWrites.enqueue {}.value
     }
 
+    #if DEBUG
+    /// Who-was-there saves under way are done: a test that starts one waits, so it can't run into the next.
+    func peopleWritesDoneForTesting() async {
+        for write in peopleWrites.values { await write.value }
+    }
+    #endif
+
     /// Scores are computed once per database change instead of on every read. Views read
     /// `eveningScores[id]` once per row, so recomputing each time made lists O(n²).
     /// The day is part of the key because the recency factor (when `recencyWeight != 0`)

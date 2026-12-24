@@ -302,6 +302,7 @@ final class CoverStub: URLProtocol {
 
     static func start() {
         lock.withLock { seen = []; handler = { _ in (200, "[]") } }
+        NoNetwork.on
         URLProtocol.registerClass(CoverStub.self)
     }
 

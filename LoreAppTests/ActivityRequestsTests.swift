@@ -78,7 +78,10 @@ final class ActivityRequestsProfileTests: XCTestCase {
         }
     }
 
-    override func setUp() async throws { URLProtocol.registerClass(ActivityOfflineStub.self) }
+    override func setUp() async throws {
+        NoNetwork.on
+        URLProtocol.registerClass(ActivityOfflineStub.self)
+    }
     override func tearDown() async throws { URLProtocol.unregisterClass(ActivityOfflineStub.self) }
 
     private func wait(_ done: () -> Bool) {

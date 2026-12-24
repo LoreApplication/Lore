@@ -37,6 +37,7 @@ final class TestSession {
 
     /// `also` are other UserDefaults keys the test changes: cleared now, put back by `end`.
     private init(also: [String]) {
+        NoNetwork.on
         touched = Self.keys + also
         for k in touched {
             saved[k] = UserDefaults.standard.object(forKey: k)

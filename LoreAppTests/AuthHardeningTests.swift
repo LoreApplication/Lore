@@ -97,6 +97,7 @@ final class PasswordResetPKCEFlowTests: XCTestCase {
         _ = await AuthModel().sendPasswordResetEmail(email: "dana@example.com")
         let first = verifiers.pending
         SignUpStub.stop()
+        NoNetwork.on
         URLProtocol.registerClass(OfflineStub.self)
         defer { URLProtocol.unregisterClass(OfflineStub.self) }
 

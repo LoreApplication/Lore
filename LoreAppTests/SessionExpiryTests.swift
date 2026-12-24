@@ -37,6 +37,20 @@ final class SessionExpiryTests: XCTestCase {
     }
 }
 
+/// Between tests: a request some earlier test left behind fails as if offline. Without it, one that
+/// went out after `StubNetwork.stop` reached the real server (Dec 23, with a made-up login, refused).
+/// Once registered it stays; a stub registered later is asked first.
+final class NoNetwork: URLProtocol {
+    static let on: Void = { _ = URLProtocol.registerClass(NoNetwork.self) }()
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        ["http", "https"].contains(request.url?.scheme?.lowercased() ?? "")
+    }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
+    override func stopLoading() {}
+}
+
 /// Offline stand-in for the network: answers every request from `handler` and records them.
 final class StubNetwork: URLProtocol {
     struct Seen {
@@ -79,6 +93,7 @@ final class StubNetwork: URLProtocol {
     nonisolated(unsafe) private static var seen: [Seen] = []
 
     static func start(_ handler: @escaping (URLRequest) -> (Int, String)) {
+        NoNetwork.on
         lock.withLock { self.handler = handler; seen = [] }
         URLProtocol.registerClass(StubNetwork.self)
     }

@@ -128,6 +128,7 @@ final class WantToTryStub: URLProtocol {
 
     static func start(_ server: Server) {
         lock.withLock { self.server = server; seen = [] }
+        NoNetwork.on
         URLProtocol.registerClass(WantToTryStub.self)
     }
 

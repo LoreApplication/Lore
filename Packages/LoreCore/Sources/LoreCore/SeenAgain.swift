@@ -137,7 +137,9 @@ public enum SeenAgain {
     /// The most nights shown again in a day. Resting brings the others round on later days, and
     /// the way into Explore is never hundreds of cards down.
     public static let limit = 40
-    /// Your own nights join only to bring a small feed up to this many.
+    /// Your own nights from this many days back always join: you want to see what you just posted
+    /// (Noah, Dec 23). Older ones join only to bring a small feed up to `smallFeed`.
+    static let ownDays = 30
     public static let smallFeed = 6
     /// A night you saw this many days ago has rested.
     static let restDays = 7
@@ -152,10 +154,11 @@ public enum SeenAgain {
         var ids = Set<String>()
         let all = nights.filter { ids.insert($0.id).inserted }
         let placed = Set(current)
-        // Friends' nights, and your own only to fill a small feed.
-        var chosen = all.filter { !$0.isMine || placed.contains($0.id) }
+        // Friends' nights and your recent ones, then your older ones only to fill a small feed.
+        func joins(_ n: SeenAgainNight) -> Bool { !n.isMine || placed.contains(n.id) || isRecent(n.nightDate, day: day) }
+        var chosen = all.filter(joins)
         let room = max(0, smallFeed - chosen.count)
-        chosen += sorted(all.filter { $0.isMine && !placed.contains($0.id) }, day: day).prefix(room)
+        chosen += sorted(all.filter { !joins($0) }, day: day).prefix(room)
 
         let here = Set(chosen.map(\.id))
         let kept = current.filter { here.contains($0) }
@@ -196,6 +199,11 @@ public enum SeenAgain {
     }
 
     // MARK: Dates and the shuffle
+
+    private static func isRecent(_ nightDate: String, day: String) -> Bool {
+        guard let ago = days(from: String(nightDate.prefix(10)), to: day) else { return false }
+        return ago <= ownDays
+    }
 
     /// Within three days of the same date a year before `day`.
     static func isThisWeekLastYear(_ nightDate: String, day: String) -> Bool {

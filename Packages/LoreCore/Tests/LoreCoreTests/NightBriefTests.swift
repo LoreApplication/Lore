@@ -123,6 +123,21 @@ final class NightBriefTests: XCTestCase {
         XCTAssertLessThan(points[0].y - points[1].y, 8)
     }
 
+    /// The real map is asked for as `ground`: each stop's place on it is where its pin is drawn.
+    func testTheMapLiesExactlyUnderThePins() throws {
+        for stops in [[dante], [dante, smalls]] {
+            let pins = night(stops: stops).pins
+            let ground = try XCTUnwrap(NightBriefMap.ground(pins, width: width, height: height))
+            XCTAssertEqual(ground.width / ground.height, width / height, accuracy: 0.0001, "the tile's own shape")
+            for (pin, point) in zip(pins, NightBriefMap.points(pins, width: width, height: height)) {
+                let at = NightBriefMap.mercator(latitude: pin.latitude, longitude: pin.longitude)
+                XCTAssertEqual((at.x - ground.x) / ground.width * width, point.x, accuracy: 0.01)
+                XCTAssertEqual((at.y - ground.y) / ground.height * height, point.y, accuracy: 0.01)
+            }
+        }
+        XCTAssertNil(NightBriefMap.ground([], width: width, height: height))
+    }
+
     func testALongCrawlNumbersOnlyItsEnds() {
         XCTAssertTrue((0..<6).allSatisfy { NightBriefMap.isNumbered($0, of: 6) })
         XCTAssertEqual((0..<8).filter { NightBriefMap.isNumbered($0, of: 8) }, [0, 7])

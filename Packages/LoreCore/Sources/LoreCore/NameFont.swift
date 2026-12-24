@@ -25,15 +25,15 @@ public enum NameFontChoice: String, CaseIterable, Identifiable, Equatable {
         }
     }
 
-    /// The face the app draws it in. Only fonts bundled with the app are named; the rest use the
-    /// system's own (no handwritten font is bundled, so Scribble is the system rounded face).
+    /// The face the app draws it in. Only fonts bundled with the app are named; Clean uses the
+    /// system's own.
     public var face: NameFontFace {
         switch self {
         case .classic: return .bundled(NameFontFace.gelasioItalic)
         case .glam: return .bundled(NameFontFace.playfairBoldItalic)
         case .clean: return .systemSans
         case .headline: return .bundled(NameFontFace.gelasioSemiBold)
-        case .scribble: return .systemRounded
+        case .scribble: return .bundled(NameFontFace.caveatBrush)
         case .loud: return .bundled(NameFontFace.syneExtraBold)
         }
     }
@@ -43,8 +43,8 @@ public enum NameFontChoice: String, CaseIterable, Identifiable, Equatable {
     /// same way. The header still shrinks a long name to fit.
     public var sizeScale: Double {
         switch self {
-        case .classic, .glam, .headline: return 1
-        case .clean, .scribble: return 0.86
+        case .classic, .glam, .headline, .scribble: return 1
+        case .clean: return 0.86
         case .loud: return 0.74
         }
     }
@@ -69,13 +69,12 @@ public enum NameFontFace: Equatable {
     case bundled(String)
     /// The system sans, semibold.
     case systemSans
-    /// The system rounded design, semibold.
-    case systemRounded
 
     public static let gelasioItalic = "Gelasio-Italic"
     public static let gelasioSemiBold = "Gelasio-SemiBold"
     public static let playfairBoldItalic = "PlayfairDisplay-BoldItalic"
     public static let syneExtraBold = "Syne-ExtraBold"
+    public static let caveatBrush = "CaveatBrush-Regular"
 }
 
 /// The picker's words, and the name it previews.

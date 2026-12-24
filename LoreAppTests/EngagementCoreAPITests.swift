@@ -20,6 +20,7 @@ final class EngagementCoreStub: URLProtocol {
 
     static func start(_ server: Server) {
         lock.withLock { self.server = server }
+        NoNetwork.on
         URLProtocol.registerClass(EngagementCoreStub.self)
     }
 

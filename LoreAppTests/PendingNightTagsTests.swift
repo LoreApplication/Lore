@@ -25,6 +25,7 @@ final class PendingTagsStub: URLProtocol {
 
     static func start(_ server: Server) {
         lock.withLock { self.server = server }
+        NoNetwork.on
         URLProtocol.registerClass(PendingTagsStub.self)
     }
 

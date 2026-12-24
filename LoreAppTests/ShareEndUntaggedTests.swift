@@ -18,7 +18,12 @@ final class ShareEndUntaggedTests: XCTestCase {
         StubNetwork.start { _ in (200, "[]") }
     }
 
+    private var models: [AppModel] = []
+
     override func tearDown() async throws {
+        // Their saves run on after the test: left alone, they went out in the next one.
+        for model in models { await model.peopleWritesDoneForTesting() }
+        models = []
         StubNetwork.stop()
         _ = NightTagQueue.shared.take(nightId: night)
         RankedCopies.forget(source: "source-night", copy: night)
@@ -50,6 +55,7 @@ final class ShareEndUntaggedTests: XCTestCase {
                                      date: "2026-12-12", stopIds: [])
         db.eveningRank = [night]
         m.db = db
+        models.append(m)
         return m
     }
 

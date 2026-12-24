@@ -1,4 +1,5 @@
 import SwiftUI
+import MapKit
 import LoreCore
 
 // The night page, abbreviated (Noah, Dec 23 2026: "a little abbreviated version of that, in the
@@ -13,8 +14,8 @@ import LoreCore
 // A tap anywhere on the sky opens the night; the photo count opens the photos.
 //
 // It is made for a list you scroll fast: every tile's height is fixed before anything loads, the
-// sky holds still, and the map is drawn once from the stops' places (`NightBriefMap`), with no
-// MapKit view, no map tiles and no network.
+// sky holds still, and the map is one picture (`NightBriefMapImages`) under pins drawn from the
+// stops' places (`NightBriefMap`): never a live MapKit view in a list.
 
 struct NightBriefCard<Footer: View>: View {
     let night: NightBrief
@@ -227,8 +228,8 @@ private struct NightBriefPhoto: View {
 }
 
 /// The night's route, small: its stops at their real places joined in order by the night page's
-/// pink dots, and the neighbourhood's name. One stop is a pin. Drawn in one pass, with no map
-/// tiles, so there is nothing to load. The page has the real map.
+/// pink dots, over Apple's map of those streets. One stop is a pin. Until the map comes, and
+/// offline, the pins are on a drawn ground with the neighbourhood's name.
 struct NightBriefMapView: View {
     let pins: [NightBriefPin]
     let area: String?
@@ -236,13 +237,32 @@ struct NightBriefMapView: View {
     private static let pinRadius: CGFloat = 11
     private static let dotRadius: CGFloat = 4.5
 
+    @State private var map: UIImage?
+    @Environment(\.displayScale) private var displayScale
+
+    private var foot: Double { area == nil ? NightBriefMap.margin : NightBriefMap.foot }
+
     var body: some View {
-        Canvas { context, size in
-            Self.drawGround(&context, size: size)
-            drawRoute(&context, size: size)
+        GeometryReader { geo in
+            let wanted = NightBriefMapImages.Wanted(pins: pins, size: geo.size, foot: foot, scale: displayScale)
+            // One already made is there on the first frame, so a card scrolled back to never blinks.
+            let picture = map ?? wanted.flatMap { NightBriefMapImages.shared.ready($0) }
+            ZStack {
+                if let picture {
+                    Image(uiImage: picture).resizable()
+                } else {
+                    Canvas { context, size in Self.drawGround(&context, size: size) }
+                }
+                Canvas { context, size in drawRoute(&context, size: size) }
+            }
+            // The map names its own streets, and Apple's mark sits at its foot.
+            .overlay(alignment: .bottomLeading) { if picture == nil { areaLabel } }
+            .task(id: wanted) {
+                guard let wanted else { map = nil; return }
+                map = await NightBriefMapImages.shared.image(wanted)
+            }
         }
         .background(NightBriefInk.map)
-        .overlay(alignment: .bottomLeading) { areaLabel }
         // The stops are read out in the route under it.
         .accessibilityHidden(true)
     }
@@ -273,7 +293,6 @@ struct NightBriefMapView: View {
     }
 
     private func drawRoute(_ context: inout GraphicsContext, size: CGSize) {
-        let foot = area == nil ? NightBriefMap.margin : NightBriefMap.foot
         let at = NightBriefMap.points(pins, width: Double(size.width), height: Double(size.height), foot: foot)
             .map { CGPoint(x: $0.x, y: $0.y) }
         if at.count > 1 {
@@ -302,6 +321,86 @@ struct NightBriefMapView: View {
             context.draw(Text("\(number)").font(.system(size: 11, weight: .bold)).foregroundColor(Facelift.Colors.ink),
                          at: point)
         }
+    }
+}
+
+/// The cards' maps, each a picture made once by MapKit and kept while the app is open: Apple's map in
+/// its dark colors, cut to the ground under the pins, with Apple's mark on it.
+@MainActor
+final class NightBriefMapImages {
+    static let shared = NightBriefMapImages()
+
+    struct Wanted: Hashable {
+        let ground: NightBriefGround
+        let size: CGSize
+        let scale: CGFloat
+
+        init?(pins: [NightBriefPin], size: CGSize, foot: Double, scale: CGFloat) {
+            guard size.width > 1, size.height > 1,
+                  let ground = NightBriefMap.ground(pins, width: Double(size.width), height: Double(size.height), foot: foot)
+            else { return nil }
+            self.ground = ground
+            self.size = size
+            self.scale = scale
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(ground)
+            hasher.combine(size.width)
+            hasher.combine(size.height)
+            hasher.combine(scale)
+        }
+
+        /// `ground` in MapKit's points, whose world is the same square, only bigger.
+        var mapRect: MKMapRect {
+            let world = MKMapSize.world
+            return MKMapRect(x: ground.x * world.width, y: ground.y * world.height,
+                             width: ground.width * world.width, height: ground.height * world.height)
+        }
+    }
+
+    /// Makes one. Tests swap it: a test never asks Apple for a map.
+    var make: (Wanted) async -> UIImage? = { await NightBriefMapImages.snapshot($0) }
+
+    private var made: [Wanted: UIImage] = [:]
+    private var order: [Wanted] = []
+    private var underWay: [Wanted: Task<UIImage?, Never>] = [:]
+    /// About 40 KB to 250 KB each.
+    static let limit = 80
+
+    func ready(_ wanted: Wanted) -> UIImage? { made[wanted] }
+
+    /// Nil when it can't be made (offline): the card keeps its drawn ground, and asks again the next
+    /// time it comes on screen.
+    func image(_ wanted: Wanted) async -> UIImage? {
+        if let image = made[wanted] { return image }
+        if let task = underWay[wanted] { return await task.value }
+        let make = make
+        let task = Task { await make(wanted) }
+        underWay[wanted] = task
+        let image = await task.value
+        underWay[wanted] = nil
+        if let image, made[wanted] == nil {
+            made[wanted] = image
+            order.append(wanted)
+            if order.count > Self.limit { made[order.removeFirst()] = nil }
+        }
+        return image
+    }
+
+    private static func snapshot(_ wanted: Wanted) async -> UIImage? {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return nil }
+        let options = MKMapSnapshotter.Options()
+        options.mapRect = wanted.mapRect
+        options.size = wanted.size
+        let look = MKStandardMapConfiguration(elevationStyle: .flat)
+        look.pointOfInterestFilter = .excludingAll
+        options.preferredConfiguration = look
+        options.traitCollection = UITraitCollection { traits in
+            traits.userInterfaceStyle = .dark
+            traits.displayScale = wanted.scale
+        }
+        return try? await MKMapSnapshotter(options: options).start().image
     }
 }
 

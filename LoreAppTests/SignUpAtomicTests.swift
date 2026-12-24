@@ -13,6 +13,7 @@ final class SignUpStub: URLProtocol {
 
     static func start(_ handler: @escaping (Seen) -> (Int, String)) {
         lock.withLock { self.handler = handler; seen = [] }
+        NoNetwork.on
         URLProtocol.registerClass(SignUpStub.self)
     }
 

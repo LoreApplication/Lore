@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import MapKit
 import UIKit
 import LoreCore
 @testable import LoreApp
@@ -25,6 +26,37 @@ final class NightBriefCardTests: XCTestCase {
     private func fit(_ night: NightBrief, width: CGFloat = 381, _ text: DynamicTypeSize = .large) -> CGSize {
         XLLayoutProbe.fittingSize(NightBriefCard(night: night, face: NightCardFace(key: "maya", name: "maya")),
                                   width: width, size: text)
+    }
+
+    // MARK: The map
+
+    func testAMapIsMadeOnceAndAFailedOneIsAskedForAgain() async throws {
+        let pins = night().pins
+        let size = CGSize(width: 126, height: 150)
+        let wanted = try XCTUnwrap(NightBriefMapImages.Wanted(pins: pins, size: size, foot: 32, scale: 3))
+        XCTAssertNil(NightBriefMapImages.Wanted(pins: [], size: size, foot: 32, scale: 3))
+        XCTAssertNil(NightBriefMapImages.Wanted(pins: pins, size: .zero, foot: 32, scale: 3))
+        let rect = wanted.mapRect
+        for pin in pins {
+            let at = MKMapPoint(CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude))
+            XCTAssertTrue(rect.contains(at), "every stop is on it")
+        }
+
+        let maps = NightBriefMapImages()
+        var asked = 0
+        var online = false
+        maps.make = { _ in
+            asked += 1
+            return online ? UIImage() : nil
+        }
+        let offline = await maps.image(wanted)
+        XCTAssertNil(offline)
+        online = true
+        let first = await maps.image(wanted)
+        let again = await maps.image(wanted)
+        XCTAssertNotNil(first)
+        XCTAssertTrue(first === again && maps.ready(wanted) === first)
+        XCTAssertEqual(asked, 2, "not a third time")
     }
 
     func testAboutTwoFitOnAPhone() {

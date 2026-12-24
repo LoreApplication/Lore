@@ -119,7 +119,15 @@ final class SeenAgainTests: XCTestCase {
         XCTAssertTrue(Set(nights.map(\.id)).subtracting(first).isSubset(of: second), "the ones left out yesterday")
     }
 
-    func testYourOwnNightsOnlyFillASmallFeed() {
+    func testYourOwnRecentNightsAlwaysJoin() {
+        let mine = [night("new", "me", "2026-12-12", mine: true), night("month", "me", "2026-11-19", mine: true),
+                    night("old", "me", "2026-11-18", mine: true)]
+        let order = SeenAgain.lineup(some(8, "sam") + mine, day: today)
+        XCTAssertTrue(order.contains("new") && order.contains("month"), "\(order)")
+        XCTAssertFalse(order.contains("old"), "older ones only fill a small feed")
+    }
+
+    func testYourOlderNightsOnlyFillASmallFeed() {
         let mine = (0..<9).map { night("me\($0)", "me", mine: true) }
         XCTAssertEqual(SeenAgain.lineup(some(2, "sam") + mine, day: today).filter { $0.hasPrefix("me") }.count, 4)
         XCTAssertTrue(SeenAgain.lineup(some(6, "sam") + mine, day: today).allSatisfy { $0.hasPrefix("sam") })

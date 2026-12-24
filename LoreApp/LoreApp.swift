@@ -629,6 +629,8 @@ struct ScreenshotHarness: View {
             // New Year's: the look, the card and first run's photos step (NewYearsLookViews.swift).
             case let name where NewYearsShot.screens.contains(name): NewYearsShot(name: name)
             case let name where NightAskShots.screens.contains(name): NightAskShotScreen(name: name)
+            // Who follows you, and "Remove Sam?" (FollowersList.swift).
+            case let name where FollowersShot.screens.contains(name): FollowersShot(name: name)
             // Activity's own rows: "Were you there?", a friend's new nights, a year ago tonight.
             case let name where ActivityPromptShots.screens.contains(name): ActivityPromptShotScreen(name: name)
             // A shared night's route: "I was there" on a friend's stop, and just after it.

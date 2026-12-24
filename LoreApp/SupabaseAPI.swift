@@ -7716,6 +7716,28 @@ extension SupabaseAPI {
         }
     }
 
+    /// The people who follow you, newest first (500 at most), from `my_followers()`
+    /// (supabase/migrations/20261224190000_remove_follower.sql). Nil until that's on the server.
+    func fetchFollowers() async throws -> [SBFriend]? {
+        guard isLoggedIn else { return nil }
+        do {
+            let data = try await call("/rest/v1/rpc/my_followers", method: "POST", body: [:])
+            return SupabaseAPI.removingBlocked(try decode([SBFriend].self, data), blocked: blockedIds, id: { $0.id })
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+    }
+
+    /// Takes away one person's follow of you, and any request of theirs still waiting. Your own
+    /// follow of them stays, and they aren't told. Fine to send twice.
+    func removeFollower(_ followerId: String) async throws {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        _ = try await call("/rest/v1/rpc/remove_follower", method: "POST", body: ["p_follower": followerId])
+        await MainActor.run {
+            NotificationCenter.default.post(name: SupabaseAPI.followRequestsChanged, object: nil)
+        }
+    }
+
     /// The ids of the nights both people are on, newest first, from `nights_together(p_a, p_b)`:
     /// only nights the caller can see.
     func fetchNightsTogether(_ a: String, _ b: String) async throws -> [String] {

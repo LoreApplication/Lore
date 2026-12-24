@@ -457,10 +457,13 @@ struct ClipTakeScreen: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // While it's being sent, a change here wasn't in what was sent.
+            .disabled(model.busy)
         }
         .scrollIndicators(.hidden)
         .safeAreaInset(edge: .top, spacing: 0) {
             ClipTopBar(title: ClipCopy.takeTop) { model.back() }
+                .disabled(model.busy)
                 .background(ClipStyle.background)
         }
         .safeAreaInset(edge: .bottom) {

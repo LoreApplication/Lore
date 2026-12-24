@@ -38,6 +38,7 @@ final class ClipModel: ObservableObject {
 
     private let server: ClipServer
     private var nonce: String?
+    private let appleName = ClipAppleName()
     private var ageAnswer: CheckedContinuation<AgeGateChoice, Never>?
     /// The night being asked for, so a tap while it's out waits for it instead of asking twice.
     private var loading: (link: ClipLink, task: Task<Void, Never>)?
@@ -182,8 +183,9 @@ final class ClipModel: ObservableObject {
                 problem = ClipAPIError.signIn.errorDescription
                 return
             }
-            await submit(idToken: answer.idToken, nonce: nonce, givenName: answer.givenName,
-                         familyName: answer.familyName)
+            // Apple gives the name only the first time: a try that then failed lost it for good.
+            let name = appleName.name(given: answer.givenName, family: answer.familyName)
+            await submit(idToken: answer.idToken, nonce: nonce, givenName: name.given, familyName: name.family)
         }
     }
 
@@ -215,18 +217,23 @@ final class ClipModel: ObservableObject {
                                                         usernameBase: ClipUsername.base(givenName: givenName,
                                                                                         familyName: familyName))
             }
+            appleName.forget()
             let claim: String?
             if case let .claim(token) = req { claim = token } else { claim = link.claimToken }
             let result = try await server.addTake(session, night: night.id, gut: gut, favoriteStop: favorite,
                                                   claimToken: claim, shareToken: link.shareToken, ask: req == .ask)
             if let failure = result.failure {
-                problem = failure
+                if self.link == link { problem = failure }
                 return
             }
+            // The take is in, whatever is on screen by now, so the app still opens signed in.
             ClipHandoffStore.save(session, username: username ?? "", nightId: result.isOnNight ? night.id : nil)
+            // Another link was opened meanwhile: "Your take is in" isn't about its night.
+            guard self.link == link else { return }
             withAnimation(.easeOut(duration: 0.35)) { step = .done(result) }
             offerFullApp = true
         } catch {
+            guard self.link == link else { return }
             problem = (error as? LocalizedError)?.errorDescription ?? ClipAPIError.offline.errorDescription
         }
     }

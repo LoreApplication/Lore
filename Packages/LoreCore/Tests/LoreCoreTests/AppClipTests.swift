@@ -360,6 +360,34 @@ final class AppClipTests: XCTestCase {
     }
 }
 
+/// Apple gives a name only the first time someone continues.
+final class ClipAppleNameTests: XCTestCase {
+    func testTheNameIsKeptUntilTheProfileIsMade() throws {
+        let suite = "clip-name-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let store = ClipAppleName(defaults: defaults)
+        XCTAssertNil(store.name(given: nil, family: nil).given)
+        XCTAssertEqual(store.name(given: "Sam", family: nil).given, "Sam")
+        let again = store.name(given: nil, family: "")
+        XCTAssertEqual(again.given, "Sam", "the second try has it too")
+        XCTAssertNil(again.family)
+        store.forget()
+        XCTAssertNil(store.name(given: nil, family: nil).given)
+    }
+
+    /// The site file iOS reads, against the pages docs/universal-links.md says open the app.
+    func testTheSiteFileCoversEveryLink() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let file = root.appendingPathComponent("docs/password-reset-site/apple-app-site-association")
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let details = try XCTUnwrap((json["applinks"] as? [String: Any])?["details"] as? [[String: Any]])
+        let paths = details.flatMap { $0["components"] as? [[String: Any]] ?? [] }.compactMap { $0["/"] as? String }
+        XCTAssertEqual(Set(paths), ["/Lore/reset-password.html", "/Lore/invite*", "/Lore/plan*"])
+    }
+}
+
 /// The night block's balanced title.
 final class BalancedLinesTests: XCTestCase {
     /// Every character 15 points wide.

@@ -380,11 +380,26 @@ final class WeekRhythmTests: XCTestCase {
         let fav = ["employees only": "Sam", "smalls": "Ava"]
         XCTAssertEqual(plan.draftMeta(1, favorites: fav), "Sam's favorite")
         XCTAssertEqual(plan.draftMeta(2, favorites: [:]), "then")
+        XCTAssertEqual(plan.listMeta(0, favorites: fav), "saved \u{00B7} wine bar")
+        XCTAssertEqual(plan.listMeta(1, favorites: fav), "often next \u{00B7} Sam's favorite")
+        XCTAssertEqual(plan.listMeta(2, favorites: [:]), "then")
         XCTAssertEqual(plan.title(weekday: "Saturday"), "Saturday in the West Village")
         XCTAssertEqual(plan.subtitle(dateLabel: "Sat, Dec 19", hour: 21), "Sat, Dec 19 \u{00B7} starts around 9 PM at Bar Pisellino")
         XCTAssertEqual(NightPlan.cardKicker(dateLabel: "Sat, Dec 19", hour: 21), "sat, dec 19 \u{00B7} from 9 pm")
         XCTAssertEqual(NightPlan.startHour(weekday: 7), 21)
         XCTAssertEqual(NightPlan.startHour(weekday: 5), 20)
+    }
+
+    /// Explore's "Build your night": only from saved places that lead somewhere, each once.
+    func testSavedPlacesThatLeadSomewhereMakePlans() throws {
+        let saved = [WeekPlace(name: "Somewhere Nobody Went"), WeekPlace(name: "Bar Pisellino", kind: "wine bar"),
+                     WeekPlace(name: "bar pisellino")]
+        let made = SavedPlacePlans.make(saved: saved, nights: Self.routes, places: [])
+        XCTAssertEqual(made.starts.map(\.name), ["Bar Pisellino"])
+        XCTAssertEqual(made.plan(from: nil)?.stops.map(\.name), ["Bar Pisellino", "Employees Only", "Smalls"])
+        XCTAssertEqual(made.plan(from: "gone since")?.start.name, "Bar Pisellino", "the start you'd picked isn't saved any more")
+        XCTAssertNil(SavedPlacePlans.make(saved: saved, nights: [], places: []).plan(from: nil))
+        XCTAssertEqual(SavedPlacePlans.make(saved: [], nights: Self.routes, places: []), SavedPlacePlans())
     }
 
     func testThursdaysBuildLineNamesTheFriendsFavorite() throws {

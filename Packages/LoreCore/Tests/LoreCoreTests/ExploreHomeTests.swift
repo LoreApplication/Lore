@@ -115,11 +115,23 @@ final class ExploreHomeTests: XCTestCase {
 
     // MARK: What's in it
 
-    func testYourOwnTripIsOnTheMapButNeverACard() {
+    func testTheFeedsNightsAreReadByPlaceThenByNeighborhood() {
+        func week(_ stops: [WeekStop]) -> WeekNight {
+            WeekNight(id: "n", ownerId: "ben", ownerName: "Ben", isMine: false, title: "n", nightDate: "2026-12-19", stops: stops)
+        }
+        let reach = ExploreHome.manhattan.reach
+        XCTAssertTrue(reach.includes(week([WeekStop(name: "Smalls", latitude: 40.7346, longitude: -74.0027)])))
+        XCTAssertFalse(reach.includes(week([WeekStop(name: "Drink", area: "West Village", latitude: 42.35, longitude: -71.05)])))
+        XCTAssertTrue(reach.includes(week([WeekStop(name: "Smalls", area: "West Village")])))
+        XCTAssertFalse(reach.includes(week([WeekStop(name: "Drink", area: "Back Bay")])))
+        XCTAssertFalse(reach.includes(week([WeekStop(name: "Somewhere")])))
+    }
+    func testYourOwnTripIsOnTheMapButNeverInTheRow() {
         let trip = night("trip", .mine, "2026-12-15", miami)
         let l = ExploreRouteLists(friends: [], own: [trip], modules: .none, now: now, reach: ExploreHome.manhattan.reach)
         XCTAssertEqual(l.all.map(\.id), ["trip"])
         XCTAssertTrue(l.browse.isEmpty)
+        XCTAssertEqual(l.yours.map(\.id), ["trip"], "it's under Your nights")
         XCTAssertTrue(l.places.isEmpty)
     }
 

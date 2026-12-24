@@ -78,3 +78,18 @@ final class ExploreBrowseTests: XCTestCase {
         XCTAssertNil(ExploreBrowse.rowCard(stopped: "b", in: []))
     }
 }
+
+/// Explore's list, pulled up (Noah, Dec 23: "now there's not enough to do").
+final class ExploreSectionTests: XCTestCase {
+    func testFriendsLeadAndWithoutThemThereIsStillPlentyFirst() {
+        XCTAssertEqual(ExploreSection.order(hasFriends: true), [.people, .friendPlaces, .nearby, .places, .yours])
+        XCTAssertEqual(ExploreSection.order(hasFriends: false), [.nearby, .people, .places, .yours])
+    }
+
+    /// Popular places are the last month's, and picks are nobody's night: no title says tonight.
+    func testNoTitleSaysWhen() {
+        for title in ExploreSection.allCases.map(\.title) + [ExplorePeekCopy.picksTitle] {
+            XCTAssertNil(title.range(of: "tonight|today|now|week|month", options: [.regularExpression, .caseInsensitive]), title)
+        }
+    }
+}

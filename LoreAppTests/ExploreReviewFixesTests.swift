@@ -51,8 +51,10 @@ final class ExploreReviewFixesTests: XCTestCase {
     /// the white page, and the map inks change with it.
     func testLightModeInks() {
         let page = hex(Theme.background, .light)
+        XCTAssertGreaterThanOrEqual(ColorMath.contrastRatio(hex(ExploreInk.pickText(false)), page), 4.5)
         XCTAssertGreaterThanOrEqual(ColorMath.contrastRatio(hex(ExploreInk.crowdText(false)), page), 4.5)
         let night = hex(Theme.background, .dark)
+        XCTAssertGreaterThanOrEqual(ColorMath.contrastRatio(hex(ExploreInk.pickText(true)), night), 4.5)
         XCTAssertGreaterThanOrEqual(ColorMath.contrastRatio(hex(ExploreInk.crowdText(true)), night), 4.5)
         XCTAssertNotEqual(hex(ExploreInk.route(true)), hex(ExploreInk.route(false)))
     }

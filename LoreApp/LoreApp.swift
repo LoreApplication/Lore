@@ -751,8 +751,9 @@ struct ScreenshotHarness: View {
                                 loads: false,
                                 selected: base == "explore-try" ? Self.demoExploreNights.first?.id : nil,
                                 area: base == "explore-neighbourhood-focus" ? "hood:West Village" : nil,
-                                detent: base == "explore-friends-up" ? .full : .low,
-                                stoppedAt: base == "explore-sheet-mid" ? 0.5 : nil)
+                                detent: base.hasSuffix("-friends-up") ? .full : .low,
+                                stoppedAt: base == "explore-sheet-mid" ? 0.5 : nil,
+                                saved: base == "explore-friends-up" ? [Self.demoSavedBar] : [])
                         .onAppear {
                             // One night with a photo; the rest have their skies.
                             ExplorePhotoIndex.shared.record([Self.demoExplorePhotoPost])
@@ -999,21 +1000,22 @@ struct ScreenshotHarness: View {
     }
 
     /// Explore, on made-up people and places. `explore-friends` (as it opens on many friends' nights: the
-    /// first card has a photo, the next its sky), `explore-friends-up` (pulled up: where your friends
-    /// go, then the suggested spots), `explore-one-night` (one friend, one night, no photo),
-    /// `explore-no-friends` (nobody's nights yet), `explore-sheet-mid` (the sheet halfway, as under a
+    /// first card has a photo), `explore-friends-up` (pulled up: every section), `explore-one-night` (one
+    /// friend, one night, then suggested ones), `explore-no-friends` (nobody's nights yet: suggested ones),
+    /// `explore-no-friends-up` (the same, pulled up), `explore-sheet-mid` (the sheet halfway, as under a
     /// finger), `explore-neighbourhood-focus` (West Village open: its nights' pager, the route and the
     /// type badges), `explore-place` (Employees Only open, as from the feed's picks) and `explore-try`
     /// (Ava's night open, with Try this night). Each also with `-dark`.
     static let exploreScreens: Set<String> = {
         let base = ["explore-friends", "explore-friends-up", "explore-one-night", "explore-no-friends",
+                    "explore-no-friends-up",
                     "explore-sheet-mid", "explore-neighbourhood-focus", "explore-place", "explore-try"]
         return Set(base + base.map { $0 + "-dark" })
     }()
 
     private func exploreShot(_ base: String) -> ExploreModel {
         switch base {
-        case "explore-no-friends": return exploreNobody
+        case "explore-no-friends", "explore-no-friends-up": return exploreNobody
         case "explore-one-night": return exploreOne
         case "explore-place": return explorePlace
         default: return exploreFriends
@@ -1030,19 +1032,26 @@ struct ScreenshotHarness: View {
     /// One friend, one night, last night.
     static var demoOneNight: [ExploreRoute] { Array(demoExploreNights.dropFirst(2).prefix(1)) }
 
-    /// Made-up posted nights from last night: the West Village, the East Village and Williamsburg.
-    /// Ava's is one of her best, so it leads.
+    /// A saved bar that Nia and Jess both went on from, so a night can be built from it.
+    private static var demoSavedBar: SBWantToTry {
+        SBWantToTry(id: "0de00000-0000-4000-8000-0000000000c1", userId: "me", placeName: "Death & Co", placeId: nil,
+                    lat: 40.7259, lng: -73.9846, note: nil, sourceNightId: nil, createdAt: "2026-12-19T12:00:00Z", doneAt: nil)
+    }
+
+    /// Made-up posted nights: last night in the West Village, the East Village and Williamsburg, and two
+    /// from earlier. Ava's is one of her best, so it leads.
     static var demoExploreNights: [ExploreRoute] {
-        let lastNight = Calendar.current.date(byAdding: .day, value: -1,
-                                              to: ExploreTimeWindow.currentNight(now: Date())) ?? Date()
-        let date = storedDayString(lastNight)
+        func date(_ nightsBack: Int) -> String {
+            let tonight = ExploreTimeWindow.currentNight(now: Date())
+            return storedDayString(Calendar.current.date(byAdding: .day, value: -nightsBack, to: tonight) ?? tonight)
+        }
         func stop(_ name: String, _ lat: Double, _ lng: Double, _ type: ExplorePlaceType) -> ExploreStop {
             ExploreStop(name: name, coordinate: ExploreCoordinate(latitude: lat, longitude: lng), category: type.rawValue)
         }
         func night(_ id: String, _ owner: (id: String, user: String, name: String), _ title: String, _ score: Double,
-                   with: String? = nil, rank: Int? = nil, _ stops: [ExploreStop]) -> ExploreRoute {
+                   with: String? = nil, rank: Int? = nil, back: Int = 1, _ stops: [ExploreStop]) -> ExploreRoute {
             ExploreRoute(id: "friend:" + id, kind: .friend, nightId: id, ownerId: owner.id, ownerUsername: owner.user,
-                         ownerDisplayName: owner.name, title: title, score: score, nightDate: date, stops: stops,
+                         ownerDisplayName: owner.name, title: title, score: score, nightDate: date(back), stops: stops,
                          withLine: with, ownerRank: rank)
         }
         let ava = (id: "0de00000-0000-4000-8000-0000000000b6", user: "avachen", name: "Ava Chen")
@@ -1063,6 +1072,10 @@ struct ScreenshotHarness: View {
                 stop("Westlight", 40.7221, -73.9573, .rooftop), stop("Union Pool", 40.7151, -73.9516, .club)]),
             night("0de00000-0000-4000-8000-0000000000f5", nia, "Wrong bar, best night", 8.4, [
                 stop("Death & Co", 40.7259, -73.9846, .cocktailBar), stop("Veselka", 40.7290, -73.9871, .lateNight)]),
+            night("0de00000-0000-4000-8000-0000000000f7", jess, "First snow on St. Marks", 8.7, with: "Theo", back: 4, [
+                stop("Death & Co", 40.7259, -73.9846, .cocktailBar), stop("Veselka", 40.7290, -73.9871, .lateNight)]),
+            night("0de00000-0000-4000-8000-0000000000f8", sam, "Dinner at Lucien, then Attaboy", 9.0, back: 6, [
+                stop("Lucien", 40.7236, -73.9877, .restaurant), stop("Attaboy", 40.7189, -73.9913, .cocktailBar)]),
         ]
     }
 

@@ -70,9 +70,10 @@ Every Lore feature should make people feel the right thing and never the wrong o
 ### Map / Tonight / explore
 - **Evoke:** anticipation. **Avoid:** pressure and creepiness.
 - Never live locations, and never "out right now". A friend's night shows only once it's posted, and only if you can already read it.
-- Explore answers one question: where have my friends been going? (Noah, Dec 23 2026.) One friend's night at a time, with whose it was and when. Lore picks how far back to look and says so ("last night", "this week", `ExploreLatest`); there are no time tabs. The closest people's nights come first (`ExploreLead`). What you opened stays on your phone.
-- Under it, the places friends have been (`ExploreFriendPlace`): "Sam and Ava have been", never a number, never when, and never that anyone is there.
-- Suggested spots are one quiet row at the bottom. It leads only when no friend's night is there, under a line that says what Explore becomes and one button, Find friends.
+- Explore is where your friends have been going, and somewhere to go yourself (Noah, Dec 23 2026: "now there's not enough to do"). Friends' nights come first, with whose they were and when. Lore picks how far back to look and says so ("last night", "this week", `ExploreLatest`); there are no time tabs, and no title says "tonight" over nights that aren't. The closest people's nights lead (`ExploreLead`). What you opened stays on your phone.
+- Then the places friends have been (`ExploreFriendPlace`): "Sam and Ava have been", never a number, never when, and never that anyone is there.
+- Then what's popular around here, places to try and your own nights (`ExploreSection`). A section with nothing in it isn't shown, and nothing says there isn't enough. With no friend's night, one line says how to see them here, with one button, Find friends.
+- Suggested nights ("A pick · suggested", `ExplorePicks`) and spots never say or imply anyone went, never have a face or a score, and never light the map.
 - "Try this night" on an open night makes it a plan of yours: its places in order, never whose night it was, and never someone's place.
 - Strangers only as an aggregate glow or unnamed routes. Each rule is a row in `algo_params`, so it can be raised:
   - Heat needs **≥ 3 different people** per place or cell, from public nights on public accounts, each night at least 3 h old.

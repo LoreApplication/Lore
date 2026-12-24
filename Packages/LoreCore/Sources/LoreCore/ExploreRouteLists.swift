@@ -6,12 +6,21 @@ import Foundation
 /// library several times, and dragging the sheet redraws on every tick. The screen keeps one of
 /// these (`LastAnswer`) until something it was made from changes.
 public struct ExploreRouteLists {
-    /// The friends' nights Explore shows, and what it calls them (`ExploreLatest`).
+    /// The friends' nights the row shows, and what it calls them (`ExploreLatest`).
     public let latest: ExploreLatest
-    /// The same nights in the row's order: the one that leads, then newest first. The pager's too.
+    /// The low sheet's row: those nights, the one that leads first. With too few to swipe through,
+    /// the suggested ones follow; with neither, your own around here.
     public let browse: [ExploreRoute]
+    /// Your friends' nights in the list: the ones before the row's, or the row's when that's all.
+    public let people: [ExploreRoute]
     /// Where friends have been, from every night of theirs that's loaded (`ExploreFriendPlace`).
     public let places: [ExploreFriendPlace]
+    /// Lore's suggested nights, nearest first.
+    public let picks: [ExploreRoute]
+    /// The crowd's favorite nights, nearest first.
+    public let crowd: [ExploreRoute]
+    /// Your own nights in the list, newest first.
+    public let yours: [ExploreRoute]
     /// All your own nights with a place.
     public let own: [ExploreRoute]
     /// Every night the map can draw: an open area's nights come in this order.
@@ -23,23 +32,71 @@ public struct ExploreRouteLists {
     /// The first card.
     public var lead: ExploreRoute? { browse.first }
 
+    /// The night the map opens on: the first card's. When that's only a suggestion and you've logged
+    /// nights, nil: it opens on where you go out.
+    public var opening: ExploreRoute? {
+        guard let lead else { return nil }
+        switch lead.kind {
+        case .friend, .mine: return lead
+        case .pick, .crowd: return own.isEmpty ? lead : nil
+        }
+    }
+
+    /// The most of your own nights listed.
+    public static let mostOwn = 10
+
     /// - Parameters:
     ///   - friends: your friends' nights in the area.
     ///   - own: your own nights, every one.
+    ///   - picks: Lore's suggested nights in the area.
     ///   - reach: the area Explore is about.
     ///   - leadId: the night that leads (`ExploreLead`), when it's one of those shown.
-    public init(friends: [ExploreRoute], own: [ExploreRoute], modules: ExploreServerModules, now: Date,
-                reach: ExploreReach? = nil, leadId: String? = nil, calendar: Calendar = .current) {
+    ///   - loaded: false until the first load is over. The row waits for your friends' nights rather
+    ///     than show others first.
+    public init(friends: [ExploreRoute], own: [ExploreRoute], picks: [ExploreRoute] = [], modules: ExploreServerModules,
+                now: Date, reach: ExploreReach? = nil, leadId: String? = nil, loaded: Bool = true,
+                calendar: Calendar = .current) {
         let latest = ExploreLatest.make(friends, now: now, calendar: calendar)
         let lead = latest.nights.filter { $0.id == leadId }
-        let crowd = modules.crowdMapRoutes()
+        let crowd = Self.nearestFirst(modules.crowdMapRoutes(), to: reach?.center)
+        let picks = Self.nearestFirst(picks, to: reach?.center)
+        let ownLatest = ExploreLatest.newestFirst(own)
+        var row = [lead, latest.nights]
+        if loaded, latest.nights.count < ExploreLatest.enough { row += [crowd, picks] }
+        if loaded, row.allSatisfy(\.isEmpty) {
+            row = [Array(ownLatest.filter { reach?.includes($0) ?? true }.prefix(Self.mostOwn))]
+        }
+        let inRow = Set(latest.nights.map(\.id))
+        let earlier = ExploreLatest.newestFirst(friends).filter { !inRow.contains($0.id) }
         self.latest = latest
-        browse = ExploreBrowse.order([lead, latest.nights])
+        browse = ExploreBrowse.order(row)
+        people = earlier.isEmpty ? latest.nights : earlier
         places = ExploreFriendPlace.make(friends, in: reach)
+        self.picks = picks
+        self.crowd = crowd
+        yours = Array(ownLatest.prefix(Self.mostOwn))
         self.own = own
-        all = ExploreBrowse.order([browse, friends, crowd, own])
+        all = ExploreBrowse.order([browse, friends, crowd, own, picks])
         allIds = all.map(\.id)
         highlights = ExploreHighlights.make(routes: friends + own + crowd, heat: modules.heat)
+    }
+
+    /// The nights to swipe through around an open one: the row's, else its section's.
+    public func pager(for id: String?) -> [ExploreRoute] {
+        [browse, people, crowd, picks, yours].first { $0.contains { $0.id == id } } ?? browse
+    }
+
+    /// By where each starts; as they came with no middle to measure from.
+    static func nearestFirst(_ routes: [ExploreRoute], to center: ExploreCoordinate?) -> [ExploreRoute] {
+        guard let center, center.isValid else { return routes }
+        func meters(_ route: ExploreRoute) -> Double {
+            route.stops.first.map { $0.coordinate.distance(to: center) } ?? .infinity
+        }
+        let measured = routes.map { (route: $0, meters: meters($0)) }.enumerated()
+        let sorted = measured.sorted { a, b in
+            a.element.meters != b.element.meters ? a.element.meters < b.element.meters : a.offset < b.offset
+        }
+        return sorted.map { $0.element.route }
     }
 }
 

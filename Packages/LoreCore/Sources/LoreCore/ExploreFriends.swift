@@ -108,6 +108,18 @@ public enum ExploreNightWords {
         night.ownerShortName.isEmpty ? "A friend" : night.ownerShortName
     }
 
+    /// Who and when, on a small card: "Sam · Sat · with Maya", or "Sam with Maya" where the title has said
+    /// when (`ExploreLatest.cardsSayWhen`).
+    public static func byline(_ night: ExploreRoute, saysWhen: Bool, now: Date, calendar: Calendar = .current) -> String {
+        if saysWhen || night.kind != .friend { return exploreCardByline(route: night, now: now, calendar: calendar) }
+        return owner(night) + (night.withLine.map { " with \($0)" } ?? "")
+    }
+
+    /// Where it goes, on a small card: "Dante, then Smalls".
+    public static func stopsLine(_ night: ExploreRoute) -> String {
+        night.stopNames.filter { !$0.isEmpty }.prefix(2).joined(separator: ", then ")
+    }
+
     /// The whole card in one sentence, for VoiceOver: "Sam with Maya, Last night. WV Holiday Bar Crawl.
     /// Dante, then Smalls."
     public static func spoken(_ night: ExploreRoute, now: Date, calendar: Calendar = .current) -> String {

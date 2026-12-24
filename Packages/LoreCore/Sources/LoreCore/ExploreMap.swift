@@ -8,7 +8,8 @@ import Foundation
 // Rules (docs/emotion-guardrails.md, Map / Tonight / explore):
 // - Only posted nights. A friend's night is a route once it's posted and public; never a live
 //   location, never "out right now".
-// - Suggested spots are never drawn as heat and never worded as if people went (ExploreSuggestions).
+// - Suggestions (Picks, spots, shelves) are never drawn as heat and never worded as if people went
+//   (ExplorePicks, ExploreSuggestions, ExploreRecShelves).
 // - Strangers only as aggregates.
 
 // MARK: - Coordinates
@@ -155,11 +156,13 @@ public enum ExploreRouteKind: String, Equatable {
     case friend
     /// One of your own past nights: a faint line, no face.
     case mine
+    /// An auto Pick: a dotted gold line, labelled as a suggestion.
+    case pick
     /// A crowd route from the server (`hot_routes`, v2): a dotted amber line, never named, no face.
     case crowd
 }
 
-/// A night as a route on the map.
+/// A night (or a Pick) as a route on the map.
 public struct ExploreRoute: Identifiable, Equatable {
     public let id: String
     public let kind: ExploreRouteKind
@@ -172,7 +175,7 @@ public struct ExploreRoute: Identifiable, Equatable {
     public let ownerAvatarURL: String?
     public let title: String
     public let score: Double?
-    /// The stored night date ("yyyy-MM-dd"). Nil for a crowd route.
+    /// The stored night date ("yyyy-MM-dd"). Nil for a Pick or a crowd route.
     public let nightDate: String?
     /// The stops with a place, in the night's order. These are drawn.
     public let stops: [ExploreStop]
@@ -180,7 +183,8 @@ public struct ExploreRoute: Identifiable, Equatable {
     public let stopNames: [String]
     /// "with Kemi": the night's typed company line, for the card. Nil when empty.
     public let withLine: String?
-    /// A crowd route's bucket ("10+ people did this one this month").
+    /// A crowd route's bucket ("10+ people did this one this month"), or a Pick's loose times ("Music
+    /// around 9, dinner after 11").
     public let note: String?
     /// A friend's night: its place among their own nights (1 is their best). Shown only where
     /// `FriendRank` lets it.
@@ -288,15 +292,30 @@ public enum ExploreRouteBuilder {
 
 /// What Explore says. Never a count of people out, never "right now", never what someone missed.
 public enum ExplorePeekCopy {
-    /// The sheet's title: when the nights in front of you were, or what this page becomes.
-    public static func title(_ latest: ExploreLatest, phase: ExploreLoadPhase) -> String {
+    /// The sheet's title: when your friends' nights in front of you were, else what the row holds
+    /// instead (`first`, its first card), else what this page becomes.
+    public static func title(_ latest: ExploreLatest, first: ExploreRouteKind? = nil, phase: ExploreLoadPhase) -> String {
         if !latest.nights.isEmpty { return latest.window.title }
-        return phase == .loading ? loadingTitle : placesTitle
+        if phase == .loading { return loadingTitle }
+        switch first {
+        case .pick?, .crowd?: return picksTitle
+        case .mine?: return ExploreSection.yours.title
+        case .friend?, nil: return placesTitle
+        }
+    }
+
+    /// Under the title: whose nights the row holds, and that they open. Nil for an empty row.
+    public static func subtitle(row: [ExploreRoute]) -> String? {
+        guard !row.isEmpty else { return nil }
+        let friends = row.contains { $0.kind == .friend }
+        let suggested = row.contains { $0.kind == .pick || $0.kind == .crowd }
+        if friends { return suggested ? "Your friends' nights, then some to try" : "Your friends' nights · tap one to open it" }
+        return suggested ? "Suggested nights · tap one to open it" : "Tap one to open it"
     }
 
     /// The same for VoiceOver, which has no faces beside it: "Your friends' nights, last night".
-    public static func spokenTitle(_ latest: ExploreLatest, phase: ExploreLoadPhase) -> String {
-        let words = title(latest, phase: phase)
+    public static func spokenTitle(_ latest: ExploreLatest, first: ExploreRouteKind? = nil, phase: ExploreLoadPhase) -> String {
+        let words = title(latest, first: first, phase: phase)
         return latest.nights.isEmpty ? words : "Your friends' nights, \(words.lowercased())"
     }
 
@@ -305,8 +324,10 @@ public enum ExplorePeekCopy {
     /// Under it when no friend's night is here: what Explore becomes.
     public static let emptyLine = "When friends post a night around here, it shows up on this map."
     public static let findFriends = "Find friends"
-    /// The one row of suggestions.
-    public static let suggestionsTitle = "Spots to try"
+    /// Over Lore's suggested nights.
+    public static let picksTitle = "Nights to try"
+    /// The label on a Pick's card: it always says the night is a suggestion.
+    public static let pickShortLabel = "A pick · suggested"
     /// At the foot of the list.
     public static let foot = "Only posted nights. Never where anyone is right now."
     /// The label on a crowd route's card (v2): never named, never a face.

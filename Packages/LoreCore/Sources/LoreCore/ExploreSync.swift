@@ -124,7 +124,7 @@ extension ExploreBrowse {
 public enum ExploreTryOffer {
     /// Whether an open night on Explore offers "Try this night".
     ///
-    /// - A crowd route: always (it names public places and nobody).
+    /// - A Pick or a crowd route: always (they name public places and nobody).
     /// - A friend's night: always. Only public posted nights reach Explore.
     /// - Your own night: only once it's known to be public, as on the feed
     ///   (`TryThisNight.isOffered`). A private ("Only me") night, or one whose visibility hasn't
@@ -132,7 +132,7 @@ public enum ExploreTryOffer {
     public static func isOffered(kind: ExploreRouteKind, stopCount: Int, ownNightIsPrivate: Bool?) -> Bool {
         guard stopCount > 0 else { return false }
         switch kind {
-        case .crowd, .friend: return true
+        case .pick, .crowd, .friend: return true
         case .mine: return ownNightIsPrivate == false
         }
     }

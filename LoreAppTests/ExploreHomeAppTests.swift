@@ -29,12 +29,12 @@ final class ExploreHomeAppTests: XCTestCase {
         XCTAssertEqual(home, .manhattan)
 
         explore.look(at: ExploreScope.opening.reach(home: home, you: boston))
-        XCTAssertEqual(lists(explore, cache, model).browse.map(\.id), ["village"])
+        XCTAssertEqual(lists(explore, cache, model).latest.nights.map(\.id), ["village"])
         XCTAssertFalse(lists(explore, cache, model).all.contains { $0.id == "boston" })
 
         // The location button, in Boston.
         explore.look(at: ExploreScope.nearMe.reach(home: home, you: boston))
-        XCTAssertEqual(lists(explore, cache, model).browse.map(\.id), ["boston"])
+        XCTAssertEqual(lists(explore, cache, model).latest.nights.map(\.id), ["boston"])
         // Nothing was thrown away: the nights are all still loaded.
         XCTAssertEqual(explore.friendRoutes.count, 2)
     }

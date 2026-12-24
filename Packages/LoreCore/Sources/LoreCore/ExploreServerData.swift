@@ -135,6 +135,11 @@ extension ExploreServerModules {
         return Array(placed.prefix(max(0, limit)))
     }
 
+    /// Every place the real layers cover, so Picks step back there and stay everywhere else.
+    public var coveredCoordinates: [ExploreCoordinate] {
+        heat.map(\.coordinate) + crowdRoutes.flatMap { $0.stops.map(\.coordinate) } + hotPlaces.compactMap(\.coordinate)
+    }
+
     /// The crowd routes as unnamed map routes: no person, no face, no score. The note is the
     /// server's bucket ("10+ people did this one this month"), never a raw count.
     public func crowdMapRoutes() -> [ExploreRoute] {

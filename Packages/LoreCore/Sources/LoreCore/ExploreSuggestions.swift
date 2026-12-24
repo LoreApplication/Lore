@@ -1,7 +1,6 @@
 import Foundation
 
-// The one quiet row of suggested spots at the bottom of Explore (Noah, Dec 23 2026: "more friend
-// focused and less suggested spots"). It leads only when no friend's night is there to show.
+// Spots for an open neighborhood that has no posted nights to show: its popular places, then Lore's list.
 //
 // Honest by construction (docs/emotion-guardrails.md): a suggestion never says people went.
 

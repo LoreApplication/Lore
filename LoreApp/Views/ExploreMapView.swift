@@ -26,11 +26,13 @@ enum ExploreInk {
     }
     static func route(_ dark: Bool) -> UIColor { hex(dark ? 0xFF8FA3 : 0xC23B56) }
     static func routeSelected(_ dark: Bool) -> UIColor { hex(dark ? 0xFFD1DA : 0x8E1F3A) }
+    static func pick(_ dark: Bool) -> UIColor { hex(dark ? 0xF3C969 : 0xB8862A) }
     static func crowd(_ dark: Bool) -> UIColor { hex(dark ? 0xFFB86B : 0xC9741F) }
     static func mine(_ dark: Bool) -> UIColor { dark ? .white : .black }
     static let heat = UIColor(red: 1.0, green: 0.478, blue: 0.349, alpha: 1)         // #FF7A59
     static let ink = UIColor(red: 0.102, green: 0.086, blue: 0.078, alpha: 1)        // #1A1614
     /// Label text on the sheet, 4.5:1 or better on its background in both modes.
+    static func pickText(_ dark: Bool) -> UIColor { hex(dark ? 0xF3C969 : 0x7A5A12) }
     static func crowdText(_ dark: Bool) -> UIColor { hex(dark ? 0xFFB86B : 0x8A4A10) }
 
     /// A place type's colour on badges, numbered stops and cards: the recommendation shelves'
@@ -394,6 +396,13 @@ struct ExploreMapView: UIViewRepresentable {
                 r.glowColor = ExploreInk.route(dark).withAlphaComponent(0.55 * (dark ? 1 : 0.6))
                 r.glowWidth = 14
                 r.glowBlur = 14
+            case .pick:
+                r.strokeColor = ExploreInk.pick(dark).withAlphaComponent(0.95)
+                r.lineWidth = 4.5
+                r.lineDashPattern = [0.01, 9]
+                r.glowColor = ExploreInk.pick(dark).withAlphaComponent(0.35)
+                r.glowWidth = 10
+                r.glowBlur = 8
             case .crowd:
                 r.strokeColor = ExploreInk.crowd(dark).withAlphaComponent(0.95)
                 r.lineWidth = 4
@@ -601,7 +610,7 @@ final class ExploreStopPin: NSObject, MKAnnotation {
     }
 }
 
-/// A numbered stop on the open night: rose on nights people posted, amber on
+/// A numbered stop on the open night: rose on nights people posted, gold on Picks, amber on
 /// crowd routes, with the place type's glyph in a small badge at its corner.
 final class ExploreStopView: MKAnnotationView {
     static let reuseId = "explore.stop"
@@ -648,6 +657,7 @@ final class ExploreStopView: MKAnnotationView {
         let fill: UIColor
         switch pin.kind {
         case .friend: fill = ExploreInk.route(pin.dark)
+        case .pick: fill = ExploreInk.pick(pin.dark)
         case .mine: fill = pin.dark ? UIColor(white: 0.92, alpha: 1) : UIColor(white: 0.25, alpha: 1)
         case .crowd: fill = ExploreInk.crowd(pin.dark)
         }

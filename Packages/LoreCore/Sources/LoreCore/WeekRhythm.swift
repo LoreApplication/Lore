@@ -175,6 +175,14 @@ public enum WeekCopy {
     public static let saved = "saved"
     public static let oftenNext = "often next"
     public static let then = "then"
+    public static let addToNight = "Add to my night"
+    public static let addFine = "It becomes a draft night. Change anything."
+    public static let openDraft = "Open your draft night"
+    public static let addedFine = "Added. Only you can see it."
+    public static let addedToast = "Added as a draft night"
+    /// The plan wasn't added: a night you started logging is never replaced.
+    public static let draftKeptToast = "You have a draft night already, so that one stays."
+    public static let planFailedToast = "Couldn't add that plan. Try again."
     public static let mapLegend = "your saved places"
 
     // The draft night and Send the plan.
@@ -691,6 +699,43 @@ public enum WeekPlaces {
 
 }
 
+/// The nights that can start at one of your saved places: each start with where people went next
+/// (`WeekPlaces.nextTable`). Empty when no saved place leads anywhere yet.
+public struct SavedPlacePlans: Equatable, Sendable {
+    /// The places to start from, as you saved them.
+    public private(set) var starts: [WeekPlace] = []
+    /// By the start's key.
+    public private(set) var plans: [String: NightPlan] = [:]
+    public private(set) var favorites: [String: String] = [:]
+
+    public init() {}
+
+    /// `nights` are yours and the friends' nights you can read; `places` the others Lore can name.
+    public static func make(saved: [WeekPlace], nights: [WeekNight], places: [WeekPlace]) -> SavedPlacePlans {
+        var made = SavedPlacePlans()
+        guard !saved.isEmpty else { return made }
+        let visited = nights.flatMap { night in
+            night.stops.map { WeekPlace(name: $0.name, area: $0.area, latitude: $0.latitude, longitude: $0.longitude) }
+        }
+        let known = Dictionary((visited + places).map { ($0.key, $0) }, uniquingKeysWith: { a, b in a.area == nil ? b : a })
+        let table = WeekPlaces.nextTable(nights)
+        made.favorites = WeekPlaces.favorites(nights)
+        for place in saved where made.plans[place.key] == nil {
+            let start = WeekPlace(name: place.name, area: place.area ?? known[place.key]?.area, kind: place.kind,
+                                  latitude: place.latitude, longitude: place.longitude)
+            guard let plan = NightPlan.make(start: start, next: table, places: known) else { continue }
+            made.starts.append(start)
+            made.plans[start.key] = plan
+        }
+        return made
+    }
+
+    /// The plan from the start you picked, else from the first.
+    public func plan(from key: String?) -> NightPlan? {
+        key.flatMap { plans[$0] } ?? starts.first.flatMap { plans[$0.key] }
+    }
+}
+
 /// The one trending row: the neighbourhood that's up, its places, and one quiet bucket.
 public struct WeekTrendRow: Equatable, Sendable {
     public let area: String
@@ -797,6 +842,14 @@ public struct NightPlan: Equatable, Sendable {
             return "then " + (favorites[a.key].map { WeekCopy.favorite($0) + ", " } ?? "") + a.name
         }
         return "then " + joinedNames(next.map(\.name))
+    }
+
+    /// The plan's list lines: "saved · wine bar", "often next · Sam's favorite", "then".
+    public func listMeta(_ index: Int, favorites: [String: String]) -> String {
+        let place = stops[index]
+        if index == 0 { return [WeekCopy.saved, place.kind].compactMap { $0 }.joined(separator: " \u{00B7} ") }
+        let base = index == 1 ? WeekCopy.oftenNext : WeekCopy.then
+        return favorites[place.key].map { base + " \u{00B7} " + WeekCopy.favorite($0) } ?? base
     }
 
     /// The draft night's stop lines: "saved", "Sam's favorite", "often next", "then".

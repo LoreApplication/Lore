@@ -71,8 +71,8 @@ struct ExploreView: View {
     /// The find-friends sheet, from the page with no friends' nights.
     @State private var findingFriends = false
     @State private var rowTouch = ExploreRowTouch()
-    /// The words of an open night's card: two lines of title, who and when, three stops.
-    @ScaledMetric(relativeTo: .body) private var evenWords: CGFloat = 168
+    /// The words of most open nights' cards: a title, who and when, and three stops.
+    @ScaledMetric(relativeTo: .body) private var evenWords: CGFloat = 138
     @State private var recapId: String?
     /// A friend's night opened whole, as from the feed.
     @State private var friendNight: IdentifiableStr?
@@ -1454,7 +1454,7 @@ struct ExploreView: View {
     }
 
     /// The open night: its photo, title, who and when, and its stops numbered with their glyphs.
-    /// `evenly`: with room for two lines of title and three stops, so the cards of a row are one height.
+    /// `evenly`: with room for a title and three stops, so most cards of a row are one height.
     @ViewBuilder private func focusCard(_ r: ExploreRoute, evenly: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack(alignment: .top, spacing: Theme.spaceMD) {

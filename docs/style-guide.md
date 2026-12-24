@@ -372,7 +372,7 @@ VStack(alignment: .leading, spacing: Theme.spaceMD) { … }
 
 **A night in the feed, and in your profile's nights,** is the night page abbreviated (`NightBriefCard`): on the night's own sky, the photo beside the route's map (`NightBriefLayout`), the name with the score, who and when, then the stops in one line; under it only what the screen adds. No live MapKit view in a list.
 
-**Anatomy of a content card,** top to bottom, as in `SharedNightCard`: avatar and byline, then a `title` with the `ScorePill` on the trailing edge, then one or two short annotation sentences with a leading icon, then the itinerary, then photos, then a footer above a hairline. Keep the score on the trailing edge, baseline-aligned with the title.
+**Anatomy of a content card,** top to bottom: avatar and byline, then a `title` with the `ScorePill` on the trailing edge, then one or two short annotation sentences with a leading icon, then the itinerary, then photos, then a footer above a hairline. Keep the score on the trailing edge, baseline-aligned with the title.
 
 **Just-added state.** After logging a night the sheet closes, the app switches to Profile → Nights, and the new card gets a 2 pt `accent` stroke for a couple of seconds (`fresh` on `NightCard`). Use the same idea for new creation flows: show the result where it lives rather than a success screen.
 

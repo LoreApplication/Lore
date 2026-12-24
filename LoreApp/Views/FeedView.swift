@@ -436,6 +436,8 @@ struct FeedView: View {
                 onSearch: { findFriends = .browse })
             // Contacts already matched (access granted earlier) are real people to follow.
             SuggestedRow(suggested: suggested, following: $followingSuggested, reasons: suggestionReasons)
+        }
+        if topCard == nil {
             PrimaryButton(title: "Invite friends", disabled: preparingInvite, busy: preparingInvite) { Task { await prepareInviteAndShare() } }
                 .padding(.top, Theme.spaceSM)
             inviteErrorLine

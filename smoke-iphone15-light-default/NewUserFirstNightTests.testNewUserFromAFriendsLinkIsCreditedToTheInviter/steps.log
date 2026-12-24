@@ -1,0 +1,132 @@
+    2.5s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=smoke-iphone15-light-default
+   68.3s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   95.5s open lore://invite/LOREFAKE
+  104.1s tap Log in, with an invite waiting
+  106.8s tap back to Sign up
+  109.9s tap field 
+  111.9s type "Riley"
+  113.5s probe sign-up-name-from-link: 92 elements, snapshot 0.2 s
+  114.0s screenshot 01-sign-up-name-from-link
+  115.9s tap Continue
+  119.1s tap field you@email.com
+  121.7s type "riley@fake.lore"
+  125.2s tap field Password
+  126.8s type "lorefake1"
+  126.9s probe sign-up-filled-from-link: 87 elements, snapshot 0.1 s
+  127.2s screenshot 02-sign-up-filled-from-link
+  129.1s tap Sign up
+  130.8s tap I'm 18 or older
+  134.9s probe onboarding-from-link: 54 elements, snapshot 0.3 s
+  135.1s screenshot 03-onboarding-from-link
+  143.5s tap a first-run step
+  150.8s tap a first-run step
+  157.3s contacts page: tapped Allow Full Access
+  164.5s tap a first-run step
+  172.0s tap a first-run step
+  174.2s system alert "“Lore” would like to access your Contacts.": tapped Continue
+  180.8s contacts page: tapped Share All 6 Contacts
+  187.2s tap a first-run step
+  195.1s tap a first-run step
+  197.2s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+  198.0s system alert "Allow “Lore” to also use your location even when you are not using the app?": tapped Change to Always Allow
+  206.3s tap a first-run step
+  208.2s system alert "“Lore” Would Like to Send You Notifications": tapped Allow
+  216.1s tap a first-run step
+  225.1s tap Feed
+  228.0s tap +
+  237.9s tap Add a stop
+  242.3s tap field Search a place
+  244.4s type "Taco Spot"
+  249.0s search box doesn't hold "Taco Spot" yet; typing it again
+  252.3s tap field Search a place
+  258.5s type "Taco Spot"
+  264.2s tap add stop Taco Spot
+  270.9s tap field Name the night
+  273.5s type "First night out"
+  283.7s tap Add a stop
+  288.5s tap field Search a place
+  291.6s type "Corner Bar"
+  299.0s tap add stop Corner Bar
+  300.5s probe first-night-filled-from-link: 66 elements, snapshot 0.2 s
+  301.2s screenshot 04-first-night-filled-from-link
+  306.9s tap Rank this night
+  311.4s tap gut take rank.bucket.loved
+  317.0s tap gut take rank.bucket.loved
+  317.4s ranking done after 2 answers
+  318.8s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  319.3s probe reveal-from-link: 51 elements, snapshot 0.2 s
+  319.7s screenshot 05-reveal-from-link
+  321.8s tap Done
+  324.5s probe share-the-night-from-link: 49 elements, snapshot 0.2 s
+  324.9s screenshot 06-share-the-night-from-link
+  332.4s tap Search for someone
+  337.5s tap field Search people
+  339.7s type "maya"
+  341.5s probe who-was-there-search-from-link: 106 elements, snapshot 0.2 s
+  341.8s screenshot 07-who-was-there-search-from-link
+  366.8s FAIL: Timed out after 20 s waiting for Button (First Match)
+  367.1s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,91
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,136
+  48 id= "Taco Spot" @34,183
+  9 id= "New group from Corner Bar" @18,199
+  43 id=plus "Add" @130,216
+  48 id= "New group from here" @18,199
+  48 id= "Corner Bar" @34,245
+  49 id= "Search people" @58,289
+  9 id=xmark.circle.fill "Clear search" @328,278
+  48 id= "On Lore" @18,339
+  9 id= "Maya Chen, on Lore, add" @18,358
+  9 id= "MC, Maya Chen, @maya" @18,358
+  48 id= "MC" @23,371
+  48 id= "Maya Chen" @66,361
+  48 id= "@maya" @66,384
+  43 id=plus.circle "Add" @365,371
+  9 id= "Add Maya as just a name" @18,418
+  43 id=plus "Add" @18,429
+  48 id= "Add “Maya” as just a name" @18,418
+  1 id= "Vertical scroll bar, 1 page" @352,100
+  1 id= "Vertical scroll bar, 1 page" @352,100
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  keyboard @0,583
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+  368.8s screenshot failure
+  369.0s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,91
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,136
+  48 id= "Taco Spot" @34,183
+  9 id= "New group from Corner Bar" @18,199
+  43 id=plus "Add" @130,216
+  48 id= "New group from here" @18,199
+  48 id= "Corner Bar" @34,245
+  49 id= "Search people" @58,289
+  9 id=xmark.circle.fill "Clear search" @328,278
+  48 id= "On Lore" @18,339
+  9 id= "Maya Chen, on Lore, add" @18,358
+  9 id= "MC, Maya Chen, @maya" @18,358
+  48 id= "MC" @23,371
+  48 id= "Maya Chen" @66,361
+  48 id= "@maya" @66,384
+  43 id=plus.circle "Add" @365,371
+  9 id= "Add Maya as just a name" @18,418
+  43 id=plus "Add" @18,429
+  48 id= "Add “Maya” as just a name" @18,418
+  1 id= "Vertical scroll bar, 1 page" @352,100
+  1 id= "Vertical scroll bar, 1 page" @352,100
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  keyboard @0,583
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+  369.0s FAILED
+  369.0s app_errors reported by the app: 18

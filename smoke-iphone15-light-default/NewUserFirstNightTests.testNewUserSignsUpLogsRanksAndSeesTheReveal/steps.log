@@ -1,0 +1,104 @@
+  371.3s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+  386.5s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  397.7s tap field 
+  399.8s type "Casey"
+  401.4s probe sign-up-name: 92 elements, snapshot 0.1 s
+  401.8s screenshot 01-sign-up-name
+  404.0s tap Continue
+  407.2s tap field you@email.com
+  409.1s type "casey@fake.lore"
+  412.1s tap field Password
+  413.6s type "lorefake1"
+  413.8s probe sign-up-filled: 87 elements, snapshot 0.2 s
+  414.0s screenshot 02-sign-up-filled
+  415.7s tap Sign up
+  417.5s tap I'm 18 or older
+  424.0s slow: 6.5 s found Make it yours
+  424.4s probe onboarding: 54 elements, snapshot 0.5 s
+  424.7s screenshot 03-onboarding
+  432.3s tap a first-run step
+  439.9s tap a first-run step
+  448.5s tap a first-run step
+  455.8s tap a first-run step
+  463.0s tap a first-run step
+  471.5s tap Feed
+  473.8s tap +
+  481.0s tap Add a stop
+  485.2s tap field Search a place
+  487.6s type "Taco Spot"
+  496.9s tap add stop Taco Spot
+  503.5s tap field Name the night
+  506.0s type "First night out"
+  514.0s tap Add a stop
+  518.9s tap field Search a place
+  521.9s type "Corner Bar"
+  529.0s tap add stop Corner Bar
+  530.5s probe first-night-filled: 66 elements, snapshot 0.1 s
+  530.9s screenshot 04-first-night-filled
+  535.2s tap Rank this night
+  540.9s tap gut take rank.bucket.loved
+  546.8s tap gut take rank.bucket.loved
+  547.1s ranking done after 2 answers
+  548.8s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  549.3s probe reveal: 51 elements, snapshot 0.2 s
+  549.7s screenshot 05-reveal
+  551.9s tap Done
+  554.3s probe share-the-night: 49 elements, snapshot 0.1 s
+  554.6s screenshot 06-share-the-night
+  561.9s tap Search for someone
+  567.1s tap field Search people
+  569.4s type "maya"
+  575.2s probe who-was-there-search: 99 elements, snapshot 0.1 s
+  575.6s screenshot 07-who-was-there-search
+  604.4s FAIL: Timed out after 20 s waiting for Button (First Match)
+  604.5s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,91
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,136
+  48 id= "Taco Spot" @34,183
+  9 id= "New group from Corner Bar" @18,199
+  43 id=plus "Add" @130,216
+  48 id= "New group from here" @18,199
+  48 id= "Corner Bar" @34,245
+  49 id= "Search people" @58,289
+  9 id=xmark.circle.fill "Clear search" @328,278
+  9 id= "Add Maya as just a name" @18,339
+  43 id=plus "Add" @18,350
+  48 id= "Add “Maya” as just a name" @18,339
+  1 id= "Vertical scroll bar, 1 page" @352,100
+  1 id= "Vertical scroll bar, 1 page" @352,100
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  keyboard @0,583
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+  605.5s screenshot failure
+  605.6s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,91
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,136
+  48 id= "Taco Spot" @34,183
+  9 id= "New group from Corner Bar" @18,199
+  43 id=plus "Add" @130,216
+  48 id= "New group from here" @18,199
+  48 id= "Corner Bar" @34,245
+  49 id= "Search people" @58,289
+  9 id=xmark.circle.fill "Clear search" @328,278
+  9 id= "Add Maya as just a name" @18,339
+  43 id=plus "Add" @18,350
+  48 id= "Add “Maya” as just a name" @18,339
+  1 id= "Vertical scroll bar, 1 page" @352,100
+  1 id= "Vertical scroll bar, 1 page" @352,100
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  keyboard @0,583
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+  605.6s FAILED
+  605.6s app_errors reported by the app: 14

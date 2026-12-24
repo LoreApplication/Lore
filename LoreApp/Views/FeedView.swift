@@ -71,6 +71,8 @@ struct FeedView: View {
     @State private var countsLoading = false
     @StateObject private var weekSaved = WeekSavedPlaces()
     @State private var weekShare: FeedPost? = nil
+    /// What's mixed in among the nights (FeedMixViews.swift).
+    @StateObject private var feedMix = FeedMixStore()
     /// The guide and the first night's outline (FirstStepsViews.swift).
     @ObservedObject private var firstSteps = FirstStepsStore.shared
     /// Opens Explore (the lead row, the day's row and the feed's end).
@@ -494,6 +496,7 @@ struct FeedView: View {
         if let following = try? await SupabaseAPI.shared.followingAmong(merged.people.map { $0.id }) {
             followingSuggested = following
         }
+        settleMix()
     }
 
     /// Drops what is already loaded from anyone on the block list. The queries leave the same
@@ -600,11 +603,14 @@ struct FeedView: View {
         }
         if gen == generation {
             isLoading = false
+            if showsRefresh { feedMix.startOver() }
+            settleMix()
             await loadSocial()
             await loadEngagement()
             // Your own nights, so Monday's recap can say your night's rank from the start.
             await loadWeekMine()
             syncWeekPaging()
+            await loadTrending()
         }
     }
 
@@ -681,6 +687,7 @@ struct FeedView: View {
             if let f { posts[i].hallOfFame = f.contains(key) }
             if let p { posts[i].hallOfFamePeople = p[key] ?? [] }
         }
+        settleMix()
     }
 
     @MainActor
@@ -793,9 +800,11 @@ extension FeedView {
             let area: String? = p.area ?? knownAreas[p.key]
             saved.append(WeekPlace(name: p.name, area: area, latitude: p.latitude, longitude: p.longitude))
         }
+        var mix = feedMix.mix
+        mix.people = mixPeople.map(\.id)
         return WeekFeedPlan.make(nights: posts.map { $0.weekNight(me: me) }, mine: mine, saved: saved, seen: weekSeen,
                                  publicNights: [], catalog: Self.weekCatalog, trend: nil,
-                                 seenAgain: hasMore ? [] : seenAgain.lineup, seenLines: seenAgain.lines,
+                                 seenAgain: hasMore ? [] : seenAgain.lineup, seenLines: seenAgain.lines, mix: mix,
                                  finished: weekPaging.finished, now: Date(), calendar: .current)
     }
 
@@ -855,15 +864,16 @@ extension FeedView {
         switch item {
         case .label(let text):
             WeekBandLabel(text: text, bottom: 0)
-        case .night(let id, let band):
+        case .night(let id, _):
             if let post = posts.first(where: { $0.id == id }) {
                 VStack(alignment: .leading, spacing: 10) {
-                    if band == .publicNights || band == .seenAgain, let source = week.sources[id] { WeekSourceLine(text: source) }
+                    if let source = week.sources[id] { WeekSourceLine(text: source) }
                     FeedPostCard(post: binding(for: post), showScore: showScores)
                 }
                 .onAppear {
                     WeekSeenStore.shared.markSeen(id)
                     seenAgain.saw(post)
+                    feedMix.saw(id, in: week.items)
                     if id == posts.last?.id { loadMore() }
                 }
                 .onChange(of: post.comments) { _, _ in seenAgain.saw(post) }
@@ -890,6 +900,18 @@ extension FeedView {
                 }
                 .padding(.horizontal, 12 - Theme.pageEdge)
                 .padding(.top, 6).padding(.bottom, 6)
+            }
+        case .people:
+            SuggestedRow(suggested: mixPeople, following: $followingSuggested, reasons: suggestionReasons, onPutAway: {
+                withAnimation(.easeOut(duration: 0.2)) { feedMix.putAwayPeople(me: weekMeId) }
+            })
+        case .trending:
+            if case .crowd(let route)? = feedMix.mix.extra {
+                FeedTrendingCard(route: route, onOpen: { openOnMap(NightPlan.copy(of: route)?.start) })
+            }
+        case .lorePick:
+            if case .pick(let place)? = feedMix.mix.extra {
+                FeedPickRow(place: place, onOpen: { openOnMap(place) })
             }
         case .onThisDay:
             if let n = week.onThisDay {
@@ -940,6 +962,53 @@ extension FeedView {
                 weekPaging.received(from: .extras, hasMore: false)
             }
         }
+    }
+
+    /// The people in the feed's row. The ones you follow from it stay while it's here. Not while the
+    /// guide above is showing the same faces.
+    fileprivate var mixPeople: [SBProfile] {
+        if topCard == .guide, firstSteps.card?.question == .people { return [] }
+        let shown = Set(feedMix.mix.people)
+        return suggested.filter { shown.contains($0.id) }
+    }
+
+    /// Mixes in what has loaded, below what's been read (`FeedMix.settled`).
+    @MainActor
+    fileprivate func settleMix() {
+        guard LaunchFlags.weekRhythm, !isLoading, !showsFirstRun else { return }
+        let plan = weekPlan
+        let me = weekMeId
+        let followed = Set(followedIds.map { $0.lowercased() })
+        var new = FeedMix()
+        if !feedMix.isResting(me: me) {
+            let known = followed.union(followingSuggested).union(blocks.ids).union([me ?? ""])
+            new.people = FeedMix.people(suggested.map(\.id), leavingOut: known)
+        }
+        let fresh = FeedMix.newNights(in: plan.items)
+        new.popular = FeedMix.popular(posts.filter { fresh.contains($0.id) }.map { post in
+            let owner = post.ownerId?.lowercased()
+            let friends = Set(post.reactions.map { $0.userId.lowercased() }).intersection(followed)
+            return FeedMix.Buzz(id: post.id, nightDate: post.nightDate ?? "", isMine: owner == me?.lowercased(),
+                                total: post.likes - (post.likedByMe ? 1 : 0) + post.comments,
+                                friends: friends.filter { $0 != owner }.count)
+        }, now: Date(), calendar: .current)
+        if let crowd = feedMix.crowd {
+            new.extra = FeedMix.extra(crowd: crowd, picks: plan.picks, nights: FeedMix.nights(in: plan.items).count)
+        }
+        feedMix.settle(new, items: plan.items, me: me)
+    }
+
+    /// Asks once what's trending around where you go out (`ExploreHome`, never where you are), only for
+    /// a feed long enough to show it.
+    @MainActor
+    fileprivate func loadTrending() async {
+        guard LaunchFlags.weekRhythm, !showsFirstRun, weekOwn.loaded,
+              FeedMix.nights(in: weekPlan.items).count >= FeedMix.extraAfter else { return }
+        if feedMix.crowd == nil {
+            let area = ExploreHome.make(own: weekMine).reach
+            feedMix.crowd = await SupabaseAPI.shared.fetchCrowdRoutes(center: area.center).filter { area.includes($0) }
+        }
+        settleMix()
     }
 
     /// The day's order of nights you've seen, from the cards loaded.
@@ -2357,6 +2426,8 @@ struct SuggestedRow: View {
     var layout: Style = .row
     /// "See all" next to the title; nil hides it.
     var onSeeAll: (() -> Void)? = nil
+    /// The X next to the title; nil hides it.
+    var onPutAway: (() -> Void)? = nil
     /// Private accounts asked but not answered yet.
     @State private var requested: Set<String> = []
     /// Cards with a follow change on its way, so a second tap can't race the first.
@@ -2407,6 +2478,16 @@ struct SuggestedRow: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("See all people you might know")
+                        }
+                        if let onPutAway {
+                            Button(action: onPutAway) {
+                                Image(systemName: "xmark")
+                                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                    .minTapTarget(alignment: .trailing)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(FeedMixCopy.putAwayPeople)
+                            .accessibilityHint(FeedMixCopy.putAwayPeopleHint)
                         }
                     }
                 }

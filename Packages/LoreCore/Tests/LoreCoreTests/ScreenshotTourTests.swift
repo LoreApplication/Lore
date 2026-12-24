@@ -430,6 +430,17 @@ final class ScreenshotTourTests: XCTestCase {
         XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("WeekShotScreen(name: name)"), "the harness doesn't route week- screens")
     }
 
+    /// What's mixed in among the feed's nights, light and dark.
+    func testTheFeedsMixIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let views = try text("LoreApp/Views/FeedMixViews.swift")
+        for name in ["feed-mix", "feed-mix-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(views.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("FeedMixShot.screens.contains(name)"))
+    }
+
     /// The feed's guide and the unlit pieces, light and dark.
     func testTheGuideIsInTheTour() throws {
         let screens = try defaultScreens()

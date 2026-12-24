@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import LoreCore
 
-// First steps: what the feed's guide and the unlit pieces on Feed, People and Explore share. The
+// First steps: what the feed's guide and the unlit pieces on Feed and People share. The
 // rules and the words are LoreCore's `FirstSteps`; the views are in FirstStepsViews.swift.
 
 @MainActor
@@ -16,9 +16,9 @@ final class FirstStepsStore: ObservableObject {
     enum Errand: Equatable {
         case log(String), pastNights, explore
     }
-    /// Find friends, or your saved places, where one can be added.
+    /// Find friends.
     enum Sheet: String, Identifiable {
-        case people, place
+        case people
         var id: String { rawValue }
     }
 
@@ -78,7 +78,8 @@ final class FirstStepsStore: ObservableObject {
         switch piece {
         case .night: return tab == .feed
         case .person: return tab == .profile
-        case .place: return tab == .explore
+        // Nothing to light: Explore's neighborhoods do that.
+        case .place: return false
         }
     }
 
@@ -130,7 +131,9 @@ final class FirstStepsStore: ObservableObject {
     private func apply() {
         let before = record
         let fresh = record.update(facts, now: now(), calendar: calendar)
-        if !fresh.isEmpty { justLit.formUnion(fresh) }
+        // A first place is only the end of the plan question: nothing is drawn for it to light.
+        let glows = fresh.subtracting([.place])
+        if !glows.isEmpty { justLit.formUnion(glows) }
         if record != before { save() }
         let known = facts.hasPerson != nil
         if ready != known { ready = known }
@@ -260,10 +263,6 @@ struct FirstStepsHost: ViewModifier {
                 switch sheet {
                 case .people:
                     PeopleSearchSheet(startWithContacts: ContactSync.permissionStatus().canRead)
-                case .place:
-                    WantToTryView(library: model,
-                                  isPresented: Binding(get: { store.sheet != nil },
-                                                       set: { if !$0 { store.sheet = nil } }))
                 }
             }
     }

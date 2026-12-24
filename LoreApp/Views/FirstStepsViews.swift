@@ -2,9 +2,9 @@ import SwiftUI
 import UIKit
 import LoreCore
 
-// The guide's card on the feed, and the unlit pieces: a night's outline on Feed, stars around you
-// on People, one star on Explore. When each shows is LoreCore's `FirstSteps`, through
-// `FirstStepsStore`.
+// The guide's card on the feed, and the unlit pieces: a night's outline on Feed and stars around you
+// on People. Explore needs none: its neighborhoods light up as you log. When each shows is LoreCore's
+// `FirstSteps`, through `FirstStepsStore`.
 
 // MARK: - Shared pieces
 
@@ -23,22 +23,14 @@ struct FirstStarShape: Shape {
     }
 }
 
-/// The star: an outline until it's lit.
+/// The unlit star: an outline.
 private struct FirstStar: View {
-    let lit: Bool
-    var size: CGFloat = 24
+    let size: CGFloat
 
     var body: some View {
-        ZStack {
-            if lit {
-                FirstStarShape().fill(PermStyle.gradient)
-                    .shadow(color: PermStyle.g1.opacity(0.9), radius: 9)
-            } else {
-                FirstStarShape().stroke(PermStyle.text2, lineWidth: 1.3)
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+        FirstStarShape().stroke(PermStyle.text2, lineWidth: 1.3)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 
@@ -229,7 +221,7 @@ struct FirstNightSpot: View {
                     if lit {
                         FirstStarShape().fill(PermStyle.ink).frame(width: 34, height: 34)
                     } else {
-                        FirstStar(lit: false, size: 34).modifier(Breathing(on: breathes))
+                        FirstStar(size: 34).modifier(Breathing(on: breathes))
                     }
                 }
                 .frame(height: 132)
@@ -340,7 +332,7 @@ struct FirstPeopleSky: View {
                 FaceliftHaptics.play(.open)
                 store.sheet = .people
             } label: {
-                FirstStar(lit: false, size: next ? 30 : 24)
+                FirstStar(size: next ? 30 : 24)
                     .modifier(Breathing(on: next && nextBreathes))
                     .frame(width: 56, height: 56)
                     .contentShape(Circle())
@@ -354,69 +346,11 @@ struct FirstPeopleSky: View {
     }
 }
 
-// MARK: - Explore
-
-/// The star over Explore's sheet, where "your saved places" goes once there are some.
-struct FirstPlaceSpot: View {
-    /// Explore's own list has a place.
-    let saved: Bool
-    /// One was saved elsewhere: Explore loads its list again.
-    let onSaved: () -> Void
-    @ObservedObject private var store = FirstStepsStore.shared
-    @State private var lit = false
-
-    var body: some View {
-        Group {
-            if store.isDrawn(.place) {
-                FirstPlacePill(lit: lit, breathes: store.breathing == .place) {
-                    FaceliftHaptics.play(.open)
-                    store.sheet = .place
-                }
-                .modifier(LightsUp(piece: .place, lit: $lit))
-                .transition(.opacity)
-            }
-        }
-        .onChange(of: saved, initial: true) { _, saved in
-            if saved { store.savedPlaces(true) }
-        }
-        .onChange(of: store.record.lit.contains(.place)) { _, now in
-            if now, !saved { onSaved() }
-        }
-    }
-}
-
-struct FirstPlacePill: View {
-    let lit: Bool
-    let breathes: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 9) {
-                FirstStar(lit: lit, size: 20).modifier(Breathing(on: breathes || lit))
-                Text(lit ? FirstStepsCopy.placeLit : FirstStepsCopy.placeLine)
-                    .font(.system(.subheadline, weight: .semibold)).foregroundColor(Facelift.Colors.text)
-            }
-            .padding(.leading, 13).padding(.trailing, 16).padding(.vertical, 8)
-            .frame(minHeight: 44)
-            .background(Capsule().fill(Facelift.Colors.card))
-            .overlay(Capsule().strokeBorder(PermStyle.glassline))
-            .shadow(color: lit ? PermStyle.g1.opacity(0.8) : .black.opacity(0.2), radius: lit ? 16 : 7, y: lit ? 0 : 2)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(PermPress(scale: 0.96))
-        .disabled(lit)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("firstPlace")
-    }
-}
-
 #if DEBUG
 // MARK: - Screenshots (`guide-…`, light and dark)
 
 /// `guide-feed`: the first question over the unlit night. `guide-plan`: after a no. `guide-people`:
-/// with faces. `guide-lit`: the night filled in, and the place's star unlit and lit.
+/// with faces. `guide-lit`: the night filled in.
 /// `guide-sky`: People with one star lit.
 struct FirstStepsShot: View {
     static let bases = ["guide-feed", "guide-plan", "guide-people", "guide-lit", "guide-sky"]
@@ -460,8 +394,6 @@ struct FirstStepsShot: View {
             FirstNightSpot(lit: false, title: "", breathes: false, action: {})
         case "guide-lit":
             FirstNightSpot(lit: true, title: "WV Holiday Bar Crawl", breathes: false, action: {})
-            FirstPlacePill(lit: false, breathes: true, action: {})
-            FirstPlacePill(lit: true, breathes: false, action: {})
         default:
             FirstPeopleSky(owner: CircleOwner(id: "0de00000-0000-4000-8000-0000000000a1", firstName: "Maya",
                                               initial: "M", avatarURL: nil),

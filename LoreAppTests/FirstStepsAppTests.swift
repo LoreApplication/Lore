@@ -102,6 +102,21 @@ final class FirstStepsAppTests: XCTestCase {
         XCTAssertFalse(s.isDrawn(.night), "the night deleted: it stays lit")
     }
 
+    /// Explore lights its neighborhoods instead of a star, so nothing may wait for a place's glow.
+    func testAFirstPlaceOnlyEndsThePlanQuestion() async {
+        let s = await store()
+        s.answer(false)
+        XCTAssertEqual(s.card?.question, .plan(.tonight))
+        s.settle()
+        hasPlace = true
+        await s.loadPlaces()
+        XCTAssertTrue(s.record.lit.contains(.place))
+        XCTAssertTrue(s.justLit.isEmpty)
+        XCTAssertFalse(s.isDrawn(.place))
+        s.settle()
+        XCTAssertEqual(s.card?.question, .people)
+    }
+
     func testNothingShowsBeforeItsKnown() async {
         let s = FirstStepsStore(defaults: defaults, now: { self.clock }, calendar: calendar,
                                 askedNight: { nil }, fetchHasPlace: { nil })

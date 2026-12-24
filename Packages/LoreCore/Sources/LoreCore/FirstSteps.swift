@@ -3,7 +3,8 @@ import Foundation
 // MARK: - First steps: the guide on the feed, and the unlit pieces
 //
 // A new account has three empty spots: a first night (Feed), a first person (People) and a first
-// place (Explore). Each looks unlit until it's filled, then it lights and never goes dark again.
+// place (Explore). The night and the person look unlit until they're filled, then light and never go
+// dark again; the place only ends the guide's plan question.
 // The guide is one card on the feed that asks about one thing at a time and moves on with the
 // answer. Both read the same record here, so they always agree on what comes next.
 //
@@ -334,6 +335,4 @@ public enum FirstStepsCopy {
     public static let nightLit = "Your first night's in."
     public static let personLine = "Your people go here. Tap a star to add someone."
     public static let personAction = "Add someone"
-    public static let placeLine = "Save your first place"
-    public static let placeLit = "Saved"
 }

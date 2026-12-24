@@ -45,7 +45,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 ### First steps (the guide and the unlit pieces)
 - **Evoke:** company ("it talks back"). **Avoid:** homework, and an empty room.
 - One card on the feed asks one thing at a time and moves on with the answer; a no always leads somewhere or ends warmly. It never asks about a night that's logged or was asked about, and nothing twice in a day. A plan, people or found nights turned down rest for 3 days. No push comes from it.
-- The first night, person and place look unlit until they're filled. One breathes at a time, the one the guide is asking about. No checklist, count or progress. Once lit, never dark again.
+- The first night and person look unlit until they're filled (Explore's neighborhoods light up instead). One breathes at a time, the one the guide is asking about. No checklist, count or progress. Once lit, never dark again.
 - It's gone for good after 3 nights and one person, or after a month (`FirstSteps` in LoreCore).
 - Only one card asks for something at the top of the feed (`FeedTopCard`).
 

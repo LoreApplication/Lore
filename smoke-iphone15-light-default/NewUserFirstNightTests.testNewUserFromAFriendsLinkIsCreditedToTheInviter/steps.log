@@ -1,0 +1,4 @@
+    0.7s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=smoke-iphone15-light-default
+   12.3s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   32.6s open lore://invite/LOREFAKE
+   46.2s tap Log in, with an invite waiting

@@ -721,7 +721,9 @@ enum WeekDraftWriter {
             stop.area = s.area
             stop.latitude = s.latitude
             stop.longitude = s.longitude
-            stop.timeMinutes = draft.hour * 60 + i * 75
+            // Past midnight it's 12:45 AM, not 24:45: later than a day has, the time was left out or
+            // sorted wrong.
+            stop.timeMinutes = steppedTime(draft.hour * 60, by: i * 75)
             return stop
         }
         let saved = store.save(flow)

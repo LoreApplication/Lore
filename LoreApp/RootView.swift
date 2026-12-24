@@ -984,6 +984,7 @@ final class AppModel: ObservableObject {
                 let ids = Set(people.map(\.stopId))
                 outbox?.update(nightId, ownerId: owner) { n in
                     n.stopPeopleLanded(kept.filter { ids.contains($0.stopId) })
+        let account = SupabaseAPI.shared.userId
                 }
             }
             // Behind any who-was-there write: someone taken off must not come back by a stop.
@@ -994,6 +995,8 @@ final class AppModel: ObservableObject {
             }
         }
     }
+              // Logged out, or into another account, while that was out: not theirs to see.
+              SupabaseAPI.shared.userId == account,
 
     /// Sends who was at each stop, kept with the night until its stops were on the server. `order`
     /// is the night's stops as sent. Returns the banner line when it didn't save; it stays kept.
@@ -1039,6 +1042,8 @@ final class AppModel: ObservableObject {
         for c in changes {
             if nightsNotYetSaved.contains(c.nightId) {
                 // The night goes first: its record holds the tag, and the link follows its save.
+                // Another account now: this isn't its night to write, nor its banner to read.
+                guard owner == nil || isStillSignedIn(as: owner) else { return }
                 keepLinkTag(c, ownerId: owner)
                 refreshUnsent([c.nightId], ownerId: owner)
                 afterSync[c.nightId, default: []].append { @MainActor in
@@ -1254,6 +1259,7 @@ final class AppModel: ObservableObject {
         for (id, night) in db.evenings where id != addedId && next.evenings[id] != nil {
             next.evenings[id]?.person = night.person
             next.nightTags[id] = db.nightTags[id]
+        let account = SupabaseAPI.shared.userId
             next.evenings[id]?.privacy = night.privacy
         }
         db = next
@@ -1268,7 +1274,7 @@ final class AppModel: ObservableObject {
         loggedNightToShow = addedId
         if let atCommit = newNightSave(next, nightId: addedId) {
             // That night is logged, so the "Out last night?" reminder has nothing to ask.
-            LastNightReminderScheduler.nightLogged(date: atCommit.date)
+            LastNightReminderScheduler.nightLogged(date: atCommit.date, id: addedId)
             EveningNudgeScheduler.nightLogged(date: atCommit.date)
             // What was changed on its morning draft is on the night now.
             NightDraftEditStore().clear(date: atCommit.date)
@@ -3402,8 +3408,13 @@ struct RootView: View {
             // Tonight's photo nudge first, then the morning reminder, which steps aside for a
             // night the nudge has (one push a night). Kept running briefly in the background.
             // "On this day" last: it gives way to both on their day (one push a day).
-            let logged = loggedNightDates
+            // Left before your nights loaded: the ones kept on the phone, or the reminder would ask
+            // about a night that's logged.
+            let logged = model.serverLibraryApplied
+                ? loggedNightDates : loggedNightDates.union(EveningNudgeScheduler.loadNights().keys)
             let nights = eveningNudgeNights
+                // Which nights are logged is known now: a reminder about one of them goes.
+                if applied { LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates) }
             let hallOfFameNights = OnThisDayScheduler.knownNights(model: model)
             EveningNudgeScheduler.withBackgroundTime {
                 await EveningNudgeScheduler.refresh(nights: nights)
@@ -3454,8 +3465,7 @@ struct RootView: View {
         switch isNewYearsEve ? .logFlow : destination {
         case .morningDebrief:
             // Not when it's already up (opening Lore brought it) or can't go over these.
-            if !showDebrief, !showAddFlow, !showOnboarding, !showPastNights, openNight == nil,
-               whatsNew == nil { presentDebrief(drafting: draftNight) }
+            if !anythingInTheWay { presentDebrief(drafting: draftNight) }
             return
         case .none:
             // Logged already, or the debrief already asked: nothing more to ask.
@@ -3465,7 +3475,7 @@ struct RootView: View {
         }
         guard !showAddFlow, !showDebrief else { return }
         auth.prefillNightDate = nightDate
-        addFlowIsNewYearsEve = isNewYearsEve
+        addFlowIsNewYearsEve = false
         showAddFlow = true
         // With another sheet open (Settings, Edit night, onboarding…) the add flow
         // can't be presented. Then drop the date, so the next "+" isn't dated to
@@ -3474,7 +3484,6 @@ struct RootView: View {
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard !addFlowOnScreen else { return }
             auth.prefillNightDate = nil
-            addFlowIsNewYearsEve = false
             showAddFlow = false
         }
     }
@@ -3520,6 +3529,10 @@ struct RootView: View {
         apply(TabNavigation.afterTabTap(tapped, from: navigation, nav: mainNav))
     }
 
+        // A tap that starts Lore gets here before your nights do. Until then a night you've logged, or
+        // one a friend built with you on it, looks like neither, and an empty night opened.
+        await waitForLibrary()
+        guard isStillSignedIn(as: account) else { return }
     private var navigation: TabNavigation {
         TabNavigation(tab: tab, profileTab: profileTab, activityOpen: activityOpen)
     }
@@ -3544,6 +3557,11 @@ struct RootView: View {
         }
         tab = next
         activityOpen = nav.activityOpen
+        if isNewYearsEve, let nightDate {
+            openNewYearsEve(nightDate)
+            letGoOfNewYearsEveIfItCouldNotOpen()
+            return
+        }
         profileTab = nav.profileTab
         if let target = nav.scrollTarget {
             profileScroll = ProfileScrollRequest(id: (profileScroll?.id ?? 0) + 1, target: target)
@@ -3559,6 +3577,23 @@ struct RootView: View {
         // The same night "+" opens on (last night, the morning after, until it's logged): a
         // prefill skips AddFlow's own default, so this one dated a 1:30 AM log a day late.
         flow.date = defaultLogNightDate(loggedNightDates: LastNightReminderScheduler.loggedNightDates(
+    /// Your nights are in, or have had `seconds` to be (offline, they may not come).
+    @MainActor
+    private func waitForLibrary(seconds: TimeInterval = 5) async {
+        let until = Date().addingTimeInterval(seconds)
+        while !model.serverLibraryApplied, Date() < until, !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
+    /// Something is up, or on its way up, that the debrief can't go over. Asked for anyway, it never
+    /// showed, and the day's one morning prompt was spent.
+    private var anythingInTheWay: Bool {
+        somethingOnScreen || addFlowOnScreen || openNight != nil || whatsNewOnScreen != nil
+            || addedNight.shown != nil || auth.pendingNightId != nil
+            || JanFirstPackPresenter.shared.open != nil || JanFirstPackPresenter.shared.onScreen
+    }
+
             model.db.evenings.values, calendar: .current))
         addPrefill = flow
         showAddFlow = true
@@ -3901,10 +3936,7 @@ struct RootView: View {
     /// It's morning-prompt time (never at night), nothing else is up, and the day's one morning
     /// prompt hasn't been used.
     private var canPresentDebrief: Bool {
-        isMorningPromptTime(now: Date(), calendar: .current)
-            && !showDebrief && !showOnboarding && !showPastNights && !showAddFlow && openNight == nil
-            && whatsNew == nil && whatsNewOnScreen == nil
-            && JanFirstPackPresenter.shared.open == nil && !JanFirstPackPresenter.shared.onScreen
+        isMorningPromptTime(now: Date(), calendar: .current) && !anythingInTheWay
             && !morningDebriefShownToday && unloggedNewYearsEve == nil
     }
 

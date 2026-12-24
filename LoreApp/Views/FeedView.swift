@@ -12,6 +12,9 @@ struct FeedView: View {
     @State private var posts: [FeedPost] = []
     @State private var isLoading = true
     @State private var isRefreshing = false
+    /// The refresh was a pull, so its spinner shows. Coming back to the tab refreshes in place, with
+    /// nothing moving.
+    @State private var showsRefresh = false
     /// A refresh was asked for while one was running; it runs once more when that one ends.
     @State private var refreshQueued = false
     @State private var isLoadingMore = false
@@ -143,7 +146,7 @@ struct FeedView: View {
         // The week's rhythm: what leads today, and the feed's order to its end.
         let week: WeekFeedPlan? = LaunchFlags.weekRhythm && !showsFirstRun ? weekPlan : nil
         VStack(spacing: Theme.spaceMD) {
-            if isRefreshing {
+            if showsRefresh {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
             }
             // Only you see this, about your own nights, and only you decide.
@@ -152,9 +155,11 @@ struct FeedView: View {
                            suggested: suggested, following: followingSuggested)
             if showsFirstRun {
                 firstRun
-            } else {
+            } else if !isLoading {
+                // All of the page fades in together: Invite used to be there first, then the lead
+                // came in over it and pushed it down.
                 // The week's lead: last weekend early in the week, a plan from a saved place later.
-                if let week, !isLoading { weekLead(week) }
+                if let week { weekLead(week) }
                 // "Were you out?" or the friends-went-out card, at the very top.
                 if topCard == .lastNight { leadCard }
 
@@ -166,7 +171,7 @@ struct FeedView: View {
             }
 
             if isLoading {
-                ProgressView().padding(.vertical, 50)
+                ScreenLoading(screen: .nights, padding: 110)
             } else {
                 if let loadError {
                     Text(loadError)
@@ -246,10 +251,11 @@ struct FeedView: View {
                 }
             }
         }
+        .loaderFades(isLoading)
         .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM)
         .padding(.bottom, TabBarClearance.bottom)
         .background(alignment: .top) {
-            PullToRefreshProbe(onPull: { Task { await refresh() } })
+            PullToRefreshProbe(onPull: { Task { await refresh(pulled: true) } })
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
         }
@@ -514,6 +520,7 @@ struct FeedView: View {
         #if DEBUG
         // PR screenshots only: made-up nights, with no session and no network.
         // The nights are picked the way the server query picks them: the follows, and you.
+        if LoadingShots.isOn { return }
         if let demo = ScreenshotHarness.feed {
             let authors = Set(FeedView.feedAuthors(demo.followed, me: demo.me).map { $0.lowercased() })
             posts = demo.nights.filter { authors.contains($0.ownerId?.lowercased() ?? "") }
@@ -675,8 +682,9 @@ struct FeedView: View {
     }
 
     @MainActor
-    private func refresh() async {
+    private func refresh(pulled: Bool = false) async {
         guard !isLoading else { return }
+        if pulled { showsRefresh = true }
         // Asked for while one is running: run once more afterwards. The running one may
         // have read the follow list before the follow that asked for this one landed.
         if isRefreshing { refreshQueued = true; return }
@@ -688,6 +696,7 @@ struct FeedView: View {
             await loadFirstPage()
         } while refreshQueued
         isRefreshing = false
+        showsRefresh = false
     }
 
     /// Following or unfollowing in Find Friends changes whose nights belong here.

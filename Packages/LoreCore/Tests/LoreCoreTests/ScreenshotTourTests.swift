@@ -189,6 +189,18 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// Loading (Dec 23): the feed, Explore and Lore opening are shot on PRs, light and dark.
+    func testLoadingIsInTheTour() throws {
+        let screens = try defaultScreens()
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("LoadingShots.screens.contains(screen)"))
+        let harness = try text("LoreApp/Views/LoreLoader.swift")
+        for name in ["loading-feed", "loading-explore", "loading-launch"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
     /// The Orbit nav (Dec 19 pick) is shot on PRs on Feed and on you, light and dark, as the
     /// mockup's sheet shows it.
     func testTheOrbitNavIsInTheTour() throws {

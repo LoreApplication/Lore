@@ -72,6 +72,7 @@
 		CB2400022FF7504400395BE1 /* PermissionStepsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2400012FF7504400395BE1 /* PermissionStepsView.swift */; };
 		CB2D10022FF7504400395BE1 /* FirstRunIntroView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D10012FF7504400395BE1 /* FirstRunIntroView.swift */; };
 		CB2D20022FF7504400395BE1 /* FirstRunStepsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D20012FF7504400395BE1 /* FirstRunStepsView.swift */; };
+		CB2D70022FF7504400395BE1 /* LoreLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D70012FF7504400395BE1 /* LoreLoader.swift */; };
 		CB2D60222FF7504400395BE1 /* FirstStepsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D60212FF7504400395BE1 /* FirstStepsViews.swift */; };
 		CB2D60122FF7504400395BE1 /* FirstStepsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D60112FF7504400395BE1 /* FirstStepsStore.swift */; };
 		CB2E10022FF7504400395BE1 /* PermissionNudgeRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2E10012FF7504400395BE1 /* PermissionNudgeRow.swift */; };
@@ -312,6 +313,7 @@
 		CB2400012FF7504400395BE1 /* PermissionStepsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionStepsView.swift; sourceTree = "<group>"; };
 		CB2D10012FF7504400395BE1 /* FirstRunIntroView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunIntroView.swift; sourceTree = "<group>"; };
 		CB2D20012FF7504400395BE1 /* FirstRunStepsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunStepsView.swift; sourceTree = "<group>"; };
+		CB2D70012FF7504400395BE1 /* LoreLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoreLoader.swift; sourceTree = "<group>"; };
 		CB2D60212FF7504400395BE1 /* FirstStepsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstStepsViews.swift; sourceTree = "<group>"; };
 		CB2D60112FF7504400395BE1 /* FirstStepsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstStepsStore.swift; sourceTree = "<group>"; };
 		CB2E10012FF7504400395BE1 /* PermissionNudgeRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionNudgeRow.swift; sourceTree = "<group>"; };
@@ -581,6 +583,7 @@
 				CB2400012FF7504400395BE1 /* PermissionStepsView.swift */,
 				CB2D10012FF7504400395BE1 /* FirstRunIntroView.swift */,
 				CB2D20012FF7504400395BE1 /* FirstRunStepsView.swift */,
+				CB2D70012FF7504400395BE1 /* LoreLoader.swift */,
 				CB2D60212FF7504400395BE1 /* FirstStepsViews.swift */,
 				CB2D60112FF7504400395BE1 /* FirstStepsStore.swift */,
 				CB2E10012FF7504400395BE1 /* PermissionNudgeRow.swift */,
@@ -1038,6 +1041,7 @@
 				CB2400022FF7504400395BE1 /* PermissionStepsView.swift in Sources */,
 				CB2D10022FF7504400395BE1 /* FirstRunIntroView.swift in Sources */,
 				CB2D20022FF7504400395BE1 /* FirstRunStepsView.swift in Sources */,
+				CB2D70022FF7504400395BE1 /* LoreLoader.swift in Sources */,
 				CB2D60222FF7504400395BE1 /* FirstStepsViews.swift in Sources */,
 				CB2D60122FF7504400395BE1 /* FirstStepsStore.swift in Sources */,
 				CB2E10022FF7504400395BE1 /* PermissionNudgeRow.swift in Sources */,
@@ -1302,7 +1306,6 @@
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1338,7 +1341,6 @@
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (

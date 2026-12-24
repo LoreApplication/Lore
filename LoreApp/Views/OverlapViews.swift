@@ -245,6 +245,7 @@ struct AddToMyNightView: View {
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .loaderFades(model.display == nil && model.error == nil)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle(model.ownerName.isEmpty ? "Night" : "\(model.ownerName)'s night")
             .navigationBarTitleDisplayMode(.inline)

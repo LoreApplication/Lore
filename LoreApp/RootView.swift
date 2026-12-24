@@ -2636,8 +2636,6 @@ struct RootView: View {
     @State private var activityOpen = false
     /// Which tabs the bar shows, and the Activity bell (LoreCore's MainNav, from the launch flags).
     private let mainNav = MainNav()
-    /// Bumped when a notification is tapped, so the feed reloads.
-    @State private var feedReload = 0
     @State private var showAddFlow = false
     /// Set by "Rank it too" on a feed card: the add flow starts at ranking with the friend's night.
     @State private var addPrefill: FlowState? = nil
@@ -2715,8 +2713,8 @@ struct RootView: View {
     // with every sheet and handler inline, it was "unable to type-check this expression in
     // reasonable time". No behaviour change.
 
-    /// Rebuilds the feed when onboarding closes or a push asks for it.
-    private var feedIdentity: String { "\(showOnboarding)-\(feedReload)" }
+    /// Rebuilds the feed when onboarding closes.
+    private var feedIdentity: String { "\(showOnboarding)" }
 
     private var mainContent: some View {
         ZStack {
@@ -3164,11 +3162,12 @@ struct RootView: View {
         guard let route else { return }
         PushManager.shared.pendingRoute = nil
         switch route {
-        // A friend's night lives in the feed. Go there and rebuild it so the new night is loaded.
+        // A friend's night lives in the feed. Go there and refresh it in place: what's there stays
+        // up until the new night is in.
         case .feedNight:
             tab = .feed
             activityOpen = false
-            feedReload += 1
+            feedVisits += 1
         // "A year ago tonight": the memory screen for that Hall of Fame night (HallOfFameMoments.swift).
         case .onThisDay(let nightId):
             OnThisDayRouter.shared.open(nightId)
@@ -3880,6 +3879,8 @@ struct HeaderView: View {
             // about the line height the "Lore" title had, so the header keeps its height.
             VStack(alignment: .leading, spacing: CGFloat(FeedHeaderSpec.kickerGap)) {
                 LoreWordmark(isHeader: true, size: HeaderView.wordmarkSize(for: tab))
+                    // As Lore opens, the period glows once.
+                    .overlay { if tab == .feed { LaunchGlow() } }
                     .padding(.vertical, tab == .feed ? 0 : 7)
                 // The week's rhythm: "monday · dec 14" under the wordmark on Feed.
                 if tab == .feed && LaunchFlags.weekRhythm {

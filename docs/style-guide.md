@@ -471,7 +471,9 @@ VStack(spacing: Theme.spaceSM) {
 
 ### Loading and status
 
-- Loading a list: a bare `ProgressView()`.
+- The best loading screen is none: keep what was there last time, and show nothing new for the first 0.35 s (`LoaderTiming`).
+- Loading a page: `ScreenLoading(screen:)`, a route drawing itself, with its line of words after 2 s. Put `.loaderFades(_:)` on the scroll view or stack that holds both it and the content, so it's held briefly and cross-fades.
+- A small wait in a row or a button: `ProgressView()`.
 - A busy button changes its title ("Saving…") and disables.
 - An item being enriched in the background shows a small spinner in place of its metadata until the data arrives.
 - Errors that block the task: `caption` in `Theme.accent`, inline, directly above the primary button or below the field. Use `.fixedSize(horizontal: false, vertical: true)` so it wraps, as `LoginView` does.

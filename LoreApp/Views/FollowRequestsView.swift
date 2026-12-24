@@ -286,6 +286,7 @@ struct FollowRequestsView: View {
                 }
                 .padding(.horizontal, 18)
             }
+            .loaderFades(loading)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Follow requests")
             .navigationBarTitleDisplayMode(.inline)

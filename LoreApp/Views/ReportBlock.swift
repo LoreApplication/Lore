@@ -716,6 +716,7 @@ struct BlockedUsersView: View {
                 }
                 .padding(18)
             }
+            .loaderFades(loading && users.isEmpty)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Blocked people")
             .navigationBarTitleDisplayMode(.inline)

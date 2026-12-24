@@ -353,6 +353,7 @@ struct FriendNightsTab: View {
                     .padding(.horizontal, Theme.pageEdge)
             }
         }
+        .loaderFades(model.nightsLoading && model.posts.isEmpty)
         .padding(.top, Theme.spaceMD)
         .task(id: "\(model.userId)|\(model.canSeeNights)") {
             guard model.canSeeNights else { return }

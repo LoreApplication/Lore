@@ -121,6 +121,7 @@ struct CompareView: View {
                       onClose: { isPresented = false }, onShare: shareAction) {
             content
         }
+        .loaderFades(loading && sides.isEmpty)
         .padding(18)
         .background(Theme.background.ignoresSafeArea())
         .task { await load() }

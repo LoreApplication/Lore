@@ -61,6 +61,7 @@ struct WantToTryView: View {
                 }
                 .padding(18)
             }
+            .loaderFades(!model.loaded)
             .background(Theme.background.ignoresSafeArea())
             .refreshable {
                 await model.refresh()

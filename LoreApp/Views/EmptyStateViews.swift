@@ -8,8 +8,9 @@ import LoreCore
 
 // MARK: - Loading and empty, the same on every screen
 //
-// One short line and the screen's own small mark (LoreCore's `StateScreen` and `StateMarkSpec`):
-// moving slowly while it loads or waits, still with Reduce Motion, in tests and in screenshots.
+// One short line. Loading draws a route (`ScreenLoading`, LoreLoader.swift); empty has the screen's
+// own small mark (LoreCore's `StateScreen` and `StateMarkSpec`): moving slowly, still with Reduce
+// Motion, in tests and in screenshots.
 
 /// A screen's mark: a few pastel shapes that stand for it (stops on a route, faces round you, a
 /// glow on the map). Decoration only.
@@ -52,34 +53,6 @@ struct ScreenStateMark: View {
             let radius = min(w, h) * (shape.width == shape.height ? 0.25 : 0.5)
             context.fill(Path(roundedRect: rect, cornerRadius: radius), with: .color(ink))
         }
-    }
-}
-
-/// A screen, or a part of one, while its first answer is out.
-struct ScreenLoading: View {
-    let screen: StateScreen
-    /// A row in a list or a card: the mark small, beside its line.
-    var compact = false
-    /// Room above and below.
-    var padding: CGFloat = Theme.spaceXXL
-    /// The line, when the screen already has its own words for it.
-    var line: String? = nil
-
-    var body: some View {
-        let layout = compact ? AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceSM))
-                             : AnyLayout(VStackLayout(alignment: .center, spacing: Theme.spaceMD))
-        layout {
-            ScreenStateMark(screen: screen, size: compact ? 28 : CGFloat(StateMarkSpec.size))
-            Text(line ?? screen.loadingLine)
-                .font(compact ? Theme.caption : Theme.body).foregroundColor(Theme.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                // A compact one is a row in a card.
-                .tabSkyScrim(!compact)
-        }
-        .frame(maxWidth: .infinity, minHeight: compact ? Theme.minTarget : nil)
-        .padding(.vertical, compact ? 0 : padding)
-        .accessibilityElement(children: .combine)
     }
 }
 

@@ -127,7 +127,7 @@ struct FriendPicker: View {
                 }
             }
             .listStyle(.plain)
-            .overlay { placeholder }
+            .overlay { ZStack { placeholder }.loaderFades(loading && friends.isEmpty) }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search people you follow")
             .autocorrectionDisabled()
@@ -145,7 +145,7 @@ struct FriendPicker: View {
 
     @ViewBuilder private var placeholder: some View {
         if loading && friends.isEmpty {
-            ProgressView()
+            ScreenLoading(screen: .people)
         } else if loadFailed, friends.isEmpty {
             ContentUnavailableView {
                 Label("Couldn't load who you follow", systemImage: "wifi.exclamationmark")

@@ -111,7 +111,8 @@ night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-pag
 share-card-sky share-card-sky-dark
 story-card story-card-bright story-card-none story-card-many story-card-long
 nye-feed nye-midnight nye-day nye-later nye-photos-eve nye-photos-after
-nye-feed-dark nye-midnight-dark nye-day-dark nye-later-dark nye-photos-eve-dark nye-photos-after-dark"
+nye-feed-dark nye-midnight-dark nye-day-dark nye-later-dark nye-photos-eve-dark nye-photos-after-dark
+loading-feed loading-explore loading-launch loading-feed-dark loading-explore-dark loading-launch-dark"
 # Only at the accessibility sizes, after the list above: the next page down (`@2`) of screens whose
 # content or buttons are below the fold there.
 XL_SCREENS="rank-recap@2 rank-reveal@2 rank-year@4 rank-profile-top10@2 rank-showdown@2
@@ -190,7 +191,7 @@ wait_for() {
     log-*-close) echo 11 ;;
     log-*) echo 8 ;;
     # Map tiles; and Settings screens that push one or two screens after they appear.
-    explore*|settings-*) echo 6 ;;
+    explore*|loading-explore*|settings-*) echo 6 ;;
     # Map tiles come over the network.
     import-*|place-callout*) echo 8 ;;
     stop-search-map*) echo 6 ;;

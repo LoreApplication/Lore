@@ -65,6 +65,7 @@ struct YearInReviewView: View {
                 }
                 .padding(18)
             }
+            .loaderFades(history.isFirstLoad && !hasNights)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Year in review")
             .navigationBarTitleDisplayMode(.inline)

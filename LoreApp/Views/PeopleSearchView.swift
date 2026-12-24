@@ -73,6 +73,7 @@ struct PeopleSearchView: View {
                 }
                 .padding(.bottom, 40)
             }
+            .loaderFades(syncing || (searching && results.isEmpty))
             .scrollDismissesKeyboard(.interactively)
         }
         .background(Theme.background.ignoresSafeArea())

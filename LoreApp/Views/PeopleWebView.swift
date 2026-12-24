@@ -274,6 +274,7 @@ struct PeopleTabView<ListContent: View>: View {
     private func modeButton(_ value: PeopleViewMode, _ title: String, symbol: String) -> some View {
         let on = shownMode == value
         return Button {
+            if !on { FaceliftHaptics.selection() }
             withAnimation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)) { mode = value }
         } label: {
             Image(systemName: symbol)
@@ -331,7 +332,7 @@ struct PeopleTabView<ListContent: View>: View {
                                             FaceliftHaptics.play(.open)
                                             select(row.id)
                                         },
-                                        onMore: { withAnimation(.easeInOut(duration: 0.2)) { mode = .list } },
+                                        onMore: { FaceliftHaptics.selection(); withAnimation(.easeInOut(duration: 0.2)) { mode = .list } },
                                         onPrivate: {})
                     }
                     .frame(width: CGFloat(w))
@@ -371,7 +372,7 @@ struct PeopleTabView<ListContent: View>: View {
                                                 FaceliftHaptics.play(.open)
                                                 select(row.id)
                                             },
-                                            onMore: { withAnimation(.easeInOut(duration: 0.2)) { mode = .list } },
+                                            onMore: { FaceliftHaptics.selection(); withAnimation(.easeInOut(duration: 0.2)) { mode = .list } },
                                             onPrivate: {
                                                 FaceliftHaptics.play(.open)
                                                 select(Self.privateBubbleId)
@@ -1518,7 +1519,7 @@ struct PeopleCardPill: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button(action: { FaceliftHaptics.play(.open); action() }) {
             Text(title)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(gradient ? Facelift.Colors.ink : Facelift.Colors.text)

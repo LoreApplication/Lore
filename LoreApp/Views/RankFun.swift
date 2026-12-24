@@ -56,7 +56,10 @@ struct RankFunFlowView: View {
         VStack(spacing: 0) {
             LNTopBar(label: label) {
                 if session.canUndo {
-                    LNCircleButton(systemName: "arrow.uturn.backward", label: "Undo") { session.undoCompare() }
+                    LNCircleButton(systemName: "arrow.uturn.backward", label: "Undo") {
+                        LNHaptics.selection()
+                        session.undoCompare()
+                    }
                 } else {
                     Color.clear.frame(width: 44, height: 44)
                 }
@@ -497,6 +500,7 @@ struct RankQuietActions: View {
 
     private func pass(_ action: () -> Void) {
         guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+        LNHaptics.selection()
         action()
     }
 
@@ -528,7 +532,7 @@ struct RankQuietActions: View {
             Button(action: { pass(onSkip) }) { face(Text("Skip"), minWidth: 112) }
         }
         if canUndo {
-            Button(action: onUndo) {
+            Button(action: { LNHaptics.selection(); onUndo() }) {
                 face(Label("Undo", systemImage: "arrow.uturn.backward").labelStyle(.titleAndIcon), minWidth: 44)
             }
         }
@@ -668,7 +672,7 @@ struct RankGutView: View {
     }
 
     private var notGuessButton: some View {
-        Button { choosingPlace = true } label: {
+        Button { FaceliftHaptics.play(.open); choosingPlace = true } label: {
             Text(BestGuess.notIt(venue.name)).ln(13.5, .semibold).foregroundColor(LN.text)
                 .padding(.horizontal, 14).frame(minHeight: 44)
                 .background(Capsule().fill(LN.fill))
@@ -683,6 +687,7 @@ struct RankGutView: View {
                 ForEach(Array((guessAlternatives ?? []).prefix(3).enumerated()), id: \.offset) { _, p in
                     LNPlaceCard(name: p.name, meta: p.category.label.lowercased() + (p.area.map { " · \($0.lowercased())" } ?? ""),
                                 category: p.category) {
+                        LNHaptics.selection()
                         choosingPlace = false
                         onNotGuess(p)
                     }
@@ -864,7 +869,7 @@ struct RankCompareView: View {
         return layout {
             Menu {
                 ForEach([Bucket.loved, .fine, .meh], id: \.self) { b in
-                    Button(RankFunCopy.nightBand(b)) { night.onChange(b) }
+                    Button(RankFunCopy.nightBand(b)) { LNHaptics.selection(); night.onChange(b) }
                 }
             } label: {
                 Text(RankFunCopy.nightBand(night.band))
@@ -1148,6 +1153,7 @@ struct RankClimbView: View {
 
     private func advance() {
         guard !finished else { return }
+        LNHaptics.selection()
         finished = true
         onDone()
     }

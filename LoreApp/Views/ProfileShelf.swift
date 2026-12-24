@@ -437,7 +437,7 @@ struct TopNightHero: View {
     @ObservedObject private var visibility = OwnNightVisibility.shared
 
     var body: some View {
-        Button { onOpen(night.id) } label: {
+        Button { FaceliftHaptics.play(.open); onOpen(night.id) } label: {
             NightPhotoCard(photoURL: night.photoURL, title: night.title,
                            detail: ProfileShelf.topDetail(day: night.day, detail: night.detail),
                            size: .hero, fresh: fresh, nightId: night.id)
@@ -509,7 +509,7 @@ struct LatelySection: View {
     }
 
     private func card(_ night: ShelfNight, size: NightPhotoCard.Size) -> some View {
-        Button { onOpen(night.id) } label: {
+        Button { FaceliftHaptics.play(.open); onOpen(night.id) } label: {
             NightPhotoCard(photoURL: night.photoURL, title: night.title,
                            detail: ProfileShelf.latelyLine(day: night.day, detail: night.detail), size: size,
                            nightId: night.id)
@@ -529,7 +529,7 @@ struct AllNightsRow: View {
     let onOpen: () -> Void
 
     var body: some View {
-        Button(action: onOpen) {
+        Button(action: { FaceliftHaptics.play(.open); onOpen() }) {
             HStack(spacing: Theme.spaceSM) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {

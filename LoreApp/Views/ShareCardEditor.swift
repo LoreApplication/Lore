@@ -753,9 +753,11 @@ struct ShareCardEditor: View {
     private func togglePick(_ key: String) {
         guard images[key] != nil || canLeaveOff(key) else { return }
         if takesOnePhoto {
+            FaceliftHaptics.selection()
             onlyPhoto = onlyPhoto.tapping(key, cover: picks.main)
             pickHint = nil
         } else if picks.toggle(key) {
+            FaceliftHaptics.selection()
             picksTouched = true
             pickHint = nil
         } else {
@@ -764,12 +766,14 @@ struct ShareCardEditor: View {
     }
 
     private func unpick(_ key: String) {
+        FaceliftHaptics.answer(adds: false)
         picks.remove(key)
         picksTouched = true
         pickHint = nil
     }
 
     private func movePick(from: Int, to: Int) {
+        FaceliftHaptics.selection()
         let moved = Self.moving(picks, from: from, to: to)
         picks = moved.picks
         picksTouched = true
@@ -787,6 +791,7 @@ struct ShareCardEditor: View {
     }
 
     private func makeMain(_ key: String) {
+        FaceliftHaptics.selection()
         picks.makeMain(key)
         picksTouched = true
         pickHint = nil

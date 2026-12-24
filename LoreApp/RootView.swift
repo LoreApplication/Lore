@@ -3039,7 +3039,7 @@ struct RootView: View {
                 TabBarView(tab: tab, onTab: tapNav, onAdd: { openAddFlowFromPlus() },
                            activityDot: activity.hasUnread, initial: OrbitNav.initial(for: auth.currentUsername),
                            followRequests: followRequests,
-                           collapsed: navCollapsed, onExpand: { setNav(expanded: true) })
+                           collapsed: navCollapsed, onExpand: { FaceliftHaptics.play(.open); setNav(expanded: true) })
             }
             .modifier(OrbitFoldWatcher(tab: tab, onOffset: navScrolled, onTab: { setNav(expanded: true) }))
         }
@@ -3619,7 +3619,8 @@ struct RootView: View {
         showNav(collapsed: false)
     }
 
-    /// Folds or opens the nav: a spring and a light tap opening, a fade with Reduce Motion.
+    /// Folds or opens the nav: a spring, a fade with Reduce Motion. No haptic: scrolling does this too,
+    /// and a tab played its own. A tap on the folded planet taps in `onExpand`.
     private func showNav(collapsed: Bool) {
         guard navCollapsed != collapsed else { return }
         let animation: Animation
@@ -3628,7 +3629,6 @@ struct RootView: View {
         case .fade(let duration): animation = .easeInOut(duration: duration)
         }
         withAnimation(animation) { navCollapsed = collapsed }
-        if OrbitCollapse.playsHaptic(nowCollapsed: collapsed) { FaceliftHaptics.play(.open) }
     }
 
     private func tapTab(_ tapped: AppTab) {

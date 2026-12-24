@@ -77,6 +77,26 @@ final class MotionPassAppTests: XCTestCase {
         FaceliftHaptics.answer(adds: false)
     }
 
+    func testEachSharedHapticIsAskedForOnce() {
+        var played: [String] = []
+        FaceliftHaptics.onPlay = { played.append($0) }
+        defer { FaceliftHaptics.onPlay = nil }
+        func plays(_ play: () -> Void) -> [String] {
+            played = []
+            play()
+            return played
+        }
+        XCTAssertEqual(plays { FaceliftHaptics.answer() }, ["logTap"])
+        XCTAssertEqual(plays { FaceliftHaptics.answer(adds: false) }, ["selection"])
+        XCTAssertEqual(plays { FaceliftHaptics.selection() }, ["selection"])
+        XCTAssertEqual(plays { FaceliftHaptics.play(.open) }, ["open"])
+        XCTAssertEqual(plays { FaceliftHaptics.success() }, ["saved"])
+        XCTAssertEqual(plays { FaceliftHaptics.error() }, ["failed"])
+        XCTAssertEqual(plays { LNHaptics.selection() }, ["tab"])
+        XCTAssertEqual(plays { LNHaptics.play(.soft) }.count, 1)
+        XCTAssertEqual(plays { LNHaptics.play(RevealTier.great.haptics) }.count, 1, "a pattern is one haptic")
+    }
+
     func testThePressesDipALittle() {
         XCTAssertEqual(LNPressStyle().scale, 0.97)
         XCTAssertNil(LNPressStyle().onPress, "a press reports itself only where a button asks")

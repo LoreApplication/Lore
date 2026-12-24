@@ -144,7 +144,7 @@ struct EditNightOnlyMe: View {
     var body: some View {
         let mark = visibility.mark(nightId)
         OnlyMeRow(isOn: Binding(get: { request?.on ?? (mark == .onlyMe || mark == .waiting) }, set: { on in
-            FaceliftHaptics.answer(adds: on)
+            // The switch taps by itself.
             request = OnlyMeRequest(nightId: nightId, on: on)
         }), line: line(mark), isBusy: request != nil || mark == .switching || mark == .waiting)
             .onlyMeSwitch($request, model: model)

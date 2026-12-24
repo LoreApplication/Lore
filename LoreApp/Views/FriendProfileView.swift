@@ -70,7 +70,7 @@ struct ProfileLink<Label: View>: View {
 
     var body: some View {
         if let ref {
-            Button(action: { if let open { open(ref) } else { shown = ref } }) { label() }
+            Button(action: { FaceliftHaptics.play(.open); if let open { open(ref) } else { shown = ref } }) { label() }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens their profile")
                 .sheet(item: $shown) { ref in
@@ -839,7 +839,7 @@ struct FriendProfileView: View {
         if action == .nothing {
             face.accessibilityHidden(true)
         } else {
-            Button { showAvatar = true } label: { face }
+            Button { FaceliftHaptics.play(.open); showAvatar = true } label: { face }
                 .buttonStyle(.plain)
                 .accessibilityLabel(action.accessibilityLabel ?? "Profile photo")
                 .accessibilityHint(action.accessibilityHint ?? "")
@@ -1016,7 +1016,7 @@ struct FriendProfileView: View {
         if action == .nothing {
             AvatarView(url: model.avatarURL, initial: model.initial, size: 64, bg: personFaceColor("u:" + model.userId.lowercased()))
         } else {
-            Button { showAvatar = true } label: {
+            Button { FaceliftHaptics.play(.open); showAvatar = true } label: {
                 AvatarView(url: model.avatarURL, initial: model.initial, size: 64, bg: personFaceColor("u:" + model.userId.lowercased()))
                     .contentShape(Circle())
             }

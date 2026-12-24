@@ -285,6 +285,7 @@ struct ProfileV2TabBar: View {
     private func button(_ tab: ProfileV2Tab) -> some View {
         let selected = tab == selection
         return Button {
+            if !selected { FaceliftHaptics.play(.tab) }
             withAnimation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)) { selection = tab }
         } label: {
             Text(tab.title.lowercased())
@@ -1486,7 +1487,7 @@ struct NightsFilmStrip: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 5) {
                 ForEach(rows) { row in
-                    Button { onOpen(row.id) } label: { frame(row) }
+                    Button { FaceliftHaptics.play(.open); onOpen(row.id) } label: { frame(row) }
                         .buttonStyle(.plain)
                         .accessibilityLabel(PeopleSharedCopy.tileLabel(title: row.title, date: row.date, score: row.score)
                             + OwnNightVisibility.shared.spokenSuffix(row.id))
@@ -1569,7 +1570,7 @@ struct FriendOneNightCard: View {
     }
 
     var body: some View {
-        Button(action: onOpen) {
+        Button(action: { FaceliftHaptics.play(.open); onOpen() }) {
             HStack(spacing: 12) {
                 ZStack {
                     Facelift.Colors.fill

@@ -333,10 +333,14 @@ public enum FirstStepsCopy {
     public static let nightTitle = "Your first night goes here"
     public static let nightDetail = "Add one from your photos"
     public static let nightLit = "Your first night's in."
-    /// Under the stars: what goes there, and the one button. With nobody yet it finds friends; once
-    /// you follow someone, the next thing is a night with them.
-    public static func person(hasSomeone: Bool) -> (line: String, action: String) {
-        hasSomeone ? ("Log a night and add who was there.", EmptyStateAction.logNight.buttonTitle)
-            : ("The people you go out with show up here.", yes(.people))
+    /// Under the stars: what goes there, and the one button. Your first night comes first, with who
+    /// was there (Noah, Dec 23 2026); then, with nobody yet, finding friends.
+    public static func person(hasNight: Bool, hasSomeone: Bool) -> (line: String, action: String) {
+        findsFriends(hasNight: hasNight, hasSomeone: hasSomeone)
+            ? ("The people you go out with show up here.", yes(.people))
+            : ("Log a night and add who was there.", EmptyStateAction.logNight.buttonTitle)
     }
+
+    /// Whether that button finds friends. If not, it logs a night, and a star finds friends.
+    public static func findsFriends(hasNight: Bool, hasSomeone: Bool) -> Bool { hasNight && !hasSomeone }
 }

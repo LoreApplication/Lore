@@ -56,9 +56,8 @@ public enum EmptyStates {
 public enum FeedEmptyState: Equatable, Sendable {
     /// Friends' nights are there (or the feed is loading, or its load failed and says so).
     case none
-    /// Following nobody: the first-run card. The example night only shows while you have no
-    /// nights of your own; once you do, yours fill the feed instead.
-    case firstRun(showsExample: Bool)
+    /// Following nobody: the first-run card, with your own nights (if any) under it.
+    case firstRun
     /// Following someone, but no friend's night yet: one line over the Invite button, and your
     /// own nights (if any) under it.
     case invite
@@ -73,7 +72,7 @@ public enum FeedEmptyState: Equatable, Sendable {
 public func feedEmptyState(isLoading: Bool, loadFailed: Bool, followedIds: [String],
                            nightOwnerIds: [String?], hasMore: Bool = false) -> FeedEmptyState {
     if feedShowsFirstRun(isLoading: isLoading, loadFailed: loadFailed, followingCount: followedIds.count) {
-        return .firstRun(showsExample: nightOwnerIds.isEmpty)
+        return .firstRun
     }
     if isLoading || loadFailed { return .none }
     let followed = Set(followedIds.map { $0.lowercased() })

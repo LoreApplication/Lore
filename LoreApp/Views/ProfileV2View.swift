@@ -982,6 +982,12 @@ struct ProfileV2OwnPage: View {
         .onReceive(OwnProfileRouter.shared.$request) { request in
             if request != nil { tab = .people; tabChosen = true }
         }
+        // The full first page lets go into this one (LoreIntroStore.swift).
+        .onReceive(LoreIntroStore.shared.$landing) { landing in
+            guard fixture == nil, let landing else { return }
+            tab = landing
+            tabChosen = true
+        }
         // A night just logged: show it on the Nights tab, scrolled to its card. Any scroll
         // request is done with here.
         .onChange(of: scrollRequest, initial: true) { _, request in

@@ -101,7 +101,6 @@ final class PastNightDotsXLTests: XCTestCase {
                             rankContext: "a great night", comments: 0)
         post.dateLabel = "Dec 19, 2025"
         try assertNoPlainDots(FeedPostCard(post: .constant(post)), has: ["Dec 19, 2025"], "feed card")
-        try assertNoPlainDots(ExampleFeedPostCard(), has: [], "example feed card")
     }
 
     /// The reveal's header is centered, so each row of its date line is too.

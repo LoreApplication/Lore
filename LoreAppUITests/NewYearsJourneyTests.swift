@@ -45,6 +45,11 @@ final class JoinsOnNewYearsEveTests: NewYearsJourney {
         launch("new", extraArguments: eveAtEight)
         join("casey")
         shot("after-first-run")
+        // You opens full and lets go into casey's own page by itself (LoreIntroStore.swift).
+        wait(text(containing: "What's yours?"), "casey's own page")
+        wait(button("firstPerson"), "the one thing to do next")
+        XCTAssertFalse(element("intro.full").exists, "nobody else's page is left over it")
+        shot("your-own-page")
         Thread.sleep(forTimeInterval: 3)
         XCTAssertFalse(addAStop.exists, "nobody is asked to log a night that hasn't happened")
         goToTab("feed")

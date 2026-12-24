@@ -130,11 +130,15 @@ final class FirstStepsTests: XCTestCase {
         XCTAssertNil(ask(r, offline, saturdayMorning))
     }
 
-    /// The button under the stars on People does the next thing: find someone, then a night with them.
+    /// The button under the stars on People does the next thing: the first night, then finding someone,
+    /// then a night with them.
     func testPeoplesButtonIsTheNextStep() {
-        XCTAssertEqual(FirstStepsCopy.person(hasSomeone: false).action, "Find friends")
-        XCTAssertEqual(FirstStepsCopy.person(hasSomeone: true).line, "Log a night and add who was there.")
-        XCTAssertEqual(FirstStepsCopy.person(hasSomeone: true).action, "Log a night")
+        for someone in [false, true] {
+            XCTAssertEqual(FirstStepsCopy.person(hasNight: false, hasSomeone: someone).line, "Log a night and add who was there.")
+            XCTAssertEqual(FirstStepsCopy.person(hasNight: false, hasSomeone: someone).action, "Log a night")
+        }
+        XCTAssertEqual(FirstStepsCopy.person(hasNight: true, hasSomeone: false).action, "Find friends")
+        XCTAssertEqual(FirstStepsCopy.person(hasNight: true, hasSomeone: true).action, "Log a night")
     }
 
     // MARK: Lighting up

@@ -122,16 +122,24 @@ struct FeedView: View {
     /// Shown instead of a feed when there is no stored session.
     static let signedOutMessage = "You're signed out. Log in again to see your friends' nights."
 
-    /// Following nobody yet: the feed explains itself and shows an example (design/v3 First5Feed).
+    /// Following nobody yet: the feed explains itself (design/v3 First5Feed).
     private var showsFirstRun: Bool {
         feedShowsFirstRun(isLoading: isLoading, loadFailed: loadError != nil, followingCount: followedIds.count)
     }
 
-    /// What shows in place of friends' nights (LoreCore `feedEmptyState`): the first-run card
-    /// (its example night only while you have none of your own), or one line over Invite.
+    /// What shows in place of friends' nights (LoreCore `feedEmptyState`): the first-run card, or one
+    /// line over Invite.
     private var emptyState: FeedEmptyState {
         feedEmptyState(isLoading: isLoading, loadFailed: loadError != nil, followedIds: followedIds,
                        nightOwnerIds: posts.map(\.ownerId), hasMore: hasMore)
+    }
+
+    /// For the full feed a new account sees once: whether there's nothing here but the first night's
+    /// outline. Nil until that's known.
+    private var hasNothingYet: Bool? {
+        guard !isLoading, loadError == nil else { return nil }
+        guard posts.isEmpty, topCard != .joined, topCard != .lastNight else { return false }
+        return !hasMore && emptyState != .none && firstSteps.isDrawn(.night) ? true : nil
     }
 
     var body: some View {
@@ -253,6 +261,7 @@ struct FeedView: View {
             }
         }
         .loaderFades(isLoading)
+        .modifier(FeedIntroOverlay(isEmpty: hasNothingYet))
         .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM)
         .padding(.bottom, TabBarClearance.bottom)
         .background(alignment: .top) {
@@ -417,9 +426,9 @@ struct FeedView: View {
         }
     }
 
-    /// Following nobody: two ways to find friends, an example post (only while you have no nights
-    /// of your own), and "Invite friends" as the screen's one primary button. While a card above is
-    /// asking something, that's the one thing to do, and all of this waits.
+    /// Following nobody: two ways to find friends, and "Invite friends" as the screen's one primary
+    /// button. While a card above is asking something, that's the one thing to do, and all of this
+    /// waits. What a full feed looks like shows once, on the first visit (LoreIntroStore.swift).
     @ViewBuilder private var firstRun: some View {
         if topCard == nil {
             FeedFirstRunCard(
@@ -427,18 +436,6 @@ struct FeedView: View {
                 onSearch: { findFriends = .browse })
             // Contacts already matched (access granted earlier) are real people to follow.
             SuggestedRow(suggested: suggested, following: $followingSuggested, reasons: suggestionReasons)
-        }
-        // With nights of your own, those fill the feed under Invite instead of an example.
-        // The first night's outline stands in for the example while it's there.
-        if emptyState == .firstRun(showsExample: true), !firstSteps.isDrawn(.night) {
-            Text("WHAT YOUR FEED WILL LOOK LIKE")
-                .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
-                .tabSkyScrim()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, Theme.spaceSM)
-            ExampleFeedPostCard()
-        }
-        if topCard == nil {
             PrimaryButton(title: "Invite friends", disabled: preparingInvite, busy: preparingInvite) { Task { await prepareInviteAndShare() } }
                 .padding(.top, Theme.spaceSM)
             inviteErrorLine
@@ -2763,95 +2760,5 @@ struct FeedFirstRunCard: View {
         }
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// What a friend's night looks like in the feed. Static, tagged "Example", and never from
-/// the server: real New York places, no real person.
-struct ExampleFeedPostCard: View {
-    private let post = FirstRunExamples.feedPost
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    private var stops: [FeedStop] {
-        post.stops.enumerated().map { i, s in
-            FeedStop(name: s.name, category: s.category, subtype: s.subtype, highlight: s.highlight,
-                     repeatCount: 1, timeMinutes: i == 0 ? post.startMinutes : nil)
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // At accessibility text sizes the "Example" tag and the pill get their own rows, so
-            // the name, date and title keep the card's full width.
-            if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    HStack(spacing: 9) {
-                        avatar
-                        Spacer(minLength: Theme.spaceSM)
-                        ExampleTag()
-                    }
-                    whoAndDate
-                }
-                .padding(.bottom, 10)
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    postTitle
-                    pill
-                }
-            } else {
-                HStack(alignment: .top, spacing: 9) {
-                    avatar
-                    whoAndDate
-                    Spacer(minLength: Theme.spaceSM)
-                    ExampleTag()
-                }
-                .padding(.bottom, 10)
-                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
-                    postTitle
-                    Spacer(minLength: 8)
-                    pill
-                }
-            }
-
-            if feedShowsRankContext(post.rankContext) {
-                HStack(spacing: 5) {
-                    Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
-                        .accessibilityHidden(true)
-                    Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
-                }
-                .padding(.top, 6)
-            }
-
-            ItineraryLine(stops: stops).padding(.top, 11)
-        }
-        .padding(Theme.spaceLG)
-        .background(Theme.surface)
-        .cornerRadius(Theme.radiusLG)
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
-        .accessibilityElement(children: .combine)
-    }
-
-    private var avatar: some View {
-        AvatarView(url: nil, initial: String(post.who.prefix(1)).uppercased(), size: 34,
-                   bg: personFaceColor(post.who))
-            .accessibilityHidden(true)
-    }
-
-    private var whoAndDate: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            FeedByline(who: post.who, person: post.person)
-            ChoiceCardView.MetaLine(line: post.dateLine)
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-        }
-    }
-
-    private var postTitle: some View {
-        Text(post.title)
-            .font(Theme.title).foregroundColor(Theme.text)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// Band label only: an example never shows a made-up number.
-    private var pill: some View {
-        ScorePill(score: 0, band: band(for: post.bucket), hidden: true)
     }
 }

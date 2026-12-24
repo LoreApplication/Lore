@@ -806,6 +806,9 @@ struct ScreenshotHarness: View {
                 NightBriefShot(name: name)
             case let name where FirstRunIntroShot.screens.contains(name):
                 FirstRunIntroShot(name: name)
+            case let name where LoreIntroShot.screens.contains(name):
+                // You and the feed as a new account first sees them, already full (LoreIntroViews.swift).
+                LoreIntroShot(name: name)
             case let name where FirstStepsShot.screens.contains(name):
                 // The guide and the unlit pieces (FirstStepsViews.swift).
                 FirstStepsShot(name: name)

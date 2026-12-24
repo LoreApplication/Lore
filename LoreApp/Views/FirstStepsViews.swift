@@ -270,27 +270,15 @@ struct FirstPeopleSky: View {
     @ObservedObject private var store = FirstStepsStore.shared
     @State private var lit = false
 
-    /// Degrees clockwise from three o'clock, and how far out: a loose ring that fits a 320 pt phone.
-    private static let spots: [(angle: Double, radius: CGFloat)] = [(-96, 104), (-24, 118), (44, 112), (130, 116), (202, 112)]
-
-    private var nextBreathes: Bool { breathes ?? (store.breathing == .person) }
+    private var hasNight: Bool { store.record.lit.contains(.night) }
 
     var body: some View {
-        let next = FirstStepsCopy.person(hasSomeone: !people.isEmpty)
+        let next = FirstStepsCopy.person(hasNight: hasNight, hasSomeone: !people.isEmpty)
+        let finds = FirstStepsCopy.findsFriends(hasNight: hasNight, hasSomeone: !people.isEmpty)
         VStack(alignment: .leading, spacing: 0) {
             WebSectionHeading(title: PeopleListCopy.heading(isOwn: true, firstName: owner.firstName))
-            ZStack {
-                PeopleMatteFace(id: owner.id, name: owner.firstName, initial: owner.initial, photo: owner.avatarURL, size: 58)
-                    .overlay(Circle().strokeBorder(PermStyle.gradient, lineWidth: 2.5).padding(-6))
-                    .accessibilityHidden(true)
-                ForEach(Self.spots.indices, id: \.self) { i in
-                    spot(i).offset(Self.place(i))
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 300)
-            // The names keep to the ring; the line under it grows with the text.
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            PeopleStarRing(owner: owner, people: people, lit: lit, breathes: breathes ?? (store.breathing == .person),
+                           starIsSpoken: !finds, onOpen: onOpen, onStar: findFriends)
             Text(next.line)
                 .font(Theme.body).foregroundColor(Facelift.Colors.textSecondary)
                 .multilineTextAlignment(.center)
@@ -299,7 +287,7 @@ struct FirstPeopleSky: View {
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 24).padding(.top, 8)
             PrimaryButton(title: next.action) {
-                if people.isEmpty { findFriends() } else { onLogNight() }
+                if finds { findFriends() } else { onLogNight() }
             }
             .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceMD)
             .accessibilityIdentifier("firstPerson")
@@ -313,6 +301,39 @@ struct FirstPeopleSky: View {
     private func findFriends() {
         FaceliftHaptics.play(.open)
         store.sheet = .people
+    }
+}
+
+/// Someone with five places around them: a face, or an empty star. Yours before any night together,
+/// and the full first page's, whose faces turn into those stars (LoreIntroViews.swift).
+struct PeopleStarRing: View {
+    let owner: CircleOwner
+    let people: [PeopleRow]
+    /// The faces glow, just lit.
+    var lit = false
+    /// The next star breathes.
+    var breathes = false
+    /// VoiceOver reads the next star. Not when a button under the ring does the same.
+    var starIsSpoken = false
+    let onOpen: (PeopleRow) -> Void
+    let onStar: () -> Void
+
+    /// Degrees clockwise from three o'clock, and how far out: a loose ring that fits a 320 pt phone.
+    private static let spots: [(angle: Double, radius: CGFloat)] = [(-96, 104), (-24, 118), (44, 112), (130, 116), (202, 112)]
+
+    var body: some View {
+        ZStack {
+            PeopleMatteFace(id: owner.id, name: owner.firstName, initial: owner.initial, photo: owner.avatarURL, size: 58)
+                .overlay(Circle().strokeBorder(PermStyle.gradient, lineWidth: 2.5).padding(-6))
+                .accessibilityHidden(true)
+            ForEach(Self.spots.indices, id: \.self) { i in
+                spot(i).offset(Self.place(i))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 300)
+        // The names keep to the ring; what's under it grows with the text.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private static func place(_ i: Int) -> CGSize {
@@ -340,16 +361,16 @@ struct FirstPeopleSky: View {
             .accessibilityLabel(row.name)
         } else {
             let next = i == people.count
-            Button(action: findFriends) {
+            Button(action: onStar) {
                 FirstStar(size: next ? 30 : 24)
-                    .modifier(Breathing(on: next && nextBreathes))
+                    .modifier(Breathing(on: next && breathes))
                     .frame(width: 56, height: 56)
                     .contentShape(Circle())
             }
             .buttonStyle(PermPress(scale: 0.92))
-            // "Find friends" in words: the button under the stars, or the next star once that logs a night.
+            // "Find friends" in words.
             .accessibilityLabel(FirstStepsCopy.yes(.people))
-            .accessibilityHidden(!next || people.isEmpty)
+            .accessibilityHidden(!next || !starIsSpoken)
         }
     }
 }

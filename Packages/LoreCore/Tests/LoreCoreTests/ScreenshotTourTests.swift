@@ -358,6 +358,18 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// The first You and the first feed, already full, light and dark.
+    func testTheFullFirstPagesAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/LoreIntroViews.swift")
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("LoreIntroShot.screens.contains(name)"))
+        for name in ["intro-full", "intro-fading", "intro-yours", "intro-feed"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
     /// New Year's: the look, the week's card and first run's photos step, light and dark.
     func testNewYearsIsInTheTour() throws {
         let screens = try defaultScreens()

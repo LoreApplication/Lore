@@ -2953,7 +2953,7 @@ struct RootView: View {
             // Orbit: an inset, not a row under the page, so the page scrolls under its fade and
             // stops above the planets.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                TabBarView(tab: tab, onTab: tapTab, onAdd: { openAddFlowFromPlus() },
+                TabBarView(tab: tab, onTab: tapNav, onAdd: { openAddFlowFromPlus() },
                            activityDot: activity.hasUnread, initial: OrbitNav.initial(for: auth.currentUsername),
                            followRequests: followRequests,
                            collapsed: navCollapsed, onExpand: { setNav(expanded: true) })
@@ -2962,6 +2962,7 @@ struct RootView: View {
         }
         .modifier(TabSkyHost(following: skyFollowing, pulses: skyPulses, covered: skyCovered))
         .modifier(firstStepsHost)
+        .modifier(LoreIntroHost(tab: tab, covered: introCovered))
         // Overlapping nights (flag on): "You and Sam were both at Le Bain", once, after the add
         // flow has closed. A tap or a few seconds puts it away.
         .overlay(alignment: .bottom) {
@@ -2998,6 +2999,29 @@ struct RootView: View {
     /// Something is over the tabs, so their star trails rest.
     private var skyCovered: Bool {
         showAddFlow || showDebrief || showOnboarding || showPastNights || activityOverFeed
+    }
+
+    /// Something is over the tabs, or about to be: the full first pages wait (LoreIntroStore.swift).
+    private var introCovered: Bool {
+        skyCovered || openNight != nil || auth.pendingNightId != nil || profileSheet != nil
+            || debriefEditId != nil || whatsNew != nil
+    }
+
+    /// A tap in the nav. The first time it opens You, the page comes up full (`openFullYou`); on You
+    /// already, it moves that along.
+    private func tapNav(_ tapped: AppTab) {
+        let opensYou = tapped == .profile && tab != .profile
+        if tapped == .profile && !opensYou { LoreIntroStore.shared.touched() }
+        tapTab(tapped)
+        // Now, not on the next update: the real page would flash first.
+        LoreIntroStore.shared.show(tab: mainNav.resolve(tapped), covered: introCovered)
+        if opensYou { openFullYou() }
+    }
+
+    /// The first time someone new opens You: a full page that lets go into theirs. False when it isn't.
+    @discardableResult
+    private func openFullYou() -> Bool {
+        LoreIntroStore.shared.openedYou(nightCount: model.db.evenings.count)
     }
 
     /// Shows a line over the feed for two seconds, as Explore does. A newer one takes its place.
@@ -3069,6 +3093,7 @@ struct RootView: View {
                         onAddPastNights: { showPastNights = true },
                         onFollowRequests: { followRequests = $0 },
                         visit: profileVisits)
+                .modifier(YouIntroOverlay())
         }, profileScrollsItself: true)
     }
 
@@ -3202,10 +3227,13 @@ struct RootView: View {
 
     /// First run is over. Someone who came from a friend's night goes to that night
     /// (`openPendingNight` opens it once this cover is gone; a claimed one has its own sheet).
-    /// January 1 to 7, straight to building New Year's Eve. Otherwise your profile, on People (the
-    /// mockup's ending).
+    /// January 1 to 7, straight to building New Year's Eve. Otherwise your profile, which opens full
+    /// and lets go into yours (LoreIntroStore.swift). After a friend's night or New Year's Eve, that
+    /// waits for the first tap on You.
     private func firstRunFinished() {
         let cameForANight = self.cameForANight
+        // The name is kept only when the account was made on this phone.
+        LoreIntroStore.shared.firstRunFinished(isNewAccount: !FirstRunName.kept.isEmpty)
         // A claimed night's sheet comes up now (`AddedNightPresenter`), so it needs no keeping.
         if auth.pendingNightId == nil { HeldNight().keep(nil) }
         if auth.pendingNightId != nil { return }
@@ -3215,7 +3243,7 @@ struct RootView: View {
             openNewYearsEve(night)
         } else {
             tab = .profile
-            OwnProfileRouter.shared.request = .init()
+            if cameForANight || !openFullYou() { OwnProfileRouter.shared.request = .init() }
         }
     }
 

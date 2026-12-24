@@ -134,8 +134,8 @@ struct WhoWasThereSheet: View {
                                 tokenMaker: tokenMaker,
                                 past: history.past, usual: history.usual, overlap: overlap.suggestions,
                                 matching: matching, skipTitle: "Cancel",
-                                nights: Array(model.db.evenings.values),
-                                nightTags: model.db.nightTags,
+                                nights: model.nightsWithKnownTags,
+                                nightTags: model.allTags,
                                 nightId: nightId,
                                 onLink: { plan, target, hash in model.linkNameOnly(plan, to: target, phoneHash: hash) },
                                 onUndoLink: { model.undoLinkNameOnly($0) })
@@ -182,7 +182,7 @@ struct WhoWasThereSheet: View {
         for p in new where p.phone == nil {
             askFriends[p.key] = askForNumberFriend(for: p.name, tagged: friends,
                                                    evenings: Array(model.db.evenings.values),
-                                                   nightTags: model.db.nightTags, excludingNight: nightId)
+                                                   nightTags: model.allTags, excludingNight: nightId)
         }
         self.invitees = new
         inviting = true

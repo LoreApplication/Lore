@@ -68,8 +68,6 @@ struct AddFlowView: View {
     private var sunPlaysHaptics: Bool {
         FaceliftHapticPlan.sunOpeningPlaysOwnHaptics(openedFromNavSun: sunFolded != nil)
     }
-    /// People on your web before tonight, for "You're up to 5 nights with Ava" on the end page.
-    @State private var webBefore: [WhoPastPerson] = []
     /// Badges before tonight, and the tiers earned tonight (the end page's rewards).
     @State private var badgesBefore: [BadgeProgress]? = nil
     @State private var rewards: [BadgeProgress] = []
@@ -205,8 +203,8 @@ struct AddFlowView: View {
                                     guard let id = flow.result?.nightId else { return }
                                     model.setStopPeople(nightId: id, writes: writes)
                                 },
-                                nights: Array(model.db.evenings.values),
-                                nightTags: model.db.nightTags,
+                                nights: model.nightsWithKnownTags,
+                                nightTags: model.allTags,
                                 nightId: flow.result?.nightId,
                                 onLink: { plan, target, hash in model.linkNameOnly(plan, to: target, phoneHash: hash) },
                                 onUndoLink: { model.undoLinkNameOnly($0) },
@@ -286,7 +284,6 @@ struct AddFlowView: View {
         .onAppear {
             model.loadLibraryForRanking()
             startRankingIfReady()
-            webBefore = whoPastPeople(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags)
             pastPlaces = LogPastPlace.from(model.db)
             if badgesBefore == nil, SupabaseAPI.shared.userId != nil {
                 Task { @MainActor in badgesBefore = (try? await SupabaseAPI.shared.fetchMyBadgeProgress()) ?? [] }
@@ -379,8 +376,12 @@ struct AddFlowView: View {
 
     /// "You're up to 5 nights with Ava", else a badge earned tonight, for the end page.
     private var endMoment: String? {
-        let after = whoPastPeople(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags)
-        if let moved = LogEnd.webMoment(before: webBefore, after: after) { return moved.title }
+        if model.savedTagsLoaded, let night = flow.result?.nightId {
+            let evenings = Array(model.db.evenings.values), tags = model.allTags
+            let before = whoPastPeople(evenings: evenings, nightTags: tags, excludingNight: night)
+            let after = whoPastPeople(evenings: evenings, nightTags: tags)
+            if let moved = LogEnd.webMoment(before: before, after: after) { return moved.title }
+        }
         return rewards.first.map { ShareEnding.earned(LogEnd.rewardTitle($0, name: $0.kind.displayName)) }
     }
 
@@ -494,7 +495,7 @@ struct AddFlowView: View {
         for p in invitees where p.phone == nil {
             askFriends[p.key] = askForNumberFriend(
                 for: p.name, tagged: friends, evenings: Array(model.db.evenings.values),
-                nightTags: model.db.nightTags, excludingNight: flow.result?.nightId)
+                nightTags: model.allTags, excludingNight: flow.result?.nightId)
         }
         self.invitees = invitees
         flow.phase = "invite"
@@ -505,11 +506,13 @@ struct AddFlowView: View {
     /// get one moment at the end (`ImportWebMomentView`).
     @MainActor
     private func rankMoment(person: String, friends: [SBFriend]) -> RankMomentData? {
-        guard let result = flow.result else { return nil }
+        // Without your nights' tags a friend you've been out with counts as someone new, and the tier
+        // it "unlocks" would be kept for good.
+        guard let result = flow.result, model.savedTagsLoaded else { return nil }
         let store = WebTierStore.shared
         let me = SupabaseAPI.shared.userId
         let tonight = WebNightPerson.everyone(person: person, tagged: friends)
-        let before = WebTally.people(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags,
+        let before = WebTally.people(evenings: Array(model.db.evenings.values), nightTags: model.allTags,
                                      excluding: result.nightId)
         guard let moment = WebMoment.make(before: before, tonight: tonight, date: result.date,
                                           thresholds: store.thresholds, seen: store.seen,

@@ -906,7 +906,7 @@ struct ProfileV2OwnPage: View {
                 switch tab {
                 case .people:
                     OwnPeopleSection(model: people, me: me, nights: Array(model.db.evenings.values),
-                                     nightTags: model.db.nightTags, photosByNight: photosByNight,
+                                     nightTags: model.allTags, photosByNight: photosByNight,
                                      initialMode: fixture?.peopleMode, initialSelection: fixture?.peopleSelection,
                                      tier: tier,
                                      onOpenProfile: { shownProfile = $0 }, onLogNight: onLogNight)

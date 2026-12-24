@@ -225,7 +225,7 @@ struct ImportNightsView: View {
 
     /// Everyone on your nights, closest first, as this phone counts them.
     private var webPeople: [WebPerson] {
-        WebMoment.ordered(WebTally.people(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags))
+        WebMoment.ordered(WebTally.people(evenings: Array(model.db.evenings.values), nightTags: model.allTags))
     }
 
     /// Once, after at least one night came in with someone on your nights.

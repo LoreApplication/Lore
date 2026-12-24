@@ -301,6 +301,8 @@ struct ProfileView: View {
     /// Year in review once earned. Your #1 and Lately are on the Nights tab.
     private func v2Header(_ st: NightStats, nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
         VStack(alignment: .leading, spacing: 0) {
+            // "What's yours?", only right after the full page let go (LoreIntroViews.swift).
+            YouIntroQuestion()
             // Launch 1.1: the tile drops in from the top of the screen each time Profile opens
             // (ProfileHeaderDrop.swift); Reduce Motion, and the screenshots, have it in place.
             ProfileHeaderDropIn(visit: visit, plays: fixture == nil) { v2Tile(st) }

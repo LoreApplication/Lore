@@ -211,15 +211,19 @@ private struct NightBriefPhoto: View {
     var body: some View {
         NightBriefInk.photoGround
             .overlay {
-                AsyncImage(url: URL(string: url)) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    case .failure:
-                        // A link that ran out: the screen signs its photos again.
-                        Color.clear.onAppear { SignedPhotoFailure.report(url) }
-                    default:
-                        Color.clear
+                if let number = IntroPhotoAddress.number(url) {
+                    IntroPhoto(number: number)
+                } else {
+                    AsyncImage(url: URL(string: url)) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image.resizable().scaledToFill()
+                        case .failure:
+                            // A link that ran out: the screen signs its photos again.
+                            Color.clear.onAppear { SignedPhotoFailure.report(url) }
+                        default:
+                            Color.clear
+                        }
                     }
                 }
             }

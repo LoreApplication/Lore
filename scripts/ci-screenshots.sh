@@ -85,6 +85,7 @@ hof-reveal-ask hof-reveal-ask-dark hof-reveal-marked hof-reveal-marked-dark hof-
 hof-profile hof-profile-dark hof-profile-friend hof-card hof-card-plain hof-feed hof-feed-dark hof-orbs hof-orbs-dark
 intro-stack intro-ranked intro-fold intro-faces intro-end intro-reduced
 intro-stack-dark intro-ranked-dark intro-fold-dark intro-faces-dark intro-end-dark intro-reduced-dark
+intro-full intro-fading intro-yours intro-feed intro-full-dark intro-fading-dark intro-yours-dark intro-feed-dark
 perm-people perm-people-later perm-people-found perm-people-all perm-people-limited perm-people-goto
 perm-people-goto-picked perm-places perm-places-later perm-motion perm-motion-later perm-notify perm-notify-on perm-notify-off
 perm-people-dark perm-people-later-dark perm-people-found-dark perm-people-all-dark

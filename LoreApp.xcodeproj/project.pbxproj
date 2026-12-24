@@ -79,6 +79,8 @@
 		CB2D70022FF7504400395BE1 /* LoreLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D70012FF7504400395BE1 /* LoreLoader.swift */; };
 		CB2D60222FF7504400395BE1 /* FirstStepsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D60212FF7504400395BE1 /* FirstStepsViews.swift */; };
 		CB2D60122FF7504400395BE1 /* FirstStepsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D60112FF7504400395BE1 /* FirstStepsStore.swift */; };
+		CB2D72022FF7504400395BE1 /* LoreIntroViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D72012FF7504400395BE1 /* LoreIntroViews.swift */; };
+		CB2D71022FF7504400395BE1 /* LoreIntroStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D71012FF7504400395BE1 /* LoreIntroStore.swift */; };
 		CB2E10022FF7504400395BE1 /* PermissionNudgeRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2E10012FF7504400395BE1 /* PermissionNudgeRow.swift */; };
 		CB2E20022FF7504400395BE1 /* AlwaysLocationPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2E20012FF7504400395BE1 /* AlwaysLocationPage.swift */; };
 		CB2D20322FF7504400395BE1 /* NewYearsLookViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D20312FF7504400395BE1 /* NewYearsLookViews.swift */; };
@@ -326,6 +328,8 @@
 		CB2D70012FF7504400395BE1 /* LoreLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoreLoader.swift; sourceTree = "<group>"; };
 		CB2D60212FF7504400395BE1 /* FirstStepsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstStepsViews.swift; sourceTree = "<group>"; };
 		CB2D60112FF7504400395BE1 /* FirstStepsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstStepsStore.swift; sourceTree = "<group>"; };
+		CB2D72012FF7504400395BE1 /* LoreIntroViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoreIntroViews.swift; sourceTree = "<group>"; };
+		CB2D71012FF7504400395BE1 /* LoreIntroStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoreIntroStore.swift; sourceTree = "<group>"; };
 		CB2E10012FF7504400395BE1 /* PermissionNudgeRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionNudgeRow.swift; sourceTree = "<group>"; };
 		CB2E20012FF7504400395BE1 /* AlwaysLocationPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlwaysLocationPage.swift; sourceTree = "<group>"; };
 		CB2D20312FF7504400395BE1 /* NewYearsLookViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewYearsLookViews.swift; sourceTree = "<group>"; };
@@ -603,6 +607,8 @@
 				CB2D70012FF7504400395BE1 /* LoreLoader.swift */,
 				CB2D60212FF7504400395BE1 /* FirstStepsViews.swift */,
 				CB2D60112FF7504400395BE1 /* FirstStepsStore.swift */,
+				CB2D72012FF7504400395BE1 /* LoreIntroViews.swift */,
+				CB2D71012FF7504400395BE1 /* LoreIntroStore.swift */,
 				CB2E10012FF7504400395BE1 /* PermissionNudgeRow.swift */,
 				CB2E20012FF7504400395BE1 /* AlwaysLocationPage.swift */,
 				CB2D20312FF7504400395BE1 /* NewYearsLookViews.swift */,
@@ -1071,6 +1077,8 @@
 				CB2D70022FF7504400395BE1 /* LoreLoader.swift in Sources */,
 				CB2D60222FF7504400395BE1 /* FirstStepsViews.swift in Sources */,
 				CB2D60122FF7504400395BE1 /* FirstStepsStore.swift in Sources */,
+				CB2D72022FF7504400395BE1 /* LoreIntroViews.swift in Sources */,
+				CB2D71022FF7504400395BE1 /* LoreIntroStore.swift in Sources */,
 				CB2E10022FF7504400395BE1 /* PermissionNudgeRow.swift in Sources */,
 				CB2E20022FF7504400395BE1 /* AlwaysLocationPage.swift in Sources */,
 				CB2D20322FF7504400395BE1 /* NewYearsLookViews.swift in Sources */,

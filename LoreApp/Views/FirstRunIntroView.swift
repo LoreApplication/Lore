@@ -260,7 +260,8 @@ private struct IntroNightCard: View {
     }
 }
 
-/// Out-of-focus lights standing in for a night's photo: drawn, so nothing is bundled.
+/// Out-of-focus lights standing in for a night's photo: drawn, so nothing is bundled. The lights
+/// grow with the picture (the intro's is 64 pt; `IntroPhoto` fills whole cards).
 struct IntroNightLights: View {
     let index: Int
 
@@ -268,6 +269,8 @@ struct IntroNightLights: View {
         (back: [0x3A2A14, 0x15100B], lights: [0xF6C667, 0x7FA35A, 0xFFE2A6]),
         (back: [0x3B1250, 0x0E0718], lights: [0xFF5FB2, 0x8C6BFF, 0xFFB3E1]),
         (back: [0x4A230F, 0x140A06], lights: [0xFF9F45, 0xFFD08A, 0xE8633A]),
+        (back: [0x12304A, 0x070D16], lights: [0x6FC3FF, 0xFFD9A0, 0x5E86E0]),
+        (back: [0x4A1420, 0x14060A], lights: [0xFF7A7A, 0xFFC2A0, 0xE0567E]),
     ]
 
     var body: some View {
@@ -278,9 +281,10 @@ struct IntroNightLights: View {
                 Gradient(colors: palette.back.map { PermStyle.hexColor($0) }),
                 startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
             // The same seeded points every time, so a frame never flickers.
-            let spots = OnboardingBackdropSpec.stars(count: 15, seed: UInt64(41 + index))
+            let scale = max(1, min(size.width, size.height) / 64)
+            let spots = OnboardingBackdropSpec.stars(count: scale > 1.5 ? 32 : 15, seed: UInt64(41 + index))
             for (i, s) in spots.enumerated() {
-                let r = CGFloat(3 + s.radius * 5)
+                let r = CGFloat(3 + s.radius * 5) * scale
                 let color = PermStyle.hexColor(palette.lights[i % palette.lights.count])
                 let rect = CGRect(x: CGFloat(s.x) * size.width - r, y: CGFloat(s.y) * size.height - r,
                                   width: r * 2, height: r * 2)

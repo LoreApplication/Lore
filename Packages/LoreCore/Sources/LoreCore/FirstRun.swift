@@ -98,19 +98,6 @@ public struct ExampleStop: Equatable {
     }
 }
 
-/// The example post under "What your feed will look like".
-public struct ExampleFeedPost: Equatable {
-    public let who: String
-    public let person: String
-    public let dateLine: String
-    public let title: String
-    public let bucket: Bucket
-    public let rankContext: String
-    /// Minutes after midnight the night started.
-    public let startMinutes: Int
-    public let stops: [ExampleStop]
-}
-
 public enum FirstRunExamples {
     /// The tag every example carries.
     public static let label = "Example"
@@ -161,10 +148,4 @@ public enum FirstRunExamples {
     /// Spots: one category section, two rows, best first.
     public static let spotsCategory: Category = .drinks
     public static let spots: [ExampleStop] = [dante, barPisellino]
-
-    /// Feed: what a friend's night looks like.
-    public static let feedPost = ExampleFeedPost(
-        who: "Maya", person: "Sam", dateLine: "Saturday · 2 stops",
-        title: nightTitle, bucket: .loved, rankContext: "#1 of 14 nights",
-        startMinutes: 20 * 60, stops: nightStops)
 }

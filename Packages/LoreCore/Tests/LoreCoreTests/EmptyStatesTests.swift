@@ -10,14 +10,11 @@ final class EmptyStatesTests: XCTestCase {
 
     // MARK: Feed
 
-    func testFollowingNobodyWithNoNightsShowsTheExample() {
+    func testFollowingNobodyShowsTheFirstRunCard() {
         XCTAssertEqual(feedEmptyState(isLoading: false, loadFailed: false, followedIds: [], nightOwnerIds: []),
-                       .firstRun(showsExample: true))
-    }
-
-    func testFollowingNobodyWithYourOwnNightsDropsTheExampleSoYoursShow() {
+                       .firstRun)
         XCTAssertEqual(feedEmptyState(isLoading: false, loadFailed: false, followedIds: [], nightOwnerIds: [me, me]),
-                       .firstRun(showsExample: false))
+                       .firstRun)
     }
 
     func testFollowingSomeoneWithNoNightsAnywhereAsksToInvite() {

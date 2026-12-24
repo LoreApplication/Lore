@@ -89,7 +89,7 @@ final class FirstRunTests: XCTestCase {
     // MARK: Example content
 
     private var allExampleStops: [ExampleStop] {
-        FirstRunExamples.nightStops + FirstRunExamples.spots + FirstRunExamples.feedPost.stops
+        FirstRunExamples.nightStops + FirstRunExamples.spots
     }
 
     func testExamplesUseNewYorkNeighborhoodsOnly() {
@@ -131,14 +131,6 @@ final class FirstRunTests: XCTestCase {
         XCTAssertEqual(formatDateLabel(night.date), FirstRunExamples.nightDateLabel)
     }
 
-    func testExampleFeedPostHasAHighlightAndMatchesItsStopCount() {
-        let post = FirstRunExamples.feedPost
-        XCTAssertEqual(post.stops.filter(\.highlight).count, 1)
-        XCTAssertTrue(post.dateLine.contains("\(post.stops.count) stops"))
-        XCTAssertFalse(post.rankContext.contains(" her ") || post.rankContext.contains(" his "),
-                       "Lore doesn't know anyone's pronouns")
-    }
-
     func testExampleStopAsVenueKeepsItsDetails() {
         let v = FirstRunExamples.dante.venue(id: "x", eveningId: "n")
         XCTAssertEqual(v.name, "Dante")
@@ -151,7 +143,7 @@ final class FirstRunTests: XCTestCase {
     /// The example night is named a bar crawl, so every stop is a West Village bar (#247).
     func testExampleNightStopsAreWestVillageBarsThatFitTheName() {
         XCTAssertTrue(FirstRunExamples.nightTitle.contains("Bar Crawl"))
-        for stop in FirstRunExamples.nightStops + FirstRunExamples.feedPost.stops {
+        for stop in FirstRunExamples.nightStops {
             XCTAssertEqual(stop.category, .drinks, "\(stop.name) is a bar")
             XCTAssertEqual(stop.area, "West Village", "\(stop.name) is in the West Village")
         }

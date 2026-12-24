@@ -8,17 +8,18 @@ import XCTest
 final class DeleteAccountFreezeTests: XCTestCase {
     /// How many times a 50 ms timer fires in `seconds` with `view` on screen. A freeze never comes
     /// back, so after 30 seconds the test process stops itself and the run says which test it was.
-    private func ticks<V: View>(_ view: V, seconds: Double = 2) -> Int {
+    private func ticks<V: View>(_ view: V, seconds: Double = 2, onASheet: Bool = true) -> Int {
         let flag = DoneFlag()
         DispatchQueue.global().asyncAfter(deadline: .now() + 30) {
             flag.lock.lock(); defer { flag.lock.unlock() }
             if !flag.done { fatalError("Delete account froze the main thread") }
         }
-        // On a sheet, as Settings shows it.
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-        window.rootViewController = UIHostingController(rootView: SheetHost(content: view))
+        // On a sheet, as Settings shows it.
+        window.rootViewController = onASheet ? UIHostingController(rootView: AnyView(SheetHost(content: view)))
+                                             : UIHostingController(rootView: AnyView(view))
         window.isHidden = false
         var count = 0
         let timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in count += 1 }
@@ -41,6 +42,19 @@ final class DeleteAccountFreezeTests: XCTestCase {
     /// The moment the phone locked up: the page turning into the deleting one, on its sheet.
     func testGoingFromTheQuestionToDeletingLeavesTheAppAwake() {
         XCTAssertGreaterThan(ticks(SwapsToDeleting(), seconds: 3), 15)
+    }
+
+    /// Settings with the delete page on top, over the app: both close, then the login screen comes.
+    func testTheLoginScreenComesOnlyAfterBothSheetsHaveGone() {
+        LeavesTheApp.sheetsUpAtTheSwap = nil
+        XCTAssertGreaterThan(ticks(LeavesTheApp(), seconds: 6, onASheet: false), 30)
+        XCTAssertEqual(LeavesTheApp.sheetsUpAtTheSwap, false)
+    }
+
+    func testWaitingForSheetsGivesUp() async {
+        let start = Date()
+        await SheetsClosed.wait(limit: 0.2, anyUp: { true })
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
     }
 }
 
@@ -68,5 +82,38 @@ private struct SwapsToDeleting: View {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 deleting = true
             }
+    }
+}
+
+/// The app, Settings and the delete page, leaving as `SettingsView` has them leave.
+private struct LeavesTheApp: View {
+    @MainActor static var sheetsUpAtTheSwap: Bool?
+    @State private var loggedIn = true
+    @State private var settings = false
+    @State private var delete = false
+
+    var body: some View {
+        if loggedIn {
+            Color.black
+                .sheet(isPresented: $settings) {
+                    Color.gray.sheet(isPresented: $delete) { Color.white.interactiveDismissDisabled() }
+                }
+                .onAppear { leave() }
+        } else {
+            Text("Log in")
+        }
+    }
+
+    private func leave() {
+        Task { @MainActor in
+            settings = true
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            delete = true
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            settings = false
+            await SheetsClosed.wait()
+            Self.sheetsUpAtTheSwap = SheetsClosed.anyUp
+            loggedIn = false
+        }
     }
 }

@@ -787,8 +787,12 @@ final class AuthModel: ObservableObject {
     /// out), so nothing was deleted: it shows nothing and never counts as deleted. A cancel during
     /// the final delete can't tell whether it went through, so it is `failed` with the "can't tell
     /// yet" sentence (`DeleteAccountError.unconfirmed`), never `stopped` or `deleted`.
+    ///
+    /// `closeSheets` runs once the account and its session are gone, before anything on screen
+    /// changes: Settings and the delete page are sheets on the signed-in app, so they close before
+    /// the login screen takes its place, never under them.
     @MainActor
-    func deleteAccount() async -> DeleteAccountResult {
+    func deleteAccount(closeSheets: @MainActor () async -> Void = {}) async -> DeleteAccountResult {
         // A photo that lands in Storage after the account is gone would be left behind.
         guard StopPhotoUploads.shared.busyNights.isEmpty else {
             return .failed("Some photos are still uploading. Give them a moment, then try again.")
@@ -814,6 +818,11 @@ final class AuthModel: ObservableObject {
         await PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
         SupabaseAPI.shared.resetVerifiers.clear()
+        // Closed by iOS or the person while the sheets close: the next launch clears the rest
+        // (`finishInterruptedSignOut`). Goes with every other preference below.
+        UserDefaults.standard.set(true, forKey: SupabaseAPI.signOutUnfinishedKey)
+        UserDefaults.standard.synchronize()
+        await closeSheets()
         // Unsent photos, the half-logged night, the pending visit, visit detection, the compare
         // cache, the last-night reminder, the image cache.
         clearThisPhonesAccountData(of: deletedId, forGood: true)
@@ -822,6 +831,7 @@ final class AuthModel: ObservableObject {
         if let domain = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: domain)
         }
+        UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
         Self.markNotANewInstall()
         pendingInviteCode = ""
         pendingInviteNight = nil

@@ -460,6 +460,7 @@ struct ScreenshotHarness: View {
     /// Explore on made-up posted nights: many friends, one friend with one night, and nobody.
     @StateObject private var exploreFriends = ExploreModel(friendRoutes: ScreenshotHarness.demoExploreNights,
                                                            modules: ScreenshotHarness.demoExploreModules)
+    @StateObject private var exploreTall = ExploreModel(friendRoutes: ScreenshotHarness.demoTallNights)
     @StateObject private var exploreOne = ExploreModel(friendRoutes: ScreenshotHarness.demoOneNight)
     @StateObject private var exploreBig = ExploreModel(friendRoutes: ScreenshotHarness.demoBigNight)
     @StateObject private var exploreNobody = ExploreModel()
@@ -758,7 +759,8 @@ struct ScreenshotHarness: View {
                     ExploreView(model: model,
                                 explore: exploreShot(base),
                                 loads: false,
-                                selected: base == "explore-try" ? Self.demoExploreNights.first?.id : nil,
+                                selected: base == "explore-try" ? Self.demoExploreNights.first?.id
+                                    : base == "explore-taller-night" ? Self.demoTallNights.last?.id : nil,
                                 area: base == "explore-neighbourhood-focus" ? "hood:West Village" : nil,
                                 detent: base.hasSuffix("-friends-up") ? .full : .low,
                                 stoppedAt: base == "explore-sheet-mid" ? 0.5 : nil,
@@ -1019,7 +1021,8 @@ struct ScreenshotHarness: View {
     static let exploreScreens: Set<String> = {
         let base = ["explore-friends", "explore-friends-up", "explore-one-night", "explore-big-night", "explore-no-friends",
                     "explore-no-friends-up",
-                    "explore-sheet-mid", "explore-neighbourhood-focus", "explore-place", "explore-try"]
+                    "explore-sheet-mid", "explore-neighbourhood-focus", "explore-place", "explore-try",
+                    "explore-taller-night"]
         return Set(base + base.map { $0 + "-dark" })
     }()
 
@@ -1027,6 +1030,7 @@ struct ScreenshotHarness: View {
         switch base {
         case "explore-no-friends", "explore-no-friends-up": return exploreNobody
         case "explore-one-night": return exploreOne
+        case "explore-taller-night": return exploreTall
         case "explore-big-night": return exploreBig
         case "explore-place": return explorePlace
         default: return exploreFriends
@@ -1042,6 +1046,20 @@ struct ScreenshotHarness: View {
 
     /// One friend, one night, last night.
     static var demoOneNight: [ExploreRoute] { Array(demoExploreNights.dropFirst(2).prefix(1)) }
+
+    /// A short night, then the one open: a long name and five stops, so its card is much taller than the
+    /// row's first.
+    static var demoTallNights: [ExploreRoute] {
+        let nights = demoExploreNights
+        guard let short = nights.first, let crawl = nights.dropFirst().first else { return nights }
+        let more = [("Smalls", 40.7346, -74.0027), ("Joe's Pizza", 40.7305, -74.0021)].map {
+            ExploreStop(name: $0.0, coordinate: ExploreCoordinate(latitude: $0.1, longitude: $0.2), category: ExplorePlaceType.club.rawValue)
+        }
+        return [short, ExploreRoute(id: crawl.id, kind: .friend, nightId: crawl.nightId, ownerId: crawl.ownerId,
+                                    ownerUsername: crawl.ownerUsername, ownerDisplayName: crawl.ownerDisplayName,
+                                    title: "WV Holiday Bar Crawl, then pizza", score: crawl.score,
+                                    nightDate: crawl.nightDate, stops: crawl.stops + more, withLine: "Maya, Ava and Jess")]
+    }
 
     /// Everyone out for one night in the West Village, and a few earlier ones there.
     static var demoBigNight: [ExploreRoute] {

@@ -18,7 +18,7 @@ private struct InviteNote {
 
 struct FindFriendsView: View {
     /// Starts contact sync on open, asking for access if it hasn't been asked yet
-    /// ("Sync" on the empty feed). Otherwise the screen waits for "Sync contacts".
+    /// ("Sync" on the empty feed). Otherwise the screen waits for Continue.
     var syncContactsOnAppear = false
     var contacts = ContactSource()
     @Environment(\.scenePhase) private var scenePhase
@@ -172,7 +172,7 @@ struct FindFriendsView: View {
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .multilineTextAlignment(.center)
                 Button(action: { Task { await requestAndSync() } }) {
-                    Text("Sync contacts")
+                    Text(FirstRunCopy.continueAction)
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.onAccent)
                         .padding(.horizontal, 20).padding(.vertical, 10)
                         .background(Theme.accent).cornerRadius(Theme.radiusLG)

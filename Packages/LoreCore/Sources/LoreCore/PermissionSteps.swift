@@ -38,7 +38,7 @@ public enum PermissionScreen: Equatable, Sendable {
     case peoplePrime
     /// Don't Allow on contacts: what you'd go without.
     case peopleLater
-    /// "Already on Lore", with Select all.
+    /// "Already on Lore", with Follow all.
     case peopleFound
     /// "Who do you go out with most?"
     case peopleGoTo
@@ -166,10 +166,10 @@ public struct PermissionStepsFlow: Equatable, Sendable {
     }
 }
 
-// MARK: - Already on Lore: Select all
+// MARK: - Already on Lore: Follow all
 
 /// The people a contact match found, and which of them the person follows (or asked to).
-/// Select all follows everyone here who isn't followed yet, in one tap.
+/// Follow all follows everyone here who isn't followed yet, in one tap.
 public struct FoundOnLore: Equatable, Sendable {
     /// Account ids, lowercased, in the order shown. Each once.
     public let ids: [String]
@@ -182,11 +182,11 @@ public struct FoundOnLore: Equatable, Sendable {
         self.followed = Set(followed.map { $0.lowercased() }).intersection(unique)
     }
 
-    /// Who Select all follows: everyone here not followed yet, in order.
-    public var selectAllTargets: [String] { ids.filter { !followed.contains($0) } }
+    /// Who Follow all follows: everyone here not followed yet, in order.
+    public var followAllTargets: [String] { ids.filter { !followed.contains($0) } }
 
     /// Everyone here is followed: the button reads "All followed".
-    public var allFollowed: Bool { !ids.isEmpty && selectAllTargets.isEmpty }
+    public var allFollowed: Bool { !ids.isEmpty && followAllTargets.isEmpty }
 
     public func isFollowed(_ id: String) -> Bool { followed.contains(id.lowercased()) }
 
@@ -379,7 +379,7 @@ public enum PermissionStepsCopy {
     // 4 · Your people
     public static let peopleTitle = "Lore's better with"
     public static let peopleTitleEmphasis = "your people."
-    public static let peopleSubtitle = "Find who's already here."
+    public static let peopleSubtitle = "See which of your contacts are here."
     /// The privacy line (PR: "New data type: contacts (hashed phone numbers)"), its second
     /// sentence in bold on screen. About this step only: later checks send the numbers
     /// (`ContactsCopy.matching`), and adding someone who isn't on Lore to a night keeps their name.
@@ -387,7 +387,7 @@ public enum PermissionStepsCopy {
     public static let privacyBold = "Sends coded numbers, no names."
     public static let privacyLine = privacyLead + " " + privacyBold
     public static let privacyDetail = "Nothing is posted, and nobody is told."
-    public static let peopleAction = "Find my people"
+    public static let peopleAction = "Continue"
 
     public static let laterTitle = "Without contacts"
     public static let laterSubtitle = "You'd look friends up one at a time."
@@ -399,8 +399,8 @@ public enum PermissionStepsCopy {
     public static let foundTitle = "Already on Lore"
     public static let foundSubtitle = "From your contacts. Follow who you like."
     public static let foundSubtitleLimited = "From the contacts you shared."
-    public static let selectAll = "Select all"
-    public static let selectAllDetail = "everyone here"
+    public static let followAll = "Follow all"
+    public static let followAllDetail = "everyone here"
     public static let allFollowed = "All followed"
     public static let follow = "Follow"
     public static let following = "Following"
@@ -442,13 +442,13 @@ public enum PermissionStepsCopy {
     // 5 · Your places
     public static let placesTitle = "Lore can fill in your"
     public static let placesTitleEmphasis = "night for you."
-    public static let placesSubtitle = "Where you went, when, and the sky over it."
+    public static let placesSubtitle = "Your location: where you went, and when."
     public static let whileUsingTitle = "While using"
     public static let whileUsingDetail = "Names the bar you're at when you log."
     public static let alwaysTitle = "Always"
     public static let alwaysDetail = "Notices where you stopped, so the morning after is already written."
     public static let placesTrust = "Places you stop, never your route. Friends never see where you are."
-    public static let placesAction = "Turn on location"
+    public static let placesAction = "Continue"
     /// The three stops on the map, in the night's order.
     public static let placesStops: [(name: String, time: String)] = [
         ("Bar Pisellino", "9:10 pm"), ("Employees Only", "11:05 pm"), ("Smalls", "1:20 am"),
@@ -462,12 +462,12 @@ public enum PermissionStepsCopy {
     ]
     public static let motionTitle = "A stop, or just"
     public static let motionTitleEmphasis = "the ride there."
-    public static let motionSubtitle = "Lore can tell the two apart."
+    public static let motionSubtitle = "Your phone's motion tells the two apart."
     public static let motionRows: [(title: String, detail: String)] = [
         ("Still, walking or riding", "That's all Lore looks at, and only for the night it's writing."),
         ("Stays on your phone", "It's never saved or sent."),
     ]
-    public static let motionAction = "Turn on motion"
+    public static let motionAction = "Continue"
     public static let motionLaterTitle = "Without motion"
     public static let motionLaterSubtitle = "Lore guesses your stops from less."
     public static let motionLaterRows: [(title: String, detail: String)] = [
@@ -477,7 +477,7 @@ public enum PermissionStepsCopy {
     // 6 · One a day
     public static let notifyTitle = "One a day,"
     public static let notifyTitleEmphasis = "at most."
-    public static let notifySubtitle = "The morning after a night out. That's it."
+    public static let notifySubtitle = "A notification, the morning after."
     public static let notifyTime = "11:00"
     public static let pushTitle = "Out last night?"
     public static let pushBody = "Your night's ready to log: Bar Pisellino, Employees Only, Smalls."
@@ -486,7 +486,7 @@ public enum PermissionStepsCopy {
     public static let lateMorningDetail = "Your night, half logged. Never a nudge on a night in."
     public static let friendsTitle = "Friends ride along"
     public static let friendsDetail = "Their takes fold into that one push."
-    public static let notifyAction = "Turn on notifications"
+    public static let notifyAction = "Continue"
     public static let notifyOnTitle = "You're set."
     public static let notifyOnSubtitle = "First one: the morning after a night out."
     public static let notifyOffTitle = "Without notifications"

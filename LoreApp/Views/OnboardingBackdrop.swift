@@ -15,7 +15,7 @@ struct OnboardingBackdropState: Equatable {
     var step: PermissionStep = .people
     /// Faces that have landed in your web so far (follows, go-to picks).
     var landedFaces = 0
-    /// Goes up on each success moment: Select all done, the inner ring set, You're set.
+    /// Goes up on each success moment: Follow all done, the inner ring set, You're set.
     var pulses = 0
 }
 

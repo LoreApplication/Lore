@@ -232,14 +232,14 @@ public enum PermissionNudgeCopy {
 
     public static let locationTitle = "Let the next one fill itself in"
     public static let locationDetail = "With location on, Lore notes where you stop and has your night ready the next morning. Never your route, and friends never see where you are."
-    public static let locationButton = "Turn on location"
+    public static let locationButton = "Continue"
     public static let alwaysDetail = "Set location to Always and Lore can note where you stop while it's closed, so your night is ready the next morning. Never your route."
-    public static let alwaysButton = "Turn on Always"
+    public static let alwaysButton = "Continue"
     public static let locationOffDetail = "Location is off for Lore. Set it to Always in Settings and Lore notes where you stop, never your route."
 
     public static let motionTitle = "A stop, or just the ride there?"
     public static let motionDetail = "Lore can tell from how your phone was moving: still, walking or riding. It stays on your phone."
-    public static let motionButton = "Turn on motion"
+    public static let motionButton = "Continue"
     public static let motionOffDetail = "Motion is off for Lore. Turn it on in Settings and Lore can tell the two apart. It stays on your phone."
 
     /// The page's one button. Never "Allow", "Turn on" or the like: iOS's prompt is where they choose.
@@ -249,8 +249,8 @@ public enum PermissionNudgeCopy {
 
     // What the server sends the night's owner today: one digest a day of the photos, lines and stops
     // others added (`push_targets_for_shared_night_digest`). A gut take alone sends nothing.
-    public static let notificationsDetail = "If they add a photo, a line or a stop, it comes in one daily roundup."
-    public static let notificationsButton = "Turn on notifications"
+    public static let notificationsDetail = "If they add a photo, a line or a stop, you get one notification a day."
+    public static let notificationsButton = "Continue"
     public static let notificationsOffDetail = "Notifications are off for Lore. Turn them on in Settings and photos, lines and stops they add come in one daily roundup."
 
     /// "Want to know when Sam adds to this night?"

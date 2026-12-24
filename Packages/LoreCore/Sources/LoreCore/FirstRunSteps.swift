@@ -117,7 +117,7 @@ public enum FirstRunCopy {
     public static let styleAction = "Looks good"
     public static let nightsTitle = "Find your nights"
     public static let nightsSubtitle = "Lore reads when and where your photos were taken, on this phone. Nothing is uploaded."
-    public static let nightsAction = "Find my nights"
+    public static let nightsAction = "Continue"
     public static let needsATake = "Not ranked yet"
     public static let nightsLaterTitle = "Without photos"
     public static let nightsLaterSubtitle = "You'd add past nights one at a time."

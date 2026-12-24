@@ -213,7 +213,8 @@ struct WhoContactsNudge: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        WhoActionRow(symbol: "person.crop.circle.badge.plus", title: row.title) {
+        WhoActionRow(symbol: "person.crop.circle.badge.plus", title: row.title,
+                     trailing: row == .ask ? FirstRunCopy.continueAction : nil) {
             switch row {
             case .ask:
                 guard !asking else { return }

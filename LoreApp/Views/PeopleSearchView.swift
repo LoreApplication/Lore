@@ -195,9 +195,14 @@ struct PeopleSearchView: View {
                 Text("Find the people you go out with")
                     .font(Theme.title).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("See their nights on your map and in your feed.")
+                Text(contactState == .notDetermined
+                     ? "See which of your contacts are on Lore, and follow their nights."
+                     : "See their nights on your map and in your feed.")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                PrimaryButton(title: "Check my contacts") { openContacts() }
+                    .fixedSize(horizontal: false, vertical: true)
+                // Before iOS has asked, the tap brings up its prompt (App Review 5.1.1(iv)).
+                PrimaryButton(title: contactState == .notDetermined ? FirstRunCopy.continueAction
+                                                                    : "Check my contacts") { openContacts() }
                     .padding(.top, 8)
             }
             .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 12)
@@ -373,7 +378,11 @@ struct PeopleSearchView: View {
                     Text("Matched privately, never posted").font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                if contactState == .notDetermined {
+                    Text(FirstRunCopy.continueAction).font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                } else {
+                    Image(systemName: "chevron.right").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
             }
         }
         .buttonStyle(.plain)
@@ -400,10 +409,10 @@ struct PeopleSearchView: View {
         switch contactState {
         case .notDetermined:
             VStack(alignment: .leading, spacing: 10) {
-                Text("Find friends already on Lore, and invite the ones who aren't.")
+                Text("Find friends already on Lore from your contacts, and invite the ones who aren't.")
                     .font(Theme.body).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                PrimaryButton(title: "Check my contacts") { Task { await requestAndSync() } }
+                PrimaryButton(title: FirstRunCopy.continueAction) { Task { await requestAndSync() } }
             }
             .padding(.horizontal, 24).padding(.vertical, 12)
         case .denied:

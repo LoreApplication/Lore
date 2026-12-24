@@ -77,14 +77,12 @@ final class InviteInboxAppTests: XCTestCase {
         XCTAssertTrue(m.entries.isEmpty)
     }
 
-    /// Invite all hands the invite flow everyone, each with their own night, name and token.
-    func testTheSheetHandsTheInviteFlowEachPersonWithTheirOwnNight() async {
+    /// A row's Invite hands the invite flow that one person, with their own night and name.
+    func testTheSheetHandsTheInviteFlowThePersonWithTheirOwnNight() async throws {
         let m = model([OwnNamedPerson(name: "Maya", nightsTogether: 3), OwnNamedPerson(name: "Leo", nightsTogether: 2)])
         await m.load()
-        let people = m.entries.map { PendingPerson(name: $0.name, token: $0.token, nightId: $0.nightId, nightTitle: $0.nightTitle) }
-        XCTAssertEqual(people.map(\.name), ["Maya", "Leo"])
-        XCTAssertEqual(people.map(\.nightId), ["n1", "n2"])
-        XCTAssertEqual(people.map(\.nightTitle), ["Smalls", "WV Holiday Bar Crawl"])
-        XCTAssertEqual(InviteInbox.sheetTitle(people.map(\.name)), "Send the night to Maya and Leo")
+        let leo = try XCTUnwrap(m.entries.last)
+        XCTAssertEqual([leo.name, leo.nightId, leo.nightTitle], ["Leo", "n2", "WV Holiday Bar Crawl"])
+        XCTAssertEqual(InviteInbox.sheetTitle(leo.name), "Send the night to Leo")
     }
 }

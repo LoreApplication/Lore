@@ -373,6 +373,8 @@ struct WhoActionRow: View {
     let symbol: String
     let title: String
     var accessibilityLabel: String? = nil
+    /// A word at the row's end: "Continue" when the tap brings up iOS's prompt.
+    var trailing: String? = nil
     let action: () -> Void
     @ScaledMetric(relativeTo: .body) private var circle: CGFloat = 36
 
@@ -389,13 +391,16 @@ struct WhoActionRow: View {
                 Text(title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
+                if let trailing {
+                    Text(trailing).font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                }
             }
             .padding(.vertical, Theme.spaceXS)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(accessibilityLabel ?? title)
+        .accessibilityLabel(accessibilityLabel ?? [title, trailing].compactMap { $0 }.joined(separator: ", "))
     }
 }
 

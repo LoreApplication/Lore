@@ -77,7 +77,7 @@ final class InviteInboxTests: XCTestCase {
         XCTAssertEqual(entries.first { $0.name == "Leo" }?.nightId, "n2")
     }
 
-    func testEveryoneGetsTheirOwnNightSoInviteAllSendsEachTheirOwnLink() {
+    func testEveryoneGetsTheirOwnNightAndLink() {
         let entries = InviteInbox.entries(sections: sections([person("Maya", 3), person("Leo", 2), person("Nia", 1)]),
                                           nights: nights)
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: entries.map { ($0.name, $0.nightId ?? "") }),
@@ -92,21 +92,13 @@ final class InviteInboxTests: XCTestCase {
         XCTAssertNil(nobody.first?.nightId)
     }
 
-    // MARK: Invite one, invite all
-
-    func testInviteAllNeedsTwoOrMore() {
-        let one = InviteInbox.entries(sections: sections([person("Maya", 3)]), nights: nights)
-        let two = InviteInbox.entries(sections: sections([person("Maya", 3), person("Leo", 1)]), nights: nights)
-        XCTAssertFalse(InviteInbox.offersInviteAll(one))
-        XCTAssertTrue(InviteInbox.offersInviteAll(two))
-        XCTAssertFalse(InviteInbox.offersInviteAll([]))
-    }
+    // MARK: Invite one
 
     func testAnInvitedPersonLeavesAtOnceAndTheRestStay() {
         let all = InviteInbox.entries(sections: sections([person("Maya", 3), person("Leo", 1), person("Nia", 2)]), nights: nights)
         XCTAssertEqual(InviteInbox.removing(all, names: ["Maya"]).map(\.name), ["Nia", "Leo"])
         XCTAssertEqual(InviteInbox.removing(all, names: [" leo", "NIA"]).map(\.name), ["Maya"])
-        XCTAssertTrue(InviteInbox.removing(all, names: all.map(\.name)).isEmpty, "Invite all empties the section")
+        XCTAssertTrue(InviteInbox.removing(all, names: all.map(\.name)).isEmpty, "all sent empties the section")
         XCTAssertEqual(InviteInbox.removing(all, names: []).count, 3)
     }
 
@@ -128,11 +120,9 @@ final class InviteInboxTests: XCTestCase {
         XCTAssertEqual(InviteInbox.detail(all[0]), "3 nights together")
         XCTAssertEqual(InviteInbox.detail(all[1]), "1 night together")
         XCTAssertEqual(InviteInbox.inviteLabel(all[0]), "Invite Maya to Lore")
-        XCTAssertEqual(InviteInbox.inviteAllLabel(all), "Invite Maya and Leo to Lore")
-        XCTAssertEqual(InviteInbox.sheetTitle(["Maya", "Leo"]), "Send the night to Maya and Leo")
-        XCTAssertEqual(InviteInbox.sheetTitle(["A", "B", "C", "D", "E"]), "Invite everyone you tagged")
-        let words = [InviteInbox.heading, InviteInbox.note, InviteInbox.inviteTitle, InviteInbox.inviteAllTitle,
-                     InviteInbox.moreTitle, InviteInbox.lessTitle, InviteInbox.sheetTitle(["A", "B", "C", "D"])]
+        XCTAssertEqual(InviteInbox.sheetTitle("Maya"), "Send the night to Maya")
+        let words = [InviteInbox.heading, InviteInbox.note, InviteInbox.inviteTitle,
+                     InviteInbox.moreTitle, InviteInbox.lessTitle, InviteInbox.sheetTitle("Maya")]
         for line in words {
             XCTAssertNil(line.range(of: #"\d"#, options: .regularExpression), "no count in \"\(line)\"")
             for banned in ["waiting", "haven't", "missing", "still"] {

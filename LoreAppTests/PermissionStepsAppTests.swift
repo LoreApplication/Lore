@@ -5,7 +5,7 @@ import LoreCore
 @testable import LoreApp
 
 /// First run's steps 4 to 6 in the app: the real SHA-256 test vectors, the people step on fake
-/// contacts and a fake server (only hashes are sent), Select all, the five-pick limit, step 5's
+/// contacts and a fake server (only hashes are sent), Follow all, the five-pick limit, step 5's
 /// While Using then Always, no location ask at a first run's sign-up, and Not now on
 /// notifications. All offline.
 @MainActor
@@ -92,7 +92,7 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertEqual(model.gridPeople.last?.phone, "555-201-0009")
     }
 
-    func testSelectAllFollowsEveryoneNotFollowedYet() async {
+    func testFollowAllFollowsEveryoneNotFollowedYet() async {
         let rec = Recorder()
         let model = PermissionStepsModel(flow: fresh, services: services(rec, following: [sam]))
         model.userId = { nil }
@@ -100,19 +100,19 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertTrue(model.found.isFollowed(sam))
         XCTAssertFalse(model.found.allFollowed)
 
-        await model.selectAll(reduceMotion: true)
+        await model.followAll(reduceMotion: true)
         XCTAssertTrue(model.found.allFollowed)
         XCTAssertEqual(rec.followed, [ava], "Sam was already followed")
         XCTAssertEqual(Set(model.landed), [sam, ava])
         XCTAssertGreaterThan(model.backdrop.pulses, 0)
 
         // A second tap follows nobody twice.
-        await model.selectAll(reduceMotion: true)
+        await model.followAll(reduceMotion: true)
         XCTAssertEqual(rec.followed, [ava])
     }
 
-    /// Undone while Select all is still sending: they aren't followed after all.
-    func testSomeoneUndoneDuringSelectAllStaysUnfollowed() async {
+    /// Undone while Follow all is still sending: they aren't followed after all.
+    func testSomeoneUndoneDuringFollowAllStaysUnfollowed() async {
         let rec = Recorder()
         var fakes = services(rec)
         var undo: (() async -> Void)?
@@ -128,7 +128,7 @@ final class PermissionStepsAppTests: XCTestCase {
         let people = model.foundPeople
         // While Sam's follow is out, both Sam and Ava are tapped back to Follow.
         undo = { for p in people { await model.toggleFollow(p) } }
-        await model.selectAll(reduceMotion: true)
+        await model.followAll(reduceMotion: true)
         XCTAssertFalse(model.found.isFollowed(sam))
         XCTAssertFalse(model.found.isFollowed(ava))
         XCTAssertEqual(rec.followed, [sam], "Ava's follow never went out")
@@ -305,7 +305,7 @@ final class PermissionStepsAppTests: XCTestCase {
         model.userId = { nil }
         await model.findMyPeople()
         reload = { await model.addedMore() }
-        await model.selectAll(reduceMotion: true)
+        await model.followAll(reduceMotion: true)
         XCTAssertTrue(model.found.allFollowed)
         XCTAssertEqual(Set(rec.followed), [sam, ava])
         XCTAssertEqual(rec.unfollowed, [])

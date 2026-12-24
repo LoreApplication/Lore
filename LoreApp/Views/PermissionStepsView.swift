@@ -707,11 +707,11 @@ final class PermissionStepsModel: ObservableObject {
         await settle(id, key: person.key)
     }
 
-    /// Select all: follows everyone here not followed yet, and their faces land one after another.
+    /// Follow all: follows everyone here not followed yet, and their faces land one after another.
     /// The success moment comes as the last face lands (it flies there unless `reduceMotion`); the
     /// follows don't wait for it.
-    func selectAll(reduceMotion: Bool) async {
-        let targets = found.selectAllTargets
+    func followAll(reduceMotion: Bool) async {
+        let targets = found.followAllTargets
         guard !targets.isEmpty else {
             show("Tap Following on anyone to undo")
             return
@@ -1705,7 +1705,7 @@ struct PermissionStepsView: View {
             PermSub(text: model.limited ? PermissionStepsCopy.foundSubtitleLimited : PermissionStepsCopy.foundSubtitle)
                 .permAt(24, 150)
             foundOrbit.permAt(0, Self.miniTop)
-            selectAllButton.permAt(24, 306)
+            followAllButton.permAt(24, 306)
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
                     ForEach(Array(model.foundPeople.enumerated()), id: \.element.id) { i, p in
@@ -1727,18 +1727,18 @@ struct PermissionStepsView: View {
         }
     }
 
-    private var selectAllButton: some View {
+    private var followAllButton: some View {
         let done = model.found.allFollowed
         return Button {
-            Task { await model.selectAll(reduceMotion: still) }
+            Task { await model.followAll(reduceMotion: still) }
         } label: {
             HStack(spacing: 10) {
                 if done {
                     Image(systemName: "checkmark").font(.system(size: 18, weight: .heavy)).foregroundColor(PermStyle.check)
                     Text(PermissionStepsCopy.allFollowed).font(PermStyle.sans(19, .bold))
                 } else {
-                    Text(PermissionStepsCopy.selectAll).font(PermStyle.sans(19, .bold))
-                    Text(PermissionStepsCopy.selectAllDetail).font(PermStyle.mono(12.5)).opacity(0.78)
+                    Text(PermissionStepsCopy.followAll).font(PermStyle.sans(19, .bold))
+                    Text(PermissionStepsCopy.followAllDetail).font(PermStyle.mono(12.5)).opacity(0.78)
                 }
             }
             .foregroundColor(done ? PermStyle.text : PermStyle.ink)
@@ -1754,8 +1754,8 @@ struct PermissionStepsView: View {
         }
         .buttonStyle(PermPress(scale: 0.97))
         .disabled(model.foundPeople.isEmpty)
-        .accessibilityIdentifier("perm.selectAll")
-        .accessibilityLabel(done ? "Everyone here is followed" : "Select all: follow everyone here")
+        .accessibilityIdentifier("perm.followAll")
+        .accessibilityLabel(done ? "Everyone here is followed" : "Follow all: follow everyone here")
     }
 
     private func foundRow(_ p: PermPerson, first: Bool) -> some View {
@@ -2188,11 +2188,11 @@ extension PermissionStepsView {
         PermLargeHeader(title: PermissionStepsCopy.foundTitle,
                         sub: model.limited ? PermissionStepsCopy.foundSubtitleLimited : PermissionStepsCopy.foundSubtitle)
         largeDrawing(393, 120) { foundOrbit }
-        PermLargeButton(title: done ? PermissionStepsCopy.allFollowed : PermissionStepsCopy.selectAll,
-                        identifier: "perm.selectAll", disabled: model.foundPeople.isEmpty) {
-            Task { await model.selectAll(reduceMotion: still) }
+        PermLargeButton(title: done ? PermissionStepsCopy.allFollowed : PermissionStepsCopy.followAll,
+                        identifier: "perm.followAll", disabled: model.foundPeople.isEmpty) {
+            Task { await model.followAll(reduceMotion: still) }
         }
-        .accessibilityLabel(done ? "Everyone here is followed" : "Select all: follow everyone here")
+        .accessibilityLabel(done ? "Everyone here is followed" : "Follow all: follow everyone here")
         ForEach(model.foundPeople) { p in largeFoundRow(p) }
         if model.foundPeople.isEmpty {
             PermLargeLine(symbol: "person.2", text: PermissionStepsCopy.foundNone)

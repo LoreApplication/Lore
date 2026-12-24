@@ -548,12 +548,13 @@ struct NightSkyV4WordsView: View {
     let title: String
     let score: NightSkyV4Score?
     let face: NightCardFace?
+    /// Whose night it was. Empty when that isn't said: `with` is then the whole line.
     let who: String
     /// "with Sam and Ava".
     let with: String?
     /// Who a tap on the face and name opens.
     let ownerRef: FriendRef?
-    /// "Sky over Smalls at 1:20 AM: waxing gibbous moon, Orion."
+    /// "Sky over Smalls at 1:20 AM: waxing gibbous moon, Orion." Empty over the calm sky.
     let skySpoken: String
     let style: NightSkyV4WordsStyle
     /// For the lock by the date of your own Only me night.
@@ -568,7 +569,7 @@ struct NightSkyV4WordsView: View {
         VStack(alignment: .leading, spacing: 0) {
             dateText
             titleText.padding(.top, 6)
-            scoreAndWho.padding(.top, 12)
+            if score != nil || hasWho { scoreAndWho.padding(.top, 12) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -589,8 +590,12 @@ struct NightSkyV4WordsView: View {
             .fixedSize(horizontal: false, vertical: true)
             .onNightSky(lineHeight: NightSkyType.titleLineHeight(size))
             .accessibilityAddTraits(.isHeader)
-            .overlay(alignment: .bottomLeading) { NightSkySpokenLine(text: skySpoken) }
+            .overlay(alignment: .bottomLeading) {
+                if !skySpoken.isEmpty { NightSkySpokenLine(text: skySpoken) }
+            }
     }
+
+    private var hasWho: Bool { !who.isEmpty || with?.isEmpty == false }
 
     private var scoreAndWho: some View {
         let row = large
@@ -608,7 +613,7 @@ struct NightSkyV4WordsView: View {
     @ViewBuilder private var whoLink: some View {
         if let ownerRef {
             ProfileLink(ref: ownerRef) { whoLabel }
-        } else {
+        } else if hasWho {
             whoLabel
         }
     }
@@ -618,6 +623,8 @@ struct NightSkyV4WordsView: View {
             if let face {
                 PastelFaceView(key: face.key, name: face.name, photoURL: face.photoURL,
                                size: min(faceBase * 34 / 28, 44))
+                    // With nothing to tap, the words beside it already say the name.
+                    .accessibilityHidden(ownerRef == nil)
             }
             whoWords
         }
@@ -637,6 +644,8 @@ struct NightSkyV4WordsView: View {
     }
 
     private var whoLine: Text {
+        // Nobody's night in particular: "With Maya, Leo and 1 other".
+        if who.isEmpty { return Text(with ?? "").foregroundColor(skyInk(NightSkyInk.with)) }
         let name = Text(who).fontWeight(.semibold).foregroundColor(skyInk(NightSkyInk.title))
         guard let with, !with.isEmpty else { return name }
         return name + Text(" \(with)").foregroundColor(skyInk(NightSkyInk.with))

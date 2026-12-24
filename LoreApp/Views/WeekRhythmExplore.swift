@@ -186,7 +186,7 @@ struct WeekStartChips: View {
             HStack(spacing: 8) {
                 ForEach(starts, id: \.key) { p in
                     let on = p.key == selected
-                    Button { onSelect(p) } label: {
+                    Button { FaceliftHaptics.selection(); onSelect(p) } label: {
                         HStack(spacing: 10) {
                             WeekPhoto(url: photos[p.key]).frame(width: 38, height: 38).clipShape(Circle())
                             Text(p.name).font(WeekType.sans(14, .semibold)).lineLimit(1)
@@ -538,6 +538,7 @@ struct WeekDraftNightView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             WeekPill(title: WeekCopy.sendButton, gradient: true, horizontal: 20) {
+                FaceliftHaptics.play(.open)
                 withAnimation(Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion)) { sending = true }
             }
             .accessibilityLabel(WeekCopy.sendTitle)
@@ -889,11 +890,11 @@ struct WeekPlansSection: View {
             VStack(spacing: 10) {
                 ForEach(sent) { p in
                     WeekPlanRow(title: p.title, when: PlanCopy.when(p.startsAt, calendar: .current),
-                                line: PlanCopy.joinedLine(p), faces: p.joiners.map(\.name)) { onOpen(.sent(p.id)) }
+                                line: PlanCopy.joinedLine(p), faces: p.joiners.map(\.name)) { FaceliftHaptics.play(.open); onOpen(.sent(p.id)) }
                 }
                 ForEach(joined) { p in
                     WeekPlanRow(title: p.title, when: PlanCopy.when(p.startsAt, calendar: .current),
-                                line: PlanCopy.fromLine(p), faces: p.ownerName.map { [$0] } ?? []) { onOpen(.joined(p.id)) }
+                                line: PlanCopy.fromLine(p), faces: p.ownerName.map { [$0] } ?? []) { FaceliftHaptics.play(.open); onOpen(.joined(p.id)) }
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 8)
@@ -1122,6 +1123,7 @@ struct WeekPlanSheet: View {
     // MARK: Changes
 
     private func remove(_ joiner: PlanJoiner, from planId: String) {
+        FaceliftHaptics.answer(adds: false)
         problem = nil
         Task { @MainActor in show(await plans.remove(joiner, from: planId)) }
     }
@@ -1139,6 +1141,7 @@ struct WeekPlanSheet: View {
     /// it didn't.
     private func finish(_ change: @escaping () async -> String?) {
         guard !working else { return }
+        FaceliftHaptics.answer(adds: false)
         problem = nil
         working = true
         Task { @MainActor in

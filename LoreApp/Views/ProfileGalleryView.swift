@@ -286,8 +286,16 @@ private struct GalleryViewer: View {
         }
     }
 
+    /// One light tick for each photo swiped to.
+    private var swiped: Binding<Int> {
+        Binding(get: { index }, set: { new in
+            if new != index { FaceliftHaptics.selection() }
+            index = new
+        })
+    }
+
     private var pager: some View {
-        TabView(selection: $index) {
+        TabView(selection: swiped) {
             ForEach(Array(photos.enumerated()), id: \.element.id) { i, photo in
                 page(i, photo)
             }

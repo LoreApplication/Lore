@@ -51,7 +51,7 @@ The hand-off also carries the night's id when the take is on it (`ClipHandoff.ni
 
 The clip writes its session to the App Group container `group.com.noahbutler.LoreApp` (`ClipHandoff`). At launch, with no session of its own, the app reads it once, signs in with it and deletes it (`SupabaseAPI.importClipHandoff`). With no container (the capability isn't on the App IDs) nothing is written or read, and nothing is said.
 
-**The hand-off is a shortcut, not the only way in.** The app has Continue with Apple on both sign-in forms. Apple gives both bundles the same person ID, because they belong to one team, so Supabase finds the account made in the clip and their take is there. Someone new goes on to a username, the 18+ check and the rest of first run. `LoreApp/AppleSignIn.swift` (nonce, reading Apple's answer) is compiled into both targets.
+**The hand-off is a shortcut, not the only way in.** The app has Continue with Apple on both sign-in forms. Apple gives both bundles the same person ID, because they belong to one team, so Supabase finds the account made in the clip and their take is there. Someone new goes on to a username, the 18+ check and the rest of first run. That step also asks "Already have a Lore account?": with Hide My Email, Supabase can't find an account made with an email, so "Log in to it" leaves the new login and opens Log in. `LoreApp/AppleSignIn.swift` (nonce, reading Apple's answer) is compiled into both targets.
 
 ### Deleting an account made in the clip
 

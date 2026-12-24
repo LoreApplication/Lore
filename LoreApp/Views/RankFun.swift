@@ -56,7 +56,10 @@ struct RankFunFlowView: View {
         VStack(spacing: 0) {
             LNTopBar(label: label) {
                 if session.canUndo {
-                    LNCircleButton(systemName: "arrow.uturn.backward", label: "Undo") { session.undoCompare() }
+                    LNCircleButton(systemName: "arrow.uturn.backward", label: "Undo") {
+                        LNHaptics.selection()
+                        session.undoCompare()
+                    }
                 } else {
                     Color.clear.frame(width: 44, height: 44)
                 }
@@ -454,6 +457,8 @@ struct RankPhotoCard: View {
 
 /// A small square thumbnail for list rows.
 struct RankThumb: View {
+    /// Its name, for a sky of its own when there's no photo.
+    let name: String
     let category: Category
     let image: UIImage?
     let url: String?
@@ -465,10 +470,10 @@ struct RankThumb: View {
                 Image(uiImage: image).resizable().scaledToFill()
             } else if let url = url.flatMap(URL.init(string:)) {
                 AsyncImage(url: url) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() } else { PlaceArt(category: category, compact: true) }
+                    if let image = phase.image { image.resizable().scaledToFill() } else { LNSkyArt(seed: name, category: category) }
                 }
             } else {
-                PlaceArt(category: category, compact: true)
+                LNSkyArt(seed: name, category: category)
             }
         }
         .frame(width: size, height: size)
@@ -497,6 +502,7 @@ struct RankQuietActions: View {
 
     private func pass(_ action: () -> Void) {
         guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+        LNHaptics.selection()
         action()
     }
 
@@ -528,7 +534,7 @@ struct RankQuietActions: View {
             Button(action: { pass(onSkip) }) { face(Text("Skip"), minWidth: 112) }
         }
         if canUndo {
-            Button(action: onUndo) {
+            Button(action: { LNHaptics.selection(); onUndo() }) {
                 face(Label("Undo", systemImage: "arrow.uturn.backward").labelStyle(.titleAndIcon), minWidth: 44)
             }
         }
@@ -668,7 +674,7 @@ struct RankGutView: View {
     }
 
     private var notGuessButton: some View {
-        Button { choosingPlace = true } label: {
+        Button { FaceliftHaptics.play(.open); choosingPlace = true } label: {
             Text(BestGuess.notIt(venue.name)).ln(13.5, .semibold).foregroundColor(LN.text)
                 .padding(.horizontal, 14).frame(minHeight: 44)
                 .background(Capsule().fill(LN.fill))
@@ -683,6 +689,7 @@ struct RankGutView: View {
                 ForEach(Array((guessAlternatives ?? []).prefix(3).enumerated()), id: \.offset) { _, p in
                     LNPlaceCard(name: p.name, meta: p.category.label.lowercased() + (p.area.map { " · \($0.lowercased())" } ?? ""),
                                 category: p.category) {
+                        LNHaptics.selection()
                         choosingPlace = false
                         onNotGuess(p)
                     }
@@ -864,7 +871,7 @@ struct RankCompareView: View {
         return layout {
             Menu {
                 ForEach([Bucket.loved, .fine, .meh], id: \.self) { b in
-                    Button(RankFunCopy.nightBand(b)) { night.onChange(b) }
+                    Button(RankFunCopy.nightBand(b)) { LNHaptics.selection(); night.onChange(b) }
                 }
             } label: {
                 Text(RankFunCopy.nightBand(night.band))
@@ -1054,7 +1061,7 @@ struct RankClimbView: View {
                 .foregroundColor(row.isNew ? LN.faceColor(.loved) : LN.text2)
                 .frame(minWidth: 26)
             if !typeSize.isAccessibilitySize {
-                RankThumb(category: row.category, image: images[row.id], url: urls[row.id], size: 48)
+                RankThumb(name: row.name, category: row.category, image: images[row.id], url: urls[row.id], size: 48)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.name).ln(15.5, .semibold)
@@ -1148,6 +1155,7 @@ struct RankClimbView: View {
 
     private func advance() {
         guard !finished else { return }
+        LNHaptics.selection()
         finished = true
         onDone()
     }

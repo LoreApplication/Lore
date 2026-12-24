@@ -118,12 +118,12 @@ struct PlacePageView: View {
             case .photos:
                 photoPages(shownPhotos.map(\.url), type: type).frame(height: Self.photoHeight)
             case .loading:
-                ExplorePhotoPlaceholder(type: type, glyphSize: 40).frame(height: Self.mapHeight)
+                LNSkyArt(place: type, name: shown.name).frame(height: Self.mapHeight)
                     .accessibilityHidden(true)
             case .map:
                 map(shown, type: type, height: Self.mapHeight)
             case .mark:
-                ExplorePhotoPlaceholder(type: type, glyphSize: 40).frame(height: Self.mapHeight)
+                LNSkyArt(place: type, name: shown.name).frame(height: Self.mapHeight)
                     .accessibilityHidden(true)
             }
         }
@@ -137,8 +137,8 @@ struct PlacePageView: View {
     private func photoPages(_ urls: [String], type: ExplorePlaceType) -> some View {
         TabView {
             ForEach(Array(urls.enumerated()), id: \.element) { i, url in
-                Button { pager = PhotoPage(index: i) } label: {
-                    PlaceThumb(face: PlaceFace(url: url, type: type), glyphSize: 40)
+                Button { FaceliftHaptics.play(.open); pager = PhotoPage(index: i) } label: {
+                    PlaceThumb(face: PlaceFace(url: url, type: type))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -248,7 +248,7 @@ struct PlacePageView: View {
     private func saveButton(_ shown: PlaceRef) -> some View {
         let savedOn = self.savedOn(shown)
         let isSaved = !savedOn.isEmpty
-        return Button { saving = true } label: {
+        return Button { FaceliftHaptics.play(.open); saving = true } label: {
             HStack(spacing: Theme.spaceSM) {
                 Image(systemName: isSaved ? "bookmark.fill" : "bookmark").accessibilityHidden(true)
                 Text(PlacePage.saveTitle(savedOn: savedOn))

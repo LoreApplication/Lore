@@ -455,7 +455,7 @@ struct NightRecapView: View {
                 } else {
                     route
                 }
-                RouteAddStopButton { editing = EditNightOpen(focus: .addStop) }
+                RouteAddStopButton { FaceliftHaptics.play(.open); editing = EditNightOpen(focus: .addStop) }
                     .padding(.horizontal, Self.textEdge - Self.cardEdge)
                     .disabled(deleting)
             }
@@ -551,7 +551,7 @@ struct NightRecapView: View {
     /// The cover, full bleed and 420 pt tall (`#nCover`), fading into the page. A tap opens the
     /// photos on it.
     private func coverPhoto(_ url: String) -> some View {
-        Button { pager = PhotoPage(index: 0) } label: {
+        Button { FaceliftHaptics.play(.open); pager = PhotoPage(index: 0) } label: {
             Color.clear
                 .frame(height: CGFloat(NightHeaderChrome.coverHeight))
                 .overlay(NightPagePhoto(url: url))
@@ -684,7 +684,7 @@ struct NightRecapView: View {
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
         if compareSourceId != nil {
-            Button { showCompare = true } label: { content }
+            Button { FaceliftHaptics.play(.open); showCompare = true } label: { content }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Shows who ranked what")
@@ -730,7 +730,7 @@ struct NightRecapView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.spaceSM), count: 3),
                       spacing: Theme.spaceSM) {
                 ForEach(Array(urls.enumerated()), id: \.offset) { i, url in
-                    Button { pager = PhotoPage(index: i) } label: {
+                    Button { FaceliftHaptics.play(.open); pager = PhotoPage(index: i) } label: {
                         Color.clear
                             .aspectRatio(1, contentMode: .fit)
                             .overlay(NightPagePhoto(url: url))
@@ -770,7 +770,7 @@ struct NightRecapView: View {
                         .accessibilityIdentifier("night.comments.retry")
                 }
             } else {
-            Button { showComments = true } label: {
+            Button { FaceliftHaptics.play(.open); showComments = true } label: {
                 Text(nightCommentsLink(total: comments.count, shown: shown.count))
                     .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.textSecondary)
                     .frame(minHeight: 44, alignment: .leading)
@@ -875,6 +875,7 @@ struct NightRecapView: View {
     }
 
     private func run(_ item: NightPageMenuItem) {
+        FaceliftHaptics.play(.open)
         switch item {
         case .addStop: editing = EditNightOpen(focus: .addStop)
         case .addPhotos: editing = EditNightOpen(focus: .photos)
@@ -889,6 +890,7 @@ struct NightRecapView: View {
 
     private func deleteNight() {
         guard !deleting else { return }
+        FaceliftHaptics.answer(adds: false)
         deleting = true
         deleteError = nil
         Task { @MainActor in
@@ -934,6 +936,7 @@ struct NightRecapView: View {
     @MainActor
     private func openShareCard() async {
         guard !openingShareCard else { return }
+        FaceliftHaptics.play(.open)
         openingShareCard = true
         defer { openingShareCard = false }
         let until = Date().addingTimeInterval(Self.shareCardPhotoWait)
@@ -1244,7 +1247,7 @@ extension NightRecapView {
 
     /// The cover as a print on the sky. A tap opens the photos on it.
     private func skyPhoto(_ url: String, aspect: CGFloat, radius: CGFloat) -> some View {
-        Button { pager = PhotoPage(index: 0) } label: {
+        Button { FaceliftHaptics.play(.open); pager = PhotoPage(index: 0) } label: {
             Color.clear
                 .aspectRatio(aspect, contentMode: .fit)
                 .overlay(NightPagePhoto(url: url))
@@ -1361,7 +1364,7 @@ extension NightRecapView {
         .frame(minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
         if compareSourceId != nil {
-            Button { showCompare = true } label: { content }
+            Button { FaceliftHaptics.play(.open); showCompare = true } label: { content }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Shows who ranked what")

@@ -462,6 +462,52 @@ final class NightViewTests: XCTestCase {
         XCTAssertTrue(NightView.shareNote.contains("private accounts are counted, not named"))
     }
 
+    // MARK: What the page's sky says
+
+    /// Whose night it was, then who with: "You" and "you" for the person looking.
+    func testTheWholeNightSaysWhoseItWasAndWhoWith() async throws {
+        let night = try await loadedNight()
+        let mine = night.whoLine(viewerId: owner, blockedIds: [])
+        XCTAssertEqual(mine.who, "You")
+        XCTAssertEqual(mine.with, "with Sam and leo_99")
+        let sams = night.whoLine(viewerId: sam.uppercased(), blockedIds: [])
+        XCTAssertEqual(sams.who, "Maya")
+        XCTAssertEqual(sams.with, "with you and leo_99")
+    }
+
+    /// The public version counts private people and never says whose night it was.
+    func testThePublicVersionsWhoLineIsTheOneItAlwaysHad() async throws {
+        let night = try await publicNight()
+        let line = night.whoLine(viewerId: stranger, blockedIds: [])
+        XCTAssertEqual(line.who, "")
+        XCTAssertEqual(line.with, "With Maya, leo_99 and 2 others")
+        XCTAssertNil(night.ownerPhotoURL)
+    }
+
+    /// The whole night's sky is over its last real place; the public version's says nothing about where.
+    func testOnlyTheWholeNightHasItsRealSky() async throws {
+        let whole = try await loadedNight()
+        XCTAssertEqual(whole.skyMoment?.stopName, "Corner Bar")
+        XCTAssertTrue(whole.dateLine.hasSuffix("East Village"), whole.dateLine)
+        let shared = try await publicNight()
+        XCTAssertNil(shared.skyMoment)
+        XCTAssertFalse(shared.dateLine.isEmpty)
+        XCTAssertFalse(shared.dateLine.contains("·"), shared.dateLine)
+    }
+
+    /// The timeline has a night's stops in order. Someone's place has nothing to open.
+    func testTheTimelinesStops() async throws {
+        let whole = try await loadedNight().stopRows
+        XCTAssertEqual(whole.map(\.name), ["Sam's apartment", "Corner Bar"])
+        XCTAssertEqual(whole.map(\.isPrivate), [true, false])
+        XCTAssertEqual(whole.map(\.isHighlight), [false, true])
+        let shared = try await publicNight().stopRows
+        XCTAssertEqual(shared.map(\.name), ["A private place", "Corner Bar"])
+        XCTAssertEqual(shared.map(\.time), ["7 PM", "9:30 PM"])
+        XCTAssertEqual(shared.map(\.isHighlight), [false, false])
+        XCTAssertEqual(shared.compactMap(\.area), [])
+    }
+
     // MARK: Layout
 
     /// At the largest text a starred one-word name broke mid-word ("West-" / "light") because the

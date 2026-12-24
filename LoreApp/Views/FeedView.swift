@@ -445,7 +445,7 @@ struct FeedView: View {
         if !LaunchFlags.exploreTab {
         HStack {
             Spacer()
-            Button(action: { findFriends = .browse }) {
+            Button(action: { FaceliftHaptics.play(.open); findFriends = .browse }) {
                 HStack(spacing: 5) {
                     Image(systemName: "person.badge.plus").font(Theme.caption)
                     Text("Find friends").font(Theme.caption).fontWeight(.semibold)
@@ -497,6 +497,7 @@ struct FeedView: View {
     /// would be a dead end. Without one it says so under the button.
     private func prepareInviteAndShare() async {
         guard !preparingInvite else { return }
+        FaceliftHaptics.play(.open)
         preparingInvite = true
         inviteError = nil
         await loadInviteCode()
@@ -826,8 +827,8 @@ extension FeedView {
 
     /// Opens a place on Explore's map, with the plus button's tap. With none, Explore as it is.
     fileprivate func openOnMap(_ place: WeekPlace?) {
-        guard let place else { return onOpenExplore() }
         FaceliftHaptics.play(.logTap)
+        guard let place else { return onOpenExplore() }
         onOpenPlace(place)
     }
 
@@ -845,10 +846,12 @@ extension FeedView {
                                      onOpen: { n in
                                          // A tile opens its night, the way the Last night sheet shows one.
                                          if let post = posts.first(where: { $0.id == n.id }) ?? weekMine.first(where: { $0.id == n.id }) {
+                                             FaceliftHaptics.play(.open)
                                              lastNight = LastNightRequest(nightDate: post.nightDate ?? n.nightDate, posts: [post])
                                          }
                                      },
                                      onAll: {
+                                         FaceliftHaptics.play(.open)
                                          let ids = Set(week.recap?.tiles.map(\.id) ?? [])
                                          let weekend = WeekRhythm.lastWeekend(before: Date(), calendar: .current)
                                          let all = LastNightRequest.weekendNights(posts: posts, mine: weekMine, weekend: weekend, tiles: ids)
@@ -892,6 +895,7 @@ extension FeedView {
             if let row = week.dayRow {
                 WeekLeadRow(kicker: row.kicker, title: row.title, line: row.line, photos: weekPhotos(row)) {
                     if row.photosAreNights, let id = row.photoKeys.first {
+                        FaceliftHaptics.play(.open)
                         let night = posts.first { $0.id == id } ?? weekMine.first { $0.id == id }
                         // Your own Only me night opens instead: there is nobody to send it to.
                         if let night, FeedPostCard.hidesSharing(night) {
@@ -925,6 +929,7 @@ extension FeedView {
             if let n = week.onThisDay {
                 WeekOnThisDayCard(night: n, photoURL: weekCover(n.id)) {
                     if let post = weekMine.first(where: { $0.id == n.id }) {
+                        FaceliftHaptics.play(.open)
                         lastNight = LastNightRequest(nightDate: post.nightDate ?? "", posts: [post])
                     }
                 }
@@ -1345,7 +1350,7 @@ struct FeedPostCard: View {
                        // The face and the name open the author's profile.
                        ownerRef: Self.authorRef(post),
                        onOpen: night.moment == nil ? nil : { setExpanded(true, haptic: true) },
-                       onPhotos: { showPhotos = true }) {
+                       onPhotos: { FaceliftHaptics.play(.open); showPhotos = true }) {
             FeedNightFooter(post: $post, showScore: showScore, compact: true)
         }
         .modifier(NightSkyZoomSource(id: post.id, namespace: zoom))
@@ -1558,6 +1563,7 @@ struct FeedNightFooter: View {
         if let source = taggedSourceId {
             let link = OverlapUI.taggedNightLink(ranked: RankedCopies.copy(of: source) != nil)
             TextLinkButton(title: OverlapUI.title(link)) {
+                FaceliftHaptics.play(.open)
                 switch link {
                 case .compare: showCompare = true
                 case .rankItToo: RankTooRouter.shared.request = post
@@ -1585,7 +1591,7 @@ struct FeedNightFooter: View {
             // Leave this night too, on a night you're tagged on.
             // Nothing to send from a night of yours that is Only me.
             ModerationMenu(target: moderationTarget, circled: false,
-                           onShare: FeedPostCard.hidesSharing(post) ? nil : { showShareCard = true },
+                           onShare: FeedPostCard.hidesSharing(post) ? nil : { FaceliftHaptics.play(.open); showShareCard = true },
                            onTry: tryAction,
                            onOnlyMe: isOwnPost && post.isServerNight ? { onlyMe = $0 } : nil,
                            confirmLeave: taggedSourceId == nil ? nil : $confirmLeave)
@@ -1679,13 +1685,9 @@ struct FeedNightSkyPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// False only while the page waits to fade in (Reduce Motion).
     @State private var shown: Bool
-    /// The top bar's chrome, from the words' frame. The frame itself isn't kept: it changes on
-    /// every scrolled frame, and storing it redrew the whole page each time.
-    @State private var headerChrome = NightHeaderChrome.state(titleMinY: 10_000, titleMaxY: 10_000, barBottom: 0)
     /// Redraws the bar's Share when your own night is switched.
     @ObservedObject private var ownVisibility = OwnNightVisibility.shared
 
-    static let scrollSpace = "feed-night-sky-scroll"
     /// The page's text edge, and the stops card's.
     static let textEdge: CGFloat = Theme.pageEdge
     static let cardEdge: CGFloat = 16
@@ -1717,26 +1719,14 @@ struct FeedNightSkyPage: View {
     }
 
     var body: some View {
-        GeometryReader { outer in
-            let safeTop = outer.safeAreaInsets.top
-            let barBottom = safeTop + CGFloat(NightHeaderChrome.barHeight)
-            ScrollView {
-                column(safeTop: safeTop)
-            }
-            .coordinateSpace(name: Self.scrollSpace)
-            .ignoresSafeArea(edges: .top)
-            .onPreferenceChange(NightTitleFrameKey.self) { frame in
-                let next = NightHeaderChrome.state(titleMinY: Double(frame.minY), titleMaxY: Double(frame.maxY),
-                                                   barBottom: Double(barBottom))
-                if next != headerChrome { headerChrome = next }
-            }
-            .overlay(alignment: .top) { bar(width: outer.size.width) }
+        NightSkyPageFrame(title: post.title, onClose: onClose) {
+            shareButton
+        } content: { safeTop in
+            column(safeTop: safeTop)
         }
         .opacity(shown ? 1 : 0)
         .background(Theme.background.ignoresSafeArea())
         .onAppear(perform: fadeIn)
-        // VoiceOver's two-finger scrub closes the night, as Close does.
-        .accessibilityAction(.escape) { onClose() }
         .fullScreenCover(item: $pager) { page in
             PhotoPagerView(urls: photos, startIndex: page.index)
         }
@@ -1771,8 +1761,8 @@ struct FeedNightSkyPage: View {
     private func column(safeTop: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             FeedNightSkyHeader(post: post, showScore: showScore, moment: moment,
-                               top: max(16, safeTop + CGFloat(NightHeaderChrome.gap)),
-                               onPhoto: { pager = PhotoPage(index: 0) })
+                               safeTop: safeTop,
+                               onPhoto: { FaceliftHaptics.play(.open); pager = PhotoPage(index: 0) })
             // Tagged on it: your take in one tap, before any scrolling. Your own: your friends' takes.
             if let nightId = post.nightId, post.isServerNight {
                 NightTakesPanel(nightId: nightId,
@@ -1805,22 +1795,89 @@ struct FeedNightSkyPage: View {
         .padding(.bottom, Theme.spaceXL * 2)
     }
 
-    private func bar(width: CGFloat) -> some View {
-        FeedNightSkyBar(title: post.title, state: headerChrome, width: width, onClose: onClose,
-                        onShare: FeedPostCard.hidesSharing(post) ? nil : { showShareCard = true })
+    /// Not on your own Only me night.
+    @ViewBuilder private var shareButton: some View {
+        if !FeedPostCard.hidesSharing(post) {
+            Button { FaceliftHaptics.play(.open); showShareCard = true } label: { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Share this night")
+        }
+    }
+}
+
+// MARK: - What a night's page is made of, for the feed's night and a shared link's (`NightView`)
+
+/// The page: it scrolls under the top bar, which gets its chrome and `title` once the words marked
+/// `.tracksNightTitle()` reach it. `content` is given the height of the status bar.
+struct NightSkyPageFrame<Trailing: View, Content: View>: View {
+    let title: String
+    let onClose: () -> Void
+    @ViewBuilder let trailing: () -> Trailing
+    @ViewBuilder let content: (CGFloat) -> Content
+    /// The top bar's chrome, from the words' frame. The frame itself isn't kept: it changes on
+    /// every scrolled frame, and storing it redrew the whole page each time.
+    @State private var chrome = NightHeaderChrome.state(titleMinY: 10_000, titleMaxY: 10_000, barBottom: 0)
+
+    init(title: String, onClose: @escaping () -> Void, @ViewBuilder trailing: @escaping () -> Trailing,
+         @ViewBuilder content: @escaping (CGFloat) -> Content) {
+        self.title = title
+        self.onClose = onClose
+        self.trailing = trailing
+        self.content = content
+    }
+
+    var body: some View {
+        GeometryReader { outer in
+            let safeTop = outer.safeAreaInsets.top
+            let barBottom = safeTop + CGFloat(NightHeaderChrome.barHeight)
+            ScrollView {
+                content(safeTop)
+            }
+            .coordinateSpace(name: NightSkyPage.scrollSpace)
+            .ignoresSafeArea(edges: .top)
+            .onPreferenceChange(NightTitleFrameKey.self) { frame in
+                let next = NightHeaderChrome.state(titleMinY: Double(frame.minY), titleMaxY: Double(frame.maxY),
+                                                   barBottom: Double(barBottom))
+                if next != chrome { chrome = next }
+            }
+            .overlay(alignment: .top) {
+                NightSkyPageBar(title: title, state: chrome, width: outer.size.width, onClose: onClose,
+                                trailing: trailing)
+            }
+        }
+        // VoiceOver's two-finger scrub closes the night, as Close does.
+        .accessibilityAction(.escape) { onClose() }
+    }
+}
+
+enum NightSkyPage {
+    static let scrollSpace = "feed-night-sky-scroll"
+}
+
+extension View {
+    /// The words the top bar takes its chrome and title from once they scroll up to it.
+    func tracksNightTitle() -> some View {
+        background {
+            GeometryReader { g in
+                Color.clear.preference(key: NightTitleFrameKey.self, value: g.frame(in: .named(NightSkyPage.scrollSpace)))
+            }
+        }
     }
 }
 
 /// The page's sky block: full bleed under the status bar, 34 pt corners at its foot. Room for the
-/// top bar's buttons, the moon between them, then the print (a tap opens the photos) and the words.
-private struct FeedNightSkyHeader: View {
-    let post: FeedPost
-    let showScore: Bool
-    let moment: NightSkyMoment
-    /// Where the top bar's buttons start, from the top of the screen.
-    let top: CGFloat
-    let onPhoto: () -> Void
+/// top bar's buttons, the moon between them, then `content`.
+struct NightSkyPageBlock<Content: View>: View {
+    let sky: NightSkySnapshot
+    /// The status bar's height.
+    let safeTop: CGFloat
+    /// The night's id, for the stars' drift. Nil: they hold still.
+    let drift: String?
+    @ViewBuilder let content: Content
     @Environment(\.colorScheme) private var scheme
+
+    /// Where the top bar's buttons start, from the top of the screen.
+    private var top: CGFloat { max(16, safeTop + CGFloat(NightHeaderChrome.gap)) }
 
     private var shape: UnevenRoundedRectangle {
         let radius = CGFloat(NightSkyV4Layout.pageSkyRadius)
@@ -1828,14 +1885,10 @@ private struct FeedNightSkyHeader: View {
     }
 
     var body: some View {
-        let sky = NightSkyCache.sky(moment)
-        NightSkyPanel(sky: sky, slot: NightSkyV4Layout.pageSlot(top: Double(top)), drift: post.nightId ?? post.id) {
+        NightSkyPanel(sky: sky, slot: NightSkyV4Layout.pageSlot(top: Double(top)), drift: drift) {
             VStack(alignment: .leading, spacing: 0) {
                 buttonRoom
-                printBlock
-                words(sky)
-                    .padding(.horizontal, 8)
-                    .padding(.top, 20)
+                content
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, CGFloat(NightSkyV4Layout.pagePrintInset))
@@ -1845,13 +1898,32 @@ private struct FeedNightSkyHeader: View {
         .shadow(color: NightSkyType.blockShadow(dark: scheme == .dark), radius: 17, x: 0, y: 14)
     }
 
-    /// The top bar's Close and Share float over this.
+    /// The top bar's buttons float over this.
     private var buttonRoom: some View {
         Color.clear
             .frame(maxWidth: .infinity)
             .frame(height: Theme.minTarget)
             .padding(.top, top)
             .accessibilityHidden(true)
+    }
+}
+
+/// A feed night's sky block: the print (a tap opens the photos), then the words.
+private struct FeedNightSkyHeader: View {
+    let post: FeedPost
+    let showScore: Bool
+    let moment: NightSkyMoment
+    let safeTop: CGFloat
+    let onPhoto: () -> Void
+
+    var body: some View {
+        let sky = NightSkyCache.sky(moment)
+        NightSkyPageBlock(sky: sky, safeTop: safeTop, drift: post.nightId ?? post.id) {
+            printBlock
+            words(sky)
+                .padding(.horizontal, 8)
+                .padding(.top, 20)
+        }
     }
 
     @ViewBuilder private var printBlock: some View {
@@ -1875,25 +1947,18 @@ private struct FeedNightSkyHeader: View {
                                    who: content.who, with: content.with, ownerRef: FeedPostCard.authorRef(post),
                                    skySpoken: NightSkyV4Words.skySpoken(sky, moment: moment), style: .page,
                                    nightId: post.nightId)
-            // The top bar gets its chrome once the words scroll up to it.
-            .background {
-                GeometryReader { g in
-                    Color.clear.preference(key: NightTitleFrameKey.self,
-                                           value: g.frame(in: .named(FeedNightSkyPage.scrollSpace)))
-                }
-            }
+            .tracksNightTitle()
     }
 }
 
-/// The page's top bar: Close and Share as glass circles over the sky. Once the words scroll up to
+/// The page's top bar: Close, and what the page puts across from it, as glass circles over the sky. Once the words scroll up to
 /// it, it gets its chrome and the night's name, small, between the buttons.
-private struct FeedNightSkyBar: View {
+private struct NightSkyPageBar<Trailing: View>: View {
     let title: String
     let state: NightHeaderChrome.State
     let width: CGFloat
     let onClose: () -> Void
-    /// Nil on your own Only me night.
-    let onShare: (() -> Void)?
+    let trailing: () -> Trailing
 
     var body: some View {
         HStack(spacing: 10) {
@@ -1901,11 +1966,7 @@ private struct FeedNightSkyBar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(NightSkyV4Words.closeLabel)
             Spacer(minLength: 0)
-            if let onShare {
-                Button(action: onShare) { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Share this night")
-            }
+            trailing()
         }
         .overlay { compactTitle }
         .padding(.horizontal, 16)
@@ -1938,8 +1999,10 @@ private struct FeedNightSkyBar: View {
 
 /// The stops on their timeline (the prototype's `.stops`): one card, a numbered dot for each stop
 /// on a rail, the last dot filled (the one the sky is over), the name, the time in mono.
-private struct FeedNightSkyStops: View {
+struct FeedNightSkyStops: View {
     let rows: [NightSkyV4Stop]
+    /// Each stop opens in Maps. Not on a night's public version.
+    var opensMaps = true
 
     var body: some View {
         if !rows.isEmpty {
@@ -1947,7 +2010,7 @@ private struct FeedNightSkyStops: View {
                 FaceliftSectionLabel(title: NightSkyV4Words.stopsTitle, trailing: NightSkyV4Stops.countLabel(rows.count))
                     .padding(.horizontal, 8)
                 VStack(spacing: 0) {
-                    ForEach(rows) { row in FeedNightSkyStopRow(row: row) }
+                    ForEach(rows) { row in FeedNightSkyStopRow(row: row, opensMaps: opensMaps) }
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 6)
@@ -1960,6 +2023,7 @@ private struct FeedNightSkyStops: View {
 /// One stop on the timeline. A tap opens it in Maps; someone's place has nothing to open.
 private struct FeedNightSkyStopRow: View {
     let row: NightSkyV4Stop
+    let opensMaps: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .caption) private var dotSize: CGFloat = CGFloat(NightSkyV4Stops.dotSize)
 
@@ -1968,7 +2032,7 @@ private struct FeedNightSkyStopRow: View {
     static let numberFont = Facelift.Fonts.mono(11.5, relativeTo: .caption2, medium: true)
 
     var body: some View {
-        if row.isPrivate {
+        if row.isPrivate || !opensMaps {
             line.accessibilityElement(children: .combine)
                 .accessibilityLabel(row.spoken)
         } else {
@@ -2027,15 +2091,20 @@ private struct FeedNightSkyStopRow: View {
         .padding(.vertical, Theme.spaceSM)
     }
 
-    private var name: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(row.name)
-                .font(Self.nameFont).foregroundColor(Theme.text)
+    @ViewBuilder private var name: some View {
+        if typeSize.isAccessibilitySize {
+            NightStopName(name: row.name, highlight: row.isHighlight, font: Self.nameFont)
                 .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-            if row.isHighlight {
-                Image(systemName: "star.fill")
-                    .font(Theme.caption).foregroundStyle(Facelift.Gradients.pastel)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(row.name)
+                    .font(Self.nameFont).foregroundColor(Theme.text)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if row.isHighlight {
+                    Image(systemName: "star.fill")
+                        .font(Theme.caption).foregroundStyle(Facelift.Gradients.pastel)
+                }
             }
         }
     }

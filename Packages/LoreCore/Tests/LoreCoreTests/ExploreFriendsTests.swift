@@ -73,12 +73,11 @@ final class ExploreFriendsTests: XCTestCase {
     func testCardsSayWhenUnlessTheTitleHasSaidIt() {
         let lastNight = latest(["2026-12-22"])
         XCTAssertEqual(lastNight.window, .lastNight)
-        XCTAssertFalse(lastNight.cardsSayWhen)
+        XCTAssertFalse(time(lastNight.nights, .lastNight).cardsSayWhen)
+        XCTAssertTrue(time(lastNight.nights, .allTime).cardsSayWhen, "the title says no time, so the card does")
         XCTAssertTrue(ExploreNightWords.spoken(lastNight.nights[0], now: wednesday, calendar: nyc).contains("Last night"),
                       "VoiceOver still says it")
-        for dates in [["2026-12-22", "2026-12-20"], ["2026-12-22", "2026-12-10"], ["2026-11-20"]] {
-            XCTAssertTrue(latest(dates).cardsSayWhen, "\(latest(dates).window)")
-        }
+        for window in [ExploreTimeWindow.week, .month] { XCTAssertTrue(time(lastNight.nights, window).cardsSayWhen) }
     }
 
     func testLastNightRunsToSevenInTheMorning() {
@@ -165,20 +164,35 @@ final class ExploreFriendsTests: XCTestCase {
     // MARK: Words
 
     func testTheTitleSaysWhatYoureLookingAt() {
-        let some = latest(["2026-12-22"]), none = latest([])
+        let nights = [night("sam", "2026-12-22")]
+        let some = time(nights, .lastNight), none = time([], .allTime)
         XCTAssertEqual(ExplorePeekCopy.title(some, phase: .loaded), "Last night")
         XCTAssertEqual(ExplorePeekCopy.title(some, phase: .loading), "Last night", "nights already here keep their title")
+        // The control and the title never disagree, whatever nights there are.
+        for dates in [["2026-12-22"], ["2026-12-22", "2026-12-19"], ["2026-12-03"], ["2026-08-01"]] {
+            let friends = dates.map { night($0, $0) }
+            for asked in ExploreTimeWindow.allCases {
+                let t = time(friends, asked)
+                let title = ExplorePeekCopy.title(t, first: .friend, phase: .loaded)
+                XCTAssertEqual(title, t.window == .allTime ? "Latest from friends" : t.window.title, "\(dates) \(asked)")
+            }
+        }
         XCTAssertEqual(ExplorePeekCopy.spokenTitle(some, phase: .loaded), "Your friends' nights, last night")
         XCTAssertEqual(ExplorePeekCopy.title(none, phase: .loading), ExplorePeekCopy.loadingTitle)
         XCTAssertEqual(ExplorePeekCopy.title(none, phase: .loaded), "Where your friends go")
         XCTAssertEqual(ExplorePeekCopy.title(none, first: .pick, phase: .loaded), "Nights to try")
         XCTAssertEqual(ExplorePeekCopy.title(none, first: .crowd, phase: .failed), "Nights to try")
-        XCTAssertEqual(ExplorePeekCopy.title(none, first: .mine, phase: .loaded), "Your nights")
+        XCTAssertEqual(ExplorePeekCopy.title(none, first: .mine, phase: .loaded), "Your nights around here")
+        XCTAssertEqual(ExplorePeekCopy.title(time([], own: [night("me", "2026-12-22", kind: .mine)], .week), first: .mine, phase: .loaded),
+                       "This week")
         XCTAssertEqual(ExploreTimeWindow.allCases.map(\.title), ["Last night", "This week", "This month", "All time"])
-        let old = latest(["2026-08-01"])
-        XCTAssertEqual(ExplorePeekCopy.title(old, phase: .loaded), "Your friends' latest", "true however old they are")
-        XCTAssertEqual(ExplorePeekCopy.spokenTitle(old, phase: .loaded), "Your friends' latest")
+        XCTAssertEqual(ExplorePeekCopy.spokenTitle(time(nights, .allTime), phase: .loaded), "Latest from friends")
+        // Everything that can be a heading on the page at once.
+        let headings = [ExplorePeekCopy.latestTitle, ExplorePeekCopy.picksTitle, ExplorePeekCopy.ownTitle, ExplorePeekCopy.loadingTitle,
+                        ExplorePeekCopy.picksShelfTitle] + ExploreSection.allCases.map(\.title) + ExploreTimeWindow.allCases.map(\.title)
+        XCTAssertEqual(Set(headings.map { $0.lowercased() }).count, headings.count, "no two the same")
         for line in [ExplorePeekCopy.latestTitle, ExplorePeekCopy.emptyLine, ExplorePeekCopy.placesTitle, ExplorePeekCopy.picksTitle,
+                     ExplorePeekCopy.picksShelfTitle, ExplorePeekCopy.ownTitle,
                      ExplorePeekCopy.loadingTitle, ExplorePeekCopy.loadFailedLine] + ExploreTimeWindow.allCases.map(\.title) {
             XCTAssertNil(line.range(of: #"\d|tonight|quiet|enough"#, options: [.regularExpression, .caseInsensitive]), line)
         }
@@ -191,14 +205,15 @@ final class ExploreFriendsTests: XCTestCase {
                   row: [ExploreRoute]) -> String? {
             ExplorePeekCopy.subtitle(time(friends, own: own, asked), row: row)
         }
-        XCTAssertEqual(line([sam], row: [sam]), "Your friends' nights")
-        XCTAssertEqual(line([sam], row: [sam, pick]), "Your friends' nights, then some to try")
+        XCTAssertEqual(line([sam], asked: .lastNight, row: [sam]), "Your friends' nights")
+        XCTAssertEqual(line([sam], asked: .lastNight, row: [sam, pick]), "Your friends' nights, then some to try")
         let old = night("old", "2026-08-01")
         XCTAssertNil(line([old], row: [old]), "the title has said whose")
         XCTAssertEqual(line([old], row: [old, pick]), "And some nights to try")
         XCTAssertEqual(line([old], asked: .lastNight, row: [old]), "None from last night, so this goes further back")
         XCTAssertNil(line([], row: [pick]), "each card says it's suggested")
         XCTAssertNil(line([], own: [mine], row: [mine]))
+        XCTAssertEqual(line([], own: [mine], asked: .week, row: [mine]), "Your nights")
         XCTAssertEqual(line([], own: [night("me", "2026-08-01", kind: .mine)], asked: .week, row: [pick]),
                        "None of yours from this week, so the map goes further back")
         XCTAssertNil(line([], row: []))

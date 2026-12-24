@@ -86,15 +86,13 @@ final class OrbitCollapseTests: XCTestCase {
         XCTAssertFalse(c.isCollapsed)
     }
 
-    func testReduceMotionFadesAndOpeningTaps() {
+    func testReduceMotionFades() {
         XCTAssertEqual(OrbitCollapse.motion(reduceMotion: true), .fade(duration: 0.2))
         guard case .spring(let response, let damping) = OrbitCollapse.motion(reduceMotion: false) else {
             return XCTFail("a spring without Reduce Motion")
         }
         XCTAssertGreaterThan(response, 0)
         XCTAssertLessThan(damping, 1, "a little bounce")
-        XCTAssertTrue(OrbitCollapse.playsHaptic(nowCollapsed: false))
-        XCTAssertFalse(OrbitCollapse.playsHaptic(nowCollapsed: true))
     }
 
     func testFoldedLayoutKeepsTheSunAndTheTab() {

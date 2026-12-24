@@ -1,5 +1,6 @@
 import AuthenticationServices
 import LoreCore
+import SwiftUI
 import XCTest
 @testable import LoreApp
 
@@ -15,7 +16,8 @@ final class AppleSignInTests: XCTestCase {
     private static let accepted = (200, FakeSignUpServer.session)
 
     override func setUp() async throws {
-        session = .begin()
+        // Signing in marks the phone as having had an account.
+        session = .begin(also: [AccountOnThisPhone.key])
         server = FakeSignUpServer()
         start()
         realVisits = LocationManager.shared.visits
@@ -142,6 +144,119 @@ final class AppleSignInTests: XCTestCase {
     func testAppleSignUpOnlyNeedsAUsername() {
         XCTAssertNil(AccountForm.usernameProblem("dana"))
         XCTAssertEqual(AccountForm.usernameProblem("  "), "Choose a username.")
+    }
+
+    // MARK: Someone who may already have an account (Hide My Email)
+
+    /// Apple's new login, on another id than the account made with an email.
+    private static let hiddenEmailLogin =
+        (200, #"{"access_token":"apple-access","refresh_token":"apple-refresh","user":{"id":"66666666-6666-4666-8666-666666666666"}}"#)
+
+    /// The window `ScreenElements.read` is drawing in, read again after a tap.
+    private func labelsNow() throws -> [String] {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let drawn = scenes.flatMap(\.windows).first { !$0.isHidden && $0.frame.height == 1_600 }
+        let root = try XCTUnwrap(drawn?.rootViewController?.view)
+        return ScreenElements.labels(ScreenElements.elements(in: root))
+    }
+
+    /// The name page asks before anything is made. "Log in to it" ends Apple's new login and opens
+    /// Log in. Nothing is deleted: the server has no delete that spares a login with a profile.
+    func testTheNamePageAsksAndLogInToItLeavesTheNewLogin() throws {
+        try ScreenElements.read(LoginView(auth: AuthModel(), appleSignUp: .madeUp)) { elements in
+            let labels = ScreenElements.labels(elements)
+            XCTAssertTrue(labels.contains(HaveAccountCard.question), "\(labels)")
+            XCTAssertTrue(labels.contains(FirstRunCopy.continueAction), "someone new just goes on")
+            XCTAssertFalse(labels.contains(AccountForm.switchTitle(.signUp)), "asked once")
+            let logIn = try XCTUnwrap(ScreenElements.button(HaveAccountCard.action, in: elements))
+            XCTAssertTrue(logIn.accessibilityActivate())
+            RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+            let after = try labelsNow()
+            XCTAssertTrue(after.contains("Log in with the email you joined with."), "\(after)")
+            XCTAssertTrue(after.contains("Forgot password?"), "\(after)")
+            XCTAssertFalse(after.contains(HaveAccountCard.question))
+        }
+        XCTAssertEqual(requests("/auth/v1/logout").map(\.auth), ["Bearer new-access"])
+        XCTAssertFalse(SignUpStub.requests.contains { $0.method == "POST" && $0.path == "/rest/v1/users" }, "nothing made")
+        XCTAssertEqual(requests("/rest/v1/rpc/delete_my_account").count, 0)
+    }
+
+    func testTheFormAsksToo() throws {
+        try ScreenElements.read(LoginView(auth: AuthModel(), appleSignUp: .madeUp, username: "maya")) { elements in
+            let labels = ScreenElements.labels(elements)
+            XCTAssertTrue(labels.contains(HaveAccountCard.question), "\(labels)")
+            XCTAssertNotNil(ScreenElements.button("Sign up", in: elements), "\(labels)")
+            XCTAssertFalse(labels.contains("Password"))
+            XCTAssertFalse(labels.contains(AccountForm.switchTitle(.signUp)))
+        }
+        try ScreenElements.read(LoginView(auth: AuthModel(), startsOn: .signUp)) { elements in
+            XCTAssertFalse(ScreenElements.labels(elements).contains(HaveAccountCard.question),
+                           "only once Apple has answered")
+            XCTAssertNotNil(ScreenElements.button(AccountForm.switchTitle(.signUp), in: elements))
+        }
+    }
+
+    func testLoggingInAfterLeavingOpensTheAccountTheyHad() async throws {
+        start(token: Self.hiddenEmailLogin)
+        let auth = AuthModel()
+        let held = try await held(by: auth)
+        await api.dropAppleSignUp(held)
+        XCTAssertEqual(requests("/auth/v1/logout").map(\.auth), ["Bearer apple-access"])
+        XCTAssertFalse(auth.isLoggedIn)
+        server.loginExists = true
+        server.profileUsername = "maya"
+        let problem = await auth.signIn(email: "maya@example.com", password: server.password)
+        XCTAssertNil(problem)
+        XCTAssertEqual(auth.currentUsername, "maya")
+        XCTAssertEqual(api.userId, FakeSignUpServer.uid)
+        XCTAssertFalse(SignUpStub.requests.contains { $0.method == "POST" && $0.path == "/rest/v1/users" },
+                       "no second account")
+    }
+
+    /// Ending the new login is best effort: with no connection the person still gets to Log in.
+    func testLeavingOfflineStillLeavesThePhoneSignedOut() async throws {
+        let auth = AuthModel()
+        let held = try await held(by: auth)
+        SignUpStub.start { _ in (0, "") }
+        await api.dropAppleSignUp(held)
+        XCTAssertFalse(auth.isLoggedIn)
+        XCTAssertTrue(session.keychain.isEmpty)
+    }
+
+    func testAppleOfflineSaysSoAndAsksNothing() async {
+        start(token: (0, ""))
+        guard case let .failed(problem) = await AuthModel().signInWithApple(idToken: "t", nonce: "n") else {
+            return XCTFail("should fail")
+        }
+        XCTAssertEqual(problem, "No connection. Try again.")
+        XCTAssertTrue(session.keychain.isEmpty)
+    }
+
+    /// iOS closed Lore on the username step: the next launch is signed out with nothing kept, and
+    /// Apple's button comes back to the same question.
+    func testClosedAtTheUsernameStepAsksAgainNextTime() async throws {
+        _ = try await held(by: AuthModel())
+        let next = AuthModel()
+        XCTAssertFalse(next.isLoggedIn)
+        XCTAssertTrue(session.keychain.isEmpty)
+        XCTAssertFalse(AccountOnThisPhone().hasHadAccount)
+        _ = try await held(by: next)
+        XCTAssertFalse(SignUpStub.requests.contains { $0.method == "POST" && $0.path == "/rest/v1/users" })
+    }
+
+    /// Someone new is never slowed down. Where there has been an account, one more tap on Sign up.
+    func testOnlyAPhoneThatHadAnAccountStopsBeforeMakingOne() {
+        XCTAssertTrue(AccountForm.finishesAppleAtOnce(.signUp, username: "maya", hasHadAccount: false))
+        XCTAssertFalse(AccountForm.finishesAppleAtOnce(.signUp, username: "maya", hasHadAccount: true))
+        XCTAssertFalse(AccountForm.finishesAppleAtOnce(.signUp, username: " ", hasHadAccount: false))
+        XCTAssertFalse(AccountForm.finishesAppleAtOnce(.signIn, username: "maya", hasHadAccount: false))
+    }
+
+    func testLogInSaysWhichLoginOnlyAfterLeavingApple() {
+        XCTAssertEqual(LoginView.subtitle(.signIn, nightHeld: true, leftApple: true),
+                       "Log in with the email you joined with.")
+        XCTAssertEqual(LoginView.subtitle(.signIn, nightHeld: false), "Welcome back.")
+        XCTAssertEqual(LoginView.subtitle(.signUp, nightHeld: false, leftApple: true), "Create your account.")
     }
 
     // MARK: Apple's sheet

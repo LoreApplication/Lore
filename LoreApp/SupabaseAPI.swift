@@ -2277,6 +2277,13 @@ final class SupabaseAPI {
     /// account with no profile.
     struct AppleSignUp {
         fileprivate let auth: SBAuthResponse
+        #if DEBUG
+        /// ScreenshotHarness and tests: a login with no profile yet, with made-up tokens.
+        static var madeUp: AppleSignUp {
+            AppleSignUp(auth: SBAuthResponse(accessToken: "new-access", refreshToken: "new-refresh",
+                                             user: SBUser(id: "55555555-5555-4555-8555-555555555555")))
+        }
+        #endif
     }
 
     /// Swaps Apple's identity token for a session, as the App Clip does (`ClipAPI`). Nil: signed in to
@@ -7713,6 +7720,28 @@ extension SupabaseAPI {
         } catch {
             try Task.checkCancellation()
             return try await fetchCircle(userId: id)
+        }
+    }
+
+    /// The people who follow you, newest first (500 at most), from `my_followers()`
+    /// (supabase/migrations/20261224190000_remove_follower.sql). Nil until that's on the server.
+    func fetchFollowers() async throws -> [SBFriend]? {
+        guard isLoggedIn else { return nil }
+        do {
+            let data = try await call("/rest/v1/rpc/my_followers", method: "POST", body: [:])
+            return SupabaseAPI.removingBlocked(try decode([SBFriend].self, data), blocked: blockedIds, id: { $0.id })
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+    }
+
+    /// Takes away one person's follow of you, and any request of theirs still waiting. Your own
+    /// follow of them stays, and they aren't told. Fine to send twice.
+    func removeFollower(_ followerId: String) async throws {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        _ = try await call("/rest/v1/rpc/remove_follower", method: "POST", body: ["p_follower": followerId])
+        await MainActor.run {
+            NotificationCenter.default.post(name: SupabaseAPI.followRequestsChanged, object: nil)
         }
     }
 

@@ -347,7 +347,7 @@ struct PeopleRowView: View {
     @ScaledMetric(relativeTo: .body) private var face: CGFloat = 44
 
     var body: some View {
-        Button(action: onTap) {
+        Button(action: { FaceliftHaptics.play(.open); onTap() }) {
             HStack(spacing: Facelift.Space.md) {
                 avatar
                 VStack(alignment: .leading, spacing: 2) {

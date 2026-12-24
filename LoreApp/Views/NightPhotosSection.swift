@@ -123,7 +123,10 @@ struct NightPhotosSection: View {
                                 .resizable().scaledToFill()
                                 .frame(width: tile, height: tile)
                                 .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
-                            Button(action: { if images.indices.contains(i) { images.remove(at: i) } }) {
+                            Button(action: {
+                                FaceliftHaptics.answer(adds: false)
+                                if images.indices.contains(i) { images.remove(at: i) }
+                            }) {
                                 Image(systemName: "xmark.circle.fill")
                                     .font(Theme.body)
                                     .foregroundColor(Theme.onScrim)
@@ -459,7 +462,7 @@ struct PhotoStrip: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(Array(urls.enumerated()), id: \.offset) { i, url in
-                    Button { opened = PhotoPage(index: i) } label: {
+                    Button { FaceliftHaptics.play(.open); opened = PhotoPage(index: i) } label: {
                         AsyncImage(url: URL(string: url)) { phase in
                             switch phase {
                             case .success(let image):
@@ -534,6 +537,14 @@ struct PhotoPagerView: View {
         _index = State(initialValue: min(max(startIndex, 0), max(count - 1, 0)))
     }
 
+    /// One light tick for each photo swiped to. "Set as cover" moves `index` itself, and stays quiet.
+    private var swiped: Binding<Int> {
+        Binding(get: { index }, set: { new in
+            if new != index { FaceliftHaptics.selection() }
+            index = new
+        })
+    }
+
     static var couldNotLoad: some View {
         Label("Couldn't load this photo", systemImage: "exclamationmark.triangle")
             .font(.footnote)
@@ -544,7 +555,7 @@ struct PhotoPagerView: View {
         ZStack(alignment: .top) {
             Color.black.ignoresSafeArea()
 
-            TabView(selection: $index) {
+            TabView(selection: swiped) {
                 ForEach(0..<count, id: \.self) { i in
                     page(i)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

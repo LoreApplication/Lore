@@ -1328,6 +1328,31 @@ final class FakeStore {
                                                        "created_at": Self.now()])
             }
             return .json(200, true)
+        case "my_followers":
+            guard let me else { return .json(200, [Any]()) }
+            let mine = (tables["follows"] ?? []).filter { row in
+                let who = str(row["follower_id"])
+                return sameId(str(row["following_id"]), me) && !blocked(by: who, of: me) && !blocked(by: me, of: who)
+            }
+            let newest = mine.sorted { (str($0["created_at"]) ?? "") > (str($1["created_at"]) ?? "") }
+            let rows: [[String: Any]] = newest.compactMap { (row: FakeRow) -> [String: Any]? in
+                let who = str(row["follower_id"])
+                guard let user = (tables["users"] ?? []).first(where: { sameId(str($0["id"]), who) }) else { return nil }
+                return ["id": who ?? "", "username": user["username"] ?? "",
+                        "display_name": user["display_name"] ?? NSNull(), "avatar_url": user["avatar_url"] ?? NSNull(),
+                        "followed_at": row["created_at"] ?? NSNull(), "i_follow_back": follows(me, who)]
+            }
+            return .json(200, rows)
+        case "remove_follower":
+            guard let me, let who = str(args["p_follower"]) else { return .error(401, "42501", "Not signed in.") }
+            let had = follows(who, me)
+            tables["follows"] = (tables["follows"] ?? []).filter {
+                !(sameId(str($0["follower_id"]), who) && sameId(str($0["following_id"]), me))
+            }
+            tables["follow_requests"] = (tables["follow_requests"] ?? []).filter {
+                !(sameId(str($0["requester_id"]), who) && sameId(str($0["target_id"]), me))
+            }
+            return .json(200, had)
         case "set_account_private":
             guard let me else { return .error(401, "42501", "Not signed in") }
             let on = bool(args["p_private"])

@@ -170,11 +170,11 @@ struct ImportNightsView: View {
                                onTime: { imports.setTime($0, $1) },
                                onAddPlace: { imports.addPlace($0) },
                                onlyMe: Binding(get: { card.onlyMe }, set: { imports.setOnlyMe($0) }),
-                               onKeep: { rank(card) },
-                               onSkip: { Task { await imports.skip() } },
+                               onKeep: { FaceliftHaptics.answer(); rank(card) },
+                               onSkip: { FaceliftHaptics.selection(); Task { await imports.skip() } },
                                onClose: close,
                                photos: photoImages,
-                               onTogglePhoto: { imports.togglePhoto($0) },
+                               onTogglePhoto: { FaceliftHaptics.selection(); imports.togglePhoto($0) },
                                preparing: preparing)
                     // A new card starts at its top, with its own menus and text field.
                     .id(card.id)
@@ -395,7 +395,7 @@ struct ImportSourcesView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, Theme.spaceLG)
         } actions: {
-            PrimaryButton(title: "Find my nights →", disabled: !canFind, action: onFind)
+            PrimaryButton(title: "Find my nights →", disabled: !canFind) { FaceliftHaptics.answer(); onFind() }
         }
     }
 
@@ -693,6 +693,7 @@ struct ImportCardView: View {
     private func openPhotos(from stopId: String) {
         let ids = importPagerPhotoIds(card.stops, startingAt: stopId)
         guard !ids.isEmpty else { return }
+        FaceliftHaptics.play(.open)
         pager = PagerPhotos(ids: ids)
     }
 
@@ -868,6 +869,7 @@ struct ImportCardView: View {
     }
 
     private func remove(_ stop: MatchedStop) {
+        FaceliftHaptics.answer(adds: false)
         if expanded == stop.id { expanded = nil }
         onRemoveStop(stop.id)
     }
@@ -1075,7 +1077,7 @@ struct ImportPill: View {
     private static let shape = RoundedRectangle(cornerRadius: 22)
 
     var body: some View {
-        Button(action: action) {
+        Button(action: { FaceliftHaptics.selection(); action() }) {
             HStack(spacing: Theme.spaceXS) {
                 if let icon { Image(systemName: icon).accessibilityHidden(true) }
                 Text(title).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -1108,7 +1110,7 @@ struct ImportChoiceRow: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button(action: { FaceliftHaptics.selection(); action() }) {
             HStack(alignment: .center, spacing: Theme.spaceMD) {
                 Image(systemName: isGuess ? "largecircle.fill.circle" : "circle")
                     .font(Theme.body).foregroundColor(isGuess ? Theme.accent : Theme.textSecondary)

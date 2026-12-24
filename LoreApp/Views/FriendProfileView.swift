@@ -70,7 +70,7 @@ struct ProfileLink<Label: View>: View {
 
     var body: some View {
         if let ref {
-            Button(action: { if let open { open(ref) } else { shown = ref } }) { label() }
+            Button(action: { FaceliftHaptics.play(.open); if let open { open(ref) } else { shown = ref } }) { label() }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens their profile")
                 .sheet(item: $shown) { ref in
@@ -722,6 +722,8 @@ struct FriendProfileView: View {
     @StateObject private var model: FriendProfileModel
     @Environment(\.nightScoresVisible) private var showScores
     @State private var confirmUnfollow: UnfollowPrompt?
+    @ObservedObject private var followers = FollowersStore.shared
+    @State private var removing: RemoveFollowerPrompt?
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Nights, Spots or Map, under their #1 night.
     @State private var tab: ProfileTab = .nights
@@ -764,7 +766,12 @@ struct FriendProfileView: View {
         // No title: the header already shows the name and @username, as your own Profile
         // does. A "@username" title as well repeated it (and was clipped at the top).
         .navigationBarTitleDisplayMode(.inline)
-        .task { await model.load() }
+        .task {
+            // A screenshot's profile is given up front, and nothing loads.
+            let given = model.profile != nil
+            await model.load()
+            if !given, !model.isMe { await followers.loadIfNeeded() }
+        }
         .signedPhotoReload(id: model.userId) { await model.resignPhotos() }
         .onReceive(BlockList.shared.$ids) { ids in Task { await model.blockListChanged(ids) } }
         .toolbar {
@@ -772,11 +779,19 @@ struct FriendProfileView: View {
             // state through `blockListChanged`, so there is nothing to do here afterwards.
             ToolbarItem(placement: .navigationBarTrailing) {
                 if let target = model.moderationTarget {
-                    ModerationMenu(target: target, circled: false)
+                    ModerationMenu(target: target, circled: false, askRemoveFollower: askRemoveFollower)
                 }
             }
         }
         .unfollowConfirmation($confirmUnfollow) { _ in Task { await model.unfollow() } }
+        .removeFollowerConfirmation($removing, store: followers)
+    }
+
+    /// "Remove follower" in the ••• menu, only while they're known to follow you.
+    private var askRemoveFollower: Binding<Bool>? {
+        guard let person = followers.person(model.userId) else { return nil }
+        return Binding(get: { removing != nil },
+                       set: { if $0 { removing = RemoveFollowerPrompt(person: person) } })
     }
 
     // MARK: Profile v2
@@ -839,7 +854,7 @@ struct FriendProfileView: View {
         if action == .nothing {
             face.accessibilityHidden(true)
         } else {
-            Button { showAvatar = true } label: { face }
+            Button { FaceliftHaptics.play(.open); showAvatar = true } label: { face }
                 .buttonStyle(.plain)
                 .accessibilityLabel(action.accessibilityLabel ?? "Profile photo")
                 .accessibilityHint(action.accessibilityHint ?? "")
@@ -1016,7 +1031,7 @@ struct FriendProfileView: View {
         if action == .nothing {
             AvatarView(url: model.avatarURL, initial: model.initial, size: 64, bg: personFaceColor("u:" + model.userId.lowercased()))
         } else {
-            Button { showAvatar = true } label: {
+            Button { FaceliftHaptics.play(.open); showAvatar = true } label: {
                 AvatarView(url: model.avatarURL, initial: model.initial, size: 64, bg: personFaceColor("u:" + model.userId.lowercased()))
                     .contentShape(Circle())
             }

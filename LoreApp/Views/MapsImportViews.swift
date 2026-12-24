@@ -486,8 +486,8 @@ private struct MapsReviewRow: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : AnyLayout(HStackLayout(spacing: Theme.spaceLG))
         return layout {
-            TextLinkButton(title: MapsImportCopy.findAction, action: onFind)
-            Button(action: onSkip) {
+            TextLinkButton(title: MapsImportCopy.findAction, action: { FaceliftHaptics.play(.open); onFind() })
+            Button(action: { FaceliftHaptics.selection(); onSkip() }) {
                 Text(MapsImportCopy.skipAction)
                     .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                     .minTapTarget()
@@ -702,6 +702,7 @@ struct SaveToWantToTrySheet: View {
     private func save() {
         let placeName = typedName
         guard !placeName.isEmpty, !saving else { return }
+        FaceliftHaptics.answer()
         saving = true
         errorText = nil
         let draft = WantToTryDraft(placeName: placeName, lat: current.latitude, lng: current.longitude)

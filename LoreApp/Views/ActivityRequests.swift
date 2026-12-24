@@ -32,7 +32,7 @@ struct ActivityRequestsSection: View {
                     FaceliftSectionLabel(title: "Follow requests")
                     Spacer()
                     if let title = Self.seeAllTitle(requests.count) {
-                        Button(action: onSeeAll) {
+                        Button(action: { FaceliftHaptics.play(.open); onSeeAll() }) {
                             Text(title)
                                 .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
                                 .minTapTarget(alignment: .trailing)

@@ -255,7 +255,9 @@ struct LoreApp: App {
 /// - `route-were-you-there`, `route-added` (each `-dark`): your night's shared route with "I was there"
 ///   on a friend's stop, and that stop once it's yours (RouteWereYouThereViews.swift).
 /// - `signup-first-launch`: a new install's first screen, Sign up. `signup-invited` (`-dark`):
-///   sign-up opened from an invite link holding a spot on WV Holiday Bar Crawl.
+///   sign-up opened from an invite link holding a spot on WV Holiday Bar Crawl. `signup-apple`,
+///   `signup-apple-form` (each `-dark`): after Continue with Apple with no account found, the name
+///   page and the form, asking "Already have a Lore account?".
 ///   Each `night…` screen also takes `-dark` (`night-public-dark`): dark appearance.
 /// - `who`: "Who was there?" empty: the search field, the people you go out with most as faces,
 ///   and the contacts row when it's needed.
@@ -629,6 +631,8 @@ struct ScreenshotHarness: View {
             // New Year's: the look, the card and first run's photos step (NewYearsLookViews.swift).
             case let name where NewYearsShot.screens.contains(name): NewYearsShot(name: name)
             case let name where NightAskShots.screens.contains(name): NightAskShotScreen(name: name)
+            // Who follows you, and "Remove Sam?" (FollowersList.swift).
+            case let name where FollowersShot.screens.contains(name): FollowersShot(name: name)
             // Activity's own rows: "Were you there?", a friend's new nights, a year ago tonight.
             case let name where ActivityPromptShots.screens.contains(name): ActivityPromptShotScreen(name: name)
             // A shared night's route: "I was there" on a friend's stop, and just after it.
@@ -1202,9 +1206,9 @@ struct ScreenshotHarness: View {
     /// The night the `night` screens show: made-up people and places.
     private static let demoLinkedNight: LinkedNight = {
         func stop(_ i: Int, _ name: String, _ category: Category, _ area: String, _ minutes: Int,
-                  highlight: Bool = false) -> SBStopRow {
+                  highlight: Bool = false, at spot: (Double, Double)? = nil) -> SBStopRow {
             SBStopRow(id: nil, name: name, category: category.rawValue, subtype: nil, area: area,
-                      highlight: highlight, sortOrder: i, timeMinutes: minutes, latitude: nil, longitude: nil)
+                      highlight: highlight, sortOrder: i, timeMinutes: minutes, latitude: spot?.0, longitude: spot?.1)
         }
         func profile(_ id: String, _ username: String, _ name: String?) -> SBProfile {
             SBProfile(id: id, username: username, phone: nil, displayName: name, bio: nil, avatarUrl: nil,
@@ -1216,7 +1220,8 @@ struct ScreenshotHarness: View {
                             createdAt: "", stops: [
                                 stop(0, "Dumpling House", .dinner, "Lower East Side", 19 * 60),
                                 stop(1, "Corner Bar", .drinks, "East Village", 21 * 60 + 30),
-                                stop(2, "Disco Basement", .club, "Bushwick", 30, highlight: true),
+                                stop(2, "Disco Basement", .club, "Bushwick", 30, highlight: true,
+                                     at: (40.7033, -73.9240)),
                             ], users: nil, nightPhotos: nil, nightTags: nil, visibility: "public")
         return LinkedNight(night: night, taggedIds: [demoSam.id, leo, dee],
                            profiles: [owner: profile(owner, "mayaf", "Maya Fields"),

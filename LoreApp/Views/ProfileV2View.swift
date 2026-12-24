@@ -285,6 +285,7 @@ struct ProfileV2TabBar: View {
     private func button(_ tab: ProfileV2Tab) -> some View {
         let selected = tab == selection
         return Button {
+            if !selected { FaceliftHaptics.play(.tab) }
             withAnimation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)) { selection = tab }
         } label: {
             Text(tab.title.lowercased())
@@ -1337,23 +1338,41 @@ extension FriendRef {
 // MARK: - Following
 
 /// The people you follow, from "Following" on your profile: names only, no counts. A tap opens
-/// their profile. (Who follows you isn't readable from the app: `follows` only shows the follows
-/// you made.)
+/// their profile. Beside them, once the server has `my_followers`, who follows you, each with a
+/// quiet Remove (FollowersList.swift).
 struct FollowingListSheet: View {
     @Binding var isPresented: Bool
+    @ObservedObject var followers: FollowersStore = .shared
+    @State var tab: FollowListTab = .following
+    /// Set by the sheet's own Remove; screenshots start with one.
+    @State var removing: RemoveFollowerPrompt? = nil
+    /// Screenshots: who you follow, so nothing loads.
+    var fixture: [SBFriend]? = nil
     @State private var people: [SBFriend]? = nil
     @State private var failed = false
+
+    private var waiting: Bool {
+        tab == .following ? people == nil && !failed : followers.isWaiting
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                content
-                    .padding(.horizontal, Theme.pageEdge).padding(.vertical, Theme.spaceLG)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                    if followers.isOffered { FollowListTabs(selection: $tab) }
+                    if tab == .followers {
+                        FollowersList(store: followers) { removing = RemoveFollowerPrompt(person: $0) }
+                    } else {
+                        content
+                    }
+                }
+                .padding(.horizontal, Theme.pageEdge).padding(.vertical, Theme.spaceLG)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .loaderFades(people == nil && !failed)
+            .loaderFades(waiting)
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Following")
+            // The tabs say it once they're there.
+            .navigationTitle(followers.isOffered ? "" : FollowersCopy.followingTab)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -1362,7 +1381,14 @@ struct FollowingListSheet: View {
             }
         }
         .friendProfileHost()
-        .task { if people == nil { await load() } }
+        .removeFollowerConfirmation($removing, store: followers)
+        .task {
+            if let fixture { people = fixture }
+            if people == nil { await load() }
+        }
+        .task { if fixture == nil { await followers.load() } }
+        // Gone from the server between two loads: back to the one list.
+        .onChange(of: followers.isOffered) { _, offered in if !offered { tab = .following } }
     }
 
     @ViewBuilder private var content: some View {
@@ -1375,23 +1401,7 @@ struct FollowingListSheet: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(people, id: \.id) { friend in
-                        ProfileLink(ref: FriendRef(friend)) {
-                            HStack(spacing: Theme.spaceMD) {
-                                AvatarView(url: friend.avatarUrl, initial: String(friend.username.prefix(1)).uppercased(),
-                                           size: 40, bg: personFaceColor("u:" + friend.id.lowercased()))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(friend.displayName?.isEmpty == false ? friend.displayName! : friend.username)
-                                        .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    WrappingText("@\(friend.username)")
-                                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.vertical, Theme.spaceSM)
-                            .frame(minHeight: Theme.minTarget)
-                            .contentShape(Rectangle())
-                        }
+                        FollowListPerson(friend: friend)
                         Rectangle().fill(Theme.border).frame(height: 1)
                     }
                 }
@@ -1486,7 +1496,7 @@ struct NightsFilmStrip: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 5) {
                 ForEach(rows) { row in
-                    Button { onOpen(row.id) } label: { frame(row) }
+                    Button { FaceliftHaptics.play(.open); onOpen(row.id) } label: { frame(row) }
                         .buttonStyle(.plain)
                         .accessibilityLabel(PeopleSharedCopy.tileLabel(title: row.title, date: row.date, score: row.score)
                             + OwnNightVisibility.shared.spokenSuffix(row.id))
@@ -1521,8 +1531,7 @@ struct NightsFilmStrip: View {
 
     private func frame(_ row: FriendSharedNightRow) -> some View {
         ZStack(alignment: .topLeading) {
-            Color(red: 0x1A / 255, green: 0x17 / 255, blue: 0x16 / 255)
-            if let url = row.coverURL { ProfilePhoto(url: url) }
+            if let url = row.coverURL { ProfilePhoto(url: url) } else { LNSkyArt(seed: row.title, category: nil) }
             LinearGradient(stops: [.init(color: Color.black.opacity(0.28), location: 0),
                                    .init(color: .clear, location: 0.26), .init(color: .clear, location: 0.44),
                                    .init(color: Color(red: 8 / 255, green: 6 / 255, blue: 5 / 255).opacity(0.9), location: 1)],
@@ -1569,11 +1578,10 @@ struct FriendOneNightCard: View {
     }
 
     var body: some View {
-        Button(action: onOpen) {
+        Button(action: { FaceliftHaptics.play(.open); onOpen() }) {
             HStack(spacing: 12) {
                 ZStack {
-                    Facelift.Colors.fill
-                    if let url = row.coverURL { ProfilePhoto(url: url) }
+                    if let url = row.coverURL { ProfilePhoto(url: url) } else { LNSkyArt(seed: row.title, category: nil) }
                 }
                 .frame(width: 72, height: 72)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

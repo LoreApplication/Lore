@@ -1176,7 +1176,7 @@ struct RevealStepView: View {
             LNButton(title: doneTitle ?? "Done", style: .solid, action: onDone)
                 .accessibilityIdentifier("reveal.done")
             if offersShareLink {
-                Button { showShareCard = true } label: {
+                Button { FaceliftHaptics.play(.open); showShareCard = true } label: {
                     Text("Share the card").ln(15, .medium).foregroundColor(LN.text2)
                         .padding(.vertical, 8).frame(maxWidth: .infinity)
                 }

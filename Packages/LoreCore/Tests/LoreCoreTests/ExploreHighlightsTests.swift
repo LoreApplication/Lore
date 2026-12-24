@@ -200,6 +200,14 @@ final class ExploreHighlightsTests: XCTestCase {
         XCTAssertEqual(deathAndCo.placeType, .cocktailBar)
     }
 
+    /// The night sky that stands in for a photo shows the kind of place.
+    func testEveryPlaceTypeHasAKindForItsPicture() {
+        for type in ExplorePlaceType.allCases where type != .other { XCTAssertNotEqual(type.category, .other, "\(type)") }
+        XCTAssertEqual(ExplorePlaceType.wineBar.category, .drinks)
+        XCTAssertEqual(ExplorePlaceType.lateNight.category, .dinner)
+        XCTAssertEqual(ExplorePlaceType.other.category, .other)
+    }
+
     func testMapGlyphsMatchTheRecommendations() {
         for rec in NightRecommendation.Category.allCases {
             let type = ExplorePlaceType(rec)

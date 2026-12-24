@@ -424,7 +424,7 @@ struct NightsView: View {
                                                          bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }),
                                    fresh: model.justAdded == ev.id,
                                    widestRank: model.db.eveningRank.count, ownNightId: ev.id)
-                        .onTapGesture { recapId = ev.id }
+                        .onTapGesture { FaceliftHaptics.play(.open); recapId = ev.id }
                         // Dips under a finger like the cards do (it never completes, so the tap and
                         // the long-press menu below still win).
                         .pressDip()
@@ -476,6 +476,7 @@ struct NightsView: View {
     }
 
     private func prepareShare(_ ev: Evening) {
+        FaceliftHaptics.play(.open)
         // Share on another night before this one's photos come back: only the last tap opens
         // the editor, and its night id always goes with its own data (`LatestRequest`).
         let ticket = shareRequest.begin(ev.id)

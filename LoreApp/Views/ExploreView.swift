@@ -6,7 +6,7 @@ import LoreCore
 // (low, or the whole screen; ExplorePanelView.swift).
 //
 // - The low sheet stays low: a title and one row of small night cards. Your friends' nights lead, and
-//   the title says how far back they go: "last night", "this week" (`ExploreLatest`). With too
+//   the title is the time control's ("last night"), or "latest from friends" on all time. With too
 //   few of them the row goes on with suggested nights, each labelled. Swiping moves the map to each
 //   night and draws its route; a tap opens it.
 // - Pulled up: your open plans, then `ExploreSection`: your friends' nights, where they go, what's
@@ -339,9 +339,9 @@ struct ExploreView: View {
                                bottomInset: ExploreView.legalInset(sheet: sheetHeight, total: total,
                                                                    topBar: topBarHeight > 0 ? topBarHeight : nil),
                                savedDots: LaunchFlags.weekRhythm ? weekSaved.dots : [],
-                               onSelect: { id in if let id { select(id) } },
-                               onHighlight: { openArea($0) },
-                               onFace: { area, night in openArea(area, at: night) },
+                               onSelect: { id in if let id { openNightCard(id) } },
+                               onHighlight: { FaceliftHaptics.play(.open); openArea($0) },
+                               onFace: { area, night in FaceliftHaptics.play(.open); openArea(area, at: night) },
                                onTapOutside: { backToCity() },
                                onMovedByHand: {
                                    if !movedByHand { movedByHand = true }
@@ -488,7 +488,10 @@ struct ExploreView: View {
     // MARK: Search bar and the locate button
 
     private var searchBar: some View {
-        Button(action: { withAnimation(.easeOut(duration: reduceMotion ? 0 : 0.2)) { searchOpen = true } }) {
+        Button(action: {
+            FaceliftHaptics.play(.open)
+            withAnimation(.easeOut(duration: reduceMotion ? 0 : 0.2)) { searchOpen = true }
+        }) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
                 ViewThatFits(in: .horizontal) {
@@ -516,6 +519,7 @@ struct ExploreView: View {
     /// Explore again is back in your home area.
     private var locateButton: some View {
         Button(action: {
+            FaceliftHaptics.selection()
             glidedId = nil
             userCoordinate = LocationManager.shared.lastKnownCoordinate ?? userCoordinate
             awaitingFix = userCoordinate == nil
@@ -695,7 +699,7 @@ struct ExploreView: View {
         }
     }
 
-    /// "last night": when the nights in front of you were, in the facelift's lowercase Gelasio italic.
+    /// "latest from friends", or the time you picked ("last night"), in the facelift's lowercase Gelasio italic.
     /// VoiceOver hears whose, too.
     private var headline: some View {
         let glow = Color(uiColor: ExploreInk.glow(scheme == .dark))
@@ -706,7 +710,7 @@ struct ExploreView: View {
                 .frame(width: 8, height: 8)
                 .shadow(color: glow, radius: 4)
                 .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + titleDotLift }
-            Text(SpruceTitle.text(ExplorePeekCopy.title(lists.latest, first: first, phase: loadPhase)))
+            Text(SpruceTitle.text(ExplorePeekCopy.title(lists.time, first: first, phase: loadPhase)))
                 .font(Self.titleFont)
                 .foregroundColor(Theme.text)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
@@ -714,7 +718,7 @@ struct ExploreView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ExplorePeekCopy.spokenTitle(lists.latest, first: first, phase: loadPhase))
+        .accessibilityLabel(ExplorePeekCopy.spokenTitle(lists.time, first: first, phase: loadPhase))
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("explore.title")
     }
@@ -726,7 +730,7 @@ struct ExploreView: View {
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .tabSkyScrim()
-            PrimaryButton(title: ExplorePeekCopy.findFriends) { findingFriends = true }
+            PrimaryButton(title: ExplorePeekCopy.findFriends) { FaceliftHaptics.play(.open); findingFriends = true }
                 .accessibilityIdentifier("explore.findFriends")
         }
         .padding(.horizontal, Theme.spaceXL).padding(.top, Theme.spaceSM)
@@ -913,7 +917,7 @@ struct ExploreView: View {
                 .font(Self.smallFont).foregroundColor(Color(uiColor: ExploreInk.crowdText(scheme == .dark)))
         case .friend, .mine:
             OnlyMeDated(nightId: r.kind == .mine ? r.nightId : nil) {
-                Text(ExploreNightWords.byline(r, saysWhen: !small || lists.latest.cardsSayWhen, now: explore.now()))
+                Text(ExploreNightWords.byline(r, saysWhen: !small || lists.time.cardsSayWhen, now: explore.now()))
                     .font(Self.smallFont).foregroundColor(Theme.textSecondary)
             }
         }
@@ -961,7 +965,7 @@ struct ExploreView: View {
             if !lists.places.isEmpty {
                 section(which.title)
                 ForEach(lists.places.prefix(Self.placeLimit)) { place in
-                    ExploreFriendPlaceRow(place: place) { openPlace(place.place) }
+                    ExploreFriendPlaceRow(place: place) { FaceliftHaptics.play(.open); openPlace(place.place) }
                 }
             }
         case .nearby:
@@ -1005,7 +1009,7 @@ struct ExploreView: View {
             section(ExploreSection.places.title)
             if let plan { planPiece(plan, of: built) }
             if !lists.picks.isEmpty {
-                ExploreSubhead(text: ExplorePeekCopy.picksTitle)
+                ExploreSubhead(text: ExplorePeekCopy.picksShelfTitle)
                 nightTiles(lists.picks)
             }
             ForEach(shelves) { shelf in
@@ -1109,7 +1113,7 @@ struct ExploreView: View {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 ForEach(places.prefix(6), id: id) { place in
                     let shown = spot(place)
-                    ExploreSuggestionCard(spot: shown) { openPlace(shown.place) }
+                    ExploreSuggestionCard(spot: shown) { FaceliftHaptics.play(.open); openPlace(shown.place) }
                 }
             }
             .padding(.horizontal, Theme.spaceXL)
@@ -1117,6 +1121,7 @@ struct ExploreView: View {
             photoRow(places, id: id) { place in
                 let shown = spot(place)
                 placeTile(name: shown.place.name, line: shown.place.area, type: shown.type) { photo(place) } action: {
+                    FaceliftHaptics.play(.open)
                     openPlace(shown.place)
                 }
             }
@@ -1165,7 +1170,7 @@ struct ExploreView: View {
     }
 
     private func routeRow(_ r: ExploreRoute) -> some View {
-        Button(action: { select(r.id) }) {
+        Button(action: { openNightCard(r.id) }) {
             HStack(spacing: Theme.spaceMD) {
                 routeBadge(r, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
@@ -1350,7 +1355,11 @@ struct ExploreView: View {
             if ids.count > 1, ids.contains(r.id) {
                 ExploreCardPager(routes: routes, page: $pageId, start: r.id) { route in focusCard(route) }
                     .onChange(of: pageId) { _, id in
-                        if let id, id != selectedId { select(id) }
+                        // Swiped to another night: a tap already has the id here.
+                        if let id, id != selectedId {
+                            FaceliftHaptics.selection()
+                            select(id)
+                        }
                     }
                     .accessibilityElement(children: .contain)
                     .accessibilityAction(named: Text("Next night")) { step(1) }
@@ -1467,7 +1476,7 @@ struct ExploreView: View {
                 }
             }
             if r.kind == .mine, let id = r.nightId {
-                Button("See the night") { recapId = id }
+                Button("See the night") { FaceliftHaptics.play(.open); recapId = id }
                     .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
                     .frame(minHeight: 44)
             }
@@ -1526,7 +1535,7 @@ struct ExploreView: View {
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .tabSkyScrim()
-            ForEach(spots) { spot in ExploreSuggestionCard(spot: spot) { openPlace(spot.place) } }
+            ForEach(spots) { spot in ExploreSuggestionCard(spot: spot) { FaceliftHaptics.play(.open); openPlace(spot.place) } }
         }
         .padding(.horizontal, Theme.spaceXL)
     }

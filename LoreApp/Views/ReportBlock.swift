@@ -18,6 +18,8 @@ struct ModerationMenu: View {
     let target: ReportTarget
     /// True draws the round button used on feed cards; false a bare glyph for rows and nav bars.
     var circled = true
+    /// The 44 pt glass circle of a night page's top bar, over its sky.
+    var onGlass = false
     /// Runs once a block is saved, for a view that should close or reload when that happens.
     var onBlocked: (() -> Void)? = nil
     /// The feed card's •••: Share first, on any night (your own too), then Report and Block.
@@ -32,6 +34,9 @@ struct ModerationMenu: View {
     /// turns this on. The caller shows the question with `.leaveNight(_:isPresented:onLeft:)`. A
     /// binding, not a second closure: callers pass `onBlocked` as a trailing closure.
     var confirmLeave: Binding<Bool>? = nil
+    /// Set on the profile of someone who follows you: adds "Remove follower", which turns this on.
+    /// The caller asks, with `.removeFollowerConfirmation(_:)`.
+    var askRemoveFollower: Binding<Bool>? = nil
 
     @State private var showReport = false
     @State private var confirmBlock = false
@@ -59,6 +64,11 @@ struct ModerationMenu: View {
                         if let confirmLeave {
                             Button(action: { confirmLeave.wrappedValue = true }) {
                                 Label("Leave this night", systemImage: "person.crop.circle.badge.minus")
+                            }
+                        }
+                        if let askRemoveFollower {
+                            Button(action: { askRemoveFollower.wrappedValue = true }) {
+                                Label(FollowersCopy.menuItem, systemImage: "person.badge.minus")
                             }
                         }
                         Button(action: { showReport = true }) {
@@ -99,13 +109,17 @@ struct ModerationMenu: View {
         }
     }
 
-    private var glyph: some View {
-        Image(systemName: "ellipsis")
-            .font(onShare == nil && onTry == nil ? Theme.caption : Theme.body).fontWeight(.semibold)
-            .foregroundColor(Theme.textSecondary)
-            .roundGlyph(filled: circled)
-            // The full 44 pt everywhere: beside a comment, a person and a request it was 34.
-            .minTapTarget()
+    @ViewBuilder private var glyph: some View {
+        if onGlass {
+            FaceliftCircle(symbol: "ellipsis", glass: true)
+        } else {
+            Image(systemName: "ellipsis")
+                .font(onShare == nil && onTry == nil ? Theme.caption : Theme.body).fontWeight(.semibold)
+                .foregroundColor(Theme.textSecondary)
+                .roundGlyph(filled: circled)
+                // The full 44 pt everywhere: beside a comment, a person and a request it was 34.
+                .minTapTarget()
+        }
     }
 
     private func block() {

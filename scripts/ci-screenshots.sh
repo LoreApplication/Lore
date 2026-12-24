@@ -40,6 +40,7 @@ overlap-settings overlap-settings-failed
 login-failed signup-after-failed-login age-gate-signup age-gate-ask-again age-gate-confirm
 age-gate-under-18 feed-card place-callout follow-requests unfollow-confirm
 share-editor feed-card-end share-editor-end feed-card-dark place-callout-dark
+followers followers-dark followers-remove followers-remove-dark followers-remove-private-dark followers-empty-dark followers-failed-dark
 follow-requests-dark unfollow-confirm-dark share-editor-dark feed-card-end-dark share-editor-end-dark
 whats-new whats-new-dark whats-new-end
 share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
@@ -76,8 +77,10 @@ share-end share-end-dark share-end-solo profile-v2-nights-untagged night-page-so
 added-night added-night-dark added-night-noshots added-last-night added-last-night-dark
 night-take night-take-dark night-take-in night-take-in-dark night-takes-own night-takes-own-dark
 signup-first-launch signup-invited signup-invited-dark
+signup-apple signup-apple-dark signup-apple-form signup-apple-form-dark
 stop-search-map stop-search-map-dark
 night-card night-card-dark night-card-plain night-card-plain-dark
+night night-dark night-friend night-friend-dark night-public night-public-dark night-gone night-gone-dark
 night-page night-page-dark night-page-details night-page-details-dark lists-dark
 lists-detail-empty-dark lists-detail-dark lists-add-places-dark lists-want-to-try lists-want-to-try-dark
 place-photos place-photos-dark place-map place-map-dark place-new place-new-dark place-unknown place-unknown-dark
@@ -128,6 +131,7 @@ rank-compare@2 rank-night@2 rank-night-dark@2
 log-draft@2 log-empty@2 stop-search-map@2 who-selected@2 who-contacts@2 who-contacts@3 who-faster@2
 who-faster@3 who-invite-batch@2 autodraft-card@2 autodraft-photo-ask@2 autodraft-photo-ask@3 autodraft-log@2
 login-failed@2 age-gate-signup@2 signup-after-failed-login@2 signup-first-launch@2 signup-first-launch@3
+signup-apple@2 signup-apple-form@2
 signup-invited@2 signup-invited@3 signup-invited-dark@2 report-form@2 report-sent@2 added-night@2
 added-night-dark@2 share-end@2 share-end-dark@2 import-sources@2 import-card-open@3 import-card-open-dark@2
 lists-bars-only@2 lists@2 place-photos@2 place-map@2 feed-own@2 nav-feed@2 nav-activity@2 feed-quiet-own@2
@@ -138,6 +142,7 @@ people-web-40@5 people-web-follows@4 people-web-follows@5 people-web-xl@4 people
 people-web-friend@3 people-list@3 people-list-empty@3 profile-v2-friend@2 profile-v2-friend@3
 shelf-own@2 shelf-own-dark@2 shelf-own-card@2 shelf-own-hidden@3 shelf-friend@2 shelf-friend-dark@2
 night-card@2 night-card-plain@2 empty-profile-nights@2 empty-profile-gallery@2 empty-profile-gallery-solo@3 empty-profile-gallery-solo@4 night-page-solo@2 night-page-solo@3
+night@2 night-friend@2 night-public@2
 invite-who@2 invite-who-added@2 invite-who-new@2 invite-who-new-picked@2
 hof-reveal-marked@2 hof-night@2 hof-profile@2 hof-profile-friend@3 hof-feed@2
 prompts-activity@2"

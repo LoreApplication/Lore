@@ -296,6 +296,7 @@ struct PeopleSearchView: View {
             header("Your nights")
             ForEach(myNights) { night in
                 Button(action: {
+                    FaceliftHaptics.play(.open)
                     remember(.query(trimmed))
                     onNight?(night.id)
                 }) {
@@ -672,12 +673,14 @@ struct PeopleSearchView: View {
     }
 
     private func openPlace(_ place: SearchPlace) {
+        FaceliftHaptics.play(.open)
         remember(.place(name: place.name, meta: place.metaLine, latitude: place.coordinate?.latitude,
                         longitude: place.coordinate?.longitude))
         onPlace?(place)
     }
 
     private func openContacts() {
+        FaceliftHaptics.play(.open)
         contactsOpen = true
         focused = false
         contactState = ContactSync.permissionStatus()
@@ -725,6 +728,7 @@ struct PeopleSearchView: View {
 
     private func invite(_ contact: DeviceContact?) {
         guard inviteDraft == nil else { return }
+        FaceliftHaptics.play(.open)
         inviteNote = nil
         Task {
             var code = SupabaseAPI.shared.myInviteCode

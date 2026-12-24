@@ -5,7 +5,7 @@ import LoreCore
 
 // Explore's pictures. A night has its own post photos, the ones the feed already loaded and signed (no
 // new server call), else a Look Around picture of its first place (`ExploreNightPhoto`). A place has its
-// own, cached, or a soft placeholder in its type's colour while that loads or when there's none.
+// own, cached. While either loads, or when there's none, Lore's night sky stands in (`LNSkyArt`).
 
 /// The night photos the app already has, by night id: the feed records its cards' photos here
 /// as it loads them, so Explore's card for the same night can lead with them.
@@ -178,26 +178,8 @@ struct ExploreAppleMapsTag: View {
     }
 }
 
-/// The soft stand-in while a picture loads, or when there's none: the type's colour and glyph.
-struct ExplorePhotoPlaceholder: View {
-    let type: ExplorePlaceType
-    var glyphSize: CGFloat = 28
-
-    var body: some View {
-        // A place with no known type takes the map's glow: in grey it looked like a picture that
-        // didn't load.
-        let ink = Color(uiColor: type == .other ? ExploreInk.heat : ExploreInk.place(type))
-        ZStack {
-            LinearGradient(colors: [ink.opacity(0.55), ink.opacity(0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            Image(systemName: type.symbolName)
-                .font(.system(size: glyphSize, weight: .semibold))
-                .foregroundColor(.white.opacity(0.85))
-        }
-    }
-}
-
 /// A night's picture: its own photo, else a Look Around picture of its first place (tagged
-/// "Apple Maps"), else the placeholder. Fills the frame it's given.
+/// "Apple Maps"), else its night sky (`LNSkyArt`). Fills the frame it's given.
 struct ExploreNightPhoto: View {
     let route: ExploreRoute
     @ObservedObject private var index = ExplorePhotoIndex.shared
@@ -205,12 +187,11 @@ struct ExploreNightPhoto: View {
     @State private var lookAround: UIImage?
 
     private var firstStop: ExploreStop? { route.stops.first }
-    private var type: ExplorePlaceType { firstStop?.placeType ?? .other }
 
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                ExplorePhotoPlaceholder(type: type, glyphSize: min(geo.size.height * 0.28, 30))
+                LNSkyArt(night: route)
                 if let url = index.cover(nightId: route.nightId), let u = URL(string: url) {
                     AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
                         if let image = phase.image {
@@ -251,7 +232,7 @@ struct ExploreNightPhoto: View {
 }
 
 /// A recommendation's picture through `RecommendationPlaces` (one Apple Maps lookup, cached),
-/// tagged "Apple Maps" when it's a Look Around picture, else the placeholder.
+/// tagged "Apple Maps" when it's a Look Around picture, else a night sky with its kind.
 struct ExploreRecPhoto: View {
     let rec: NightRecommendation
     @State private var image: UIImage?
@@ -259,7 +240,7 @@ struct ExploreRecPhoto: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                ExplorePhotoPlaceholder(type: ExplorePlaceType(rec.category), glyphSize: min(geo.size.height * 0.28, 34))
+                LNSkyArt(place: ExplorePlaceType(rec.category), name: rec.name)
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
@@ -290,7 +271,7 @@ struct ExplorePlacePhoto: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                ExplorePhotoPlaceholder(type: type, glyphSize: min(geo.size.height * 0.28, 34))
+                LNSkyArt(place: type, at: coordinate)
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)

@@ -510,7 +510,7 @@ struct WhoSuggestionsView: View {
     /// The backup, and the contacts row when it's needed.
     private func searchCard(_ row: WhoContactsRow?) -> some View {
         WhoOptionCard(selected: false) {
-            Button(action: onSearch) {
+            Button(action: { FaceliftHaptics.play(.open); onSearch() }) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold))
                         .accessibilityHidden(true)
@@ -534,7 +534,7 @@ struct WhoSuggestionsView: View {
         let size = big ? WhoLook.bigMiniCard : WhoLook.miniCard
         return WhoOptionCard(selected: false) {
             HStack(alignment: .top, spacing: 12) {
-                Button { showingCard = true } label: {
+                Button { FaceliftHaptics.play(.open); showingCard = true } label: {
                     NightInviteCard(data: card, withNames: withNames)
                         .scaleEffect(size.width / NightInviteCard.size.width, anchor: .topLeading)
                         .frame(width: size.width, height: size.height, alignment: .topLeading)

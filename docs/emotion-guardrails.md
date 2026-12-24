@@ -67,6 +67,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 ### Profile
 - **Evoke:** self-expression. **Avoid:** a popularity contest.
 - No follower or following counts on any profile, yours or a friend's (copy lint checks this).
+- **Followers** (Noah, Dec 24 2026; `FollowersCopy`): beside Following on your own profile, as names, never a number. Remove is quiet, asks once and says what happens; the person isn't told.
 - Like counts on profile night cards: Ben hasn't decided yet (Dec 14), so they stay as they are on main for now.
 - Badges celebrate what you did ("Night owl"). They don't compare you with a named friend ("more than Sam").
 - The **friend leaderboard** stays (Ben, Dec 14). It also shows a Beli-style "Top x% in NYC" rank. Keep both warm: lead with what you did, never say how far behind anyone is, and leave out people with nothing to show yet.
@@ -77,7 +78,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 ### Map / Tonight / explore
 - **Evoke:** anticipation. **Avoid:** pressure and creepiness.
 - Never live locations, and never "out right now". A friend's night shows only once it's posted, and only if you can already read it.
-- Explore is where your friends have been going, and somewhere to go yourself (Noah, Dec 23 2026: "now there's not enough to do"). Friends' nights come first, with whose they were and when. The row leads with the latest and says when it was ("last night", "this week", `ExploreLatest`). One small time control at the top (Noah, Dec 24) filters the map and the sheet together; it opens on all time. A time with nothing in it opens up to one that has something, and the sheet says so plainly (`ExploreTimeFilter`). There are no time tabs, and no title says "tonight" over nights that aren't. The closest people's nights lead (`ExploreLead`). What you opened stays on your phone.
+- Explore is where your friends have been going, and somewhere to go yourself (Noah, Dec 23 2026: "now there's not enough to do"). Friends' nights come first, with whose they were and when. The row leads with the latest (`ExploreLatest`). Its title always agrees with the time control: the time you picked ("last night"), or "latest from friends" on all time, where each card has its own date. One small time control at the top (Noah, Dec 24) filters the map and the sheet together; it opens on all time. A time with nothing in it opens up to one that has something, and the sheet says so plainly (`ExploreTimeFilter`). There are no time tabs, and no title says "tonight" over nights that aren't. The closest people's nights lead (`ExploreLead`). What you opened stays on your phone.
 - Then the places friends have been (`ExploreFriendPlace`): "Sam and Ava have been", never a number, never when, and never that anyone is there.
 - Then what's popular around here, places to try and your own nights (`ExploreSection`). A section with nothing in it isn't shown, and nothing says there isn't enough. With no friend's night, one line says how to see them here, with one button, Find friends.
 - Suggested nights ("A pick · suggested", `ExplorePicks`) and spots never say or imply anyone went, never have a face or a score, and never light the map.

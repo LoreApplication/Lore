@@ -1593,6 +1593,16 @@ final class SupabaseAPI {
             if case .http(_, let code, _) = self { return code == "42501" }
             return false
         }
+        /// A row names something the database doesn't have (23503).
+        var isMissingReference: Bool {
+            if case .http(_, let code, _) = self { return code == "23503" }
+            return false
+        }
+        /// The tag names someone whose account is gone: no later try can save it.
+        var isTaggedAccountGone: Bool {
+            guard isMissingReference, case .http(_, _, let message) = self else { return false }
+            return message.contains("night_tags_tagged_user_id_fkey")
+        }
         /// PostgREST has no function with this name and argument (PGRST202), or Postgres
         /// reports the function itself is undefined (42883).
         var isMissingUsernameCheck: Bool {
@@ -2987,16 +2997,17 @@ final class SupabaseAPI {
         do {
             _ = try await call("/rest/v1/night_tags", method: "POST", body: rows, prefer: "return=minimal")
             return NightTagSendResult(left: waiting)
-        } catch let error as Err where error.isUniqueViolation && rows.count > 1 {
+        } catch let error as Err where (error.isUniqueViolation || error.isMissingReference) && rows.count > 1 {
             // Sent again after a try whose reply was lost: some of these tags are already there
             // (night, person and stop are unique), and Postgres refuses the whole batch for them.
-            // One at a time, a 23505 counts as saved.
+            // One at a time, a 23505 counts as saved. One person who deleted their account refuses
+            // the batch the same way (23503), and kept everyone else's tag from ever saving.
             var failed: [PendingNightTag] = []
             var reason = ""
             for (row, t) in zip(rows, rowTags) {
                 do {
                     _ = try await call("/rest/v1/night_tags", method: "POST", body: [row], prefer: "return=minimal")
-                } catch let e as Err where e.isUniqueViolation {
+                } catch let e as Err where e.isUniqueViolation || e.isTaggedAccountGone {
                     continue
                 } catch {
                     failed.append(t)
@@ -3005,8 +3016,8 @@ final class SupabaseAPI {
             }
             return NightTagSendResult(failureLine: failed.isEmpty ? nil : nightTagsFailedMessage(count: failed.count, reason: reason),
                                       left: failed + waiting)
-        } catch let error as Err where error.isUniqueViolation {
-            return NightTagSendResult(left: waiting)   // the one tag is already there
+        } catch let error as Err where error.isUniqueViolation || error.isTaggedAccountGone {
+            return NightTagSendResult(left: waiting)   // the one tag is already there, or can't be
         } catch {
             return NightTagSendResult(failureLine: nightTagsFailedMessage(count: rows.count,
                                                                           reason: plainMessage(error, fallback: "Try again.")),
@@ -3946,7 +3957,8 @@ final class SupabaseAPI {
     /// of the people they follow (`follows.follower_id = me`). Scoped by owner, newest 300
     /// nights, never the whole `stops` table.
     /// Throws an HTTP error whose `isMissingColumn` is true while the stop_coordinates migration is unapplied.
-    func fetchMapNights(friends: Bool) async throws -> [SBNight] {
+    /// `named` fills in each friend's username, from `public_profiles`.
+    func fetchMapNights(friends: Bool, named: Bool = true) async throws -> [SBNight] {
         guard let uid = userId else { return [] }
         let most = 300
         let owners: [String]
@@ -3961,15 +3973,25 @@ final class SupabaseAPI {
         for owner in owners {
             let data = try await call("/rest/v1/nights", params: [
                 "user_id": owner,
-                "select": "id,user_id,title,person,date,score,created_at,users(username),"
+                // No `users(username)` here: `clip_takes` links nights to users a second way, so the
+                // server can't tell which one is meant (PGRST201) and refuses the whole read.
+                "select": "id,user_id,title,person,date,score,created_at,"
                     + "stops(name,category,subtype,area,highlight,sort_order,time_minutes,latitude,longitude)",
                 "order": "created_at.desc",
                 "limit": "\(most)"
             ])
             nights += try decode([SBNight].self, data)
         }
-        guard owners.count > 1 else { return nights }
-        return Array(nights.sorted { $0.createdAt > $1.createdAt }.prefix(most))
+        if owners.count > 1 {
+            nights = Array(nights.sorted { $0.createdAt > $1.createdAt }.prefix(most))
+        }
+        guard friends, named, !nights.isEmpty else { return nights }
+        let names = await publicProfiles(ids: nights.map(\.userId))
+        for i in nights.indices {
+            guard let p = names[nights[i].userId.lowercased()] else { continue }
+            nights[i].users = SBProfileSlim(username: p.username, avatarUrl: p.avatarUrl)
+        }
+        return nights
     }
 
     // MARK: One night (lore://night/<id>)
@@ -4047,13 +4069,9 @@ final class SupabaseAPI {
     /// Feeds profile stats and the year in review; no photos, no author join.
     func fetchMyNights() async throws -> [SBNight] {
         guard let uid = userId else { return [] }
-        let data = try await call("/rest/v1/nights", params: [
-            "user_id": "eq.\(uid)",
-            "select": "*,stops(*)",
-            "order": "date.desc",
-            "limit": "1000"
-        ])
-        return try decode([SBNight].self, data)
+        return try await callForAllRows(SBNight.self, "/rest/v1/nights",
+                                        params: ["user_id": "eq.\(uid)", "select": "*,stops(*)"],
+                                        order: "date.desc,id.desc")
     }
 
     /// A few of your own nights (`fetchMyNights`) with what a feed card shows too: your name, the
@@ -4128,13 +4146,17 @@ final class SupabaseAPI {
 
     func followingAmong(_ ids: [String]) async throws -> Set<String> {
         guard let uid = userId, !ids.isEmpty else { return [] }
-        let data = try await call("/rest/v1/follows", params: [
-            "follower_id": "eq.\(uid)",
-            "following_id": "in.(\(ids.joined(separator: ",")))",
-            "select": "following_id"
-        ])
-        let rows = try decode([SBFollowRow].self, data)
-        return Set(rows.map { $0.followingId })
+        var out: Set<String> = []
+        // In parts: matching a whole contact list asked about hundreds of people at once.
+        for part in chunked(ids, size: SupabaseAPI.maxAuthorsPerRequest) {
+            let data = try await call("/rest/v1/follows", params: [
+                "follower_id": "eq.\(uid)",
+                "following_id": "in.(\(part.joined(separator: ",")))",
+                "select": "following_id"
+            ])
+            out.formUnion(try decode([SBFollowRow].self, data).map(\.followingId))
+        }
+        return out
     }
 
     // MARK: Friend tags
@@ -4146,12 +4168,7 @@ final class SupabaseAPI {
     /// Accounts the signed-in user follows, for the tag picker: `follows`
     /// first, then those users. Never the whole users table.
     func fetchTaggableFriends() async throws -> [SBFriend] {
-        guard let uid = userId else { return [] }
-        let fd = try await call("/rest/v1/follows",
-                                params: ["follower_id": "eq.\(uid)", "select": "following_id"])
-        let follows = try decode([SBFollowRow].self, fd)
-        let ids = SupabaseAPI.removingBlocked(Array(Set(follows.map { $0.followingId })),
-                                              blocked: blockedIds, id: { $0 }).filter { $0 != uid }
+        let ids = try await fetchFollowedIds()
         var friends: [SBFriend] = []
         // In chunks so a long follow list can't overflow the URL. Other people's names come
         // from `public_profiles`: `users` only returns your own row since RLS is on.
@@ -5694,9 +5711,16 @@ extension SupabaseAPI {
     func fetchNightSocial(nightIds: [String]) async throws -> [SBNightSocial] {
         let ids = nightIds.filter { SupabaseAPI.isServerNightId($0) }
         guard isLoggedIn, !ids.isEmpty else { return [] }
-        let data = try await call("/rest/v1/rpc/night_social_summary", method: "POST",
-                                  body: ["p_night_ids": ids])
-        return try decode([SBNightSocial].self, data)
+        var out: [SBNightSocial] = []
+        for part in chunked(ids, size: SupabaseAPI.maxNightsPerSocialRead) {
+            let data = try await call("/rest/v1/rpc/night_social_summary", method: "POST",
+                                      body: ["p_night_ids": part])
+            out += try decode([SBNightSocial].self, data)
+        }
+        return out
+    /// `night_social_summary` reads the first 200 ids it is given and leaves out the rest.
+    static let maxNightsPerSocialRead = 200
+
     }
 
     /// Liking a night you already like is a no-op, not an error.
@@ -6041,12 +6065,16 @@ extension SupabaseAPI {
     func requestedAmong(_ ids: [String]) async throws -> Set<String> {
         guard let uid = userId, !ids.isEmpty else { return [] }
         do {
-            let data = try await call("/rest/v1/follow_requests", params: [
-                "requester_id": "eq.\(uid)",
-                "target_id": "in.(\(ids.joined(separator: ",")))",
-                "select": "requester_id,target_id,created_at"
-            ])
-            return Set(try decode([SBFollowRequestRow].self, data).map { $0.targetId })
+            var out: Set<String> = []
+            for part in chunked(ids, size: SupabaseAPI.maxAuthorsPerRequest) {
+                let data = try await call("/rest/v1/follow_requests", params: [
+                    "requester_id": "eq.\(uid)",
+                    "target_id": "in.(\(part.joined(separator: ",")))",
+                    "select": "requester_id,target_id,created_at"
+                ])
+                out.formUnion(try decode([SBFollowRequestRow].self, data).map(\.targetId))
+            }
+            return out
         } catch Err.missingTable(_) {
             return []
         }
@@ -7241,25 +7269,25 @@ extension SupabaseAPI {
         guard !authors.isEmpty else { return ExploreNightsPage(nights: [], owners: [:]) }
         let perf = PerfSignpost.begin("explore.nights")
         defer { PerfSignpost.end(perf) }
-        let data = try await call("/rest/v1/nights", params: [
-            "user_id": "in.(\(authors.joined(separator: ",")))",
-            "visibility": "eq.public",
-            "date": "gte.\(since)",
-            "order": "date.desc,created_at.desc",
-            "limit": "\(SupabaseAPI.exploreNightsLimit)",
-            // `stops(*)` says which stops are someone's place (`place_kind`); the tags, who was there.
-            "select": "id,user_id,title,person,date,score,created_at,rank_index,stops(*),night_tags(tagged_user_id)",
-        ])
-        let nights = try decode([SBNight].self, data).filter { !isBlocked($0.userId) }
-        var owners: [String: SBProfile] = [:]
-        let ids = Array(Set(nights.map { $0.userId.lowercased() }))
-        if !ids.isEmpty,
-           let rows = try? await call("/rest/v1/public_profiles", params: [
-               "id": "in.(\(ids.joined(separator: ",")))",
-               "select": "id,username,display_name,avatar_url",
-           ]),
-           let profiles = try? decode([SBProfile].self, rows) {
-            for p in profiles { owners[p.id.lowercased()] = p }
+        var nights: [SBNight] = []
+        // In parts, as the feed: several hundred people's ids made an address too long to send.
+        let parts = chunked(authors, size: SupabaseAPI.maxAuthorsPerRequest)
+        for part in parts {
+            let data = try await call("/rest/v1/nights", params: [
+                "user_id": "in.(\(part.joined(separator: ",")))",
+                "visibility": "eq.public",
+                "date": "gte.\(since)",
+                "order": "date.desc,created_at.desc",
+                "limit": "\(SupabaseAPI.exploreNightsLimit)",
+                // `stops(*)` says which stops are someone's place (`place_kind`); the tags, who was there.
+                "select": "id,user_id,title,person,date,score,created_at,rank_index,stops(*),night_tags(tagged_user_id)",
+            ])
+            nights += try decode([SBNight].self, data).filter { !isBlocked($0.userId) }
+        }
+        if parts.count > 1 {
+            nights.sort { ($0.date, $0.createdAt) > ($1.date, $1.createdAt) }
+        let owners = await publicProfiles(ids: nights.map { $0.userId.lowercased() })
+            nights = Array(nights.prefix(SupabaseAPI.exploreNightsLimit))
         }
         return ExploreNightsPage(nights: nights, owners: owners)
     }

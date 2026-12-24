@@ -1,7 +1,7 @@
 import XCTest
 @testable import LoreCore
 
-/// First run's permission steps (4 to 6 of 6): order, skip paths, Select all, the go-to pick's
+/// First run's permission steps (4 to 6 of 6): order, skip paths, Follow all, the go-to pick's
 /// limit, normalising for the hashed match, the notification re-ask and the backdrop's contrast.
 final class PermissionStepsTests: XCTestCase {
 
@@ -116,28 +116,28 @@ final class PermissionStepsTests: XCTestCase {
         XCTAssertEqual(fresh.next(after: .peopleGoTo, .next), .peopleGoTo)
     }
 
-    // MARK: Select all
+    // MARK: Follow all
 
-    func testSelectAllFollowsEveryoneNotFollowedYet() {
+    func testFollowAllFollowsEveryoneNotFollowedYet() {
         var found = FoundOnLore(ids: ["A", "b", "c", "a"], followed: ["B", "zzz"])
         XCTAssertEqual(found.ids, ["a", "b", "c"], "lowercased, each once")
         XCTAssertEqual(found.followed, ["b"], "someone not in the list isn't counted")
-        XCTAssertEqual(found.selectAllTargets, ["a", "c"])
+        XCTAssertEqual(found.followAllTargets, ["a", "c"])
         XCTAssertFalse(found.allFollowed)
 
-        found.markFollowed(found.selectAllTargets)
+        found.markFollowed(found.followAllTargets)
         XCTAssertTrue(found.allFollowed)
-        XCTAssertTrue(found.selectAllTargets.isEmpty, "a second tap follows nobody twice")
+        XCTAssertTrue(found.followAllTargets.isEmpty, "a second tap follows nobody twice")
 
         found.markUnfollowed("C")
         XCTAssertFalse(found.allFollowed)
-        XCTAssertEqual(found.selectAllTargets, ["c"])
+        XCTAssertEqual(found.followAllTargets, ["c"])
     }
 
-    func testSelectAllWithNobodyHereIsNeverAllFollowed() {
+    func testFollowAllWithNobodyHereIsNeverAllFollowed() {
         let empty = FoundOnLore(ids: [])
         XCTAssertFalse(empty.allFollowed)
-        XCTAssertEqual(empty.selectAllTargets, [])
+        XCTAssertEqual(empty.followAllTargets, [])
     }
 
     // MARK: The go-to pick: 3 to 5
@@ -303,7 +303,7 @@ private enum PermissionStepsCopyStrings {
         PermissionStepsCopy.motionLaterTitle, PermissionStepsCopy.motionLaterSubtitle, PermissionStepsCopy.changedMind,
         PermissionStepsCopy.laterTitle, PermissionStepsCopy.laterSubtitle, PermissionStepsCopy.laterDetail,
         PermissionStepsCopy.foundTitle, PermissionStepsCopy.foundSubtitle, PermissionStepsCopy.foundSubtitleLimited,
-        PermissionStepsCopy.selectAll, PermissionStepsCopy.allFollowed, PermissionStepsCopy.addMoreTitle,
+        PermissionStepsCopy.followAll, PermissionStepsCopy.allFollowed, PermissionStepsCopy.addMoreTitle,
         PermissionStepsCopy.addMoreDetail, PermissionStepsCopy.goToTitle, PermissionStepsCopy.goToSubtitle,
         PermissionStepsCopy.goToHonest, PermissionStepsCopy.goToFull, PermissionStepsCopy.goToSet,
         PermissionStepsCopy.nightInvite, PermissionStepsCopy.placesTitle, PermissionStepsCopy.placesSubtitle,

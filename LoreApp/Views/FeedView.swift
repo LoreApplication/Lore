@@ -2700,7 +2700,15 @@ struct FeedFirstRunCard: View {
             .padding(.bottom, Theme.spaceMD)
 
             row(icon: "person.badge.plus", title: "Friends already on Lore",
-                sub: "Matched from your contacts, privately", action: onSync) { chevron }
+                sub: "Matched from your contacts, privately", action: onSync) {
+                // Before iOS has asked, the tap brings up its prompt (App Review 5.1.1(iv)).
+                if ContactSync.permissionStatus() == .notDetermined {
+                    Text(FirstRunCopy.continueAction).font(Theme.caption).fontWeight(.semibold)
+                        .foregroundColor(Theme.accent).fixedSize()
+                } else {
+                    chevron
+                }
+            }
             row(icon: "magnifyingglass", title: "Search by username",
                 sub: "If you know their handle", action: onSearch) { chevron }
         }

@@ -38,7 +38,7 @@ public enum StarTrailsSpec {
     public static let growth = 45.0
     /// The still frame's arc (Reduce Motion, tests, screenshots).
     public static let stillArc = 34.0
-    /// Each success moment (Select all, the inner ring) draws every trail a little longer.
+    /// Each success moment (Follow all, the inner ring) draws every trail a little longer.
     public static let pulseArc = 5.0
     public static let maxPulses = 4
 

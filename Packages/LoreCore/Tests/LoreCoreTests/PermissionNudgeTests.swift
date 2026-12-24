@@ -190,15 +190,19 @@ final class PermissionNudgeTests: XCTestCase {
         XCTAssertNil(nudge(laterNight, whileUsing, log, at: later.addingTimeInterval(40 * day)))
     }
 
-    /// A page or a button that goes straight to iOS's prompt never reads like the prompt's own Allow
-    /// (App Review 5.1.1(iv)).
-    func testButtonsBeforeIOSsPromptAreNotCalledAllow() {
-        XCTAssertEqual(PermissionNudgeCopy.alwaysPageButton, "Continue")
-        for button in [PhotoSuggestText.askButton, PermissionNudgeCopy.alwaysButton, PermissionNudgeCopy.locationButton,
+    /// Every button of ours that comes right before one of iOS's prompts (App Review 5.1.1(iv)).
+    func testNoPrePromptButtonUsesAllowEnableOrTurnOn() {
+        let buttons = [FirstRunCopy.continueAction, FirstRunCopy.nightsAction, PermissionStepsCopy.peopleAction,
+                       PermissionStepsCopy.placesAction, PermissionStepsCopy.motionAction,
+                       PermissionStepsCopy.notifyAction, PhotoSuggestText.askButton,
+                       PermissionNudgeCopy.locationButton, PermissionNudgeCopy.alwaysButton,
                        PermissionNudgeCopy.motionButton, PermissionNudgeCopy.notificationsButton,
-                       PermissionStepsCopy.placesAction, PermissionStepsCopy.motionAction, PermissionStepsCopy.notifyAction,
-                       PermissionStepsCopy.peopleAction, FirstRunCopy.nightsAction] {
-            XCTAssertFalse(button.lowercased().contains("allow"), button)
+                       PermissionNudgeCopy.alwaysPageButton]
+        for button in buttons {
+            for word in ["allow", "enable", "turn on"] {
+                XCTAssertFalse(button.lowercased().contains(word), button)
+            }
+            XCTAssertEqual(button, "Continue")
         }
     }
 

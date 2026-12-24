@@ -69,7 +69,7 @@ final class SettingsTests: XCTestCase {
     func testNotificationRowValues() {
         XCTAssertEqual(NotificationRowState.on.value, "On")
         XCTAssertEqual(NotificationRowState.off.value, "Off")
-        XCTAssertEqual(NotificationRowState.ask.value, "Turn on")
+        XCTAssertEqual(NotificationRowState.ask.value, "Continue")
         XCTAssertEqual(NotificationRowState.checking.value, "")
     }
 

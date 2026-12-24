@@ -605,11 +605,13 @@ final class PermissionsDeniedTests: SimTestCase {
 
         // With the Explore tab (LaunchFlags.exploreTab) people are found from Explore's search,
         // not a Find Friends button on the feed. Before typing, the search offers your contacts:
-        // "Check my contacts" when it has nothing else to show, else "Friends from your contacts".
+        // "Check my contacts" ("Continue" before iOS has asked) when it has nothing else to show,
+        // else "Friends from your contacts".
         goToTab("explore")
         tap(element("Search people, places, nights"), "Explore's search")
-        let contacts = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
-                                                        "Check my contacts", "Friends from your contacts")).firstMatch
+        let contacts = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@ OR label BEGINSWITH %@",
+                                                        "Check my contacts", "Continue",
+                                                        "Friends from your contacts")).firstMatch
         wait(contacts, "the search's contacts button")
         // People you may know loading can swap one for the other: tap the one that settled.
         Thread.sleep(forTimeInterval: 1)

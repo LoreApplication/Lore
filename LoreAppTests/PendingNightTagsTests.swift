@@ -185,6 +185,7 @@ final class PendingNightTagsTests: XCTestCase {
         let made = await maker.token(for: PendingPerson(name: "Maya", phone: "+15552010003"))
         XCTAssertNil(made)
         XCTAssertTrue(maker.unavailable, "stops asking this session")
+        XCTAssertNil(maker.holdUp(for: PendingPerson(name: "Maya")), "the plain link still goes")
         _ = await maker.token(for: PendingPerson(name: "Dev", phone: "+15552010002"))
         XCTAssertEqual(seen(Self.tagsPath).count, 1)
 
@@ -193,6 +194,48 @@ final class PendingNightTagsTests: XCTestCase {
         XCTAssertEqual(message, nightInviteMessage(senderName: "Noah", nightTitle: "Friday",
                                                    link: Invite.link(code: "AB12CD")),
                        "the night's text with the plain link, no token")
+    }
+
+    /// Regression: right after ranking, the night can still be on its way to the server, which refuses
+    /// the row. The text went out anyway, with a link that had no night in it.
+    func testAnInviteWaitsForTheNightToReachTheServer() async {
+        var asked = 0
+        let maker = PendingTokenMaker(nightId: nightId) { [token] _, _, _ in
+            asked += 1
+            if asked < 3 { throw SupabaseAPI.Err.http(status: 403, code: "42501", message: "refused") }
+            return token
+        }
+        maker.waitsForTheNight = [0, 0, 0]
+        let nia = PendingPerson(name: "Nia")
+        let made = await maker.token(for: nia)
+        XCTAssertEqual(made, token)
+        XCTAssertEqual(asked, 3)
+        XCTAssertNil(maker.holdUp(for: nia), "it can go")
+    }
+
+    func testAnInviteWithNoSpotYetIsHeldBackAndCanBeTriedAgain() async {
+        var saved = false
+        let maker = PendingTokenMaker(nightId: nightId) { [token] _, _, _ in
+            guard saved else { throw SupabaseAPI.Err.http(status: 403, code: "42501", message: "refused") }
+            return token
+        }
+        maker.waitsForTheNight = [0]
+        let nia = PendingPerson(name: "Nia")
+        let early = await maker.token(for: nia)
+        XCTAssertNil(early)
+        XCTAssertEqual(maker.holdUp(for: nia), PendingTokenMaker.notHeldLine)
+        XCTAssertNil(maker.holdUp(for: PendingPerson(name: "Dev")), "only theirs")
+        saved = true
+        let later = await maker.token(for: nia)
+        XCTAssertEqual(later, token)
+        XCTAssertNil(maker.holdUp(for: nia))
+    }
+
+    func testOfflineHoldsTheInviteBackToo() async {
+        let maker = PendingTokenMaker(nightId: nightId) { _, _, _ in throw URLError(.notConnectedToInternet) }
+        let nia = PendingPerson(name: "Nia")
+        _ = await maker.token(for: nia)
+        XCTAssertNotNil(maker.holdUp(for: nia))
     }
 
     /// The invite inbox sends many people at once, each for their own night: a person's own night

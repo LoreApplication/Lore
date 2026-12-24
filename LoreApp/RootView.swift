@@ -2992,7 +2992,7 @@ struct RootView: View {
     /// January 1 to 7, straight to building New Year's Eve. Otherwise your profile, on People (the
     /// mockup's ending).
     private func firstRunFinished() {
-        let cameForANight = auth.pendingNightId != nil || HeldNight().current() != nil
+        let cameForANight = self.cameForANight
         // A claimed night's sheet comes up now (`AddedNightPresenter`), so it needs no keeping.
         if auth.pendingNightId == nil { HeldNight().keep(nil) }
         if auth.pendingNightId != nil { return }
@@ -3005,6 +3005,9 @@ struct RootView: View {
             OwnProfileRouter.shared.request = .init()
         }
     }
+
+    /// A friend's night brought them here, and first run ends on it.
+    private var cameForANight: Bool { auth.pendingNightId != nil || HeldNight().current() != nil }
 
     private func moreModifiers<Content: View>(_ content: Content) -> some View {
         content
@@ -3385,6 +3388,10 @@ struct RootView: View {
             motion: MotionActivityReader.permission(),
             notifications: PermissionStepsModel.answer(notifications: PushManager.shared.status))
         let steps = PermissionStepsModel(flow: flow)
+        // As `firstRunFinished` goes: on a friend's night, or New Year's Eve, it isn't the profile.
+        steps.endsOnProfile = !cameForANight
+            && NewYearsEveOnboarding.night(now: NewYearsClock.now(), calendar: .current,
+                                           loggedNightDates: loggedNightDates) == nil
         let latest = model.db.evenings.values.max { $0.date < $1.date }?.id
         steps.latestNightLink = {
             guard let latest, let night = try? await SupabaseAPI.shared.fetchLinkedNight(id: latest) else { return nil }
@@ -3401,6 +3408,7 @@ struct RootView: View {
 
     /// "Log last night": the add flow with yesterday's date filled in.
     private func openAddFlowForLastNight() {
+        if let night = unloggedNewYearsEve { return openNewYearsEve(night) }
         Task { @MainActor in
             if await openLastNightDraft() { return }
             auth.prefillNightDate = yesterdayNightDate()
@@ -3411,9 +3419,16 @@ struct RootView: View {
     /// "+": last night's draft when there is one and New night out would open on last night
     /// anyway (`NightDraftRules.plusDraftNight`: 7 AM to 5 PM, not logged yet). Otherwise New
     /// night out, as always.
+    ///
+    /// On January 1 that night is New Year's Eve, on the same screen as the card's: named for it, and
+    /// filled in from its photos.
     private func openAddFlowFromPlus() {
         Task { @MainActor in
-            if await openLastNightDraft(fromPlus: true) { return }
+            let now = NewYearsClock.now()
+            if let night = unloggedNewYearsEve,
+               night == defaultLogNightDate(now: now, calendar: .current, loggedNightDates: loggedNightDates) {
+                prepareNewYearsEve(night)
+            } else if await openLastNightDraft(fromPlus: true) { return }
             // The sheet doesn't slide up: the sun flies out of the nav instead. Reduce Motion
             // keeps the usual sheet.
             addFlowSunFolded = navCollapsed
@@ -3482,23 +3497,43 @@ struct RootView: View {
     /// New night out on that New Year's Eve: named for it, and filled in from its photos and places
     /// (`LogNightView.fillFromPhotos`). The card, January 1 and first run all open this one screen.
     private func openNewYearsEve(_ night: String) {
+        prepareNewYearsEve(night)
+        showAddFlow = true
+    }
+
+    private func prepareNewYearsEve(_ night: String) {
         if nightIsOver(night, now: NewYearsClock.now(), calendar: .current) {
             NewYearsEvePromptStore().markOpened(night: night, userId: SupabaseAPI.shared.userId)
             newYearsEveAsked(night)
         }
         auth.prefillNightDate = night
         addFlowIsNewYearsEve = true
-        showAddFlow = true
     }
 
-    /// On January 1 Lore opens on New Year's Eve, unless something else is up or a friend's night is
-    /// on its way. True when it did.
-    private func openNewYearsEveIfDue() -> Bool {
-        guard let night = newYearsEveToOpen, Onboarding.isDone, !somethingOnScreen, !addFlowOnScreen,
-              openNight == nil, auth.pendingNightId == nil, addedNight.shown == nil,
-              JanFirstPackPresenter.shared.open == nil, !JanFirstPackPresenter.shared.onScreen,
-              UIApplication.shared.applicationState != .background else { return false }
-        openNewYearsEve(night)
+    /// Nothing else is up, and no friend's night is on its way.
+    private var canOpenNewYearsEve: Bool {
+        Onboarding.isDone && !somethingOnScreen && !addFlowOnScreen
+            && openNight == nil && auth.pendingNightId == nil && addedNight.shown == nil
+            && JanFirstPackPresenter.shared.open == nil && !JanFirstPackPresenter.shared.onScreen
+            && UIApplication.shared.applicationState != .background
+    }
+
+    /// On January 1 Lore opens on New Year's Eve: a friend's, when one already built it with you on it
+    /// (`openFriendsLastNight`), else yours to build. Not over anything else.
+    private func openNewYearsEveIfDue() {
+        guard canOpenNewYearsEve else { return }
+        let account = SupabaseAPI.shared.userId
+        debriefCheck = Task { @MainActor in
+            if await openFriendsLastNight() { return }
+            // Read again: something may have come up, or been logged, meanwhile.
+            guard !Task.isCancelled, isStillSignedIn(as: account), canOpenNewYearsEve,
+                  let night = newYearsEveToOpen else { return }
+            openNewYearsEve(night)
+            letGoOfNewYearsEveIfItCouldNotOpen()
+        }
+    }
+
+    private func letGoOfNewYearsEveIfItCouldNotOpen() {
         // As for the reminder: if SwiftUI couldn't present it, let go, so the next moment tries again.
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -3508,7 +3543,6 @@ struct RootView: View {
             addFlowIsNewYearsEve = false
             showAddFlow = false
         }
-        return true
     }
 
     /// The night the card asks about now, or nil for no card.
@@ -3574,7 +3608,10 @@ struct RootView: View {
     private func presentMorningDebriefIfNeeded() {
         debriefCheck?.cancel()
         debriefCheck = nil
-        if openNewYearsEveIfDue() { return }
+        if newYearsEveToOpen != nil {
+            openNewYearsEveIfDue()
+            return
+        }
         guard canPresentDebrief else { return }
         let account = SupabaseAPI.shared.userId
         debriefCheck = Task { @MainActor in
@@ -3592,11 +3629,16 @@ struct RootView: View {
     /// nothing asks you to build a second one. ("+" still drafts your own.)
     @MainActor
     private func openFriendsLastNight(evenIfSeen: Bool = false) async -> Bool {
-        guard model.serverLibraryApplied, let night = MorningRecap.lastNight(now: Date(), calendar: .current)
+        let now = NewYearsClock.now()
+        guard model.serverLibraryApplied, let night = MorningRecap.lastNight(now: now, calendar: .current)
         else { return false }
         return await addedNight.openLastNight(night, loggedNightDates: loggedNightDates, evenIfSeen: evenIfSeen) {
             markMorningDebriefShown()
             LastNightReminderScheduler.debriefAsked(nightDate: night)
+            // New Year's Eve has had its turn: your own is the feed's card from here.
+            if newYearsEveLastNight(now: now, calendar: .current) == night {
+                NewYearsEvePromptStore().markOpened(night: night, userId: SupabaseAPI.shared.userId)
+            }
         }
     }
 
@@ -3692,6 +3734,7 @@ struct RootView: View {
 
     /// "Log last night →" on the empty Nights and Spots screens: the add flow, dated yesterday.
     private func logLastNight() {
+        if let night = unloggedNewYearsEve { return openNewYearsEve(night) }
         Task { @MainActor in
             if await openLastNightDraft() { return }
             if let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()) {

@@ -127,6 +127,11 @@ final class PendingTokenMaker {
     private var inFlight: [String: Task<String?, Never>] = [:]
     /// People whose last try got no answer: the row may be there, with only its reply lost.
     private var unanswered: Set<String> = []
+    /// People whose spot isn't held yet: the night hasn't reached the server, or there was no answer.
+    private var notHeld: Set<String> = []
+    /// The night's own save can still be on its way when the first invite goes out, and until it lands
+    /// the server refuses the row: asked again after each of these. Tests shorten it.
+    var waitsForTheNight: [UInt64] = [1_000_000_000, 1_500_000_000, 2_500_000_000]
     /// Set for a night saved before: a person on it may have a row already, with a link out. It's looked
     /// for before one is made, and never taken back here (`editPeople` does that, once saved).
     var usesRowsOnTheNight = false
@@ -164,25 +169,42 @@ final class PendingTokenMaker {
                 if !retrying { self.alreadyThere.insert(person.key) }
                 return made
             }
-            do {
-                let token = try await create(nightId, person.name, person.phoneHash)
-                self.unanswered.remove(person.key)
-                return token
-            } catch let error as SupabaseAPI.Err {
-                if case .missingTable = error { self.unavailable = true }
-                if case .http(let status, _, _) = error, status == 404 { self.unavailable = true }
-                return nil
-            } catch {
-                self.unanswered.insert(person.key)
-                return nil
+            var waits = self.waitsForTheNight[...]
+            while true {
+                do {
+                    let token = try await create(nightId, person.name, person.phoneHash)
+                    self.unanswered.remove(person.key)
+                    return token
+                } catch let error as SupabaseAPI.Err {
+                    if case .missingTable = error { self.unavailable = true }
+                    if case .http(let status, _, _) = error, status == 404 { self.unavailable = true }
+                    guard error.isRefused else { return nil }
+                    guard let wait = waits.popFirst() else {
+                        self.notHeld.insert(person.key)
+                        return nil
+                    }
+                    try? await Task.sleep(nanoseconds: wait)
+                } catch {
+                    self.unanswered.insert(person.key)
+                    self.notHeld.insert(person.key)
+                    return nil
+                }
             }
         }
+        notHeld.remove(person.key)
         inFlight[person.key] = task
         let token = await task.value
         inFlight[person.key] = nil
         if let token { tokens[person.key] = token }
         return token
     }
+
+    /// Why their invite can't go yet, or nil when it can. Sent now it would say "you were there" with a
+    /// link that has no night in it, and they'd join to an empty Lore. (Before the migration, or when the
+    /// server won't make a row at all, the plain link still goes.)
+    @MainActor
+    func holdUp(for person: PendingPerson) -> String? { notHeld.contains(person.key) ? Self.notHeldLine : nil }
+    static let notHeldLine = "Your night is still saving, so their link isn't ready. Try again in a moment."
 
     /// Takes them off the night on the server too (their row), if one was made.
     @MainActor

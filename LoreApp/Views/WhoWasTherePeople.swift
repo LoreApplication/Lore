@@ -611,11 +611,18 @@ struct BatchInviteView: View {
                 askedSender = true
                 sender = await InviteSender.displayName()
             }
-            if !previewRead {
-                previewRead = true
-                sentPreview = await InvitePreviewLoader.resolved(preview, nightId: tokenMaker.nightId)
-            }
+            // Their spot first: it waits for the night to reach the server, and the preview is read there.
             let token = await tokenMaker.token(for: person)
+            if let wait = tokenMaker.holdUp(for: person) {
+                note = wait
+                running = false
+                return
+            }
+            if !previewRead {
+                sentPreview = await InvitePreviewLoader.resolved(preview, nightId: tokenMaker.nightId)
+                // One that couldn't be read names nothing: asked again for the next person.
+                previewRead = preview == nil || sentPreview?.isPrivate != nil
+            }
             switch pendingInviteAction(code: code, senderName: sender, nightTitle: person.nightTitle ?? nightTitle,
                                        preview: sentPreview, claimToken: token) {
             case .failed(let line):

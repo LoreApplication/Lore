@@ -31,9 +31,23 @@ final class NewYearsEveOnboardingTests: XCTestCase {
     }
 
     func testJanuary1To7EndsOnTheNight() {
-        for now in [at(2027, 1, 1, 0), at(2027, 1, 1, 12), at(2027, 1, 2, 0), at(2027, 1, 7, 23, 59, 59)] {
+        for now in [at(2027, 1, 1, 7), at(2027, 1, 1, 12), at(2027, 1, 2, 0), at(2027, 1, 7, 23, 59, 59)] {
             XCTAssertEqual(night(now), "2026-12-31", "\(now)")
         }
+    }
+
+    /// Regression: someone who joined at the party, at half past midnight, was sent to log a night that
+    /// was still going, under "Start with New Year's Eve".
+    func testTheNightIsLeftAloneUntilItIsOver() throws {
+        let cal = calendar("America/New_York")
+        for now in [at(2027, 1, 1, 0), at(2027, 1, 1, 0, 30), at(2027, 1, 1, 6, 59)] {
+            XCTAssertNil(night(now), "\(now)")
+            let words = try XCTUnwrap(NewYearsEveOnboarding.photosStep(now: now, calendar: cal))
+            XCTAssertEqual(words.title, FirstRunCopy.nightsTitle, "\(now)")
+            XCTAssertEqual(words.line, NewYearsEveOnboarding.eveLine, "\(now)")
+        }
+        XCTAssertEqual(NewYearsEveOnboarding.photosStep(now: at(2027, 1, 1, 7), calendar: cal)?.title,
+                       NewYearsEveOnboarding.headline)
     }
 
     func testEveryOtherDayEndsAsUsual() {
@@ -51,7 +65,7 @@ final class NewYearsEveOnboardingTests: XCTestCase {
     /// 10 PM on Dec 31 in New York is already Jan 1 in Tokyo.
     func testFollowsThePhonesTimeZone() {
         XCTAssertNil(night(at(2026, 12, 31, 22)))
-        XCTAssertEqual(night(at(2026, 12, 31, 22), zone: "Asia/Tokyo"), "2026-12-31")
+        XCTAssertEqual(night(at(2026, 12, 31, 22), zone: "Asia/Tokyo"), "2026-12-31", "noon there")
         XCTAssertEqual(night(at(2027, 1, 7, 22)), "2026-12-31")
         XCTAssertNil(night(at(2027, 1, 7, 22), zone: "Europe/London"))
     }

@@ -551,6 +551,9 @@ final class PermissionStepsModel: ObservableObject {
     /// The latest night's link, for Send. Nil: the plain invite.
     var latestNightLink: () async -> String? = { nil }
     var userId: () -> String? = { SupabaseAPI.shared.userId }
+    /// First run ends on your profile, so its last button says so. Else it's just "Next".
+    var endsOnProfile = true
+    var lastAction: String { endsOnProfile ? PermissionStepsCopy.openProfile : PermissionStepsCopy.next }
     private var toastTask: Task<Void, Never>?
     /// People with a follow or unfollow on its way: two at once could land in either order.
     private var writing: Set<String> = []
@@ -2017,7 +2020,7 @@ struct PermissionStepsView: View {
                                 PermissionStepsCopy.settingsDetail)])
                 .permAt(24, 566)
             if on {
-                PermCTA(title: PermissionStepsCopy.openProfile, identifier: "perm.next") { model.send(.next) }.permAt(24, 716)
+                PermCTA(title: model.lastAction, identifier: "perm.next") { model.send(.next) }.permAt(24, 716)
             } else {
                 changedMindButtons
             }
@@ -2150,7 +2153,7 @@ extension PermissionStepsView {
         case .notifyPrime:
             PermLargeButton(title: PermissionStepsCopy.notifyAction) { allowNotifications() }
         case .notifyDone:
-            PermLargeButton(title: PermissionStepsCopy.openProfile, identifier: "perm.next") { model.send(.next) }
+            PermLargeButton(title: model.lastAction, identifier: "perm.next") { model.send(.next) }
         case .finished:
             EmptyView()
         }

@@ -237,8 +237,14 @@ final class PersonalInviteSender: ObservableObject {
         let code: String?
         if let c = SupabaseAPI.shared.myInviteCode { code = c } else { code = await SupabaseAPI.shared.fetchMyInviteCode() }
         let sender = await InviteSender.displayName()
-        let shown = await InvitePreviewLoader.resolved(preview, nightId: tokenMaker.nightId)
+        // Their spot first: it waits for the night to reach the server, and the preview is read there.
         let token = await tokenMaker.token(for: person)
+        if let wait = tokenMaker.holdUp(for: person) {
+            busy = nil
+            note = WhoRowNote(rowId: person.key, text: wait)
+            return
+        }
+        let shown = await InvitePreviewLoader.resolved(preview, nightId: tokenMaker.nightId)
         if let token { tokens[person.key] = token }
         busy = nil
         switch pendingInviteAction(code: code, senderName: sender, nightTitle: nightTitle, preview: shown, claimToken: token) {

@@ -13,6 +13,8 @@ import LoreCore
 /// second fetch. Only nights you can read.
 final class WeekNightIndex {
     static let shared = WeekNightIndex()
+    /// The nights themselves: the feed reads a saved place's neighborhood from them.
+    private(set) var nights: [WeekNight] = []
     /// A place's photo (by place key), from the loaded nights' stops.
     private(set) var placePhotos: [String: String] = [:]
 
@@ -34,6 +36,7 @@ final class WeekNightIndex {
                 if photos[key] == nil, let url = s.photoURLs.first { photos[key] = url }
             }
         }
+        nights = kept
         placePhotos = photos
     }
 
@@ -44,6 +47,7 @@ final class WeekNightIndex {
 
     /// Signing out: the next account starts with none of this one's nights.
     func clear() {
+        nights = []
         placePhotos = [:]
     }
 }

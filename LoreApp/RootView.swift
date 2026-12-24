@@ -2576,6 +2576,9 @@ final class AppModel: ObservableObject {
             self.report(messages)
         }
         return ordered.map { $0.tmpId }
+            // Made while the night was being saved for the first time: that save is over, and took the
+            // night's record with it. Kept now, or closing Lore before this is sent lost the edit.
+            let kept = kept > 0 ? kept : self.keepEdit(eveningId, ownerId: userId, removed: removed, base: base)
     }
 
     /// Deletes one of your nights for good. Returns nil once it is gone, or the line to show.
@@ -2688,7 +2691,6 @@ final class AppModel: ObservableObject {
         localEditCount += 1
         let (nightRows, stopRows) = rankRows(next, excludingStops: [params.stopId ?? ""])
         let server = editNightServer
-        let userId = SupabaseAPI.shared.userId
         let kept = keepEdit(params.nightId, ownerId: userId, removed: [], base: base)
         let mine = NightEditSnapshot(nightId: params.nightId, in: next)
         let version = keepRanks(ownerId: userId)
@@ -2751,6 +2753,10 @@ final class AppModel: ObservableObject {
         case saved
         /// Not sent yet: kept on the phone with its night, and sent again, like any edit.
         case kept
+        let userId = SupabaseAPI.shared.userId
+        // A night still on its way for the first time goes as it is now, with this stop: closing Lore
+        // before it was saved lost the stop.
+        refreshUnsent(nightsNotYetSaved, ownerId: userId)
         /// It couldn't be saved, and is off the night again.
         case refused
         /// Taken off before it was sent.
@@ -2759,6 +2765,8 @@ final class AppModel: ObservableObject {
 
     @MainActor
     private final class AddedStopResult {
+            // As in `updateNight`: the first save took the night's record with it.
+            let kept = kept > 0 ? kept : self.keepEdit(params.nightId, ownerId: userId, removed: [], base: base)
         var outcome: AddedStopOutcome = .kept
     }
 

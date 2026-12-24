@@ -1052,6 +1052,97 @@ struct LNDatePill: View {
     }
 }
 
+/// The night's name on Log a night, made to look like something you type on: "Name this night", the
+/// name over a line, and a pencil. A tap anywhere on it types. The night's automatic name is only the
+/// prompt, so typing replaces it; a name of your own gets a clear button while it's being edited.
+struct LNNightNameField: View {
+    static let label = "Name this night"
+    @Binding var title: String
+    let autoName: String
+    /// The mono line beside the label ("sat, dec 19 · west village").
+    var kicker: String? = nil
+    var size: CGFloat = 31
+    @FocusState.Binding var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    labelText
+                    Spacer(minLength: 4)
+                    kickerText.lineLimit(1)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    kickerText
+                    labelText
+                }
+            }
+            HStack(spacing: 8) {
+                field
+                trailingButton
+            }
+            line
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
+    }
+
+    private var labelText: some View {
+        // The field says it to VoiceOver.
+        Text(Self.label).ln(13, .semibold).foregroundColor(LN.pink).accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var kickerText: some View {
+        if let kicker { Text(kicker).lnMono(11.5).foregroundColor(LN.text2) }
+    }
+
+    private var field: some View {
+        // The automatic name steps back once you're typing, so it never looks like text to delete.
+        TextField("", text: $title,
+                  prompt: Text(autoName).foregroundColor(focused ? LN.text2.opacity(0.6) : LN.text),
+                  axis: .vertical)
+            .lnSerif(size).tracking(-0.02 * size)
+            .foregroundColor(LN.text)
+            .lineLimit(1...3)
+            .focused($focused)
+            .submitLabel(.done)
+            .onChange(of: title) { _, t in
+                // A name is one line: Return puts the keyboard away instead.
+                if t.contains("\n") { title = singleLineText(t); focused = false }
+            }
+            .accessibilityLabel("Name the night")
+            // Simulator tests find the field by this (LoreAppUITests).
+            .accessibilityIdentifier("night.name")
+    }
+
+    /// The pencil, or, while a name of yours is being edited, the clear button.
+    private var trailingButton: some View {
+        let clears = focused && !title.isEmpty
+        return Button {
+            if clears { title = "" }
+            focused = true
+        } label: {
+            Image(systemName: clears ? "xmark" : "pencil")
+                .font(.system(size: clears ? 13 : 16, weight: .semibold))
+                .foregroundColor(clears ? LN.text2 : LN.pink)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(clears ? LN.fill : LN.pinkWash))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(LNPressStyle(scale: 0.95))
+        .accessibilityLabel(clears ? "Clear the name" : "Type a name")
+    }
+
+    private var line: some View {
+        Capsule().fill(focused ? LN.pink : LN.text2.opacity(0.5))
+            .frame(height: focused ? 2 : 1)
+            .frame(height: 2)
+            .accessibilityHidden(true)
+    }
+}
+
 /// `.nch`: a name chip, 44 pt; the picked one wears the gradient.
 struct LNNameChip: View {
     let title: String

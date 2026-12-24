@@ -11,7 +11,7 @@ Migration: `supabase/migrations/20261208090000_delete_account.sql`
 1. Profile → the gear button (Settings) → **Delete account**, the last row, under Log out.
 2. **One page.** What goes, and that there's no undo. **Delete my account** asks once more, "This can't be undone.", with **Delete forever**. (Until Dec 23 it was two pages and a username to type.)
 3. A moving page, "Deleting your account", until the server answers. After 8 seconds it says it's still going. The sheet can't be swiped away while it works.
-4. When it's done they are on the login screen, logged out, with nothing of the account left on the phone.
+4. When it's done the page and Settings close, then they are on the login screen, logged out, with nothing of the account left on the phone.
 5. If anything fails, they stay logged in, one sentence says what happened and whether anything is gone yet, and they can try again.
 
 ## How it works

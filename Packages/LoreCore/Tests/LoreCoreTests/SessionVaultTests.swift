@@ -288,4 +288,52 @@ final class SessionVaultTests: XCTestCase {
         launch().discardLeftovers()
         XCTAssertEqual(ResetVerifierStore(store: store).pending, pending)
     }
+
+    /// Everyone watching the defaults runs inside the write, and a screen can be reading the tokens on
+    /// the main thread just then. If that read waited for the write, and the write for the main
+    /// thread, the app would be stuck for good.
+    func testTheTokensCanBeReadWhileUserDefaultsIsBeingWritten() throws {
+        let watched = try XCTUnwrap(WatchedDefaults(suiteName: suite))
+        let vault = SessionVault(store: store, defaults: watched)
+        var writes = 0, stuck = 0
+        watched.onWrite = {
+            writes += 1
+            let read = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async { _ = vault.tokens; read.signal() }
+            if read.wait(timeout: .now() + 2) == .timedOut { stuck += 1 }
+        }
+        vault.save(tokens(1, anna))
+        XCTAssertGreaterThan(writes, 0)
+        // Tokens an older build kept in UserDefaults go with the next refresh.
+        watched.set("old", forKey: SessionVault.legacyAccessKey)
+        XCTAssertTrue(vault.replace(refreshToken: "refresh-1", with: tokens(2, anna)))
+        XCTAssertNil(watched.string(forKey: SessionVault.legacyAccessKey))
+        vault.clear()
+        XCTAssertNil(vault.tokens)
+        XCTAssertEqual(stuck, 0, "a read waited for a write to UserDefaults")
+    }
+
+    /// A refresh runs off the main thread every hour, and before an account is deleted.
+    func testAPlainRefreshWritesNothingToUserDefaults() throws {
+        let watched = try XCTUnwrap(WatchedDefaults(suiteName: suite))
+        let vault = SessionVault(store: store, defaults: watched)
+        vault.save(tokens(1, anna))
+        var writes = 0
+        watched.onWrite = { writes += 1 }
+        XCTAssertTrue(vault.replace(refreshToken: "refresh-1", with: tokens(2, anna)))
+        XCTAssertEqual(writes, 0)
+    }
+}
+
+/// UserDefaults that says when it is written, from inside the write, as its real observers hear it.
+private final class WatchedDefaults: UserDefaults {
+    var onWrite: (() -> Void)?
+    override func set(_ value: Any?, forKey defaultName: String) {
+        super.set(value, forKey: defaultName)
+        onWrite?()
+    }
+    override func removeObject(forKey defaultName: String) {
+        super.removeObject(forKey: defaultName)
+        onWrite?()
+    }
 }

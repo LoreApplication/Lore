@@ -9,6 +9,8 @@ import SwiftUI
 struct DeleteAccountView: View {
     @ObservedObject var auth: AuthModel
     @Binding var isPresented: Bool
+    /// Closes this page and Settings under it, once the account is gone.
+    var closeSheets: @MainActor () async -> Void = {}
     /// Screenshots and tests: the page while it deletes. Nothing is asked of the server.
     var showsDeleting = false
 
@@ -34,6 +36,18 @@ struct DeleteAccountView: View {
         // Once the delete has started, the sheet stays until the server answers.
         .interactiveDismissDisabled(deleting)
         .failureHaptic(error)
+        // On the whole page, not on the question: that goes as the delete starts, and what asks can't
+        // go away under its own dialog.
+        .confirmationDialog("This can't be undone.", isPresented: $asking, titleVisibility: .visible) {
+            Button("Delete forever", role: .destructive) { deleteAccount() }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Delete without Apple?", isPresented: $appleNotTold) {
+            Button("Delete my account", role: .destructive) { deleteAccount(tellApple: false) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Apple didn't confirm, so nothing was deleted yet. You can still delete your account. Then, to take Lore off your Apple Account, open Settings, tap your name, then Sign in with Apple, then Lore, and tap Delete.")
+        }
     }
 
     private var question: some View {
@@ -66,16 +80,6 @@ struct DeleteAccountView: View {
             PrimaryButton(title: "Delete my account") { asking = true }
                 .padding(.horizontal, 18).padding(.bottom, Theme.spaceLG)
         }
-        .confirmationDialog("This can't be undone.", isPresented: $asking, titleVisibility: .visible) {
-            Button("Delete forever", role: .destructive) { deleteAccount() }
-            Button("Cancel", role: .cancel) {}
-        }
-        .alert("Delete without Apple?", isPresented: $appleNotTold) {
-            Button("Delete my account", role: .destructive) { deleteAccount(tellApple: false) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Apple didn't confirm, so nothing was deleted yet. You can still delete your account. Then, to take Lore off your Apple Account, open Settings, tap your name, then Sign in with Apple, then Lore, and tap Delete.")
-        }
     }
 
     private func deleteAccount(tellApple: Bool = true) {
@@ -99,13 +103,13 @@ struct DeleteAccountView: View {
                     return
                 }
             }
-            let result = await auth.deleteAccount()
-            // On success the app is already back on the login screen and this sheet went with it.
+            let result = await auth.deleteAccount(closeSheets: closeSheets)
+            // The app is on the login screen, and this page went before it.
+            if result == .deleted { return }
             deleting = false
             switch result {
             case .deleted:
-                error = nil
-                isPresented = false
+                break
             case .failed(let problem):
                 error = problem
             case .stopped:

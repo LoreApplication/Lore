@@ -370,6 +370,8 @@ final class NewUserFirstNightTests: SimTestCase {
             XCTAssertFalse(exists(inviter, within: 5), "A cold sign-up follows nobody, so no inviter is found")
         }
         shot(credited ? "who-was-there-search-from-link" : "who-was-there-search")
+        // Skip steps aside while a name is typed, so it never covers the results.
+        tap(button("Clear search"), "Clear search")
         tap(button("Skip"))
         // Back on "Who was there?": Done always works.
         skipWhoWasThere()

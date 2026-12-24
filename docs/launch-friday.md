@@ -7,7 +7,7 @@ Do the steps in order. Don't start one until "Ready when" is true for the one be
 | # | Step | Who | Ready when |
 |---|---|---|---|
 | 1 | The App Clip is in 1.0 if it passes at 8 PM (below). Decide the listing changes against Ben's version, and the two "all" buttons | Noah and Ben | Both said yes in Slack |
-| 2 | #399 merged, with `wave/clip` (Sign in with Apple in the app) and Only me if it's in. If Only me isn't in, take its sentence out of the description | Claude, after both OKs | Main is green in CI |
+| 2 | #399 merged, with `wave/clip` (Sign in with Apple in the app) and Only me, both in it | Claude, after both OKs | Main is green in CI |
 | 3 | Apply, in order: `20261223140000_ask_on_friends_night`, `20261224100000_night_takes`, `20261224120000_sweep_dec24`. **Not** `20261217220000_night_photos_bucket_private`: that waits until everyone has the new build | Ben | Each says Success, and a take works on a phone |
 | 4 | Publish the support page fix (`claude/pages-launch`) and the two privacy page changes listed under "Flags" in app-store.md | Claude, after Noah's OK | The live support page says anyone can join and shows Settings → Delete account |
 | 5 | Take the seven screenshots (GitHub → Actions → Screenshots, device `iPhone 17 Pro Max`) and look at each one | Claude, Noah looks | Seven pictures, 1320 x 2868, nothing cut off |

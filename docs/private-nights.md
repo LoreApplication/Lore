@@ -2,7 +2,7 @@
 
 A night can be switched to **Only me**. Then only its owner can see it, and everything under it. Nobody else can: not followers, not friends tagged on it, not anyone without a login.
 
-**Status: not applied.** The migration `supabase/migrations/20261210205340_private_nights.sql` is a file in a draft PR. Nobody has run it against the live database. Ben or Noah applies it by hand after review.
+**Status: applied.** The migration `supabase/migrations/20261210205340_private_nights.sql` is live.
 
 ## What the app writes
 

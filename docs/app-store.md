@@ -9,9 +9,9 @@ Counted with Python (keywords in bytes). Ben saved his Dec 23 wording (#401) in 
 |---|---|---|---|
 | App name | 30 | 4 | Lore |
 | Subtitle | 30 | 24 | Every night out, ranked. |
-| Promotional text | 170 | 140 | Your nights out with friends, ranked. One of you builds the night, everyone adds their take, and the best ones become a card for your story. |
+| Promotional text | 170 | 140 | Your nights out with friends, ranked. One of you builds the night, everyone adds their side, and the best ones become a card for your story. |
 | Keywords | 100 bytes | 99 | restaurant,bar,cocktail,night out,diary,journal,places,timeline,nightlife,friends,map,dinner,review |
-| Description | 4000 | 2299 | below |
+| Description | 4000 | 2297 | below |
 
 - **Check the app name in App Store Connect.** This file has always said "Lore". Noah has also used "Lore: Nights Out, Ranked" (24). With that name the approved subtitle repeats it. A subtitle that doesn't: "One night, everyone's take" (26).
 - **Category:** Primary: Lifestyle. Secondary: Social Networking. **Price:** free. **Availability:** United States only.
@@ -21,15 +21,15 @@ Counted with Python (keywords in bytes). Ben saved his Dec 23 wording (#401) in 
 - **Keyword rules:** no other app or company names, no words already in the name or subtitle ("night out" is kept on purpose, Ben's call in #88), no spaces after commas. Only change from the first set: "collage" became "nightlife".
 - **Positioning:** nights out with friends, never date night or couples.
 
-**Description** (2299/4000)
+**Description** (2297/4000)
 
-  Lore turns your nights out into a story you can rank, relive and share. One of you builds the night, and everyone who was there adds their take.
+  Lore turns your nights out into a story you can rank, relive and share. One of you builds the night, and everyone who was there adds their side.
 
   LOG A NIGHT, STOP BY STOP
   Dinner, drinks, a show, the late-night slice: add each place you went and Lore lays it out on a timeline. Search real places from Apple Maps as you type, tag the friends who were there, and add photos to each stop. If you allow location, Lore can notice where you spent the evening and have the night drafted for you the next morning when you open the app.
 
-  ONE NIGHT, EVERYONE'S TAKE
-  Tag your friends and the night is on their Lore too. They add their take in one tap, and their own photos and stops if they like. Not on Lore yet? Send them the night's link.
+  ONE NIGHT, EVERYONE'S SIDE
+  Tag your friends and the night is on their Lore too. They add their side in one tap, and their own photos and stops if they like. Not on Lore yet? Send them the night's link.
 
   RANK IT IN A FEW TAPS
   Was last night better than your birthday? No star ratings. Give each stop a quick gut take (Loved it, Good or Meh), settle a few face-offs (which was better?), and watch where it lands on your list. Then the night gets its own place among your nights. Once you've ranked 10, real scores unlock.
@@ -41,7 +41,7 @@ Counted with Python (keywords in bytes). Ben saved his Dec 23 wording (#401) in 
   Turn a night into a share card for your story or the group chat: one full-screen photo you pick, the night's name, its stops and the route you took. Follow friends to see their nights in your feed, and react to or comment on them. The best recommendations come from people you actually know.
 
   WHERE TO NEXT
-  Explore shows where your friends have been going, one night at a time. Tap Try this night and its stops become a plan you can send. Save spots to Want to try, or share them to Lore from Apple Maps or Google Maps, and Lore checks them off when you log a night there.
+  Explore shows where your friends have been going, one night at a time. Open one, tap Try this night, and its stops become a plan you can send. Save spots to Want to try, or share them to Lore from Apple Maps or Google Maps, and Lore checks them off when you log a night there.
 
   PRIVATE BY DESIGN
   Anyone 18 or over can join Lore, no invite code needed. Your nights are shown to people who follow you and people tagged on them. If you share a night's link, anyone who has it can see a short version of the night. Set a night to Only me and nobody else sees it. Keep your nights to friends you choose with a private account: new followers need your OK first. Report or block anyone from the menu on their night, profile or comment, and delete your account anytime in Settings.
@@ -51,16 +51,16 @@ Everything not in this table stays word for word.
 
 | Where | Ben's version (saved now) | Proposed | Why |
 |---|---|---|---|
-| Opening | (one sentence) | adds "One of you builds the night, and everyone who was there adds their take." | What makes Lore different, in the lines people see before "more" |
+| Opening | (one sentence) | adds "One of you builds the night, and everyone who was there adds their side." | What makes Lore different, in the lines people see before "more" |
 | LOG A NIGHT | ends at "add photos to each stop." | adds "If you allow location, Lore can notice where you spent the evening and have the night drafted for you the next morning when you open the app." | The morning draft. Replaces the RELIVE sentence below |
-| ONE NIGHT, EVERYONE'S TAKE | (not there) | new paragraph, three short points | Tagging, one-tap takes (`NightTakesPanel`), the night's link |
+| ONE NIGHT, EVERYONE'S SIDE | (not there) | new paragraph, three short points | Tagging, one tap to add your side (`NightTakesPanel`; "side" is the app's word), the night's link |
 | RELIVE | "If you allow location, Lore can notice where you spent the evening and ask about it the next morning when you open the app." | removed | Moved to LOG A NIGHT |
 | SHARE IT | "the photo you pick up front, a background in its colors, the route you took and the night's score" | "one full-screen photo you pick, the night's name, its stops and the route you took" | **No longer true.** Today's card has no score and no background made from colors (`StoryCardView`) |
 | SHARE IT | "and like or comment on them" | "and react to or comment on them" | Likes became reactions with a word |
 | YOUR LIST OF PLACES TO GO | "Save spots to Want to try, and Lore checks them off when you log a night there." | headed WHERE TO NEXT, with two sentences on Explore and Try this night first, and "or share them to Lore from Apple Maps or Google Maps" | Explore wasn't mentioned, and guideline 4.4 wants extensions disclosed in the listing |
 | PRIVATE | "Anyone can join Lore" | "Anyone 18 or over can join Lore" | Sign-up is 18+ |
 | PRIVATE | "anyone who has it can see a short version of the night, unless your account is private." | "anyone who has it can see a short version of the night." | **Not true today, and it promises privacy.** `LinkedNight.shareURL` checks the night, not the account, and the link itself carries the title, date and stops. `clip_night` doesn't check the owner's account either. Only `public_night`, inside the app, does |
-| PRIVATE | (not there) | "Set a night to Only me and nobody else sees it." | **Only if wave/onlyme is in the build.** If not, leave it out: the app has no switch |
+| PRIVATE | (not there) | "Set a night to Only me and nobody else sees it." | Only me is in this build (••• on your own night, Edit night, and while logging) |
 | PRIVATE | "Keep them to friends you choose" | "Keep your nights to friends you choose" | After the link sentence, "them" could mean the links |
 
 `README.md` and `docs/support-faq.md` carried the same "unless your account is private" line and are corrected here. If Ben would rather keep the promise, the fix is in code: no link for a private account in `LinkedNight.shareURL`, and an owner check in `clip_night` (a migration).
@@ -185,7 +185,7 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 
 | # | Harness screen | Caption |
 |---|---|---|
-| 1 | `night-page-sky-dark` | One of you builds the night. Everyone adds their take. |
+| 1 | `night-page-sky-dark` | One of you builds the night. Everyone adds their side. |
 | 2 | `lognight-named-dark` | Add each stop, with the photos you took there. |
 | 3 | `lognight-faceoff-dark` | No stars. Which was better? |
 | 4 | `lognight-reveal-dark` | See where the night lands. |
@@ -196,10 +196,10 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 App Store Connect has no caption field: captions have to be drawn above the picture. Plain screens are fine to submit with. Look at all seven before uploading. #5 needs the network for its map.
 
 ## Reviewer notes (paste into App Review → Notes)
-3378/4000 with the App Clip, 3070/4000 without. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [launch-friday.md](launch-friday.md) does that.
+3438/4000 with the App Clip, 3130/4000 without. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [launch-friday.md](launch-friday.md) does that.
 
 ```
-Lore is an iPhone app for logging nights out with friends. One person adds each stop of a night and ranks it; friends tagged on it add their take. Sign-up is open, 18+, no invite code. The demo account in Sign-in Information follows accounts with nights and has nights of its own.
+Lore is an iPhone app for logging nights out with friends. One person adds each stop of a night and ranks it; friends tagged on it add their side. Sign-up is open, 18+, no invite code. The demo account in Sign-in Information follows accounts with nights and has nights of its own.
 
 FIRST SIGN-IN: tap "Already on Lore? Log in". The first time on a phone, a short setup follows: profile look, photos, contacts, location, motion, notifications. Each explains itself, then iOS asks. Everything works after Don't Allow. From January 1 to 7 it ends on logging New Year's Eve; X closes that.
 
@@ -210,7 +210,7 @@ PERMISSIONS (all optional)
 - Contacts: to find friends. Setup sends SHA-256 hashes of numbers; Find friends and Who was there? send numbers. Neither is stored. If you add a contact who isn't on Lore to a night, we keep the name you added and a keyed hash of the number with that night.
 - Location: While Using, then Always, in setup. Always lets Lore notice places you stop (visit detection, no route, no background mode) and draft the night for the next morning. Someone never offered Always gets one page about it after saving a night, once. The draft sends each stop's spot, rounded to about 11 m, to our server to compare with places logged on Lore; that check isn't stored. If the person keeps the night, the confirmed place and rounded spot are stored to improve guesses.
 - Motion: tells a stop from the ride there. Read on the phone only.
-- Calendar: only from Settings > Add past nights. Read on the phone only.
+- Calendar: asked only from Add past nights (also in Settings); once allowed, the morning draft reads it too. Read on the phone only.
 - Notifications: the morning after a night out, friends' activity, and two optional reminders with their own switches in Settings.
 Explore sends its map area rounded to about 1 km. Google Places gets a place's name and pin for opening hours, nothing about the person.
 

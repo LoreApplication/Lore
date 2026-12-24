@@ -150,7 +150,12 @@ public enum ExploreNightWords {
 
     /// Who and when, on a small card: "Sam · Sat · with Maya", or "Sam with Maya" where the title has said
     /// when (`ExploreTimeFilter.cardsSayWhen`).
-    public static func byline(_ night: ExploreRoute, saysWhen: Bool, now: Date, calendar: Calendar = .current) -> String {
+    public static func byline(_ night: ExploreRoute, saysWhen: Bool, saysWith: Bool = true, now: Date,
+                              calendar: Calendar = .current) -> String {
+        if saysWhen, !saysWith, night.kind == .friend {
+            let when = exploreCardWhen(nightDate: night.nightDate, now: now, calendar: calendar)
+            return [owner(night), when].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        }
         if saysWhen || night.kind != .friend { return exploreCardByline(route: night, now: now, calendar: calendar) }
         return owner(night) + (night.withLine.map { " with \($0)" } ?? "")
     }

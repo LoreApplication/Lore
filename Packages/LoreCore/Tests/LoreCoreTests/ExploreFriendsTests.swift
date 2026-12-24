@@ -286,6 +286,7 @@ final class ExploreFriendsTests: XCTestCase {
                                  nightDate: "2026-12-22", stops: [dante, smalls, lilia], withLine: "Maya")
         XCTAssertEqual(ExploreNightWords.byline(crawl, saysWhen: true, now: wednesday, calendar: nyc), "Sam · Last night · with Maya")
         XCTAssertEqual(ExploreNightWords.byline(crawl, saysWhen: false, now: wednesday, calendar: nyc), "Sam with Maya")
+        XCTAssertEqual(ExploreNightWords.byline(crawl, saysWhen: true, saysWith: false, now: wednesday, calendar: nyc), "Sam · Last night")
         let mine = night("me", "2026-12-22", kind: .mine)
         XCTAssertEqual(ExploreNightWords.byline(mine, saysWhen: false, now: wednesday, calendar: nyc), "You · Last night",
                        "only a friend's card leaves it to the title")

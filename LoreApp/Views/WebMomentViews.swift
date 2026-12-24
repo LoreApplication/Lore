@@ -861,6 +861,8 @@ struct ImportWebMomentView: View {
 struct WebSectionHeading: View {
     let title: String
     var action: (title: String, run: () -> Void)? = nil
+    /// Less right under a row of tabs.
+    var top: CGFloat = 30
 
     var body: some View {
         HStack(alignment: .center) {
@@ -880,7 +882,7 @@ struct WebSectionHeading: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.leading, 24).padding(.trailing, 14).padding(.top, 30).padding(.bottom, 12)
+        .padding(.leading, 24).padding(.trailing, 14).padding(.top, top).padding(.bottom, 12)
     }
 }
 

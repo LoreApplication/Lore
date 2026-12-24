@@ -169,7 +169,7 @@ struct PeopleTabView<ListContent: View>: View {
                                   withAnimation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)) {
                                       mode = shownMode == .web ? .list : .web
                                   }
-                              }))
+                              }), top: 6)
             switch shownMode {
             case .web:
                 if tier == .table {
@@ -642,8 +642,7 @@ struct PeopleWebCanvas: View {
                 }
             }
             ForEach(Array(layout.bubbles.enumerated()), id: \.offset) { _, bubble in
-                bubbleView(bubble, spot: spots[PeopleWebLabels.privateCaptionId],
-                           input: inputs[PeopleWebLabels.privateCaptionId])
+                bubbleView(bubble)
             }
         }
         .frame(width: CGFloat(layout.side), height: CGFloat(height), alignment: .topLeading)
@@ -891,7 +890,7 @@ struct PeopleWebCanvas: View {
     // MARK: Bubbles
 
     /// "More" (`.bub.more`: the text colour, ink on it) and "+3 private" (a fill, a lock).
-    private func bubbleView(_ bubble: PeopleWebBubble, spot: PeopleLabelSpot?, input: PeopleLabelInput?) -> some View {
+    private func bubbleView(_ bubble: PeopleWebBubble) -> some View {
         let d = CGFloat(bubble.diameter)
         let isPrivate = bubble.kind == .privateAccounts
         return ZStack {
@@ -920,16 +919,7 @@ struct PeopleWebCanvas: View {
             .accessibilityLabel(isPrivate ? PeopleListCopy.privateRowLabel(bubble.count) : PeopleWebCopy.moreLabel)
             .accessibilityHint(isPrivate ? "Shows a card" : "")
             .position(point(bubble.center))
-            if isPrivate, let spot, let input {
-                Text(PeopleWebCopy.privateBubbleCaption)
-                    .font(.system(size: 12.5, weight: .semibold)).foregroundColor(Facelift.Colors.textSecondary)
-                    .lineLimit(1)
-                    .frame(width: CGFloat(input.width) + 4, height: CGFloat(input.height))
-                    .position(x: CGFloat(bubble.center.x + spot.dx), y: CGFloat(bubble.center.y + spot.dy))
-                    .opacity(spot.hidden ? 0 : 1)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+            // The lock says private: the word under it ran into the lock.
         }
         .opacity(appeared ? 1 : 0)
         .animation(pop(2), value: appeared)

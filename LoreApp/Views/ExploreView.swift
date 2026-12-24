@@ -71,6 +71,8 @@ struct ExploreView: View {
     /// The find-friends sheet, from the page with no friends' nights.
     @State private var findingFriends = false
     @State private var recapId: String?
+    /// A friend's night opened whole, as from the feed.
+    @State private var friendNight: IdentifiableStr?
     @State private var peekHeight: CGFloat = 200
     @State private var peekMeasured = false
     /// The open night's own height, once it's laid out.
@@ -448,6 +450,7 @@ struct ExploreView: View {
             NightRecapView(eveningId: item.value, model: model,
                            isPresented: Binding(get: { recapId != nil }, set: { if !$0 { recapId = nil } }))
         }
+        .fullScreenCover(item: $friendNight) { FriendNightPage(nightId: $0.value) }
         .sheet(isPresented: $findingFriends) {
             PeopleSearchSheet(startWithContacts: ContactSync.permissionStatus().canRead)
         }
@@ -917,7 +920,9 @@ struct ExploreView: View {
                 .font(Self.smallFont).foregroundColor(Color(uiColor: ExploreInk.crowdText(scheme == .dark)))
         case .friend, .mine:
             OnlyMeDated(nightId: r.kind == .mine ? r.nightId : nil) {
-                Text(ExploreNightWords.byline(r, saysWhen: !small || lists.time.cardsSayWhen, now: explore.now()))
+                // The small card has room for the day or for who came, not both.
+                Text(ExploreNightWords.byline(r, saysWhen: !small || lists.time.cardsSayWhen, saysWith: !small,
+                                              now: explore.now()))
                     .font(Self.smallFont).foregroundColor(Theme.textSecondary)
             }
         }
@@ -1475,17 +1480,41 @@ struct ExploreView: View {
                         .accessibilityLabel("Score \(s)")
                 }
             }
-            if r.kind == .mine, let id = r.nightId {
-                Button("See the night") { FaceliftHaptics.play(.open); recapId = id }
-                    .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
-                    .frame(minHeight: 44)
+            if opensWhole(r) {
+                Button(action: { openWhole(r) }) {
+                    HStack(spacing: 6) {
+                        Text("See the full night")
+                        Image(systemName: "chevron.right").font(.caption2.weight(.bold)).accessibilityHidden(true)
+                    }
+                    .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.text)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Capsule().fill(Facelift.Colors.fill))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("explore.night.whole")
             }
         }
         .padding(Theme.spaceMD)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Facelift.Radius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Facelift.Radius.card, style: .continuous)
             .strokeBorder(Color(uiColor: ExploreInk.route(scheme == .dark)).opacity(0.8), lineWidth: 1.5))
+        // The picture and the words open it too. A name still opens its person.
+        .contentShape(RoundedRectangle(cornerRadius: Facelift.Radius.card, style: .continuous))
+        .onTapGesture { openWhole(r) }
         .padding(.horizontal, Theme.spaceLG)
+    }
+
+    /// Yours and a friend's open whole: the photos, the stops, reactions and comments. A Pick or a
+    /// crowd route is nobody's night: all there is of it is on the card.
+    private func opensWhole(_ r: ExploreRoute) -> Bool {
+        (r.kind == .mine || r.kind == .friend) && r.nightId != nil
+    }
+
+    private func openWhole(_ r: ExploreRoute) {
+        guard opensWhole(r), let id = r.nightId else { return }
+        FaceliftHaptics.play(.open)
+        if r.kind == .mine { recapId = id } else { friendNight = IdentifiableStr(value: id) }
     }
 
     /// "① Noodle Bar", with the place type's glyph; places with no spot on the map are listed

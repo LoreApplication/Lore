@@ -768,6 +768,11 @@ final class WeekOwnNights: ObservableObject {
         loaded = true
     }
 
+    /// The same nights with their photo links signed again (`FeedView.resignPhotos`).
+    func replacePhotoURLs(_ links: SignedPhotoLinks) {
+        posts.replacePhotoURLs(links)
+    }
+
     /// Whether a week card can show a night of this date: one from this day in an earlier year, or,
     /// Monday to Wednesday, last weekend's.
     static func isShown(_ nightDate: String, now: Date, calendar: Calendar) -> Bool {

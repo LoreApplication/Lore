@@ -419,7 +419,7 @@ struct ActivityPromptsHost: ViewModifier {
             CompareView(sourceNightId: id, title: night?.title ?? "", dateLabel: formatNightDate(night?.date ?? ""),
                         nightDate: night?.date, isPresented: isPresented)
         case .who(let id):
-            WhoWasThereSheet(model: model, nightId: id, isPresented: isPresented)
+            WhoWasThereSheet(model: model, nightId: id, tagged: model.friendsOn(id, fetch: .idle), isPresented: isPresented)
         }
     }
 }

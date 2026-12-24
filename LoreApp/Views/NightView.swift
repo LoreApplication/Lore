@@ -579,3 +579,71 @@ private struct NightStopRow: View {
         }
     }
 }
+
+// MARK: - The full night
+
+/// A friend's night opened from their profile, your nights together or a place: the page the feed
+/// opens, with its photos, map, comments and likes. `NightView` alone never had the photos (it was
+/// made for shared links), so it's only the fallback here: a night you can't read in full, one with
+/// no date, or a load that failed.
+struct FriendNightPage: View {
+    let nightId: String
+    /// A like or a comment made on the page, for the list it was opened from.
+    var onChange: (FeedPost) -> Void = { _ in }
+    @State private var post: FeedPost?
+    @State private var plain = false
+    @Environment(\.nightScoresVisible) private var showScores
+    @Environment(\.dismiss) private var dismiss
+
+    /// `loaded`: the night, when the screen it opens from has it already.
+    init(nightId: String, loaded: FeedPost? = nil, onChange: @escaping (FeedPost) -> Void = { _ in }) {
+        self.nightId = nightId
+        self.onChange = onChange
+        _post = State(initialValue: loaded.flatMap { FeedPostCard.skyMoment($0) == nil ? nil : $0 })
+    }
+
+    var body: some View {
+        Group {
+            if let shown = post, let moment = FeedPostCard.skyMoment(shown) {
+                FeedNightSkyPage(post: Binding(get: { post ?? shown }, set: { post = $0; onChange($0) }),
+                                 showScore: showScores, moment: moment, style: .zoom, onClose: { dismiss() })
+            } else if plain {
+                NightView(nightId: nightId)
+            } else {
+                loading
+            }
+        }
+        .task { await load() }
+    }
+
+    /// The page's ground and a way out, while the night comes.
+    private var loading: some View {
+        NavigationStack {
+            ScreenLoading(screen: .night, padding: 50)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(Theme.background.ignoresSafeArea())
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Done") { dismiss() }.foregroundColor(Theme.accent)
+                    }
+                }
+        }
+    }
+
+    private func load() async {
+        guard post == nil, !plain else { return }
+        guard let night = try? await SupabaseAPI.shared.fetchFeedNight(id: nightId) else {
+            if !Task.isCancelled { plain = true }
+            return
+        }
+        var found = night.toFeedPost()
+        guard FeedPostCard.skyMoment(found) != nil else { plain = true; return }
+        if let social = (try? await SupabaseAPI.shared.fetchNightSocial(nightIds: [nightId]))?.first {
+            found.likes = social.likeCount
+            found.comments = social.commentCount
+            found.likedByMe = social.likedByMe
+        }
+        guard !Task.isCancelled else { return }
+        post = found
+    }
+}

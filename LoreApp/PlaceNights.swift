@@ -326,7 +326,7 @@ struct PlaceNightSheet: View {
         if let own = model.db.evenings[nightId] ?? model.db.evenings[nightId.lowercased()] {
             NightRecapView(eveningId: own.id, model: model, isPresented: $isPresented)
         } else {
-            NightView(nightId: nightId)
+            FriendNightPage(nightId: nightId)
         }
     }
 }

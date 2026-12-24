@@ -1461,6 +1461,7 @@ struct WhoWasThereView: View {
                     StepHeader(title: matchName.map(WhoMatchCopy.title) ?? "Who was there?",
                                sub: matchName == nil ? "Optional. Anyone not on Lore yet gets the night when they join."
                                    : WhoMatchCopy.sub)
+                        .id(Self.topID)
 
                     // Overlapping nights (flag on): two groups get a heading and a row each, split
                     // at a stop.
@@ -1535,11 +1536,12 @@ struct WhoWasThereView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        // The first letter brings the field to the top, so the people it finds show under it.
+        // The first letter brings the field to the top, so the people it finds show under it. Picking
+        // someone (or clearing the field) goes back up, where they've just joined the faces: left
+        // scrolled down, an add looked like nothing had happened.
         .onChange(of: whoFold(query).isEmpty) { _, empty in
-            guard !empty else { return }
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
-                proxy.scrollTo(Self.searchID, anchor: .top)
+                proxy.scrollTo(empty ? Self.topID : Self.searchID, anchor: .top)
             }
         }
         }
@@ -1553,6 +1555,8 @@ struct WhoWasThereView: View {
 
     /// The search field, which typing scrolls to.
     private static let searchID = "who.search.field"
+    /// The heading, above the faces of everyone on the night.
+    private static let topID = "who.top"
 
     /// Your contacts on Lore, best first (`whoContactsOnLore`).
     private var contactsOnLore: [SBFriend] {

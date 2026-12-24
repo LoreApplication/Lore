@@ -1474,7 +1474,10 @@ struct WhoWasThereView: View {
     var body: some View {
         // Save and Skip are pinned under the list at standard sizes; at accessibility sizes they
         // follow it, where a pinned pair took a third of the screen and cut the list off.
-        ScreenWithActions {
+        // While a name is being typed they step aside: with the keyboard up they covered the people it
+        // found. They're back as soon as someone is picked or the keyboard goes down.
+        ScrollViewReader { proxy in
+        ScreenWithActions(hidesActionsWithKeyboard: !whoFold(query).isEmpty) {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
                     StepHeader(title: matchName.map(WhoMatchCopy.title) ?? "Who was there?",
                                sub: matchName == nil ? "Optional. Anyone not on Lore yet gets the night when they join."
@@ -1516,6 +1519,7 @@ struct WhoWasThereView: View {
                     }
 
                     WhoSearchField(text: $query, focused: $searchFocused, onSubmit: submit)
+                        .id(Self.searchID)
 
                     if whoFold(query).isEmpty {
                         let shown = faces
@@ -1552,6 +1556,14 @@ struct WhoWasThereView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        // The first letter brings the field to the top, so the people it finds show under it.
+        .onChange(of: whoFold(query).isEmpty) { _, empty in
+            guard !empty else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                proxy.scrollTo(Self.searchID, anchor: .top)
+            }
+        }
+        }
         // On its own, so an offline phone can search its contacts at once.
         .task { await book.load() }
         .task {
@@ -1559,6 +1571,9 @@ struct WhoWasThereView: View {
             if myPhone == nil { myPhone = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone }
         }
     }
+
+    /// The search field, which typing scrolls to.
+    private static let searchID = "who.search.field"
 
     /// Your contacts on Lore, best first (`whoContactsOnLore`).
     private var contactsOnLore: [SBFriend] {

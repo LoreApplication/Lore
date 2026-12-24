@@ -30,6 +30,7 @@ extension View {
 ///
 /// `hidesActionsWithKeyboard` (New night out): the pinned bar steps aside while the keyboard is up,
 /// so what's being typed and its results get the room, and comes back when the keyboard goes down.
+/// It can change while the keyboard is up (Who was there? hides the bar only while a name is typed).
 struct ScreenWithActions<Content: View, Actions: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     private let content: Content
@@ -95,8 +96,9 @@ struct ScreenWithActions<Content: View, Actions: View>: View {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
-                guard hidesActionsWithKeyboard,
-                      let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+                // Always kept, not only while the bar hides: a screen may ask for it with the keyboard
+                // already up (Who was there?, from the first letter typed).
+                guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
                 keyboardHeight = Self.keyboardHeight(endFrame: frame, screenHeight: UIScreen.main.bounds.height)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in

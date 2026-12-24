@@ -26,9 +26,9 @@ class PrivacyExploreLocationTests(unittest.TestCase):
     def test_explore_sends_a_rounded_map_center(self):
         self.assertIn("rounded to about 1 km", location_item())
 
-    def test_near_me_makes_it_a_coarse_location(self):
+    def test_the_location_button_makes_it_a_coarse_location(self):
         item = location_item()
-        self.assertIn("Near me", item)
+        self.assertIn("If you tap the location button", item)
         self.assertIn("coarse location", item)
 
     def test_exact_position_stays_on_the_phone(self):

@@ -111,6 +111,7 @@ week-mon-feed-dark week-mon-feed-quiet-dark week-thu-feed-dark
 week-sat-feed-dark
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
 week-mon-feed week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
+feed-mix feed-mix-dark feed-mix@2
 guide-feed guide-plan guide-people guide-lit guide-sky guide-sky-new
 guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark
 night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
@@ -206,7 +207,7 @@ wait_for() {
     # rank-*: the made-up nights load, then the page scrolls 1.5 s later.
     rank-*) echo 7 ;;
     # The cards' maps are drawn from Apple's tiles.
-    night-card*|feed-cards*) echo 8 ;;
+    night-card*|feed-cards*|feed-mix*) echo 8 ;;
     # The week's rhythm: photos from disk, map tiles, and a scroll 0.6 to 0.8 s after it lays out.
     week-*) echo 6 ;;
     *) echo 4 ;;

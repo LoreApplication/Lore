@@ -317,6 +317,7 @@ struct WeekShotFeed: View {
         case .label(let t): return t == SeenAgainCopy.label ? "seen" : "label-" + t
         case .night(let id, _): return id
         case .picks: return "picks"
+        case .people, .trending, .lorePick: return "mix"
         }
     }
 
@@ -377,6 +378,8 @@ struct WeekShotFeed: View {
                 .padding(.bottom, 6)
             }
             .padding(.horizontal, -Theme.pageEdge).padding(.top, 12)
+        case .people, .trending, .lorePick:
+            EmptyView()   // `feed-mix` (FeedMixViews.swift).
         case .caughtUp:
             WeekCaughtUp(onExplore: {})
         }

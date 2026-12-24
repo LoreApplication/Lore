@@ -41,6 +41,10 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - No "everyone's out but you", no "your friends went out without you", and no count of friends who went out paired with a question about you.
 - Only posted nights show, never live activity. A night appears once its owner posts it.
 - Trend and hot-place hints name places and neighborhoods, never people, and never an exact stranger count below the thresholds in "Map / Tonight / explore".
+- **Mixed in among the nights** (Noah, Dec 23 2026: "we need to have trending nights and friend recommendations mixed in the feed"; `FeedMix` in LoreCore). Never first, never two in a row, never between a label and its first night, and never above a night you've already reached:
+  - **"People you might know"**, one row after the 2nd night: who and why, Follow, and an X that puts it away for a week on this phone. Never someone you follow or blocked, and not while the guide shows the same faces.
+  - **"Popular with your friends"**: the friend's night of the last 7 days with the most reactions and comments (at least 3, and two of your friends reacted) comes up to 3rd and stays all day. Never your own, never a count.
+  - **"Trending in the West Village"**, after the 5th night: a crowd route under the Map rules below, places only. A stranger's night, name or photo is never in the feed. When the server has none, one Lore pick takes the spot and says "Lore pick": nothing is called trending when it isn't.
 
 ### First steps (the guide and the unlit pieces)
 - **Evoke:** company ("it talks back"). **Avoid:** homework, and an empty room.

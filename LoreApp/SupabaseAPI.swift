@@ -7299,6 +7299,15 @@ extension SupabaseAPI {
         return ExploreServerData.modules(spots: await spots, heat: await heat, routes: await routes)
     }
 
+    /// The crowd's routes alone, for the feed's trending night: the same question, rounded the same way.
+    func fetchCrowdRoutes(center: ExploreCoordinate) async -> [ExploreRoute] {
+        guard isLoggedIn else { return [] }
+        let c = ExploreServerRequest.coordinate(center)
+        let rows = await rpcRows("hot_routes", ["p_lat": c.lat, "p_lng": c.lng, "p_window": ExploreServerRequest.window,
+                                                "p_radius_km": 10, "p_limit": 10], as: HotRouteRow.self)
+        return ExploreServerData.modules(spots: [], heat: [], routes: rows).crowdMapRoutes()
+    }
+
     /// Deepvision's crowd and friends hints for a night's stops, by each stop's key: one call to
     /// `deepvision_signals` (supabase/migrations/20261219140000_deepvision_signals.sql) for the
     /// whole night. Asked while `LaunchFlags.deepvisionCrowd` is on (it is); off, nothing, without

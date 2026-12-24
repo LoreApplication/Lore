@@ -412,6 +412,10 @@ public enum WeekFeedItem: Hashable, Sendable {
     case night(id: String, band: WeekFeedBand)
     /// The day's row, mixed in once (`WeekDayRow`).
     case dayRow
+    /// "People you might know", a trending night and a Lore pick, mixed in (`FeedMix`).
+    case people
+    case trending
+    case lorePick
     /// One "On this day" night of your own.
     case onThisDay
     /// The Lore picks shelf (its label comes with it).
@@ -463,20 +467,33 @@ public enum WeekFeed {
     /// The rows under the lead: each band under its label (the nights you've seen, `seenAgain`,
     /// always after everything new), the day's row after the 6th post, and once every
     /// source has run out, one "On this day", the picks and "You're all caught up".
+    ///
+    /// What's mixed in (`FeedMix`, the day's row) is never first, never two in a row, never between a
+    /// label and its first night, and keeps `FeedMix.gap` nights apart.
     public static func items(recent: [String], unseen: [String], publicNights: [String], lens: WeekLens,
-                             seenAgain: [String] = [], hasDayRow: Bool, hasOnThisDay: Bool, hasPicks: Bool,
+                             seenAgain: [String] = [], hasDayRow: Bool, hasPeople: Bool = false,
+                             extra: WeekFeedItem? = nil, hasOnThisDay: Bool, hasPicks: Bool,
                              finished: Bool) -> [WeekFeedItem] {
         var out: [WeekFeedItem] = []
         var posts = 0
-        var dayRowPlaced = !hasDayRow
+        var waiting: [(item: WeekFeedItem, after: Int)] = []
+        if hasPeople { waiting.append((.people, FeedMix.peopleAfter)) }
+        if let extra { waiting.append((extra, FeedMix.extraAfter)) }
+        if hasDayRow { waiting.append((.dayRow, dayRowAfter)) }
+        var lastMixed: Int?
+        func mixIn() {
+            guard let next = waiting.first, posts >= next.after, lastMixed.map({ posts - $0 >= FeedMix.gap }) ?? true
+            else { return }
+            out.append(next.item)
+            waiting.removeFirst()
+            lastMixed = posts
+        }
         func add(_ ids: [String], band: WeekFeedBand, label: String) {
             guard !ids.isEmpty else { return }
+            mixIn()
             out.append(.label(label))
-            for id in ids {
-                if posts == dayRowAfter && !dayRowPlaced {
-                    out.append(.dayRow)
-                    dayRowPlaced = true
-                }
+            for (i, id) in ids.enumerated() {
+                if i > 0 { mixIn() }
                 out.append(.night(id: id, band: band))
                 posts += 1
             }
@@ -486,8 +503,9 @@ public enum WeekFeed {
         add(publicNights, band: .publicNights, label: WeekCopy.labelPublic)
         add(seenAgain, band: .seenAgain, label: SeenAgainCopy.label)
         guard finished else { return out }
-        // A short feed still gets its day row, after its last post (never right under the lead).
-        if !dayRowPlaced && posts > 0 { out.append(.dayRow) }
+        // A short feed still gets one of them after its last post (never right under the lead). The
+        // trending night waits for a longer one.
+        if posts > 0, lastMixed != posts, let short = waiting.first(where: { $0.item != extra }) { out.append(short.item) }
         if hasOnThisDay { out.append(.onThisDay) }
         if hasPicks { out.append(.picks) }
         out.append(.caughtUp)
@@ -1001,8 +1019,8 @@ public struct WeekFeedPlan: Equatable, Sendable {
     public let picks: [WeekPlace]
     /// A pick's line by place key: a friend's favorite, "saved" or "Lore pick".
     public let pickWhy: [String: String]
-    /// The quiet line over a night's card, by night id: a public night's source, or what's new on
-    /// a night you've seen.
+    /// The quiet line over a night's card, by night id: a public night's source, what's new on a
+    /// night you've seen, or "Popular with your friends".
     public let sources: [String: String]
     /// The older nights you've seen, in the feed's order: what `SeenAgain` makes the day's order from.
     public let seenBefore: [WeekNight]
@@ -1014,9 +1032,10 @@ public struct WeekFeedPlan: Equatable, Sendable {
     /// `finished`: every source has run out (`WeekFeedPaging.finished`). `seenAgain`: the day's order
     /// of nights you've seen (`SeenAgain.lineup`), once the friends' pages have ended, and
     /// `seenLines` the line over each. Only nights in `nights` that aren't already above show.
+    /// `mix`: what's mixed in among the nights.
     public static func make(nights: [WeekNight], mine: [WeekNight], saved: [WeekPlace], seen: Set<String>,
                             publicNights: [WeekPublicNight], catalog: [WeekPlace], trend: WeekTrendRow?,
-                            seenAgain: [String] = [], seenLines: [String: String] = [:],
+                            seenAgain: [String] = [], seenLines: [String: String] = [:], mix: FeedMix = FeedMix(),
                             finished: Bool, now: Date, calendar: Calendar) -> WeekFeedPlan {
         let lens = WeekRhythm.lens(at: now, calendar: calendar)
         let weekend = WeekRhythm.lastWeekend(before: now, calendar: calendar)
@@ -1086,6 +1105,15 @@ public struct WeekFeedPlan: Equatable, Sendable {
         for s in saved { if let a = s.area ?? known[s.key]?.area { myAreas.insert(a) } }
         let near = catalog.filter { $0.area.map(myAreas.contains) ?? false }
         var seenPick = Set<String>()
+        // The pick among the nights isn't on the shelf too.
+        var extra: WeekFeedItem?
+        switch mix.extra {
+        case .crowd?: extra = .trending
+        case .pick(let place)?:
+            extra = .lorePick
+            seenPick.insert(place.key)
+        case nil: break
+        }
         let picks = Array((near.isEmpty ? catalog : near).filter { seenPick.insert($0.key).inserted }.prefix(6))
         var why: [String: String] = [:]
         // A pick says whose favorite it is, else "Lore pick" (as the mockup's cards do, even for a
@@ -1099,9 +1127,15 @@ public struct WeekFeedPlan: Equatable, Sendable {
         let seenIds = Set(seenBefore.map(\.id))
         let again = seenAgain.filter { seenIds.contains($0) }
         for id in again { if let line = seenLines[id] { sources[id] = line } }
-        let items = WeekFeed.items(recent: bands.recent.map(\.id), unseen: bands.unseen.map(\.id),
+        let recent = FeedMix.raise(mix.popular, in: bands.recent.map(\.id))
+        let unseen = FeedMix.raise(mix.popular, in: bands.unseen.map(\.id))
+        if let popular = mix.popular, recent.contains(popular) || unseen.contains(popular) {
+            sources[popular] = FeedMixCopy.popular
+        }
+        let items = WeekFeed.items(recent: recent, unseen: unseen,
                                    publicNights: publicNights.map(\.night.id), lens: lens, seenAgain: again,
-                                   hasDayRow: dayRow != nil, hasOnThisDay: otd != nil, hasPicks: !picks.isEmpty,
+                                   hasDayRow: dayRow != nil, hasPeople: !mix.people.isEmpty, extra: extra,
+                                   hasOnThisDay: otd != nil, hasPicks: !picks.isEmpty,
                                    finished: finished)
         return WeekFeedPlan(lens: lens, recap: recap, lead: lead, dayRow: dayRow, items: items, onThisDay: otd,
                             picks: picks, pickWhy: why, sources: sources, seenBefore: seenBefore)

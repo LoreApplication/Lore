@@ -338,13 +338,13 @@ struct ProfileView: View {
                 // dot and label the top bar's gear had: Profile → gear (Settings) → Delete account.
                 let requests = fixture?.followRequests ?? privacy.incomingCount
                 FaceliftTileButton(symbol: "gearshape", label: settingsButtonLabel(followRequests: requests),
-                                   dot: showsFollowRequestDot(requests)) { headerSheet = .settings }
+                                   dot: showsFollowRequestDot(requests)) { FaceliftHaptics.play(.open); headerSheet = .settings }
             }
         } buttons: {
             // Following (no counts, ever), and Edit profile beside it: a way in without a photo
             // too, since the avatar opens the photo picker when there's none.
-            FaceliftTilePill(title: "Following", hint: "Lists the people you follow") { showFollowing = true }
-            FaceliftTilePill(title: "Edit profile", hint: "Your name, username, photo and bio") { showEdit = true }
+            FaceliftTilePill(title: "Following", hint: "Lists the people you follow") { FaceliftHaptics.play(.open); showFollowing = true }
+            FaceliftTilePill(title: "Edit profile", hint: "Your name, username, photo and bio") { FaceliftHaptics.play(.open); showEdit = true }
         }
         .padding(.horizontal, CGFloat(ProfileBannerSpec.outer))
     }
@@ -397,6 +397,7 @@ struct ProfileView: View {
     /// Shares your invite link (signup needs its code), as Feed's Invite does.
     private func shareProfile() async {
         guard fixture == nil, !preparingInvite else { return }
+        FaceliftHaptics.play(.open)
         preparingInvite = true
         inviteError = nil
         let code = await SupabaseAPI.shared.fetchMyInviteCode()
@@ -705,8 +706,8 @@ struct ProfileView: View {
 
     private func tapAvatar() {
         switch avatarAction {
-        case .openViewer: showAvatarViewer = true
-        case .pickPhoto: showAvatarPicker = true
+        case .openViewer: FaceliftHaptics.play(.open); showAvatarViewer = true
+        case .pickPhoto: FaceliftHaptics.play(.open); showAvatarPicker = true
         case .nothing: break
         }
     }
@@ -747,14 +748,7 @@ struct ProfileView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !tasteTags.isEmpty {
-                WrapHStack(spacing: 6) {
-                    ForEach(tasteTags, id: \.self) { tag in
-                        Text(tag)
-                            .font(Theme.caption).foregroundColor(Theme.accent)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Theme.accentWash).clipShape(Capsule())
-                    }
-                }
+                TasteChips(tags: tasteTags, ink: Theme.accent, fill: Theme.accentWash)
             }
         }
     }
@@ -955,7 +949,7 @@ struct ProfileView: View {
             : "\(countLabel(review.stats.nightCount, "night")) · \(countLabel(review.stats.spotCount, "spot"))"
                 + (isCurrent ? " so far" : "")
         let showsSpinner = yearCardShowsSpinner(isFirstLoad: history.isFirstLoad, nightCount: review.stats.nightCount)
-        return Button(action: { showYear = true }) {
+        return Button(action: { FaceliftHaptics.play(.open); showYear = true }) {
             YearCardLabel(title: "\(String(year)) in review", summary: summary, showsSpinner: showsSpinner)
         }
         .buttonStyle(.plain)

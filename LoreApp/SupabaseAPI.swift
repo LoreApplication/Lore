@@ -2277,6 +2277,13 @@ final class SupabaseAPI {
     /// account with no profile.
     struct AppleSignUp {
         fileprivate let auth: SBAuthResponse
+        #if DEBUG
+        /// ScreenshotHarness and tests: a login with no profile yet, with made-up tokens.
+        static var madeUp: AppleSignUp {
+            AppleSignUp(auth: SBAuthResponse(accessToken: "new-access", refreshToken: "new-refresh",
+                                             user: SBUser(id: "55555555-5555-4555-8555-555555555555")))
+        }
+        #endif
     }
 
     /// Swaps Apple's identity token for a session, as the App Clip does (`ClipAPI`). Nil: signed in to
@@ -3590,6 +3597,36 @@ final class SupabaseAPI {
         }
         await enrichFeed(&nights)
         return nights
+    }
+
+    /// One night as the feed reads it, with its photos, places and people: what the full night page
+    /// shows. Nil when you can't read it (the public version is `fetchLinkedNight`'s) or its owner is
+    /// blocked.
+    func fetchFeedNight(id: String) async throws -> SBNight? {
+        try await fetchFeedNights(ids: [id]).first
+    }
+
+    /// Several of them at once, in no set order.
+    func fetchFeedNights(ids: [String]) async throws -> [SBNight] {
+        let wanted = ids.filter(SupabaseAPI.isUUID)
+        guard isLoggedIn, !wanted.isEmpty else { return [] }
+        var params = ["id": wanted.count == 1 ? "eq.\(wanted[0])" : "in.(\(wanted.joined(separator: ",")))",
+                      "limit": "\(wanted.count)", "night_photos.order": "created_at.asc"]
+        var index = feedSelectIndex
+        while true {
+            params["select"] = SupabaseAPI.feedSelects[index]
+            do {
+                let data = try await call("/rest/v1/nights", params: params)
+                var nights = try decode([SBNight].self, data).filter { !isBlocked($0.userId) }
+                for i in nights.indices {
+                    nights[i].nightTags = nights[i].nightTags?.filter { !isBlocked($0.taggedUserId) }
+                }
+                await enrichFeed(&nights)
+                return nights
+            } catch let error where isFeedSchemaError(error) && index + 1 < SupabaseAPI.feedSelects.count {
+                index += 1
+            }
+        }
     }
 
     /// The most people one `user_id=in.(…)` filter names. Someone who follows several hundred (first
@@ -7254,7 +7291,7 @@ struct ExploreNightsPage {
 }
 
 extension SupabaseAPI {
-    /// The most nights the map asks for at once (a month of your people's nights).
+    /// The most nights the map asks for at once (your people's newest).
     static let exploreNightsLimit = 200
 
     /// Public nights posted by people you follow, dated on or after `since` ("yyyy-MM-dd"),
@@ -7668,6 +7705,51 @@ extension SupabaseAPI {
         let unblocked = payload.members.filter { !isBlocked($0.userId) }
         return CirclePayload(userId: payload.userId, members: unblocked, edges: payload.edges,
                              privateCount: payload.privateCount).normalized(owner: id)
+    }
+
+    /// Everyone someone has a night with that you can read, from `profile_people(p_user)`
+    /// (supabase/migrations/20261224180000_profile_people.sql): `circle`'s members without its
+    /// limits, most nights first. Nil and the errors mean what they mean for `fetchCircle`.
+    func fetchProfilePeople(userId id: String) async throws -> CirclePayload? {
+        guard isLoggedIn, SupabaseAPI.isUUID(id) else { return nil }
+        let data = try await call("/rest/v1/rpc/profile_people", method: "POST", body: ["p_user": id])
+        guard let payload = circlePayload(fromRPCBody: data) else { return nil }
+        let unblocked = payload.members.filter { !isBlocked($0.userId) }
+        return CirclePayload(userId: payload.userId, members: unblocked, edges: [],
+                             privateCount: payload.privateCount).everyone(owner: id)
+    }
+
+    /// Someone's People tab: everyone, or, while `profile_people` isn't on the server or when it
+    /// fails, their `circle` as before.
+    func fetchPeopleOrCircle(userId id: String) async throws -> CirclePayload? {
+        do {
+            return try await fetchProfilePeople(userId: id)
+        } catch {
+            try Task.checkCancellation()
+            return try await fetchCircle(userId: id)
+        }
+    }
+
+    /// The people who follow you, newest first (500 at most), from `my_followers()`
+    /// (supabase/migrations/20261224190000_remove_follower.sql). Nil until that's on the server.
+    func fetchFollowers() async throws -> [SBFriend]? {
+        guard isLoggedIn else { return nil }
+        do {
+            let data = try await call("/rest/v1/rpc/my_followers", method: "POST", body: [:])
+            return SupabaseAPI.removingBlocked(try decode([SBFriend].self, data), blocked: blockedIds, id: { $0.id })
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+    }
+
+    /// Takes away one person's follow of you, and any request of theirs still waiting. Your own
+    /// follow of them stays, and they aren't told. Fine to send twice.
+    func removeFollower(_ followerId: String) async throws {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        _ = try await call("/rest/v1/rpc/remove_follower", method: "POST", body: ["p_follower": followerId])
+        await MainActor.run {
+            NotificationCenter.default.post(name: SupabaseAPI.followRequestsChanged, object: nil)
+        }
     }
 
     /// The ids of the nights both people are on, newest first, from `nights_together(p_a, p_b)`:

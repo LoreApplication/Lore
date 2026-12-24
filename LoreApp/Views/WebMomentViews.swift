@@ -84,12 +84,11 @@ struct WebBands: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let n = PeopleWeb.drawnRings(layout.tier)
         let sc = CGFloat(layout.scale)
         let widths: [CGFloat] = layout.tier == .orbit ? [30 * sc] : [30 * sc, 26 * sc, 24 * sc]
         let opacity: [Double] = layout.tier == .orbit ? [0.26] : [0.32, 0.24, 0.17]
         ZStack(alignment: .topLeading) {
-            ForEach(0..<n, id: \.self) { i in
+            ForEach(layout.visibleRings, id: \.self) { i in
                 let r = CGFloat(layout.ringRadii[layout.tier == .sky ? i : 0])
                 let t = trim.indices.contains(i) ? trim[i] : 1
                 ZStack {
@@ -861,6 +860,8 @@ struct ImportWebMomentView: View {
 struct WebSectionHeading: View {
     let title: String
     var action: (title: String, run: () -> Void)? = nil
+    /// Less right under a row of tabs.
+    var top: CGFloat = 30
 
     var body: some View {
         HStack(alignment: .center) {
@@ -880,7 +881,7 @@ struct WebSectionHeading: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.leading, 24).padding(.trailing, 14).padding(.top, 30).padding(.bottom, 12)
+        .padding(.leading, 24).padding(.trailing, 14).padding(.top, top).padding(.bottom, 12)
     }
 }
 
@@ -897,7 +898,7 @@ struct PeoplePairCard: View {
 
     var body: some View {
         let layout = PeopleWeb.layout(people: [row], tier: .twoOfYou, width: 170, scale: 0.78, height: 92)
-        Button(action: onTap) {
+        Button(action: { FaceliftHaptics.play(.open); onTap() }) {
             HStack(spacing: 4) {
                 ZStack(alignment: .topLeading) {
                     WebGlow(layout: layout)

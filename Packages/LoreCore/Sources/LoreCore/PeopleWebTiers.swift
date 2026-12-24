@@ -112,14 +112,22 @@ public struct WebTierThresholds: Equatable, Sendable {
 extension PeopleWeb {
     /// The people a tier counts: everyone with 1+ nights together, on Lore or not, private or
     /// not. Never you, and never someone you follow with no nights yet.
-    public static func tierPeople(_ rows: [PeopleRow]) -> [PeopleRow] {
+    /// `withYou`: on someone else's web you're one of their people.
+    public static func tierPeople(_ rows: [PeopleRow], withYou: Bool = false) -> [PeopleRow] {
         var seen = Set<String>()
-        return rows.filter { $0.kind != .you && $0.nightsTogether >= 1 && seen.insert($0.id.lowercased()).inserted }
+        return rows.filter { (withYou || $0.kind != .you) && $0.nightsTogether >= 1 && seen.insert($0.id.lowercased()).inserted }
     }
 
     /// The tier for these people, before the high-water mark.
     public static func tier(people rows: [PeopleRow], thresholds: WebTierThresholds = .standard) -> WebTier {
         thresholds.tier(count: tierPeople(rows).count)
+    }
+
+    /// The size of someone else's web: it grows with their people, you among them, as yours does with
+    /// yours. With nobody to show but private accounts, their one bubble has its ring.
+    public static func friendTier(people rows: [PeopleRow], thresholds: WebTierThresholds = .standard) -> WebTier {
+        let count = tierPeople(rows, withYou: true).count
+        return count == 0 ? .sky : thresholds.tier(count: count)
     }
 
     /// `thresholds.tier(count:)`.
@@ -234,13 +242,13 @@ extension PeopleWeb {
     /// you only (150 × scale unless given).
     public static func layout(people input: [PeopleRow], tier: WebTier, width: Double, scale: Double = 1,
                               pad: Double? = nil, height: Double? = nil,
-                              density: PeopleWebDensity = .standard) -> PeopleWebLayout {
+                              density: PeopleWebDensity = .standard, withYou: Bool = false) -> PeopleWebLayout {
         if tier == .sky {
             return layout(people: input, privateCount: 0, width: width, density: density)
         }
         let w = width.isFinite ? min(max(width, 0), 440) : 0
         let sc = scale.isFinite && scale > 0 ? scale : 1
-        let everyone = PeopleList.ranked(tierPeople(input))
+        let everyone = PeopleList.ranked(tierPeople(input, withYou: withYou))
         if tier == .twoOfYou {
             let h = height ?? pairHeight * sc
             let c = CirclePoint(x: w / 2, y: h / 2 - 8 * sc)
@@ -533,8 +541,10 @@ public struct WebMoment: Equatable, Sendable {
 
 extension PeopleWebCopy {
     /// Under your own web on the profile: what the size of a face or the rings mean.
-    public static func tierCaption(_ tier: WebTier) -> String {
-        tier == .sky ? "closer means more nights together" : "bigger faces, more nights together"
+    /// `privateCount`: the private ones, which a smaller web has no bubble for.
+    public static func tierCaption(_ tier: WebTier, privateCount: Int = 0) -> String {
+        let line = tier == .sky ? "closer means more nights together" : "bigger faces, more nights together"
+        return privateCount > 0 ? line + "\nand \(privateCount) private" : line
     }
 
     /// "See all": the list, A to Z.

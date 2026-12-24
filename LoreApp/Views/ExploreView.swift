@@ -6,13 +6,14 @@ import LoreCore
 // (low, or the whole screen; ExplorePanelView.swift).
 //
 // - The low sheet stays low: a title and one row of small night cards. Your friends' nights lead, and
-//   Lore picks how far back to look and says so: "last night", "this week" (`ExploreLatest`). With too
+//   the title is the time control's ("last night"), or "latest from friends" on all time. With too
 //   few of them the row goes on with suggested nights, each labelled. Swiping moves the map to each
 //   night and draws its route; a tap opens it.
 // - Pulled up: your open plans, then `ExploreSection`: your friends' nights, where they go, what's
 //   popular around here, places to try and your own nights. An empty one isn't shown, and with no
 //   friends there is still plenty to open.
-// - The map: a bright glow where you've logged nights, a dim one where others have, the areas' names
+// - The time control beside the search bar filters the map and the sheet together (`ExploreTimeFilter`).
+// - The map: a glow where nights are, brighter where they're yours or there are more, the areas' names
 //   and up to 4 of your friends' faces. Tapping one opens that neighbourhood: its places as type badges,
 //   and the sheet a pager of its nights. ✕ or a tap outside: back.
 //
@@ -69,7 +70,12 @@ struct ExploreView: View {
     @State private var searchOpen = false
     /// The find-friends sheet, from the page with no friends' nights.
     @State private var findingFriends = false
+    @State private var rowTouch = ExploreRowTouch()
+    /// The words of most open nights' cards: a title, who and when, and three stops.
+    @ScaledMetric(relativeTo: .body) private var evenWords: CGFloat = 138
     @State private var recapId: String?
+    /// A friend's night opened whole, as from the feed.
+    @State private var friendNight: IdentifiableStr?
     @State private var peekHeight: CGFloat = 200
     @State private var peekMeasured = false
     /// The open night's own height, once it's laid out.
@@ -242,6 +248,7 @@ struct ExploreView: View {
         content
             .onChange(of: reach, initial: true) { _, area in explore.look(at: area) }
             .onChange(of: lists.opening?.id) { old, new in leadChanged(from: old, to: new) }
+            .onChange(of: explore.window) { _, _ in timeChanged() }
             // Your nights finished loading and they're somewhere else: open there after all.
             .onChange(of: home.center) { old, new in
                 guard scope == .home, ExploreBrowse.shouldReframe(previous: old, new: new),
@@ -337,9 +344,9 @@ struct ExploreView: View {
                                bottomInset: ExploreView.legalInset(sheet: sheetHeight, total: total,
                                                                    topBar: topBarHeight > 0 ? topBarHeight : nil),
                                savedDots: LaunchFlags.weekRhythm ? weekSaved.dots : [],
-                               onSelect: { id in if let id { select(id) } },
-                               onHighlight: { openArea($0) },
-                               onFace: { area, night in openArea(area, at: night) },
+                               onSelect: { id in if let id { openNightCard(id) } },
+                               onHighlight: { FaceliftHaptics.play(.open); openArea($0) },
+                               onFace: { area, night in FaceliftHaptics.play(.open); openArea(area, at: night) },
                                onTapOutside: { backToCity() },
                                onMovedByHand: {
                                    if !movedByHand { movedByHand = true }
@@ -368,8 +375,11 @@ struct ExploreView: View {
                 // Over the sheet, which comes up behind it.
                 HStack(spacing: Theme.spaceSM) {
                     searchBar
+                    if lists.hasTime {
+                        ExploreTimeButton(window: lists.time.window, iconOnly: coversMap && geo.size.width < 350) { pickTime($0) }
+                    }
                     if coversMap {
-                        ExploreMapButton { panel.go(to: .low) }
+                        ExploreMapButton(iconOnly: lists.hasTime && (geo.size.width < 390 || typeSize > .xLarge)) { panel.go(to: .low) }
                             .transition(.opacity)
                     }
                 }
@@ -443,6 +453,7 @@ struct ExploreView: View {
             NightRecapView(eveningId: item.value, model: model,
                            isPresented: Binding(get: { recapId != nil }, set: { if !$0 { recapId = nil } }))
         }
+        .fullScreenCover(item: $friendNight) { FriendNightPage(nightId: $0.value) }
         .sheet(isPresented: $findingFriends) {
             PeopleSearchSheet(startWithContacts: ContactSync.permissionStatus().canRead)
         }
@@ -483,12 +494,15 @@ struct ExploreView: View {
     // MARK: Search bar and the locate button
 
     private var searchBar: some View {
-        Button(action: { withAnimation(.easeOut(duration: reduceMotion ? 0 : 0.2)) { searchOpen = true } }) {
+        Button(action: {
+            FaceliftHaptics.play(.open)
+            withAnimation(.easeOut(duration: reduceMotion ? 0 : 0.2)) { searchOpen = true }
+        }) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
                 ViewThatFits(in: .horizontal) {
                     Text(ExplorePeekCopy.searchPlaceholder).lineLimit(1)
-                    Text("Search").lineLimit(1)
+                    Text("Search").lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 Spacer(minLength: 0)
@@ -511,6 +525,7 @@ struct ExploreView: View {
     /// Explore again is back in your home area.
     private var locateButton: some View {
         Button(action: {
+            FaceliftHaptics.selection()
             glidedId = nil
             userCoordinate = LocationManager.shared.lastKnownCoordinate ?? userCoordinate
             awaitingFix = userCoordinate == nil
@@ -672,7 +687,7 @@ struct ExploreView: View {
             headline
             if loadPhase == .failed {
                 retryRow
-            } else if let line = ExplorePeekCopy.subtitle(row: browseRoutes) {
+            } else if let line = ExplorePeekCopy.subtitle(lists.time, row: browseRoutes) {
                 Text(line)
                     .font(Self.smallFont).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -690,7 +705,7 @@ struct ExploreView: View {
         }
     }
 
-    /// "last night": when the nights in front of you were, in the facelift's lowercase Gelasio italic.
+    /// "latest from friends", or the time you picked ("last night"), in the facelift's lowercase Gelasio italic.
     /// VoiceOver hears whose, too.
     private var headline: some View {
         let glow = Color(uiColor: ExploreInk.glow(scheme == .dark))
@@ -701,7 +716,7 @@ struct ExploreView: View {
                 .frame(width: 8, height: 8)
                 .shadow(color: glow, radius: 4)
                 .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + titleDotLift }
-            Text(SpruceTitle.text(ExplorePeekCopy.title(lists.latest, first: first, phase: loadPhase)))
+            Text(SpruceTitle.text(ExplorePeekCopy.title(lists.time, first: first, phase: loadPhase)))
                 .font(Self.titleFont)
                 .foregroundColor(Theme.text)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
@@ -709,7 +724,7 @@ struct ExploreView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ExplorePeekCopy.spokenTitle(lists.latest, first: first, phase: loadPhase))
+        .accessibilityLabel(ExplorePeekCopy.spokenTitle(lists.time, first: first, phase: loadPhase))
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("explore.title")
     }
@@ -721,7 +736,7 @@ struct ExploreView: View {
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .tabSkyScrim()
-            PrimaryButton(title: ExplorePeekCopy.findFriends) { findingFriends = true }
+            PrimaryButton(title: ExplorePeekCopy.findFriends) { FaceliftHaptics.play(.open); findingFriends = true }
                 .accessibilityIdentifier("explore.findFriends")
         }
         .padding(.horizontal, Theme.spaceXL).padding(.top, Theme.spaceSM)
@@ -761,15 +776,16 @@ struct ExploreView: View {
                         .background(settleProbe)
                 }
             }
-            .scrollTargetBehavior(ExploreCardSnap(count: browseRoutes.count, card: compactCardWidth))
+            .scrollTargetBehavior(ExploreCardSnap(count: browseRoutes.count, card: compactCardWidth,
+                                                  touch: rowTouch, onLand: { landed(on: $0) }))
             .onChange(of: browseRoutes.map(\.id)) { _, ids in
                 guard let id = ExploreBrowse.rowCard(stopped: stoppedCard, in: ids) else { return }
                 row.scrollTo(id, anchor: .center)
                 if id != stoppedCard { startOver() }
             }
         }
-        // Near me and back is another row, from its first card.
-        .id(scope)
+        // Near me and back, or another time, is another row, from its first card.
+        .id([AnyHashable(scope), AnyHashable(explore.window)])
         // The sheet turns its scrolling off under an open night; its rows aren't part of that.
         .environment(\.isScrollEnabled, true)
         .accessibilityElement(children: .contain)
@@ -779,17 +795,21 @@ struct ExploreView: View {
     private var compactCardWidth: CGFloat { Self.compactCardWidth(accessibility: typeSize.isAccessibilitySize) }
 
     private var settleProbe: some View {
-        ExploreRowSettleProbe { offset, viewport in rowStopped(at: offset, viewport: viewport) }
+        ExploreRowSettleProbe(touch: rowTouch) { offset, viewport in rowStopped(at: offset, viewport: viewport) }
     }
 
     /// A swipe stopped on another card in the low sheet: a light tick, and the map glides to its
     /// night and draws its route. Nothing opens; that's still a tap. Over the raised sheet the map
     /// waits until it can be seen.
     private func rowStopped(at offset: CGFloat, viewport: CGFloat) {
-        guard !focusOpen else { return }
+        let row = ExploreCardRow(count: browseRoutes.count, card: compactCardWidth, viewport: viewport)
+        if let i = row.index(at: Double(offset)) { landed(on: i) }
+    }
+
+    /// The card a swipe is about to stop on, as the finger lifts, and again once it has.
+    private func landed(on i: Int) {
         let routes = browseRoutes
-        let row = ExploreCardRow(count: routes.count, card: compactCardWidth, viewport: viewport)
-        guard let i = row.index(at: Double(offset)), routes.indices.contains(i) else { return }
+        guard !focusOpen, routes.indices.contains(i) else { return }
         let route = routes[i]
         guard route.id != (stoppedCard ?? routes.first?.id) else { return }
         stoppedCard = route.id
@@ -814,7 +834,7 @@ struct ExploreView: View {
     private func follow(_ route: ExploreRoute) {
         dropPlaceLookup()
         atPlace = false
-        glide(to: route, animated: true)
+        glide(to: route, animated: true, swiped: true)
     }
 
     /// The night you'd swiped to is gone (its person was blocked, or it was deleted): the map goes
@@ -827,10 +847,10 @@ struct ExploreView: View {
     }
 
     /// The map on a card's night, with nothing open.
-    private func glide(to route: ExploreRoute, animated: Bool) {
+    private func glide(to route: ExploreRoute, animated: Bool, swiped: Bool = false) {
         glidedId = route.id
         let areaId = ExploreNeighbourhoods.area(of: route)?.id
-        draw(route, in: highlights.first { $0.id == areaId }, animate: animated)
+        draw(route, in: highlights.first { $0.id == areaId }, animate: animated, swiped: swiped)
     }
 
     /// The cards on screen when Explore opens rise in one after another, as on the feed; each
@@ -908,7 +928,9 @@ struct ExploreView: View {
                 .font(Self.smallFont).foregroundColor(Color(uiColor: ExploreInk.crowdText(scheme == .dark)))
         case .friend, .mine:
             OnlyMeDated(nightId: r.kind == .mine ? r.nightId : nil) {
-                Text(ExploreNightWords.byline(r, saysWhen: !small || lists.latest.cardsSayWhen, now: explore.now()))
+                // The small card has room for the day or for who came, not both.
+                Text(ExploreNightWords.byline(r, saysWhen: !small || lists.time.cardsSayWhen, saysWith: !small,
+                                              now: explore.now()))
                     .font(Self.smallFont).foregroundColor(Theme.textSecondary)
             }
         }
@@ -956,7 +978,7 @@ struct ExploreView: View {
             if !lists.places.isEmpty {
                 section(which.title)
                 ForEach(lists.places.prefix(Self.placeLimit)) { place in
-                    ExploreFriendPlaceRow(place: place) { openPlace(place.place) }
+                    ExploreFriendPlaceRow(place: place) { FaceliftHaptics.play(.open); openPlace(place.place) }
                 }
             }
         case .nearby:
@@ -1000,7 +1022,7 @@ struct ExploreView: View {
             section(ExploreSection.places.title)
             if let plan { planPiece(plan, of: built) }
             if !lists.picks.isEmpty {
-                ExploreSubhead(text: ExplorePeekCopy.picksTitle)
+                ExploreSubhead(text: ExplorePeekCopy.picksShelfTitle)
                 nightTiles(lists.picks)
             }
             ForEach(shelves) { shelf in
@@ -1090,8 +1112,10 @@ struct ExploreView: View {
             LazyHStack(alignment: .top, spacing: Theme.spaceMD) {
                 ForEach(data, id: id) { tile($0) }
             }
-            .padding(.horizontal, edge)
+            .scrollTargetLayout()
         }
+        .contentMargins(.horizontal, edge, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned)
         .environment(\.isScrollEnabled, true)
     }
 
@@ -1104,14 +1128,15 @@ struct ExploreView: View {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 ForEach(places.prefix(6), id: id) { place in
                     let shown = spot(place)
-                    ExploreSuggestionCard(spot: shown) { openPlace(shown.place) }
+                    ExploreSuggestionCard(spot: shown) { FaceliftHaptics.play(.open); openPlace(shown.place) }
                 }
             }
             .padding(.horizontal, Theme.spaceXL)
         } else {
             photoRow(places, id: id) { place in
                 let shown = spot(place)
-                placeTile(name: shown.place.name, line: shown.place.area, type: shown.type) { photo(place) } action: {
+                placeTile(name: shown.place.name, line: shown.place.area) { photo(place) } action: {
+                    FaceliftHaptics.play(.open)
                     openPlace(shown.place)
                 }
             }
@@ -1119,7 +1144,7 @@ struct ExploreView: View {
     }
 
     /// A place tile: its picture with the name and the area under it.
-    @ViewBuilder private func placeTile<Photo: View>(name: String, line: String?, type: ExplorePlaceType,
+    @ViewBuilder private func placeTile<Photo: View>(name: String, line: String?,
                                                      @ViewBuilder photo: () -> Photo,
                                                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -1127,9 +1152,6 @@ struct ExploreView: View {
                 photo()
                     .frame(width: Self.placeTileWidth, height: Self.placeTileWidth)
                     .clipShape(RoundedRectangle(cornerRadius: Facelift.Radius.tile, style: .continuous))
-                    .overlay(alignment: .topTrailing) {
-                        if type != .other { ExplorePlaceGlyph(type: type, size: 28).padding(Theme.spaceSM) }
-                    }
                 ZStack(alignment: .topLeading) {
                     // Every tile has room for a two-line name: a lazy row is as tall as its first tile, and
                     // cut the area off under a longer name further along.
@@ -1160,7 +1182,7 @@ struct ExploreView: View {
     }
 
     private func routeRow(_ r: ExploreRoute) -> some View {
-        Button(action: { select(r.id) }) {
+        Button(action: { openNightCard(r.id) }) {
             HStack(spacing: Theme.spaceMD) {
                 routeBadge(r, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
@@ -1343,9 +1365,13 @@ struct ExploreView: View {
                              })
         } else if let r {
             if ids.count > 1, ids.contains(r.id) {
-                ExploreCardPager(routes: routes, page: $pageId, start: r.id) { route in focusCard(route) }
+                ExploreCardPager(routes: routes, page: $pageId, start: r.id) { route in focusCard(route, evenly: true) }
                     .onChange(of: pageId) { _, id in
-                        if let id, id != selectedId { select(id) }
+                        // Swiped to another night: a tap already has the id here.
+                        if let id, id != selectedId {
+                            FaceliftHaptics.selection()
+                            select(id, swiped: true)
+                        }
                     }
                     .accessibilityElement(children: .contain)
                     .accessibilityAction(named: Text("Next night")) { step(1) }
@@ -1424,8 +1450,9 @@ struct ExploreView: View {
         if let id = ExploreBrowse.neighbor(of: selectedId, in: pagerRoutes.map(\.id), step: n) { select(id) }
     }
 
-    /// The open night: its photo, title, who and when, and its stops numbered with their glyphs.
-    @ViewBuilder private func focusCard(_ r: ExploreRoute) -> some View {
+    /// The open night: its photo, title, who and when, and its stops numbered.
+    /// `evenly`: with room for a title and three stops, so most cards of a row are one height.
+    @ViewBuilder private func focusCard(_ r: ExploreRoute, evenly: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack(alignment: .top, spacing: Theme.spaceMD) {
                 if !typeSize.isAccessibilitySize {
@@ -1455,48 +1482,77 @@ struct ExploreView: View {
                     }
                     stopList(r)
                 }
+                .frame(minHeight: evenly && !typeSize.isAccessibilitySize ? evenWords : nil, alignment: .topLeading)
                 Spacer(minLength: 0)
                 if typeSize.isAccessibilitySize, let s = scoreText(r) {
                     Text(s).font(FeedPostCard.scoreFont).foregroundColor(Theme.text)
                         .accessibilityLabel("Score \(s)")
                 }
             }
-            if r.kind == .mine, let id = r.nightId {
-                Button("See the night") { recapId = id }
-                    .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
-                    .frame(minHeight: 44)
+            if opensWhole(r) {
+                Button(action: { openWhole(r) }) {
+                    HStack(spacing: 6) {
+                        Text("See the full night")
+                        Image(systemName: "chevron.right").font(.caption2.weight(.bold)).accessibilityHidden(true)
+                    }
+                    .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.text)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Capsule().fill(Facelift.Colors.fill))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("explore.night.whole")
             }
         }
         .padding(Theme.spaceMD)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Facelift.Radius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Facelift.Radius.card, style: .continuous)
             .strokeBorder(Color(uiColor: ExploreInk.route(scheme == .dark)).opacity(0.8), lineWidth: 1.5))
+        // The picture and the words open it too. A name still opens its person.
+        .contentShape(RoundedRectangle(cornerRadius: Facelift.Radius.card, style: .continuous))
+        .onTapGesture { openWhole(r) }
         .padding(.horizontal, Theme.spaceLG)
     }
 
-    /// "① Noodle Bar", with the place type's glyph; places with no spot on the map are listed
+    /// Yours and a friend's open whole: the photos, the stops, reactions and comments. A Pick or a
+    /// crowd route is nobody's night: all there is of it is on the card.
+    private func opensWhole(_ r: ExploreRoute) -> Bool {
+        (r.kind == .mine || r.kind == .friend) && r.nightId != nil
+    }
+
+    private func openWhole(_ r: ExploreRoute) {
+        guard opensWhole(r), let id = r.nightId else { return }
+        FaceliftHaptics.play(.open)
+        if r.kind == .mine { recapId = id } else { friendNight = IdentifiableStr(value: id) }
+    }
+
+    /// "① Noodle Bar"; places with no spot on the map are listed
     /// by name after the numbered ones.
     @ViewBuilder private func stopList(_ r: ExploreRoute) -> some View {
-        let numbered = Array(r.stops.prefix(4).enumerated())
+        let total = max(r.stops.count, r.stopNames.count)
+        // Four fit; past that, three and "+2 more", so the card and its buttons fit the sheet.
+        let numbered = Array(r.stops.prefix(total > 4 ? 3 : 4).enumerated())
         VStack(alignment: .leading, spacing: 3) {
             ForEach(numbered, id: \.offset) { i, stop in
                 stopRow(number: i + 1, stop: stop)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Stop \(i + 1): \(stop.name), \(stop.placeType.label)")
             }
-            if r.stops.count > 4 || r.stopNames.count > r.stops.count {
+            if total > 4 {
+                Text("+\(total - numbered.count) more").font(Self.smallFont).foregroundColor(Theme.textSecondary)
+                    .accessibilityLabel("\(total - numbered.count) more stops")
+            } else if r.stopNames.count > r.stops.count {
                 Text(r.stopsLine).font(Self.smallFont).foregroundColor(Theme.textSecondary).lineLimit(1)
             }
         }
     }
 
-    /// At the accessibility sizes the name takes the glyph's room and wraps (VoiceOver still says
-    /// the type), with its number beside the first line.
+    /// At the accessibility sizes the name wraps, with its number beside the first line. VoiceOver says
+    /// what kind of place it is.
     private func stopRow(number: Int, stop: ExploreStop) -> some View {
         let large = typeSize.isAccessibilitySize
         return HStack(alignment: large ? .firstTextBaseline : .center, spacing: 6) {
             ExploreStopNumber(number: number, dark: scheme == .dark)
-            if !large { ExplorePlaceGlyph(type: stop.placeType, size: 18) }
             Text(stop.name).font(Theme.body).foregroundColor(Theme.text)
                 .lineLimit(large ? nil : 1)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1521,7 +1577,7 @@ struct ExploreView: View {
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .tabSkyScrim()
-            ForEach(spots) { spot in ExploreSuggestionCard(spot: spot) { openPlace(spot.place) } }
+            ForEach(spots) { spot in ExploreSuggestionCard(spot: spot) { FaceliftHaptics.play(.open); openPlace(spot.place) } }
         }
         .padding(.horizontal, Theme.spaceXL)
     }
@@ -1558,14 +1614,14 @@ struct ExploreView: View {
     }
 
     /// Opens a night: the map flies into its neighbourhood and draws its route stop by stop.
-    private func select(_ id: String, animate: Bool = true, area: ExploreHighlight? = nil) {
+    private func select(_ id: String, animate: Bool = true, area: ExploreHighlight? = nil, swiped: Bool = false) {
         revealTask?.cancel()
         guard let route = allRoutes.first(where: { $0.id == id }) else { return }
-        openNight(route, animate: animate, area: area)
+        openNight(route, animate: animate, area: area, swiped: swiped)
     }
 
     /// The same for a night in hand, which the lists may not have: a trending one from the feed.
-    private func openNight(_ route: ExploreRoute, animate: Bool = true, area: ExploreHighlight? = nil) {
+    private func openNight(_ route: ExploreRoute, animate: Bool = true, area: ExploreHighlight? = nil, swiped: Bool = false) {
         dropPlaceLookup()
         atPlace = false
         openSpot = nil
@@ -1581,14 +1637,20 @@ struct ExploreView: View {
         selectedId = route.id
         if pageId != route.id { pageId = route.id }
         let areaId = area?.id ?? focusArea?.id
-        draw(route, in: area ?? highlights.first { $0.id == areaId }, animate: animate)
+        draw(route, in: area ?? highlights.first { $0.id == areaId }, animate: animate, swiped: swiped)
     }
 
-    /// Flies the map to a night and draws its route stop by stop.
-    private func draw(_ route: ExploreRoute, in h: ExploreHighlight?, animate: Bool) {
+    /// Flies the map to a night and draws its route stop by stop. `swiped`: from the night beside it. The
+    /// route is there at once and the map keeps its height where the night fits, so a swipe is one move.
+    private func draw(_ route: ExploreRoute, in h: ExploreHighlight?, animate: Bool, swiped: Bool = false) {
         revealTask?.cancel()
         if let region = ExploreHighlights.focusRegion(h, route: route) {
-            fly(to: roomy(region), animated: animate)
+            let framed = roomy(region)
+            fly(to: swiped ? framed.keeping(camera?.region) : framed, animated: animate)
+        }
+        if swiped {
+            revealCount = route.stops.count
+            return
         }
         let steps = ExploreRouteBuilder.revealSteps(stopCount: route.stops.count, reduceMotion: still || !animate)
         revealCount = steps.first ?? route.stops.count
@@ -1621,7 +1683,29 @@ struct ExploreView: View {
     private func backToCity() {
         dropPlaceLookup()
         closeFocus()
+        // Nothing glows yet (nobody has posted here, and nor have you): the map goes back to a card's
+        // route rather than to empty streets.
+        if highlights.isEmpty, let route = browseRoutes.first(where: { $0.id == stoppedCard }) ?? lists.opening {
+            movedByHand = false
+            return glide(to: route, animated: true)
+        }
         frameMap(animated: true)
+    }
+
+    /// A time was chosen at the top. The map and the sheet are about it once `explore.window` changes.
+    private func pickTime(_ next: ExploreTimeWindow) {
+        guard next != lists.time.window else { return }
+        FaceliftHaptics.selection()
+        explore.show(next)
+    }
+
+    /// Other nights are on the map: start over from the first of them, with nothing open.
+    private func timeChanged() {
+        stoppedCard = nil
+        mapIsBehind = false
+        dropPlaceLookup()
+        closeFocus()
+        frameOpening(animated: true)
     }
 
     /// Every place opens here, from the feed, search, a row or a tile: the map goes to it at street level,
@@ -1723,6 +1807,10 @@ struct ExploreCardPager<Card: View>: View {
     let start: String
     @ViewBuilder let card: (ExploreRoute) -> Card
 
+    /// The tallest card so far. A lazy row is only as tall as its first card, which cut the bottom off a
+    /// taller one further along. It never shrinks: the sheet and the map would jump with every swipe.
+    @State private var height: CGFloat?
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
@@ -1732,10 +1820,16 @@ struct ExploreCardPager<Card: View>: View {
                     ForEach(routes) { route in
                         card(route)
                             .containerRelativeFrame(.horizontal)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .background(GeometryReader { g in
+                                Color.clear.onChange(of: g.size.height, initial: true) { _, h in height = max(height ?? 0, h) }
+                            })
                             .id(route.id)
                     }
                 }
                 .scrollTargetLayout()
+                // On what scrolls too, or a row shorter than its frame sits in the middle of it.
+                .frame(height: height, alignment: .top)
             }
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $page)

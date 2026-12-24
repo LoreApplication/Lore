@@ -131,7 +131,7 @@ struct EditNightView: View {
                                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                                 }
                                 if !large { Spacer(minLength: 8) }
-                                Button(action: { rerank = .night(eveningId) }) {
+                                Button(action: { FaceliftHaptics.play(.open); rerank = .night(eveningId) }) {
                                     HStack(spacing: 5) {
                                         Image(systemName: "arrow.up.arrow.down").font(Theme.caption).fontWeight(.semibold)
                                         Text(model.db.eveningBucket[eveningId] == nil ? "Rank night" : "Re-rank night").font(Theme.caption).fontWeight(.semibold)
@@ -193,7 +193,7 @@ struct EditNightView: View {
                         WrapHStack(spacing: 6) {
                             ForEach(Category.allCases) { cm in
                                 let on = newCat == cm
-                                Button(action: { newCat = cm }) {
+                                Button(action: { FaceliftHaptics.selection(); newCat = cm }) {
                                     HStack(spacing: 5) {
                                         Image(systemName: cm.icon).font(Theme.caption)
                                         Text(cm.label).font(Theme.caption).fontWeight(.semibold)
@@ -380,6 +380,7 @@ struct EditNightView: View {
     private func addTypedStop() {
         let nm = newName.trimmingCharacters(in: .whitespaces)
         guard !nm.isEmpty else { return }
+        LNHaptics.play(.soft)
         let tmpId = IDGen.next()
         let chosen = newCat
         stops.append(StopDraft(tmpId: tmpId, name: nm, category: newCat, highlight: false, pending: true,
@@ -396,6 +397,7 @@ struct EditNightView: View {
     }
 
     private func pickSuggestion(_ r: PlaceResult) {
+        LNHaptics.play(.soft)
         let tmpId = IDGen.next()
         let chosen = newCat
         stops.append(StopDraft(tmpId: tmpId, name: r.name, category: newCat, highlight: false,
@@ -414,6 +416,7 @@ struct EditNightView: View {
         // The sheet stays open after Save while new stops are ranked. A second Save would
         // stage the same photos again and start the ranking over, so it only runs once.
         guard newStops == nil, !loading else { return }
+        FaceliftHaptics.answer()
         loading = true
         // Photos not encoded yet are encoded off the main thread first, with the sheet held as it
         // is under "Saving…". Then everything saves in the same order as when none are waiting.

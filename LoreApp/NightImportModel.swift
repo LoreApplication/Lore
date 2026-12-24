@@ -129,7 +129,16 @@ struct PhotoLibraryReader: ImportPhotoReading {
             PHAsset.fetchAssets(with: options).enumerateObjects { asset, _, _ in
                 guard asset.mediaType == .image || asset.mediaType == .video,
                       !asset.mediaSubtypes.contains(.photoScreenshot),
-                      let taken = asset.creationDate, let spot = asset.location else { return }
+                      let taken = asset.creationDate else { return }
+                // One with no location makes no stop, but it's still one of the night's photos: it goes
+                // to the stop at its time (`LooseNightPhotos`). Not a picture saved from somewhere.
+                guard let spot = asset.location else {
+                    if asset.mediaType == .image,
+                       LooseNightPhotos.looksSaved(pixelWidth: asset.pixelWidth, pixelHeight: asset.pixelHeight) { return }
+                    found.append(ImportPhoto(id: asset.localIdentifier, takenAt: taken, latitude: 0, longitude: 0,
+                                             isVideo: asset.mediaType == .video))
+                    return
+                }
                 // How high up, too: it can tell a rooftop bar from the one below it. And how fast
                 // the phone was going: a photo from a cab isn't a stop.
                 found.append(ImportPhoto(id: asset.localIdentifier, takenAt: taken,
@@ -373,17 +382,31 @@ struct ImportCard: Equatable, Identifiable {
 
     /// Reads the photos to add from the phone, for the stops they belong to. Only after Keep:
     /// nothing is read at full size, or sent anywhere, before. Shrunk as any logged night's are.
-    func loadAddedPhotos(from images: ImportPhotoImages) async -> [String: [UIImage]] {
+    ///
+    /// `within`: seconds they may take in all. One only in iCloud can take minutes on a bad
+    /// connection, and the night waited for it. Those left count as missed (`missedPhotoCount`).
+    @MainActor
+    func loadAddedPhotos(from images: ImportPhotoImages,
+                         within seconds: TimeInterval = ImportCard.photoLoadLimit) async -> [String: [UIImage]] {
+        let end = ProcessInfo.processInfo.systemUptime + seconds
         var out: [String: [UIImage]] = [:]
         for stop in stops {
             var found: [UIImage] = []
             for id in addedPhotoIds(stop) {
-                if let image = await images.image(id) { found.append(await UploadJPEGs.screenCopyInBackground(of: image)) }
+                let left = end - ProcessInfo.processInfo.systemUptime
+                guard left > 0 else { break }
+                let answer = PhotoAnswer()
+                let read = Task { @MainActor in answer.image = await images.image(id) }
+                guard await awaitTask(read, within: left), let image = answer.image else { continue }
+                found.append(await UploadJPEGs.screenCopyInBackground(of: image))
             }
             if !found.isEmpty { out[stop.id] = found }
         }
         return out
     }
+
+    static let photoLoadLimit: TimeInterval = 60
+    @MainActor private final class PhotoAnswer { var image: UIImage? }
 
     /// How many of the photos to add `loadAddedPhotos` couldn't read (in iCloud only, with no
     /// signal).
@@ -625,6 +648,10 @@ final class NightImportModel: ObservableObject {
     /// The scanned photos whose own fix says the phone was drifting along (`DeepvisionTransit.driftSpeed`),
     /// with how fast: one sign that a lone photo was taken on a ride.
     private var speeds: [String: Double] = [:]
+    /// When each scanned photo was taken, by id.
+    private var takenAt: [String: Date] = [:]
+    /// Photos of the night being matched from a stop that turned out to be a ride.
+    private var rides: [LoosePhoto] = []
     /// What Lore guessed for each stop on the card, and where its photos were, by stop id: what an
     /// answer about the stop is made from (`DeepvisionFeedbackContext`). Stays on the phone.
     private var asked: [String: DeepvisionFeedbackContext] = [:]
@@ -700,6 +727,7 @@ final class NightImportModel: ObservableObject {
         speeds = Dictionary(taken.compactMap { p in
             p.speed.flatMap { $0 >= DeepvisionTransit.driftSpeed ? (p.id, $0) : nil }
         }, uniquingKeysWith: { first, _ in first })
+        takenAt = Dictionary(taken.map { ($0.id, $0.takenAt) }, uniquingKeysWith: { first, _ in first })
         let excluded = loggedDates().union(skipped.dates)
         let zone = timeZone
         lookback = await Task.detached(priority: .userInitiated) {
@@ -850,7 +878,10 @@ final class NightImportModel: ObservableObject {
                     // answer from the time before may be about a stop that's grouped differently now.
                     feedback?.discard(nightDate: night.date)
                     asked = Self.asked(stops, nightDate: night.date, altitudes: altitudes, accuracies: accuracies)
-                    var card = ImportCard(date: night.date, stops: stops, clipIds: clipIds)
+                    // The night's other photos, on the stops they were taken at. After the guesses:
+                    // a photo that doesn't say where it was says nothing about the place.
+                    let filled = LooseNightPhotos.adding(night.loosePhotos + rides, to: stops, takenAt: takenAt)
+                    var card = ImportCard(date: night.date, stops: filled, clipIds: clipIds)
                     original = card
                     // Left part way through: it's as it was left.
                     if let left = edits.all[night.date] { card.apply(left) }
@@ -901,6 +932,10 @@ final class NightImportModel: ObservableObject {
         let sceneOf = Dictionary(seen.values.flatMap { $0 }.map { ($0.photoId, $0) }, uniquingKeysWith: { first, _ in first })
         let readings = DeepvisionTransit.readings(night.stops, scenes: sceneOf, speeds: speeds)
         let stops = night.stops.filter { readings[$0.id] != .transit }
+        rides = night.stops.filter { readings[$0.id] == .transit && !$0.isNextDay }.flatMap { stop in
+            let spot = stop.latitude.flatMap { lat in stop.longitude.map { ImportSpot(latitude: lat, longitude: $0) } }
+            return stop.photoIds.map { LoosePhoto(id: $0, takenAt: takenAt[$0] ?? stop.arrivedAt, spot: spot) }
+        }
         accuracies = Dictionary(stops.compactMap { stop in stop.accuracy.map { (stop.id, $0) } },
                                 uniquingKeysWith: { first, _ in first })
         var answers: [String: DeepvisionCrowd] = [:]

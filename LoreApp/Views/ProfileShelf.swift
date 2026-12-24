@@ -273,13 +273,16 @@ struct FriendNightsTab: View {
     /// The nights you were both on (`nights_together`), for "With you".
     let togetherIds: [String]
     let showScores: Bool
+    /// Screenshot screens: their Hall of Fame, given up front.
+    var hallOfFame: [SBHallOfFameNight]? = nil
     @StateObject private var topModel: FriendTopNightModel
     @State private var openNight: ProfileV2NightID?
     @State private var showsAll = false
 
     /// `preview`: screenshot screens (`.some(nil)` is no card); nothing loads.
     init(model: FriendProfileModel, firstName: String, myId: String?, togetherIds: [String], showScores: Bool,
-         preview: ShelfTopNight?? = nil) {
+         preview: ShelfTopNight?? = nil, hallOfFame: [SBHallOfFameNight]? = nil) {
+        self.hallOfFame = hallOfFame
         self.model = model
         self.firstName = firstName
         self.myId = myId
@@ -350,6 +353,11 @@ struct FriendNightsTab: View {
                 AllNightsRow(count: allNightsCount) { showsAll = true }
                     .padding(.horizontal, NightsTabLook.edge).padding(.top, Theme.spaceMD)
             }
+            if model.posts.isEmpty && top == nil && !model.nightsLoading {
+                ScreenEmpty(screen: .nights, line: FriendProfileCopy.noNights, padding: Theme.spaceXL)
+            }
+            // Their marked nights you can read (#358).
+            FriendHallOfFameShelf(model: model, preview: hallOfFame)
             if !model.nights.isEmpty {
                 NightsTabLabel(title: ProfileShelf.calendarHeading(friendFirstName: firstName))
                 NightsCalendarView(nights: model.nights.map { CalendarNight(id: $0.id, day: $0.date, title: $0.title) },
@@ -363,8 +371,9 @@ struct FriendNightsTab: View {
             guard model.canSeeNights else { return }
             await topModel.load(userId: model.userId)
         }
-        .sheet(item: $openNight) { item in
-            NightView(nightId: item.value)
+        .fullScreenCover(item: $openNight) { item in
+            FriendNightPage(nightId: item.value, loaded: model.post(nightId: item.value),
+                            onChange: { model.update($0) })
         }
         .sheet(isPresented: $showsAll) {
             AllNightsSheet(title: ProfileShelf.allNights) { timeline(ranks: ranks) }
@@ -428,7 +437,7 @@ struct TopNightHero: View {
     @ObservedObject private var visibility = OwnNightVisibility.shared
 
     var body: some View {
-        Button { onOpen(night.id) } label: {
+        Button { FaceliftHaptics.play(.open); onOpen(night.id) } label: {
             NightPhotoCard(photoURL: night.photoURL, title: night.title,
                            detail: ProfileShelf.topDetail(day: night.day, detail: night.detail),
                            size: .hero, fresh: fresh, nightId: night.id)
@@ -500,7 +509,7 @@ struct LatelySection: View {
     }
 
     private func card(_ night: ShelfNight, size: NightPhotoCard.Size) -> some View {
-        Button { onOpen(night.id) } label: {
+        Button { FaceliftHaptics.play(.open); onOpen(night.id) } label: {
             NightPhotoCard(photoURL: night.photoURL, title: night.title,
                            detail: ProfileShelf.latelyLine(day: night.day, detail: night.detail), size: size,
                            nightId: night.id)
@@ -520,7 +529,7 @@ struct AllNightsRow: View {
     let onOpen: () -> Void
 
     var body: some View {
-        Button(action: onOpen) {
+        Button(action: { FaceliftHaptics.play(.open); onOpen() }) {
             HStack(spacing: Theme.spaceSM) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {

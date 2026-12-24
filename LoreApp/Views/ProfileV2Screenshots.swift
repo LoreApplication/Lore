@@ -11,8 +11,12 @@ import LoreCore
 // - `profile-v2-nights-untagged`: the same with the newest night untagged, so among the top nights its "Who was there? ·
 //   Add people" row (E1, `UntaggedNightShots`).
 // - `profile-v2-gallery`: the Gallery tab.
-// - `profile-v2-friend`: Sam's profile opened from your circle: "Riley › Sam", "You and Sam ·
-//   3 weekends in a row", and Sam's circle with you in it.
+// - `profile-v2-friend`(-dark): Sam's whole profile opened from your circle: "Riley › Sam", his header
+//   tile, the card for the two of you, then his people with you among them.
+// - `profile-v2-friend-one`, `-zero`: the same with one night together, and with none.
+// - `profile-v2-friend-people`: See all on his People tab: everyone, then "+2 private".
+// - `profile-v2-friend-popup`(-dark), `-popup-one`: a tap on his name: the small sheet with your
+//   nights together and "View full profile".
 //
 // With the flag on (the launch build), the older `profile-…` names (`ProfileShots.screens`) draw
 // the same people on v2 too: your profile on People (on Nights for `profile-own-scrolled`) with
@@ -26,7 +30,9 @@ import LoreCore
 
 enum ProfileV2Shots {
     static let screens = ["profile-v2-people", "profile-v2-nights", "profile-v2-gallery", "profile-v2-friend",
-                          "profile-v2-friend-one", "profile-v2-friend-zero"]
+                          "profile-v2-friend-dark", "profile-v2-friend-one", "profile-v2-friend-zero",
+                          "profile-v2-friend-people", "profile-v2-friend-popup", "profile-v2-friend-popup-dark",
+                          "profile-v2-friend-popup-one"]
 
     private static func id(_ n: Int) -> String { String(format: "0de00000-0000-4000-8000-0000000000e%d", n) }
 
@@ -106,6 +112,10 @@ enum ProfileV2Shots {
     static var friendOneFixture: ProfileV2Fixture {
         var f = friendFixtureOpening(.people)
         f.togetherNightIds = ["0de00000-0000-4000-8000-00000000d003"]
+        // The start of a web: the two of you and nothing round you.
+        f.circle = CirclePayload(userId: ProfileShots.samId,
+                                 members: samCircle.members.filter { $0.userId == ProfileShots.rileyId },
+                                 edges: [], privateCount: 0)
         f.sharedPeople = [PeopleRow(id: id(1), userId: id(1), username: "jessmoreau", name: "Jess Moreau",
                                     kind: .lore, nightsTogether: 1)]
         return f
@@ -119,6 +129,26 @@ enum ProfileV2Shots {
         return f
     }
 
+    /// `profile-v2-friend-people`: more people than the web ever drew, as a list.
+    static var friendPeopleFixture: ProfileV2Fixture {
+        let names = ["Maya", "Omar", "Ivy", "Eli", "Rae", "Max", "Gia", "Kit"]
+        var members = samCircle.members
+        for (i, name) in names.enumerated() {
+            members.append(member(String(format: "0de00000-0000-4000-8000-0000000007%02d", i), name.lowercased(), name,
+                                  nights: i < 3 ? 2 : 1, weight: 1, last: "2026-10-17"))
+        }
+        var f = friendFixtureOpening(.people)
+        f.circle = CirclePayload(userId: ProfileShots.samId, members: members, edges: [], privateCount: 2)
+        f.peopleMode = .list
+        return f
+    }
+
+    /// The small sheet a `profile-v2-friend-popup…` screen opens; nil for the whole profile.
+    static func popup(_ name: String) -> ProfilePopup? {
+        guard name.hasPrefix("profile-v2-friend-popup") else { return nil }
+        return ProfilePopup(nightIds: Set(friendScreen(name).fixture.togetherNightIds))
+    }
+
     static var friendZeroMutuals: [MutualPerson] {
         [MutualPerson(userId: id(4), username: "kemi.a", displayName: "Kemi Adeyemi", nightsWithYou: 3, nightsWithThem: 7),
          MutualPerson(userId: id(1), username: "jessmoreau", displayName: "Jess Moreau", nightsWithYou: 6, nightsWithThem: 3)]
@@ -126,7 +156,9 @@ enum ProfileV2Shots {
 
     /// The friend sheet's v2 data and header extras for a `profile-v2-friend…` screen.
     static func friendScreen(_ name: String) -> (fixture: ProfileV2Fixture, extras: FriendExtrasFixture) {
-        switch name {
+        switch name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name {
+        case "profile-v2-friend-people": return (friendPeopleFixture, FriendExtrasFixture(cityRank: .top5))
+        case "profile-v2-friend-popup-one": return (friendOneFixture, FriendExtrasFixture(cityRank: .top5))
         case "profile-v2-friend-one": return (friendOneFixture, FriendExtrasFixture(cityRank: .top5))
         case "profile-v2-friend-zero": return (friendZeroFixture, FriendExtrasFixture(mutuals: friendZeroMutuals, cityRank: .top5))
         default: return (friendFixture, FriendExtrasFixture(cityRank: .top5))
@@ -203,10 +235,11 @@ struct ProfileV2ShotScreen: View {
         }
         .modifier(TabSkyHost(following: 5))
         .sheet(isPresented: $showFriend) {
+            ProfilePopupFrame(popup: ProfileV2Shots.popup(name)) { popup in
             NavigationStack {
                 FriendProfileView(ref: FriendRef(id: ProfileShots.samId, username: "samokafor"),
                                   fixture: ProfileShots.samFixture, crumbDepth: 1,
-                                  v2Fixture: ProfileV2Shots.friendScreen(name).fixture)
+                                  v2Fixture: ProfileV2Shots.friendScreen(name).fixture, popup: popup)
                     .environment(\.nightScoresVisible, model.nightScoresVisible)
                     .environment(\.friendExtrasFixture, ProfileV2Shots.friendScreen(name).extras)
                     .environment(\.profileTrail, ProfileTrail(names: ["Riley", "Sam"], jump: { _ in }))
@@ -215,6 +248,7 @@ struct ProfileV2ShotScreen: View {
                             Button("Done") { showFriend = false }.foregroundColor(Theme.accent)
                         }
                     }
+            }
             }
         }
         .onAppear {

@@ -16,6 +16,8 @@ struct FriendRef: Identifiable, Hashable {
     var username: String = ""
     var displayName: String? = nil
     var avatarURL: String? = nil
+    /// "View full profile": their whole profile, never the small sheet first.
+    var opensFull = false
 }
 
 extension FriendRef {
@@ -68,7 +70,7 @@ struct ProfileLink<Label: View>: View {
 
     var body: some View {
         if let ref {
-            Button(action: { if let open { open(ref) } else { shown = ref } }) { label() }
+            Button(action: { FaceliftHaptics.play(.open); if let open { open(ref) } else { shown = ref } }) { label() }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens their profile")
                 .sheet(item: $shown) { ref in
@@ -107,7 +109,8 @@ extension View {
     func friendProfileHost() -> some View { modifier(FriendProfileHost()) }
 }
 
-/// A profile in its own sheet. Profiles opened from inside it are pushed.
+/// A profile in its own sheet: small first, with your nights together, when you have some
+/// (`ProfilePopup`). Profiles opened from inside it are pushed, always whole.
 struct FriendProfileSheet: View {
     let root: FriendRef
     /// Profile v2: the first breadcrumb when the sheet opened from your own circle (your first
@@ -117,10 +120,18 @@ struct FriendProfileSheet: View {
     @State private var path: [FriendRef] = []
     /// Profile v2: the profiles pushed from circles, each with its place in the breadcrumbs.
     @State private var v2Path: [ProfileV2Stop] = []
+    /// Decided as it opens, and never again: the sheet doesn't change size by itself.
+    @State private var popup: ProfilePopup?
+
+    init(root: FriendRef, originName: String? = nil) {
+        self.root = root
+        self.originName = originName
+        _popup = State(initialValue: LaunchFlags.profileV2 ? ProfilePopup.opening(root) : nil)
+    }
 
     var body: some View {
         if LaunchFlags.profileV2 {
-            v2Body
+            ProfilePopupFrame(popup: popup) { context in v2Body(context) }
         } else {
             legacyBody
         }
@@ -133,10 +144,10 @@ struct FriendProfileSheet: View {
 
     /// Every profile in a NavigationStack, pushed with its depth so each page draws the trail up to
     /// itself. A tap on a face pushes; Back pops one; a crumb jumps back.
-    private var v2Body: some View {
+    private func v2Body(_ popup: ProfilePopupContext?) -> some View {
         let base = crumbBase
         return NavigationStack(path: $v2Path) {
-            FriendProfileView(ref: root, crumbDepth: base)
+            FriendProfileView(ref: root, crumbDepth: base, popup: popup)
                 .navigationDestination(for: ProfileV2Stop.self) { stop in
                     FriendProfileView(ref: stop.ref, crumbDepth: stop.depth)
                 }
@@ -616,6 +627,17 @@ final class FriendProfileModel: ObservableObject {
         }
     }
 
+    /// One of their loaded nights, by its server id.
+    func post(nightId: String) -> FeedPost? {
+        let id = nightId.lowercased()
+        return posts.first { ($0.nightId ?? $0.id).lowercased() == id }
+    }
+
+    /// A like or a comment made on the night's own page.
+    func update(_ post: FeedPost) {
+        if let i = posts.firstIndex(where: { $0.id == post.id }) { posts[i] = post }
+    }
+
     func binding(for post: FeedPost) -> Binding<FeedPost> {
         Binding(
             get: { self.posts.first { $0.id == post.id } ?? post },
@@ -700,6 +722,8 @@ struct FriendProfileView: View {
     @StateObject private var model: FriendProfileModel
     @Environment(\.nightScoresVisible) private var showScores
     @State private var confirmUnfollow: UnfollowPrompt?
+    @ObservedObject private var followers = FollowersStore.shared
+    @State private var removing: RemoveFollowerPrompt?
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Nights, Spots or Map, under their #1 night.
     @State private var tab: ProfileTab = .nights
@@ -711,8 +735,12 @@ struct FriendProfileView: View {
     /// whatever the flag says.
     private let v2Fixture: ProfileV2Fixture?
 
+    /// The sheet this page is in is small: your nights together, and what grows it.
+    private let popup: ProfilePopupContext?
+
     init(ref: FriendRef, fixture: FriendProfileFixture? = nil, crumbDepth: Int? = nil,
-         v2Fixture: ProfileV2Fixture? = nil) {
+         v2Fixture: ProfileV2Fixture? = nil, popup: ProfilePopupContext? = nil) {
+        self.popup = popup
         _model = StateObject(wrappedValue: FriendProfileModel(ref: ref, fixture: fixture))
         self.crumbDepth = crumbDepth
         self.v2Fixture = v2Fixture
@@ -738,7 +766,12 @@ struct FriendProfileView: View {
         // No title: the header already shows the name and @username, as your own Profile
         // does. A "@username" title as well repeated it (and was clipped at the top).
         .navigationBarTitleDisplayMode(.inline)
-        .task { await model.load() }
+        .task {
+            // A screenshot's profile is given up front, and nothing loads.
+            let given = model.profile != nil
+            await model.load()
+            if !given, !model.isMe { await followers.loadIfNeeded() }
+        }
         .signedPhotoReload(id: model.userId) { await model.resignPhotos() }
         .onReceive(BlockList.shared.$ids) { ids in Task { await model.blockListChanged(ids) } }
         .toolbar {
@@ -746,31 +779,59 @@ struct FriendProfileView: View {
             // state through `blockListChanged`, so there is nothing to do here afterwards.
             ToolbarItem(placement: .navigationBarTrailing) {
                 if let target = model.moderationTarget {
-                    ModerationMenu(target: target, circled: false)
+                    ModerationMenu(target: target, circled: false, askRemoveFollower: askRemoveFollower)
                 }
             }
         }
         .unfollowConfirmation($confirmUnfollow) { _ in Task { await model.unfollow() } }
+        .removeFollowerConfirmation($removing, store: followers)
+    }
+
+    /// "Remove follower" in the ••• menu, only while they're known to follow you.
+    private var askRemoveFollower: Binding<Bool>? {
+        guard let person = followers.person(model.userId) else { return nil }
+        return Binding(get: { removing != nil },
+                       set: { if $0 { removing = RemoveFollowerPrompt(person: person) } })
     }
 
     // MARK: Profile v2
 
     private var v2Page: some View {
         FriendProfileV2Page(model: model, showScores: showScores, crumbDepth: crumbDepth,
-                            header: AnyView(v2Header), status: v2Status, fixture: v2Fixture)
+                            header: { stats, onTapRank in AnyView(v2Header(stats, onTapRank: onTapRank)) },
+                            slimBar: AnyView(slimBar), status: v2Status, fixture: v2Fixture, popup: popup)
     }
 
-    /// The slim bar (people-core, friend profiles lead with your shared web): their face, name
-    /// and @username, and Following; then a request to answer and any error. Their Top % sits in
-    /// "Sam's top nights", and the people you both go out with in the web when you have no
-    /// nights together yet.
-    private var v2Header: some View {
-        VStack(alignment: .leading, spacing: Facelift.Space.md) {
-            FriendSlimBar(id: model.userId, name: model.shownName, username: model.username, initial: model.initial,
-                          avatarURL: model.avatarURL,
-                          follow: !model.isMe && model.profile != nil
-                            ? AnyView(FaceliftFollowPill(state: model.state, busy: model.busy) { followTapped() })
-                            : nil)
+    /// Their face, name and Following in one row, on the small sheet.
+    private var slimBar: some View {
+        FriendSlimBar(id: model.userId, name: model.shownName, username: model.username, initial: model.initial,
+                      avatarURL: model.avatarURL,
+                      follow: showsFollow
+                        ? AnyView(FaceliftFollowPill(state: model.state, busy: model.busy) { followTapped() })
+                        : nil)
+    }
+
+    private var showsFollow: Bool { !model.isMe && model.profile != nil }
+
+    /// The same colored tile as your own profile, with Following where yours has Edit profile;
+    /// then a request to answer, any error, and their bio and tastes.
+    private func v2Header(_ stats: [ProfileTileStat], onTapRank: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            FaceliftProfileTile(name: model.shownName, username: model.username, stats: stats,
+                                onTapRank: onTapRank) {
+                tileAvatar
+            } actions: {
+                EmptyView()
+            } buttons: {
+                if showsFollow {
+                    FriendTileFollowPill(state: model.state, busy: model.busy) { followTapped() }
+                } else if model.loading {
+                    // The pill's room, so the tile keeps its height when it arrives.
+                    Color.clear.frame(width: 1, height: CGFloat(ProfileBannerSpec.button))
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, CGFloat(ProfileBannerSpec.outer))
             if model.requestedMe { theirRequestCard.padding(.horizontal, Theme.pageEdge) }
             if let actionError = model.actionError {
                 Text(actionError)
@@ -778,9 +839,34 @@ struct FriendProfileView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 24)
             }
+            FriendProfileAbout(bio: model.profile?.bio, tags: model.profile?.tasteTags ?? [])
         }
         .padding(.top, Facelift.Space.xs)
         .failureHaptic(model.actionError)
+    }
+
+    /// Their photo on the tile. With one, a tap opens it full screen, to look at only.
+    @ViewBuilder private var tileAvatar: some View {
+        let action = avatarTapAction(isOwn: false, avatarURL: model.avatarURL)
+        let face = FaceliftTileAvatar(initial: model.initial, photoURL: model.avatarURL)
+            .frame(width: Facelift.minTarget + 2, height: Facelift.minTarget + 2)
+            .contentShape(Circle())
+        if action == .nothing {
+            face.accessibilityHidden(true)
+        } else {
+            Button { FaceliftHaptics.play(.open); showAvatar = true } label: { face }
+                .buttonStyle(.plain)
+                .accessibilityLabel(action.accessibilityLabel ?? "Profile photo")
+                .accessibilityHint(action.accessibilityHint ?? "")
+                .fullScreenCover(isPresented: $showAvatar) {
+                    AvatarPhotoViewer(url: model.avatarURL, initial: model.initial)
+                }
+                #if DEBUG
+                .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapFriendAvatarNotification)) { _ in
+                    showAvatar = true
+                }
+                #endif
+        }
     }
 
     /// Blocked, loading, failed, or nights you can't see: what shows instead of the tabs. Nil
@@ -945,7 +1031,7 @@ struct FriendProfileView: View {
         if action == .nothing {
             AvatarView(url: model.avatarURL, initial: model.initial, size: 64, bg: personFaceColor("u:" + model.userId.lowercased()))
         } else {
-            Button { showAvatar = true } label: {
+            Button { FaceliftHaptics.play(.open); showAvatar = true } label: {
                 AvatarView(url: model.avatarURL, initial: model.initial, size: 64, bg: personFaceColor("u:" + model.userId.lowercased()))
                     .contentShape(Circle())
             }

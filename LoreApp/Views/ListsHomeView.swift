@@ -543,7 +543,7 @@ struct ListsSavedCard: View {
 
     private func tileLabel(_ tile: ListsSavedTile) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            PlaceThumb(face: tile.face, isNight: tile.isNight, looksAround: true, glyphSize: 28)
+            PlaceThumb(face: tile.face, isNight: tile.isNight, looksAround: true)
                 .frame(width: Self.tileSize.width, height: Self.tileSize.height)
                 .clipShape(RoundedRectangle(cornerRadius: Facelift.Radius.tile, style: .continuous))
             // Two lines' room under every picture, so the row's height doesn't follow its names.
@@ -789,7 +789,7 @@ struct ListsMapStrip: View {
     }
 
     private func chip(inset: CGFloat) -> some View {
-        Button(action: onOpen) {
+        Button(action: { FaceliftHaptics.play(.open); onOpen() }) {
             HStack(spacing: 4) {
                 Text(ListsMap.chipTitle(shelf))
                 Image(systemName: "chevron.right").imageScale(.small).accessibilityHidden(true)
@@ -850,7 +850,7 @@ struct ListsShelfListView: View {
                             SpotRow(index: spot.rank, v: v, ev: model.db.evenings[v.eveningId],
                                     score: spot.score, showScore: model.stopScoresVisible)
                                 .contentShape(Rectangle())
-                                .onTapGesture { openedPlace = v.placeRef }
+                                .onTapGesture { FaceliftHaptics.play(.open); openedPlace = v.placeRef }
                                 .accessibilityAddTraits(.isButton)
                                 .contextMenu {
                                     if LaunchFlags.listsV2 {
@@ -1078,7 +1078,7 @@ struct UserListsRows: View {
 
     private func row(icon: String, picture: ListPicture? = nil, title: String, subtitle: String, preview: ListPreview? = nil,
                      accessory: ListsRowAccessory = .chevron, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button(action: { FaceliftHaptics.play(.open); action() }) {
             ListsCardRow(icon: icon, picture: picture, title: title, subtitle: subtitle, preview: preview?.line,
                          accessory: accessory)
         }
@@ -1157,6 +1157,7 @@ struct NewListSheet: View {
 
     private func create() {
         guard canCreate else { return }
+        FaceliftHaptics.answer()
         saving = true
         Task {
             let result = await model.create(name)
@@ -1240,6 +1241,7 @@ struct UserListDetailView: View {
     }
 
     private func delete(_ list: SBUserList) {
+        FaceliftHaptics.answer(adds: false)
         Task {
             if let error = await model.delete(list) { message = error } else { isPresented = false }
         }
@@ -1255,7 +1257,7 @@ struct UserListDetailView: View {
     }
 
     private var addRow: some View {
-        PrimaryButton(title: ListAddPlaces.buttonTitle) { adding = true }
+        PrimaryButton(title: ListAddPlaces.buttonTitle) { FaceliftHaptics.play(.open); adding = true }
             .buttonStyle(.plain)
             .accessibilityLabel(ListAddPlaces.title)
             .listRowBackground(Color.clear)
@@ -1308,6 +1310,7 @@ struct UserListDetailView: View {
         .accessibilityHint(kind == .night ? "Opens the night" : "Opens the place")
         .swipeActions {
             Button(role: .destructive) {
+                FaceliftHaptics.answer(adds: false)
                 Task { message = await model.remove(item) }
             } label: { Text("Remove") }
         }

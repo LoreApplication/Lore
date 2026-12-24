@@ -156,7 +156,10 @@ struct ShareEndView: View {
 
     @ViewBuilder private var whoButton: some View {
         if let onWho {
-            smallButton(ShareEnding.who(person: data.person), icon: "person.badge.plus", action: onWho)
+            smallButton(ShareEnding.who(person: data.person), icon: "person.badge.plus") {
+                FaceliftHaptics.play(.open)
+                onWho()
+            }
                 .accessibilityIdentifier("share.who")
         }
     }

@@ -59,17 +59,58 @@ final class ExploreHighlightsTests: XCTestCase {
         XCTAssertEqual(hs.map(\.id).count, 2)
     }
 
-    /// The glow means one thing: you've logged a night there. How busy a place is never brightens it.
-    func testOnlyAreasYouveLoggedNightsInAreBright() {
+    func testAreasYouveLoggedNightsInAreAlwaysTheBrighterOnes() {
         let hs = ExploreHighlights.make(
             routes: [night("f1", [pisellino]), night("f2", [pisellino]), night("mine", [veselka], kind: .mine)],
             heat: [.init(coordinate: lilia.coordinate, strength: 3)])
         XCTAssertEqual(Set(hs.map(\.name)), ["West Village", "East Village", "Williamsburg"])
         XCTAssertEqual(hs.filter(\.isYours).map(\.name), ["East Village"])
         XCTAssertEqual(hs.filter(\.isLit).map(\.name), ["East Village"])
+        for h in hs where !h.isYours { XCTAssertLessThan(h.glow, hs.first(where: \.isYours)?.glow ?? 0) }
         // A second neighborhood lights up with its first night.
         let more = ExploreHighlights.make(routes: [night("mine", [veselka], kind: .mine), night("new", [pisellino], kind: .mine)])
         XCTAssertTrue(more.allSatisfy(\.isYours))
+    }
+
+    /// Noah, Dec 24: "the more nights logged in the neighborhood, the brighter it gets".
+    func testMoreNightsGlowABitBrighterInFixedSteps() {
+        for mine in [true, false] {
+            let steps = [1, 2, 4, 8].map { ExploreGlow.strength(nights: $0, isYours: mine) }
+            XCTAssertEqual(steps, steps.sorted())
+            XCTAssertEqual(Set(steps).count, 4)
+            XCTAssertEqual(ExploreGlow.strength(nights: 0, isYours: mine), steps[0], "a floor")
+            XCTAssertEqual(ExploreGlow.strength(nights: 500, isYours: mine), steps[3], "and a cap")
+            XCTAssertLessThan(steps[3], 0.6, "street names stay readable")
+        }
+        XCTAssertGreaterThan(ExploreGlow.strength(nights: 1, isYours: true), ExploreGlow.strength(nights: 500, isYours: false))
+        func village(_ nights: Int, others: Int) -> Double? {
+            let routes = (0..<nights).map { night("w\($0)", [pisellino]) } + (0..<others).map { night("e\($0)", [veselka]) }
+            return ExploreHighlights.make(routes: routes).first { $0.name == "West Village" }?.glow
+        }
+        XCTAssertEqual(village(1, others: 0), village(1, others: 30), "never measured against the busiest")
+        XCTAssertGreaterThan(village(4, others: 0) ?? 0, village(1, others: 0) ?? 1)
+    }
+
+    /// Noah and Ben, Dec 24: thinner lines, and a night with more people a little thicker and brighter.
+    func testALineStepsGentlyWithThePeopleOnTheNight() {
+        let lines = (1...12).map { ExploreLine.night(people: $0) }
+        XCTAssertEqual(lines.first?.width, 2)
+        XCTAssertEqual(lines.last?.width, 3.25)
+        for (a, b) in zip(lines, lines.dropFirst()) {
+            XCTAssertLessThanOrEqual(a.width, b.width)
+            XCTAssertLessThanOrEqual(b.width - a.width, 0.4)
+            XCTAssertLessThanOrEqual(a.glowOpacity, b.glowOpacity)
+            XCTAssertEqual(b.glowWidth / b.width, 3.5, accuracy: 0.001, "the light stays in proportion")
+        }
+        XCTAssertEqual(ExploreLine.night(people: 0), ExploreLine.night(people: 1))
+        XCTAssertEqual(ExploreLine.night(people: 400).width, ExploreLine.thickest)
+        XCTAssertGreaterThanOrEqual(ExploreLine.night(people: 1).glowOpacity, 0.4, "a night alone is still easy to see")
+        XCTAssertLessThan(ExploreLine.suggested.width, 4)
+        let route = ExploreRoute(id: "x", kind: .friend, title: "", stops: [veselka], peopleCount: 0)
+        XCTAssertEqual(route.peopleCount, 1)
+        let more = ExploreRoute(id: "x", kind: .friend, title: "", stops: [veselka], peopleCount: 5)
+        XCTAssertNotEqual(ExploreMapSignature.focus(selected: route, revealCount: 1, dark: true, venues: []),
+                          ExploreMapSignature.focus(selected: more, revealCount: 1, dark: true, venues: []), "it's drawn again")
     }
 
     func testAtMostFourLights() {
@@ -157,6 +198,14 @@ final class ExploreHighlightsTests: XCTestCase {
         XCTAssertEqual(ExplorePlaceType.from(category: nil), .other)
         XCTAssertEqual(ExplorePlaceType.from(category: "Somewhere"), .other)
         XCTAssertEqual(deathAndCo.placeType, .cocktailBar)
+    }
+
+    /// The night sky that stands in for a photo shows the kind of place.
+    func testEveryPlaceTypeHasAKindForItsPicture() {
+        for type in ExplorePlaceType.allCases where type != .other { XCTAssertNotEqual(type.category, .other, "\(type)") }
+        XCTAssertEqual(ExplorePlaceType.wineBar.category, .drinks)
+        XCTAssertEqual(ExplorePlaceType.lateNight.category, .dinner)
+        XCTAssertEqual(ExplorePlaceType.other.category, .other)
     }
 
     func testMapGlyphsMatchTheRecommendations() {

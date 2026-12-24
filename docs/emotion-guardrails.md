@@ -41,6 +41,8 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - No "everyone's out but you", no "your friends went out without you", and no count of friends who went out paired with a question about you.
 - Only posted nights show, never live activity. A night appears once its owner posts it.
 - Trend and hot-place hints name places and neighborhoods, never people, and never an exact stranger count below the thresholds in "Map / Tonight / explore".
+- **"Out last night?"** (Noah, Dec 24 2026; `LogNightCard` in LoreCore): one card at the top while last night isn't logged, 7 AM to 5 PM, with "Log it" and an X. The X is an answer ("not a night out"): nothing asks about that night again. It never shows beside another card that asks, about a night a friend already built with you on it, or on New Year's Eve's morning, and no push comes from it. With no nights yet it's an invitation instead ("Been out lately?"), at any hour, unless the guide or the first night's outline already says so; closed, it rests 3 days.
+- **"+" always opens the log** (same day), with nothing before it. No full screen asks whether you went out: the morning's cover only comes up with a night that's drafted, or one that's logged.
 - **Mixed in among the nights** (Noah, Dec 23 2026: "we need to have trending nights and friend recommendations mixed in the feed"; `FeedMix` in LoreCore). Never first, never two in a row, never between a label and its first night, and never above a night you've already reached:
   - **"People you might know"**, one row after the 2nd night: who and why, Follow, and an X that puts it away for a week on this phone. Never someone you follow or blocked, and not while the guide shows the same faces.
   - **"Popular with your friends"**: the friend's night of the last 7 days with the most reactions and comments (at least 3, and two of your friends reacted) comes up to 3rd and stays all day. Never your own, never a count.
@@ -65,19 +67,22 @@ Every Lore feature should make people feel the right thing and never the wrong o
 ### Profile
 - **Evoke:** self-expression. **Avoid:** a popularity contest.
 - No follower or following counts on any profile, yours or a friend's (copy lint checks this).
+- **Followers** (Noah, Dec 24 2026; `FollowersCopy`): beside Following on your own profile, as names, never a number. Remove is quiet, asks once and says what happens; the person isn't told.
 - Like counts on profile night cards: Ben hasn't decided yet (Dec 14), so they stay as they are on main for now.
 - Badges celebrate what you did ("Night owl"). They don't compare you with a named friend ("more than Sam").
 - The **friend leaderboard** stays (Ben, Dec 14). It also shows a Beli-style "Top x% in NYC" rank. Keep both warm: lead with what you did, never say how far behind anyone is, and leave out people with nothing to show yet.
 - Streaks show on the profile, the reveal, the weekly recap (the card on Nights, the recap sheet and its share image) and Year in Review (Ben, Dec 17 2026, replacing the Dec 14 profile-only rule). Never on the feed. See Streak below.
+- **Someone else's profile** (Noah, Dec 24 2026; `FriendProfile` in LoreCore). A tap on a person you have nights with opens a small sheet with those nights first; pulled up, or with "View full profile", it's their whole profile, shaped like yours. No nights together, large text or VoiceOver: the whole profile straight away. "See all" on their people lists everyone the server lets you see. What isn't known isn't shown.
 - You choose what's on top. Your #1 night leads by default, and you can change the cover and hide people.
 
 ### Map / Tonight / explore
 - **Evoke:** anticipation. **Avoid:** pressure and creepiness.
 - Never live locations, and never "out right now". A friend's night shows only once it's posted, and only if you can already read it.
-- Explore is where your friends have been going, and somewhere to go yourself (Noah, Dec 23 2026: "now there's not enough to do"). Friends' nights come first, with whose they were and when. Lore picks how far back to look and says so ("last night", "this week", `ExploreLatest`); there are no time tabs, and no title says "tonight" over nights that aren't. The closest people's nights lead (`ExploreLead`). What you opened stays on your phone.
+- Explore is where your friends have been going, and somewhere to go yourself (Noah, Dec 23 2026: "now there's not enough to do"). Friends' nights come first, with whose they were and when. The row leads with the latest (`ExploreLatest`). Its title always agrees with the time control: the time you picked ("last night"), or "latest from friends" on all time, where each card has its own date. One small time control at the top (Noah, Dec 24) filters the map and the sheet together; it opens on all time. A time with nothing in it opens up to one that has something, and the sheet says so plainly (`ExploreTimeFilter`). There are no time tabs, and no title says "tonight" over nights that aren't. The closest people's nights lead (`ExploreLead`). What you opened stays on your phone.
 - Then the places friends have been (`ExploreFriendPlace`): "Sam and Ava have been", never a number, never when, and never that anyone is there.
 - Then what's popular around here, places to try and your own nights (`ExploreSection`). A section with nothing in it isn't shown, and nothing says there isn't enough. With no friend's night, one line says how to see them here, with one button, Find friends.
 - Suggested nights ("A pick · suggested", `ExplorePicks`) and spots never say or imply anyone went, never have a face or a score, and never light the map.
+- More people on a night make its line a little brighter, and more nights in a neighborhood its glow, in a few fixed steps with a cap (`ExploreLine`, `ExploreGlow`). Never written as a number, and never against the busiest.
 - "Try this night" on an open night makes it a plan of yours: its places in order, never whose night it was, and never someone's place.
 - Strangers only as an aggregate glow or unnamed routes. Each rule is a row in `algo_params`, so it can be raised:
   - Heat needs **≥ 3 different people** per place or cell, from public nights on public accounts, each night at least 3 h old.

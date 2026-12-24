@@ -157,6 +157,9 @@ public enum WeekCopy {
     public static let fromSaved = "from your saved places"
     public static let buildTitle = "Build your night"
     public static let ideaTitle = "An idea for tonight"
+    public static let weekendTitle = "An idea for this weekend"
+    /// "from Ava's night"
+    public static func fromNight(_ name: String) -> String { "from \(name)\u{2019}s night" }
 
     public static let storyKicker = "your weekend"
     public static let storyTitleCrawl = "Your crawl, as a card"
@@ -222,9 +225,12 @@ public struct WeekStop: Equatable, Hashable, Sendable {
     public var highlight: Bool
     public var latitude: Double?
     public var longitude: Double?
+    /// Someone's place: never suggested to anyone.
+    public var isPrivate: Bool
 
     public init(name: String, area: String? = nil, highlight: Bool = false,
-                latitude: Double? = nil, longitude: Double? = nil) {
+                latitude: Double? = nil, longitude: Double? = nil, isPrivate: Bool = false) {
+        self.isPrivate = isPrivate
         self.name = name
         self.area = area
         self.highlight = highlight
@@ -1034,6 +1040,53 @@ public struct SavedPlaceDot: Equatable, Hashable, Sendable {
     }
 }
 
+// MARK: - Somewhere to go, with no plan to make
+
+/// Thursday to Sunday's lead when no plan can be built from your saved places (`NightPlan.make` needs two
+/// people who went from one place to the next): a place you saved, else where a friend has just been,
+/// else one of Lore's picks near where you go, a different one each day.
+public enum WeekIdea {
+    /// A friend's night this many days old is still an idea.
+    public static let friendDays = 21
+
+    public static func lead(lens: WeekLens, saved: [WeekPlace], friends: [WeekNight], mine: [WeekNight],
+                            catalog: [WeekPlace], places: [String: WeekPlace], now: Date, calendar: Calendar) -> WeekLead? {
+        let title = lens == .tonight ? WeekCopy.ideaTitle : WeekCopy.weekendTitle
+        func lead(_ kicker: String, _ plan: NightPlan) -> WeekLead {
+            let line = plan.next.isEmpty ? [plan.start.name, plan.start.area].compactMap { $0 }.joined(separator: ", ")
+                : plan.ideaLine
+            return WeekLead(kicker: kicker, title: title, line: line, photoKeys: [plan.start.key], plan: plan, showsStart: true)
+        }
+        let day = WeekRhythm.lensDay(now, calendar: calendar)
+        if let first = saved.first {
+            let place = WeekPlace(name: first.name, area: first.area ?? places[first.key]?.area, kind: first.kind,
+                                  latitude: first.latitude ?? places[first.key]?.latitude,
+                                  longitude: first.longitude ?? places[first.key]?.longitude)
+            return lead(WeekCopy.fromSaved, NightPlan(start: place, next: []))
+        }
+        // Only around where you go or Lore knows: never a faraway friend's bar.
+        var areas = Set(catalog.compactMap(\.area))
+        for night in mine { areas.formUnion(night.stops.compactMap(\.area)) }
+        let been = Set(mine.flatMap { $0.stops.map(\.key) })
+        let oldest = WeekRhythm.format("yyyy-MM-dd", calendar.date(byAdding: .day, value: -friendDays, to: day) ?? day, calendar)
+        for night in friends.sorted(by: { $0.nightDate > $1.nightDate })
+        where String(night.nightDate.prefix(10)) >= oldest && !night.ownerName.isEmpty {
+            let open = night.stops.filter { !$0.isPrivate && !$0.key.isEmpty && $0.area.map(areas.contains) ?? false }
+            guard let at = open.firstIndex(where: { !been.contains($0.key) }) else { continue }
+            let stops = open[at...].prefix(2).map {
+                WeekPlace(name: $0.name, area: $0.area, latitude: $0.latitude, longitude: $0.longitude)
+            }
+            let next = stops.dropFirst().filter { $0.key != stops[0].key }
+            return lead(WeekCopy.fromNight(night.ownerName), NightPlan(start: stops[0], next: Array(next)))
+        }
+        let mineAreas = Set(mine.flatMap { $0.stops.compactMap(\.area) })
+        let near = catalog.filter { !been.contains($0.key) && ($0.area.map(mineAreas.contains) ?? false) }
+        let list = near.isEmpty ? catalog.filter { !been.contains($0.key) } : near
+        guard !list.isEmpty, let number = calendar.ordinality(of: .day, in: .era, for: day) else { return nil }
+        return lead(WeekCopy.pickLine, NightPlan(start: list[number % list.count], next: []))
+    }
+}
+
 // MARK: - The whole feed, for one moment
 
 /// A row in the lead's slot or the day's row: kicker, title, line and two thumbnails.
@@ -1046,9 +1099,12 @@ public struct WeekLead: Equatable, Sendable {
     public let photosAreNights: Bool
     /// The plan behind it, for Thursday to Sunday.
     public let plan: NightPlan?
+    /// One picture, of where the plan starts, in place of the two thumbnails.
+    public let showsStart: Bool
 
     public init(kicker: String, title: String, line: String, photoKeys: [String], photosAreNights: Bool = false,
-                plan: NightPlan? = nil) {
+                plan: NightPlan? = nil, showsStart: Bool = false) {
+        self.showsStart = showsStart
         self.kicker = kicker
         self.title = title
         self.line = line
@@ -1149,6 +1205,11 @@ public struct WeekFeedPlan: Equatable, Sendable {
                                 photoKeys: p.stops.prefix(2).map(\.key), plan: p)
             }
             if plans.count > 1 { dayRow = orStart(plans[1]) }
+        }
+        // Thursday to Sunday always opens on somewhere to go, saved places or not.
+        if lead == nil, lens != .yourWeekend {
+            lead = WeekIdea.lead(lens: lens, saved: saved, friends: friends, mine: allMine, catalog: catalog, places: known,
+                                 now: now, calendar: calendar)
         }
 
         let otd = WeekFeed.onThisDay(allMine, now: now, calendar: calendar)

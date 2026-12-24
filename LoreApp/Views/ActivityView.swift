@@ -60,7 +60,7 @@ struct ActivityView: View {
                     SpruceScreenTitle(title: "Activity")
                         .layoutPriority(1)
                     Spacer(minLength: 0)
-                    Button(action: { showSearch = true }) {
+                    Button(action: { FaceliftHaptics.play(.open); showSearch = true }) {
                         Image(systemName: "magnifyingglass")
                             .font(Theme.title)
                             // As the back button: the glyph stops growing at XL, so it stays in its
@@ -307,6 +307,7 @@ struct ActivityView: View {
     }
 
     private func open(_ row: ActivityRow) {
+        FaceliftHaptics.play(.open)
         switch row.target {
         case .night(let id, _):
             let me = SupabaseAPI.shared.userId

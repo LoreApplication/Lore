@@ -46,12 +46,14 @@ public enum DeepvisionHouseParty {
         let spot = stop.latitude.flatMap { lat in stop.longitude.map { ImportSpot(latitude: lat, longitude: $0) } }
         let place = place(latitude: spot?.latitude, longitude: spot?.longitude, label: config.housePartyLabel)
         let confidence = spot == nil ? unlocatedConfidence : locatedConfidence
-        return MatchedStop(id: stop.id, place: place, alternatives: [], arrivedAt: stop.arrivedAt,
+        var match = MatchedStop(id: stop.id, place: place, alternatives: [], arrivedAt: stop.arrivedAt,
                            photoCount: stop.photoCount, eventTitle: stop.eventTitle, timeZone: stop.timeZone,
                            photoIds: stop.photoIds, photoSpot: spot,
                            verdict: DeepvisionVerdict(confidence: confidence, decision: .ask, fired: []),
                            topOptions: [DeepvisionOption(place: place, distance: spot == nil ? nil : 0,
                                                          confidence: confidence)])
+        match.endsAt = stop.departedAt
+        return match
     }
 
     /// Whether a stop with these top `options` (best first) looks like someone's home: the pick is

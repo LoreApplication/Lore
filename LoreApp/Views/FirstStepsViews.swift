@@ -118,7 +118,9 @@ struct FirstStepsFeed: View {
     }
 
     private func answer(_ yes: Bool) {
-        FaceliftHaptics.play(.chip)
+        // The log's sun plays its own pair of taps as it opens.
+        let opensLog = yes && store.card?.question?.nightToLog != nil
+        if !opensLog { FaceliftHaptics.play(.chip) }
         withAnimation(Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion)) { store.answer(yes) }
         let spoken = [store.card?.reply, store.card?.question.map(FirstStepsCopy.title)].compactMap { $0 }
         UIAccessibility.post(notification: .announcement, argument: spoken.joined(separator: " "))
@@ -276,7 +278,7 @@ struct FirstPeopleSky: View {
         let next = FirstStepsCopy.person(hasNight: hasNight, hasSomeone: !people.isEmpty)
         let finds = FirstStepsCopy.findsFriends(hasNight: hasNight, hasSomeone: !people.isEmpty)
         VStack(alignment: .leading, spacing: 0) {
-            WebSectionHeading(title: PeopleListCopy.heading(isOwn: true, firstName: owner.firstName))
+            WebSectionHeading(title: PeopleListCopy.heading(isOwn: true, firstName: owner.firstName), top: 6)
             // Over the stars: under them, the button sat behind the nav bar on the first page anyone sees.
             Text(next.line)
                 .font(Theme.body).foregroundColor(Facelift.Colors.textSecondary)
@@ -380,8 +382,10 @@ struct PeopleStarRing: View {
 /// `guide-feed`: the first question over the unlit night. `guide-people`: after a no, with faces.
 /// `guide-plan`: after another. `guide-lit`: the night filled in.
 /// `guide-sky`: People with one star lit. `guide-sky-new`: nobody yet.
+/// `guide-log`: "Out last night?" over a friend's night. `guide-log-first`: the same with no night yet.
 struct FirstStepsShot: View {
-    static let bases = ["guide-feed", "guide-plan", "guide-people", "guide-lit", "guide-sky", "guide-sky-new"]
+    static let bases = ["guide-feed", "guide-plan", "guide-people", "guide-lit", "guide-sky", "guide-sky-new",
+                        "guide-log", "guide-log-first"]
     static let screens = bases + bases.map { $0 + "-dark" }
 
     let name: String
@@ -422,6 +426,10 @@ struct FirstStepsShot: View {
             GuideCard(card: .init(question: .people, reply: FirstStepsCopy.replyToNo(.lastNight(""))),
                       faces: Self.faces, onAnswer: { _ in })
             FirstNightSpot(lit: false, title: "", breathes: false, action: {})
+        case "guide-log", "guide-log-first":
+            LogNightCardView(card: base == "guide-log" ? .lastNight("2026-12-19") : .firstNight,
+                             onLog: {}, onClose: {})
+            FeedPostCard(post: .constant(WeekShots.satRecent[2]), showScore: true)
         case "guide-lit":
             FirstNightSpot(lit: true, title: "WV Holiday Bar Crawl", breathes: false, action: {})
         default:

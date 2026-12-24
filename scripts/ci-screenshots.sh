@@ -34,19 +34,21 @@ DEFAULT_SCREENS="log-draft log-reopen log-discard log-keep-editing log-discard-r
 log-empty-close log-discard-close tap-targets tap-targets-plain who who-search who-add who-selected
 who-contacts who-match who-contacts-ask who-contacts-limited edit-night-people edit-night-people-dark
 night-only-me night-only-me-dark edit-only-me edit-only-me-dark
-who-faster who-faster-dark who-invite-batch autodraft-card autodraft-photo-ask autodraft-fallback autodraft-log
+who-faster who-faster-dark who-invite-batch autodraft-card autodraft-photo-ask autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
 overlap-settings overlap-settings-failed
 login-failed signup-after-failed-login age-gate-signup age-gate-ask-again age-gate-confirm
 age-gate-under-18 feed-card place-callout follow-requests unfollow-confirm
 share-editor feed-card-end share-editor-end feed-card-dark place-callout-dark
+followers followers-dark followers-remove followers-remove-dark followers-remove-private-dark followers-empty-dark followers-failed-dark
 follow-requests-dark unfollow-confirm-dark share-editor-dark feed-card-end-dark share-editor-end-dark
 whats-new whats-new-dark whats-new-end
 share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
 share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
 engage-suggested engage-suggested-all engage-last-night
 nav-feed nav-activity nav-orbit-feed nav-orbit-feed-dark nav-orbit-you nav-orbit-you-dark nav-orbit-flip-dark lists lists-all lists-empty lists-bars-only
-profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend profile-v2-friend-one profile-v2-friend-zero
+profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend profile-v2-friend-dark profile-v2-friend-one profile-v2-friend-zero
+profile-v2-friend-people profile-v2-friend-popup profile-v2-friend-popup-dark profile-v2-friend-popup-one
 shelf-own shelf-own-dark shelf-own-hidden shelf-own-card shelf-own-plain shelf-own-plain-dark shelf-friend shelf-friend-dark
 people-web-8 people-web-40 people-list people-list-empty people-web-friend people-web-xl
 friend-extras friend-extras-dark friend-extras-many friend-extras-mutuals friend-extras-mutuals-dark
@@ -57,10 +59,10 @@ web-moment-table web-moment-orbit web-moment-sky web-moment-one web-moment-one-l
 web-moment-new web-moment-solo web-import
 settings settings-privacy settings-data-privacy settings-trends settings-trends-off
 explore-friends explore-friends-dark explore-friends-up explore-friends-up-dark
-explore-one-night explore-one-night-dark explore-no-friends explore-no-friends-dark explore-no-friends-up explore-no-friends-up-dark
+explore-one-night explore-one-night-dark explore-big-night explore-big-night-dark explore-no-friends explore-no-friends-dark explore-no-friends-up explore-no-friends-up-dark
 explore-neighbourhood-focus explore-neighbourhood-focus-dark explore-sheet-mid explore-sheet-mid-dark
 explore-place explore-place-dark feed-picks feed-picks-dark
-explore-try explore-try-dark explore-try-plan explore-try-plan-dark
+explore-try explore-try-dark explore-taller-night-dark explore-try-plan explore-try-plan-dark
 report-form report-sending report-failed report-sent
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search
 feed-own feed-own-night feed-own-first-run feed-own-first-run-night
@@ -75,8 +77,10 @@ share-end share-end-dark share-end-solo profile-v2-nights-untagged night-page-so
 added-night added-night-dark added-night-noshots added-last-night added-last-night-dark
 night-take night-take-dark night-take-in night-take-in-dark night-takes-own night-takes-own-dark
 signup-first-launch signup-invited signup-invited-dark
+signup-apple signup-apple-dark signup-apple-form signup-apple-form-dark
 stop-search-map stop-search-map-dark
 night-card night-card-dark night-card-plain night-card-plain-dark
+night night-dark night-friend night-friend-dark night-public night-public-dark night-gone night-gone-dark
 night-page night-page-dark night-page-details night-page-details-dark lists-dark
 lists-detail-empty-dark lists-detail-dark lists-add-places-dark lists-want-to-try lists-want-to-try-dark
 place-photos place-photos-dark place-map place-map-dark place-new place-new-dark place-unknown place-unknown-dark
@@ -94,7 +98,7 @@ perm-places-later-dark perm-motion-dark perm-motion-later-dark
 perm-notify-dark perm-notify-on-dark perm-notify-off-dark
 nudge-location nudge-location-off nudge-motion nudge-notifications nudge-always nudge-location-dark nudge-location-off-dark nudge-motion-dark nudge-notifications-dark nudge-always-dark
 lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-photos-dark lognight-photos-added-dark lognight-photos-empty-dark lognight-photos-off-dark lognight-gut-dark lognight-gut-guess-dark
-lognight-showdown-dark lognight-faceoff-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-photos lognight-gut lognight-reveal lognight-end
+lognight-showdown-dark lognight-faceoff-dark lognight-faceoff-plain-dark lognight-climb-dark lognight-night-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-photos lognight-gut lognight-reveal lognight-end
 rank-recapcard rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
 rank-profile-top10 rank-board-top10 rank-reveal rank-reveal-dark
 rank-gut rank-showdown rank-compare rank-night rank-night-dark
@@ -111,9 +115,9 @@ week-mon-feed-dark week-mon-feed-quiet-dark week-thu-feed-dark
 week-sat-feed-dark
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
 week-mon-feed week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
-feed-mix feed-mix-dark feed-mix@2
-guide-feed guide-plan guide-people guide-lit guide-sky guide-sky-new
-guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark
+feed-mix feed-mix-dark feed-mix@2 nights-together nights-together-dark
+guide-feed guide-plan guide-people guide-lit guide-sky guide-sky-new guide-log guide-log-first
+guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark guide-log-dark guide-log-first-dark
 night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
 share-card-sky share-card-sky-dark
 story-card story-card-bright story-card-none story-card-many story-card-long story-card-solo
@@ -127,6 +131,7 @@ rank-compare@2 rank-night@2 rank-night-dark@2
 log-draft@2 log-empty@2 stop-search-map@2 who-selected@2 who-contacts@2 who-contacts@3 who-faster@2
 who-faster@3 who-invite-batch@2 autodraft-card@2 autodraft-photo-ask@2 autodraft-photo-ask@3 autodraft-log@2
 login-failed@2 age-gate-signup@2 signup-after-failed-login@2 signup-first-launch@2 signup-first-launch@3
+signup-apple@2 signup-apple-form@2
 signup-invited@2 signup-invited@3 signup-invited-dark@2 report-form@2 report-sent@2 added-night@2
 added-night-dark@2 share-end@2 share-end-dark@2 import-sources@2 import-card-open@3 import-card-open-dark@2
 lists-bars-only@2 lists@2 place-photos@2 place-map@2 feed-own@2 nav-feed@2 nav-activity@2 feed-quiet-own@2
@@ -137,8 +142,9 @@ people-web-40@5 people-web-follows@4 people-web-follows@5 people-web-xl@4 people
 people-web-friend@3 people-list@3 people-list-empty@3 profile-v2-friend@2 profile-v2-friend@3
 shelf-own@2 shelf-own-dark@2 shelf-own-card@2 shelf-own-hidden@3 shelf-friend@2 shelf-friend-dark@2
 night-card@2 night-card-plain@2 empty-profile-nights@2 empty-profile-gallery@2 empty-profile-gallery-solo@3 empty-profile-gallery-solo@4 night-page-solo@2 night-page-solo@3
+night@2 night-friend@2 night-public@2
 invite-who@2 invite-who-added@2 invite-who-new@2 invite-who-new-picked@2
-hof-reveal-marked@2 hof-night@2 hof-profile@2 hof-feed@2
+hof-reveal-marked@2 hof-night@2 hof-profile@2 hof-profile-friend@3 hof-feed@2
 prompts-activity@2"
 if [[ -n "${SCREENS:-}" ]]; then
   XL_SCREENS=""

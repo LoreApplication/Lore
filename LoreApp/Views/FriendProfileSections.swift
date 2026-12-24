@@ -206,9 +206,10 @@ struct FriendNightCard: View {
     var body: some View {
         // The short night card (Dec 23). A tap opens the night over whatever the card is in.
         RankedNightCard(night: NightBrief(onProfileOf: post, showScore: showScores), rank: rank,
-                        onOpen: { showNight = true }) {
+                        onOpen: { FaceliftHaptics.play(.open); showNight = true }) {
             if let source = taggedSourceId {
                 TaggedStripView(strip: strip(source: source)) {
+                    FaceliftHaptics.play(.open)
                     if RankedCopies.copy(of: source) != nil {
                         showCompare = true
                     } else {

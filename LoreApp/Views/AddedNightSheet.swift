@@ -470,7 +470,9 @@ enum AddedNightShots {
     /// `added-last-night`: the same sheet as the morning's prompt.
     static let screens: Set<String> = ["added-night", "added-night-dark", "added-night-noshots",
                                        "added-last-night", "added-last-night-dark",
-                                       "signup-first-launch", "signup-invited", "signup-invited-dark"]
+                                       "signup-first-launch", "signup-invited", "signup-invited-dark",
+                                       "signup-apple", "signup-apple-dark",
+                                       "signup-apple-form", "signup-apple-form-dark"]
 
     static let demo = AddedNight(
         nightId: "0de00000-0000-4000-8000-0000000000b1", ownerId: "0de00000-0000-4000-8000-0000000000a1",
@@ -502,6 +504,10 @@ struct AddedNightShotScreen: View {
                     auth.pendingInviteNight = AddedNightShots.invited
                     auth.pendingInviteCode = "AB12CD"
                 }
+        case "signup-apple", "signup-apple-dark":
+            LoginView(auth: auth, appleSignUp: .madeUp)
+        case "signup-apple-form", "signup-apple-form-dark":
+            LoginView(auth: auth, appleSignUp: .madeUp, username: "maya.nights")
         default:
             let night = name == "added-night-noshots" ? AddedNightShots.demo : withPhotos
             Theme.background.ignoresSafeArea()

@@ -1,8 +1,8 @@
 import Foundation
 
 // Explore's city view: instead of every route at once, soft glowing areas where nights are. The glow
-// means one thing (Noah, Dec 23): bright where you've logged a night, ever, and dim where only
-// others have. A few of yours have a gently pulsing light.
+// says two things: brighter where you've logged a night than where only others have (Noah, Dec 23), and
+// a step brighter with more nights there (`ExploreGlow`, Dec 24). A few of yours have a gently pulsing light.
 // Tap one and the map focuses that neighbourhood and the sheet pages through its nights.
 //
 // Computed on the phone from what Explore already loads (your people's posted nights, the
@@ -11,7 +11,8 @@ import Foundation
 // Rules (docs/emotion-guardrails.md, Map / Tonight / explore):
 // - Only posted nights and the server's aggregates feed the glow. Recommendations are
 //   suggestions, never drawn as heat, so they never light an area.
-// - A highlight is yours or it isn't: never a count of people or nights, or how busy it is.
+// - A highlight is yours or it isn't: never a count of people or nights, or how busy it is: the glow
+//   has a few fixed steps, and no number is written anywhere.
 
 // MARK: - Neighbourhoods
 
@@ -120,20 +121,23 @@ public struct ExploreHighlight: Identifiable, Equatable {
     public let center: ExploreCoordinate
     /// How far the glow spreads, in meters.
     public let radiusMeters: Double
-    /// You've logged a night here: it glows bright. The rest stay dim.
+    /// You've logged a night here: it glows brighter than the rest.
     public let isYours: Bool
+    /// How bright, 0 to 1 (`ExploreGlow`).
+    public let glow: Double
     /// The nights in this area, in the order they were given.
     public let routeIds: [String]
     /// One of the areas you go to most: it gets a pulsing light.
     public let isLit: Bool
 
     public init(id: String, name: String?, center: ExploreCoordinate, radiusMeters: Double, isYours: Bool,
-                routeIds: [String], isLit: Bool) {
+                glow: Double? = nil, routeIds: [String], isLit: Bool) {
         self.id = id
         self.name = name
         self.center = center
         self.radiusMeters = radiusMeters
         self.isYours = isYours
+        self.glow = glow ?? ExploreGlow.strength(nights: routeIds.count, isYours: isYours)
         self.routeIds = routeIds
         self.isLit = isLit
     }
@@ -167,6 +171,8 @@ public enum ExploreHighlights {
         struct Pool {
             var area: ExploreArea
             var weight = 0.0
+            /// The strongest of the server's squares here (1...3).
+            var heat = 0
             var points: [(ExploreCoordinate, Double)] = []
             var routeIds: [String] = []
             var isYours = false
@@ -193,6 +199,7 @@ public enum ExploreHighlights {
             let area = ExploreNeighbourhoods.area(for: cell.coordinate, in: table)
             var p = pool(area)
             p.weight += Double(cell.strength)
+            p.heat = max(p.heat, cell.strength)
             p.points.append((cell.coordinate, Double(cell.strength)))
             pools[area.id] = p
         }
@@ -211,6 +218,7 @@ public enum ExploreHighlights {
             return ExploreHighlight(id: p.area.id, name: p.area.name, center: center,
                                     radiusMeters: min(max(spread + 150, minRadius), maxRadius),
                                     isYours: p.isYours,
+                                    glow: ExploreGlow.strength(nights: p.routeIds.count + p.heat, isYours: p.isYours),
                                     routeIds: p.routeIds, isLit: lit.contains(p.area.id))
         }
     }
@@ -262,6 +270,18 @@ public enum ExplorePlaceType: String, CaseIterable {
 
     public init(_ rec: NightRecommendation.Category) {
         self = ExplorePlaceType(rawValue: rec.rawValue) ?? .other
+    }
+
+    /// The kind of stop it is, for the picture that stands in for a missing photo.
+    public var category: Category {
+        switch self {
+        case .cocktailBar, .wineBar, .pub, .dive, .rooftop: return .drinks
+        case .club: return .club
+        case .restaurant, .lateNight: return .dinner
+        case .coffee: return .coffee
+        case .activity: return .activity
+        case .other: return .other
+        }
     }
 
     /// The SF Symbol: the recommendations' own for their categories.

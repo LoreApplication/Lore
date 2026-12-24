@@ -675,6 +675,38 @@ final class WeekRhythmTests: XCTestCase {
         XCTAssertEqual(plan.items.last, .caughtUp)
     }
 
+    /// Noah, Dec 24: the row at the top only ever showed with saved places people often go on from.
+    func testThursdayToSundayAlwaysOpensOnSomewhereToGo() {
+        func night(_ who: String, _ date: String, _ stops: [WeekStop]) -> WeekNight {
+            WeekNight(id: who + date, ownerId: who, ownerName: who, isMine: false, title: "T", nightDate: date, stops: stops)
+        }
+        let catalog = [WeekPlace(name: "Dante", area: "West Village"), WeekPlace(name: "Attaboy", area: "Lower East Side")]
+        func lead(_ nights: [WeekNight], saved: [WeekPlace] = [], mine: [WeekNight] = [], at now: Date = Self.thursday) -> WeekLead? {
+            WeekFeedPlan.make(nights: nights, mine: mine, saved: saved, seen: [], publicNights: [], catalog: catalog, trend: nil,
+                              finished: true, now: now, calendar: Self.ny).lead
+        }
+        let home = WeekStop(name: "Sam's place", area: "West Village", isPrivate: true)
+        let smalls = WeekStop(name: "Smalls", area: "West Village"), dante = WeekStop(name: "Dante", area: "West Village")
+        // A friend's latest night, past someone's place.
+        let ava = night("Ava", "2026-12-12", [home, dante, smalls])
+        XCTAssertEqual(lead([ava])?.kicker, "from Ava\u{2019}s night")
+        XCTAssertEqual(lead([ava])?.title, "An idea for this weekend")
+        XCTAssertEqual(lead([ava])?.line, "Dante, then Smalls")
+        XCTAssertEqual(lead([ava], at: Self.saturday)?.title, "An idea for tonight")
+        // Never far away, never an old one, never only someone's place: Lore's pick instead.
+        for other in [night("Ben", "2026-12-12", [WeekStop(name: "Drink", area: "Fort Point")]),
+                      night("Ben", "2026-10-01", [dante]), night("Ben", "2026-12-12", [home])] {
+            XCTAssertEqual(lead([other])?.kicker, "Lore pick")
+        }
+        // A place you saved comes first.
+        XCTAssertEqual(lead([ava], saved: [WeekPlace(name: "Attaboy")])?.line, "Attaboy, Lower East Side")
+        // Monday is still about last weekend.
+        XCTAssertNil(lead([ava], at: Self.monday))
+        // Somewhere you haven't been.
+        let mine = [WeekNight(id: "m", ownerId: "me", ownerName: "me", isMine: true, title: "M", nightDate: "2026-12-01", stops: [dante])]
+        XCTAssertEqual(lead([], mine: mine)?.plan?.start.name, "Attaboy")
+    }
+
     func testRankingYourNightsByScore() {
         let r = WeekFeedPlan.ranked([Self.night("a", "Noah", "A", "2026-01-01", mine: true, score: 6),
                                      Self.night("b", "Noah", "B", "2026-01-02", mine: true, score: 9),

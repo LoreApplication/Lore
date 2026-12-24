@@ -147,7 +147,7 @@ struct NightSocialRow: View {
                 .accessibilityHint("Pick a word")
                 // Sim tests find it here (LoreAppUITests `react`).
                 .accessibilityIdentifier("feed.react")
-                Button(action: { showComments = true }) {
+                Button(action: { FaceliftHaptics.play(.open); showComments = true }) {
                     HStack(spacing: Theme.spaceSM) {
                         Image(systemName: "bubble.left")
                         if post.comments > 0 {
@@ -175,6 +175,7 @@ struct NightSocialRow: View {
                     .font(Theme.meta).foregroundColor(Theme.textSecondary)
             }
         }
+        .failureHaptic(likeFailed ? Reactions.saveFailed : nil)
         .sheet(isPresented: $showComments) {
             NightCommentsView(post: $post, isPresented: $showComments)
         }
@@ -249,7 +250,7 @@ struct NightSocialRow: View {
 
                 Spacer()
 
-                Button(action: { showComments = true }) {
+                Button(action: { FaceliftHaptics.play(.open); showComments = true }) {
                     HStack(spacing: 6) {
                         Image(systemName: "message")
                         Text("\(post.comments)")
@@ -270,6 +271,7 @@ struct NightSocialRow: View {
         }
         .padding(.top, 10)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
+        .failureHaptic(likeFailed ? Reactions.saveFailed : nil)
         .sheet(isPresented: $showComments) {
             NightCommentsView(post: $post, isPresented: $showComments)
         }
@@ -280,6 +282,7 @@ struct NightSocialRow: View {
     private func toggleLike() {
         guard !liking, ReactionWrites.shared.begin(post.id) else { return }
         let wasLiked = post.likedByMe
+        FaceliftHaptics.answer(adds: !wasLiked)
         let nightId = post.id
         liking = true
         likeFailed = false
@@ -686,6 +689,7 @@ struct NightCommentsView: View {
             failure = PostFilter.refusal
             return
         }
+        FaceliftHaptics.answer()
         let text = draft
         sending = true
         failure = nil
@@ -739,6 +743,7 @@ struct NightCommentsView: View {
 
     private func delete(_ comment: SBNightComment) {
         guard !deleting.contains(comment.id) else { return }
+        FaceliftHaptics.answer(adds: false)
         deleting.insert(comment.id)
         failure = nil
         let before = post.comments

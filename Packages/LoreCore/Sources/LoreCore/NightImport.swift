@@ -246,6 +246,9 @@ public struct SuggestedStop: Equatable, Identifiable, Sendable {
     /// When the stop's last photo was taken: the stay was at least this long (`StopStay`). Nil for
     /// an event, and for a stop made by hand in a test.
     public var departedAt: Date? = nil
+    /// When the calendar says the plan was over. Nil for photos only. It says which photos were
+    /// taken there (`LooseNightPhotos`), never how long the stay was.
+    var plannedUntil: Date? = nil
 }
 
 // MARK: - What happened to each photo
@@ -336,11 +339,14 @@ public struct SuggestedNight: Equatable, Identifiable, Sendable {
     public let date: String
     /// In the order they happened.
     public let stops: [SuggestedStop]
+    /// The night's photos that are at none of its stops, for `LooseNightPhotos.adding`.
+    public let loosePhotos: [LoosePhoto]
     public var id: String { date }
 
-    public init(date: String, stops: [SuggestedStop]) {
+    public init(date: String, stops: [SuggestedStop], loosePhotos: [LoosePhoto] = []) {
         self.date = date
         self.stops = stops
+        self.loosePhotos = loosePhotos
     }
 }
 
@@ -383,14 +389,32 @@ public func suggestNights(photos: [ImportPhoto], events: [ImportEvent], excluded
     }
 
     var stops: [String: [SuggestedStop]] = [:]
+    /// Too few photos to make a night, kept for one the calendar makes.
+    var tooFew: [String: [SuggestedStop]] = [:]
+    var loose: [String: [LoosePhoto]] = [:]
     for (n, taken) in photosByNight where !excludedDates.contains(n) {
-        let found = nightPhotoStops(night: away(taken), morningAfter: away(morningAfter[n] ?? []), config: config).stops
+        let night = away(taken)
+        let found = nightPhotoStops(night: night, morningAfter: away(morningAfter[n] ?? []), config: config)
         // One stray evening photo isn't a night out. An event can still make the night, below.
-        let ofTheNight = found.filter { !$0.isNextDay }.reduce(0) { $0 + $1.photoCount }
-        if ofTheNight >= config.minPhotosPerNight { stops[n] = found }
+        let ofTheNight = found.stops.filter { !$0.isNextDay }.reduce(0) { $0 + $1.photoCount }
+        if ofTheNight >= config.minPhotosPerNight { stops[n] = found.stops } else { tooFew[n] = found.stops }
+        // Taken on the way, or its location can't be right: no stop of its own, but still the night's.
+        let moving = Set(found.outcomes.filter { $0.fate == .dropped && $0.reason == .moving }.map(\.photoId))
+        loose[n] = night.filter { moving.contains($0.id) }.map { LoosePhoto(id: $0.id, takenAt: $0.takenAt, spot: $0.spot) }
     }
 
     let whereabouts = Whereabouts(placed, config: config)
+    // No location, or too vague a one: read in the time of where the person was around then. Not when
+    // that was home.
+    for p in photos where !isPlaced(p, config: config) {
+        let there = p.spot.isReal ? p.spot : whereabouts.around(p.takenAt)
+        let calendar = there.map(local.at) ?? storedDayCalendar(timeZone: timeZone)
+        guard case .night(let date) = nightPart(of: p.takenAt, calendar: calendar, config: config),
+              let n = night(of: p.takenAt, calendar), n == date, !excludedDates.contains(n) else { continue }
+        let beside = whereabouts.around(p.takenAt, within: LooseNightPhotos.unlocatedReach)
+        if let beside, homes.contains(where: { $0.isWithin(config.homeMeters, of: beside) }) { continue }
+        loose[n, default: []].append(LoosePhoto(id: p.id, takenAt: p.takenAt))
+    }
     let usual = usualSpot(photosByNight, events: events, config: config) ?? importCity(in: timeZone)
     let phone = storedDayCalendar(timeZone: timeZone)
     for e in events where e.endsAt <= now && e.status.counts {
@@ -400,11 +424,12 @@ public func suggestNights(photos: [ImportPhoto], events: [ImportEvent], excluded
         let calendar = there.map(local.at) ?? phone
         guard let hint = venueHint(for: e, calendar: calendar, config: config),
               let n = night(of: e.startsAt, calendar), !excludedDates.contains(n) else { continue }
-        let stop = SuggestedStop(id: "event-\(e.id)", arrivedAt: e.startsAt, photoCount: 0, placeHint: hint,
+        var stop = SuggestedStop(id: "event-\(e.id)", arrivedAt: e.startsAt, photoCount: 0, placeHint: hint,
                                  city: placeCity(inLocation: e.location), eventTitle: e.title,
                                  latitude: e.spot?.latitude, longitude: e.spot?.longitude,
                                  near: there ?? usual, timeZone: calendar.timeZone)
-        stops[n] = adding(stop, to: stops[n] ?? [], config: config)
+        stop.plannedUntil = max(e.endsAt, e.startsAt.addingTimeInterval(LooseNightPhotos.leastPlan))
+        stops[n] = adding(stop, to: stops[n] ?? tooFew[n] ?? [], config: config)
     }
 
     let nights = stops.map { date, found in
@@ -415,7 +440,8 @@ public func suggestNights(photos: [ImportPhoto], events: [ImportEvent], excluded
             if $0.photoCount != $1.photoCount { return $0.photoCount > $1.photoCount }
             return ($0.arrivedAt, $0.id) < ($1.arrivedAt, $1.id)
         }.prefix(config.maxStopsPerNight)
-        return SuggestedNight(date: date, stops: kept.sorted { ($0.arrivedAt, $0.id) < ($1.arrivedAt, $1.id) })
+        return SuggestedNight(date: date, stops: kept.sorted { ($0.arrivedAt, $0.id) < ($1.arrivedAt, $1.id) },
+                              loosePhotos: loose[date] ?? [])
     }
     return nights.sorted { $0.date > $1.date }
 }
@@ -507,7 +533,8 @@ private struct Whereabouts {
         reach = config.nearbyPhotoHours * 3600
     }
 
-    func around(_ date: Date) -> ImportSpot? {
+    /// `within`: seconds from the photo, at most. Nil: `nearbyPhotoHours`.
+    func around(_ date: Date, within: TimeInterval? = nil) -> ImportSpot? {
         var low = 0, high = photos.count
         while low < high {
             let mid = (low + high) / 2
@@ -516,7 +543,7 @@ private struct Whereabouts {
         func gap(_ p: ImportPhoto) -> TimeInterval { abs(p.takenAt.timeIntervalSince(date)) }
         let closest = [low - 1, low].filter(photos.indices.contains).map { photos[$0] }
             .min { gap($0) < gap($1) }
-        guard let closest, gap(closest) <= reach else { return nil }
+        guard let closest, gap(closest) <= within ?? reach else { return nil }
         return closest.spot
     }
 }
@@ -950,6 +977,7 @@ func adding(_ event: SuggestedStop, to stops: [SuggestedStop], config: NightImpo
         next[i].city = event.city
         next[i].near = event.near
         next[i].eventTitle = event.eventTitle
+        next[i].plannedUntil = event.plannedUntil
     } else {
         next.append(event)
     }
@@ -989,6 +1017,9 @@ public struct MatchedStop: Equatable, Identifiable, Sendable {
     public var onlyYours: [String] = []
     /// From the day after the night (`SuggestedStop.isNextDay`): shown as "next day".
     public var isNextDay: Bool
+    /// When its last photo was taken, or the plan was over: which loose photos are its own
+    /// (`LooseNightPhotos`). Never shown.
+    public var endsAt: Date?
     /// The person picked the place themselves, so there's nothing left to be unsure of.
     public private(set) var pickedByHand = false
 
@@ -1121,6 +1152,7 @@ public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace], history:
                             topOptions: options, isNextDay: stop.isNextDay)
     match.friendTags = Deepvision.tagSuggestions(signals, place: best.name)
     match.onlyYours = onlyYours
+    match.endsAt = [stop.departedAt, stop.plannedUntil].compactMap { $0 }.max()
     return match
 }
 
@@ -1241,6 +1273,7 @@ public func mergingSamePlace(_ stops: [MatchedStop], config: NightImportConfig =
             out[i].eventTitle = out[i].eventTitle ?? s.eventTitle
             // An event has no photos to say where it was: the photos that join it do.
             out[i].photoSpot = out[i].photoSpot ?? s.photoSpot
+            out[i].endsAt = [out[i].endsAt, s.endsAt, s.arrivedAt].compactMap { $0 }.max()
             var others = out[i].alternatives + s.alternatives
             // The surer of the two guesses speaks for the place, with its own pin, so the guess is
             // still the one marked among its choices.

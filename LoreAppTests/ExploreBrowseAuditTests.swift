@@ -61,6 +61,40 @@ final class ExploreBrowseAuditTests: XCTestCase {
         XCTAssertTrue(canScroll(row), "the cards swipe sideways")
     }
 
+    private struct UnevenCards: View {
+        let routes: [ExploreRoute]
+        @State var page: String?
+        var body: some View {
+            ScrollView {
+                ExploreCardPager(routes: routes, page: $page, start: page ?? routes[0].id) { r in
+                    Color.red.frame(maxWidth: .infinity).frame(height: r.id == "b" ? 310 : 150)
+                }
+            }
+        }
+    }
+
+    /// Noah, Dec 24: the second night open had its bottom, and its button, cut off: the row was as tall
+    /// as the first night's card.
+    func testTheRowIsNeverShorterThanTheNightOnScreen() throws {
+        for (open, tall) in [("a", CGFloat(150)), ("b", 310)] {
+            let host = UIHostingController(rootView: UnevenCards(routes: ["a", "b", "c"].map { route($0) }, page: open))
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+            window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+            window.rootViewController = host
+            window.isHidden = false
+            defer {
+                window.isHidden = true
+                window.rootViewController = nil
+            }
+            host.view.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+            let row = try XCTUnwrap(all(host.view).compactMap { $0 as? UIScrollView }
+                .first { $0.contentSize.width > $0.bounds.width * 2 && $0.bounds.width > 0 })
+            XCTAssertGreaterThanOrEqual(row.bounds.height, tall - 1, "night \(open)")
+        }
+    }
+
     /// At XL the Near me switch wraps to two lines under the search bar. The peek used to grow to
     /// `total - 96` and cover it; now it stops below the measured top bar, with room for the
     /// Maps logo and Legal link between them.

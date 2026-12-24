@@ -165,9 +165,9 @@ public struct CirclePayload: Decodable, Equatable, Sendable {
     public var isEmpty: Bool { members.isEmpty && privateCount == 0 }
 
     /// What the web draws: each member once, never the profile's own person, at most
-    /// `CircleLayout.maxMembers`, heaviest first (ties: latest shared night, then id, as the
+    /// `limit` (`CircleLayout.maxMembers`), heaviest first (ties: latest shared night, then id, as the
     /// server orders them); and only lines between two of those, each once.
-    public func normalized(owner: String? = nil) -> CirclePayload {
+    public func normalized(owner: String? = nil, limit: Int = CircleLayout.maxMembers) -> CirclePayload {
         let ownerKey = (owner ?? userId)?.lowercased()
         var seen = Set<String>()
         let unique = members.filter { m in
@@ -180,7 +180,7 @@ public struct CirclePayload: Decodable, Equatable, Sendable {
             if lx != ly { return lx > ly }
             return x.userId.lowercased() < y.userId.lowercased()
         }
-        let shown = Array(sorted.prefix(CircleLayout.maxMembers))
+        let shown = Array(sorted.prefix(max(0, limit)))
         let ids = Set(shown.map { $0.userId.lowercased() })
         var pairs = Set<String>()
         let lines = edges.filter { e in

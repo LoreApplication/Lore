@@ -366,18 +366,38 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(src.photoAsks, 0, "iOS's prompt never comes up")
     }
 
-    /// The note adds to the card, with a draft and over the plain prompt.
+    /// The note adds to the card.
     func testTheCardSaysPhotoAccessIsOff() {
         func height(_ draft: AutoDraftModel) -> CGFloat {
             let card = VStack(alignment: .leading, spacing: 0) {
-                NightDraftCard(draft: draft, onReview: { _ in }, onNotANightOut: {}, fallback: { Text("Prompt") })
+                NightDraftCard(draft: draft, onReview: { _ in }, onNotANightOut: {})
             }
             return UIHostingController(rootView: card)
                 .sizeThatFits(in: CGSize(width: 345, height: CGFloat.greatestFiniteMagnitude)).height
         }
         XCTAssertGreaterThan(height(AutoDraftShots.draft(photoAccess: .denied, withPhotos: false)),
                              height(AutoDraftShots.draft(photoAccess: .allowed, withPhotos: false)) + 60)
-        XCTAssertGreaterThan(height(AutoDraftShots.fallback()), 60, "the plain prompt and the note")
+    }
+
+    /// Noah, Dec 24: with nothing to draft there's no "Did you go out last night?" screen any more.
+    func testADraftThatComesToNothingSaysSoAndAsksNothing() throws {
+        var told = 0
+        let card = NightDraftCard(draft: AutoDraftShots.nothing(), onReview: { _ in }, onNotANightOut: {},
+                                  onNothing: { told += 1 })
+        try ScreenElements.read(card) { elements in
+            let labels = ScreenElements.labels(elements)
+            XCTAssertFalse(labels.contains { $0.contains("Log last night") || $0.contains("Nothing to log") }, "\(labels)")
+        }
+        XCTAssertGreaterThan(told, 0)
+    }
+
+    /// The morning's draft is worked out before it comes up, and only comes up when there is one.
+    func testTheDraftIsReadyBeforeItComesUp() async {
+        let none = await model(sources(visits: [], photoAccess: .denied)).isReady(within: 5)
+        XCTAssertFalse(none)
+        let some = AutoDraftShots.draft()
+        let ready = await some.isReady(within: 5)
+        XCTAssertTrue(ready)
     }
 
     func testPhotoLibraryStatusMapping() {
@@ -582,7 +602,7 @@ final class AutoDraftTests: XCTestCase {
         let auth = AuthModel()
         auth.currentUsername = "maya_f"
         let view = MorningDebriefView(model: AppModel(), auth: auth, isPresented: .constant(true),
-                                      onEditNight: { _ in }, onStartNight: {}, draft: AutoDraftShots.draft())
+                                      onEditNight: { _ in }, draft: AutoDraftShots.draft())
             .environment(\.dynamicTypeSize, .accessibility5)
         let host = UIHostingController(rootView: view)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
@@ -614,8 +634,7 @@ final class AutoDraftTests: XCTestCase {
             for draft in [AutoDraftShots.draft(), AutoDraftShots.draft(photoAccess: .notAsked, withPhotos: false),
                           AutoDraftShots.draft(photoAccess: .denied, withPhotos: false)] {
                 let card = VStack(alignment: .leading, spacing: 0) {
-                    NightDraftCard(draft: draft, onReview: { _ in }, onNotANightOut: {},
-                                   fallback: { EmptyView() })
+                    NightDraftCard(draft: draft, onReview: { _ in }, onNotANightOut: {})
                 }
                 .environment(\.dynamicTypeSize, size)
                 let fitted = UIHostingController(rootView: card)
@@ -639,7 +658,7 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(draft.phase, .ready)
         XCTAssertEqual(draft.includedStops.map(\.name), ["Le Bain", "Pacha"])
         XCTAssertEqual(draft.photoIds.count, 12)
-        XCTAssertEqual(AutoDraftShots.fallback().phase, .nothing)
+        XCTAssertEqual(AutoDraftShots.nothing().phase, .nothing)
         XCTAssertEqual(AutoDraftShots.flow.stops.map(\.name), ["Le Bain", "Pacha"])
     }
 }
@@ -669,11 +688,11 @@ final class AutoDraftAuditDec13Tests: XCTestCase {
     /// "Rank it →" opens the drafted night straight on ranking, so the rank is part of the post;
     /// everything there was to edit is on the draft itself.
     func testRankItGoesStraightToRanking() async throws {
-        XCTAssertEqual(NightDraftCard<EmptyView>.rankAction, "Rank it\u{00A0}→")
+        XCTAssertEqual(NightDraftCard.rankAction, "Rank it\u{00A0}→")
         let made = await AutoDraftShots.draft().makeFlow()
         let flow = try XCTUnwrap(made)
 
-        let ranking = NightDraftCard<EmptyView>.ranked(flow)
+        let ranking = NightDraftCard.ranked(flow)
         XCTAssertEqual(ranking.phase, "rank")
         XCTAssertEqual(ranking.stops.map(\.name), ["Le Bain", "Pacha"])
         XCTAssertEqual(ranking.date, flow.date)
@@ -689,7 +708,7 @@ final class AutoDraftAuditDec13Tests: XCTestCase {
     /// Everything about the night is changed on the draft: no form behind it.
     func testTheDraftIsWhereTheNightIsEdited() throws {
         try ScreenElements.read(VStack { NightDraftCard(draft: AutoDraftShots.draft(), onReview: { _ in },
-                                                        onNotANightOut: {}, fallback: { EmptyView() }) },
+                                                        onNotANightOut: {}) },
                                 height: 2_400) { elements in
             let labels = ScreenElements.labels(elements)
             XCTAssertNotNil(ScreenElements.button(AddPlaceSheet.action, in: elements), "\(labels)")
@@ -768,7 +787,7 @@ final class AutoDraftAuditDec13Tests: XCTestCase {
 
     /// At XL "Not a night out" and "Log another night" stack with room between them.
     func testStackedSecondaryActionsHaveRoom() {
-        XCTAssertGreaterThanOrEqual(NightDraftCard<EmptyView>.stackedActionSpacing, 8)
+        XCTAssertGreaterThanOrEqual(NightDraftCard.stackedActionSpacing, 8)
     }
 
     /// "Search a place" and "Full" read at 4.5:1 (they were 1.8:1 / 2.7:1 and 2.3:1).

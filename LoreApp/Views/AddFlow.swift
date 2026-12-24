@@ -120,6 +120,7 @@ struct AddFlowView: View {
                 LogNightView(flow: $flow, auth: auth, draft: draft, newYearsEve: newYearsEve,
                              onClose: { isPresented = false },
                              photoSource: flow.isImport || flow.taggedFromNightId != nil ? nil : DeviceNightDraftSources.shared,
+                             makeDraft: { AutoDraftModel.onThisPhone($0, model: model) },
                              pastPlaces: pastPlaces)
             case "rank":
                 if let session = rankSession {
@@ -612,6 +613,9 @@ struct LogNightView: View {
     var photoSource: NightDraftSources? = nil
     /// "Not a night out" answers (`NightDraftDismissalStore`): a dismissed night isn't filled in.
     var dismissals: NightDraftDismissalStore = .shared
+    /// The night's draft, with what this account knows: its places, and what was answered on the
+    /// morning's draft. Nil (tests): from `photoSource` alone.
+    var makeDraft: ((String) -> AutoDraftModel)? = nil
     /// Your own past places, for when there's nothing from the photos.
     var pastPlaces: [LogPastPlace] = []
     /// Screenshots: the pins already down.
@@ -727,8 +731,6 @@ struct LogNightView: View {
                     NightRibbonView(stops: ribbonStops, shown: shownPins)
                         .padding(.horizontal, -LN.edge)
                     if flow.stops.isEmpty && !drafting {
-                        // A name typed before any stop (a draft put back) stays the headline.
-                        if !flow.title.isEmpty { nameBlock }
                         emptyState
                     } else {
                         nameBlock
@@ -741,7 +743,7 @@ struct LogNightView: View {
                 .padding(.bottom, Theme.spaceLG)
             }
         } actions: {
-            LNButton(title: "Rank this night\u{00A0}→", disabled: !ready, glow: ready) { rank() }
+            LNButton(title: "Rank this night\u{00A0}→", disabled: !ready, glow: ready) { FaceliftHaptics.answer(); rank() }
         }
         .background(LN.bg)
         .scrollDismissesKeyboard(.interactively)
@@ -797,50 +799,32 @@ struct LogNightView: View {
 
     // MARK: The name: chips, the auto name as the default
 
-    /// The kicker, the night's name as the headline (a field: the pencil types), then the chips.
+    /// The night's name as the headline, over a line you type on (`LNNightNameField`), then the chips.
     private var nameBlock: some View {
         VStack(alignment: .leading, spacing: 9) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(kicker).ln(11.5, .regular, .mono).foregroundColor(LN.text2)
-                TextField("", text: $flow.title, prompt: Text(autoName).foregroundColor(LN.text), axis: .vertical)
-                    .lnSerif(31).tracking(-0.62)
-                    .foregroundColor(LN.text)
-                    .lineLimit(1...3)
-                    .focused($nameFocused)
-                    .submitLabel(.done)
-                    .onChange(of: flow.title) { _, t in
-                        // A name is one line: Return puts the keyboard away instead.
-                        if t.contains("\n") { flow.title = singleLineText(t); nameFocused = false }
-                    }
-                    .accessibilityLabel("Name the night")
-                    // Simulator tests find the field by this (LoreAppUITests).
-                    .accessibilityIdentifier("night.name")
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(chips, id: \.self) { chip in
-                        LNNameChip(title: chip, on: flow.title == chip) {
-                            LNHaptics.selection()
-                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.46)) {
-                                flow.title = flow.title == chip ? "" : chip
-                            }
+            LNNightNameField(title: $flow.title, autoName: autoName, kicker: kicker, focused: $nameFocused)
+            if !chips.isEmpty { nameChips }
+        }
+    }
+
+    private var nameChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(chips, id: \.self) { chip in
+                    LNNameChip(title: chip, on: flow.title == chip) {
+                        LNHaptics.selection()
+                        nameFocused = false
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.46)) {
+                            flow.title = flow.title == chip ? "" : chip
                         }
                     }
-                    Button { nameFocused = true } label: {
-                        Image(systemName: "pencil").font(.system(size: 16, weight: .semibold)).foregroundColor(LN.text2)
-                            .frame(width: 44, height: 44)
-                            .background(Circle().fill(LN.card))
-                            .overlay(Circle().stroke(LN.line, lineWidth: 1))
-                    }
-                    .buttonStyle(LNPressStyle(scale: 0.95))
-                    .accessibilityLabel("Type a name")
                 }
-                .padding(.horizontal, LN.edge)
             }
-            .padding(.horizontal, -LN.edge)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Name the night: suggestions")
+            .padding(.horizontal, LN.edge)
         }
+        .padding(.horizontal, -LN.edge)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Name the night: suggestions")
     }
 
     // MARK: The stops
@@ -859,7 +843,9 @@ struct LogNightView: View {
             if drafting {
                 HStack(spacing: Theme.spaceSM) {
                     ProgressView()
-                    Text(PhotoSuggestText.reading(date: flow.date)).lnMono(11.5).foregroundColor(LN.text2)
+                    // Not "photos" when they're off: then it's from the calendar and the places Lore noticed.
+                    Text(photoAccess == .allowed ? PhotoSuggestText.reading(date: flow.date)
+                         : "Filling in \(PhotoSuggestText.day(flow.date))").lnMono(11.5).foregroundColor(LN.text2)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44)
             } else if shownPins == nil {
@@ -872,7 +858,7 @@ struct LogNightView: View {
     /// The one quiet choice about who sees it. Off is shared, as ever.
     private var onlyMeRow: some View {
         OnlyMeRow(isOn: Binding(get: { flow.onlyMe }, set: { on in
-            FaceliftHaptics.answer(adds: on)
+            // The switch taps by itself.
             flow.onlyMe = on
         }))
         .padding(.top, Theme.spaceSM)
@@ -882,16 +868,16 @@ struct LogNightView: View {
     /// Your own past places come last, and only when the photos have nothing.
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 9) {
-            if flow.title.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(kicker).ln(11.5, .regular, .mono).foregroundColor(LN.text2)
-                    Text(isNYE ? NewYearsEvePromptCard.title
-                         : PhotoSuggestText.headline(date: flow.date, now: Date(), calendar: .current))
-                        .lnSerif(31).tracking(-0.62).foregroundColor(LN.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(kicker).ln(11.5, .regular, .mono).foregroundColor(LN.text2)
+                Text(isNYE ? NewYearsEvePromptCard.title
+                     : PhotoSuggestText.headline(date: flow.date, now: Date(), calendar: .current))
+                    .lnSerif(31).tracking(-0.62).foregroundColor(LN.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
             }
+            // The same name, smaller, before there's a stop.
+            LNNightNameField(title: $flow.title, autoName: autoName, size: 20, focused: $nameFocused)
             LNAddStopButton { sheet = .add }.padding(.top, 3)
             photoSuggestions
             permissionRow
@@ -974,11 +960,13 @@ struct LogNightView: View {
                                    // The place it's changed to can be anywhere, so the guess itself is
                                    // what says not to offer it again. While it's still on the night,
                                    // it isn't offered anyway.
+                                   FaceliftHaptics.play(.open)
                                    notStops[flow.date, default: []].append(stop.photoSuggestStop)
                                    sheet = nil
                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sheet = .replace(id) }
                                },
                                onNotAStop: {
+                                   FaceliftHaptics.answer(adds: false)
                                    notStops[flow.date, default: []].append(stop.photoSuggestStop)
                                    flow.stops.removeAll { $0.tmpId == id }
                                    sheet = nil
@@ -1085,13 +1073,16 @@ struct LogNightView: View {
         guard !triedPhotos else { return }
         triedPhotos = true
         readPhotoAccess()
-        // New Year's Eve fills in from the places Lore noticed too, with photos off.
-        guard photoAccess == .allowed || isNYE else { return }
         // A night you said wasn't a night out stays empty here too, unless new photos came (#370).
         guard !dismissals.isDismissed(nightDate: flow.date, sources: source, calendar: .current) else { return }
         let night = flow.date
+        // With photos off, the places Lore noticed and the calendar can still fill it in.
+        if photoAccess != .allowed && !isNYE {
+            let found = await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: source, dismissals: dismissals)
+            guard found, flow.date == night, flow.stops.isEmpty else { return }
+        }
         draftingNight = night
-        let model = AutoDraftModel(nightDate: night, sources: source, dismissals: dismissals)
+        let model = makeDraft?(night) ?? AutoDraftModel(nightDate: night, sources: source, dismissals: dismissals)
         await model.build()
         guard model.phase == .ready, flow.stops.isEmpty else { draftingNight = nil; return }
         // Rank waits for these, so never for long: one only in iCloud can take minutes.
@@ -1103,13 +1094,14 @@ struct LogNightView: View {
             for id in picked {
                 if let image = await loader.image(id) { photos.append(image) }
             }
-            let late = picked.filter(loader.late.contains).count
+            // Late, or in iCloud with no signal: said on the stop, not dropped with nothing said.
+            let unread = picked.count - photos.count
             let spot = s.savedSpot
             var d = StopDraft(tmpId: IDGen.next(), name: s.name, category: s.category,
                               subtype: s.isPrivatePlace ? PrivatePlace.subtype : nil, area: s.area, pending: false,
                               timeMinutes: model.timelineMinutes(of: s),
                               latitude: spot.latitude, longitude: spot.longitude, photos: photos,
-                              photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count) + late)
+                              photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count) + unread)
             d.bestGuess = s.asking
             d.guessAlternatives = s.alternatives
             drafts.append(d)
@@ -1117,6 +1109,9 @@ struct LogNightView: View {
         draftingNight = nil
         // The date was changed while the photos were read: those stops are another night's.
         guard flow.date == night, flow.stops.isEmpty, !drafts.isEmpty else { return }
+        // What was already typed or chosen on the morning's draft.
+        if flow.title.isEmpty { flow.title = model.title }
+        if model.onlyMe { flow.onlyMe = true }
         photoNight = night
         photoCount = model.stops.reduce(0) { $0 + $1.photoIds.count }
         eventTitle = model.stops.compactMap(\.eventTitle).first
@@ -1144,6 +1139,7 @@ struct LogNightView: View {
     }
 
     private func discardAndClose() {
+        FaceliftHaptics.answer(adds: false)
         confirmDiscard = false
         draft.discard()
         onClose()
@@ -1232,6 +1228,10 @@ struct NightDateSheet: View {
                     Button("Done") { dismiss() }.foregroundColor(Theme.accent)
                 }
             }
+        }
+        // Another day, once: spinning the month and year wheels keeps the day, and they tick by themselves.
+        .onChange(of: date) { old, new in
+            if old.suffix(2) != new.suffix(2) { FaceliftHaptics.selection() }
         }
         // The calendar needs the full height at accessibility text sizes.
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
@@ -1474,11 +1474,15 @@ struct WhoWasThereView: View {
     var body: some View {
         // Save and Skip are pinned under the list at standard sizes; at accessibility sizes they
         // follow it, where a pinned pair took a third of the screen and cut the list off.
-        ScreenWithActions {
+        // While a name is being typed they step aside: with the keyboard up they covered the people it
+        // found. They're back as soon as someone is picked or the keyboard goes down.
+        ScrollViewReader { proxy in
+        ScreenWithActions(hidesActionsWithKeyboard: !whoFold(query).isEmpty) {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
                     StepHeader(title: matchName.map(WhoMatchCopy.title) ?? "Who was there?",
                                sub: matchName == nil ? "Optional. Anyone not on Lore yet gets the night when they join."
                                    : WhoMatchCopy.sub)
+                        .id(Self.topID)
 
                     // Overlapping nights (flag on): two groups get a heading and a row each, split
                     // at a stop.
@@ -1516,6 +1520,7 @@ struct WhoWasThereView: View {
                     }
 
                     WhoSearchField(text: $query, focused: $searchFocused, onSubmit: submit)
+                        .id(Self.searchID)
 
                     if whoFold(query).isEmpty {
                         let shown = faces
@@ -1544,7 +1549,7 @@ struct WhoWasThereView: View {
         } actions: {
             VStack(spacing: Theme.spaceMD) {
                 // Taking the last person off is a change to save too.
-                PrimaryButton(title: "Save", disabled: matching || resolved.isEmpty && tagged.isEmpty && !openedWithPeople) { save() }
+                PrimaryButton(title: "Save", disabled: matching || resolved.isEmpty && tagged.isEmpty && !openedWithPeople) { FaceliftHaptics.answer(); save() }
                 Button(action: skip) {
                     Text(skipTitle).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                         .padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 44)
@@ -1552,6 +1557,15 @@ struct WhoWasThereView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        // The first letter brings the field to the top, so the people it finds show under it. Picking
+        // someone (or clearing the field) goes back up, where they've just joined the faces: left
+        // scrolled down, an add looked like nothing had happened.
+        .onChange(of: whoFold(query).isEmpty) { _, empty in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                proxy.scrollTo(empty ? Self.topID : Self.searchID, anchor: .top)
+            }
+        }
+        }
         // On its own, so an offline phone can search its contacts at once.
         .task { await book.load() }
         .task {
@@ -1559,6 +1573,11 @@ struct WhoWasThereView: View {
             if myPhone == nil { myPhone = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone }
         }
     }
+
+    /// The search field, which typing scrolls to.
+    private static let searchID = "who.search.field"
+    /// The heading, above the faces of everyone on the night.
+    private static let topID = "who.top"
 
     /// Your contacts on Lore, best first (`whoContactsOnLore`).
     private var contactsOnLore: [SBFriend] {
@@ -1641,6 +1660,7 @@ struct WhoWasThereView: View {
         } else {
             WhoActionRow(symbol: "plus", title: "Add to this group",
                          accessibilityLabel: "Add to \(title)") {
+                FaceliftHaptics.selection()
                 addTarget = group
                 searchFocused = true
             }
@@ -1650,6 +1670,7 @@ struct WhoWasThereView: View {
     /// "New group from here" before stop `index`: everyone so far stays in the first group, and
     /// the people added next go in the new one.
     private func startGroup(at index: Int) {
+        FaceliftHaptics.selection()
         withAnimation(OverlapMotion.animation(reduceMotion)) {
             groups.split(at: index, everyone: icons.map(\.id))
         }
@@ -1752,6 +1773,7 @@ struct WhoWasThereView: View {
     }
 
     private func link(_ offer: WhoLinkOffer) {
+        FaceliftHaptics.answer()
         // This night's own "Theo", if he's here as just a name too, is the account now. (A
         // contact is already here under the name the night calls them.)
         var removedHere: String?
@@ -1770,6 +1792,7 @@ struct WhoWasThereView: View {
 
     /// "Someone else": not asked again for this person and this name.
     private func declineLink(_ offer: WhoLinkOffer) {
+        FaceliftHaptics.answer(adds: false)
         declinedLinks.insert(offer.plan.id)
         NameOnlyAnswerStore().answer(Self.declineId(offer.plan, offer.target))
         linkOffer = nil
@@ -1783,6 +1806,7 @@ struct WhoWasThereView: View {
     }
 
     private func undoLink(_ l: WhoLinked) {
+        FaceliftHaptics.answer(adds: false)
         if let u = l.undo { onUndoLink(u) }
         if let name = l.removedHere { mutate { _ = $0.addNameOnly(name) } }
         linked = nil
@@ -1818,6 +1842,7 @@ struct WhoWasThereView: View {
     /// Puts back whoever was just removed. Anyone a contact lookup added meanwhile stays.
     private func undoRemove() {
         guard let undo else { return }
+        FaceliftHaptics.answer(adds: false)
         var s = state
         s.putBack(undo.icon, from: undo.before)
         write(s)
@@ -2290,6 +2315,7 @@ struct StopSearchField: View {
             ForEach(mapModel.pins, id: \.index) { pin in
                 Annotation("", coordinate: CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude)) {
                     Button {
+                        LNHaptics.selection()
                         searchFocused = false
                         withAnimation(.easeOut(duration: 0.15)) { mapModel.tapPin(pin.index) }
                         withAnimation(.easeOut(duration: 0.3)) { look(at: camera.pinTapped(mapModel)) }
@@ -2423,6 +2449,7 @@ struct StopSearchField: View {
 
     /// "Someone's place": the typed name (or "Someone's place"), no lookup, no map spot.
     private func addSomeonesPlace() {
+        LNHaptics.play(.soft)
         stops.append(StopDraft(tmpId: IDGen.next(), name: PrivatePlace.name(typed: name), category: .other,
                                subtype: PrivatePlace.subtype, pending: false,
                                timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
@@ -2432,6 +2459,7 @@ struct StopSearchField: View {
     private func addStop() {
         let nm = name.trimmingCharacters(in: .whitespaces)
         guard !nm.isEmpty else { return }
+        LNHaptics.play(.soft)
         let tmpId = IDGen.next()
         let chosen = cat
         let scope = self.scope
@@ -2449,6 +2477,7 @@ struct StopSearchField: View {
     }
 
     private func pickSuggestion(_ r: PlaceResult) {
+        LNHaptics.play(.soft)
         let tmpId = IDGen.next()
         let chosen = r.category
         stops.append(StopDraft(tmpId: tmpId, name: r.name, category: r.category, highlight: false,

@@ -950,6 +950,7 @@ struct HiddenPeopleView: View {
     }
 
     private func unhide(_ person: HiddenPersonRow) {
+        FaceliftHaptics.answer(adds: false)
         if fixture != nil {
             withAnimation { hidden.remove(person.id) }
             return

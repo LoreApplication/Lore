@@ -149,7 +149,7 @@ public enum ExploreMapSignature {
                              venues: [(routeId: String, stop: ExploreStop)]) -> String {
         func at(_ c: ExploreCoordinate) -> String { String(format: "%.5f,%.5f", c.latitude, c.longitude) }
         let night = selected.map { r in
-            r.id + "#" + r.stops.map { "\($0.name)@\(at($0.coordinate))" }.joined(separator: ">")
+            "\(r.id)*\(r.peopleCount)#" + r.stops.map { "\($0.name)@\(at($0.coordinate))" }.joined(separator: ">")
         } ?? "-"
         let places = venues.map { "\($0.routeId):\($0.stop.name)@\(at($0.stop.coordinate))" }.joined(separator: ",")
         return [night, String(revealCount), dark ? "d" : "l", places].joined(separator: "|")

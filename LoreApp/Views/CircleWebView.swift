@@ -368,6 +368,17 @@ struct CircleNightsSheet: View {
     let pair: CirclePair
     /// Screenshot screens: the rows, given up front.
     var fixture: [SBNightBrief]? = nil
+    /// Over the list, as wide as the page (a friend's shared web and film strip). It is handed
+    /// what opens a night from here.
+    var top: ((@escaping (String) -> Void) -> AnyView)? = nil
+
+    init(pair: CirclePair, fixture: [SBNightBrief]? = nil, fixturePosts: [FeedPost] = [],
+         top: ((@escaping (String) -> Void) -> AnyView)? = nil) {
+        self.pair = pair
+        self.fixture = fixture
+        self.top = top
+        _posts = State(initialValue: fixturePosts)
+    }
 
     private enum Phase: Equatable {
         case loading
@@ -378,13 +389,19 @@ struct CircleNightsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var phase: Phase = .loading
     @State private var openNight: ProfileV2NightID?
+    /// The nights in full, for their photos, places and scores. They come after the names.
+    @State private var posts: [FeedPost]
+    @Environment(\.nightScoresVisible) private var showScores
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                content
-                    .padding(.horizontal, Theme.pageEdge).padding(.vertical, Theme.spaceLG)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 0) {
+                    if let top { top({ openNight = ProfileV2NightID(value: $0) }) }
+                    content
+                        .padding(.horizontal, Theme.pageEdge).padding(.vertical, Theme.spaceLG)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             .loaderFades(phase == .loading)
             .background(Theme.background.ignoresSafeArea())
@@ -397,8 +414,9 @@ struct CircleNightsSheet: View {
             }
         }
         .task { if phase == .loading { await load() } }
-        .sheet(item: $openNight) { item in
-            NightView(nightId: item.value)
+        .fullScreenCover(item: $openNight) { item in
+            FriendNightPage(nightId: item.value,
+                            loaded: posts.first { ($0.nightId ?? $0.id).lowercased() == item.value.lowercased() })
         }
     }
 
@@ -420,36 +438,31 @@ struct CircleNightsSheet: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, Theme.spaceXL)
         case .loaded(let nights):
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(nights) { night in
-                    Button { openNight = ProfileV2NightID(value: night.id) } label: {
-                        HStack(spacing: Theme.spaceMD) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(night.title.isEmpty ? "A night out" : night.title)
-                                    .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                if !night.date.isEmpty {
-                                    OnlyMeDated(nightId: night.id) {
-                                        Text(formatShareCardDate(night.date))
-                                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                    }
-                                }
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
-                                .accessibilityHidden(true)
-                        }
-                        .padding(.vertical, Theme.spaceMD)
-                        .frame(minHeight: Theme.minTarget)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Opens the night")
-                    Rectangle().fill(Theme.border).frame(height: 1)
+            VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                // The page over it, when there is one, says how many.
+                if top == nil {
+                    Text(PeopleSharedCopy.title(nights: nights.count))
+                        .font(Facelift.Fonts.serifUpright(27, relativeTo: .title)).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
                 }
+                SharedNightsWall(rows: rows(nights), routes: routes) { openNight = ProfileV2NightID(value: $0) }
             }
         }
+    }
+
+    /// Each night with its photo and score once they've loaded; its name and date until then.
+    private func rows(_ nights: [SBNightBrief]) -> [FriendSharedNightRow] {
+        let full = Dictionary(friendSharedNights(ids: nights.map(\.id), posts: posts, db: AppDatabase(), members: [],
+                                                 showScores: showScores).rows.map { ($0.id.lowercased(), $0) },
+                              uniquingKeysWith: { a, _ in a })
+        return nights.map {
+            full[$0.id.lowercased()] ?? FriendSharedNightRow(id: $0.id, title: $0.title, date: $0.date, coverURL: nil, score: nil)
+        }
+    }
+
+    private var routes: [String: [String]] {
+        Dictionary(posts.map { (($0.nightId ?? $0.id).lowercased(), $0.stops.map(\.name)) }, uniquingKeysWith: { a, _ in a })
     }
 
     private func load() async {
@@ -466,9 +479,130 @@ struct CircleNightsSheet: View {
                 ids = try await SupabaseAPI.shared.fetchNightsTogether(pair.a, pair.b)
             }
             let briefs = try await SupabaseAPI.shared.fetchNightBriefs(ids: ids)
-            phase = .loaded(PeopleNightsOrder.newestFirst(briefs, date: { $0.date }))
+            let nights = PeopleNightsOrder.newestFirst(briefs, date: { $0.date })
+            phase = .loaded(nights)
+            // A few at a time, the newest first, so the top of the page has its photos soonest.
+            for start in stride(from: 0, to: nights.count, by: 12) {
+                let ids = nights[start..<min(start + 12, nights.count)].map(\.id)
+                guard let more = try? await SupabaseAPI.shared.fetchFeedNights(ids: ids) else { return }
+                withAnimation(.easeInOut(duration: 0.25)) { posts += more.map { $0.toFeedPost() } }
+            }
         } catch {
-            phase = .failed
+            if phase == .loading { phase = .failed }
         }
     }
 }
+
+/// Nights two people had, as pictures: the latest big across the top with where it went, then the rest
+/// two by two at uneven heights. A night with no photo has its night sky.
+struct SharedNightsWall: View {
+    let rows: [FriendSharedNightRow]
+    /// Each night's places, by lowercased id.
+    var routes: [String: [String]] = [:]
+    let onOpen: (String) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private static let gap: CGFloat = 10
+
+    var body: some View {
+        VStack(spacing: Self.gap) {
+            if typeSize.isAccessibilitySize {
+                ForEach(rows) { tile($0, height: 340, big: true) }
+            } else {
+                if let first = rows.first { tile(first, height: 300, big: true) }
+                let rest = Array(rows.dropFirst())
+                if rest.count == 1 {
+                    tile(rest[0], height: 190, big: false)
+                } else if !rest.isEmpty {
+                    HStack(alignment: .top, spacing: Self.gap) {
+                        column(rest, side: 0)
+                        column(rest, side: 1)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every other night, newest at the top, tall and short in turn; the other column starts short.
+    private func column(_ rest: [FriendSharedNightRow], side: Int) -> some View {
+        let mine = rest.enumerated().filter { $0.offset % 2 == side }.map(\.element)
+        return LazyVStack(spacing: Self.gap) {
+            ForEach(Array(mine.enumerated()), id: \.element.id) { i, row in
+                tile(row, height: (i + side) % 2 == 0 ? 226 : 172, big: false)
+            }
+        }
+    }
+
+    private func tile(_ row: FriendSharedNightRow, height: CGFloat, big: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: big ? 26 : 20, style: .continuous)
+        let places = (routes[row.id.lowercased()] ?? []).filter { !$0.isEmpty }
+        return Button { FaceliftHaptics.play(.open); onOpen(row.id) } label: {
+            Color.clear
+                .frame(maxWidth: .infinity).frame(height: height)
+                .overlay {
+                    ZStack {
+                        LNSkyArt(seed: row.title, category: nil, stopCount: places.count, showsIcon: row.coverURL == nil)
+                        if let url = row.coverURL { ProfilePhoto(url: url) }
+                    }
+                }
+                .overlay {
+                    LinearGradient(stops: [.init(color: .black.opacity(0.25), location: 0), .init(color: .clear, location: 0.3),
+                                           .init(color: .clear, location: 0.42), .init(color: .black.opacity(0.82), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                .overlay(alignment: .bottomLeading) { words(row, places: places, big: big) }
+                .overlay(alignment: .topTrailing) {
+                    if let score = row.score {
+                        Text(score)
+                            .font(Facelift.Fonts.serifUpright(big ? 24 : 17, relativeTo: .headline)).foregroundColor(.white)
+                            .padding(.trailing, big ? 18 : 12).padding(.top, big ? 14 : 10)
+                    }
+                }
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
+                .contentShape(shape)
+        }
+        .buttonStyle(.pressResponse)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(PeopleSharedCopy.tileLabel(title: row.title, date: row.date, score: row.score)
+            + OwnNightVisibility.shared.spokenSuffix(row.id))
+        .accessibilityHint("Opens the night")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func words(_ row: FriendSharedNightRow, places: [String], big: Bool) -> some View {
+        VStack(alignment: .leading, spacing: big ? 6 : 3) {
+            Text(row.title.isEmpty ? "A night out" : row.title)
+                .font(Facelift.Fonts.serif(big ? 27 : 17, relativeTo: big ? .title : .headline))
+                .foregroundColor(.white)
+                .lineLimit(big ? 3 : 2)
+            if big, !places.isEmpty {
+                Text(places.prefix(3).joined(separator: " \u{2192} "))
+                    .font(Facelift.Fonts.mono(12, relativeTo: .caption)).foregroundColor(.white.opacity(0.85))
+                    .lineLimit(2)
+            }
+            if !row.date.isEmpty {
+                OnlyMeDated(nightId: row.id, font: .caption2, color: .white) {
+                    Text(PeopleWebCopy.shortDate(row.date) ?? formatShareCardDate(row.date))
+                        .font(Facelift.Fonts.mono(11, relativeTo: .caption2)).foregroundColor(.white.opacity(0.7))
+                }
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(big ? 18 : 12)
+    }
+}
+
+#if DEBUG
+/// `nights-together`(-dark), for PR screenshots. Made up.
+struct NightsTogetherShot: View {
+    static let screens = ["nights-together", "nights-together-dark"]
+
+    var body: some View {
+        let posts = WeekShots.satRecent + WeekShots.publicPosts.values.map(\.0) + WeekShots.memories.values
+        CircleNightsSheet(pair: CirclePair(a: "a", b: "b", title: "You and Sam"),
+                          fixture: posts.map { SBNightBrief(id: $0.nightId ?? $0.id, userId: nil, title: $0.title, date: $0.nightDate ?? "") },
+                          fixturePosts: posts)
+    }
+}
+#endif

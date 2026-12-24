@@ -423,11 +423,9 @@ public enum NightDraftRules {
         return night
     }
 
-    /// The night "+" opens as a draft at `now`, or nil for New night out as usual: last night
-    /// (`promptNight`; asked about before or not, since "+" is you asking), when New night out
-    /// would open on it anyway (`defaultLogNightDate`, so not from 5 PM, when "+" is for tonight).
-    /// The app then checks the phone has something to draft it from, as for "Log last night".
-    public static func plusDraftNight(now: Date, calendar: Calendar, loggedNightDates: Set<String>) -> String? {
+    /// Last night, while the feed may ask about it (`LogNightCard`), or nil: over, not logged, and still
+    /// the night New night out opens on (`defaultLogNightDate`, so not from 5 PM, when it's for tonight).
+    public static func lastNightToLog(now: Date, calendar: Calendar, loggedNightDates: Set<String>) -> String? {
         guard let night = promptNight(now: now, calendar: calendar, loggedNightDates: loggedNightDates,
                                       debriefShownNight: nil),
               night == defaultLogNightDate(now: now, calendar: calendar, loggedNightDates: loggedNightDates)
@@ -620,10 +618,11 @@ public enum NightDraftRules {
         let located = nightPhotos.filter(\.hasLocation)
         let moving = PhotoMotion.unsettled(located.compactMap { p in p.fix.map { (p.takenAt, $0) } })
         let homes = sleepPlaces(in: log, now: now, calendar: calendar)
-        func isAfternoonAtHome(_ photo: DraftPhoto) -> Bool {
-            guard photo.takenAt < window.start, let lat = photo.latitude, let lon = photo.longitude else { return false }
+        func isAtHome(_ photo: DraftPhoto) -> Bool {
+            guard let lat = photo.latitude, let lon = photo.longitude else { return false }
             return homes.contains { draftDistanceMeters($0.latitude, $0.longitude, lat, lon) <= homeMeters }
         }
+        func isAfternoonAtHome(_ photo: DraftPhoto) -> Bool { photo.takenAt < window.start && isAtHome(photo) }
         var leftover: [DraftPhoto] = []
         // A clip is one of the stop's media, kept apart from its photos: it's never uploaded.
         func add(_ photo: DraftPhoto, to i: Int) {
@@ -634,6 +633,10 @@ public enum NightDraftRules {
                 add(photo, to: i)
             } else if !moving.contains(n), !isAfternoonAtHome(photo) {
                 leftover.append(photo)
+            } else if moving.contains(n), !isAtHome(photo),
+                      let i = stops.firstIndex(where: { photo.takenAt >= $0.arrival && photo.takenAt <= $0.departure }) {
+                // Taken during the stay, with a location that can't be right: the phone was there.
+                add(photo, to: i)
             }
         }
         stops += photoClusters(leftover)
@@ -814,6 +817,26 @@ public enum NightDraftRules {
             }
         }
         return out.sorted { $0.arrival < $1.arrival }
+    }
+
+    /// `stops` with the night's photos that have no location, and that no stop has, on the stops that
+    /// come from the calendar alone, by their time (`stopInTime`). `candidateStops` places a photo
+    /// before the calendar is read, so a night known only from a plan had none of its photos.
+    /// They don't make the plan certain: it's still asked about.
+    public static func addingUnlocatedPhotos(_ photos: [DraftPhoto], toPlansIn stops: [DraftStop], nightDate: String,
+                                             calendar: Calendar) -> [DraftStop] {
+        guard stops.contains(where: { $0.source == .calendar }),
+              let hours = photoWindow(nightDate: nightDate, calendar: calendar) else { return stops }
+        var out = stops
+        let taken = Set(stops.flatMap(\.mediaIds))
+        let unlocated = photos
+            .filter { !$0.isScreenshot && !$0.hasLocation && $0.takenAt >= hours.start && $0.takenAt < hours.end }
+            .sorted { ($0.takenAt, $0.id) < ($1.takenAt, $1.id) }
+        for photo in unlocated where !taken.contains(photo.id) {
+            guard let i = stopInTime(for: photo.takenAt, in: stops), stops[i].source == .calendar else { continue }
+            if photo.isVideo { out[i].clipIds.append(photo.id) } else { out[i].photoIds.append(photo.id) }
+        }
+        return out
     }
 
     /// The first of these events' own titles ("Sam's birthday drinks"), trimmed, or nil. Each

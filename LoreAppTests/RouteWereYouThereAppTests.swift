@@ -268,6 +268,8 @@ final class RouteWereYouThereAppTests: XCTestCase {
 
     func testTheRowOffersItAndTurnsIntoYours() throws {
         for size in [DynamicTypeSize.large, .accessibility5] {
+            // Its own outbox: the last round's unsent stop would come back with this one's app.
+            store = NightOutbox(root: folder.appendingPathComponent("\(size)", isDirectory: true))
             let m = app(Server()), there = RouteWereYouThereModel(prompts: prompts())
             try ScreenElements.read(page(m, there), size: size, height: 6_000) { elements in
                 let labels = ScreenElements.labels(elements)

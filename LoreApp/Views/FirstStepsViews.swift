@@ -278,7 +278,7 @@ struct FirstPeopleSky: View {
         let next = FirstStepsCopy.person(hasNight: hasNight, hasSomeone: !people.isEmpty)
         let finds = FirstStepsCopy.findsFriends(hasNight: hasNight, hasSomeone: !people.isEmpty)
         VStack(alignment: .leading, spacing: 0) {
-            WebSectionHeading(title: PeopleListCopy.heading(isOwn: true, firstName: owner.firstName))
+            WebSectionHeading(title: PeopleListCopy.heading(isOwn: true, firstName: owner.firstName), top: 6)
             // Over the stars: under them, the button sat behind the nav bar on the first page anyone sees.
             Text(next.line)
                 .font(Theme.body).foregroundColor(Facelift.Colors.textSecondary)

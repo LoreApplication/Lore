@@ -228,7 +228,8 @@ struct AddedPeopleNudge: View {
     var services: PermissionNudgeServices = .notifications
 
     var body: some View {
-        PermissionNudgeSlot(moment: .addedPeople(people.map { WhoIcon(lore: $0).shortName }), services: services)
+        PermissionNudgeSlot(moment: .addedPeople(people.map { WhoIcon(lore: $0).shortName }), services: services,
+                            topSpacing: 12)
     }
 }
 

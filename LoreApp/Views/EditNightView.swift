@@ -129,7 +129,7 @@ struct EditNightView: View {
                                 Button(action: { rerank = .night(eveningId) }) {
                                     HStack(spacing: 5) {
                                         Image(systemName: "arrow.up.arrow.down").font(Theme.caption).fontWeight(.semibold)
-                                        Text("Re-rank night").font(Theme.caption).fontWeight(.semibold)
+                                        Text(model.db.eveningBucket[eveningId] == nil ? "Rank night" : "Re-rank night").font(Theme.caption).fontWeight(.semibold)
                                     }
                                     .foregroundColor(Theme.onAccent)
                                     .padding(.horizontal, 13).padding(.vertical, 8)
@@ -328,7 +328,7 @@ struct EditNightView: View {
 
     /// The night's bucket, plus its score once night scores are unlocked.
     private var nightBandLine: String {
-        guard let b = model.db.eveningBucket[eveningId] else { return "Re-rank to place it" }
+        guard let b = model.db.eveningBucket[eveningId] else { return "See where it lands" }
         let label = band(for: b).label
         if model.nightScoresVisible, let s = model.eveningScores[eveningId] {
             return "\(label) · \(String(format: "%.1f", s))"

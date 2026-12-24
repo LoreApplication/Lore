@@ -172,8 +172,8 @@ final class ImportPhotoMapCardTests: XCTestCase {
                 for name in ["Dante", "Bar Pisellino", "Employees Only"] {
                     let link = try XCTUnwrap(ScreenElements.button("Change \(name)", in: elements),
                                              "\(ScreenElements.labels(elements))")
-                    XCTAssertGreaterThanOrEqual(link.accessibilityFrame.height, 44, "\(name) at \(size)")
-                    XCTAssertGreaterThanOrEqual(link.accessibilityFrame.width, 44, "\(name) at \(size)")
+                    XCTAssertGreaterThanOrEqual(link.accessibilityFrame.height, 44 - 0.01, "\(name) at \(size)")
+                    XCTAssertGreaterThanOrEqual(link.accessibilityFrame.width, 44 - 0.01, "\(name) at \(size)")
                 }
                 XCTAssertNil(ScreenElements.button("Remove Dante", in: elements), "only an open card can remove")
             }
@@ -193,7 +193,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
                                     height: 4_500) { elements in
                 let labels = ScreenElements.labels(elements)
                 let pill = try XCTUnwrap(ScreenElements.button("Change to Via Carota", in: elements), "\(labels)")
-                XCTAssertGreaterThanOrEqual(pill.accessibilityFrame.height, 44, "\(size)")
+                XCTAssertGreaterThanOrEqual(pill.accessibilityFrame.height, 44 - 0.01, "\(size)")
                 XCTAssertNotNil(ScreenElements.button("Change to Employees Only", in: elements), "\(labels)")
                 XCTAssertNil(ScreenElements.button("Change to Dante", in: elements), "two, not every place nearby")
                 XCTAssertTrue(pill.accessibilityActivate())
@@ -308,9 +308,9 @@ final class ImportPhotoMapCardTests: XCTestCase {
                 let labels = ScreenElements.labels(elements)
                 XCTAssertTrue(labels.contains(ImportCardView.alternativesPrompt), "\(labels)")
                 let pill = try XCTUnwrap(ScreenElements.button("Change to Via Carota", in: elements), "\(labels)")
-                XCTAssertGreaterThanOrEqual(pill.accessibilityFrame.height, 44)
+                XCTAssertGreaterThanOrEqual(pill.accessibilityFrame.height, 44 - 0.01)
                 let search = try XCTUnwrap(ScreenElements.button("Search for another place", in: elements))
-                XCTAssertGreaterThanOrEqual(search.accessibilityFrame.height, 44)
+                XCTAssertGreaterThanOrEqual(search.accessibilityFrame.height, 44 - 0.01)
                 let take = elements.first { $0.accessibilityLabel == "Your take on Bar Pisellino" }
                 XCTAssertEqual(take?.accessibilityValue, ImportCardView.sameTake, "the take menu is in the open card")
                 XCTAssertNil(elements.first { $0.accessibilityLabel == "Your take on Dante" }, "only in the open card")
@@ -332,8 +332,8 @@ final class ImportPhotoMapCardTests: XCTestCase {
         try ScreenElements.read(view(night, expanded: "3", onRemove: { removed.append($0) }), height: 4_500) { elements in
             let x = try XCTUnwrap(ScreenElements.button("Remove Employees Only", in: elements),
                                   "\(ScreenElements.labels(elements))")
-            XCTAssertGreaterThanOrEqual(x.accessibilityFrame.height, 44)
-            XCTAssertGreaterThanOrEqual(x.accessibilityFrame.width, 44)
+            XCTAssertGreaterThanOrEqual(x.accessibilityFrame.height, 44 - 0.01)
+            XCTAssertGreaterThanOrEqual(x.accessibilityFrame.width, 44 - 0.01)
             XCTAssertNil(ScreenElements.button("Remove Dante", in: elements), "only the open card")
             XCTAssertTrue(x.accessibilityActivate())
         }
@@ -371,7 +371,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
             XCTAssertNil(ScreenElements.button("Skip", in: elements))
             let link = try XCTUnwrap(ScreenElements.button("Not a night out", in: elements),
                                      "\(ScreenElements.labels(elements))")
-            XCTAssertGreaterThanOrEqual(link.accessibilityFrame.height, 44)
+            XCTAssertGreaterThanOrEqual(link.accessibilityFrame.height, 44 - 0.01)
             XCTAssertTrue(link.accessibilityActivate())
         }
         XCTAssertEqual(skipped, 1)

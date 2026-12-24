@@ -167,9 +167,10 @@ final class ImportOnePageTests: XCTestCase {
         let ids = try card(m).stops.map(\.id)
         var asked: [Int] = []
         try ScreenElements.read(view(try card(m), open: ids[0], onTime: { asked.append($1) }), height: 4_000) { elements in
-            let later = try XCTUnwrap(ScreenElements.button(timeStepLabel(stopName: "Dante", earlier: false), in: elements),
-                                      "\(ScreenElements.labels(elements))")
-            XCTAssertTrue(later.accessibilityActivate())
+            let time = try XCTUnwrap(elements.first { $0.accessibilityLabel == timeAdjustLabel(stopName: "Dante") },
+                                     "\(ScreenElements.labels(elements))")
+            XCTAssertTrue(time.accessibilityTraits.contains(.adjustable))
+            time.accessibilityIncrement()
             XCTAssertNotNil(ScreenElements.button("Done with Dante", in: elements))
         }
         XCTAssertEqual(asked, [21 * 60 + 15])

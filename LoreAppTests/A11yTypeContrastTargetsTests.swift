@@ -95,7 +95,7 @@ final class A11yTypeContrastTargetsTests: XCTestCase {
         }
     }
 
-    /// The time stepper is at least 44 pt tall, so its − / + targets are 44 × 44.
+    /// The time control is at least 44 pt tall, so its dot is a full target.
     func testTimeStepperIsATapTargetTall() {
         let view = TimeStepper(minutes: .constant(21 * 60), stopName: "Westlight")
             .frame(width: 300)

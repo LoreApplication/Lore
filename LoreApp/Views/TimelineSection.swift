@@ -3,8 +3,8 @@ import UIKit
 import LoreCore
 
 /// The combined stop list + timeline. Each stop is a card beside a vertical
-/// rail; its time is set with a compact stepper (tap − / +, or scroll the time),
-/// and the list reorders live by time — like laying blocks on a calendar.
+/// rail; its time is a dot you drag along the night (`TimeStepper`), and the list reorders by
+/// time when you let go — like laying blocks on a calendar.
 /// This replaces the old numbered stop list entirely.
 struct TimelineSection: View {
     @Binding var stops: [StopDraft]
@@ -22,9 +22,11 @@ struct TimelineSection: View {
     var photoBlockers: [String: String] = [:]
     /// "Set as cover" on a long press of a saved photo (Edit night, your own night).
     var cover: NightCoverControl? = nil
-    /// New night out's quieter cards: the time as a pill that opens the stepper on tap, and one
-    /// "Photos" link until a photo is picked.
+    /// New night out's quieter cards: one "Photos" link until a photo is picked.
     var quiet: Bool = false
+    /// The times of the night's stops that aren't in `stops` (a sheet with one stop's card), so its
+    /// time is still set among them.
+    var otherTimes: [Int] = []
 
     /// Stop ids, sorted into night order (after-midnight hours last).
     private var orderedIds: [String] {
@@ -45,6 +47,7 @@ struct TimelineSection: View {
                     photoBlocker: photoBlockers[id],
                     cover: cover,
                     quiet: quiet,
+                    otherTimes: otherTimes + stops.filter { $0.tmpId != id && $0.hasTime }.map(\.timeMinutes),
                     onRemove: { removeStop(id: id) },
                     rankLabel: rerankable ? rankLabel(id) : nil,
                     onRerank: rerankable ? { onRerank(id) } : nil
@@ -88,6 +91,8 @@ struct TimelineStopCard: View {
     var cover: NightCoverControl? = nil
     /// See `TimelineSection.quiet`.
     var quiet: Bool = false
+    /// The times of the night's other stops.
+    var otherTimes: [Int] = []
     let onRemove: () -> Void
     var rankLabel: String? = nil
     /// Nil hides the re-rank control and menu.
@@ -95,8 +100,6 @@ struct TimelineStopCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     /// 1 at the default text size (the rail is as wide as its node).
     @ScaledMetric(relativeTo: .body) private var nodeScale: CGFloat = 1
-    /// Quiet cards: the time pill was tapped, so the stepper shows.
-    @State private var editingTime = false
 
     /// How far the ✕ target reaches past the card's content edge, into its 12 pt padding.
     static let trailingInset: CGFloat = 12
@@ -223,13 +226,7 @@ struct TimelineStopCard: View {
                 .contentShape(Rectangle())
                 .modifier(RerankMenu(onRerank: onRerank))
 
-                // Time control — tap − / + for 15-min steps, drag the pill to scrub. Quiet cards
-                // show the time as a pill first; a tap opens the stepper.
-                if quiet && !editingTime {
-                    TimePill(minutes: stop.timeMinutes, stopName: stop.name) { editingTime = true }
-                } else {
-                    TimeStepper(minutes: $stop.timeMinutes, stopName: stop.name, hasTime: stop.hasTime)
-                }
+                TimeStepper(minutes: $stop.timeMinutes, stopName: stop.name, hasTime: stop.hasTime, others: otherTimes)
 
                 if !savedPhotos.isEmpty {
                     PhotoStrip(urls: savedPhotos, size: 56, cover: cover)
@@ -278,109 +275,4 @@ private struct RerankMenu: ViewModifier {
             content
         }
     }
-}
-
-/// A quiet card's time: "7:00 PM" in a pill. A tap opens the `TimeStepper` in its place.
-struct TimePill: View {
-    let minutes: Int
-    var stopName: String = ""
-    let onTap: () -> Void
-
-    var body: some View {
-        Button(action: onTap) {
-            Text(fullClockLabel(minutes))
-                .font(Theme.caption).fontWeight(.semibold)
-                .foregroundColor(Theme.accent)
-                .monospacedDigit()
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Theme.accentWash)
-                .clipShape(Capsule())
-                // A 44 pt target around the pill (Apple HIG).
-                .frame(minHeight: Theme.minTarget)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .accessibilityLabel(timeAdjustLabel(stopName: stopName))
-        .accessibilityValue(fullClockLabel(minutes))
-        .accessibilityHint("Shows the time controls")
-    }
-}
-
-/// Compact time control: − and + buttons step by 15 min, and the time label
-/// itself can be dragged horizontally to scrub quickly. For VoiceOver the time is one
-/// adjustable element (swipe up / down for ±15 min) and the buttons name the stop.
-struct TimeStepper: View {
-    @Binding var minutes: Int
-    /// The stop's name, for VoiceOver: "Move Westlight 15 minutes earlier".
-    var stopName: String = ""
-    /// False for a stop saved with no time: it says so until the time is moved.
-    var hasTime: Bool = true
-    @State private var dragAnchor: Int? = nil
-    /// A drag that started up or down: it was meant to scroll, so it leaves the time alone.
-    @State private var scrolling = false
-    /// True while a finger is dragging. Unlike `onEnded`, it also goes back when the drag is taken
-    /// away (the page scrolls), so the next one never starts from an old time.
-    @GestureState private var dragging = false
-
-    var body: some View {
-        HStack(spacing: 0) {
-            stepButton(systemName: "minus", earlier: true)
-
-            Text(stopTimeLabel(minutes, hasTime: hasTime))
-                .font(Theme.body).fontWeight(.semibold)
-                .foregroundColor(Theme.accent)
-                .monospacedDigit()
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 4)
-                        .updating($dragging) { _, state, _ in state = true }
-                        .onChanged { value in
-                            if dragAnchor == nil {
-                                dragAnchor = minutes
-                                scrolling = abs(value.translation.height) > abs(value.translation.width)
-                            }
-                            guard !scrolling else { return }
-                            // 8 px per 15-min tick
-                            let ticks = Int((value.translation.width / 8).rounded())
-                            minutes = steppedTime(dragAnchor ?? minutes, by: ticks * timeStepMinutes)
-                        }
-                )
-                .onChange(of: dragging) { _, now in
-                    guard !now else { return }
-                    dragAnchor = nil
-                    scrolling = false
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(timeAdjustLabel(stopName: stopName))
-                .accessibilityValue(stopTimeLabel(minutes, hasTime: hasTime))
-                .accessibilityAdjustableAction { direction in
-                    switch direction {
-                    case .increment: step(timeStepMinutes)
-                    case .decrement: step(-timeStepMinutes)
-                    @unknown default: break
-                    }
-                }
-
-            stepButton(systemName: "plus", earlier: false)
-        }
-        .background(Theme.background)
-        .cornerRadius(9)
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.border, lineWidth: 1))
-    }
-
-    /// The − / + glyph is drawn the same size as before; its target is 44 × 44 pt (Apple HIG),
-    /// which is also the control's height (it was 24 pt plus 5 pt padding above and below).
-    private func stepButton(systemName: String, earlier: Bool) -> some View {
-        Button(action: { step(earlier ? -timeStepMinutes : timeStepMinutes) }) {
-            Image(systemName: systemName)
-                .font(Theme.caption).fontWeight(.semibold)
-                .foregroundColor(Theme.text)
-                .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel(timeStepLabel(stopName: stopName, earlier: earlier))
-    }
-
-    private func step(_ delta: Int) { minutes = steppedTime(minutes, by: delta) }
 }

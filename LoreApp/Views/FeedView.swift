@@ -2531,7 +2531,10 @@ struct SuggestedCard: View {
                 }
             }
             if !large { Spacer(minLength: 0) }
-            Button(action: onTap) {
+            Button {
+                FaceliftHaptics.answer(adds: state == .none)
+                onTap()
+            } label: {
                 SuggestedFollowPill(state: state, large: large)
             }
             .disabled(busy)
@@ -2587,7 +2590,10 @@ struct SuggestedListRow: View {
                 }
             }
             if !large { Spacer(minLength: Theme.spaceSM) }
-            Button(action: onTap) {
+            Button {
+                FaceliftHaptics.answer(adds: state == .none)
+                onTap()
+            } label: {
                 SuggestedFollowPill(state: state, large: large)
                     .minTapTarget(alignment: large ? .leading : .center)
             }

@@ -573,14 +573,14 @@ struct WhoSuggestionsView: View {
         let row = Group {
             if story {
                 WhoShareButton(kind: .story, title: StoryShare.buttonTitle) {
-                    FaceliftHaptics.play(.open)
+                    FaceliftHaptics.answer()
                     Task { await sharer.story(card: renderCard(), photo: header.photo) }
                 }
                 .layoutValue(key: WhoFlex.self, value: 1.35)
                 .accessibilityIdentifier("who.story")
             }
             WhoShareButton(kind: .messages, title: "Messages") {
-                FaceliftHaptics.play(.open)
+                FaceliftHaptics.answer()
                 Task { await sharer.messages(card: renderCard()) }
             }
             .layoutValue(key: WhoFlex.self, value: 1)
@@ -589,6 +589,7 @@ struct WhoSuggestionsView: View {
             // the 48 pt More circle (the share sheet) takes Story's place.
             if !story {
                 WhoShareButton(kind: .more, title: "More ways to share") {
+                    FaceliftHaptics.answer()
                     Task { await sharer.more(card: renderCard()) }
                 }
                 .accessibilityIdentifier("who.more")
@@ -638,6 +639,7 @@ struct WhoSuggestionsView: View {
         WhoAddButton(title: allSent ? "Sent" : "Send", done: false, busy: next.map { sender.busy == $0.key } ?? false,
                      label: allSent ? "Sent to \(sharedNightNameList(names))" : "Send \(next?.name ?? "") the night") {
             guard let next else { return }
+            FaceliftHaptics.answer()
             Task { await sender.send(next, nightTitle: header.title, tokenMaker: tokenMaker, preview: preview) }
         }
         .disabled(allSent)
@@ -688,7 +690,7 @@ struct WhoSuggestionsView: View {
 
     private func toggle(_ face: WhoFaceSuggestion) {
         let added = face.isOn(people)
-        FaceliftHaptics.play(added ? .chip : .faceLanded)
+        FaceliftHaptics.answer(adds: !added)
         withAnimation(toggleAnimation) {
             var p = people
             if let f = face.person.friend {
@@ -960,13 +962,13 @@ struct NightCardShareView: View {
             WhoShareRow(spacing: 8) {
                 if sharer.storyOffered {
                     WhoShareButton(kind: .story, title: StoryShare.buttonTitle) {
-                        FaceliftHaptics.play(.open)
+                        FaceliftHaptics.answer()
                         Task { await sharer.story(card: NightInviteCard.render(data: card, withNames: withNames), photo: photo) }
                     }
                     .layoutValue(key: WhoFlex.self, value: 1.35)
                 }
                 WhoShareButton(kind: .messages, title: "Messages") {
-                    FaceliftHaptics.play(.open)
+                    FaceliftHaptics.answer()
                     Task { await sharer.messages(card: NightInviteCard.render(data: card, withNames: withNames)) }
                 }
                 .layoutValue(key: WhoFlex.self, value: 1)

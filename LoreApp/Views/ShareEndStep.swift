@@ -50,10 +50,8 @@ struct ShareEndView: View {
                 .padding(.vertical, Theme.spaceSM)
                 smallButtons
             }
-            LNButton(title: LogEnd.done) {
-                LNHaptics.play(.success)
-                onClose()
-            }
+            // The night is saved already: Done answers like the plus, as the finger lands.
+            LNButton(title: LogEnd.done, answersOnTouch: true, action: onClose)
             .accessibilityIdentifier("share.done")
         }
         .task { celebrate() }
@@ -183,6 +181,7 @@ struct ShareEndView: View {
     }
 
     private func share() {
+        FaceliftHaptics.answer()
         if let shared = SharedImage(StoryCardView.render(data: data, photo: photo)) {
             status = nil
             sharing = shared

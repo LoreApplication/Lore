@@ -270,6 +270,7 @@ struct PlaceHintCard: View {
 
     private func save() {
         guard text.namesVenue, saveState != .saving, saveState != .saved else { return }
+        FaceliftHaptics.answer()
         saveState = .saving
         let draft = WantToTryDraft(placeName: text.headline, placeId: hint.payload?.placeId,
                                    lat: hint.payload?.lat, lng: hint.payload?.lng)

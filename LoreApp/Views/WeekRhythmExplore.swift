@@ -782,8 +782,14 @@ struct WeekDraftNightView: View {
                     .accessibilityHidden(true)
                     .transition(.opacity)
                 WeekSendPlanSheet(draft: draft, preparing: sender.state.isMaking, onClose: close,
-                                  onSendInMessages: { send(onSendInMessages) },
-                                  onMore: { send(onMore) })
+                                  onSendInMessages: {
+                                      FaceliftHaptics.answer()
+                                      send(onSendInMessages)
+                                  },
+                                  onMore: {
+                                      FaceliftHaptics.answer()
+                                      send(onMore)
+                                  })
                     .padding(8)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }

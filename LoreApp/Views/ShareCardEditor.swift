@@ -1039,6 +1039,7 @@ struct ShareCardEditor: View {
     }
 
     private func exportAndShare() {
+        FaceliftHaptics.answer()
         if let shared = SharedImage(renderCard()) {
             sharing = shared
         } else {

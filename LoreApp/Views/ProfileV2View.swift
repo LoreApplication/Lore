@@ -1752,7 +1752,10 @@ struct FaceliftFollowPill: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            FaceliftHaptics.answer(adds: state == .none)
+            action()
+        } label: {
             HStack(spacing: 6) {
                 Text(title)
                 if state == .following {
@@ -1768,8 +1771,9 @@ struct FaceliftFollowPill: View {
             }
             .contentShape(Capsule())
             .fixedSize()
+            .opacity(busy ? 0.6 : 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressResponseStyle(scale: 0.94))
         .disabled(busy)
         .accessibilityHint(state == .requested ? "Cancels your request" : (state == .following ? "Unfollows" : ""))
     }

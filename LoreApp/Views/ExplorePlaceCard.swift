@@ -47,7 +47,10 @@ struct ExplorePlaceCard: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: onSave) {
+            Button {
+                FaceliftHaptics.answer(adds: !saved)
+                onSave()
+            } label: {
                 Image(systemName: saved ? "bookmark.fill" : "bookmark")
                     .font(.body.weight(.semibold))
                     .foregroundColor(saved ? Theme.accent : Theme.text)

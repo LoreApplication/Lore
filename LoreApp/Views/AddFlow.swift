@@ -1438,7 +1438,10 @@ struct WhoWasThereView: View {
                         groupSection(.second, title: nightGroupTitle(stops.dropFirst(at).map(\.name)))
                     } else {
                         if !icons.isEmpty {
-                            WhoIconRow(icons: icons, onRemove: { remove($0) })
+                            WhoIconRow(icons: icons, onRemove: { icon in
+                                FaceliftHaptics.answer(adds: false)
+                                remove(icon)
+                            })
                         }
                         // Overlapping nights (flag on): the stops, with "New group from here" between them.
                         if OverlapUI.offersNewGroup(stopCount: stops.count, flag: overlapOn) {
@@ -1461,7 +1464,12 @@ struct WhoWasThereView: View {
 
                     if whoFold(query).isEmpty {
                         let shown = faces
-                        if !shown.isEmpty { WhoFacesRow(faces: shown, onAdd: addPast) }
+                        if !shown.isEmpty {
+                            WhoFacesRow(faces: shown, onAdd: { p in
+                                FaceliftHaptics.answer()
+                                addPast(p)
+                            })
+                        }
                         if let row = contactsRow(showing: shown.count) { WhoContactsNudge(row: row, book: book) }
                     } else {
                         let r = results
@@ -1519,7 +1527,10 @@ struct WhoWasThereView: View {
             WhoResultGroup(title: "On Lore") {
                 ForEach(r.onLore) { friend in
                     WhoSearchRow(icon: WhoIcon(lore: friend), title: friend.shownName,
-                                 detail: "@\(friend.username)", spoken: "on Lore") { add(friend) }
+                                 detail: "@\(friend.username)", spoken: "on Lore") {
+                        FaceliftHaptics.answer()
+                        add(friend)
+                    }
                 }
             }
         }
@@ -1527,7 +1538,10 @@ struct WhoWasThereView: View {
             WhoResultGroup(title: "From your nights") {
                 ForEach(r.recent) { p in
                     WhoSearchRow(icon: p.icon, title: p.name, detail: whoPastNightsLine(p.nights),
-                                 spoken: "not on Lore yet", invites: true) { addPast(p) }
+                                 spoken: "not on Lore yet", invites: true) {
+                        FaceliftHaptics.answer()
+                        addPast(p)
+                    }
                 }
             }
         }
@@ -1536,13 +1550,19 @@ struct WhoWasThereView: View {
                 ForEach(r.contacts) { contact in
                     WhoSearchRow(icon: WhoIcon(pending: contact.name), title: contact.name,
                                  detail: displayPhone(contact.phone), detailIsNumber: true,
-                                 spoken: "in your contacts", invites: true) { add(contact) }
+                                 spoken: "in your contacts", invites: true) {
+                        FaceliftHaptics.answer()
+                        add(contact)
+                    }
                 }
             }
         }
         // The last resort, last and smaller: never while your own Theo matches exactly.
         if let name = r.addName {
-            WhoJustANameRow(name: name) { addTyped(name) }
+            WhoJustANameRow(name: name) {
+                FaceliftHaptics.answer()
+                addTyped(name)
+            }
         }
     }
 
@@ -1555,7 +1575,10 @@ struct WhoWasThereView: View {
         NewGroupHeading(title: title)
         let members = groupIcons(group)
         if !members.isEmpty {
-            WhoIconRow(icons: members, onRemove: { remove($0, from: group) })
+            WhoIconRow(icons: members, onRemove: { icon in
+                FaceliftHaptics.answer(adds: false)
+                remove(icon, from: group)
+            })
         }
         if addTarget == group {
             Text("Adding to this group").font(Theme.caption).foregroundColor(Theme.accent)
@@ -1646,7 +1669,13 @@ struct WhoWasThereView: View {
     /// typed name when that's offered.
     private func submit() {
         let r = results
-        if let mine = r.exactRecent { addPast(mine) } else if let name = r.addName { addTyped(name) }
+        if let mine = r.exactRecent {
+            FaceliftHaptics.answer()
+            addPast(mine)
+        } else if let name = r.addName {
+            FaceliftHaptics.answer()
+            addTyped(name)
+        }
     }
 
     // MARK: One Theo, linked once
@@ -1872,6 +1901,7 @@ struct WhoWasThereView: View {
     /// The existing follow call. A private account answers with a request.
     private func follow(_ result: ContactPickResult) {
         guard let friend = result.account, !followBusy.contains(friend.id) else { return }
+        FaceliftHaptics.answer()
         followBusy.insert(friend.id)
         Task { @MainActor in
             do {

@@ -204,7 +204,10 @@ struct FollowPill: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            FaceliftHaptics.answer(adds: state == .none)
+            action()
+        } label: {
             Text(title)
                 .font(Theme.caption).fontWeight(.semibold)
                 // "Following" and "Requested" use `text` for the reason RequestPill gives below.
@@ -213,8 +216,10 @@ struct FollowPill: View {
                 // Ink on the pastel gradient, as RequestPill: on the accent it was about 3.3:1.
                 .background { FaceliftAccentGround(shape: Capsule(), on: state == .none, off: RequestPill.fill(filled: false)) }
                 .fixedSize()
+                .opacity(busy ? 0.6 : 1)
                 .minTapTarget()
         }
+        .buttonStyle(PressResponseStyle(scale: 0.94))
         .disabled(busy)
         .accessibilityLabel(name.map { "\(title), \($0)" } ?? title)
         .accessibilityHint(hint)
@@ -252,15 +257,20 @@ struct RequestPill: View {
     static func fill(filled: Bool) -> Color { filled ? faceliftRGB(FaceliftPalette.pastel[0].hex) : Theme.border }
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            FaceliftHaptics.answer(adds: filled)
+            action()
+        } label: {
             Text(title)
                 .font(Theme.caption).fontWeight(.semibold)
                 .foregroundColor(Self.foreground(filled: filled))
                 .padding(.horizontal, 14).padding(.vertical, 7)
                 .background { FaceliftAccentGround(shape: Capsule(), on: filled, off: Self.fill(filled: false)) }
                 .fixedSize()
+                .opacity(disabled ? 0.6 : 1)
                 .minTapTarget()
         }
+        .buttonStyle(PressResponseStyle(scale: 0.94))
         .disabled(disabled)
     }
 }

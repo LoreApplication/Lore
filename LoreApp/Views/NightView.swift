@@ -443,6 +443,7 @@ struct NightView: View {
         NightAskCard(ownerName: night.owner.isPrivate ? nil : NightLink.shownName(night.owner),
                      ownerId: night.ownerId, state: model.askState(viewerId: viewerId), busy: model.askBusy,
                      failure: model.askFailure) {
+            FaceliftHaptics.answer()
             Task { await model.askToBeAdded() }
         }
         .failureHaptic(model.askFailure)
@@ -460,6 +461,7 @@ struct NightView: View {
                 }
                 PrimaryButton(title: Self.followTitle(night.owner, state: model.followState),
                               disabled: model.followBusy || model.followState != .none) {
+                    FaceliftHaptics.answer()
                     Task { await model.followOwner() }
                 }
             }
@@ -490,6 +492,7 @@ struct NightView: View {
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 PrimaryButton(title: model.sharing ? "Making the link…" : "Share link", disabled: model.sharing) {
+                    FaceliftHaptics.answer()
                     Task {
                         let url = await model.makeShareURL(viewerId: viewerId,
                                                            blockedIds: SupabaseAPI.shared.blockedIds)

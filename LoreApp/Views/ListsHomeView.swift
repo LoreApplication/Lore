@@ -1414,7 +1414,10 @@ struct AddPlacesToListSheet: View {
 
     private func row(_ place: ListPlaceCandidate, title: String) -> some View {
         let added = ListAddPlaces.isAdded(place, to: listId, entries: model.entries)
-        return Button { toggle(place) } label: {
+        return Button {
+            FaceliftHaptics.answer(adds: !added)
+            toggle(place)
+        } label: {
             HStack(spacing: Theme.spaceMD) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
@@ -1571,7 +1574,10 @@ struct SaveToListSheet: View {
     }
 
     private func saveRow(_ name: String, isOn: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            if !saving { FaceliftHaptics.answer(adds: !isOn) }
+            action()
+        } label: {
             HStack {
                 Text(name).font(Theme.body).foregroundColor(Theme.text)
                     .multilineTextAlignment(.leading)
@@ -1651,12 +1657,12 @@ struct SaveToListSheet: View {
     }
 
     private func saved(to name: String) {
-        FaceliftHaptics.success()
         message = UserLists.savedLine(listName: name)
     }
 
     private func makeList() {
         guard model.canEdit, !UserLists.cleanName(newName).isEmpty else { return }
+        if !saving { FaceliftHaptics.answer() }
         run {
             let result = await model.create(newName)
             if let list = result.list {

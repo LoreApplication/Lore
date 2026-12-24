@@ -40,7 +40,13 @@ enum FaceliftHaptics {
     // The three every screen uses, so the same thing feels the same everywhere. A screen that
     // shows a failure line uses `.failureHaptic(line)` rather than calling `error()` itself.
 
-    /// It worked: a save, a send, a follow request answered.
+    /// The plus's feel, for the app's main actions: reacting, saving, following, adding someone,
+    /// a take, a send. Plays at once, never after the server, and is the action's only haptic
+    /// unless something was sent and the answer is news (`success()`). In a list it plays on the
+    /// tap, not as the finger lands, so a scroll that starts on a button stays silent.
+    static func answer(adds: Bool = true) { play(FaceliftHapticPlan.answer(adds: adds)) }
+
+    /// It worked, when that is news: a request that reached them, a card saved to the night.
     static func success() { play(.saved) }
 
     /// It didn't, and the screen says so.

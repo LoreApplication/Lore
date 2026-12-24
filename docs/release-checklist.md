@@ -25,7 +25,7 @@ For Noah, once the paid Apple Developer membership is active. About 20 minutes t
 - **External testers** (friends, up to 10,000): needs a short Beta App Review (usually under a day). Add a group under External Testing and paste the reviewer notes from `docs/app-store.md`.
 
 ## Before "Submit for Review"
-Work through `docs/app-store.md` → Review-readiness checklist. The open items are the reviewer demo account, screenshots and the age rating.
+For 1.0, follow [launch-friday.md](launch-friday.md) step by step. The text and answers it uses are in [app-store.md](app-store.md).
 
 ## Already configured in the project (no action)
 | Setting | Value |

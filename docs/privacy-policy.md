@@ -36,7 +36,7 @@ Lore lets you log your nights out, rank them, and share them with friends. We co
 - **Notifications:** a device token so we can send push notifications (for example, when someone you follow logs a night or tags you in one). If notifications are on, the app may also remind you the morning after a night out to log it, and on an evening you're likely out (from your own logged nights, your calendar or Always location, worked out on your phone) remind you once to take a photo. A year after a night you put in your Hall of Fame, it may also send one "A year ago tonight" note. All of these are set on your phone and send us nothing. You can turn these off. Photo nudges and On this day also have their own switches in Settings.
 
 **Automatically**
-- When you last opened your feed, to the hour, so Lore works out who you may know only for people who use it. Only the latest time is kept, for 120 days at most.
+- About when you last opened your feed, so Lore only works out who you may know for people who use it. Only the latest time is kept, for 120 days at most.
 - Crash and error reports, to keep the app working. These include the app version, iOS version and iPhone model, and are linked to your account. We remove tokens, email addresses and phone numbers from error text before it's sent.
 
 ## How we use it

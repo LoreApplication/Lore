@@ -70,6 +70,9 @@ struct ExploreView: View {
     @State private var searchOpen = false
     /// The find-friends sheet, from the page with no friends' nights.
     @State private var findingFriends = false
+    @State private var rowTouch = ExploreRowTouch()
+    /// The words of an open night's card: two lines of title, who and when, three stops.
+    @ScaledMetric(relativeTo: .body) private var evenWords: CGFloat = 168
     @State private var recapId: String?
     /// A friend's night opened whole, as from the feed.
     @State private var friendNight: IdentifiableStr?
@@ -773,7 +776,8 @@ struct ExploreView: View {
                         .background(settleProbe)
                 }
             }
-            .scrollTargetBehavior(ExploreCardSnap(count: browseRoutes.count, card: compactCardWidth))
+            .scrollTargetBehavior(ExploreCardSnap(count: browseRoutes.count, card: compactCardWidth,
+                                                  touch: rowTouch, onLand: { landed(on: $0) }))
             .onChange(of: browseRoutes.map(\.id)) { _, ids in
                 guard let id = ExploreBrowse.rowCard(stopped: stoppedCard, in: ids) else { return }
                 row.scrollTo(id, anchor: .center)
@@ -791,17 +795,21 @@ struct ExploreView: View {
     private var compactCardWidth: CGFloat { Self.compactCardWidth(accessibility: typeSize.isAccessibilitySize) }
 
     private var settleProbe: some View {
-        ExploreRowSettleProbe { offset, viewport in rowStopped(at: offset, viewport: viewport) }
+        ExploreRowSettleProbe(touch: rowTouch) { offset, viewport in rowStopped(at: offset, viewport: viewport) }
     }
 
     /// A swipe stopped on another card in the low sheet: a light tick, and the map glides to its
     /// night and draws its route. Nothing opens; that's still a tap. Over the raised sheet the map
     /// waits until it can be seen.
     private func rowStopped(at offset: CGFloat, viewport: CGFloat) {
-        guard !focusOpen else { return }
+        let row = ExploreCardRow(count: browseRoutes.count, card: compactCardWidth, viewport: viewport)
+        if let i = row.index(at: Double(offset)) { landed(on: i) }
+    }
+
+    /// The card a swipe is about to stop on, as the finger lifts, and again once it has.
+    private func landed(on i: Int) {
         let routes = browseRoutes
-        let row = ExploreCardRow(count: routes.count, card: compactCardWidth, viewport: viewport)
-        guard let i = row.index(at: Double(offset)), routes.indices.contains(i) else { return }
+        guard !focusOpen, routes.indices.contains(i) else { return }
         let route = routes[i]
         guard route.id != (stoppedCard ?? routes.first?.id) else { return }
         stoppedCard = route.id
@@ -826,7 +834,7 @@ struct ExploreView: View {
     private func follow(_ route: ExploreRoute) {
         dropPlaceLookup()
         atPlace = false
-        glide(to: route, animated: true)
+        glide(to: route, animated: true, swiped: true)
     }
 
     /// The night you'd swiped to is gone (its person was blocked, or it was deleted): the map goes
@@ -839,10 +847,10 @@ struct ExploreView: View {
     }
 
     /// The map on a card's night, with nothing open.
-    private func glide(to route: ExploreRoute, animated: Bool) {
+    private func glide(to route: ExploreRoute, animated: Bool, swiped: Bool = false) {
         glidedId = route.id
         let areaId = ExploreNeighbourhoods.area(of: route)?.id
-        draw(route, in: highlights.first { $0.id == areaId }, animate: animated)
+        draw(route, in: highlights.first { $0.id == areaId }, animate: animated, swiped: swiped)
     }
 
     /// The cards on screen when Explore opens rise in one after another, as on the feed; each
@@ -1104,8 +1112,10 @@ struct ExploreView: View {
             LazyHStack(alignment: .top, spacing: Theme.spaceMD) {
                 ForEach(data, id: id) { tile($0) }
             }
-            .padding(.horizontal, edge)
+            .scrollTargetLayout()
         }
+        .contentMargins(.horizontal, edge, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned)
         .environment(\.isScrollEnabled, true)
     }
 
@@ -1358,12 +1368,12 @@ struct ExploreView: View {
                              })
         } else if let r {
             if ids.count > 1, ids.contains(r.id) {
-                ExploreCardPager(routes: routes, page: $pageId, start: r.id) { route in focusCard(route) }
+                ExploreCardPager(routes: routes, page: $pageId, start: r.id) { route in focusCard(route, evenly: true) }
                     .onChange(of: pageId) { _, id in
                         // Swiped to another night: a tap already has the id here.
                         if let id, id != selectedId {
                             FaceliftHaptics.selection()
-                            select(id)
+                            select(id, swiped: true)
                         }
                     }
                     .accessibilityElement(children: .contain)
@@ -1444,7 +1454,8 @@ struct ExploreView: View {
     }
 
     /// The open night: its photo, title, who and when, and its stops numbered with their glyphs.
-    @ViewBuilder private func focusCard(_ r: ExploreRoute) -> some View {
+    /// `evenly`: with room for two lines of title and three stops, so the cards of a row are one height.
+    @ViewBuilder private func focusCard(_ r: ExploreRoute, evenly: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack(alignment: .top, spacing: Theme.spaceMD) {
                 if !typeSize.isAccessibilitySize {
@@ -1474,6 +1485,7 @@ struct ExploreView: View {
                     }
                     stopList(r)
                 }
+                .frame(minHeight: evenly && !typeSize.isAccessibilitySize ? evenWords : nil, alignment: .topLeading)
                 Spacer(minLength: 0)
                 if typeSize.isAccessibilitySize, let s = scoreText(r) {
                     Text(s).font(FeedPostCard.scoreFont).foregroundColor(Theme.text)
@@ -1606,14 +1618,14 @@ struct ExploreView: View {
     }
 
     /// Opens a night: the map flies into its neighbourhood and draws its route stop by stop.
-    private func select(_ id: String, animate: Bool = true, area: ExploreHighlight? = nil) {
+    private func select(_ id: String, animate: Bool = true, area: ExploreHighlight? = nil, swiped: Bool = false) {
         revealTask?.cancel()
         guard let route = allRoutes.first(where: { $0.id == id }) else { return }
-        openNight(route, animate: animate, area: area)
+        openNight(route, animate: animate, area: area, swiped: swiped)
     }
 
     /// The same for a night in hand, which the lists may not have: a trending one from the feed.
-    private func openNight(_ route: ExploreRoute, animate: Bool = true, area: ExploreHighlight? = nil) {
+    private func openNight(_ route: ExploreRoute, animate: Bool = true, area: ExploreHighlight? = nil, swiped: Bool = false) {
         dropPlaceLookup()
         atPlace = false
         openSpot = nil
@@ -1629,14 +1641,20 @@ struct ExploreView: View {
         selectedId = route.id
         if pageId != route.id { pageId = route.id }
         let areaId = area?.id ?? focusArea?.id
-        draw(route, in: area ?? highlights.first { $0.id == areaId }, animate: animate)
+        draw(route, in: area ?? highlights.first { $0.id == areaId }, animate: animate, swiped: swiped)
     }
 
-    /// Flies the map to a night and draws its route stop by stop.
-    private func draw(_ route: ExploreRoute, in h: ExploreHighlight?, animate: Bool) {
+    /// Flies the map to a night and draws its route stop by stop. `swiped`: from the night beside it. The
+    /// route is there at once and the map keeps its height where the night fits, so a swipe is one move.
+    private func draw(_ route: ExploreRoute, in h: ExploreHighlight?, animate: Bool, swiped: Bool = false) {
         revealTask?.cancel()
         if let region = ExploreHighlights.focusRegion(h, route: route) {
-            fly(to: roomy(region), animated: animate)
+            let framed = roomy(region)
+            fly(to: swiped ? framed.keeping(camera?.region) : framed, animated: animate)
+        }
+        if swiped {
+            revealCount = route.stops.count
+            return
         }
         let steps = ExploreRouteBuilder.revealSteps(stopCount: route.stops.count, reduceMotion: still || !animate)
         revealCount = steps.first ?? route.stops.count
@@ -1793,12 +1811,9 @@ struct ExploreCardPager<Card: View>: View {
     let start: String
     @ViewBuilder let card: (ExploreRoute) -> Card
 
-    /// Each card's own height, by night. A lazy row is only as tall as its first card, which cut the
-    /// bottom off a taller one further along: the row takes the height of the one on screen.
-    @State private var heights: [String: CGFloat] = [:]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var height: CGFloat? { heights[page ?? start] ?? heights[start] }
+    /// The tallest card so far. A lazy row is only as tall as its first card, which cut the bottom off a
+    /// taller one further along. It never shrinks: the sheet and the map would jump with every swipe.
+    @State private var height: CGFloat?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -1811,7 +1826,7 @@ struct ExploreCardPager<Card: View>: View {
                             .containerRelativeFrame(.horizontal)
                             .fixedSize(horizontal: false, vertical: true)
                             .background(GeometryReader { g in
-                                Color.clear.onChange(of: g.size.height, initial: true) { _, h in heights[route.id] = h }
+                                Color.clear.onChange(of: g.size.height, initial: true) { _, h in height = max(height ?? 0, h) }
                             })
                             .id(route.id)
                     }
@@ -1823,8 +1838,6 @@ struct ExploreCardPager<Card: View>: View {
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $page)
             .environment(\.isScrollEnabled, true)
-            .frame(height: height, alignment: .top)
-            .animation(reduceMotion || MotionEnv.still ? nil : .easeInOut(duration: 0.25), value: height)
             .onAppear { proxy.scrollTo(start, anchor: .leading) }
         }
     }

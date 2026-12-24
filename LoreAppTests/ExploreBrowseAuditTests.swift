@@ -75,7 +75,7 @@ final class ExploreBrowseAuditTests: XCTestCase {
 
     /// Noah, Dec 24: the second night open had its bottom, and its button, cut off: the row was as tall
     /// as the first night's card.
-    func testTheRowIsAsTallAsTheNightOnScreen() throws {
+    func testTheRowIsNeverShorterThanTheNightOnScreen() throws {
         for (open, tall) in [("a", CGFloat(150)), ("b", 310)] {
             let host = UIHostingController(rootView: UnevenCards(routes: ["a", "b", "c"].map { route($0) }, page: open))
             let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
@@ -91,7 +91,7 @@ final class ExploreBrowseAuditTests: XCTestCase {
             RunLoop.main.run(until: Date().addingTimeInterval(0.8))
             let row = try XCTUnwrap(all(host.view).compactMap { $0 as? UIScrollView }
                 .first { $0.contentSize.width > $0.bounds.width * 2 && $0.bounds.width > 0 })
-            XCTAssertEqual(row.bounds.height, tall, accuracy: 1, "night \(open)")
+            XCTAssertGreaterThanOrEqual(row.bounds.height, tall - 1, "night \(open)")
         }
     }
 

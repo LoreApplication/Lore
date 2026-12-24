@@ -33,4 +33,27 @@ final class ExploreCardRowTests: XCTestCase {
         XCTAssertEqual(row(1).index(at: 40), 0)
         XCTAssertNil(row(0).index(at: 0))
     }
+
+    func testASwipeMovesOneCardAtMost() {
+        let r = row(6)
+        let at = r.offset(of: 2)
+        XCTAssertEqual(r.index(from: at, landing: at), 2)
+        XCTAssertEqual(r.index(from: at, landing: at + 20), 2, "a nudge stays")
+        XCTAssertEqual(r.index(from: at, landing: at + 90), 3, "a short, sure one is enough")
+        XCTAssertEqual(r.index(from: at, landing: at - 90), 1)
+        XCTAssertEqual(r.index(from: at, landing: at + 1500), 3, "never past the next")
+        XCTAssertEqual(r.index(from: r.offset(of: 5), landing: r.offset(of: 5) + 400), 5)
+        XCTAssertEqual(r.index(from: 0, landing: -300), 0)
+        XCTAssertNil(row(0).index(from: 0, landing: 100))
+    }
+
+    func testTheMapKeepsItsHeightFromNightToNightWhereItFits() {
+        func region(_ d: Double) -> ExploreRegion {
+            ExploreRegion(center: ExploreCoordinate(latitude: 40.73, longitude: -74), latitudeDelta: d, longitudeDelta: d)
+        }
+        XCTAssertEqual(region(0.012).keeping(region(0.02)), region(0.02))
+        XCTAssertEqual(region(0.03).keeping(region(0.02)), region(0.03), "it wouldn't fit")
+        XCTAssertEqual(region(0.012).keeping(region(0.08)), region(0.012), "too far up to read")
+        XCTAssertEqual(region(0.012).keeping(nil), region(0.012))
+    }
 }

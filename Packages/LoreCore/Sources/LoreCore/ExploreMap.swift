@@ -53,6 +53,14 @@ public struct ExploreRegion: Equatable {
         self.longitudeDelta = longitudeDelta
     }
 
+    /// This place from as high as `last` was, where all of it fits from there and isn't lost in it: going
+    /// from one night to the next, the map slides over instead of zooming in and out each time.
+    public func keeping(_ last: ExploreRegion?) -> ExploreRegion {
+        guard let last, last.latitudeDelta >= latitudeDelta, last.longitudeDelta >= longitudeDelta,
+              last.latitudeDelta <= latitudeDelta * 2.2, last.longitudeDelta <= longitudeDelta * 2.2 else { return self }
+        return ExploreRegion(center: center, latitudeDelta: last.latitudeDelta, longitudeDelta: last.longitudeDelta)
+    }
+
     /// Lower Manhattan to North Brooklyn, as the mockups frame it. Lore launches in New York.
     public static let newYork = ExploreRegion(center: ExploreCoordinate(latitude: 40.7230, longitude: -73.9800),
                                               latitudeDelta: 0.075, longitudeDelta: 0.06)

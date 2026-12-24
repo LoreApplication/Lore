@@ -29,4 +29,15 @@ public struct ExploreCardRow: Equatable, Sendable {
     public func index(at offset: Double) -> Int? {
         (0..<max(0, count)).min { abs(self.offset(of: $0) - offset) < abs(self.offset(of: $1) - offset) }
     }
+
+    /// Where a swipe lands: one card at a time, so the map can go with it. `start`: how far the row was
+    /// scrolled when the finger came down; `landing`: where it would coast to. A short, sure swipe is
+    /// enough to move on.
+    public func index(from start: Double, landing: Double) -> Int? {
+        guard let from = index(at: start), let nearest = index(at: landing) else { return nil }
+        if nearest != from { return from + (nearest > from ? 1 : -1) }
+        let moved = landing - offset(of: from)
+        guard abs(moved) > (card + spacing) * 0.2 else { return from }
+        return min(max(from + (moved > 0 ? 1 : -1), 0), count - 1)
+    }
 }

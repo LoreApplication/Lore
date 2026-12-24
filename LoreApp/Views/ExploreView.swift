@@ -1052,8 +1052,17 @@ struct ExploreView: View {
             .accessibilityIdentifier("explore.focus.close")
             focusTitleBlock(r, ids: ids, lines: typeSize.isAccessibilitySize ? nil : 2)
             Spacer(minLength: 0)
+            // A block takes their nights off the map, and this one closes with them.
+            if let target = Self.moderationTarget(r) { ModerationMenu(target: target) }
         }
         .padding(.horizontal, Theme.spaceLG).padding(.bottom, Theme.spaceSM)
+    }
+
+    /// Report and Block for the open night, a friend's only (App Review 1.2: wherever someone else's
+    /// night shows). A crowd route is nobody's, and yours has nothing to report.
+    static func moderationTarget(_ r: ExploreRoute?) -> ReportTarget? {
+        guard let r, r.kind == .friend, let nightId = r.nightId, let ownerId = r.ownerId else { return nil }
+        return .night(id: nightId, ownerId: ownerId, ownerName: r.ownerUsername ?? "")
     }
 
     /// The area's name, lowercase in Gelasio italic like the sheet's headline, and "2 of 4

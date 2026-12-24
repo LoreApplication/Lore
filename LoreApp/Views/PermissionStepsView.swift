@@ -5,7 +5,7 @@ import ContactsUI
 import UserNotifications
 import LoreCore
 
-// MARK: - First run, steps 4 to 6 of 6: your people, your places, one a day
+// MARK: - First run, steps 4 to 6 of 6: your people, your places, the morning after
 //
 // The approved mockup: onboarding-perms (Dec 19 2026), drawn on a 393 x 852 phone. This file
 // draws it at the mockup's own coordinates, sizes, colors and timings on that canvas, scaled to
@@ -912,7 +912,7 @@ final class PermissionStepsModel: ObservableObject {
         }
     }
 
-    // MARK: 6 · One a day
+    // MARK: 6 · The morning after
 
     func notificationsAnswered(granted: Bool) {
         send(.notificationsAnswered(granted: granted))
@@ -1995,7 +1995,7 @@ struct PermissionStepsView: View {
         }
     }
 
-    // MARK: 6 · One a day
+    // MARK: 6 · The morning after
 
     private var notify: some View {
         ZStack(alignment: .topLeading) {

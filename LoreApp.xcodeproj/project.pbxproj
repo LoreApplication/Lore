@@ -1336,11 +1336,11 @@
 				INFOPLIST_FILE = LoreApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
 				INFOPLIST_KEY_NSContactsUsageDescription = "So you can follow friends who are already on Lore and send a night to the people you go out with. Numbers are matched to find friends and aren't kept. If you add someone who isn't on Lore to a night, Lore keeps the name you added and a hashed code of their number.";
-				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So the morning after is already written for you. To name the places you stopped, Lore checks them with Apple Maps and, rounded to about 11 m, with Lore's server, which doesn't save that check.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So Lore can notice the places you stop, even while it's closed, and have your night drafted the next morning. To name them, Lore checks them with Apple Maps and, rounded to about 11 m, with Lore's server, which doesn't save that check.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "So Lore can name the bar you're at when you log, note the places you stop while it's open, and show what's near you on Explore.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Lore uses whether your phone was still, walking or riding to tell a place you stopped at from one you passed on the way. Your phone reads it, and it is never uploaded.";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past afternoon and evening plans at bars, restaurants and shows, so it can suggest nights to add, and may remind you to take a photo on an evening with plans. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken, and any signs in them, to suggest nights and places. It also lets you attach photos to a night. Your phone reads them, and a photo is never uploaded unless you choose to add it.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos and videos were taken, and what they show, such as a sign or a plate of food, to suggest nights and places. It also lets you attach photos to a night. Your phone reads them, and a photo is never uploaded unless you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -1371,11 +1371,11 @@
 				INFOPLIST_FILE = LoreApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
 				INFOPLIST_KEY_NSContactsUsageDescription = "So you can follow friends who are already on Lore and send a night to the people you go out with. Numbers are matched to find friends and aren't kept. If you add someone who isn't on Lore to a night, Lore keeps the name you added and a hashed code of their number.";
-				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So the morning after is already written for you. To name the places you stopped, Lore checks them with Apple Maps and, rounded to about 11 m, with Lore's server, which doesn't save that check.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So Lore can notice the places you stop, even while it's closed, and have your night drafted the next morning. To name them, Lore checks them with Apple Maps and, rounded to about 11 m, with Lore's server, which doesn't save that check.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "So Lore can name the bar you're at when you log, note the places you stop while it's open, and show what's near you on Explore.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Lore uses whether your phone was still, walking or riding to tell a place you stopped at from one you passed on the way. Your phone reads it, and it is never uploaded.";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past afternoon and evening plans at bars, restaurants and shows, so it can suggest nights to add, and may remind you to take a photo on an evening with plans. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken, and any signs in them, to suggest nights and places. It also lets you attach photos to a night. Your phone reads them, and a photo is never uploaded unless you choose to add it.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos and videos were taken, and what they show, such as a sign or a plate of food, to suggest nights and places. It also lets you attach photos to a night. Your phone reads them, and a photo is never uploaded unless you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

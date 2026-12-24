@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - First run, steps 4 to 6 of 6: your people, your places, one a day
+// MARK: - First run, steps 4 to 6 of 6: your people, your places, the morning after
 //
 // Mockup: onboarding-perms, "the pick" (Dec 19 2026). Each permission is one Lore screen, then
 // Apple's prompt, then something you can see. Nothing can be closed or skipped (Noah, Dec 22):
@@ -50,7 +50,7 @@ public enum PermissionScreen: Equatable, Sendable {
     case motionPrime
     /// Don't Allow on motion.
     case motionLater
-    /// "One a day, at most."
+    /// "The morning after."
     case notifyPrime
     /// "You're set." (on), or what you'd go without (off). Both open the profile.
     case notifyDone(on: Bool)
@@ -474,21 +474,23 @@ public enum PermissionStepsCopy {
         ("More to tidy up", "A long red light can look like a stop."),
     ]
 
-    // 6 · One a day
-    public static let notifyTitle = "One a day,"
-    public static let notifyTitleEmphasis = "at most."
-    public static let notifySubtitle = "The morning after a night out. That's it."
+    // 6 · The morning after. iOS's prompt comes next, so it names everything Lore sends: the morning
+    // reminder, the evening photo one, and friends' nights (`push-notify`, one each). It used to say
+    // "One a day, at most", which friends' nights break.
+    public static let notifyTitle = "The morning"
+    public static let notifyTitleEmphasis = "after."
+    public static let notifySubtitle = "A reminder or two, and your friends' nights."
     public static let notifyTime = "11:00"
     public static let pushTitle = "Out last night?"
     public static let pushBody = "Your night's ready to log: Bar Pisellino, Employees Only, Smalls."
     public static let pushAlso = "Sam added his take: 9.4"
     public static let lateMorningTitle = "Late morning, after a night out"
     public static let lateMorningDetail = "Your night, half logged. Never a nudge on a night in."
-    public static let friendsTitle = "Friends ride along"
-    public static let friendsDetail = "Their takes fold into that one push."
+    public static let friendsTitle = "Your friends' nights"
+    public static let friendsDetail = "When someone you follow logs one or tags you."
     public static let notifyAction = "Turn on notifications"
     public static let notifyOnTitle = "You're set."
-    public static let notifyOnSubtitle = "First one: the morning after a night out."
+    public static let notifyOnSubtitle = "See you the morning after a night out."
     public static let notifyOffTitle = "Without notifications"
     public static let notifyOffSubtitle = "Your nights wait on the feed instead."
     public static let tooMuchTitle = "Too much?"

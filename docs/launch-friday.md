@@ -9,7 +9,7 @@ Do the steps in order. Don't start one until "Ready when" is true for the one be
 | 1 | The App Clip is in 1.0 if it passes at 8 PM (below). Decide the listing changes against Ben's version, and the two "all" buttons | Noah and Ben | Both said yes in Slack |
 | 2 | #399 merged, with `wave/clip` (Sign in with Apple in the app) and Only me, both in it | Claude, after both OKs | Main is green in CI |
 | 3 | Apply, in order: `20261223140000_ask_on_friends_night`, `20261224100000_night_takes`, `20261224120000_sweep_dec24`. **Not** `20261217220000_night_photos_bucket_private`: that waits until everyone has the new build | Ben | Each says Success, and a take works on a phone |
-| 4 | Publish the support page fix (`claude/pages-launch`) and the two privacy page changes listed under "Flags" in app-store.md | Claude, after Noah's OK | The live support page says anyone can join and shows Settings → Delete account |
+| 4 | Publish the support page fix (`claude/pages-launch`), the two privacy page changes listed under "Flags" in app-store.md, `reset-password.html` from `docs/password-reset-site`, and `plan.html` without "Lore is invite-only" | Claude, after Noah's OK | The live support page says anyone can join and shows Settings → Delete account, `reset-password.html` opens, and a password reset from the app works on a phone |
 | 5 | Take the seven screenshots (GitHub → Actions → Screenshots, device `iPhone 17 Pro Max`) and look at each one | Claude, Noah looks | Seven pictures, 1320 x 2868, nothing cut off |
 
 ### The App Clip and Sign in with Apple (all by 8 PM December 24)
@@ -42,7 +42,7 @@ Where to click is in [app-clip.md](app-clip.md), "Manual steps". In this order:
 | # | Step | Who | Ready when |
 |---|---|---|---|
 | 6 | Version **1.0**. Build: one higher than the last upload in App Store Connect → TestFlight (the project says 1). Same version and build on every target: `agvtool next-version -all`, then commit | Claude | App and extensions show the same numbers |
-| 7 | Install that build on a phone that has never had Lore, and on an iPad. Sign in as the reviewer and follow the review notes word for word, once allowing everything and once refusing everything | Noah | Every step works. The reviewer account has a few nights and follows people who have nights |
+| 7 | Install that build on a phone that has never had Lore, and on an iPad. Sign in as the reviewer and follow the review notes word for word, once allowing everything and once refusing everything | Noah | Every step works. The reviewer account has at least 10 ranked nights from this year (scores and Year in review need them) and follows people who have nights |
 | 8 | On a throwaway account: report a night, block someone, delete the account | Noah | The report is in `public.reports`, and the deleted login no longer works |
 | 9 | Xcode: destination **Any iOS Device**, Product → Archive, then Distribute App → App Store Connect. Automatic signing. If the 8 PM build is the one going out, skip this. Export compliance isn't asked (`ITSAppUsesNonExemptEncryption` is NO: standard HTTPS only) | Noah, on his Mac | The build shows in TestFlight as ready, usually within 30 minutes |
 | 10 | Install the TestFlight build and get one push notification | Noah | It arrives |

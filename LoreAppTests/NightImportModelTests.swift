@@ -585,6 +585,8 @@ final class NightImportModelTests: XCTestCase {
         let party = ImportEvent(id: "2", title: "Rooftop birthday", startsAt: at(4, 22), endsAt: at(4, 23),
                                 location: "Westlight")
         func cardWithBoth() async throws -> NightImportModel {
+            // Edits to a suggested night are kept for next time: each of these starts without any.
+            ImportEditStore(defaults: defaults, userId: { user }).save(nil, for: "2026-12-04")
             let m = model(FakeCalendar(.allowed, [dinner, party]), FakePhotos(.denied), places(dante, westlight))
             await m.scan()
             XCTAssertEqual(try card(m).stops.map(\.place.name), ["Dante", "Westlight"])

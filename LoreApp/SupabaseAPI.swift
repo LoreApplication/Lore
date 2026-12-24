@@ -3603,8 +3603,15 @@ final class SupabaseAPI {
     /// shows. Nil when you can't read it (the public version is `fetchLinkedNight`'s) or its owner is
     /// blocked.
     func fetchFeedNight(id: String) async throws -> SBNight? {
-        guard isLoggedIn, SupabaseAPI.isUUID(id) else { return nil }
-        var params = ["id": "eq.\(id)", "limit": "1", "night_photos.order": "created_at.asc"]
+        try await fetchFeedNights(ids: [id]).first
+    }
+
+    /// Several of them at once, in no set order.
+    func fetchFeedNights(ids: [String]) async throws -> [SBNight] {
+        let wanted = ids.filter(SupabaseAPI.isUUID)
+        guard isLoggedIn, !wanted.isEmpty else { return [] }
+        var params = ["id": wanted.count == 1 ? "eq.\(wanted[0])" : "in.(\(wanted.joined(separator: ",")))",
+                      "limit": "\(wanted.count)", "night_photos.order": "created_at.asc"]
         var index = feedSelectIndex
         while true {
             params["select"] = SupabaseAPI.feedSelects[index]
@@ -3615,7 +3622,7 @@ final class SupabaseAPI {
                     nights[i].nightTags = nights[i].nightTags?.filter { !isBlocked($0.taggedUserId) }
                 }
                 await enrichFeed(&nights)
-                return nights.first
+                return nights
             } catch let error where isFeedSchemaError(error) && index + 1 < SupabaseAPI.feedSelects.count {
                 index += 1
             }

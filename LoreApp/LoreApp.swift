@@ -643,6 +643,7 @@ struct ScreenshotHarness: View {
             case let name where name.hasPrefix("week-"): WeekShotScreen(name: name)
             // What's mixed in among the feed's nights (FeedMixViews.swift).
             case let name where FeedMixShot.screens.contains(name): FeedMixShot()
+            case let name where NightsTogetherShot.screens.contains(name): NightsTogetherShot()
             case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
             // Log a night v2, every step of the approved mockup (LogNightRitual.swift).
             case let name where LogNightShotScreen.screens.contains(name): LogNightShotScreen(name: name)

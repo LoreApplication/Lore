@@ -115,7 +115,7 @@ week-mon-feed-dark week-mon-feed-quiet-dark week-thu-feed-dark
 week-sat-feed-dark
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
 week-mon-feed week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
-feed-mix feed-mix-dark feed-mix@2
+feed-mix feed-mix-dark feed-mix@2 nights-together nights-together-dark
 guide-feed guide-plan guide-people guide-lit guide-sky guide-sky-new guide-log guide-log-first
 guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark guide-log-dark guide-log-first-dark
 night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless

@@ -104,10 +104,11 @@ final class TabSkyTests: XCTestCase {
         XCTAssertEqual(TabSkySpec.strength(atHeight: 1), 0)
     }
 
-    func testReduceMotionAndLowPowerHoldItStill() {
+    func testKeepsMovingInLowPowerModeButNotWithReduceMotion() {
         XCTAssertFalse(TabSkySpec.isStill(reduceMotion: false, lowPower: false))
+        XCTAssertFalse(TabSkySpec.isStill(reduceMotion: false, lowPower: true))
         XCTAssertTrue(TabSkySpec.isStill(reduceMotion: true, lowPower: false))
-        XCTAssertTrue(TabSkySpec.isStill(reduceMotion: false, lowPower: true))
+        XCTAssertTrue(TabSkySpec.isStill(reduceMotion: true, lowPower: true))
     }
 
     func testTurnsAndGrowsTwiceAsFastAsFirstRun() {

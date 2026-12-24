@@ -163,8 +163,9 @@ public enum TabSkySpec {
     /// Increase Contrast asks for plain grounds: no sky.
     public static func isShown(increasedContrast: Bool) -> Bool { !increasedContrast }
 
-    /// A still frame, as with Reduce Motion, in Low Power Mode too.
-    public static func isStill(reduceMotion: Bool, lowPower: Bool) -> Bool { reduceMotion || lowPower }
+    /// A still frame only with Reduce Motion. The sky keeps moving in Low Power Mode: `lowPower`
+    /// changes nothing, and is here so that rule is tested.
+    public static func isStill(reduceMotion: Bool, lowPower: Bool = false) -> Bool { reduceMotion }
 
     /// The brightest pixel a trail in `ink` makes on `tab`'s page.
     public static func brightestPixel(ink: UInt32, background: UInt32, on tab: MainTab, dark: Bool) -> UInt32 {

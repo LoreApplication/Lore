@@ -119,7 +119,8 @@ jobs:
     # each text size plus the XL-only pages, at about 7 seconds a shot after an 8-minute build.
     # Launch 1.1 (this combined branch only): 329 screens at each size plus 81 XL-only pages, about
     # 740 shots (~90 minutes) and the App Clip's screens, so 150.
-    timeout-minutes: 150
+    # Dec 24: runs on main took 2h24 to 2h31, and #408's new screens passed 150 minutes, so 240.
+    timeout-minutes: 240
     env:
       # A simulator only this job uses (never one of the Mac owner's own). ci-screenshots.sh reuses
       # it by name or creates it on the newest installed iOS runtime; it's erased before and after.

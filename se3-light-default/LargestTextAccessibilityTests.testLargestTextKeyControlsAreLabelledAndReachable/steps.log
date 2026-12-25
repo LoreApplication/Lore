@@ -1,0 +1,125 @@
+ 1344.6s start LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable cell=se3-light-default
+ 1358.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+ 1379.6s probe feed-largest: 126 elements, snapshot 0.2 s
+ 1379.9s screenshot 01-feed-largest
+ 1384.0s tap tab profile
+ 1387.5s probe profile-largest: 146 elements, snapshot 0.3 s
+ 1387.9s screenshot 02-profile-largest
+ 1390.8s tap + Log a night
+ 1398.8s revealed "log.addAStop" Button after 1 swipes
+ 1399.5s tap Add a stop
+ 1406.4s tap field Search a place
+ 1408.4s type "Taco Spot"
+ 1413.9s tap add stop Taco Spot
+ 1416.9s probe log-largest: 55 elements, snapshot 0.3 s
+ 1417.1s screenshot 03-log-largest
+ 1421.3s tap Rank this night
+ 1426.3s tap gut take rank.bucket.loved
+ 1431.6s tap compare rank.compare.new
+ 1439.6s tap compare rank.compare.new
+ 1445.4s tap compare rank.compare.new
+ 1446.5s ranking done after 4 answers
+ 1448.2s reveal: #1, of your 9 nights, Great night, New #1 night
+ 1468.2s revealed "reveal.done" Button after 5 swipes
+ 1468.2s slow: 18.2 s scrolling to "reveal.done" Button
+ 1468.5s probe reveal-largest: 51 elements, snapshot 0.2 s
+ 1468.7s screenshot 04-reveal-largest
+ 1472.3s tap Done
+ 1474.1s probe who-was-there-largest: 60 elements, snapshot 0.3 s
+ 1474.4s screenshot 05-who-was-there-largest
+ 1478.0s tap Done on Who was there?
+ 1486.5s tap Done on the share card
+ 1487.4s screenshot failure
+ 1489.8s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 39 pages" @369,94
+  1 id= "Vertical scroll bar, 39 pages" @369,94
+  9 id= "Profile photo" @24,-849
+  9 id=square.and.arrow.up "Share profile" @280,-848
+  9 id=gearshape "Settings, 1 follow request" @334,-848
+  48 id= "Alex Rivera" @24,-801
+  48 id= "@alex" @24,-620
+  48 id= "Fake account for simulator tests." @24,-557
+  48 id= "9 nights" @24,-429
+  48 id= "9" @24,-429
+  48 id= "nights" @24,-362
+  48 id= "4 weeks in a row" @24,-301
+  48 id= "4" @24,-301
+  48 id= "weeks in a row" @24,-235
+  9 id= "Following" @24,-178
+  9 id= "Edit profile" @24,-105
+  9 id= "People" @24,-1
+  48 id= "people" @24,-1
+  9 id= "Nights" @24,69
+  9 id= "Gallery" @24,139
+  48 id= "gallery" @24,139
+  9 id= "Options for your top night" @344,228
+  43 id=ellipsis "More" @344,228
+  9 id= "#1 all time, Dec 2026: Alex's Thursday night" @6,221
+  9 id= "Alex's Thursday night, Dec 2026
+1 stop
+Chelsea, NY, #1 all time" @6,221
+  48 id= "Alex's Thursday night" @26,292
+  48 id= "Dec 2026
+1 stop
+Chelsea, NY" @26,508
+  48 id= "#1 all time" @33,273
+  48 id= "Lately" @18,706
+  9 id= "Lately, Dec 21: Best night of the year" @6,772
+  9 id= "Best night of the year, Dec 21
+2 stops" @6,772
+  48 id= "Best night of the year" @22,844
+  48 id= "Dec 21
+2 stops" @22,990
+  9 id= "Lately, Dec 18: Rooftop and ramen" @6,1122
+  9 id= "Rooftop and ramen, Dec 18
+3 stops" @6,1122
+  48 id= "Rooftop and ramen" @22,1194
+  48 id= "Dec 18
+3 stops" @22,1340
+  9 id= "Lately, Dec 15: Museum, then martinis" @6,1472
+  9 id= "Museum, then martinis, Dec 15
+3 stops" @6,1472
+  48 id= "Museum, then martinis" @22,1544
+  48 id= "Dec 15
+3 stops" @22,1760
+  48 id= "YOUR WEEK" @32,1916
+  9 id=xmark "Hide last week's recap" @332,1920
+  9 id= "Your week. 2 nights out, 6 stops. 3-week streak. See your recap" @32,1972
+  48 id= "2 nights out, 6 stops" @32,1972
+  43 id=flame.fill "Flame" @35,2110
+  48 id= "3-week streak" @79,2109
+  48 id= "See your recap " @32,2165
+  48 id= "Top nights" @18,2340
+  43 id=lock "Lock" @33,2469
+  48 id= "Rank 1 more night to unlock scores" @75,2413
+  1 id= "Rank 2" @30,2613
+  48 id= "#2" @41,2650
+  43 id= "Photos, 2" @22,2605
+  9 id= "Best night of the year" @24,2767
+  1 id= "Loved it" @24,2898
+  48 id= "Loved it" @24,2898
+  48 id= "With Dana" @24,2949
+  48 id= "Mon, Dec 21" @24,3003
+  48 id= "Night Market, then Bagel Place" @24,3059
+  9 id=night.addPeople "Anyone else? Add people" @22,3188
+  9 id= "Anyone else?, Add people" @22,3188
+  43 id=plus "Add" @26,3192
+  48 id= "Anyone else?" @78,3187
+  48 id= "Add people" @78,3315
+  1 id= "0 likes, 0 comments" @27,3392
+  43 id=heart "Love" @27,3398
+  48 id= "0" @83,3392
+  43 id=bubble.left "Comment Left" @128,3396
+  48 id= "0" @189,3392
+  9 id=square.and.arrow.up "Share night" @249,3383
+  9 id= "More for this night" @321,3396
+  43 id=ellipsis "More" @321,3396
+  1 id= "Rank 3" @30,3497
+  48 id= "#3" @41,3534
+  9 id= "Rooftop and ramen" @24,3621
+  1 id= "Loved it" @24,3752
+  48 id= "Loved it" @24,3752
+  48 id= "With Dana" @24,3803
+ 1489.8s FAILED
+ 1489.8s app_errors reported by the app: 20

@@ -1,0 +1,96 @@
+  525.9s start ExplorePanelJourneyTests.testThePanelRaisesScrollsLowersAndItsCardsSwipe cell=iphone15-dark-default
+  540.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+  549.6s tap tab explore
+  560.2s slow: 8.8 s found the first night card
+  563.1s probe explore-low: 145 elements, snapshot 0.5 s
+  563.6s screenshot 01-explore-low
+  571.9s swipe the cards
+  577.9s raise the panel
+  580.1s probe explore-whole-screen: 491 elements, snapshot 0.5 s
+  580.5s screenshot 02-explore-whole-screen
+  584.9s scroll the list
+  589.8s pull the panel down
+  597.4s screenshot failure
+  597.9s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Map of nights" @0,0
+  9 id= "Leo's night: Quiet wine night" @22,205
+  48 id= "L" @22,205
+  9 id= "West Village. You've been out here. Shows its nights." @25,209
+  9 id= "West Village. You've been out here. Shows its nights." @-17,175
+  48 id= "WEST VILLAGE" @-9,180
+  9 id= "Flatiron. You've been out here. Shows its nights." @62,117
+  48 id= "FLATIRON" @70,121
+  9 id= "Chelsea. You've been out here. Shows its nights." @33,165
+  9 id= "Greenwich Village. You've been out here. Shows its nights." @-23,221
+  48 id= "GREENWICH VILLAGE" @-15,236
+  9 id= "Maya's night: Pasta and a play" @568,151
+  48 id= "M" @568,151
+  9 id= "Flatiron. You've been out here. Shows its nights." @84,147
+  9 id= "Around here. You've been out here. Shows its nights." @568,151
+  9 id= "Midtown. You've been out here. Shows its nights." @72,112
+  48 id= "MIDTOWN" @80,127
+  9 id= "Dana's night: Concert night" @33,165
+  48 id= "D" @33,165
+  9 id= "Chelsea. You've been out here. Shows its nights." @13,135
+  48 id= "CHELSEA" @21,140
+  9 id= "Maya's night: Ramen run" @84,147
+  48 id= "M" @84,147
+  48 id= "Stop 2: Corner Bar, Cocktails" @81,271
+  48 id= "2" @89,279
+  48 id= "Stop 1: Dumpling House, Restaurant" @50,292
+  48 id= "1" @58,300
+  48 id= "Stop 3: Disco Basement, Club" @307,341
+  48 id= "3" @315,349
+  1 id=VKPointFeature "Steinway" @377,33
+  1 id=VKPointFeature "Upper East Side" @193,35
+  1 id=VKPointFeature "Astoria" @306,46
+  1 id=VKPointFeature "Hell's Kitchen" @70,87
+  1 id=VKPointFeature "Long Island City" @258,120
+  1 id=VKPointFeature "Maya's night: Ramen run" @91,154
+  1 id=VKPointFeature "Sunnyside" @320,192
+  1 id=VKPointFeature "Leo's night: Quiet wine night" @29,212
+  1 id=VKPointFeature "Greenpoint" @213,233
+  1 id=VKPointFeature "New York" @22,312
+  1 id=VKPointFeature "Williamsburg" @214,321
+  1 id=VKPointFeature "Downtown Brooklyn" @91,388
+  1 id=VKPointFeature "Bushwick" @329,399
+  1 id=VKPointFeature "Bedford Stuyvesant" @255,421
+  1 id=VKPointFeature "Crown Heights" @247,485
+  1 id=VKPointFeature "Park Slope" @118,507
+  1 id=VKPointFeature "Brownsville" @358,533
+  1 id=VKPointFeature "Sunset Park" @26,585
+  1 id=VKPointFeature "Brooklyn" @233,593
+  1 id=VKPointFeature "Flatbush" @191,624
+  1 id=VKPointFeature "Borough Park" @66,659
+  1 id=AnnotationContainer "" @0,0
+  9 id= "Leo's night: Quiet wine night" @22,205
+  9 id= "West Village. You've been out here. Shows its nights." @25,209
+  9 id= "Flatiron. You've been out here. Shows its nights." @62,117
+  9 id= "Chelsea. You've been out here. Shows its nights." @33,165
+  9 id= "Flatiron. You've been out here. Shows its nights." @84,147
+  9 id= "Midtown. You've been out here. Shows its nights." @72,112
+  9 id= "Dana's night: Concert night" @33,165
+  9 id= "Chelsea. You've been out here. Shows its nights." @13,135
+  9 id= "Maya's night: Ramen run" @84,147
+  48 id= "Stop 2: Corner Bar, Cocktails" @81,271
+  48 id= "Stop 1: Dumpling House, Restaurant" @50,292
+  48 id= "Stop 3: Disco Basement, Club" @307,341
+  42 id= "Legal" @78,512
+  48 id=explore.title "Latest from friends" @24,109
+  48 id= "latest from friends" @40,109
+  46 id= "Browse nights" @0,149
+  9 id=explore.card.0 "Ramen run, Maya, Sat, Comedy Cave then Karaoke Box then City Museum" @-219,149
+  48 id= "Ramen run" @-127,165
+  48 id= "Maya · Sat" @-127,189
+  48 id= "Comedy Cave, then Karaoke Box" @-127,207
+  9 id=explore.card.1 "Dumplings, then dancing, Maya, with Leo, Last night, Dumpling House then Corner Bar then Disco Basement" @65,149
+  48 id= "Dumplings, then dancing" @157,166
+  48 id= "Maya · Last night" @157,188
+  48 id= "Dumpling House, then Corner Bar" @157,206
+  9 id=explore.card.2 "Pasta and a play, Maya, Wed, Ramen House then Night Market" @349,149
+  48 id= "Pasta and a play" @441,165
+  48 id= "Maya · Wed" @441,189
+  48 id= "Ramen House, then Night Market" @441,207
+  597.9s FAILED
+  597.9s app_errors reported by the app: 17

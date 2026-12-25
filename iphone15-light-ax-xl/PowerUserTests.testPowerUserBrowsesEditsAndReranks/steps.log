@@ -1,0 +1,44 @@
+ 3071.5s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15-light-ax-xl
+ 3078.8s launch scenario=power args=-LoreFakeServer power -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3086.5s probe feed: 109 elements, snapshot 0.5 s
+ 3086.9s screenshot 01-feed
+ 3092.1s revealed "feed.react" Button after 1 swipes
+ 3094.7s tap React Legendary on the top night
+ 3098.2s tap Legendary
+ 3117.2s scrolled the feed
+ 3117.4s probe feed-scrolled: 149 elements, snapshot 0.2 s
+ 3117.7s screenshot 02-feed-scrolled
+ 3121.0s tap tab profile
+ 3128.1s probe profile: 182 elements, snapshot 0.1 s
+ 3128.4s screenshot 03-profile
+ 3134.6s tap Profile's Nights tab
+ 3156.1s probe nights-list: 246 elements, snapshot 0.8 s
+ 3157.2s screenshot 04-nights-list
+ 3157.9s probe nights-list size: 246 elements, snapshot 0.6 s
+ 3184.7s tap Profile's Nights tab
+ 3190.6s tap Best night of the year on the Nights tab
+ 3199.1s tap •••
+ 3207.1s tap Edit details on Best night of the year
+ 3222.2s slow: 15.1 s found field "night.name"
+ 3233.0s tap field e.g. WV Holiday Bar Crawl
+ 3245.9s type "Best night, edited"
+ 3264.0s revealed "Re-rank night" Button after 1 swipes
+ 3264.0s slow: 5.8 s scrolling to "Re-rank night" Button
+ 3266.3s tap Re-rank night
+ 3268.7s probe rerank: 31 elements, snapshot 0.4 s
+ 3269.0s screenshot 05-rerank
+ 3276.1s tap gut take rank.bucket.loved
+ 3282.7s tap compare rank.compare.new
+ 3294.6s tap compare rank.compare.new
+ 3305.4s tap compare rank.compare.new
+ 3312.8s tap compare rank.compare.new
+ 3321.8s tap compare rank.compare.new
+ 3322.8s ranking done after 6 answers
+ 3346.6s revealed "Save changes" Button after 3 swipes
+ 3346.6s slow: 20.3 s scrolling to "Save changes" Button
+ 3351.1s tap Save changes
+ 3354.9s probe nights-after-edit: 93 elements, snapshot 0.5 s
+ 3357.3s screenshot 06-nights-after-edit
+ 3358.3s app_errors reported by the app: 22
+ 3358.3s hangs: 2026-12-25T17:36:39.075Z main thread blocked 7.7 s
+

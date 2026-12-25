@@ -1,0 +1,94 @@
+ 1753.9s start ListsPlaceJourneyTests.testASavedPlaceOpensItsPageAndGoesBack cell=iphone15-light-ax-xl
+ 1764.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1772.5s tap tab lists
+ 1775.5s tap the Want to try card
+ 1779.6s tap field Search or type a name…
+ 1782.0s type "Corner Bar"
+ 1787.0s revealed "Add to list" Button after 1 swipes
+ 1788.4s tap Add to list
+ 1818.2s FAIL: Timed out after 20 s waiting for Corner Bar on Want to try
+ 1818.4s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  21 id=Want to try "" @0,78
+  48 id= "Want to try" @148,87
+  1 id= "Done" @309,82
+  9 id= "Done" @309,82
+  48 id= "Bring your saved spots" @34,-841
+  9 id=xmark "Dismiss" @324,-812
+  48 id= "Move your Google Maps saves into Want to try. It only takes a few minutes." @34,-731
+  9 id= "Import from Google Maps" @34,-479
+  43 id=square.and.arrow.down "Download" @60,-446
+  48 id= "Import from Google Maps" @34,-479
+  48 id= "On Apple Maps? Share any place and pick Lore." @34,-359
+  48 id= "Add a place" @18,-206
+  49 id= "Search or type a name…" @30,-150
+  9 id= "Corner Bar, Bar" @18,-80
+  43 id=wineglass "wineglass" @29,-49
+  48 id= "Corner Bar" @68,-70
+  48 id= "Bar" @68,-20
+  43 id=bookmark "Bookmark" @338,-47
+  9 id= "Add to list" @18,35
+  48 id= "Add to list" @18,35
+  43 id=arrow.up.arrow.down "Sort" @22,162
+  9 id= "Date added" @70,133
+  9 id= "Name" @190,153
+  48 id= "Search for a place above and it lands here." @43,269
+  48 id= "Search for a place above and it lands here." @43,336
+  43 id=AdditionalDimmingOverlay "" @-120,-58
+  1 id= "Vertical scroll bar, 4 pages" @369,132
+  1 id= "Vertical scroll bar, 4 pages" @369,132
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  1 id= "“C”" @0,539
+  1 id= "Can" @134,539
+  1 id= "Can’t" @268,539
+  keyboard @0,583
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+ 1818.9s screenshot failure
+ 1819.1s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Want to try "" @0,78
+  48 id= "Want to try" @148,87
+  1 id= "Done" @309,82
+  9 id= "Done" @309,82
+  48 id= "Bring your saved spots" @34,-841
+  9 id=xmark "Dismiss" @324,-812
+  48 id= "Move your Google Maps saves into Want to try. It only takes a few minutes." @34,-731
+  9 id= "Import from Google Maps" @34,-479
+  43 id=square.and.arrow.down "Download" @60,-446
+  48 id= "Import from Google Maps" @34,-479
+  48 id= "On Apple Maps? Share any place and pick Lore." @34,-359
+  48 id= "Add a place" @18,-206
+  49 id= "Search or type a name…" @30,-150
+  9 id= "Corner Bar, Bar" @18,-80
+  43 id=wineglass "wineglass" @29,-49
+  48 id= "Corner Bar" @68,-70
+  48 id= "Bar" @68,-20
+  43 id=bookmark "Bookmark" @338,-47
+  9 id= "Add to list" @18,35
+  48 id= "Add to list" @18,35
+  43 id=arrow.up.arrow.down "Sort" @22,162
+  9 id= "Date added" @70,133
+  9 id= "Name" @190,153
+  48 id= "Search for a place above and it lands here." @43,269
+  48 id= "Search for a place above and it lands here." @43,336
+  43 id=AdditionalDimmingOverlay "" @-120,-58
+  1 id= "Vertical scroll bar, 4 pages" @369,132
+  1 id= "Vertical scroll bar, 4 pages" @369,132
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  1 id= "“C”" @0,539
+  1 id= "Can" @134,539
+  1 id= "Can’t" @268,539
+  keyboard @0,583
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+ 1819.1s FAILED
+ 1819.1s app_errors reported by the app: 15

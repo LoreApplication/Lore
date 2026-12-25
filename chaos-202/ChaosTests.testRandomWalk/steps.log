@@ -1,0 +1,101 @@
+    0.8s start ChaosTests.testRandomWalk cell=chaos-202
+    0.8s chaos seed=202 minutes=10.0 scenario=private
+   26.6s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   37.6s 1: tap 43 "" id= @134,546
+   44.7s 2: swipe up
+   51.4s 3: tap 43 "More" id=ellipsis @375,185
+   59.0s 4: back (swipe down)
+   76.4s 5: tap 9 "Leave this night" id=person.crop.circle.badge.minus @269,237
+   84.5s STALL at step 6 (recovered): UI answered in 0.2 s, then 0.2 s; watchdog: 2026-12-25T16:28:11.652Z main thread blocked 6.2 s; after: tap "Leave this night" id=person.crop.circle.badge.minus
+   86.6s 6: tap 43 "More" id=ellipsis @375,185
+   93.2s 7: swipe down (dismiss)
+   98.6s 8: tap 9 "Close" id=xmark @38,90
+  105.3s 9: tap 9 "React" id=feed.react @74,837
+  113.9s 10: tap 75 "" id= @167,725
+  122.5s 11: tap 9 "Your reaction: Legendary" id=feed.react @89,837
+  131.2s 12: swipe up
+  136.8s 13: tap 43 "" id= @299,669
+  143.1s 14: tap 9 "Comments" id= @151,680
+  149.1s 15: swipe down
+  156.6s 16: tap 49 "" id= @166,805
+  162.7s 17: swipe up
+  168.1s 18: type "the best"
+  173.7s 19: type "the best"
+  179.3s 20: tap 49 "" id= @166,504
+  184.9s 21: type "jazz"
+  190.7s 22: swipe up
+  197.0s 23: tap 49 "" id= @166,504
+  202.7s 24: type "rooftop"
+  209.9s 25: tap 9 "Send" id= @354,505
+  215.7s 26: swipe up
+  221.0s 27: type "rooftop"
+  227.0s 28: tap 9 "Send" id= @354,505
+  234.5s 29: back (Done)
+  241.4s 30: tap 9 "Cover photo" id= @201,261
+  247.2s 31: swipe up
+  252.9s 32: swipe down
+  258.5s 33: tap 43 "" id= @201,451
+  264.6s 34: tap 43 "" id= @201,451
+  270.7s 35: tap 9 "Close" id=xmark @364,92
+  277.1s 36: swipe up
+  283.2s 37: swipe up
+  291.1s 38: tap 9 "Comments" id= @128,185
+  297.4s 39: swipe down
+  304.5s 40: back (Done)
+  310.5s 41: swipe up
+  317.4s 42: swipe down
+  323.3s 43: swipe down
+  329.3s 44: tap 43 "Comment Left" id=bubble.left @118,680
+  335.7s 45: swipe down (dismiss)
+  342.0s 46: swipe up
+  347.9s 47: swipe up
+  354.2s 48: swipe down (dismiss)
+  360.5s 49: tap 9 "Cover photo" id= @201,261
+  365.8s 50: swipe down (dismiss)
+  371.4s 51: tap 43 "" id= @201,451
+  377.2s 52: tap 9 "Close" id=xmark @364,92
+  383.9s 53: tap 9 "More options for @leo" id= @375,680
+  391.2s 54: swipe down
+  397.5s 55: tap 9 "Try this night" id=night.try @201,619
+  403.6s 56: tap 9 "" id= @375,680
+  426.8s 57: swipe left
+  428.2s system alert "Allow “Maps” to use your location?": tapped Allow While Using App
+  431.2s 58: tap 9 "Comments" id= @128,680
+  439.1s 59: tap 43 "face.smiling" id=face.smiling @35,680
+  448.8s 60: tap 9 "Send the plan" id= @337,380
+  455.4s 61: tap 9 "Close" id=xmark @356,324
+  461.3s 62: swipe down (dismiss)
+  468.7s 63: tap 43 "Show Map" id=map @129,709
+  468.7s 64: left the app, coming back
+  476.3s 64: tap 9 "Send the plan" id= @337,380
+  482.7s 65: tap 9 "Close" id=xmark @356,324
+  490.6s 66: tap 43 "face.smiling" id=face.smiling @35,680
+  490.6s 67: left the app, coming back
+  498.1s 67: tap 9 "Cover photo" id= @201,261
+  504.4s 68: tap 43 "face.smiling" id=face.smiling @35,680
+  511.7s 69: swipe left
+  519.4s 70: swipe down
+  526.6s 71: tap 9 "Open in Apple Maps" id=plan.maps @201,709
+  534.4s 72: swipe down
+  540.4s 73: swipe down
+  546.3s 74: swipe up
+  551.9s 75: back (Close/Cancel/Done)
+  557.6s 76: back (Close/Cancel/Done)
+  563.1s 77: back (Close/Cancel/Done)
+  568.9s 78: tap 9 "Send the plan" id= @337,351
+  578.3s 79: tap 9 "More" id= @339,743
+  586.1s 80: close iOS share sheet
+  592.3s 81: tap 9 "Send in Messages" id= @158,743
+  598.4s 82: close iOS share sheet
+  604.2s 83: swipe left
+  610.3s 84: tap 9 "More" id= @339,743
+  616.0s 85: close iOS share sheet
+  622.2s 86: back (Close/Cancel/Done)
+  628.1s 87: tap 9 "Share this night" id=square.and.arrow.up @364,90
+  633.9s 88: swipe down (dismiss)
+  638.3s chaos finished: 88 steps, no crash, hang or blank screen
+  638.4s probe chaos-end: 104 elements, snapshot 0.1 s
+  638.9s screenshot 01-chaos-end
+  639.0s app_errors reported by the app: 20
+  639.0s hangs: 2026-12-25T16:28:11.652Z main thread blocked 6.2 s
+

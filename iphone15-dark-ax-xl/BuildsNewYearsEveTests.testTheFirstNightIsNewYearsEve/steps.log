@@ -1,0 +1,170 @@
+    1.5s start BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve cell=iphone15-dark-ax-xl
+   26.2s launch scenario=empty args=-LoreFakeServer empty -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreNewYearsNow 2028-01-01T11:00:00
+   35.8s probe opens-on-the-night: 43 elements, snapshot 1.7 s
+   36.5s screenshot 01-opens-on-the-night
+   50.2s tap Add a stop
+   56.7s tap field Search a place
+   59.1s type "Ramen House"
+   67.9s tap add stop Ramen House
+   79.4s tap Add a stop
+   84.2s tap field Search a place
+   86.5s type "Corner Bar"
+   93.3s tap add stop Corner Bar
+  103.3s tap Add a stop
+  116.8s tap field Search a place
+  130.0s type "Jazz Cellar"
+  136.3s tap add stop Jazz Cellar
+  144.6s tap Add a stop
+  151.0s tap field Search a place
+  154.8s type "Wine Bar"
+  161.8s tap add stop Wine Bar
+  170.2s tap Add a stop
+  175.3s tap field Search a place
+  177.7s type "Rooftop party"
+  183.8s tap add stop Rooftop party
+  187.3s probe five-stops: 81 elements, snapshot 0.2 s
+  187.7s screenshot 02-five-stops
+  205.3s revealed "Rank this night →" Button after 2 swipes
+  205.3s slow: 15.5 s scrolling to "Rank this night →" Button
+  208.4s tap Rank this night
+  218.1s tap gut take rank.bucket.loved
+  226.0s tap gut take rank.bucket.loved
+  231.7s tap gut take rank.bucket.loved
+  236.3s tap gut take rank.bucket.fine
+  241.5s tap gut take rank.bucket.loved
+  250.9s (coordinate tap: not hittable after 3 s)
+  250.9s tap compare rank.compare.new
+  251.2s ranking done after 6 answers
+  252.5s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  252.8s probe reveal: 61 elements, snapshot 0.1 s
+  253.1s screenshot 03-reveal
+  262.3s revealed "reveal.done" Button after 2 swipes
+  262.3s slow: 7.9 s scrolling to "reveal.done" Button
+  263.6s tap Done
+  273.1s tap Search for someone
+  281.4s revealed "Search or add" TextField after 1 swipes
+  283.0s tap field Search people
+  284.8s type "maya"
+  289.0s tap add Maya Chen (on Lore)
+  322.6s slow: 28.7 s scrolling to "Search or add" TextField
+  323.9s tap field Search people
+  326.1s type "leo"
+  331.7s tap add Leo Park (on Lore)
+  365.4s slow: 28.8 s scrolling to "Search or add" TextField
+  366.8s tap field Search people
+  369.1s type "Sam Okafor"
+  375.5s tap add Sam Okafor (not on Lore)
+  385.4s tap field Search people
+  387.6s type "Jess Lin"
+  417.5s FAIL: Timed out after 20 s waiting for add Jess Lin (not on Lore)
+  417.7s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,-884
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,-755
+  9 id= "Maya Chen, on Lore, remove" @18,-609
+  9 id= "MC, Maya" @18,-609
+  48 id= "MC" @32,-581
+  43 id=xmark.circle.fill "Close" @86,-611
+  48 id= "Maya" @23,-511
+  9 id= "Leo Park, on Lore, remove" @182,-609
+  9 id= "LP, Leo" @182,-609
+  48 id= "LP" @203,-581
+  43 id=xmark.circle.fill "Close" @250,-611
+  48 id= "Leo" @199,-511
+  48 id= "Ramen House" @34,-455
+  9 id= "New group from Corner Bar" @18,-414
+  43 id=plus "Add" @101,-409
+  48 id= "New group from here" @18,-414
+  48 id= "Corner Bar" @34,-335
+  9 id= "New group from Jazz Cellar" @18,-295
+  43 id=plus "Add" @101,-289
+  48 id= "New group from here" @18,-295
+  48 id= "Jazz Cellar" @34,-215
+  9 id= "New group from Wine Bar" @18,-175
+  43 id=plus "Add" @101,-169
+  48 id= "New group from here" @18,-175
+  48 id= "Wine Bar" @34,-95
+  9 id= "New group from Rooftop party" @18,-55
+  43 id=plus "Add" @101,-50
+  48 id= "New group from here" @18,-55
+  48 id= "Rooftop party" @34,23
+  49 id= "Search people" @85,92
+  9 id=xmark.circle.fill "Clear search" @325,94
+  9 id= "Add Sam Jess Lin as just a name" @18,169
+  43 id=plus "Add" @18,188
+  48 id= "Add “Sam Jess Lin” as just a name" @18,169
+  9 id=who.contacts "Search your contacts too, Continue" @18,263
+  43 id=person.crop.circle.badge.plus "Add People/Follow" @17,354
+  48 id= "Search your contacts too" @94,266
+  48 id= "Continue" @251,367
+  9 id= "Save" @18,535
+  48 id= "Save" @18,535
+  9 id= "Skip" @18,625
+  1 id= "Vertical scroll bar, 4 pages" @352,100
+  1 id= "Vertical scroll bar, 4 pages" @352,100
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  keyboard @0,583
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+  418.7s screenshot failure
+  419.0s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,-884
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,-755
+  9 id= "Maya Chen, on Lore, remove" @18,-609
+  9 id= "MC, Maya" @18,-609
+  48 id= "MC" @32,-581
+  43 id=xmark.circle.fill "Close" @86,-611
+  48 id= "Maya" @23,-511
+  9 id= "Leo Park, on Lore, remove" @182,-609
+  9 id= "LP, Leo" @182,-609
+  48 id= "LP" @203,-581
+  43 id=xmark.circle.fill "Close" @250,-611
+  48 id= "Leo" @199,-511
+  48 id= "Ramen House" @34,-455
+  9 id= "New group from Corner Bar" @18,-414
+  43 id=plus "Add" @101,-409
+  48 id= "New group from here" @18,-414
+  48 id= "Corner Bar" @34,-335
+  9 id= "New group from Jazz Cellar" @18,-295
+  43 id=plus "Add" @101,-289
+  48 id= "New group from here" @18,-295
+  48 id= "Jazz Cellar" @34,-215
+  9 id= "New group from Wine Bar" @18,-175
+  43 id=plus "Add" @101,-169
+  48 id= "New group from here" @18,-175
+  48 id= "Wine Bar" @34,-95
+  9 id= "New group from Rooftop party" @18,-55
+  43 id=plus "Add" @101,-50
+  48 id= "New group from here" @18,-55
+  48 id= "Rooftop party" @34,23
+  49 id= "Search people" @85,92
+  9 id=xmark.circle.fill "Clear search" @325,94
+  9 id= "Add Sam Jess Lin as just a name" @18,169
+  43 id=plus "Add" @18,188
+  48 id= "Add “Sam Jess Lin” as just a name" @18,169
+  9 id=who.contacts "Search your contacts too, Continue" @18,263
+  43 id=person.crop.circle.badge.plus "Add People/Follow" @17,354
+  48 id= "Search your contacts too" @94,266
+  48 id= "Continue" @251,367
+  9 id= "Save" @18,535
+  48 id= "Save" @18,535
+  9 id= "Skip" @18,625
+  1 id= "Vertical scroll bar, 4 pages" @352,100
+  1 id= "Vertical scroll bar, 4 pages" @352,100
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  keyboard @0,583
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+  419.0s FAILED
+  419.0s app_errors reported by the app: 15
+  419.0s hangs: 2026-12-25T17:11:50.654Z main thread blocked 8.5 s
+

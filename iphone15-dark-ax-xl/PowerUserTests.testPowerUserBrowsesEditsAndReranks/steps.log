@@ -1,0 +1,89 @@
+ 3197.9s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15-dark-ax-xl
+ 3210.4s launch scenario=power args=-LoreFakeServer power -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3218.4s probe feed: 108 elements, snapshot 1.2 s
+ 3219.0s screenshot 01-feed
+ 3275.4s slow: 54.6 s scrolling to "feed.react" Button
+ 3279.5s screenshot failure
+ 3279.7s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "friday · dec 25" @20,116
+  48 id= "Lore" @20,66
+  9 id= "Activity" @342,86
+  1 id= "An idea for this weekend: Peter Luger, Williamsburg" @11,-7076
+  9 id= "Lore pick, An idea for this weekend, Peter Luger, Williamsburg" @11,-7076
+  43 id=fork.knife "Food" @25,-6989
+  48 id= "Apple Maps" @33,-6981
+  48 id= "Lore pick" @115,-7062
+  48 id= "An idea for this weekend" @115,-7023
+  48 id= "Peter Luger, Williamsburg" @115,-6855
+  43 id=chevron.right "Forward" @370,-6957
+  9 id= "Invite friends to Lore" @23,-6796
+  43 id=envelope.fill "Get Mail" @44,-6751
+  48 id= "Invite friends to Lore" @105,-6782
+  9 id= "Photo" @39,-1225
+  9 id= "Ramen run" @41,-1063
+  1 id= "Their number 1, score 7.3" @41,-1006
+  48 id= "7.3" @41,-1005
+  48 id= "their #1" @41,-946
+  9 id= "ava, ava" @41,-905
+  1 id= "ava" @41,-905
+  48 id= "A" @57,-895
+  48 id= "ava" @93,-902
+  48 id= "Fri, Dec 18" @41,-857
+  48 id= "Ramen House, then Espresso Stand" @41,-813
+  9 id=feed.react "React" @36,-708
+  43 id=face.smiling "face.smiling" @36,-708
+  9 id=bubble.left "Comments" @103,-709
+  1 id= "Maya: Legendary. Leo: Legendary." @40,-655
+  48 id= "M" @46,-578
+  48 id= "L" @65,-578
+  48 id= "Maya Legendary · Leo Legendary" @89,-655
+  9 id= "More options for @ava" @322,-709
+  43 id=ellipsis "More" @322,-709
+  9 id= "Photo" @39,-449
+  9 id= "Rooftop and ramen" @41,-287
+  1 id= "Your score 9.3" @41,-177
+  48 id= "9.3" @41,-176
+  48 id= "your score" @41,-117
+  9 id= "jules, jules" @41,-76
+  1 id= "jules" @41,-76
+  48 id= "J" @58,-66
+  48 id= "jules" @93,-73
+  48 id= "Fri, Dec 18" @41,-28
+  48 id= "Espresso Stand, then Rooftop Lounge, then Disco Basement, then Wine Bar" @41,15
+  9 id=feed.react "React" @36,196
+  43 id=face.smiling "face.smiling" @36,196
+  9 id=bubble.left "Comments" @103,196
+  9 id= "More options" @322,196
+  43 id=ellipsis "More" @322,196
+  9 id= "Ramen run" @41,411
+  1 id= "Their number 2, score 6.0" @41,469
+  48 id= "6.0" @41,469
+  48 id= "their #2" @41,528
+  9 id= "maya, maya" @41,569
+  1 id= "maya" @41,569
+  48 id= "M" @55,579
+  48 id= "maya" @93,572
+  48 id= "Fri, Dec 18" @41,617
+  48 id= "Disco Basement, then Night Market, then Jazz Cellar" @41,661
+  9 id=feed.react "React" @36,804
+  43 id=face.smiling "face.smiling" @36,804
+  9 id=bubble.left "Comments" @103,803
+  9 id= "More options for @maya" @322,803
+  43 id=ellipsis "More" @322,803
+  9 id= "Photos, 3" @39,887
+  9 id= "3 photos" @159,887
+  1 id= "3 photos" @159,887
+  43 id=photo "Photo" @179,923
+  48 id= "3" @201,921
+  9 id= "Taco Tuesday" @41,1049
+  1 id= "Their number 1, score 6.6" @41,1106
+  48 id= "6.6" @41,1106
+  48 id= "their #1" @41,1165
+  9 id= "noor, noor" @41,1206
+  1 id= "noor" @41,1206
+  48 id= "N" @56,1217
+  48 id= "noor" @93,1209
+  48 id= "Thu, Dec 17" @41,1254
+ 3279.7s FAILED
+ 3279.7s app_errors reported by the app: 13

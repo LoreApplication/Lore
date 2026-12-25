@@ -1,0 +1,60 @@
+ 1105.3s start JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs cell=iphone15-dark-default
+ 1122.7s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -LoreNewYearsNow 2027-12-31T20:00:00
+ 1131.0s tap field 
+ 1133.9s type "Casey"
+ 1137.5s tap Continue
+ 1140.4s tap field you@email.com
+ 1142.2s type "casey@fake.lore"
+ 1145.4s tap field Password
+ 1146.9s type "lorefake1"
+ 1148.6s tap Sign up
+ 1150.2s tap I'm 18 or older
+ 1153.6s probe first-run: 54 elements, snapshot 0.7 s
+ 1154.0s screenshot 01-first-run
+ 1161.3s tap a first-run step
+ 1168.2s tap a first-run step
+ 1175.4s tap a first-run step
+ 1182.6s tap a first-run step
+ 1189.2s tap a first-run step
+ 1196.2s tap a first-run step
+ 1203.3s tap a first-run step
+ 1208.7s probe after-first-run: 77 elements, snapshot 0.2 s
+ 1209.7s screenshot 02-after-first-run
+ 1213.6s screenshot failure
+ 1213.8s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  48 id= "What's yours?" @18,67
+  9 id= "Profile photo" @24,130
+  48 id= "@casey" @80,144
+  9 id=square.and.arrow.up "Share profile" @280,131
+  9 id=gearshape "Settings" @334,131
+  48 id= "Casey" @24,178
+  9 id= "Following" @24,237
+  9 id= "Edit profile" @120,237
+  9 id= "People" @24,315
+  9 id= "Nights" @121,315
+  48 id= "nights" @121,315
+  9 id= "Gallery" @216,315
+  48 id= "gallery" @216,315
+  48 id= "Your people" @24,379
+  48 id= "Log a night and add who was there." @24,422
+  9 id=firstPerson "Log a night" @24,454
+  48 id= "Log a night" @24,454
+  9 id= "Find friends" @162,523
+  1 id= "Vertical scroll bar, 2 pages" @369,94
+  1 id= "Vertical scroll bar, 2 pages" @369,94
+  9 id=intro.full "This is Riley's lore." @0,66
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @30,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @95,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @264,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "C" @332,744
+  48 id= "you" @346,801
+  9 id=tab.add "Log a night" @164,758
+ 1213.8s FAILED
+ 1213.8s app_errors reported by the app: 12

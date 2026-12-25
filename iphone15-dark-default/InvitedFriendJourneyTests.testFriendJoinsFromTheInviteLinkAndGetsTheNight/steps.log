@@ -1,0 +1,95 @@
+  640.4s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15-dark-default
+  648.2s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -LoreFakeContacts Sam Okafor:+12125550177
+  656.7s tap + Log a night
+  664.9s tap Add a stop
+  669.6s tap field Search a place
+  671.9s type "Dante"
+  677.1s tap add stop Dante
+  682.1s tap field Name the night
+  684.3s type "West Village crawl"
+  692.8s tap Add a stop
+  696.8s tap field Search a place
+  698.9s type "Bar Pisellino"
+  704.1s tap add stop Bar Pisellino
+  705.5s probe noah-night: 68 elements, snapshot 0.2 s
+  705.8s screenshot 01-noah-night
+  710.1s tap Rank this night
+  714.7s tap gut take rank.bucket.loved
+  719.3s tap gut take rank.bucket.loved
+  724.1s tap compare rank.compare.new
+  729.2s tap compare rank.compare.new
+  740.3s tap compare rank.compare.new
+  740.9s ranking done after 5 answers
+  743.6s reveal: #1, of your 3 nights, Great night, New #1 night
+  746.9s tap Done
+  755.6s tap Search for someone
+  760.2s tap field Search people
+  762.3s type "Sam"
+  765.8s tap Sam Okafor from Your contacts
+  768.2s probe noah-who-was-there: 51 elements, snapshot 0.2 s
+  768.4s screenshot 02-noah-who-was-there
+  777.2s slow: 7.5 s scrolling to "Save" Button
+  778.3s tap Save
+  779.6s probe noah-send-the-night: 30 elements, snapshot 0.1 s
+  779.9s screenshot 03-noah-send-the-night
+  781.7s tap Send the night to Sam
+  787.2s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=309494e66e1244b6423bd6bb6333f7d3#from=Noah&title=West%20Village%20crawl&when=2026-12-24
+  787.2s invite link: code NOAHFAKE9, token 309494…
+  792.6s share sheet: Copy
+  826.2s probe noah-after-sending: 68 elements, snapshot 0.2 s
+  826.6s screenshot 04-noah-after-sending
+  837.4s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+  850.5s open lore://invite/NOAHFAKE9?t=309494e66e1244…
+  858.9s tap field 
+  860.9s type "Sam"
+  864.7s tap field Username
+  867.4s type "samokafor"
+  871.4s tap Continue
+  872.5s probe sam-sign-up-from-link: 35 elements, snapshot 0.1 s
+  872.8s screenshot 05-sam-sign-up-from-link
+  876.4s tap field you@email.com
+  878.4s type "sam.okafor@fake.lore"
+  881.5s tap field Password
+  883.1s type "lorefake1"
+  885.6s tap Sign up
+  888.4s tap I'm 18 or older
+  904.2s tap a first-run step
+  912.7s tap a first-run step
+  926.5s tap a first-run step
+  934.3s tap a first-run step
+  935.7s system alert "“Lore” would like to access your Contacts.": tapped Continue
+  942.3s tap a first-run step
+  946.0s contacts page: tapped Share All 6 Contacts
+  950.4s tap a first-run step
+  957.5s tap a first-run step
+  967.2s tap a first-run step
+  985.3s screenshot failure
+  985.4s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Without location" @18,105
+  48 id= "You'd fill in your nights by hand." @24,160
+  1 id= "Map of the West Village with three stops: Bar Pisellino at 9:10 PM, Employees Only at 11:05 PM, Smalls at 1:20 AM, and the moon over the last one." @19,201
+  48 id= "the sky over Smalls, 1:20 AM" @172,261
+  48 id= "1" @89,333
+  48 id= "Bar Pisellino" @126,431
+  48 id= "9:10 pm" @126,447
+  48 id= "2" @151,228
+  48 id= "Employees Only" @188,327
+  48 id= "11:05 pm" @188,343
+  48 id= "3" @322,282
+  48 id= "Smalls" @247,380
+  48 id= "1:20 am" @247,396
+  43 id=moon "Do Not Disturb" @24,533
+  48 id= "No night waiting for you, Lore writes it from where you stopped." @73,534
+  48 id= "No night waiting for you" @73,534
+  48 id= "Lore writes it from where you stopped." @73,552
+  43 id=mappin "Map Pin" @24,582
+  48 id= "No bar names filled in, You'd search for each stop yourself." @73,583
+  48 id= "No bar names filled in" @73,583
+  48 id= "You'd search for each stop yourself." @73,601
+  9 id=perm.changedMind "I changed my mind" @24,733
+  9 id=perm.notNow "Go on without it" @24,801
+  9 id=chevron.left "Back" @16,54
+  1 id= "Step 5 of 6" @154,72
+  985.4s FAILED
+  985.4s app_errors reported by the app: 26

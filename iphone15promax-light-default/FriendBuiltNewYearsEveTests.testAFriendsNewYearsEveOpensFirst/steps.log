@@ -1,0 +1,10 @@
+  574.9s start FriendBuiltNewYearsEveTests.testAFriendsNewYearsEveOpensFirst cell=iphone15promax-light-default
+  592.1s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light -LoreNewYearsNow 2028-01-01T11:00:00 -LoreFakeFriendsNewYearsEve YES
+  599.4s probe mayas-night: 42 elements, snapshot 0.2 s
+  599.7s screenshot 01-mayas-night
+  602.0s tap Later
+  604.5s left Lore and came back
+  615.5s tap tab feed
+  616.7s probe feed-card: 165 elements, snapshot 0.1 s
+  617.0s screenshot 02-feed-card
+  617.1s app_errors reported by the app: 15

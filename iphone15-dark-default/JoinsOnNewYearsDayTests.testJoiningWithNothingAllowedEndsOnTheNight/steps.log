@@ -1,0 +1,30 @@
+  987.3s start JoinsOnNewYearsDayTests.testJoiningWithNothingAllowedEndsOnTheNight cell=iphone15-dark-default
+ 1003.0s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -LoreNewYearsNow 2028-01-01T11:00:00
+ 1009.3s tap field 
+ 1011.2s type "Riley"
+ 1014.3s tap Continue
+ 1017.2s tap field you@email.com
+ 1018.9s type "riley@fake.lore"
+ 1022.4s tap field Password
+ 1024.5s type "lorefake1"
+ 1026.5s tap Sign up
+ 1028.3s tap I'm 18 or older
+ 1033.8s probe first-run: 54 elements, snapshot 0.5 s
+ 1034.2s screenshot 01-first-run
+ 1042.9s tap a first-run step
+ 1047.8s tap a first-run step
+ 1054.7s tap a first-run step
+ 1060.2s tap a first-run step
+ 1065.3s tap a first-run step
+ 1069.9s tap a first-run step
+ 1075.2s tap a first-run step
+ 1076.7s system alert "“Lore” Would Like to Send You Notifications": tapped Don’t Allow
+ 1082.4s tap a first-run step
+ 1086.7s probe new-years-eve: 41 elements, snapshot 0.1 s
+ 1087.0s screenshot 02-new-years-eve
+ 1089.9s tap Close
+ 1091.9s tap tab feed
+ 1093.1s probe feed-card: 64 elements, snapshot 0.1 s
+ 1093.4s screenshot 03-feed-card
+ 1096.3s left Lore and came back
+ 1103.6s app_errors reported by the app: 9

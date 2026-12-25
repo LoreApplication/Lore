@@ -1,0 +1,71 @@
+    1.1s start ChaosTests.testRandomWalk cell=chaos-101
+    1.1s chaos seed=101 minutes=10.0 scenario=power
+   73.6s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+  110.7s STALL at step 1 (recovered): UI answered in 23.9 s, then 0.2 s; watchdog: 2026-12-25T16:11:11.129Z main thread blocked 16.3 s; 2026-12-25T16:11:30.760Z main thread blocked 6.3 s; after: launch
+  113.8s 1: swipe up
+  121.0s 2: swipe down
+  132.0s 3: tap 43 "Comment Left" id=bubble.left @136,828
+  138.8s 4: back (swipe down)
+  148.3s 5: tap 43 "" id= @134,538
+  154.9s 6: tap 9 "Try this night" id=night.try @201,662
+  163.1s 7: tap 9 "Open in Apple Maps" id=plan.maps @201,709
+  170.4s 8: back (Close/Cancel/Done)
+  284.0s screenshot failure
+  284.9s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id= "Cover photo" @16,120
+  48 id= "Thu, Dec 24, Bushwick, NY, 2h" @24,422
+  48 id= "Dumplings, then dancing" @24,444
+  48 id= "Sky over Disco Basement at 10 PM: full moon, Orion." @24,529
+  1 id= "Their number 1, score 9.2" @24,542
+  48 id= "9.2" @24,542
+  48 id= "their #1" @24,581
+  9 id= "maya, maya with Leo" @102,547
+  1 id= "maya" @102,552
+  48 id= "M" @113,560
+  48 id= "maya with Leo" @146,560
+  9 id=night.try "Try this night" @16,635
+  48 id= "Try this night" @16,635
+  9 id= "You were there. Add your side →" @24,697
+  9 id=feed.react "React" @24,749
+  43 id=face.smiling "face.smiling" @25,761
+  48 id= "React" @55,764
+  9 id= "Comments" @105,749
+  43 id=bubble.left "Comment Left" @107,761
+  48 id= "2" @139,759
+  9 id= "More options for @maya" @353,749
+  43 id=ellipsis "More" @353,749
+  1 id= "Leo: Legendary. Dana: Legendary. And others." @23,797
+  48 id= "L" @32,809
+  48 id= "D" @47,809
+  48 id= "S" @64,809
+  48 id= "Leo Legendary · Dana Legendary and others" @88,797
+  48 id= "The stops" @24,1051
+  48 id= "3 stops" @323,1051
+  9 id= "Stop 1, Dumpling House, 7 PM" @34,1086
+  48 id= "1" @34,1102
+  48 id= "Dumpling House" @74,1105
+  48 id= "7 PM" @339,1108
+  9 id= "Stop 2, Corner Bar, 8:30 PM" @34,1144
+  48 id= "2" @34,1160
+  48 id= "Corner Bar" @74,1163
+  48 id= "8:30 PM" @317,1166
+  9 id= "Stop 3, Disco Basement, 10 PM, the highlight" @34,1202
+  48 id= "3" @34,1218
+  48 id= "Disco Basement" @74,1221
+  43 id=star.fill "Favorite" @203,1225
+  48 id= "10 PM" @332,1224
+  48 id= "Photos" @24,1290
+  48 id= "2" @370,1290
+  9 id= "Photo 1 of 2" @24,1319
+  9 id= "Photo 2 of 2" @89,1319
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  9 id=xmark "Close" @16,68
+  9 id=square.and.arrow.up "Share this night" @342,68
+  48 id= "Dumplings, then dancing" @129,79
+  284.9s FAILED
+  285.0s app_errors reported by the app: 17
+  285.0s hangs: 2026-12-25T16:11:11.129Z main thread blocked 16.3 s
+2026-12-25T16:11:30.760Z main thread blocked 6.3 s
+

@@ -1,0 +1,60 @@
+ 2707.7s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=iphone15-light-ax-xl
+ 2714.4s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 2721.8s tap + Log a night
+ 2728.3s tap Add a stop
+ 2732.3s tap field Search a place
+ 2734.3s type "Wine Bar"
+ 2739.5s tap add stop Wine Bar
+ 2744.3s tap field Name the night
+ 2746.3s type "Offline night"
+ 2747.3s network: OFFLINE
+ 2754.4s tap Add a stop
+ 2758.7s tap field Search a place
+ 2761.0s type "Slice Shop"
+ 2766.2s tap add stop Slice Shop
+ 2767.5s probe logging-offline: 69 elements, snapshot 0.1 s
+ 2767.7s screenshot 01-logging-offline
+ 2772.0s revealed "Rank this night →" Button after 1 swipes
+ 2777.5s tap Rank this night
+ 2793.1s tap gut take rank.bucket.loved
+ 2804.3s tap gut take rank.bucket.loved
+ 2822.6s tap compare rank.compare.new
+ 2884.1s slow: 7.5 s found Button (First Match)
+ 2892.7s tap compare rank.compare.new
+ 2926.2s tap compare rank.compare.new
+ 2931.2s tap compare rank.compare.new
+ 2931.7s ranking done after 6 answers
+ 2933.0s reveal: #1, of your 9 nights, Great night, New #1 night
+ 2943.9s revealed "reveal.done" Button after 2 swipes
+ 2943.9s slow: 9.5 s scrolling to "reveal.done" Button
+ 2952.9s tap Done
+ 2970.1s slow: 12.9 s found Button (First Match)
+ 2974.6s tap Done on Who was there?
+ 2990.9s tap Done on the share card
+ 2995.1s probe offline-banner: 239 elements, snapshot 0.5 s
+ 2996.7s screenshot 02-offline-banner
+ 2996.7s network: online
+ 3001.0s tap dismiss the banner
+ 3006.8s tap tab feed
+ 3015.4s revealed "feed.react" Button after 1 swipes
+ 3017.4s tap React Legendary, back online
+ 3024.0s tap Legendary
+ 3027.8s probe back-online: 159 elements, snapshot 0.1 s
+ 3028.2s screenshot 03-back-online
+ 3030.1s tap tab profile
+ 3035.1s tap Profile's Nights tab
+ 3039.0s tap Offline night on the Nights tab
+ 3048.3s tap •••
+ 3058.5s slow: 10.2 s found Button (First Match)
+ 3065.5s tap Edit details on Offline night
+ 3084.7s offline night reached the server after reconnecting
+ 3085.0s probe offline-night-after-reconnect: 133 elements, snapshot 0.3 s
+ 3085.3s screenshot 04-offline-night-after-reconnect
+ 3103.3s tap Cancel
+ 3103.4s app_errors reported by the app: 22
+ 3103.4s hangs: 2026-12-26T16:36:03.844Z main thread blocked 11.7 s
+2026-12-26T16:36:16.922Z main thread blocked 13.1 s
+2026-12-26T16:37:40.267Z main thread blocked 5.8 s
+2026-12-26T16:37:55.162Z main thread blocked 8.7 s
+2026-12-26T16:39:25.759Z main thread blocked 7.3 s
+

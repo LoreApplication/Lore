@@ -1,0 +1,89 @@
+ 3182.7s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=se3-light-ax-xl
+ 3190.9s launch scenario=power args=-LoreFakeServer power -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3197.3s probe feed: 108 elements, snapshot 0.5 s
+ 3198.1s screenshot 01-feed
+ 3257.4s slow: 57.8 s scrolling to "feed.react" Button
+ 3263.0s screenshot failure
+ 3263.1s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "saturday · dec 26" @20,116
+  48 id= "Lore" @20,66
+  9 id= "Activity" @342,86
+  48 id= "Out last night?" @42,-7703
+  9 id=logCard.close "Not last night" @330,-7715
+  9 id=logCard.log "Log it" @42,-7582
+  1 id= "An idea for tonight: Skinny Dennis, Williamsburg" @12,-7493
+  9 id= "Lore pick, An idea for tonight, Skinny Dennis, Williamsburg" @12,-7493
+  43 id=wineglass "wineglass" @26,-7433
+  48 id= "Apple Maps" @34,-7425
+  48 id= "Lore pick" @116,-7479
+  48 id= "An idea for tonight" @116,-7440
+  48 id= "Skinny Dennis, Williamsburg" @116,-7327
+  43 id=chevron.right "Forward" @369,-7401
+  9 id= "Photo" @40,-1057
+  9 id= "Rooftop and ramen" @42,-895
+  1 id= "Your score 9.3" @42,-784
+  48 id= "9.3" @42,-784
+  48 id= "your score" @42,-725
+  9 id= "jules, jules" @42,-684
+  1 id= "jules" @42,-684
+  48 id= "J" @58,-673
+  48 id= "jules" @94,-681
+  48 id= "Sat, Dec 19" @42,-636
+  48 id= "Espresso Stand, then Rooftop Lounge, then Disco Basement, then Wine Bar" @42,-592
+  9 id=feed.react "React" @37,-411
+  43 id=face.smiling "face.smiling" @37,-411
+  9 id=bubble.left "Comments" @103,-411
+  9 id= "More options" @322,-411
+  43 id=ellipsis "More" @322,-411
+  9 id= "Ramen run" @42,-195
+  1 id= "Their number 2, score 6.0" @42,-138
+  48 id= "6.0" @42,-138
+  48 id= "their #2" @42,-79
+  9 id= "maya, maya" @42,-38
+  1 id= "maya" @42,-38
+  48 id= "M" @55,-27
+  48 id= "maya" @94,-35
+  48 id= "Sat, Dec 19" @42,9
+  48 id= "Disco Basement, then Night Market, then Jazz Cellar" @42,53
+  9 id=feed.react "React" @37,196
+  43 id=face.smiling "face.smiling" @37,196
+  9 id=bubble.left "Comments" @103,196
+  9 id= "More options for @maya" @322,196
+  43 id=ellipsis "More" @322,196
+  9 id= "Photos, 3" @40,279
+  9 id= "3 photos" @158,279
+  1 id= "3 photos" @158,279
+  43 id=photo "Photo" @179,316
+  48 id= "3" @200,314
+  9 id= "Taco Tuesday" @42,441
+  1 id= "Their number 1, score 6.6" @42,499
+  48 id= "6.6" @42,499
+  48 id= "their #1" @42,558
+  9 id= "noor, noor" @42,599
+  1 id= "noor" @42,599
+  48 id= "N" @57,609
+  48 id= "noor" @94,602
+  48 id= "Fri, Dec 18" @42,647
+  48 id= "Disco Basement, then Noodle Bar, then Ramen House" @42,691
+  9 id=feed.react "React" @37,834
+  43 id=face.smiling "face.smiling" @37,834
+  9 id=bubble.left "Comments" @103,833
+  9 id= "More options for @noor" @322,833
+  43 id=ellipsis "More" @322,833
+  9 id= "Date night" @42,1049
+  1 id= "Their number 1, score 8.2" @42,1106
+  48 id= "8.2" @42,1106
+  48 id= "their #1" @42,1165
+  9 id= "kai, kai" @42,1206
+  1 id= "kai" @42,1206
+  48 id= "K" @57,1217
+  48 id= "kai" @94,1210
+  48 id= "Thu, Dec 17" @42,1254
+  48 id= "Taco Spot, then Slice Shop" @42,1299
+  9 id=feed.react "React" @37,1403
+  43 id=face.smiling "face.smiling" @37,1403
+  9 id=bubble.left "Comments" @103,1403
+  1 id= "Maya: Legendary." @41,1457
+ 3263.1s FAILED
+ 3263.1s app_errors reported by the app: 13

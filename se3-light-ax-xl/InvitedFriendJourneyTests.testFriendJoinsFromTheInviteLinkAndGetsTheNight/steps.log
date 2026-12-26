@@ -1,0 +1,249 @@
+  790.2s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=se3-light-ax-xl
+  797.9s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeContacts Sam Okafor:+12125550177
+  806.1s tap + Log a night
+  813.0s tap Add a stop
+  817.0s tap field Search a place
+  818.8s type "Dante"
+  823.8s tap add stop Dante
+  828.7s tap field Name the night
+  830.5s type "West Village crawl"
+  839.7s tap Add a stop
+  843.2s tap field Search a place
+  846.0s type "Bar Pisellino"
+  851.2s tap add stop Bar Pisellino
+  852.5s probe noah-night: 65 elements, snapshot 0.1 s
+  852.8s screenshot 01-noah-night
+  888.0s slow: 33.6 s scrolling to "Rank this night →" Button
+  919.9s slow: 30.3 s scrolling to "Rank this night →" Button
+  921.2s tap Rank this night
+  925.7s tap gut take rank.bucket.loved
+  930.5s tap gut take rank.bucket.loved
+  935.8s tap compare rank.compare.new
+  941.0s tap compare rank.compare.new
+  953.9s tap compare rank.compare.new
+  954.6s ranking done after 5 answers
+  956.8s reveal: #1, of your 3 nights, Great night, New #1 night
+  966.3s revealed "reveal.done" Button after 2 swipes
+  966.3s slow: 7.7 s scrolling to "reveal.done" Button
+  967.8s tap Done
+  976.5s tap Search for someone
+  981.4s tap field Search people
+  983.1s type "Sam"
+  986.3s tap Sam Okafor from Your contacts
+  988.3s probe noah-who-was-there: 51 elements, snapshot 0.2 s
+  988.6s screenshot 02-noah-who-was-there
+  995.5s revealed "Save" Button after 2 swipes
+  995.5s slow: 5.7 s scrolling to "Save" Button
+  996.5s tap Save
+  997.7s probe noah-send-the-night: 30 elements, snapshot 0.1 s
+  997.9s screenshot 03-noah-send-the-night
+  999.8s tap Send the night to Sam
+  999.9s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=7eb88d850e10ff5e68837cf372a71781#from=Noah&title=West%20Village%20crawl&when=2026-12-25
+  999.9s invite link: code NOAHFAKE9, token 7eb88d…
+ 1008.9s share sheet: Copy
+ 1045.6s probe noah-after-sending: 68 elements, snapshot 0.1 s
+ 1046.0s screenshot 04-noah-after-sending
+ 1060.3s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1072.0s open lore://invite/NOAHFAKE9?t=7eb88d850e10ff…
+ 1080.0s tap field 
+ 1081.8s type "Sam"
+ 1085.0s tap field Username
+ 1087.5s type "samokafor"
+ 1091.3s tap Continue
+ 1092.7s probe sam-sign-up-from-link: 43 elements, snapshot 0.3 s
+ 1093.2s screenshot 05-sam-sign-up-from-link
+ 1096.1s tap field you@email.com
+ 1098.3s type "sam.okafor@fake.lore"
+ 1104.6s revealed "Password" SecureTextField after 1 swipes
+ 1105.9s tap field Password
+ 1107.7s type "lorefake1"
+ 1110.4s tap Sign up
+ 1113.5s tap I'm 18 or older
+ 1130.3s revealed "firstRun.next" Button after 1 swipes
+ 1131.2s tap a first-run step
+ 1139.7s tap a first-run step
+ 1153.6s tap a first-run step
+ 1161.7s revealed "firstRun.quiet" Button after 1 swipes
+ 1162.3s tap a first-run step
+ 1169.9s tap a first-run step
+ 1171.2s system alert "“Lore” would like to access your Contacts.": tapped Continue
+ 1177.1s screen (tabs covered after sign-up):
+  2 id= "Lore" @0,0
+  1 id= "Step 4 of 6" @155,80
+  9 id=chevron.left "Back" @16,62
+  48 id= "Lore's better with your people." @20,114
+  48 id= "See which of your contacts are here." @20,238
+  48 id= "Matched privately. Sends coded numbers, no names. Nothing is posted, and nobody is told." @20,410
+  9 id= "Privacy Policy" @20,670
+  9 id=perm.cta "Continue" @20,738
+  1 id= "Vertical scroll bar, 2 pages" @369,134
+  1 id= "Vertical scroll bar, 2 pages" @369,134
+ 1179.1s contacts page: tapped Share All 6 Contacts
+ 1187.0s revealed "perm.notNow" Button after 1 swipes
+ 1187.6s tap a first-run step
+ 1197.8s revealed "perm.cta" Button after 1 swipes
+ 1198.4s tap a first-run step
+ 1200.3s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+ 1208.7s revealed "perm.cta" Button after 1 swipes
+ 1209.4s tap a first-run step
+ 1210.8s system alert "“Lore” Would Like to Send You Notifications": tapped Allow
+ 1216.5s tap a first-run step
+ 1221.5s probe sam-night-claimed: 34 elements, snapshot 0.1 s
+ 1221.8s screenshot 06-sam-night-claimed
+ 1224.2s tap Later
+ 1230.1s claim shown: Noah added you to a night (sheet)
+ 1231.8s tap tab feed
+ 1237.5s probe sam-feed-tagged: 133 elements, snapshot 0.4 s
+ 1237.9s screenshot 07-sam-feed-tagged
+ 1240.8s tap add the night (You were there. Add your side →)
+ 1247.6s probe sam-after-add: 36 elements, snapshot 0.1 s
+ 1248.0s screenshot 08-sam-after-add
+ 1252.7s tap gut take rank.bucket.loved
+ 1257.3s tap gut take rank.bucket.loved
+ 1263.0s tap compare rank.compare.new
+ 1263.3s ranking done after 3 answers
+ 1263.4s probe sam-reveal: 51 elements, snapshot 0.1 s
+ 1263.7s screenshot 09-sam-reveal
+ 1271.7s revealed "reveal.done" Button after 2 swipes
+ 1271.7s slow: 6.6 s scrolling to "reveal.done" Button
+ 1272.7s tap Done
+ 1275.1s tap tab profile
+ 1276.4s probe sam-nights: 86 elements, snapshot 0.1 s
+ 1276.7s screenshot 10-sam-nights
+ 1291.0s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeContacts Sam Okafor:+12125550177
+ 1301.8s tap tab profile
+ 1340.5s FAIL: Timed out after 30 s waiting for Sam (his account) in Your people
+ 1340.7s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 7 pages" @369,94
+  1 id= "Vertical scroll bar, 7 pages" @369,94
+  9 id= "Profile photo" @24,80
+  9 id=square.and.arrow.up "Share profile" @280,81
+  9 id=gearshape "Settings" @334,81
+  48 id= "Noah" @24,128
+  48 id= "@noah" @24,208
+  48 id= "Fake account for simulator tests." @24,255
+  48 id= "3 nights" @24,353
+  48 id= "3" @24,353
+  48 id= "nights" @24,405
+  9 id= "Following" @24,448
+  9 id= "Edit profile" @24,507
+  9 id= "People" @24,599
+  9 id= "Nights" @24,654
+  48 id= "nights" @24,654
+  9 id= "Gallery" @24,708
+  48 id= "gallery" @24,708
+  48 id= "Your people" @24,781
+  9 id= "Web" @310,786
+  9 id= "Leo Park, 1 night together" @24,866
+  9 id= "Leo Park, 1 night" @24,866
+  48 id= "L" @49,902
+  48 id= "Leo Park" @100,873
+  48 id= "1 night" @100,923
+  43 id=chevron.right "Forward" @369,911
+  9 id= "Maya Chen, 1 night together" @24,969
+  9 id= "Maya Chen, 1 night" @24,969
+  48 id= "M" @45,1006
+  48 id= "Maya Chen" @100,977
+  48 id= "1 night" @100,1027
+  43 id=chevron.right "Forward" @369,1014
+  9 id= "Sam, 1 night together" @24,1073
+  9 id= "Sam, 1 night" @24,1073
+  48 id= "S" @48,1109
+  48 id= "Sam" @100,1081
+  48 id= "1 night" @100,1131
+  43 id=chevron.right "Forward" @369,1118
+  48 id= "Only you see this, Not on Lore yet" @10,1202
+  43 id=lock "Lock" @17,1268
+  48 id= "Only you see this" @32,1253
+  48 id= "Not on Lore yet" @16,1202
+  9 id= "Sam, not on Lore yet, invite" @24,1307
+  9 id= "Sam, 1 night, Invite" @24,1307
+  48 id= "S" @24,1344
+  43 id=lock "Lock" @65,1385
+  48 id= "Sam" @100,1315
+  48 id= "1 night" @100,1365
+  48 id= "Invite" @114,1412
+  9 id= "Maya, not on Lore yet, invite" @24,1446
+  9 id= "Maya, 1 night, Invite" @24,1446
+  48 id= "M" @24,1484
+  43 id=lock "Lock" @65,1525
+  48 id= "Maya" @100,1454
+  48 id= "1 night" @100,1504
+  48 id= "Invite" @114,1552
+  1 id= "Vertical scroll bar, 3 pages" @369,94
+  1 id= "Vertical scroll bar, 3 pages" @369,94
+  9 id=tab.feed "Feed" @11,746
+ 1342.4s screenshot failure
+ 1342.5s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 7 pages" @369,94
+  1 id= "Vertical scroll bar, 7 pages" @369,94
+  9 id= "Profile photo" @24,80
+  9 id=square.and.arrow.up "Share profile" @280,81
+  9 id=gearshape "Settings" @334,81
+  48 id= "Noah" @24,128
+  48 id= "@noah" @24,208
+  48 id= "Fake account for simulator tests." @24,255
+  48 id= "3 nights" @24,353
+  48 id= "3" @24,353
+  48 id= "nights" @24,405
+  9 id= "Following" @24,448
+  9 id= "Edit profile" @24,507
+  9 id= "People" @24,599
+  9 id= "Nights" @24,654
+  48 id= "nights" @24,654
+  9 id= "Gallery" @24,708
+  48 id= "gallery" @24,708
+  48 id= "Your people" @24,781
+  9 id= "Web" @310,786
+  9 id= "Leo Park, 1 night together" @24,866
+  9 id= "Leo Park, 1 night" @24,866
+  48 id= "L" @49,902
+  48 id= "Leo Park" @100,873
+  48 id= "1 night" @100,923
+  43 id=chevron.right "Forward" @369,911
+  9 id= "Maya Chen, 1 night together" @24,969
+  9 id= "Maya Chen, 1 night" @24,969
+  48 id= "M" @45,1006
+  48 id= "Maya Chen" @100,977
+  48 id= "1 night" @100,1027
+  43 id=chevron.right "Forward" @369,1014
+  9 id= "Sam, 1 night together" @24,1073
+  9 id= "Sam, 1 night" @24,1073
+  48 id= "S" @48,1109
+  48 id= "Sam" @100,1081
+  48 id= "1 night" @100,1131
+  43 id=chevron.right "Forward" @369,1118
+  48 id= "Only you see this, Not on Lore yet" @10,1202
+  43 id=lock "Lock" @17,1268
+  48 id= "Only you see this" @32,1253
+  48 id= "Not on Lore yet" @16,1202
+  9 id= "Sam, not on Lore yet, invite" @24,1307
+  9 id= "Sam, 1 night, Invite" @24,1307
+  48 id= "S" @24,1344
+  43 id=lock "Lock" @65,1385
+  48 id= "Sam" @100,1315
+  48 id= "1 night" @100,1365
+  48 id= "Invite" @114,1412
+  9 id= "Maya, not on Lore yet, invite" @24,1446
+  9 id= "Maya, 1 night, Invite" @24,1446
+  48 id= "M" @24,1484
+  43 id=lock "Lock" @65,1525
+  48 id= "Maya" @100,1454
+  48 id= "1 night" @100,1504
+  48 id= "Invite" @114,1552
+  1 id= "Vertical scroll bar, 3 pages" @369,94
+  1 id= "Vertical scroll bar, 3 pages" @369,94
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @24,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @85,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @256,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "N" @335,739
+  48 id= "you" @342,801
+  9 id=tab.add "Log a night" @164,758
+ 1342.5s FAILED
+ 1342.5s app_errors reported by the app: 50

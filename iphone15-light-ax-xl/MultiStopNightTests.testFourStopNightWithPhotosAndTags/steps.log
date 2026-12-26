@@ -1,0 +1,249 @@
+ 1790.9s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=iphone15-light-ax-xl
+ 1802.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1810.1s tap + Log a night
+ 1817.9s tap Add a stop
+ 1822.0s tap field Search a place
+ 1823.9s type "Ramen House"
+ 1829.3s tap add stop Ramen House
+ 1837.0s tap Add a stop
+ 1840.4s tap field Search a place
+ 1842.4s type "Corner Bar"
+ 1847.3s tap add stop Corner Bar
+ 1855.0s tap Add a stop
+ 1858.1s tap field Search a place
+ 1860.0s type "Jazz Cellar"
+ 1864.7s tap add stop Jazz Cellar
+ 1873.0s tap Add a stop
+ 1876.5s tap field Search a place
+ 1878.7s type "Bagel Place"
+ 1883.7s tap add stop Bagel Place
+ 1888.4s tap field Name the night
+ 1890.4s type "Four stop Friday"
+ 1891.9s probe four-stops: 149 elements, snapshot 0.4 s
+ 1892.2s screenshot 01-four-stops
+ 1895.2s tap stop 1
+ 1899.5s revealed "photos.add" Button after 1 swipes
+ 1900.2s tap photos for stop 1
+ 1919.3s picked photo 1
+ 1924.1s picked photo 2
+ 1925.5s probe photo-picker: 112 elements, snapshot 0.9 s
+ 1925.8s screenshot 02-photo-picker
+ 1931.6s tap picker Done
+ 1938.4s tap Done on the stop's sheet
+ 1971.4s slow: 29.6 s scrolling to "Stop 2: Corner Bar, 8:30 PM. Change" Button
+ 1972.6s tap stop 2
+ 1977.1s revealed "photos.add" Button after 1 swipes
+ 1978.1s tap photos for stop 2
+ 1989.1s picked photo 1
+ 1990.7s probe photo-picker: 112 elements, snapshot 1.0 s
+ 1991.0s screenshot 03-photo-picker
+ 1997.0s tap picker Done
+ 2002.8s tap Done on the stop's sheet
+ 2004.0s probe photos-added: 81 elements, snapshot 0.1 s
+ 2004.4s screenshot 04-photos-added
+ 2008.6s revealed "Rank this night →" Button after 1 swipes
+ 2010.8s tap Rank this night
+ 2015.9s tap gut take rank.bucket.loved
+ 2020.4s tap gut take rank.bucket.loved
+ 2024.7s tap gut take rank.bucket.loved
+ 2029.3s tap gut take rank.bucket.fine
+ 2034.6s tap compare rank.compare.new
+ 2042.0s tap compare rank.compare.new
+ 2049.1s tap compare rank.compare.new
+ 2056.8s tap compare rank.compare.new
+ 2064.2s tap compare rank.compare.new
+ 2069.8s tap compare rank.compare.new
+ 2070.1s ranking done after 10 answers
+ 2071.4s reveal: #1, of your 9 nights, Great night, New #1 night
+ 2071.7s probe reveal: 64 elements, snapshot 0.1 s
+ 2072.0s screenshot 05-reveal
+ 2082.8s revealed "reveal.done" Button after 3 swipes
+ 2082.8s slow: 9.5 s scrolling to "reveal.done" Button
+ 2083.4s tap Done
+ 2092.5s revealed "who.search" Button after 1 swipes
+ 2094.4s tap Search for someone
+ 2099.8s tap field Search people
+ 2101.5s type "maya"
+ 2104.4s tap add Maya Chen (on Lore)
+ 2131.0s slow: 22.7 s scrolling to "Search or add" TextField
+ 2132.0s tap field Search people
+ 2133.7s type "Grandma Rose"
+ 2136.7s tap add Grandma Rose (not on Lore)
+ 2137.8s probe who-was-there: 76 elements, snapshot 0.2 s
+ 2138.5s screenshot 06-who-was-there
+ 2145.9s revealed "Save" Button after 2 swipes
+ 2145.9s slow: 6.2 s scrolling to "Save" Button
+ 2146.9s tap Save
+ 2152.3s revealed "Skip" Button after 1 swipes
+ 2152.8s tap Skip the invite step
+ 2154.5s tap Done on Who was there?
+ 2158.5s tap Done on the new tier's page
+ 2162.1s tap Done on the end page
+ 2217.3s FAIL: Timed out after 20 s waiting for the typed name on the night
+ 2217.7s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 18 pages" @369,94
+  1 id= "Vertical scroll bar, 18 pages" @369,94
+  9 id= "Profile photo" @24,-536
+  9 id=square.and.arrow.up "Share profile" @280,-535
+  9 id=gearshape "Settings, 1 follow request" @334,-535
+  48 id= "Alex Rivera" @24,-488
+  48 id= "@alex" @24,-408
+  48 id= "Fake account for simulator tests." @24,-361
+  48 id= "9 nights" @24,-263
+  48 id= "9" @24,-263
+  48 id= "nights" @24,-211
+  48 id= "4 weeks in a row" @24,-164
+  48 id= "4" @24,-164
+  48 id= "weeks in a row" @24,-112
+  9 id= "Following" @24,-69
+  9 id= "Edit profile" @24,-9
+  9 id= "People" @24,81
+  48 id= "people" @24,81
+  9 id= "Nights" @24,136
+  9 id= "Gallery" @24,191
+  48 id= "gallery" @24,191
+  9 id= "Options for your top night" @344,265
+  43 id=ellipsis "More" @344,265
+  9 id= "#1 all time, Dec 2026: Four stop Friday" @6,258
+  9 id= "Four stop Friday, Dec 2026
+4 stops
+East Village, NY, #1 all time" @6,258
+  48 id= "Four stop Friday" @26,382
+  48 id= "Dec 2026
+4 stops
+East Village, NY" @26,510
+  48 id= "#1 all time" @33,300
+  48 id= "Lately" @18,669
+  9 id= "Lately, Dec 22: Best night of the year" @6,723
+  9 id= "Best night of the year, Dec 22
+2 stops" @6,723
+  48 id= "Best night of the year" @22,795
+  48 id= "Dec 22
+2 stops" @22,911
+  9 id= "Lately, Dec 19: Rooftop and ramen" @6,1017
+  9 id= "Rooftop and ramen, Dec 19
+3 stops" @6,1017
+  48 id= "Rooftop and ramen" @22,1089
+  48 id= "Dec 19
+3 stops" @22,1205
+  9 id= "Lately, Dec 16: Museum, then martinis" @6,1311
+  9 id= "Museum, then martinis, Dec 16
+3 stops" @6,1311
+  48 id= "Museum, then martinis" @22,1383
+  48 id= "Dec 16
+3 stops" @22,1498
+  48 id= "YOUR WEEK" @32,1631
+  9 id=xmark "Hide last week's recap" @332,1628
+  9 id= "Your week. 2 nights out, 6 stops. 3-week streak. See your recap" @32,1676
+  48 id= "2 nights out, 6 stops" @32,1676
+  43 id=flame.fill "Flame" @34,1785
+  48 id= "3-week streak" @68,1785
+  48 id= "See your recap " @32,1827
+  48 id= "Top nights" @18,1925
+  43 id=lock "Lock" @31,2010
+  48 id= "Rank 1 more night to unlock scores" @64,1987
+  1 id= "Rank 2" @30,2111
+  48 id= "#2" @41,2137
+  43 id= "Photos, 2" @22,2103
+  9 id= "Best night of the year" @24,2265
+  1 id= "Loved it" @24,2375
+  48 id= "Loved it" @24,2375
+  48 id= "With Dana" @24,2416
+  48 id= "Tue, Dec 22" @24,2457
+ 2218.1s screenshot failure
+ 2218.5s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 18 pages" @369,94
+  1 id= "Vertical scroll bar, 18 pages" @369,94
+  9 id= "Profile photo" @24,-536
+  9 id=square.and.arrow.up "Share profile" @280,-535
+  9 id=gearshape "Settings, 1 follow request" @334,-535
+  48 id= "Alex Rivera" @24,-488
+  48 id= "@alex" @24,-408
+  48 id= "Fake account for simulator tests." @24,-361
+  48 id= "9 nights" @24,-263
+  48 id= "9" @24,-263
+  48 id= "nights" @24,-211
+  48 id= "4 weeks in a row" @24,-164
+  48 id= "4" @24,-164
+  48 id= "weeks in a row" @24,-112
+  9 id= "Following" @24,-69
+  9 id= "Edit profile" @24,-9
+  9 id= "People" @24,81
+  48 id= "people" @24,81
+  9 id= "Nights" @24,136
+  9 id= "Gallery" @24,191
+  48 id= "gallery" @24,191
+  9 id= "Options for your top night" @344,265
+  43 id=ellipsis "More" @344,265
+  9 id= "#1 all time, Dec 2026: Four stop Friday" @6,258
+  9 id= "Four stop Friday, Dec 2026
+4 stops
+East Village, NY, #1 all time" @6,258
+  48 id= "Four stop Friday" @26,382
+  48 id= "Dec 2026
+4 stops
+East Village, NY" @26,510
+  48 id= "#1 all time" @33,300
+  48 id= "Lately" @18,669
+  9 id= "Lately, Dec 22: Best night of the year" @6,723
+  9 id= "Best night of the year, Dec 22
+2 stops" @6,723
+  48 id= "Best night of the year" @22,795
+  48 id= "Dec 22
+2 stops" @22,911
+  9 id= "Lately, Dec 19: Rooftop and ramen" @6,1017
+  9 id= "Rooftop and ramen, Dec 19
+3 stops" @6,1017
+  48 id= "Rooftop and ramen" @22,1089
+  48 id= "Dec 19
+3 stops" @22,1205
+  9 id= "Lately, Dec 16: Museum, then martinis" @6,1311
+  9 id= "Museum, then martinis, Dec 16
+3 stops" @6,1311
+  48 id= "Museum, then martinis" @22,1383
+  48 id= "Dec 16
+3 stops" @22,1498
+  48 id= "YOUR WEEK" @32,1631
+  9 id=xmark "Hide last week's recap" @332,1628
+  9 id= "Your week. 2 nights out, 6 stops. 3-week streak. See your recap" @32,1676
+  48 id= "2 nights out, 6 stops" @32,1676
+  43 id=flame.fill "Flame" @34,1785
+  48 id= "3-week streak" @68,1785
+  48 id= "See your recap " @32,1827
+  48 id= "Top nights" @18,1925
+  43 id=lock "Lock" @31,2010
+  48 id= "Rank 1 more night to unlock scores" @64,1987
+  1 id= "Rank 2" @30,2111
+  48 id= "#2" @41,2137
+  43 id= "Photos, 2" @22,2103
+  9 id= "Best night of the year" @24,2265
+  1 id= "Loved it" @24,2375
+  48 id= "Loved it" @24,2375
+  48 id= "With Dana" @24,2416
+  48 id= "Tue, Dec 22" @24,2457
+  48 id= "Night Market, then Bagel Place" @24,2502
+  9 id=night.addPeople "Anyone else? Add people" @22,2607
+  9 id= "Anyone else?, Add people" @22,2607
+  43 id=plus "Add" @30,2616
+  48 id= "Anyone else?" @78,2607
+  48 id= "Add people" @78,2657
+  1 id= "0 likes, 0 comments" @26,2720
+  43 id=heart "Love" @26,2724
+  48 id= "0" @70,2720
+  43 id=bubble.left "Comment Left" @106,2722
+  48 id= "0" @154,2720
+  9 id=square.and.arrow.up "Share night" @278,2712
+  9 id= "More for this night" @335,2717
+  43 id=ellipsis "More" @335,2717
+  1 id= "Rank 3" @30,2809
+  48 id= "#3" @41,2835
+  9 id= "Rooftop and ramen" @24,2933
+  1 id= "Loved it" @24,3043
+  48 id= "Loved it" @24,3043
+  48 id= "With Dana" @24,3084
+ 2218.5s FAILED
+ 2218.5s app_errors reported by the app: 21
+ 2218.5s hangs: 2026-12-26T16:25:05.619Z main thread blocked 8.8 s
+

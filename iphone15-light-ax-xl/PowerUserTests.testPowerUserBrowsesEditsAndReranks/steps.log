@@ -1,0 +1,44 @@
+ 3170.3s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15-light-ax-xl
+ 3178.2s launch scenario=power args=-LoreFakeServer power -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3184.7s probe feed: 111 elements, snapshot 0.3 s
+ 3185.0s screenshot 01-feed
+ 3190.0s revealed "feed.react" Button after 1 swipes
+ 3192.6s tap React Legendary on the top night
+ 3195.9s tap Legendary
+ 3215.0s scrolled the feed
+ 3215.2s probe feed-scrolled: 149 elements, snapshot 0.2 s
+ 3215.5s screenshot 02-feed-scrolled
+ 3218.9s tap tab profile
+ 3223.3s probe profile: 182 elements, snapshot 0.1 s
+ 3223.6s screenshot 03-profile
+ 3230.8s tap Profile's Nights tab
+ 3247.5s probe nights-list: 246 elements, snapshot 0.3 s
+ 3247.8s screenshot 04-nights-list
+ 3248.1s probe nights-list size: 246 elements, snapshot 0.3 s
+ 3265.8s tap Profile's Nights tab
+ 3271.7s revealed "#1 all time, Dec 2026: Best night of the year" Button after 1 swipes
+ 3274.8s tap Best night of the year on the Nights tab
+ 3283.7s tap •••
+ 3290.9s slow: 7.2 s found Button (First Match)
+ 3299.1s tap Edit details on Best night of the year
+ 3313.9s slow: 14.7 s found field "night.name"
+ 3324.5s tap field e.g. WV Holiday Bar Crawl
+ 3332.6s type "Best night, edited"
+ 3349.0s revealed "Re-rank night" Button after 1 swipes
+ 3349.0s slow: 6.3 s scrolling to "Re-rank night" Button
+ 3351.9s tap Re-rank night
+ 3353.9s probe rerank: 31 elements, snapshot 0.4 s
+ 3354.5s screenshot 05-rerank
+ 3362.4s tap gut take rank.bucket.loved
+ 3370.9s tap compare rank.compare.new
+ 3377.4s tap compare rank.compare.new
+ 3384.8s tap compare rank.compare.new
+ 3394.6s tap compare rank.compare.new
+ 3404.3s tap compare rank.compare.new
+ 3405.2s ranking done after 6 answers
+ 3425.0s revealed "Save changes" Button after 3 swipes
+ 3425.0s slow: 16.7 s scrolling to "Save changes" Button
+ 3429.2s tap Save changes
+ 3432.5s probe nights-after-edit: 93 elements, snapshot 0.3 s
+ 3433.4s screenshot 06-nights-after-edit
+ 3433.7s app_errors reported by the app: 22

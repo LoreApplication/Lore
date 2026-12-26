@@ -1,0 +1,25 @@
+ 1128.4s start JoinsOnNewYearsDayTests.testJoiningWithNothingAllowedEndsOnTheNight cell=iphone15promax-light-default
+ 1142.1s launch scenario=new args=-LoreFakeServer new -settings.appearance light -LoreNewYearsNow 2028-01-01T11:00:00
+ 1149.0s tap field 
+ 1151.2s type "Riley"
+ 1154.4s tap Continue
+ 1157.8s tap field you@email.com
+ 1159.5s type "riley@fake.lore"
+ 1162.7s tap field Password
+ 1164.6s type "lorefake1"
+ 1166.9s tap Sign up
+ 1169.0s tap I'm 18 or older
+ 1173.1s probe first-run: 54 elements, snapshot 0.5 s
+ 1173.5s screenshot 01-first-run
+ 1184.9s tap a first-run step
+ 1189.3s tap a first-run step
+ 1194.2s tap a first-run step
+ 1199.6s tap a first-run step
+ 1204.1s probe new-years-eve: 41 elements, snapshot 0.1 s
+ 1204.4s screenshot 02-new-years-eve
+ 1207.7s tap Close
+ 1211.4s tap tab feed
+ 1212.7s probe feed-card: 64 elements, snapshot 0.1 s
+ 1213.0s screenshot 03-feed-card
+ 1215.6s left Lore and came back
+ 1223.0s app_errors reported by the app: 9

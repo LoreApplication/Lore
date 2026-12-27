@@ -264,19 +264,12 @@ public enum FirstRunCopy {
     public static let continueAction = "Continue"
     public static let styleTitle = "Make it yours"
     /// The font and color are kept on this phone: friends see the usual ones, so this doesn't say they see yours.
-    public static let styleLine = "Pick the font and color you see on your own profile. Change them anytime in Edit profile."
+    public static let styleLine = "The font and color you see on your profile. Change them anytime."
     public static let styleAction = "Looks good"
     public static let nightsTitle = "Where do you want to start?"
-    public static let nightsLine = "Lore can find past nights in your photos. Or start with a blank page, and look later from your profile."
-    /// Opened later, from the profile.
-    public static let nightsLineLater = "Lore can find past nights in your photos."
-    /// What looking does, before iOS asks. Each is strictly true of the look (`FirstRunNightsModel.find`):
-    /// dates and places are read and grouped on the phone, and no request goes out.
-    public static let nightsPoints = [
-        "Lore looks at when and where your photos were taken.",
-        "That happens on this phone. Nothing is posted or sent to anyone.",
-        "Friends see a night only after you rank it.",
-    ]
+    /// Why Lore asks for photos, and what happens to them. Strictly true of the search
+    /// (`FirstRunNightsModel.find`): it runs on the phone, and no request goes out.
+    public static let nightsLine = "Lore can find your past nights from when and where your photos were taken. The search happens on your phone, and nothing is shared."
     public static let nightsAction = "Look for past nights"
     public static let startFresh = "Start fresh"
     public static let needsATake = "Not ranked yet"
@@ -301,9 +294,7 @@ public enum FirstRunCopy {
     }
     public static let monthsBack = 3
     /// What Add does, over the list.
-    public static let foundNote = "Add keeps these on this phone for you to rank. Friends see a night only after you rank it."
-    /// The same at sign-up, where "Start fresh" is a choice.
-    public static let foundNoteAtSignUp = foundNote + " Start fresh and they wait on your profile."
+    public static let foundNote = "Added nights stay on your phone until you rank them."
     /// The found page's main button. `fromProfile`: opened again from your profile.
     public static func foundAction(_ list: FoundNightsList, fromProfile: Bool = false) -> String {
         let count = list.kept.count

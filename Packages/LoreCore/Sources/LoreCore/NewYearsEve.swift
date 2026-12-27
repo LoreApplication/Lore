@@ -207,7 +207,8 @@ public enum NewYearsEveOnboarding {
     public struct Words: Equatable, Sendable {
         public let overline: String
         public let title: String
-        public let line: String
+        /// Nil: only the usual line, about photos.
+        public let line: String?
     }
 
     /// December 31 to January 7. Nil the rest of the year.
@@ -217,12 +218,12 @@ public enum NewYearsEveOnboarding {
         guard let night = newYearsEveToAskAbout(now: now, calendar: calendar) else { return nil }
         // After midnight, with the night still going.
         guard nightIsOver(night, now: now, calendar: calendar) else { return eve }
-        return Words(overline: overline, title: headline, line: NewYearsEvePromptCopy.message)
+        return Words(overline: overline, title: headline, line: nil)
     }
 
     public static let overline = "NEW YEAR'S EVE"
     public static let headline = "Start with New Year's Eve"
-    public static let eveLine = "Tonight can wait until morning. Start with the nights before it."
+    public static let eveLine = "Tonight can wait until morning."
     /// The night's name on the photos step's list, in place of "Thursday night".
     public static let nightName = "New Year's Eve"
 }

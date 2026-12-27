@@ -59,7 +59,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Past nights at sign-up
 - **Evoke:** choice ("a blank page is fine"). **Avoid:** nights you didn't pick, and a door that shuts.
-- "Look for past nights" or "Start fresh" (Noah, Dec 27 2026; `FoundNightsList` and `FoundNightsShelf` in LoreCore). Photos are asked for only after "Look for past nights". It names what the tap does and sits beside a way on without it, so it isn't a page about a permission. Before iOS asks, the page says what is read, that it stays on the phone, and when friends see a night. Only lines that are strictly true.
+- "Look for past nights" or "Start fresh" (Noah, Dec 27 2026; `FoundNightsList` and `FoundNightsShelf` in LoreCore). Photos are asked for only after "Look for past nights". It names what the tap does and sits beside a way on without it, so it isn't a page about a permission. Before iOS asks, one or two short sentences give the reason and what happens to the photos ("The search happens on your phone, and nothing is shared"). Only what is strictly true.
 - Every found night can be seen and taken off, with Undo. Only the ones left are added, and one taken off isn't offered again.
 - After "Start fresh", one quiet row at the bottom of your own profile opens the same page again ("14 nights are waiting", or "Past nights in your photos" when nothing was looked at). No badge and no push. Its x puts it away for good.
 

@@ -832,27 +832,14 @@ struct FirstRunNightsView: View {
         }
     }
 
-    private static let lit: Set<Int> = [2, 5]
+    private static let lit: Set<Int> = [2, 5, 8, 15]
 
     @ViewBuilder private var ask: some View {
         let words = model.fromProfile ? nil : newYears
         FirstRunHeader(overline: words?.overline, title: words?.title ?? FirstRunCopy.nightsTitle,
-                       line: words?.line ?? (model.fromProfile ? FirstRunCopy.nightsLineLater : FirstRunCopy.nightsLine))
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(FirstRunCopy.nightsPoints.indices, id: \.self) { i in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Image(systemName: ["photo.on.rectangle", "iphone", "person.2"][i])
-                        .font(.system(.subheadline, weight: .semibold)).foregroundColor(PermStyle.check)
-                        .frame(minWidth: 26)
-                        .accessibilityHidden(true)
-                    Text(FirstRunCopy.nightsPoints[i]).font(.system(.subheadline)).foregroundColor(PermStyle.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityElement(children: .combine)
-            }
-        }
+                       line: [words?.line, FirstRunCopy.nightsLine].compactMap { $0 }.joined(separator: " "))
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 4), spacing: 2) {
-            ForEach(0..<8, id: \.self) { i in
+            ForEach(0..<16, id: \.self) { i in
                 IntroNightLights(index: i)
                     .aspectRatio(1, contentMode: .fit)
                     .overlay { if Self.lit.contains(i) { Rectangle().strokeBorder(PermStyle.g1, lineWidth: 3) } }
@@ -887,8 +874,7 @@ struct FirstRunNightsView: View {
     }
 
     @ViewBuilder private var found: some View {
-        let note = model.fromProfile ? FirstRunCopy.foundNote : FirstRunCopy.foundNoteAtSignUp
-        FirstRunHeader(title: FirstRunCopy.foundTitle(model.list), line: model.list.kept.isEmpty ? nil : note,
+        FirstRunHeader(title: FirstRunCopy.foundTitle(model.list), line: model.list.kept.isEmpty ? nil : FirstRunCopy.foundNote,
                        detail: FirstRunCopy.foundSubtitle(model.list, later: model.opensWaiting))
         // Lazy: See all can be months of nights, each with a photo to load.
         LazyVStack(spacing: 14) {

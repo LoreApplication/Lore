@@ -165,9 +165,7 @@ struct NightCoverArt: View {
     var body: some View {
         LNSkyArt(seed: seed, category: nil, showsIcon: false)
             .overlay {
-                if let number = IntroPhotoAddress.number(url) {
-                    IntroPhoto(number: number)
-                } else if let url, let link = URL(string: url) {
+                if let url, let link = URL(string: url) {
                     AsyncImage(url: link) { phase in
                         switch phase {
                         case .success(let image):

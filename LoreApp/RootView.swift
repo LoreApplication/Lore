@@ -2965,6 +2965,8 @@ struct RootView: View {
     /// The check for something to debrief that is out now. A newer one replaces it.
     @State private var debriefCheck: Task<Void, Never>? = nil
     @State private var showOnboarding = false
+    /// First run has closed and led where it leads (`firstRunFinished`), or was done before.
+    @State private var firstRunOver = false
     /// Onboarding's "Log last night" was picked: once that night is logged or skipped, the
     /// past-nights step (connect calendar and photos) comes next, whatever happened (OnboardingPath).
     @State private var pastNightsAfterFirstNight = false
@@ -3041,7 +3043,7 @@ struct RootView: View {
             // Orbit: an inset, not a row under the page, so the page scrolls under its fade and
             // stops above the planets.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                TabBarView(tab: tab, onTab: tapNav, onAdd: { openAddFlowFromPlus() },
+                TabBarView(tab: tab, onTab: tapTab, onAdd: { openAddFlowFromPlus() },
                            activityDot: activity.hasUnread, initial: OrbitNav.initial(for: auth.currentUsername),
                            followRequests: followRequests,
                            collapsed: navCollapsed, onExpand: { FaceliftHaptics.play(.open); setNav(expanded: true) })
@@ -3053,7 +3055,7 @@ struct RootView: View {
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .modifier(TabSkyHost(following: skyFollowing, pulses: skyPulses, covered: skyCovered))
         .modifier(firstStepsHost)
-        .modifier(LoreIntroHost(tab: tab, covered: introCovered))
+        .modifier(FirstTipsHost(model: model, tab: tab, covered: tipsCovered, isLogging: showAddFlow))
         // Overlapping nights (flag on): "You and Sam were both at Le Bain", once, after the add
         // flow has closed. A tap or a few seconds puts it away.
         .overlay(alignment: .bottom) {
@@ -3092,27 +3094,11 @@ struct RootView: View {
         showAddFlow || showDebrief || showOnboarding || showPastNights || activityOverFeed
     }
 
-    /// Something is over the tabs, or about to be: the full first pages wait (LoreIntroStore.swift).
-    private var introCovered: Bool {
-        skyCovered || openNight != nil || auth.pendingNightId != nil || profileSheet != nil
-            || debriefEditId != nil || whatsNew != nil
-    }
-
-    /// A tap in the nav. The first time it opens You, the page comes up full (`openFullYou`); on You
-    /// already, it moves that along.
-    private func tapNav(_ tapped: AppTab) {
-        let opensYou = tapped == .profile && tab != .profile
-        if tapped == .profile && !opensYou { LoreIntroStore.shared.touched() }
-        tapTab(tapped)
-        // Now, not on the next update: the real page would flash first.
-        LoreIntroStore.shared.show(tab: mainNav.resolve(tapped), covered: introCovered)
-        if opensYou { openFullYou() }
-    }
-
-    /// The first time someone new opens You: a full page that lets go into theirs. False when it isn't.
-    @discardableResult
-    private func openFullYou() -> Bool {
-        LoreIntroStore.shared.openedYou(nightCount: model.db.evenings.count)
+    /// Something other than logging is over the tabs, or about to be: the first-open tips wait.
+    private var tipsCovered: Bool {
+        if !firstRunOver || showOnboarding || showDebrief || showPastNights || activityOverFeed { return true }
+        if openNight != nil || auth.pendingNightId != nil || profileSheet != nil { return true }
+        return compareSource != nil || debriefEditId != nil || whatsNew != nil || addedNight.shown != nil
     }
 
     /// Shows a line over the feed for two seconds, as Explore does. A newer one takes its place.
@@ -3189,7 +3175,6 @@ struct RootView: View {
                         onAddPastNights: { showPastNights = true },
                         onFollowRequests: { followRequests = $0 },
                         visit: profileVisits)
-                .modifier(YouIntroOverlay())
         }, profileScrollsItself: true)
     }
 
@@ -3319,13 +3304,11 @@ struct RootView: View {
 
     /// First run is over. Someone who came from a friend's night goes to that night
     /// (`openPendingNight` opens it once this cover is gone; a claimed one has its own sheet).
-    /// January 1 to 7, straight to building New Year's Eve. Otherwise your profile, which opens full
-    /// and lets go into yours (LoreIntroStore.swift). After a friend's night or New Year's Eve, that
-    /// waits for the first tap on You.
+    /// January 1 to 7, straight to building New Year's Eve. Otherwise your own profile, with the name,
+    /// font and color you just picked.
     private func firstRunFinished() {
         let cameForANight = self.cameForANight
-        // The name is kept only when the account was made on this phone.
-        LoreIntroStore.shared.firstRunFinished(isNewAccount: !FirstRunName.kept.isEmpty)
+        firstRunOver = true
         // A claimed night's sheet comes up now (`AddedNightPresenter`), so it needs no keeping.
         if auth.pendingNightId == nil { HeldNight().keep(nil) }
         if auth.pendingNightId != nil { return }
@@ -3335,7 +3318,8 @@ struct RootView: View {
             openNewYearsEve(night)
         } else {
             tab = .profile
-            if cameForANight || !openFullYou() { OwnProfileRouter.shared.request = .init() }
+            // With nights already on it, the page opens on them by itself.
+            if cameForANight || model.db.evenings.isEmpty { OwnProfileRouter.shared.request = .init() }
         }
     }
 
@@ -3388,6 +3372,7 @@ struct RootView: View {
                 // "Link my nights with friends automatically" for this account, from the server
                 // (overlapping nights flag only), before the save path needs it.
                 Task { await AutoLinkNightsModel.refreshSignedInAccount() }
+                firstRunOver = Onboarding.isDone
                 if !Onboarding.isDone {
                     // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                     markMorningDebriefShown()

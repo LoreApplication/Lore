@@ -751,6 +751,8 @@ struct LogNightView: View {
                 }
                 // Which night, where you went, its name, who sees it.
                 VStack(alignment: .leading, spacing: 9) {
+                    // The first time someone new adds a night, until it's tapped away.
+                    FirstTipSlot(.log)
                     LNNightChoices(date: $flow.date, now: now, openedOn: openedOn)
                     if let note { Text(note).lnMono(11.5).foregroundColor(LN.text2) }
                     if !flow.stops.isEmpty {

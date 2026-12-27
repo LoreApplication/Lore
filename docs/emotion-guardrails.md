@@ -64,12 +64,12 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - Every found night can be seen and taken off, with Undo. Only the ones left are added, and one taken off isn't offered again.
 - After "Start fresh", one quiet row at the bottom of your own profile opens the same page again ("14 nights are waiting", or "Past nights in your photos" when nothing was looked at). No badge and no push. Its x puts it away for good.
 
-### The full first pages
-- **Evoke:** "I want that" ("This is Riley's lore. What's yours?"). **Avoid:** a tutorial, and any doubt whose page it is.
-- The first time a new account opens You, it's a made-up person's six months of nights. It lets go calmly, a few pieces at a time, into their own page with "What's yours?" over it and the page's own one button (Noah, Dec 23 2026; `LoreIntro` in LoreCore). The feed does the same once, shorter, if nothing's in it.
-- No steps, arrows, tips, Next or Skip. Any touch moves it along, the nav always works, and leaving ends it. Once per account, only where the account was made, never for someone with 3 nights.
-- Their name is on it, with the Example tag. It's all in the app: nothing is loaded, saved, counted or opened.
-- Slow fades only. Reduce Motion gets one fade; VoiceOver gets one sentence, then the real page.
+### First-open tips
+- **Evoke:** "I know what this is." **Avoid:** a tutorial, and any doubt about who sees what.
+- The first time someone new opens Feed, Explore, Lists, their profile and the log, one small card says what it's for and the one thing to do, in two very short sentences at most (Noah, Dec 27 2026; `FirstTips` in LoreCore). One at a time, once per account on this phone, gone with a tap or on leaving. Never for someone who already had a night logged.
+- No steps, counts, arrows or dimmed screens. It waits for anything that's open and for cards about a real night; the feed's guide, "Been out lately?" and Invite wait for it.
+- Every line is true of what Lore does: who sees a night matches the privacy policy.
+- Nothing made-up is shown as if it were someone's page. Sign-up ends on your own profile.
 
 ### Profile
 - **Evoke:** self-expression. **Avoid:** a popularity contest.

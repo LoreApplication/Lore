@@ -203,8 +203,12 @@ struct SBStopRef: Codable {
     let sortOrder: Int?
     /// The starred stop. Its first photo is the night's cover until one is chosen.
     var highlight: Bool? = nil
+    /// With the name, which place it is (`stopPlaceChanged`).
+    var subtype: String? = nil
+    var latitude: Double? = nil
+    var longitude: Double? = nil
     enum CodingKeys: String, CodingKey {
-        case id, name, highlight
+        case id, name, highlight, subtype, latitude, longitude
         case nightId = "night_id"
         case sortOrder = "sort_order"
     }
@@ -425,12 +429,23 @@ func stopRowsWithoutCoordinates(_ rows: [[String: Any]]) -> [[String: Any]] {
     }
 }
 
+/// Whether a saved stop is at another place than its row says ("Change place"): another name, someone's
+/// place or no longer, or another map spot. A stop with no spot here says nothing about the row's.
+func stopPlaceChanged(_ mine: SyncStop, from saved: SBStopRef) -> Bool {
+    if let name = saved.name, !sameStopName(name, mine.name) { return true }
+    let isPrivate = PrivatePlace.isPrivate(subtype: mine.subtype)
+    if isPrivate != PrivatePlace.isPrivate(subtype: saved.subtype) { return true }
+    guard !isPrivate, let lat = mine.latitude, let lng = mine.longitude else { return false }
+    guard let savedLat = saved.latitude, let savedLng = saved.longitude else { return true }
+    return abs(lat - savedLat) > 0.000_001 || abs(lng - savedLng) > 0.000_001
+}
+
 /// Fields an existing stop row can change in Edit Night. The id stays, and rank columns are left alone.
 func stopDetailPatch(_ stop: SyncStop, sortOrder: Int) -> [String: Any] {
     var row = stopRowBody(stop, nightId: "", sortOrder: sortOrder, includeRanking: false)
     row.removeValue(forKey: "id")
     row.removeValue(forKey: "night_id")
-    // Coordinates are set when the stop is first saved; an edit doesn't move the place.
+    // The app may not update coordinates: "Change place" sends the whole place (`setStopPlace`).
     row.removeValue(forKey: "latitude")
     row.removeValue(forKey: "longitude")
     return row
@@ -4356,7 +4371,7 @@ final class SupabaseAPI {
             do { try await markWantToTryDone(matching: logged) } catch { /* best effort */ }
         }
 
-        try await patchStops(plan.update, nightId: nightId)
+        try await patchStops(plan.update, saved: refs, nightId: nightId)
 
         if !plan.deleteIds.isEmpty {
             // BB-36: read the removed stops' photos while their rows still name the stop. Once
@@ -4376,10 +4391,15 @@ final class SupabaseAPI {
         }
     }
 
-    /// The details (time, highlight, name, place in the night) of stops that have a row already.
-    private func patchStops(_ writes: [StopWrite], nightId: String) async throws {
+    /// The details (time, highlight, name, place in the night) of stops that have a row already, after
+    /// the place of any that moved. `saved` is what the server had.
+    private func patchStops(_ writes: [StopWrite], saved: [SBStopRef], nightId: String) async throws {
+        let before = Dictionary(saved.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         for write in writes {
             do {
+                if let old = before[write.stop.id.lowercased()], stopPlaceChanged(write.stop, from: old) {
+                    try await setStopPlace(write.stop, from: old)
+                }
                 _ = try await call("/rest/v1/stops", method: "PATCH",
                                    params: ["id": "eq.\(write.stop.id)", "night_id": "eq.\(nightId)"],
                                    body: stopDetailPatch(write.stop, sortOrder: write.sortOrder),
@@ -4396,7 +4416,52 @@ final class SupabaseAPI {
         guard isServerUUID(nightId), !ordered.isEmpty else { return }
         let refs = try await fetchStopRefs(nightIds: [nightId])
         try await patchStops(planEditedStopSync(ordered: ordered, serverStopIds: refs.map { $0.id }).update,
-                             nightId: nightId)
+                             saved: refs, nightId: nightId)
+    }
+
+    // MARK: Changing a saved stop's place
+
+    /// Whether the server has `set_stop_place` (supabase/migrations/20261227230000_change_stop_place.sql).
+    /// Nil until it has answered. Internal so tests can put it back.
+    var stopPlaceIsLive: Bool? = nil
+
+    /// Asks with no stop, which changes nothing. False when it isn't there, or couldn't be asked: Edit
+    /// night then has no "Change place".
+    func canChangeStopPlace() async -> Bool {
+        if stopPlaceIsLive == true { return true }
+        guard isLoggedIn else { return false }
+        do {
+            _ = try await call("/rest/v1/rpc/set_stop_place", method: "POST", body: Self.stopPlaceBody(id: nil, nil))
+            stopPlaceIsLive = true
+        } catch let error as Err where error.isMissingFunction {
+            stopPlaceIsLive = false
+        } catch {}
+        return stopPlaceIsLive == true
+    }
+
+    /// Every argument is always there: PostgREST finds the function by their names.
+    static func stopPlaceBody(id: String?, _ stop: SyncStop?) -> [String: Any] {
+        let spot = PrivatePlace.coordinates(subtype: stop?.subtype, latitude: stop?.latitude, longitude: stop?.longitude)
+        let values: [String: Any?] = [
+            "p_stop_id": id, "p_name": stop?.name, "p_category": stop?.category.rawValue, "p_subtype": stop?.subtype,
+            "p_area": stop?.area, "p_latitude": spot.latitude, "p_longitude": spot.longitude,
+        ]
+        return values.mapValues { $0 ?? NSNull() }
+    }
+
+    /// Before the function is there, the stop's details are patched as they always were. Except a
+    /// stop that became someone's place: its row would stay public, on the map, under that name.
+    private func setStopPlace(_ stop: SyncStop, from saved: SBStopRef) async throws {
+        let becamePrivate = PrivatePlace.isPrivate(subtype: stop.subtype) && !PrivatePlace.isPrivate(subtype: saved.subtype)
+        if stopPlaceIsLive == false, !becamePrivate { return }
+        do {
+            _ = try await call("/rest/v1/rpc/set_stop_place", method: "POST",
+                               body: Self.stopPlaceBody(id: stop.id, stop))
+            stopPlaceIsLive = true
+        } catch let error as Err where error.isMissingFunction {
+            stopPlaceIsLive = false
+            if becamePrivate { throw error }
+        }
     }
 
     // MARK: Removed stops' photos (BB-36)
@@ -5165,7 +5230,7 @@ final class SupabaseAPI {
         for chunk in chunked(ids) {
             let data = try await call("/rest/v1/stops", params: [
                 "night_id": "in.(\(chunk.joined(separator: ",")))",
-                "select": "id,night_id,name,sort_order,highlight",
+                "select": "id,night_id,name,sort_order,highlight,subtype,latitude,longitude",
                 "order": "sort_order.asc"
             ])
             out += try decode([SBStopRef].self, data)
@@ -6317,13 +6382,16 @@ extension SupabaseAPI {
 /// this phone and never have server rows.
 func isServerUUID(_ id: String) -> Bool { UUID(uuidString: id) != nil }
 
+private func sameServerId(_ a: String, _ b: String) -> Bool { a.lowercased() == b.lowercased() }
+
 func sameStopName(_ a: String?, _ b: String?) -> Bool {
     func norm(_ s: String?) -> String { (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
     return norm(a) == norm(b)
 }
 
-/// Pairs this phone's stops with server `stops` rows: the same sort_order and name first, then the
-/// first unclaimed row with the same name. A stop with no server row is left out. `claimed` are
+/// Pairs this phone's stops with server `stops` rows: the same id first (a stop whose place was just
+/// changed has another name there), then the same sort_order and name, then the first unclaimed row
+/// with the same name. A stop with no server row is left out. `claimed` are
 /// server ids already taken by other photos.
 func matchStops(_ local: [(key: String, sortOrder: Int, name: String)], to server: [SBStopRef],
                 claimed: Set<String> = []) -> [String: String] {
@@ -6331,6 +6399,12 @@ func matchStops(_ local: [(key: String, sortOrder: Int, name: String)], to serve
     var taken = claimed
     var out: [String: String] = [:]
     for l in local {
+        if let row = rows.first(where: { sameServerId($0.id, l.key) && !taken.contains($0.id) }) {
+            out[l.key] = row.id
+            taken.insert(row.id)
+        }
+    }
+    for l in local where out[l.key] == nil {
         if let row = rows.first(where: { $0.sortOrder == l.sortOrder && sameStopName($0.name, l.name) && !taken.contains($0.id) }) {
             out[l.key] = row.id
             taken.insert(row.id)

@@ -157,6 +157,21 @@ public func placeStopInMiddle(_ stopId: String, bucket: Bucket, in db: inout App
     db.items[stopId]?.bucket = bucket
 }
 
+/// A stop's place was changed to one of another category. Its place in the old ranking was against
+/// other kinds of places, so it leaves that one. It keeps its take, and goes in the middle of it in
+/// the new category; a stop with no take goes last, as unranked stops do. In the same category
+/// nothing moves.
+public func moveStop(_ stopId: String, to category: Category, in db: inout AppDatabase) {
+    guard let stop = db.items[stopId], stop.category != category else { return }
+    db.catRanks[stop.category]?.removeAll { $0 == stopId }
+    db.items[stopId]?.category = category
+    if let bucket = stop.bucket {
+        placeStopInMiddle(stopId, bucket: bucket, in: &db)
+    } else {
+        db.catRanks[category, default: []].append(stopId)
+    }
+}
+
 // MARK: - Reveal: rank and climb
 
 /// The night the new one moved past, shown under the reveal as "Was #N".

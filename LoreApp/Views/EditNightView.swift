@@ -58,14 +58,10 @@ struct EditNightView: View {
     /// A seed night ("e1") or one whose insert never ran has no server row for photos to point at.
     private var nightIsOnServer: Bool { isServerUUID(eveningId) }
 
-    /// The night as an invite shows it (`InviteNightPreview`). The drafts here don't keep map
-    /// spots, so each stop's comes from the saved stop.
+    /// The night as an invite shows it (`InviteNightPreview`).
     private var invitePreview: InviteNightPreview {
         InviteNightPreview(title: title, date: date, isPrivate: nil, stops: stops.map { s in
-            let saved = model.db.items[s.tmpId]
-            return InviteNightPreview.Stop(name: s.name, subtype: s.subtype,
-                                           latitude: s.latitude ?? saved?.latitude,
-                                           longitude: s.longitude ?? saved?.longitude)
+            InviteNightPreview.Stop(name: s.name, subtype: s.subtype, latitude: s.latitude, longitude: s.longitude)
         })
     }
 
@@ -95,6 +91,11 @@ struct EditNightView: View {
 
     /// The night as it was read into the fields (`hasUnsavedChanges`).
     @State private var openedAs: LogDraftSignature? = nil
+    /// The server can move a saved stop (`canChangeStopPlace`): false until it has said so, and then
+    /// there is no "Change place".
+    @State private var canChangePlace = false
+    private struct ChangingStop: Identifiable { let id: String }
+    @State private var changing: ChangingStop? = nil
     /// "Discard your changes?" is showing.
     @State private var confirmDiscard = false
 
@@ -180,9 +181,15 @@ struct EditNightView: View {
                             }
                             TimelineSection(
                                 stops: $stops,
-                                canRerank: { sid in model.rerankEnabled && model.db.items[sid] != nil },
+                                // Not while it has a new place of another category: its rank there
+                                // comes with Save.
+                                canRerank: { sid in
+                                    guard model.rerankEnabled, let saved = model.db.items[sid] else { return false }
+                                    return stops.first { $0.tmpId == sid }?.category == saved.category
+                                },
                                 rankLabel: { sid in stopRankLine(sid) },
                                 onRerank: { sid in rerank = .stop(sid) },
+                                onChangePlace: canChangePlace ? { changing = ChangingStop(id: $0) } : nil,
                                 savedPhotos: photoIndex.byStop,
                                 photosEnabled: nightIsOnServer,
                                 photoBlockers: photoBlockers,
@@ -247,6 +254,10 @@ struct EditNightView: View {
             guard SupabaseAPI.isUUID(eveningId) else { return }
             tagFetch = await NightTagFetch.load(nightIds: [eveningId])
             tagsChecked = true
+        }
+        .task { if nightIsOnServer { canChangePlace = await SupabaseAPI.shared.canChangeStopPlace() } }
+        .sheet(item: $changing) { stop in
+            AddStopSheet(stops: $stops, replacing: stop.id, onDone: { changing = nil })
         }
         .signedPhotoReload(id: uploads.landed) { await loadPhotos() }
         // While new stops are being ranked, Edit Night can't be swiped away underneath. With changes,
@@ -371,14 +382,8 @@ struct EditNightView: View {
 
     // MARK: Add stop
 
-    /// The night's city, for the search. The drafts don't keep the saved stops' map spots.
-    private var searchCity: PlaceSearchCity? {
-        PlaceSearchCity.ofNight(stops.map { s in
-            let saved = model.db.items[s.tmpId]
-            return StopSearchMapModel.Spot(name: s.name, area: s.area, latitude: s.latitude ?? saved?.latitude,
-                                           longitude: s.longitude ?? saved?.longitude)
-        })
-    }
+    /// The night's city, for the search.
+    private var searchCity: PlaceSearchCity? { PlaceSearchCity.ofNight(stops.map(\.searchSpot)) }
 
     /// Over Save, when it was tapped with a place typed but not added. Nil with nothing typed.
     static func notAddedLine(_ typed: String) -> String? {

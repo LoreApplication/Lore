@@ -3,7 +3,7 @@ import UIKit
 import LoreCore
 @testable import LoreApp
 
-/// "Change place" while logging, and Edit night's unsaved changes.
+/// "Change place" while logging and on a saved stop, and Edit night's unsaved changes.
 @MainActor
 final class ChangeStopPlaceTests: XCTestCase {
 
@@ -104,5 +104,167 @@ final class ChangeStopPlaceTests: XCTestCase {
         XCTAssertNil(EditNightView.notAddedLine(""))
         XCTAssertNil(EditNightView.notAddedLine("  "))
         XCTAssertEqual(EditNightView.notAddedLine("Dante "), "Tap + to add “Dante”, or clear it to save.")
+    }
+
+    // MARK: A saved stop
+
+    private let night = "11111111-1111-4111-8111-111111111111"
+    private let bar = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+
+    private final class FakeServer: EditNightServer {
+        var edits: [[SyncStop]] = []
+        var ranks: [StopRankRow] = []
+        func syncNight(id: String, title: String, person: String, date: String, score: Double?,
+                       bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                       taggedFromNightId: String?) async throws -> [String] { [] }
+        func updateNight(id: String, title: String, person: String, date: String) async throws {}
+        func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws { edits.append(ordered) }
+        func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws { ranks = stops }
+        func saveRankedNewStop(_ params: AddStopWithRankParams) async throws {}
+        func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws {}
+    }
+
+    /// The bar is #2 of three Loved bars, and there are two Loved dinners and a Fine one.
+    private func savedNight() -> (AppModel, FakeServer) {
+        var db = emptyDatabase()
+        func add(_ id: String, _ category: LoreCore.Category, _ bucket: Bucket) {
+            db.items[id] = Venue(id: id, name: id, category: category, eveningId: night, bucket: bucket,
+                                 timeMinutes: 22 * 60, latitude: 40.72, longitude: -73.99)
+            db.catRanks[category, default: []].append(id)
+        }
+        add("d1", .drinks, .loved); add(bar, .drinks, .loved); add("d2", .drinks, .loved)
+        add("r1", .dinner, .loved); add("r2", .dinner, .loved); add("r3", .dinner, .fine)
+        db.evenings[night] = Evening(id: night, title: "Friday", person: "", date: "2026-12-18", stopIds: [bar])
+        let m = AppModel()
+        m.db = db
+        let server = FakeServer()
+        m.editNightServer = server
+        return (m, server)
+    }
+
+    private func save(_ m: AppModel, _ change: StopDraft) async {
+        var stops = StopDraft.saved([m.db.items[bar]!], highlights: [])
+        _ = stops.putPlace(change, replacing: bar)
+        m.updateNight(eveningId: night, title: "Friday", person: "", date: "2026-12-18", stops: stops, opened: [bar])
+        await m.serverWritesDone()
+    }
+
+    func testANewCategoryKeepsTheTakeAndGoesMidBand() async {
+        let (m, server) = savedNight()
+        var carota = place("Via Carota", pending: false)
+        (carota.latitude, carota.longitude) = (40.7332, -74.0036)
+        await save(m, carota)
+        XCTAssertEqual(m.db.catRanks[.drinks], ["d1", "d2"])
+        XCTAssertEqual(m.db.catRanks[.dinner], ["r1", bar, "r2", "r3"])
+        XCTAssertEqual(m.db.items[bar]?.bucket, .loved)
+        XCTAssertEqual(m.db.items[bar]?.timeMinutes, 22 * 60)
+        XCTAssertEqual(m.db.items[bar]?.latitude, 40.7332)
+        XCTAssertEqual(server.edits.last?.first?.name, "Via Carota")
+        XCTAssertEqual(server.edits.last?.first?.longitude, -74.0036)
+        XCTAssertEqual(server.ranks.first { $0.id == bar }?.categoryRank, 1)
+    }
+
+    func testTheSameCategoryKeepsTheRank() async {
+        let (m, _) = savedNight()
+        var mezzrow = place("Mezzrow", pending: false)
+        mezzrow.category = .drinks
+        await save(m, mezzrow)
+        XCTAssertEqual(m.db.catRanks[.drinks], ["d1", bar, "d2"])
+        XCTAssertNil(m.db.items[bar]?.latitude, "a place with no spot doesn't keep the old one's")
+    }
+
+    func testWhatCountsAsAnotherPlace() {
+        func mine(_ name: String, subtype: String? = nil, _ lat: Double? = 40.72, _ lng: Double? = -73.99) -> SyncStop {
+            SyncStop(id: bar, name: name, category: .drinks, subtype: subtype, area: nil, highlight: false, bucket: nil,
+                     categoryRank: nil, timeMinutes: nil, latitude: lat, longitude: lng)
+        }
+        let saved = SBStopRef(id: bar, nightId: night, name: "Dante", sortOrder: 0, subtype: "Bar",
+                              latitude: 40.72, longitude: -73.99)
+        XCTAssertFalse(stopPlaceChanged(mine("Dante"), from: saved))
+        XCTAssertFalse(stopPlaceChanged(mine("Dante", nil, nil), from: saved), "no spot here says nothing")
+        XCTAssertTrue(stopPlaceChanged(mine("Smalls"), from: saved))
+        XCTAssertTrue(stopPlaceChanged(mine("Dante", 40.73), from: saved), "the other Dante")
+        XCTAssertTrue(stopPlaceChanged(mine("Dante", subtype: PrivatePlace.subtype, nil, nil), from: saved))
+    }
+
+    // MARK: The server, with and without the migration
+
+    private let rpc = "/rest/v1/rpc/set_stop_place"
+    private static let missing = (404, #"{"code":"PGRST202","message":"Could not find the function"}"#)
+
+    private func withServer(_ live: Bool, _ body: () async throws -> Void) async rethrows {
+        let session = TestSession.signedIn("88888888-8888-4888-8888-888888888888")
+        SupabaseAPI.shared.stopPlaceIsLive = nil
+        CoverStub.start()
+        let row = #"[{"id":"\#(bar)","night_id":"\#(night)","name":"Dante","sort_order":0,"subtype":"Bar","latitude":40.72,"longitude":-73.99}]"#
+        let rpc = self.rpc
+        CoverStub.reply = { s in
+            if s.path == rpc { return live ? (200, "true") : Self.missing }
+            return (200, s.method == "GET" && s.path == "/rest/v1/stops" ? row : "[]")
+        }
+        defer {
+            CoverStub.stop()
+            SupabaseAPI.shared.stopPlaceIsLive = nil
+            session.end()
+        }
+        try await body()
+    }
+
+    private func send(_ name: String, subtype: String? = nil, latitude: Double? = 40.73) async throws {
+        try await SupabaseAPI.shared.saveEditedStops(nightId: night, ordered: [
+            SyncStop(id: bar, name: name, category: .drinks, subtype: subtype, area: "New York, NY", highlight: false,
+                     bucket: .loved, categoryRank: 0, timeMinutes: 60, latitude: latitude,
+                     longitude: latitude == nil ? nil : -74),
+        ])
+    }
+    private var placeCalls: [CoverStub.Seen] { CoverStub.requests.filter { $0.path == rpc } }
+    private var patches: [CoverStub.Seen] { CoverStub.requests.filter { $0.method == "PATCH" && $0.path == "/rest/v1/stops" } }
+
+    func testItIsOfferedOnlyOnceTheServerHasIt() async {
+        await withServer(false) {
+            let offered = await SupabaseAPI.shared.canChangeStopPlace()
+            XCTAssertFalse(offered)
+        }
+        await withServer(true) {
+            let offered = await SupabaseAPI.shared.canChangeStopPlace()
+            XCTAssertTrue(offered)
+            let asked = self.placeCalls.first?.body as? [String: Any]
+            XCTAssertTrue(asked?["p_stop_id"] is NSNull, "asking changes nothing")
+            XCTAssertEqual(asked?.count, 7)
+        }
+    }
+
+    func testTheWholePlaceGoesInOneCallThenTheDetails() async throws {
+        try await withServer(true) {
+            try await self.send("Via Carota")
+            let sent = try XCTUnwrap(self.placeCalls.first?.body as? [String: Any])
+            XCTAssertEqual(sent["p_stop_id"] as? String, self.bar)
+            XCTAssertEqual(sent["p_name"] as? String, "Via Carota")
+            XCTAssertEqual(sent["p_latitude"] as? Double, 40.73)
+            XCTAssertEqual(self.patches.count, 1)
+        }
+    }
+
+    func testAnUnmovedStopIsOnlyPatched() async throws {
+        try await withServer(true) {
+            try await self.send("Dante", latitude: nil)
+            XCTAssertTrue(self.placeCalls.isEmpty)
+            XCTAssertEqual(self.patches.count, 1)
+        }
+    }
+
+    /// Before the migration a save goes as it always did, but a name for someone's place is never
+    /// put on a row that would stay public.
+    func testWithoutTheMigration() async throws {
+        try await withServer(false) {
+            try await self.send("Via Carota")
+            XCTAssertEqual(self.patches.count, 1)
+            XCTAssertNil((self.patches.first?.body as? [String: Any])?["latitude"])
+            do {
+                try await self.send("Sam's apartment", subtype: PrivatePlace.subtype, latitude: nil)
+                XCTFail("expected a throw")
+            } catch {}
+            XCTAssertEqual(self.patches.count, 1)
+        }
     }
 }

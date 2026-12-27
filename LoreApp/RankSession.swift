@@ -40,6 +40,8 @@ struct StopDraft: Identifiable {
     /// False for a saved stop that has no time (Edit Night). `timeMinutes` is then only its place on
     /// the timeline, and is never saved. Moving the time gives it one.
     var hasTime: Bool = true
+    /// Its place was changed (`changePlace`): Edit night saves the new map spot too, or none.
+    var placeChanged = false
     /// Lore filled this stop in by itself, and for which night. Changing its place, time, photos, star
     /// or take, or checking a best guess, makes it the person's (`checked`). Nil on every other stop.
     /// Set it last: the changes above count from then on.
@@ -59,7 +61,8 @@ extension StopDraft {
             last = v.timeMinutes ?? last
             return StopDraft(tmpId: v.id, name: v.name, category: v.category,
                              highlight: highlights.contains(v.id), subtype: v.subtype, area: v.area,
-                             price: v.price, timeMinutes: last, hasTime: v.timeMinutes != nil)
+                             price: v.price, timeMinutes: last, latitude: v.latitude, longitude: v.longitude,
+                             hasTime: v.timeMinutes != nil)
         }
     }
 }
@@ -77,6 +80,7 @@ extension StopDraft {
         pending = place.pending
         latitude = place.latitude
         longitude = place.longitude
+        placeChanged = true
         bestGuess = false
         guessAlternatives = []
         fill = nil

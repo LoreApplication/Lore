@@ -1,0 +1,76 @@
+    1.4s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=smoke-iphone15-light-default
+   31.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   58.9s open lore://invite/LOREFAKE
+   71.3s tap Log in, with an invite waiting
+   74.0s tap back to Sign up
+  102.4s tap field 
+  104.8s type "Riley"
+  106.8s probe sign-up-name-from-link: 92 elements, snapshot 0.6 s
+  107.7s screenshot 01-sign-up-name-from-link
+  109.3s tap Continue
+  112.4s tap field you@email.com
+  114.2s type "riley@fake.lore"
+  117.4s tap field Password
+  118.9s type "lorefake1"
+  119.0s probe sign-up-filled-from-link: 87 elements, snapshot 0.1 s
+  119.2s screenshot 02-sign-up-filled-from-link
+  121.0s tap Sign up
+  122.5s tap I'm 18 or older
+  125.8s probe onboarding-from-link: 55 elements, snapshot 0.2 s
+  126.0s screenshot 03-onboarding-from-link
+  133.8s tap a first-run step
+  141.2s tap a first-run step
+  153.0s contacts page: tapped Allow Full Access
+  159.5s tap a first-run step
+  167.0s tap a first-run step
+  168.9s system alert "“Lore” would like to access your Contacts.": tapped Continue
+  178.3s tap a first-run step
+  180.8s contacts page: tapped Share All 6 Contacts
+  187.6s tap a first-run step
+  195.0s tap a first-run step
+  202.6s tap a first-run step
+  204.3s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+  211.4s tap a first-run step
+  213.0s system alert "“Lore” Would Like to Send You Notifications": tapped Allow
+  219.8s tap a first-run step
+  226.4s tap Feed
+  243.3s tap +
+  253.9s tap Add a stop
+  257.6s tap field Search a place
+  259.7s type "Taco Spot"
+  267.1s tap add stop Taco Spot
+  272.4s tap field Name the night
+  274.4s type "First night out"
+  282.7s tap Add a stop
+  286.4s tap field Search a place
+  288.4s type "Corner Bar"
+  294.0s tap add stop Corner Bar
+  295.6s probe first-night-filled-from-link: 80 elements, snapshot 0.2 s
+  296.1s screenshot 04-first-night-filled-from-link
+  300.7s tap Rank this night
+  305.2s tap gut take rank.bucket.loved
+  310.5s tap gut take rank.bucket.loved
+  310.8s ranking done after 2 answers
+  312.0s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  312.4s probe reveal-from-link: 51 elements, snapshot 0.2 s
+  312.7s screenshot 05-reveal-from-link
+  314.5s tap Done
+  316.8s probe share-the-night-from-link: 49 elements, snapshot 0.1 s
+  317.1s screenshot 06-share-the-night-from-link
+  324.4s tap Search for someone
+  329.0s tap field Search people
+  331.2s type "maya"
+  332.9s probe who-was-there-search-from-link: 109 elements, snapshot 0.2 s
+  333.2s screenshot 07-who-was-there-search-from-link
+  335.3s tap Clear search
+  337.4s tap Skip
+  340.4s tap Done on Who was there?
+  348.1s tap Done on the share card
+  351.7s tap Continue on the page about Always
+  358.8s probe nights-after-first-night-from-link: 86 elements, snapshot 0.1 s
+  359.4s screenshot 08-nights-after-first-night-from-link
+  359.5s app_errors reported by the app: 20
+  359.5s hangs: 2026-12-27T23:17:23.869Z main thread blocked 6.7 s
+2026-12-27T23:17:31.758Z main thread blocked 11.5 s
+2026-12-27T23:19:49.376Z main thread blocked 14.9 s
+

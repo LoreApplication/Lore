@@ -102,6 +102,11 @@ struct LinkedNight: Equatable {
 
     func isOwner(_ userId: String?) -> Bool { userId?.lowercased() == ownerId.lowercased() }
 
+    /// Tagged on someone else's night: only they can take themselves off it.
+    func canLeave(viewerId: String?) -> Bool {
+        access == .full && NightTakes.role(viewerId: viewerId, ownerId: ownerId, taggedIds: tagged.map(\.id)) == .onNight
+    }
+
     /// Who was there, for the whole night: everyone, the owner as one of them, by first name or
     /// else username. "You" for the person looking.
     func names(viewerId: String?) -> NightLink.People {
@@ -342,6 +347,7 @@ struct NightView: View {
     @State private var shareLink: IdentifiableStr?
     /// The night as a plan of yours, over the page.
     @State private var trying: WeekDraft?
+    @State private var confirmLeave = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -382,6 +388,7 @@ struct NightView: View {
             ShareSheet(items: [URL(string: link.value) ?? link.value])
         }
         .modifier(TryNightChrome(draft: $trying))
+        .leaveNight(model.nightId, isPresented: $confirmLeave) { dismiss() }
     }
 
     /// The name in the top bar once the page's own has scrolled under it.
@@ -390,12 +397,13 @@ struct NightView: View {
         return "Night"
     }
 
-    /// Report or block, across from Close. Nothing on your own night. No name passed: this screen
+    /// Leave (when you're tagged on it), report or block, across from Close. Nothing on your own night. No name passed: this screen
     /// shows first names only, so the menu says "this account", not the @username.
     @ViewBuilder private var menu: some View {
         if case .loaded(let night) = model.state {
             ModerationMenu(target: .night(id: night.id, ownerId: night.ownerId, ownerName: ""), onGlass: true,
-                           onBlocked: { model.ownerBlocked() })
+                           onBlocked: { model.ownerBlocked() },
+                           confirmLeave: night.canLeave(viewerId: viewerId) ? $confirmLeave : nil)
         }
     }
 

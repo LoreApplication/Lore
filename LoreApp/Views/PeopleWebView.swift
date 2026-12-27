@@ -1316,7 +1316,7 @@ private struct PeopleCardFrame: ViewModifier {
 /// A tapped face, big (the mockup's card): the photo of your latest night together with its name
 /// and date on it, their face, name in Gelasio and "12 nights together" in DM Mono, then See
 /// nights (the gradient pill) and View full profile. A private account's card says only "Private
-/// account". Someone not on Lore: Invite. Someone you follow with no nights yet: "No nights
+/// account", with View full profile. Someone not on Lore: Invite. Someone you follow with no nights yet: "No nights
 /// together yet" and View full profile.
 struct PeopleCard: View {
     let row: PeopleRow
@@ -1437,7 +1437,9 @@ struct PeopleCard: View {
     @ViewBuilder private var actions: some View {
         switch row.kind {
         case .privateAccount:
-            EmptyView()
+            // Their profile says it's private and has Follow.
+            PeopleCardPill(title: PeopleWebCopy.viewProfile, gradient: true, action: onOpen)
+                .accessibilityHint("Opens their profile")
         case .notOnLore:
             PeopleCardPill(title: PeopleWebCopy.invite, gradient: true, action: onInvite)
                 .accessibilityHint("Opens the night invite text")

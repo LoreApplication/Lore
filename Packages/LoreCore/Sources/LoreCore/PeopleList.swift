@@ -261,7 +261,7 @@ public enum PeopleListCopy {
     /// "1 night together", "12 nights together".
     public static func nightsTogether(_ n: Int) -> String { "\(nights(n)) together" }
 
-    /// A tap on a private account: this, and nothing more.
+    /// On a private account's row and card.
     public static let privateTitle = "Private account"
 
     /// On someone else's profile, the private people as one row: "+3 private".

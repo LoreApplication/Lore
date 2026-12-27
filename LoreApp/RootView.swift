@@ -4119,6 +4119,10 @@ struct RootView: View {
         } catch {
             lookup = .failed
         }
+        // Asked for from a night's page, which is closing.
+        for _ in 0..<20 where Self.windowIsPresenting() {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
         switch rankTooAction(lookup: lookup, knownCopy: RankedCopies.copy(of: source)) {
         case .compare:
             compareSource = post

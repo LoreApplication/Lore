@@ -85,12 +85,12 @@ struct AddedNight: Identifiable, Equatable {
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// "Noah added 6 photos. Add your side and yours go next to them." Nil with no photos.
+    /// "Noah added 6 photos." Nil with no photos.
     var photosLine: String? {
         switch photoURLs.count {
         case 0: return nil
-        case 1: return "\(ownerName) added a photo. Add your side and yours go next to it."
-        case let n: return "\(ownerName) added \(n) photos. Add your side and yours go next to them."
+        case 1: return "\(ownerName) added a photo."
+        case let n: return "\(ownerName) added \(n) photos."
         }
     }
 

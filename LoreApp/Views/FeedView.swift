@@ -1604,7 +1604,8 @@ struct FeedNightFooter: View {
     @ViewBuilder private var taggedLine: some View {
         let textInset = CGFloat(SpruceCard.textInset)
         if let source = taggedSourceId {
-            let link = OverlapUI.taggedNightLink(ranked: RankedCopies.copy(of: source) != nil)
+            let link = OverlapUI.taggedNightLink(ranked: YourSide.isRanked(copy: RankedCopies.copy(of: source),
+                                                                           in: MyNightsSnapshot.shared.db))
             TextLinkButton(title: OverlapUI.title(link)) {
                 FaceliftHaptics.play(.open)
                 switch link {
@@ -1829,6 +1830,10 @@ struct FeedNightSkyPage: View {
         .friendProfileHost()
         .modifier(TryNightChrome(draft: $trying))
         .onAppear { if !FeedPostCard.isOwn(post) { ExploreLeadStore.shared.opened(post.nightId) } }
+        // Ranking this night comes up from the root view, so the page makes way for it.
+        .onReceive(RankTooRouter.shared.$request) { asked in
+            if let id = asked?.nightId, id == post.nightId { onClose() }
+        }
     }
 
     /// A friend's night to try. Your own keeps it in the •••.

@@ -810,6 +810,7 @@ struct ScreenshotHarness: View {
             case let name where FirstStepsShot.screens.contains(name):
                 // The guide and the unlit pieces (FirstStepsViews.swift).
                 FirstStepsShot(name: name)
+            case let name where FirstTipsShot.screens.contains(name): FirstTipsShot(name: name)
             // The permission row in its places (PermissionNudgeRow.swift).
             case let name where PermissionNudgeShotScreen.screens.contains(name): PermissionNudgeShotScreen(name: name)
             case let name where PermissionStepsShot.screens.contains(name):

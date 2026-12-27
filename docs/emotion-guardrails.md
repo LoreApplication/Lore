@@ -57,6 +57,13 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - It's gone for good after 3 nights and one person, or after a month (`FirstSteps` in LoreCore).
 - Only one card asks for something at the top of the feed (`FeedTopCard`).
 
+### First-open tips
+- **Evoke:** "I know what this is." **Avoid:** a tutorial, and any doubt about who sees what.
+- The first time someone new opens Feed, Explore, Lists, their profile and the log, one small card says what it's for and the one thing to do, in two very short sentences at most (Noah, Dec 27 2026; `FirstTips` in LoreCore). One at a time, once per account on this phone, gone with a tap or on leaving. Never for someone who already had a night logged.
+- No steps, counts, arrows or dimmed screens. It waits for anything that's open and for cards about a real night; the feed's guide, "Been out lately?" and Invite wait for it.
+- Every line is true of what Lore does: who sees a night matches the privacy policy.
+- Nothing made-up is shown as if it were someone's page. Sign-up ends on your own profile.
+
 ### Profile
 - **Evoke:** self-expression. **Avoid:** a popularity contest.
 - No follower or following counts on any profile, yours or a friend's (copy lint checks this).

@@ -350,6 +350,7 @@ struct ProfileView: View {
     /// Under the tile: a photo that didn't save and Year in review once earned.
     private func v2HeaderDetails(nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
         VStack(alignment: .leading, spacing: Facelift.Space.md) {
+            if fixture == nil { FirstTipSlot(.you) }
             // A photo change that didn't save: the old photo is back. Clears after a few seconds.
             if let message = profile.avatarChangeError {
                 Text(message)

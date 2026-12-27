@@ -49,12 +49,20 @@ final class JoinsOnNewYearsEveTests: NewYearsJourney {
         wait(text(containing: "casey"), "casey's own page")
         wait(button("firstPerson"), "the one thing to do next")
         XCTAssertFalse(text(containing: "Riley").exists, "no made-up page first")
+        let tip = button("tip.you")
+        wait(tip, "what a profile is for, once")
         shot("your-own-page")
+        tap(tip, "the profile's tip")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(tip.exists, "a tap puts it away")
         Thread.sleep(forTimeInterval: 3)
         XCTAssertFalse(addAStop.exists, "nobody is asked to log a night that hasn't happened")
         goToTab("feed")
+        wait(button("tip.feed"), "what the feed is for, once")
         XCTAssertFalse(text(containing: Self.cardTitle).exists, "the card waits for January 1")
         shot("feed")
+        goToTab("profile")
+        XCTAssertFalse(tip.exists, "never twice")
     }
 }
 

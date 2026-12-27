@@ -125,6 +125,7 @@ struct ListsHomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.spaceXL) {
                 header
+                FirstTipSlot(.lists).padding(.horizontal, Self.cardEdge)
                 savedSection(index)
                 mapStrip(shelves)
                 topTensSection(shelves)

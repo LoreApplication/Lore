@@ -467,6 +467,17 @@ final class ScreenshotTourTests: XCTestCase {
         XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("FirstStepsShot(name: name)"))
     }
 
+    /// The first-open tips, light and dark.
+    func testTheTipsAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let views = try text("LoreApp/Views/FirstTipsViews.swift")
+        for name in ["tips", "tips-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(views.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("FirstTipsShot(name: name)"))
+    }
+
     /// #396: `hof-profile` scrolled once, 1.5 s after it appeared, and was captured 4 s after
     /// launch, so a slow start was shot unscrolled, with no Hall of Fame shelf. It now keeps
     /// scrolling, and the script waits longer than the other still screens get.

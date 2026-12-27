@@ -2965,6 +2965,8 @@ struct RootView: View {
     /// The check for something to debrief that is out now. A newer one replaces it.
     @State private var debriefCheck: Task<Void, Never>? = nil
     @State private var showOnboarding = false
+    /// First run has closed and led where it leads (`firstRunFinished`), or was done before.
+    @State private var firstRunOver = false
     /// Onboarding's "Log last night" was picked: once that night is logged or skipped, the
     /// past-nights step (connect calendar and photos) comes next, whatever happened (OnboardingPath).
     @State private var pastNightsAfterFirstNight = false
@@ -3053,6 +3055,7 @@ struct RootView: View {
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .modifier(TabSkyHost(following: skyFollowing, pulses: skyPulses, covered: skyCovered))
         .modifier(firstStepsHost)
+        .modifier(FirstTipsHost(model: model, tab: tab, covered: tipsCovered, isLogging: showAddFlow))
         // Overlapping nights (flag on): "You and Sam were both at Le Bain", once, after the add
         // flow has closed. A tap or a few seconds puts it away.
         .overlay(alignment: .bottom) {
@@ -3089,6 +3092,13 @@ struct RootView: View {
     /// Something is over the tabs, so their star trails rest.
     private var skyCovered: Bool {
         showAddFlow || showDebrief || showOnboarding || showPastNights || activityOverFeed
+    }
+
+    /// Something other than logging is over the tabs, or about to be: the first-open tips wait.
+    private var tipsCovered: Bool {
+        if !firstRunOver || showOnboarding || showDebrief || showPastNights || activityOverFeed { return true }
+        if openNight != nil || auth.pendingNightId != nil || profileSheet != nil { return true }
+        return compareSource != nil || debriefEditId != nil || whatsNew != nil || addedNight.shown != nil
     }
 
     /// Shows a line over the feed for two seconds, as Explore does. A newer one takes its place.
@@ -3298,6 +3308,7 @@ struct RootView: View {
     /// font and color you just picked.
     private func firstRunFinished() {
         let cameForANight = self.cameForANight
+        firstRunOver = true
         // A claimed night's sheet comes up now (`AddedNightPresenter`), so it needs no keeping.
         if auth.pendingNightId == nil { HeldNight().keep(nil) }
         if auth.pendingNightId != nil { return }
@@ -3361,6 +3372,7 @@ struct RootView: View {
                 // "Link my nights with friends automatically" for this account, from the server
                 // (overlapping nights flag only), before the save path needs it.
                 Task { await AutoLinkNightsModel.refreshSignedInAccount() }
+                firstRunOver = Onboarding.isDone
                 if !Onboarding.isDone {
                     // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                     markMorningDebriefShown()

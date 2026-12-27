@@ -9,16 +9,18 @@
 --   1 M   the caller, follows O and P      2 O   the owner
 --   3 S   follows O too                    4 X   M blocked X
 --   5 Y   Y blocked M                      6 Z   O blocked Z
---   7 P   a private account
+--   7 P   a private account          8 T   tagged on O's night 8, doesn't follow O
+--   9 F   tagged on O's night 8, follows O
 -- Nights (O's, public, unless said): 1 M commented   2 M tagged   3 neither   4 Only me, M tagged
 --   5 P's, M commented   6 M's own   7 M commented, then took it back
+--   8 T and F both tagged
 
 begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(17);
+select plan(28);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('00000000-0000-4000-a000-000000d5' || lpad(n::text, 4, '0'))::uuid;
@@ -55,22 +57,27 @@ create function pg_temp.comments(p_caller integer) returns text language sql as 
 $$;
 
 insert into auth.users (id, email)
-select pg_temp.u(n), 'rep-' || n || '@test.local' from generate_series(1, 7) n;
+select pg_temp.u(n), 'rep-' || n || '@test.local' from generate_series(1, 9) n;
 insert into public.invites (id, inviter_id, invitee_id, code_used)
 select gen_random_uuid(), null, u.id, 'REP-TEST' from auth.users u where u.email like 'rep-%@test.local';
 insert into public.users (id, username, display_name)
-select pg_temp.u(n), 'test_rep_' || n, 'Person ' || n from generate_series(1, 7) n;
+select pg_temp.u(n), 'test_rep_' || n, 'Person ' || n from generate_series(1, 9) n;
 insert into public.follows (follower_id, following_id) values
-  (pg_temp.u(1), pg_temp.u(2)), (pg_temp.u(1), pg_temp.u(7)), (pg_temp.u(3), pg_temp.u(2));
+  (pg_temp.u(1), pg_temp.u(2)), (pg_temp.u(1), pg_temp.u(7)), (pg_temp.u(3), pg_temp.u(2)),
+  (pg_temp.u(9), pg_temp.u(2));
 update public.users set is_private = true where id = pg_temp.u(7);
 
 insert into public.nights (id, user_id, title, person, date, visibility)
 select pg_temp.n(n), pg_temp.u(case n when 5 then 7 when 6 then 1 else 2 end), 'Night ' || n, '',
        to_char(current_date - 5, 'YYYY-MM-DD'), case n when 4 then 'private' else 'public' end
 from generate_series(1, 7) n;
+insert into public.nights (id, user_id, title, person, date, visibility)
+values (pg_temp.n(8), pg_temp.u(2), 'Night 8', '', to_char(current_date - 5, 'YYYY-MM-DD'), 'public');
 insert into public.night_tags (night_id, tagged_user_id, tagged_by, stop_id, created_at) values
   (pg_temp.n(2), pg_temp.u(1), pg_temp.u(2), null, now() - interval '20 hours'),
-  (pg_temp.n(4), pg_temp.u(1), pg_temp.u(2), null, now() - interval '20 hours');
+  (pg_temp.n(4), pg_temp.u(1), pg_temp.u(2), null, now() - interval '20 hours'),
+  (pg_temp.n(8), pg_temp.u(8), pg_temp.u(2), null, now() - interval '20 hours'),
+  (pg_temp.n(8), pg_temp.u(9), pg_temp.u(2), null, now() - interval '20 hours');
 
 -- (number, night, by, hours ago)
 insert into public.night_comments (id, night_id, user_id, body, created_at)
@@ -94,7 +101,9 @@ from (values
   (62, 6, 1, 2),    -- M's, on M's own night
   (63, 6, 2, 1),
   (71, 7, 1, 10),   -- M's
-  (72, 7, 3, 6)
+  (72, 7, 3, 6),
+  (81, 8, 3, 5),    -- S, after T and F were tagged
+  (82, 8, 2, 4)     -- O
 ) as x(id, night, by, ago);
 insert into public.blocks (blocker_id, blocked_id) values
   (pg_temp.u(1), pg_temp.u(4)), (pg_temp.u(5), pg_temp.u(1)), (pg_temp.u(2), pg_temp.u(6));
@@ -119,9 +128,38 @@ select ok(pg_temp.comments(4) not like '%11%' and pg_temp.comments(4) not like '
 select ok(pg_temp.comments(5) not like '%11%' and pg_temp.comments(5) not like '%14%', 'Y hears nothing from M');
 select ok(',' || pg_temp.comments(3) || ',' like '%,11,%', 'S does');
 
+-- Tagged on O's night 8, but T doesn't follow O: T can read the night, not its comments.
+select ok(exists (select 1 from public.night_tags where night_id = pg_temp.n(8) and tagged_user_id = pg_temp.u(8)),
+          'T is tagged on 8');
+select is(pg_temp.ask(8, format('select count(*)::text from public.nights where id = %L', pg_temp.n(8))),
+          '1', 'T can read night 8 itself');
+select is(pg_temp.ask(8, format('select count(*)::text from public.night_comments where night_id = %L', pg_temp.n(8))),
+          '0', 'but the night page shows T none of its comments');
+select is(pg_temp.comments(8), '', 'so T gets no replies from 8 in Activity');
+select is(pg_temp.ask(8, 'select count(*)::text from public.my_activity() a where a.kind = ''tag'''),
+          '1', 'while T still hears about being added to 8');
+
+-- F is tagged on the same night and follows O, so F may read its comments.
+select is(pg_temp.ask(9, format('select count(*)::text from public.night_comments where night_id = %L', pg_temp.n(8))),
+          '2', 'F sees both comments on the night page');
+select is(pg_temp.comments(9), '82,81', 'and gets both as replies in Activity');
+
+-- T starts following O: now the page shows the comments, and so does Activity.
+insert into public.follows (follower_id, following_id) values (pg_temp.u(8), pg_temp.u(2));
+select is(pg_temp.comments(8), '82,81', 'T follows O: the replies from 8 arrive');
+delete from public.follows where follower_id = pg_temp.u(8) and following_id = pg_temp.u(2);
+select is(pg_temp.comments(8), '', 'T unfollows O: they go again');
+
 -- M takes the comment on 7 back.
 delete from public.night_comments where id = pg_temp.c(71);
 select is(pg_temp.comments(1), '63,61,52,22,13,12', 'without a comment of M''s there, no more from it');
+
+-- M stops following O but is still tagged on 2 and commented on 1: the night page hides O's
+-- comments from someone who doesn't follow O, so Activity does too.
+delete from public.follows where follower_id = pg_temp.u(1) and following_id = pg_temp.u(2);
+select is(pg_temp.comments(1), '63,61,52', 'M stops following O: O''s nights'' replies go, M''s own night and P''s stay');
+insert into public.follows (follower_id, following_id) values (pg_temp.u(1), pg_temp.u(2));
+select is(pg_temp.comments(1), '63,61,52,22,13,12', 'M follows O again: they come back');
 
 -- Untagged from 2.
 delete from public.night_tags where night_id = pg_temp.n(2) and tagged_user_id = pg_temp.u(1);

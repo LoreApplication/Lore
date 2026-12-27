@@ -15,6 +15,11 @@
 --   * only on someone else's night, and only while the caller can read it
 --     (lore_private.caller_can_read_night: never an Only me night, a private account they don't
 --     follow, or across a block with the owner);
+--   * and only while the caller may read that night's comments, as the night_comments SELECT
+--     policies decide: the caller follows the night's owner (night_social_can_see_night), the night
+--     isn't Only me (night_hidden_from_caller), and no block hides it. Being tagged lets someone
+--     read the night, not its comments, so someone tagged who doesn't follow the owner gets no
+--     replies;
 --   * only while they're tagged on it or a comment of theirs is still there, and only what was
 --     written after their first comment or tag;
 --   * never their own comments, nor anyone blocked either way with them or with the night's owner.
@@ -33,7 +38,9 @@ begin
      or to_regprocedure('lore_private.caller_can_read_night(uuid)') is null
      or to_regprocedure('lore_private.shared_night_role(uuid, uuid)') is null
      or to_regprocedure('lore_private.night_blocked_for(uuid, uuid)') is null
-     or to_regprocedure('lore_private.block_between(uuid, uuid)') is null then
+     or to_regprocedure('lore_private.block_between(uuid, uuid)') is null
+     or to_regprocedure('public.night_social_can_see_night(uuid)') is null
+     or to_regprocedure('lore_private.night_hidden_from_caller(uuid)') is null then
     raise exception 'Apply every earlier file in supabase/migrations first (up to 20261223130000_bug_bash_dec23.sql). Nothing was changed.';
   end if;
 end $$;
@@ -75,8 +82,12 @@ as $$
     where n.user_id <> me.uid
       and lore_private.caller_can_read_night(n.id)
   ),
-  -- Someone else's nights the caller commented on or is tagged on, while the caller can read them,
-  -- and since when.
+  -- Someone else's nights the caller commented on or is tagged on, while the caller can read them
+  -- and their comments, and since when. Comments follow the night_comments SELECT policies:
+  -- night_comments_select (the comment's author, the night's owner, or the owner's followers),
+  -- blocks_hide_night_comments and private_nights_hide_night_comments. Reading the night
+  -- (caller_can_read_night) is wider, because a tagged person can read a night whose owner they
+  -- don't follow.
   talking as (
     select n.id, n.user_id, n.title, x.since
     from (
@@ -93,6 +104,9 @@ as $$
     join public.nights n on n.id = x.night_id
     where n.user_id <> (select me.uid from me)
       and lore_private.caller_can_read_night(n.id)
+      and public.night_social_can_see_night(n.id)
+      and not lore_private.night_hidden_from_caller(n.id)
+      and not lore_private.night_blocked_for(n.id, (select me.uid from me))
   ),
   events as (
     -- Likes on the caller's nights.
@@ -115,7 +129,8 @@ as $$
     union all
     -- Comments on someone else's night the caller commented on or is tagged on, from then on. As on
     -- the night page, nothing by someone the night's owner blocked, or who blocked them; people the
-    -- caller blocked, or who blocked the caller, go at the end with every other row.
+    -- caller blocked, or who blocked the caller, go at the end with every other row. Only while the
+    -- caller may read the night's comments (see talking).
     select 'comment:' || c.id::text, 'comment', c.created_at, c.user_id,
            k.id, k.user_id, k.title, left(c.body, 140)
     from me

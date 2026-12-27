@@ -14,7 +14,7 @@ final class FirstStepsStore: ObservableObject {
     }
     /// Something RootView opens.
     enum Errand: Equatable {
-        case log(String), pastNights, explore
+        case log(String), build([String]), pastNights, explore
     }
     /// Find friends.
     enum Sheet: String, Identifiable {
@@ -164,6 +164,12 @@ final class FirstStepsStore: ObservableObject {
 
     func answer(_ yes: Bool) {
         guard let question = card?.question else { return }
+        if yes, case .build(_, let nights) = question {
+            // Not answered until the night is built: closing the log halfway leaves the way back.
+            card = Card(question: nil, reply: FirstStepsCopy.replyToYes(question))
+            errand = .build(nights)
+            return
+        }
         record.answer(question, now: now(), calendar: calendar)
         save()
         guard yes else {
@@ -179,6 +185,7 @@ final class FirstStepsStore: ObservableObject {
         }
         card = Card(question: nil, reply: FirstStepsCopy.replyToYes(question))
         switch question {
+        case .build(_, let nights): errand = .build(nights)
         case .foundNights: errand = .pastNights
         case .lastNight, .weekend: errand = question.nightToLog.map { Errand.log($0) }
         case .plan: errand = .explore
@@ -199,6 +206,64 @@ final class FirstStepsStore: ObservableObject {
 
     /// Its glow has been seen.
     func seen(_ piece: FirstPiece) { justLit.remove(piece) }
+}
+
+// MARK: - Last weekend's people (`WeekendPicks`)
+
+/// Who sign-up was told they went out with last weekend, on this phone, per account. Forgotten after a
+/// week, once they're on a night, and at log out or delete account.
+struct WeekendPicksStore {
+    var defaults: UserDefaults = .standard
+
+    /// Nobody picked: nothing is kept.
+    func save(_ picks: WeekendPicks?, userId: String?) {
+        guard let key = WeekendPicks.key(userId: userId) else { return }
+        guard let picks, let data = try? JSONEncoder().encode(picks) else {
+            defaults.removeObject(forKey: key)
+            return
+        }
+        defaults.set(data, forKey: key)
+    }
+
+    func load(userId: String?, now: Date = Date(), calendar: Calendar = .current) -> WeekendPicks? {
+        guard let key = WeekendPicks.key(userId: userId), let data = defaults.data(forKey: key) else { return nil }
+        guard let picks = try? JSONDecoder().decode(WeekendPicks.self, from: data),
+              picks.isCurrent(now: now, calendar: calendar) else {
+            defaults.removeObject(forKey: key)
+            return nil
+        }
+        return picks
+    }
+
+    /// Read once, for the night they're going on: after this they're forgotten.
+    func take(for night: String, userId: String?, now: Date = Date(), calendar: Calendar = .current) -> WeekendPicks? {
+        guard let picks = load(userId: userId, now: now, calendar: calendar), picks.nights.contains(night) else { return nil }
+        save(nil, userId: userId)
+        return picks
+    }
+
+    /// Log out and delete account. Also the names 1.0 kept from its own go-to pick, which nothing reads.
+    func forget(userId: String?) {
+        save(nil, userId: userId)
+        if let userId, !userId.isEmpty { defaults.removeObject(forKey: "lore.goToPeople.\(userId)") }
+    }
+
+    /// Which of these nights to open the log on. Photos are only counted, on the phone, and only when
+    /// Lore may read them already.
+    @MainActor
+    static func nightToBuild(_ nights: [String], sources: NightDraftSources? = nil,
+                             calendar: Calendar = .current) async -> String? {
+        let sources: NightDraftSources = sources ?? DeviceNightDraftSources.shared
+        var photos: [String: Int] = [:]
+        if sources.photoAccess == .allowed {
+            for night in nights {
+                guard let window = NightDraftRules.window(nightDate: night, calendar: calendar) else { continue }
+                let taken = await sources.loadPhotos(in: window)
+                photos[night] = taken.filter { !$0.isScreenshot }.count
+            }
+        }
+        return WeekendPicks.nightToBuild(nights, photos: photos)
+    }
 }
 
 // MARK: - RootView's side
@@ -252,6 +317,11 @@ struct FirstStepsHost: ViewModifier {
                 switch errand {
                 case .log(let night):
                     if night == yesterdayNightDate() { onLogLastNight() } else { onLog(night) }
+                case .build(let nights):
+                    Task { @MainActor in
+                        guard let night = await WeekendPicksStore.nightToBuild(nights) else { return }
+                        if night == yesterdayNightDate() { onLogLastNight() } else { onLog(night) }
+                    }
                 case .pastNights: onPastNights()
                 case .explore: onExplore()
                 }
@@ -278,7 +348,8 @@ struct FirstStepsHost: ViewModifier {
         let newest = evenings.max { $0.date < $1.date }
         store.update(FirstStepsFacts(loggedNights: logged, nightCount: evenings.count,
                                      hasPerson: named ? true : following.map { $0 > 0 },
-                                     hasFoundNights: !FoundNightsStore().waiting(logged: logged).dates.isEmpty),
+                                     hasFoundNights: !FoundNightsStore().waiting(logged: logged).dates.isEmpty,
+                                     weekendPicks: WeekendPicksStore().load(userId: SupabaseAPI.shared.userId)),
                      nightTitle: newest?.title ?? "")
     }
 }

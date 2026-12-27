@@ -86,7 +86,7 @@ final class PermissionStepsTests: XCTestCase {
         XCTAssertEqual(fresh.next(after: .peoplePrime, .contactsAnswered(.allowed, onLore: 0, contacts: 0)), .placesPrime)
     }
 
-    func testSkipForNowOnTheGoToPickMovesOn() {
+    func testSkipOnTheGoToPickMovesOn() {
         XCTAssertEqual(fresh.next(after: .peopleGoTo, .goToDone), .placesPrime)
     }
 
@@ -140,12 +140,11 @@ final class PermissionStepsTests: XCTestCase {
         XCTAssertEqual(empty.followAllTargets, [])
     }
 
-    // MARK: The go-to pick: 3 to 5
+    // MARK: The go-to pick: up to five
 
     func testGoToPickStopsAtFive() {
         var pick = GoToPick()
         XCTAssertFalse(pick.canFinish)
-        XCTAssertEqual(pick.buttonTitle, "Pick a few")
         for (i, key) in ["sam", "ava", "ben", "jake", "nina"].enumerated() {
             XCTAssertEqual(pick.toggle(key), .added(position: i + 1))
         }
@@ -159,21 +158,79 @@ final class PermissionStepsTests: XCTestCase {
         XCTAssertEqual(pick.position(of: "jake"), 3)
     }
 
-    func testGoToPickButtonByCount() {
+    /// One person is enough, and so is none (Skip): no wording asks for more.
+    func testOnePersonIsEnough() {
         var pick = GoToPick()
         pick.toggle("sam")
         XCTAssertTrue(pick.canFinish)
-        XCTAssertEqual(pick.buttonTitle, "Done")
-        pick.toggle("ava")
-        XCTAssertEqual(pick.buttonTitle, "Done")
-        pick.toggle("ben")
-        XCTAssertEqual(pick.buttonTitle, "Put them on my inner ring")
-        XCTAssertEqual(GoToPick.suggested, 3...5)
+        XCTAssertEqual(PermissionStepsCopy.goToDone, "Done")
+        XCTAssertEqual(PermissionStepsCopy.goToSkip, "Skip")
+        XCTAssertEqual(PermissionStepsCopy.goToTitle + " " + PermissionStepsCopy.goToTitleEmphasis,
+                       "Who'd you go out with last weekend?")
     }
 
     func testGoToPickInitKeepsFiveAtMost() {
         let pick = GoToPick(picked: ["a", "b", "a", "c", "d", "e", "f", "g"])
         XCTAssertEqual(pick.picked, ["a", "b", "c", "d", "e"])
+    }
+
+    // MARK: The go-to pick's search
+
+    private func search(_ names: [String], _ query: String) -> [String] {
+        GoToSearch(people: names.map { (key: $0, name: $0) }).matches(query)
+    }
+
+    /// Regression: the pick opened on the first names in the address book.
+    func testNobodyIsListedUntilTwoLettersAreTyped() {
+        let names = ["Sam Park", "Ava Brooks", "Al Reed"]
+        for query in ["", " ", "s", " s ", "-", "'s"] {
+            XCTAssertFalse(GoToSearch.searches(query), query)
+            XCTAssertEqual(search(names, query), [], query)
+        }
+        XCTAssertTrue(GoToSearch.searches("sa"))
+        XCTAssertEqual(search(names, "sa"), ["Sam Park"])
+    }
+
+    func testFirstNamesComeBeforeLastNames() {
+        let names = ["Theo Marsh", "Marcus Webb", "Ana Martin", "Mara Diaz", "Omar Haddad"]
+        XCTAssertEqual(search(names, "mar"), ["Mara Diaz", "Marcus Webb", "Ana Martin", "Theo Marsh"],
+                       "first names, then last names, each in order; Omar only contains it")
+    }
+
+    func testAccentsCaseAndPunctuationDontMatter() {
+        XCTAssertEqual(search(["José Álvarez"], "jose"), ["José Álvarez"])
+        XCTAssertEqual(search(["José Álvarez"], "ALV"), ["José Álvarez"])
+        XCTAssertEqual(search(["Zoe Lane"], "zoë"), ["Zoe Lane"])
+        XCTAssertEqual(search(["Kit O'Brien"], "ob"), ["Kit O'Brien"])
+        XCTAssertEqual(search(["Kit O'Brien"], "o\u{2019}b"), ["Kit O'Brien"], "the keyboard's curly apostrophe")
+        XCTAssertEqual(search(["Ana Smith-Jones"], "jon"), ["Ana Smith-Jones"])
+    }
+
+    func testAFullNameNarrowsItDown() {
+        let names = ["Sam Park", "Samantha Price", "Sam Reed", "Eva Van Buren"]
+        XCTAssertEqual(search(names, "sam p"), ["Sam Park", "Samantha Price"])
+        XCTAssertEqual(search(names, "sam pa"), ["Sam Park"])
+        XCTAssertEqual(search(names, "van bu"), ["Eva Van Buren"])
+        XCTAssertEqual(search(names, "sam "), ["Sam Park", "Sam Reed", "Samantha Price"], "a trailing space changes nothing")
+        XCTAssertEqual(search(names, "park sam"), [])
+    }
+
+    func testTheSearchListsAFewAndKeepsTwoOfTheSameName() {
+        let many = GoToSearch(people: (0..<60).map { (key: "k\($0)", name: "Sam \($0)") })
+        XCTAssertEqual(many.matches("sam").count, GoToSearch.limit)
+        let twins = GoToSearch(people: [(key: "b", name: "Sam Park"), (key: "a", name: "Sam Park")])
+        XCTAssertEqual(twins.matches("sam"), ["a", "b"])
+    }
+
+    /// The canvas is scaled to the phone, so the keyboard's edge is turned into canvas points.
+    func testRoomOverTheKeyboard() {
+        XCTAssertEqual(GoToRoom.visibleBottom(top: 0, height: 852, keyboardTop: nil), 852)
+        XCTAssertEqual(GoToRoom.visibleBottom(top: 0, height: 852, keyboardTop: 516), 516)
+        // iPhone SE: 667 tall, a 260-point keyboard.
+        XCTAssertEqual(GoToRoom.visibleBottom(top: 0, height: 667, keyboardTop: 407), 519.9, accuracy: 0.1)
+        XCTAssertEqual(GoToRoom.visibleBottom(top: 10, height: 852, keyboardTop: 510), 500)
+        XCTAssertEqual(GoToRoom.visibleBottom(top: 0, height: 852, keyboardTop: 900), 852)
+        XCTAssertEqual(GoToRoom.visibleBottom(top: 0, height: 0, keyboardTop: 500), 852, "not laid out yet")
     }
 
     // MARK: Normalising for the hashed match
@@ -261,12 +318,22 @@ final class PermissionStepsTests: XCTestCase {
 
     // MARK: Copy
 
-    func testPrivacyLineAndInviteText() {
-        XCTAssertEqual(PermissionStepsCopy.privacyLine, "Matched privately. Sends coded numbers, no names.")
-        XCTAssertEqual(PermissionStepsCopy.laterSubtitle, "You'd look friends up one at a time.")
-        XCTAssertEqual(PermissionStepsCopy.inviteMessage(nightLink: "https://x/invite.html?night=1", inviteCode: "ABC"),
-                       "Logging our nights on Lore. Add your take on this one?\nhttps://x/invite.html?night=1")
-        XCTAssertEqual(PermissionStepsCopy.inviteMessage(nightLink: nil, inviteCode: "ABC"), Invite.message(code: "ABC"))
+    /// Noah, Dec 27 2026: people wondered whether sharing contacts messages everyone. Each step says why it
+    /// asks and what doesn't happen in a line or two, and what comes next.
+    func testEachStepSaysWhyAndWhatDoesNotHappen() {
+        XCTAssertEqual(PermissionStepsCopy.peopleSubtitle, "See which friends are already here. Nobody gets a message.")
+        XCTAssertEqual(PermissionStepsCopy.goToSubtitle, "Nobody gets a message. It's just to build your night.")
+        XCTAssertTrue(PermissionStepsCopy.goToSubtitle.hasPrefix(PermissionStepsCopy.goToSubtitleShort))
+        XCTAssertTrue(PermissionStepsCopy.notifySubtitle.hasSuffix("Turn them off any time."))
+        XCTAssertEqual(PermissionStepsCopy.asksNext, "Your iPhone asks next. You can say no.")
+        for line in [PermissionStepsCopy.peopleSubtitle, PermissionStepsCopy.goToSubtitle,
+                     PermissionStepsCopy.placesSubtitle, PermissionStepsCopy.notifySubtitle] {
+            XCTAssertLessThanOrEqual(line.count, 80, line)
+            // Coded numbers do go to the server to find friends, so no step may say nothing leaves.
+            for claim in ["nothing is shared", "stays on your phone", "never leaves"] {
+                XCTAssertFalse(line.lowercased().contains(claim), line)
+            }
+        }
     }
 
     /// iOS shows this one. Numbers from a check aren't kept, but adding someone not on Lore to a night
@@ -289,11 +356,9 @@ final class PermissionStepsTests: XCTestCase {
     /// and "That's it", while `push-notify` sends one for every night a friend logs.
     func testTheNotificationsPageDoesNotPromiseLessThanItSends() {
         let page = [PermissionStepsCopy.notifyTitle, PermissionStepsCopy.notifyTitleEmphasis,
-                    PermissionStepsCopy.notifySubtitle, PermissionStepsCopy.lateMorningDetail,
-                    PermissionStepsCopy.friendsTitle, PermissionStepsCopy.friendsDetail].joined(separator: " ").lowercased()
+                    PermissionStepsCopy.notifySubtitle].joined(separator: " ").lowercased()
         for promise in ["one a day", "at most", "that's it", "one push"] { XCTAssertFalse(page.contains(promise), promise) }
         XCTAssertTrue(page.contains("friends' nights"))
-        XCTAssertTrue(page.contains("someone you follow logs one or tags you"), "the two pushes the server sends")
     }
 
     /// App Review 5.1.1(ii): the text on iOS's prompt says what the data is for. Always says it works
@@ -324,19 +389,20 @@ final class PermissionStepsTests: XCTestCase {
 private enum PermissionStepsCopyStrings {
     static let all: [String] = [
         PermissionStepsCopy.peopleTitle, PermissionStepsCopy.peopleTitleEmphasis, PermissionStepsCopy.peopleSubtitle,
-        PermissionStepsCopy.privacyLine, PermissionStepsCopy.privacyDetail, PermissionStepsCopy.peopleAction,
+        PermissionStepsCopy.peopleAction,
         PermissionStepsCopy.placesLaterTitle, PermissionStepsCopy.placesLaterSubtitle, PermissionStepsCopy.motionTitle,
         PermissionStepsCopy.motionLaterTitle, PermissionStepsCopy.motionLaterSubtitle, PermissionStepsCopy.changedMind,
-        PermissionStepsCopy.laterTitle, PermissionStepsCopy.laterSubtitle, PermissionStepsCopy.laterDetail,
+        PermissionStepsCopy.laterTitle, PermissionStepsCopy.laterSubtitle, PermissionStepsCopy.asksNext,
         PermissionStepsCopy.foundTitle, PermissionStepsCopy.foundSubtitle, PermissionStepsCopy.foundSubtitleLimited,
         PermissionStepsCopy.followAll, PermissionStepsCopy.allFollowed, PermissionStepsCopy.addMoreTitle,
         PermissionStepsCopy.addMoreDetail, PermissionStepsCopy.goToTitle, PermissionStepsCopy.goToSubtitle,
-        PermissionStepsCopy.goToHonest, PermissionStepsCopy.goToFull, PermissionStepsCopy.goToSet,
-        PermissionStepsCopy.nightInvite, PermissionStepsCopy.placesTitle, PermissionStepsCopy.placesSubtitle,
+        PermissionStepsCopy.goToTitleEmphasis, PermissionStepsCopy.goToOnLore, PermissionStepsCopy.goToNoMatch,
+        PermissionStepsCopy.goToNoMatchLimited, PermissionStepsCopy.goToNobodyYet, PermissionStepsCopy.goToFull, PermissionStepsCopy.goToKept, PermissionStepsCopy.goToSubtitleShort,
+        PermissionStepsCopy.placesTitle, PermissionStepsCopy.placesSubtitle,
         PermissionStepsCopy.whileUsingDetail, PermissionStepsCopy.alwaysDetail, PermissionStepsCopy.placesTrust,
         PermissionStepsCopy.notifyTitle, PermissionStepsCopy.notifySubtitle, PermissionStepsCopy.pushTitle,
-        PermissionStepsCopy.pushBody, PermissionStepsCopy.lateMorningDetail, PermissionStepsCopy.friendsDetail,
+        PermissionStepsCopy.pushBody,
         PermissionStepsCopy.notifyOnTitle, PermissionStepsCopy.notifyOffTitle, PermissionStepsCopy.notifyOffSubtitle,
-        PermissionStepsCopy.settingsDetail, PermissionStepsCopy.openProfile, PermissionStepsCopy.goOnWithout,
+        PermissionStepsCopy.openProfile, PermissionStepsCopy.goOnWithout,
     ]
 }

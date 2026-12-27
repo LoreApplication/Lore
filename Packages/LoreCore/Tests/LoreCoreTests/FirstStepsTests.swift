@@ -71,6 +71,7 @@ final class FirstStepsTests: XCTestCase {
                 case .plan(.tonight): XCTAssertTrue((6...7).contains(parts.weekday!) && parts.hour! >= 7)
                 case .plan: XCTAssertGreaterThanOrEqual(parts.hour!, 7, "no plans while the night is still going")
                 case .foundNights: XCTFail("none were found")
+                case .build: XCTFail("nobody was picked")
                 case .people: break
                 }
             }
@@ -250,7 +251,7 @@ final class FirstStepsTests: XCTestCase {
     }
 
     func testTheCopyHasNoCountsOrPressure() {
-        let questions: [GuideQuestion] = [.foundNights, .lastNight("2026-11-20"), .weekend(["2026-11-13"]),
+        let questions: [GuideQuestion] = [.build(with: "Sam and Ava", nights: ["2026-11-14"]), .foundNights, .lastNight("2026-11-20"), .weekend(["2026-11-13"]),
                                           .plan(.tonight), .plan(.weekend), .plan(.nextWeekend),
                                           .people]
         for q in questions {

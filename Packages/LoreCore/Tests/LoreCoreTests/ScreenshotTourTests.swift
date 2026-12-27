@@ -412,7 +412,7 @@ final class ScreenshotTourTests: XCTestCase {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/Views/PermissionStepsView.swift")
         for name in ["perm-people", "perm-people-later", "perm-people-found", "perm-people-all",
-                     "perm-people-limited", "perm-people-goto", "perm-people-goto-picked",
+                     "perm-people-limited", "perm-people-goto", "perm-people-goto-picked", "perm-people-goto-search",
                      "perm-places", "perm-places-later", "perm-motion", "perm-motion-later", "perm-notify", "perm-notify-on", "perm-notify-off"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
@@ -472,7 +472,7 @@ final class ScreenshotTourTests: XCTestCase {
         let screens = try defaultScreens()
         let views = try text("LoreApp/Views/FirstStepsViews.swift")
         for name in ["guide-feed", "guide-plan", "guide-people", "guide-lit", "guide-sky", "guide-sky-new",
-                     "guide-log", "guide-log-first"] {
+                     "guide-log", "guide-log-first", "guide-build"] {
             XCTAssertTrue(screens.contains(name) && screens.contains(name + "-dark"), "\(name) isn't shot on PRs")
             XCTAssertTrue(views.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }

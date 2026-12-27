@@ -17,6 +17,12 @@ enum ScreenElements {
     /// Draws `view` and runs `body` with every labelled accessibility element on it.
     static func read<V: View>(_ view: V, size: DynamicTypeSize = .large, height: CGFloat = 1_600,
                               _ body: ([NSObject]) throws -> Void) throws {
+        try onScreen(view, size: size, height: height) { try body(elements(in: $0)) }
+    }
+
+    /// Draws `view` and runs `body` with what's on screen, to read again after something changes.
+    static func onScreen<V: View>(_ view: V, size: DynamicTypeSize = .large, height: CGFloat = 1_600,
+                                  _ body: (UIView) throws -> Void) throws {
         try enableAccessibility()
         let host = UIHostingController(rootView: AnyView(view.environment(\.dynamicTypeSize, size)))
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
@@ -31,7 +37,7 @@ enum ScreenElements {
             window.isHidden = true
             window.rootViewController = nil
         }
-        try body(elements(in: host.view))
+        try body(host.view)
     }
 
     /// Every labelled accessibility element under `root`.

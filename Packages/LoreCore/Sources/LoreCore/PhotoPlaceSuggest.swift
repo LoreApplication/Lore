@@ -264,6 +264,11 @@ public enum PhotoSuggestRules {
         return nightTimelineKey((c.hour ?? 0) * 60 + (c.minute ?? 0))
     }
 
+    /// Two stops at one place, by name.
+    static func isSamePlace(_ a: PhotoSuggestStop, _ b: PhotoSuggestStop) -> Bool {
+        isSameName(a.name, a.latitude, a.longitude, b.name, b.latitude, b.longitude)
+    }
+
     /// One name, and not known to be far apart.
     private static func isSameName(_ a: String, _ aLat: Double?, _ aLon: Double?,
                                    _ b: String, _ bLat: Double?, _ bLon: Double?) -> Bool {

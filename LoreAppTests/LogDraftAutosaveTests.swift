@@ -49,6 +49,25 @@ final class LogDraftAutosaveTests: XCTestCase {
 
     // MARK: Saved once anything is entered
 
+    /// Put back later, the draft still knows which stops Lore filled in, so a new date takes them off.
+    func testARestoredDraftKnowsWhatLoreFilledIn() {
+        let first = LogDraftSession(store: store())
+        var flow = open(first)
+        var filled = stop("Employees Only", .drinks)
+        filled.photos = [photo()]
+        filled.fill = LogStopFill(night: "2026-12-10")
+        flow.stops = [filled, stop("Taco Spot")]
+        flow.title = "Employees Only, then home"
+        flow.filled = LogNightFill(night: "2026-12-10", title: flow.title)
+        first.flowChanged(flow)
+
+        let back = open(LogDraftSession(store: store()))
+        XCTAssertEqual(back.stops.map(\.fill), [LogStopFill(night: "2026-12-10"), nil], "its photos coming back isn't a change")
+        XCTAssertEqual(back.stops[0].photos.count, 1)
+        XCTAssertEqual(back.filled, flow.filled)
+        XCTAssertEqual(back.stops.filter { LogDateChange.stays($0.fill, on: "2026-12-06") }.map(\.name), ["Taco Spot"])
+    }
+
     func testAnEmptyFormSavesNoDraft() {
         let s = store()
         let session = LogDraftSession(store: s)

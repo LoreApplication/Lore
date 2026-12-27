@@ -67,14 +67,17 @@ final class PhotoSuggestTests: XCTestCase {
         private var held: CheckedContinuation<Void, Never>?
         private var holds = true
         var isHolding: Bool { held != nil }
+        private(set) var lookups = 0
         init(_ inner: FixtureNightDraftSources) { self.inner = inner }
         func release() { held?.resume(); held = nil }
 
         var photoAccess: DraftPhotoAccess { inner.photoAccess }
         func visits() -> [DraftVisit] { inner.visits() }
         func photos(in window: DateInterval) -> [DraftPhoto] { inner.photos(in: window) }
+        func events(in window: DateInterval) -> [ImportEvent] { inner.events(in: window) }
         func requestPhotoAccess() async -> DraftPhotoAccess { await inner.requestPhotoAccess() }
         func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate] {
+            lookups += 1
             if holds {
                 holds = false
                 await withCheckedContinuation { held = $0 }
@@ -254,6 +257,170 @@ final class PhotoSuggestTests: XCTestCase {
             while box.flow.stops.isEmpty, Date() < wait { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
             XCTAssertEqual(box.flow.stops.map(\.name), ["Employees Only"])
         }
+    }
+
+    // MARK: Another date
+
+    /// Saturday has a night Lore fills in by itself (Employees Only, from the calendar). No other date
+    /// has anything.
+    private func fillsSaturday() throws -> FixtureNightDraftSources {
+        let from = FixtureNightDraftSources(photoAccess: .denied, places: [
+            DraftPlaceCandidate(name: "Employees Only", category: .drinks, latitude: 40.7339, longitude: -74.0055)])
+        from.eventList = [ImportEvent(id: "e1", title: "WV Holiday Bar Crawl", startsAt: at(19, 23), endsAt: at(20, 1),
+                                      location: "Employees Only, 510 Hudson St", latitude: 40.7339, longitude: -74.0055)]
+        return from
+    }
+
+    private func spin(_ seconds: TimeInterval = 5, until done: () -> Bool) {
+        let end = Date().addingTimeInterval(seconds)
+        while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    }
+
+    private func saturdayBox() -> LiveBox {
+        let box = LiveBox()
+        box.flow.date = saturday
+        return box
+    }
+
+    /// Regression (a new user, Dec 26): "+" filled in last night's bar, and changing the date to log an
+    /// older night left it there.
+    func testAStopLoreFilledInLeavesWithItsDate() throws {
+        let box = saturdayBox()
+        try ScreenElements.onScreen(XLLayoutProbe.flowPage(LiveScreen(box: box, from: try fillsSaturday()))) { _ in
+            spin { !box.flow.stops.isEmpty }
+            XCTAssertEqual(box.flow.stops.map(\.name), ["Employees Only"])
+            box.flow.date = earlier
+            spin(1) { box.flow.stops.isEmpty }
+            XCTAssertEqual(box.flow.stops.map(\.name), [], "last night's bar is still on Dec 5")
+            // Back to Saturday, and it's back.
+            box.flow.date = saturday
+            spin { !box.flow.stops.isEmpty }
+            XCTAssertEqual(box.flow.stops.map(\.name), ["Employees Only"])
+        }
+    }
+
+    /// What the person put on the night stays whatever the date: a stop of theirs, one of Lore's they
+    /// moved, the name they typed and the people.
+    func testWhatYouEnteredStaysWhenTheDateChanges() throws {
+        let box = saturdayBox()
+        try ScreenElements.onScreen(XLLayoutProbe.flowPage(LiveScreen(box: box, from: try fillsSaturday()))) { _ in
+            spin { !box.flow.stops.isEmpty }
+            box.flow.stops.append(StopDraft(tmpId: "mine", name: "Smalls", category: .activity, timeMinutes: 60))
+            box.flow.title = "Jazz night"
+            box.flow.person = "Sam"
+            box.flow.date = earlier
+            spin(1) { box.flow.stops.count == 1 }
+            XCTAssertEqual(box.flow.stops.map(\.name), ["Smalls"])
+            XCTAssertEqual(box.flow.title, "Jazz night")
+            XCTAssertEqual(box.flow.person, "Sam")
+            box.flow.date = saturday
+            spin { box.flow.stops.count == 2 }
+            XCTAssertEqual(Set(box.flow.stops.map(\.name)), ["Smalls", "Employees Only"])
+
+            let i = try XCTUnwrap(box.flow.stops.firstIndex { $0.name == "Employees Only" })
+            box.flow.stops[i].timeMinutes = 22 * 60
+            box.flow.date = earlier
+            spin(1) { false }
+            XCTAssertEqual(Set(box.flow.stops.map(\.name)), ["Smalls", "Employees Only"], "one you moved is yours")
+        }
+    }
+
+    /// The date is changed while the first one is still being read: its stops never land on the new
+    /// date, and going back uses the same read.
+    func testADateChangedWhileItsStillBeingReadStaysEmpty() throws {
+        let box = saturdayBox()
+        let slow = HeldLookup(try fillsSaturday())
+        defer { slow.release() }
+        try ScreenElements.onScreen(XLLayoutProbe.flowPage(LiveScreen(box: box, from: slow))) { _ in
+            spin { slow.isHolding }
+            XCTAssertTrue(slow.isHolding)
+            box.flow.date = earlier
+            spin(0.5) { false }
+            slow.release()
+            spin(1) { false }
+            XCTAssertEqual(box.flow.stops.map(\.name), [])
+            let lookups = slow.lookups
+            box.flow.date = saturday
+            spin { !box.flow.stops.isEmpty }
+            XCTAssertEqual(box.flow.stops.map(\.name), ["Employees Only"])
+            XCTAssertEqual(slow.lookups, lookups, "Saturday was looked up twice")
+        }
+    }
+
+    /// The name and Only me go too, when Lore set them. The opener's own date isn't a change.
+    func testWhatLoreSetForTheNightGoesWithItsDate() throws {
+        let box = saturdayBox()
+        var stop = StopDraft(tmpId: "eo", name: "Employees Only", category: .drinks, timeMinutes: 23 * 60)
+        stop.fill = LogStopFill(night: saturday)
+        box.flow.stops = [stop]
+        box.flow.title = "Employees Only, then home"
+        box.flow.onlyMe = true
+        box.flow.filled = LogNightFill(night: saturday, title: "Employees Only, then home", onlyMe: true)
+        try ScreenElements.onScreen(XLLayoutProbe.flowPage(LiveScreen(box: box, from: try fillsSaturday()))) { _ in
+            XCTAssertEqual(box.flow.stops.count, 1)
+            XCTAssertTrue(box.flow.onlyMe)
+            box.flow.date = earlier
+            spin(1) { box.flow.stops.isEmpty }
+            XCTAssertEqual(box.flow.stops.count, 0)
+            XCTAssertEqual(box.flow.title, "")
+            XCTAssertFalse(box.flow.onlyMe)
+            box.flow.date = saturday
+            spin(1) { !box.flow.stops.isEmpty }
+            XCTAssertEqual(box.flow.stops.map(\.tmpId), ["eo"])
+            XCTAssertEqual(box.flow.title, "Employees Only, then home")
+            XCTAssertTrue(box.flow.onlyMe)
+        }
+    }
+
+    // MARK: Taking a stop off
+
+    /// The x on a stop's row takes it off, Undo puts it back, and one Lore found doesn't come back by
+    /// itself.
+    func testTheXOnARowTakesTheStopOffWithUndo() throws {
+        let box = saturdayBox()
+        try ScreenElements.onScreen(XLLayoutProbe.flowPage(LiveScreen(box: box, from: try fillsSaturday()))) { root in
+            spin { !box.flow.stops.isEmpty }
+            spin(0.5) { false }
+            func button(_ label: String) throws -> NSObject {
+                let on = ScreenElements.elements(in: root)
+                return try XCTUnwrap(ScreenElements.button(label, in: on), "\(label): \(ScreenElements.labels(on))")
+            }
+            let x = try button("Remove Employees Only")
+            XCTAssertGreaterThanOrEqual(x.accessibilityFrame.width, 43.5)
+            XCTAssertGreaterThanOrEqual(x.accessibilityFrame.height, 43.5)
+            XCTAssertTrue(x.accessibilityActivate())
+            spin(0.5) { false }
+            XCTAssertEqual(box.flow.stops.count, 0)
+            XCTAssertTrue(try button("Undo, put Employees Only back").accessibilityActivate())
+            spin(0.5) { false }
+            XCTAssertEqual(box.flow.stops.map(\.name), ["Employees Only"])
+
+            XCTAssertTrue(try button("Remove Employees Only").accessibilityActivate())
+            box.flow.date = earlier
+            spin(1) { false }
+            box.flow.date = saturday
+            spin(1) { false }
+            XCTAssertEqual(box.flow.stops.count, 0, "taken off, and it came straight back")
+        }
+    }
+
+    /// A stop stays Lore's until something about it is the person's.
+    func testChangingAFilledInStopMakesItYours() {
+        func changed(_ change: (inout StopDraft) -> Void) -> Bool? {
+            var s = StopDraft(tmpId: "t", name: "Smalls", category: .club, timeMinutes: 80)
+            s.bestGuess = true
+            s.fill = LogStopFill(night: saturday)
+            change(&s)
+            return s.fill?.checked
+        }
+        XCTAssertEqual(changed { _ in }, false)
+        XCTAssertEqual(changed { $0.timeMinutes = 80 }, false)
+        XCTAssertEqual(changed { $0.timeMinutes = 95 }, true)
+        XCTAssertEqual(changed { $0.name = "Mezzrow" }, true)
+        XCTAssertEqual(changed { $0.photos = [UIImage()] }, true)
+        XCTAssertEqual(changed { $0.highlight = true }, true)
+        XCTAssertEqual(changed { $0.take = .loved }, true)
+        XCTAssertEqual(changed { $0.bestGuess = false }, true)
     }
 
     /// No photos that day, photos off, or not asked yet: it says so, offers your own places under

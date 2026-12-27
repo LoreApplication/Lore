@@ -1201,11 +1201,13 @@ struct LNNameChip: View {
 }
 
 /// `.srow`: a stop on the stops screen, 54 pt: its photo with its number, its name and a mono
-/// line ("9:10 pm · 3 photos"), and a chevron, or "Smalls?" with an optional Check.
+/// line ("9:10 pm · 3 photos"), or "Smalls?" with an optional Check, then an x that takes it off.
 struct LNStopRow: View {
     let stop: StopDraft
     let number: Int
     let action: () -> Void
+    /// The x at the end of the row, a button of its own beside the row's.
+    let onRemove: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var photosLine: String {
@@ -1214,43 +1216,83 @@ struct LNStopRow: View {
     }
 
     var body: some View {
-        Button(action: { FaceliftHaptics.play(.open); action() }) {
-            HStack(spacing: 12) {
-                LNThumb(image: stop.photos.first, category: stop.category)
-                    .overlay(alignment: .topLeading) { LNStopNumber(number: number).padding(3) }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(stop.bestGuess ? BestGuess.label(stop.name) : stop.name)
-                        .ln(15.5, .semibold).foregroundColor(LN.text)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                    Text(NightRibbonText.clockLabelLower(stop.timeMinutes) + photosLine)
-                        .lnMono(11.5).foregroundColor(LN.text2)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                }
-                // Wrapped lines push the row taller instead of being cut off.
-                .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
-                .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 0)
-                Spacer(minLength: 8)
-                if stop.pending {
-                    ProgressView().scaleEffect(0.8)
-                } else if stop.bestGuess {
-                    Text(BestGuess.check).ln(13, .bold).foregroundColor(LN.ink)
-                        .padding(.horizontal, 13).padding(.vertical, 3).frame(minHeight: 30)
-                        .background(Capsule().fill(LN.gradient))
-                } else {
-                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(LN.text2)
-                }
+        HStack(spacing: 0) {
+            Button(action: { FaceliftHaptics.play(.open); action() }) { place }
+                .buttonStyle(LNPressStyle(scale: 0.98))
+                .accessibilityLabel(stop.bestGuess
+                    ? "Stop \(number), \(fullClockLabel(stop.timeMinutes)): best guess \(stop.name). Check where you were"
+                    : "Stop \(number): \(stop.name), \(fullClockLabel(stop.timeMinutes))\(photosLine.replacingOccurrences(of: " · ", with: ", ")). Change")
+            Button(action: onRemove) {
+                Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundColor(LN.text2)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            .padding(.leading, 7).padding(.trailing, 12)
-            .frame(minHeight: 54)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(LN.card))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(stop.bestGuess ? LN.g1.opacity(0.7) : LN.glassline, lineWidth: stop.bestGuess ? 1.5 : 1))
-            .contentShape(Rectangle())
+            .buttonStyle(LNPressStyle(scale: 0.9))
+            .accessibilityLabel(LogStopUndoText.remove(stop.name))
         }
-        .buttonStyle(LNPressStyle(scale: 0.98))
-        .accessibilityLabel(stop.bestGuess
-            ? "Stop \(number), \(fullClockLabel(stop.timeMinutes)): best guess \(stop.name). Check where you were"
-            : "Stop \(number): \(stop.name), \(fullClockLabel(stop.timeMinutes))\(photosLine.replacingOccurrences(of: " · ", with: ", ")). Change")
+        .padding(.trailing, 2)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(LN.card))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .strokeBorder(stop.bestGuess ? LN.g1.opacity(0.7) : LN.glassline, lineWidth: stop.bestGuess ? 1.5 : 1))
+    }
+
+    private var place: some View {
+        let large = typeSize.isAccessibilitySize
+        return HStack(spacing: 12) {
+            LNThumb(image: stop.photos.first, category: stop.category)
+                .overlay(alignment: .topLeading) { LNStopNumber(number: number).padding(3) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(stop.bestGuess ? BestGuess.label(stop.name) : stop.name)
+                    .ln(15.5, .semibold).foregroundColor(LN.text)
+                    .lineLimit(large ? nil : 1)
+                Text(NightRibbonText.clockLabelLower(stop.timeMinutes) + photosLine)
+                    .lnMono(11.5).foregroundColor(LN.text2)
+                    .lineLimit(large ? nil : 1)
+                // Beside the x there's no room for it next to large text.
+                if large { status.padding(.top, 4) }
+            }
+            .multilineTextAlignment(.leading)
+            // Wrapped lines push the row taller instead of being cut off.
+            .fixedSize(horizontal: false, vertical: large)
+            .padding(.vertical, large ? 8 : 0)
+            Spacer(minLength: 0)
+            if !large { status }
+        }
+        .padding(.leading, 7)
+        .frame(maxWidth: .infinity, minHeight: 54)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var status: some View {
+        if stop.pending {
+            ProgressView().scaleEffect(0.8)
+        } else if stop.bestGuess {
+            Text(BestGuess.check).ln(13, .bold).foregroundColor(LN.ink)
+                .padding(.horizontal, 13).padding(.vertical, 3).frame(minHeight: 30)
+                .background(Capsule().fill(LN.gradient))
+        }
+    }
+}
+
+/// "Removed Smalls · Undo", where the stop was, for a few seconds.
+struct LNRemovedLine: View {
+    let name: String
+    let onUndo: () -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.spaceSM) {
+            Text(LogStopUndoText.removed(name)).ln(13.5).foregroundColor(LN.text2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(action: onUndo) {
+                Text(LogStopUndoText.button).ln(14, .bold).foregroundColor(LN.pink)
+                    .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(LNPressStyle(scale: 0.95))
+            .accessibilityLabel(LogStopUndoText.spokenUndo(name))
+        }
+        .padding(.leading, 14)
     }
 }
 
@@ -1863,12 +1905,16 @@ struct StopEditSheet: View {
     let tmpId: String
     /// True as a pick starts loading, false once it is done, each once.
     let onPhotosLoading: (Bool) -> Void
+    /// Takes the stop off, with an Undo on the page behind. Nil only takes it out of `stops`.
+    var onRemove: ((String) -> Void)? = nil
     let onDone: () -> Void
 
     private var one: Binding<[StopDraft]> {
         Binding(get: { stops.filter { $0.tmpId == tmpId } }, set: { new in
             guard let i = stops.firstIndex(where: { $0.tmpId == tmpId }) else { return }
-            if let s = new.first { stops[i] = s } else { stops.remove(at: i); onDone() }
+            if let s = new.first { stops[i] = s; return }
+            if let onRemove { onRemove(tmpId) } else { stops.remove(at: i) }
+            onDone()
         })
     }
 

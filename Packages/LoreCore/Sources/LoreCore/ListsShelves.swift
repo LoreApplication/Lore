@@ -1,8 +1,8 @@
 import Foundation
 
-// The Lists tab (Profile v2, layout A "Shelves" with a small map). Pure logic only: which spots
-// go on each shelf and in what order, what the shelf cards and the map strip say, and how the
-// map frames its pins. The views live in LoreApp/Views/ListsHomeView.swift.
+// The Lists tab (Profile v2, "The Menu" in the style of "Map Room"). Pure logic only: which spots
+// go on each shelf (bars, restaurants, clubs) and in what order, which one is on screen, what the
+// menu and the map say, and how the map frames its pins. The views live in LoreApp/Views/ListsHomeView.swift.
 //
 // A shelf is one of the user's own ranked lists (the Spots ranking, `AppDatabase.catRanks`):
 // bars are the Drinks list, restaurants the Dinner list, clubs the Club list. Nothing here
@@ -81,10 +81,7 @@ public struct ListShelf: Equatable, Identifiable, Sendable {
     public var isEmpty: Bool { spots.isEmpty }
     public var count: Int { spots.count }
 
-    /// The rows on the card: the top 3.
-    public var preview: [ListShelfSpot] { Array(spots.prefix(ListsShelves.previewCount)) }
-
-    /// The top 10 (what the map pins).
+    /// The top 10: the rows on the menu, and what the map pins.
     public var topTen: [ListShelfSpot] { Array(spots.prefix(ListsShelves.topCount)) }
 
     /// The card's count badge ("10"), or nil on an empty shelf.
@@ -95,18 +92,16 @@ public struct ListShelf: Equatable, Identifiable, Sendable {
         count == 1 ? "1 \(String(kind.plural.dropLast()))" : "\(count) \(kind.plural)"
     }
 
-    /// "See all 6" when the card leaves some out. "See list" when every place is already on it:
+    /// "See all 14" when the menu leaves some out. "See list" when every place is already on it:
     /// "See all 3" under all three promised more. Nil on an empty shelf.
     public var seeAllLabel: String? {
         if isEmpty { return nil }
-        return count > ListsShelves.previewCount ? "See all \(count)" : "See list"
+        return count > ListsShelves.topCount ? "See all \(count)" : "See list"
     }
 }
 
 public enum ListsShelves {
-    /// Rows on a shelf card.
-    public static let previewCount = 3
-    /// Places the map pins and the section is named for ("Your top 10s").
+    /// Rows on the menu and pins on the map ("Your top 10s").
     public static let topCount = 10
 
     /// The shelf for one kind, from the user's own ranking. Order is the ranked list's
@@ -146,6 +141,13 @@ public enum ListsShelves {
         return filled.isEmpty ? Array(shelves.prefix(1)) : filled
     }
 
+    /// The category on screen, out of the ones that show (`shown`): the one picked, by its chip or
+    /// by swiping, else the first. A pick that has gone (its last place was deleted) falls back too.
+    /// The chips, the menu and the map all read this, so they can't disagree.
+    public static func selected(_ shown: [ListShelf], picked: ListShelfKind?) -> ListShelf? {
+        shown.first { $0.kind == picked } ?? shown.first
+    }
+
     /// The empty shelves folded into one line under the cards: "No clubs yet", "No restaurants or
     /// clubs yet". Nil when every shelf has something, or when none does (the one card says it).
     public static func foldedLine(_ shelves: [ListShelf]) -> String? {
@@ -163,15 +165,16 @@ public enum ListsShelves {
             .joined(separator: " ")
     }
 
-    /// What VoiceOver reads for a row: "1, Bar Pisellino, 9.4". `scoreText` is what the row shows
-    /// (a number, or Loved it / It was fine / Not great while scores are hidden); nil leaves it out.
+    /// What VoiceOver reads for a row: "1, Bar Pisellino, West Village, 9.4". `scoreText` is what the
+    /// row shows (a number, or Loved it / It was fine / Not great while scores are hidden); a
+    /// missing area or score is left out.
     public static func spokenRow(_ spot: ListShelfSpot, scoreText: String?) -> String {
-        [String(spot.rank), spot.name, scoreText].compactMap { $0 }.filter { !$0.isEmpty }
+        [String(spot.rank), spot.name, spot.area, scoreText].compactMap { $0 }.filter { !$0.isEmpty }
             .joined(separator: ", ")
     }
 }
 
-// MARK: - The map strip
+// MARK: - The map
 
 /// One numbered pin: the spot's rank on its shelf.
 public struct ListsMapPin: Equatable, Identifiable, Sendable {
@@ -210,8 +213,41 @@ public struct ListsMapRegion: Equatable, Sendable {
     }
 }
 
+/// What the map shows for the category on screen: its numbered pins, and where it's framed.
+public struct ListsMapScene: Equatable, Sendable {
+    public let pins: [ListsMapPin]
+    public let region: ListsMapRegion
+
+    public init(pins: [ListsMapPin], region: ListsMapRegion) {
+        self.pins = pins
+        self.region = region
+    }
+}
+
 public enum ListsMap {
-    /// Room around the pins, as a share of their spread, so none sits on the strip's edge.
+    /// The map behind the status bar takes this much of the screen's height, within limits: enough
+    /// left over the menu on a small phone, and not a wall of map on a big one.
+    public static let screenShare = 0.4
+    public static let minimumHeight = 250.0
+    public static let maximumHeight = 400.0
+
+    public static func height(screen: Double) -> Double {
+        guard screen.isFinite else { return minimumHeight }
+        return min(maximumHeight, max(minimumHeight, screen * screenShare))
+    }
+
+    /// The map for the category on screen. Its pins are that category's own, never another's, so
+    /// their numbers always match the rows under it. A category with no locations keeps the map
+    /// where another one's places are, with no pins. Nil (the map hides) when no ranked place has
+    /// a location.
+    public static func scene(_ shelves: [ListShelf], selected: ListShelfKind?) -> ListsMapScene? {
+        guard let framed = shelfForMap(shelves, preferred: selected), let region = region(for: pins(for: framed))
+        else { return nil }
+        let own = shelves.first { $0.kind == selected } ?? framed
+        return ListsMapScene(pins: pins(for: own), region: region)
+    }
+
+    /// Room around the pins, as a share of their spread, so none sits on the map's edge.
     public static let padding = 1.6
     /// The tightest the map zooms (about 1.3 km of latitude), so one pin isn't street level.
     public static let minimumSpan = 0.012
@@ -233,8 +269,8 @@ public enum ListsMap {
         }
     }
 
-    /// The shelf the strip shows: the one asked for (the shelf in view) when it has a pin, else
-    /// the first shelf that has one, else nil (the strip hides).
+    /// The shelf the map is framed on: the one asked for (the category on screen) when it has a
+    /// pin, else the first shelf that has one, else nil (the map hides).
     public static func shelfForMap(_ shelves: [ListShelf], preferred: ListShelfKind?) -> ListShelf? {
         if let preferred, let shelf = shelves.first(where: { $0.kind == preferred }), !pins(for: shelf).isEmpty {
             return shelf
@@ -264,9 +300,9 @@ public enum ListsMap {
     }
 
     /// The closest two pins' centers get, in points: near enough to touch, with both numbers in view.
-    public static let pinGap = 18.0
+    public static let pinGap = 21.0
 
-    /// Small moves that keep every pin's number readable on a strip `width` x `height` points:
+    /// Small moves that keep every pin's number readable on a map `width` x `height` points:
     /// places a block apart drew one pin on top of the other, hiding its number. Pins closer than
     /// `pinGap` are pushed apart evenly along the line between them; the rest stay put and aren't
     /// in the answer. Keyed by `venueId`.
@@ -310,13 +346,10 @@ public enum ListsMap {
         return out
     }
 
-    /// The strip's chip: "Top bars".
-    public static func chipTitle(_ shelf: ListShelf) -> String { shelf.kind.title }
-
-    /// What VoiceOver reads for the strip as a whole: "Map of your top bars, 4 pinned".
+    /// What VoiceOver reads for the map as a whole: "Map of your top bars, 4 pinned".
     public static func accessibilitySummary(_ shelf: ListShelf) -> String {
         let n = pins(for: shelf).count
-        return "Map of your top \(shelf.kind.plural), \(n) pinned"
+        return "Map of your top \(shelf.kind.plural), \(n == 0 ? "none" : "\(n)") pinned"
     }
 }
 

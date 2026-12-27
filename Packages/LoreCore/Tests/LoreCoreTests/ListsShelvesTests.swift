@@ -65,26 +65,42 @@ final class ListsShelvesTests: XCTestCase {
         XCTAssertEqual(shelf.count, 2)
     }
 
-    func testPreviewIsTheTopThreeAndTopTenStopsAtTen() {
+    func testTheMenuIsTheTopTenInOrder() {
         let ids = (1...12).map { "v\($0)" }
         let d = db(ids.map { venue($0, "Place \($0)", .drinks) }, ranks: [.drinks: ids])
         let shelf = ListsShelves.shelf(.bars, db: d, scores: [:])
-        XCTAssertEqual(shelf.preview.map(\.rank), [1, 2, 3])
-        XCTAssertEqual(shelf.topTen.count, 10)
-        XCTAssertEqual(shelf.topTen.last?.rank, 10)
+        XCTAssertEqual(shelf.topTen.map(\.rank), Array(1...10))
+        XCTAssertEqual(shelf.topTen.map(\.venueId), Array(ids.prefix(10)))
         XCTAssertEqual(shelf.countBadge, "12")
         XCTAssertEqual(shelf.seeAllLabel, "See all 12", "See all opens the whole list")
     }
 
-    /// "See all 3" under all three places promised more than there was.
-    func testSeeAllOnlyWhenTheCardLeavesSomeOut() {
+    /// "See all 3" under all three places promised more than there was. The menu shows ten.
+    func testSeeAllOnlyWhenTheMenuLeavesSomeOut() {
         func label(_ count: Int) -> String? {
             let ids = (1...count).map { "v\($0)" }
             return ListsShelves.shelf(.bars, db: db(ids.map { venue($0, "Place \($0)", .drinks) }, ranks: [.drinks: ids]),
                                       scores: [:]).seeAllLabel
         }
         XCTAssertEqual(label(3), "See list")
-        XCTAssertEqual(label(4), "See all 4")
+        XCTAssertEqual(label(10), "See list")
+        XCTAssertEqual(label(11), "See all 11")
+    }
+
+    // MARK: The category on screen
+
+    func testTheCategoryOnScreenIsTheOnePickedElseTheFirst() {
+        let d = db([venue("b1", "Attaboy", .drinks), venue("c1", "Le Bain", .club)],
+                   ranks: [.drinks: ["b1"], .club: ["c1"]])
+        let shown = ListsShelves.shown(ListsShelves.shelves(db: d, scores: [:]))
+        XCTAssertEqual(ListsShelves.selected(shown, picked: nil)?.kind, .bars)
+        XCTAssertEqual(ListsShelves.selected(shown, picked: .clubs)?.kind, .clubs)
+        XCTAssertEqual(ListsShelves.selected(shown, picked: .restaurants)?.kind, .bars,
+                       "a category whose last place went falls back to one that shows")
+        XCTAssertNil(ListsShelves.selected([], picked: .bars))
+
+        let none = ListsShelves.shown(ListsShelves.shelves(db: emptyDatabase(), scores: [:]))
+        XCTAssertEqual(ListsShelves.selected(none, picked: nil)?.kind, .bars, "the invitation")
     }
 
     // MARK: Card copy
@@ -98,6 +114,9 @@ final class ListsShelvesTests: XCTestCase {
         let spot = try? XCTUnwrap(clubs.spots.first)
         XCTAssertEqual(spot.map { ListsShelves.spokenRow($0, scoreText: "8.9") }, "1, Le Bain, 8.9")
         XCTAssertEqual(spot.map { ListsShelves.spokenRow($0, scoreText: nil) }, "1, Le Bain")
+        let placed = ListShelfSpot(rank: 2, venueId: "v", name: "Employees Only", area: "West Village")
+        XCTAssertEqual(ListsShelves.spokenRow(placed, scoreText: "8.9"), "2, Employees Only, West Village, 8.9",
+                       "everything the row shows")
     }
 
     func testEmptyShelvesInviteAndShowNoCount() {
@@ -185,7 +204,36 @@ final class ListsShelvesTests: XCTestCase {
         XCTAssertEqual(ListsMap.shelfForMap(shelves, preferred: nil)?.kind, .bars)
 
         let none = ListsShelves.shelves(db: db([venue("r1", "Lilia", .dinner)], ranks: [.dinner: ["r1"]]), scores: [:])
-        XCTAssertNil(ListsMap.shelfForMap(none, preferred: nil), "no located spots: the strip hides")
+        XCTAssertNil(ListsMap.shelfForMap(none, preferred: nil), "no located spots: the map hides")
+        XCTAssertNil(ListsMap.scene(none, selected: .restaurants))
+        XCTAssertNil(ListsMap.scene([], selected: nil))
+    }
+
+    /// The pins are numbered like the rows under them, so they're never another category's.
+    func testTheMapPinsOnlyTheCategoryOnScreen() throws {
+        let d = db([venue("b1", "Bar Pisellino", .drinks, lat: 40.7323, lng: -74.0036),
+                    venue("r1", "Via Carota", .dinner),
+                    venue("c1", "Le Bain", .club, lat: 40.7408, lng: -74.0078)],
+                   ranks: [.drinks: ["b1"], .dinner: ["r1"], .club: ["c1"]])
+        let shelves = ListsShelves.shelves(db: d, scores: [:])
+        let bars = try XCTUnwrap(ListsMap.scene(shelves, selected: .bars))
+        XCTAssertEqual(bars.pins.map(\.name), ["Bar Pisellino"])
+        let clubs = try XCTUnwrap(ListsMap.scene(shelves, selected: .clubs))
+        XCTAssertEqual(clubs.pins.map(\.name), ["Le Bain"])
+        XCTAssertNotEqual(clubs.region, bars.region, "the map moves to the category's places")
+
+        let restaurants = try XCTUnwrap(ListsMap.scene(shelves, selected: .restaurants))
+        XCTAssertEqual(restaurants.pins, [], "no locations: no pins, not the bars'")
+        XCTAssertEqual(restaurants.region, bars.region, "the map stays where there are places")
+        XCTAssertEqual(ListsMap.accessibilitySummary(shelves[1]), "Map of your top restaurants, none pinned")
+    }
+
+    func testTheMapIsAboutFortyPercentOfTheScreen() {
+        XCTAssertEqual(ListsMap.height(screen: 852), 340.8, accuracy: 0.01)
+        XCTAssertEqual(ListsMap.height(screen: 568), ListsMap.minimumHeight)
+        XCTAssertEqual(ListsMap.height(screen: 1366), ListsMap.maximumHeight)
+        XCTAssertEqual(ListsMap.height(screen: 0), ListsMap.minimumHeight, "before the first layout")
+        XCTAssertEqual(ListsMap.height(screen: .nan), ListsMap.minimumHeight)
     }
 
     func testRegionFitsEveryPinWithRoom() throws {
@@ -246,10 +294,9 @@ final class ListsShelvesTests: XCTestCase {
         XCTAssertEqual((split["b"]?.dx ?? 0) - (split["a"]?.dx ?? 0), ListsMap.pinGap, accuracy: 0.1)
     }
 
-    func testStripCopy() {
+    func testMapCopy() {
         let d = db([venue("b1", "Bar Pisellino", .drinks, lat: 40.7323, lng: -74.0036)], ranks: [.drinks: ["b1"]])
         let shelf = ListsShelves.shelf(.bars, db: d, scores: [:])
-        XCTAssertEqual(ListsMap.chipTitle(shelf), "Top bars")
         XCTAssertEqual(ListsMap.accessibilitySummary(shelf), "Map of your top bars, 1 pinned")
     }
 
@@ -264,5 +311,13 @@ final class ListsShelvesTests: XCTestCase {
         XCTAssertEqual(ListsSaved.wantToTrySpoken(1), "Want to try, 1 place")
         XCTAssertEqual(ListsSaved.wantToTrySpoken(18), "Want to try, 18 places")
         XCTAssertEqual(ListsSaved.wantToTrySpoken(nil), "Want to try")
+    }
+
+    func testWantToTryLineIsTheCountOnceThereIsOne() {
+        XCTAssertEqual(ListsSavedState.filled(18).rowLine, "18 saved")
+        for state in [ListsSavedState.loading, .failed, .empty] {
+            XCTAssertEqual(state.rowLine, state.subtitle, "\(state)")
+            XCTAssertFalse(state.rowLine.contains("0"), "\(state)")
+        }
     }
 }

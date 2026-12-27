@@ -416,7 +416,7 @@ struct FindFriendsView: View {
                 inviteBusy = nil
             }
             // Signup needs the code, so an invite without one would be a dead end.
-            switch inviteShareAction(code: inviteCode) {
+            switch inviteShareAction(code: inviteCode, username: SupabaseAPI.shared.storedUsername) {
             case .failed(let text):
                 inviteNote = InviteNote(rowId: rowId, text: text, blocking: true)
             case .share(let message):

@@ -395,7 +395,8 @@ struct ProfileView: View {
         inviteError = nil
         let code = await SupabaseAPI.shared.fetchMyInviteCode()
         preparingInvite = false
-        switch inviteShareAction(code: code ?? SupabaseAPI.shared.myInviteCode) {
+        switch inviteShareAction(code: code ?? SupabaseAPI.shared.myInviteCode,
+                                 username: SupabaseAPI.shared.storedUsername) {
         case .share(let message): inviteShare = IdentifiableStr(value: message)
         case .failed(let text): inviteError = text
         }

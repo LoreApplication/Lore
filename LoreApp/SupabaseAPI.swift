@@ -5686,6 +5686,18 @@ final class SupabaseAPI {
         return SupabaseAPI.removingBlocked(try decode([SBProfile].self, data),
                                            blocked: blockedIds, id: { $0.id })
     }
+
+    /// The person with exactly this username, for an invite link that says who sent it. Nil for
+    /// nobody, and for someone you blocked.
+    func fetchProfile(username: String) async throws -> SBProfile? {
+        let data = try await call("/rest/v1/public_profiles", params: [
+            "username": "eq.\(username)",
+            "select": "id,username,display_name,avatar_url",
+            "limit": "1"
+        ])
+        return SupabaseAPI.removingBlocked(try decode([SBProfile].self, data),
+                                           blocked: blockedIds, id: { $0.id }).first
+    }
 }
 
 // MARK: - Likes + Comments

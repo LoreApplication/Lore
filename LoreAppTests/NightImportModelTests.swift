@@ -216,13 +216,12 @@ final class NightImportModelTests: XCTestCase {
 
     // MARK: Stepping through
 
-    func testSkipAndKeepMoveOnAndOnlyTheShownNightIsLookedUp() async throws {
+    func testSkipAndKeepMoveOn() async throws {
         let maps = places(dante)
         let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante) + photos(8, 21, at: dante)
                                                         + photos(10, 21, at: dante)), maps)
         await m.scan()
         XCTAssertEqual(try card(m).date, "2026-12-10")
-        XCTAssertEqual(maps.spots, 1, "later nights aren't looked up ahead of their turn")
         await m.skip()
         XCTAssertEqual(try card(m).date, "2026-12-08")
         XCTAssertEqual(store().dates, ["2026-12-10"])
@@ -450,6 +449,7 @@ final class NightImportModelTests: XCTestCase {
         let maps = places(dante, westlight)
         let recent = nights([1, 3, 5, 8], dante, westlight)
         let m = model(FakeCalendar(.denied), FakePhotos(.allowed, recent + monthsBack(5) + monthsBack(8)), maps)
+        m.nightsAhead = 0   // its own lookup, when its turn comes, is what fails here
         await m.scan()
         for _ in 0..<3 { await m.skip() }
         maps.offline = true

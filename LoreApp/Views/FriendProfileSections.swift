@@ -224,7 +224,7 @@ struct FriendNightCard: View {
             }
         }
         .sheet(isPresented: $showNight) {
-            NightView(nightId: post.nightId ?? post.id)
+            FriendNightPage(nightId: post.nightId ?? post.id, loaded: post, onChange: { post = $0 })
         }
         .sheet(isPresented: $showCompare) {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,

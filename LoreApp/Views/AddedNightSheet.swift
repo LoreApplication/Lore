@@ -85,12 +85,12 @@ struct AddedNight: Identifiable, Equatable {
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// "Noah added 6 photos. Add your side and yours go next to them." Nil with no photos.
+    /// "Noah added 6 photos." Nil with no photos.
     var photosLine: String? {
         switch photoURLs.count {
         case 0: return nil
-        case 1: return "\(ownerName) added a photo. Add your side and yours go next to it."
-        case let n: return "\(ownerName) added \(n) photos. Add your side and yours go next to them."
+        case 1: return "\(ownerName) added a photo."
+        case let n: return "\(ownerName) added \(n) photos."
         }
     }
 
@@ -320,6 +320,7 @@ struct AddedNightSheet: View {
     @State private var photoLinks = SignedPhotoLinks()
     /// A take went in here, so "Later" reads "Done".
     @State private var took = false
+    @State private var confirmLeave = false
 
     var body: some View {
         ScrollView {
@@ -329,8 +330,8 @@ struct AddedNightSheet: View {
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    // Report or block, as on the night's own page. Blocked: their night goes.
-                    ModerationMenu(target: night.moderationTarget, onBlocked: onLater)
+                    // Leave, report or block, as on the night's own page. Left or blocked: it closes.
+                    ModerationMenu(target: night.moderationTarget, onBlocked: onLater, confirmLeave: $confirmLeave)
                 }
                 Text(night.title)
                     .font(Theme.display).foregroundColor(Theme.text)
@@ -386,6 +387,7 @@ struct AddedNightSheet: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .presentationDragIndicator(.visible)
+        .leaveNight(night.nightId, isPresented: $confirmLeave, onLeft: onLater)
         .signedPhotoReload(id: night.nightId) {
             let links = await SupabaseAPI.shared.refreshedPhotoLinks(night.photoURLs)
             if !Task.isCancelled { photoLinks = links }

@@ -63,6 +63,8 @@ struct InviteInboxDraft: Identifiable {
 struct InviteInboxSection: View {
     @StateObject private var model: InviteInboxModel
     var loads = true
+    /// Goes up on a pull to refresh, to load again.
+    var reloads = 0
 
     @State private var draft: InviteInboxDraft?
     @State private var expanded = false
@@ -71,9 +73,10 @@ struct InviteInboxSection: View {
 
     /// The live section: its model is made on the main actor, in this initializer's body.
     @MainActor
-    init(loads: Bool = true, nights: @escaping () -> [InviteInbox.NightRef] = { [] },
+    init(loads: Bool = true, reloads: Int = 0, nights: @escaping () -> [InviteInbox.NightRef] = { [] },
          onlyMe: @escaping () -> Set<String> = { [] }) {
         self.init(model: InviteInboxModel(nights: nights, onlyMe: onlyMe), loads: loads)
+        self.reloads = reloads
     }
 
     /// Tests and screenshots pass their own model.
@@ -94,7 +97,7 @@ struct InviteInboxSection: View {
         // The rows settle in as they load; at once where motion is held still (`MotionEnv`).
         .animation(MotionEnv.still ? nil : Facelift.Motion.resolved(Facelift.Motion.settle, reduceMotion: reduceMotion),
                    value: model.entries.map(\.id))
-        .task { if loads { await model.load() } }
+        .task(id: reloads) { if loads { await model.load() } }
         .sheet(item: $draft) { draft in
             InviteInboxSheet(draft: draft, onSent: { name in Task { @MainActor in model.markSent(name) } },
                              onDone: { self.draft = nil })

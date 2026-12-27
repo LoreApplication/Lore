@@ -371,7 +371,8 @@ final class PushManager: NSObject, ObservableObject {
 /// or from the local "Out last night?" reminder (`LastNightReminderScheduler`).
 /// Pure so it can be unit-tested.
 enum PushRoute: Equatable {
-    /// A friend logged a night, or tagged you in one. Both show up in the feed.
+    /// A friend logged a night, tagged you in one, or added to one you were on (the nightly
+    /// digest): that night opens over the feed.
     case feedNight(nightId: String)
     /// The "Out last night?" reminder for that night (yyyy-MM-dd, nil when the payload has
     /// no usable date). `LastNightReminderScheduler.destination` decides where it opens: the
@@ -395,7 +396,7 @@ enum PushRoute: Equatable {
             return
         }
         guard let type = userInfo["type"] as? String,
-              type == "friend_night" || type == "night_tag",
+              ["friend_night", "night_tag", "night_digest"].contains(type),
               let raw = userInfo["night_id"] as? String,
               UUID(uuidString: raw) != nil
         else { return nil }
@@ -403,9 +404,35 @@ enum PushRoute: Equatable {
     }
 }
 
+/// The night of a tapped notification, asked about before it opens: one that was deleted or made
+/// private since says so over the feed instead of opening an empty page.
+enum PushedNight {
+    static let goneLine = "This night isn't available anymore."
+
+    /// True only when the server answered and there's nothing you may see. No answer, or none
+    /// within `wait`: false, and the night's own page says what's wrong and offers Try again.
+    static func isGone(_ id: String, wait: UInt64 = 4_000_000_000,
+                       fetch: @escaping @Sendable (String) async throws -> LinkedNight? = {
+                           try await SupabaseAPI.shared.fetchLinkedNight(id: $0)
+                       }) async -> Bool {
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                do { return try await fetch(id) == nil } catch { return false }
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: wait)
+                return false
+            }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
+    }
+}
+
 extension PushManager: UNUserNotificationCenterDelegate {
     /// A notification was tapped. Remember where it points; RootView reads
-    /// `pendingRoute` and switches to the feed. Runs on cold launch too, since the
+    /// `pendingRoute` and opens it. Runs on cold launch too, since the
     /// delegate is set in `didFinishLaunchingWithOptions`.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse,

@@ -190,6 +190,8 @@ struct PeopleSearchView: View {
     // MARK: Before typing
 
     @ViewBuilder private var beforeTyping: some View {
+        // A place opens only where the search was given somewhere to open it.
+        let recent = self.recent.filter { onPlace != nil || !$0.isPlace }
         let coldStart = suggestionsLoaded && suggestions.isEmpty && recent.isEmpty && contactMatches.isEmpty
         let mayKnow = suggestions.filter { s in !contactMatches.contains { $0.id == s.id } }
         if coldStart {
@@ -218,7 +220,7 @@ struct PeopleSearchView: View {
             if !recent.isEmpty {
                 header("Recent", trailing: "Clear") {
                     RecentSearchStore.clear()
-                    recent = []
+                    self.recent = []
                 }
                 ForEach(recent) { recentRow($0) }
             }
@@ -825,13 +827,15 @@ struct PeopleSearchSheet: View {
     var startWithContacts = false
     var nights: [SearchNight] = []
     var places: [SearchPlace] = []
+    var onNight: ((String) -> Void)? = nil
+    var onPlace: ((SearchPlace) -> Void)? = nil
     /// Screenshot fixtures: skip the network and show these.
     var fixture: PeopleSearchFixture? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         PeopleSearchView(nights: nights, places: places, startWithContacts: startWithContacts,
-                         onClose: { dismiss() }, fixture: fixture)
+                         onClose: { dismiss() }, onNight: onNight, onPlace: onPlace, fixture: fixture)
     }
 }
 

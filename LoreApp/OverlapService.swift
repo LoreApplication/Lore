@@ -773,6 +773,8 @@ final class AddToMyNightModel: ObservableObject {
     var undoWindow: UInt64 = 4_000_000_000
     /// Quiet retries after a failed write.
     var retryDelays: [UInt64] = [1_000_000_000, 3_000_000_000]
+    /// Your night the stops went on, once the server has them.
+    @Published private(set) var myNightId: String?
     /// Stops the server has added, so a retry never sends one twice.
     private var committed: Set<String> = []
     /// The adds of the last tap, kept until they land or are undone.
@@ -860,6 +862,14 @@ final class AddToMyNightModel: ObservableObject {
         await commit()
     }
 
+    /// "Rank it" before the undo window is over: the stops go out now.
+    func addNow() async {
+        guard canUndo else { return }
+        generation += 1
+        canUndo = false
+        await commit()
+    }
+
     /// "Undo": nothing was written yet, and nothing is kept.
     func undo() {
         guard canUndo else { return }
@@ -883,8 +893,8 @@ final class AddToMyNightModel: ObservableObject {
                 ?? PendingStopAdd(ownerId: meId() ?? "", sourceNightId: sourceNightId, stopId: stopId,
                                   placeName: stop.name, date: display?.date ?? "")
             do {
-                try await outbox.send(add, service: service, retryDelays: retryDelays,
-                                      isSignedIn: stillAnswers(meId))
+                myNightId = try await outbox.send(add, service: service, retryDelays: retryDelays,
+                                                  isSignedIn: stillAnswers(meId)).nightId
                 committed.insert(stop.id)
             } catch OverlapServiceError.missingFunction {
                 // The server can't take adds yet: none of them can land, so none is kept.

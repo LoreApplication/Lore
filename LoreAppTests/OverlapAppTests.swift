@@ -205,6 +205,25 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertNil(model.moment)
     }
 
+    /// "Rank it" doesn't wait out the undo window: the stops go out once, and your night is known.
+    func testRankingRightAwaySendsTheStopsNow() async {
+        let service = FakeOverlapService(nights: [OverlapDemo.samsNight])
+        let model = addModel(service)
+        model.undoWindow = 300_000_000
+        await model.load()
+        let adding = Task { await model.addAll() }
+        for _ in 0..<100 where model.phase != .added { await Task.yield() }
+        XCTAssertNil(model.myNightId)
+        await model.addNow()
+        XCTAssertEqual(service.added.map { $0.stopId }, ["s-pisellino", "s-lebain"])
+        XCTAssertEqual(model.myNightId, "my-night")
+        XCTAssertFalse(model.canUndo)
+        await adding.value
+        await model.addNow()
+        XCTAssertEqual(service.added.count, 2, "never sent twice")
+        XCTAssertEqual(model.phase, .added)
+    }
+
     func testAFailedAddRetriesQuietly() async {
         let service = FakeOverlapService(nights: [OverlapDemo.samsNight])
         service.failAddsFirst = 1

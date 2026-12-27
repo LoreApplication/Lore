@@ -102,6 +102,11 @@ struct LinkedNight: Equatable {
 
     func isOwner(_ userId: String?) -> Bool { userId?.lowercased() == ownerId.lowercased() }
 
+    /// Tagged on someone else's night: only they can take themselves off it.
+    func canLeave(viewerId: String?) -> Bool {
+        access == .full && NightTakes.role(viewerId: viewerId, ownerId: ownerId, taggedIds: tagged.map(\.id)) == .onNight
+    }
+
     /// Who was there, for the whole night: everyone, the owner as one of them, by first name or
     /// else username. "You" for the person looking.
     func names(viewerId: String?) -> NightLink.People {
@@ -342,6 +347,7 @@ struct NightView: View {
     @State private var shareLink: IdentifiableStr?
     /// The night as a plan of yours, over the page.
     @State private var trying: WeekDraft?
+    @State private var confirmLeave = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -382,6 +388,7 @@ struct NightView: View {
             ShareSheet(items: [URL(string: link.value) ?? link.value])
         }
         .modifier(TryNightChrome(draft: $trying))
+        .leaveNight(model.nightId, isPresented: $confirmLeave) { dismiss() }
     }
 
     /// The name in the top bar once the page's own has scrolled under it.
@@ -390,23 +397,20 @@ struct NightView: View {
         return "Night"
     }
 
-    /// Report or block, across from Close. Nothing on your own night. No name passed: this screen
+    /// Leave (when you're tagged on it), report or block, across from Close. Nothing on your own night. No name passed: this screen
     /// shows first names only, so the menu says "this account", not the @username.
     @ViewBuilder private var menu: some View {
         if case .loaded(let night) = model.state {
             ModerationMenu(target: .night(id: night.id, ownerId: night.ownerId, ownerName: ""), onGlass: true,
-                           onBlocked: { model.ownerBlocked() })
+                           onBlocked: { model.ownerBlocked() },
+                           confirmLeave: night.canLeave(viewerId: viewerId) ? $confirmLeave : nil)
         }
     }
 
     @ViewBuilder private func page(safeTop: CGFloat) -> some View {
         switch model.state {
         case .loading:
-            VStack(spacing: 0) {
-                NightSkyPageBlock(sky: .calm, safeTop: safeTop, drift: nil) { EmptyView() }
-                ScreenLoading(screen: .night, padding: 50)
-                    .padding(.horizontal, FeedNightSkyPage.textEdge)
-            }
+            NightPageLoading(safeTop: safeTop)
         case .loaded(let night):
             loaded(night, safeTop: safeTop)
         case .notAvailable:
@@ -454,7 +458,7 @@ struct NightView: View {
             }
             VStack(alignment: .leading, spacing: Theme.spaceXL) {
                 stops(night)
-                ask(night)
+                NightLinkAsk(model: model, viewerId: viewerId)
                     .padding(.horizontal, Self.underEdge)
                 Group {
                     switch night.access {
@@ -517,18 +521,6 @@ struct NightView: View {
         }
     }
 
-    /// "Were you here? Ask Noah to add you": only from the owner's share link, and only for
-    /// someone not on the night. Nothing about them shows on it until the owner adds them.
-    @ViewBuilder private func ask(_ night: LinkedNight) -> some View {
-        NightAskCard(ownerName: night.owner.isPrivate ? nil : NightLink.shownName(night.owner),
-                     ownerId: night.ownerId, state: model.askState(viewerId: viewerId), busy: model.askBusy,
-                     failure: model.askFailure) {
-            FaceliftHaptics.answer()
-            Task { await model.askToBeAdded() }
-        }
-        .failureHaptic(model.askFailure)
-    }
-
     /// The public version's Follow button. Named only when the account is public. It doesn't
     /// call them the owner.
     @ViewBuilder private func followOwner(_ night: LinkedNight) -> some View {
@@ -584,6 +576,38 @@ struct NightView: View {
     }
 }
 
+/// "Were you here? Ask Noah to add you": only from the owner's share link, and only for
+/// someone not on the night. Nothing about them shows on it until the owner adds them.
+struct NightLinkAsk: View {
+    @ObservedObject var model: NightViewModel
+    let viewerId: String?
+
+    var body: some View {
+        if case .loaded(let night) = model.state {
+            NightAskCard(ownerName: night.owner.isPrivate ? nil : NightLink.shownName(night.owner),
+                         ownerId: night.ownerId, state: model.askState(viewerId: viewerId), busy: model.askBusy,
+                         failure: model.askFailure) {
+                FaceliftHaptics.answer()
+                Task { await model.askToBeAdded() }
+            }
+            .failureHaptic(model.askFailure)
+        }
+    }
+}
+
+/// A night's page while the night comes: the calm sky and the loader.
+private struct NightPageLoading: View {
+    let safeTop: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NightSkyPageBlock(sky: .calm, safeTop: safeTop, drift: nil) { EmptyView() }
+            ScreenLoading(screen: .night, padding: 50)
+                .padding(.horizontal, FeedNightSkyPage.textEdge)
+        }
+    }
+}
+
 /// A stop's name, and the star when it's the highlight. The star rides in the same text as the
 /// name, so at the largest sizes it wraps after the name instead of taking width from it and
 /// breaking a one-word name mid-word.
@@ -605,12 +629,76 @@ struct NightStopName: View {
 
 // MARK: - The full night
 
+/// A night opened by its id: a link, a push, or a row in Activity. Yours is its own page, one you
+/// may read in full (its owner's follower, or tagged on it) is the page the feed opens, and anyone
+/// else gets `NightView`'s public version. `NightView` loads it, so what a night says when it's
+/// gone, private or offline is the same as ever.
+struct OpenedNightPage: View {
+    enum Page: Equatable { case own(String), full, plain }
+
+    @StateObject private var link: NightViewModel
+    @ObservedObject private var model: AppModel
+    @ObservedObject private var blocks = BlockList.shared
+    private let viewerId: String?
+    /// Kept once found, so deleting the night there doesn't swap the page while it closes.
+    @State private var ownId: String?
+    @Environment(\.dismiss) private var dismiss
+
+    init(nightId: String, shareToken: String? = nil, model: AppModel) {
+        self.init(link: NightViewModel(nightId: nightId, shareToken: shareToken), nightId: nightId, model: model,
+                  viewerId: SupabaseAPI.shared.userId)
+    }
+
+    /// Tests pass their own.
+    init(link: @autoclosure @escaping () -> NightViewModel, nightId: String, model: AppModel, viewerId: String?) {
+        _link = StateObject(wrappedValue: link())
+        _model = ObservedObject(wrappedValue: model)
+        self.viewerId = viewerId
+        _ownId = State(initialValue: model.db.ownNightId(nightId))
+    }
+
+    /// Which page a night gets. Only a night the server gave in full leaves the plain one.
+    static func page(ownId: String?, state: NightViewModel.State, viewerId: String?) -> Page {
+        if let ownId { return .own(ownId) }
+        // Your own before your nights have loaded: plain, until it's found among them.
+        guard case .loaded(let night) = state, night.access == .full, !night.isOwner(viewerId) else { return .plain }
+        return .full
+    }
+
+    var body: some View {
+        Group {
+            switch Self.page(ownId: ownId, state: link.state, viewerId: viewerId) {
+            case .own(let id):
+                NightRecapView(eveningId: id, model: model,
+                               isPresented: Binding(get: { true }, set: { if !$0 { dismiss() } }))
+            case .full:
+                FriendNightPage(nightId: link.nightId, link: link)
+            case .plain:
+                NightView(model: link, viewerId: viewerId)
+            }
+        }
+        .onChange(of: model.db.ownNightId(link.nightId)) { _, found in
+            if ownId == nil { ownId = found }
+        }
+        // Here too: `NightView` is gone from the screen as soon as a full night is in.
+        .onChange(of: link.state, initial: true) { _, state in
+            if case .loaded(let night) = state { AddedNightStore().openedOnItsPage(night, userId: viewerId) }
+        }
+        // Blocking its owner, from the page or their profile: the night is gone for you.
+        .onChange(of: blocks.ids) { _, _ in
+            if case .loaded(let night) = link.state, blocks.contains(night.ownerId) { link.ownerBlocked() }
+        }
+    }
+}
+
 /// A friend's night opened from their profile, your nights together or a place: the page the feed
 /// opens, with its photos, map, comments and likes. `NightView` alone never had the photos (it was
 /// made for shared links), so it's only the fallback here: a night you can't read in full, one with
 /// no date, or a load that failed.
 struct FriendNightPage: View {
     let nightId: String
+    /// The link it was opened from (`OpenedNightPage`), for "Ask Noah to add you". Nil: not from one.
+    private let link: NightViewModel?
     /// A like or a comment made on the page, for the list it was opened from.
     var onChange: (FeedPost) -> Void = { _ in }
     @State private var post: FeedPost?
@@ -619,8 +707,10 @@ struct FriendNightPage: View {
     @Environment(\.dismiss) private var dismiss
 
     /// `loaded`: the night, when the screen it opens from has it already.
-    init(nightId: String, loaded: FeedPost? = nil, onChange: @escaping (FeedPost) -> Void = { _ in }) {
+    init(nightId: String, loaded: FeedPost? = nil, link: NightViewModel? = nil,
+         onChange: @escaping (FeedPost) -> Void = { _ in }) {
         self.nightId = nightId
+        self.link = link
         self.onChange = onChange
         _post = State(initialValue: loaded.flatMap { FeedPostCard.skyMoment($0) == nil ? nil : $0 })
     }
@@ -629,7 +719,10 @@ struct FriendNightPage: View {
         Group {
             if let shown = post, let moment = FeedPostCard.skyMoment(shown) {
                 FeedNightSkyPage(post: Binding(get: { post ?? shown }, set: { post = $0; onChange($0) }),
-                                 showScore: showScores, moment: moment, style: .zoom, onClose: { dismiss() })
+                                 showScore: showScores, moment: moment, style: .zoom, link: link,
+                                 onClose: { dismiss() })
+            } else if plain, let link {
+                NightView(model: link, viewerId: SupabaseAPI.shared.userId)
             } else if plain {
                 NightView(nightId: nightId)
             } else {
@@ -639,18 +732,14 @@ struct FriendNightPage: View {
         .task { await load() }
     }
 
-    /// The page's ground and a way out, while the night comes.
+    /// The same page `NightView` loads on, so a link's night doesn't change loaders halfway.
     private var loading: some View {
-        NavigationStack {
-            ScreenLoading(screen: .night, padding: 50)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(Theme.background.ignoresSafeArea())
-                .toolbar {
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        Button("Done") { dismiss() }.foregroundColor(Theme.accent)
-                    }
-                }
+        NightSkyPageFrame(title: "Night", onClose: { dismiss() }) {
+            EmptyView()
+        } content: { safeTop in
+            NightPageLoading(safeTop: safeTop)
         }
+        .background(Theme.background.ignoresSafeArea())
     }
 
     private func load() async {

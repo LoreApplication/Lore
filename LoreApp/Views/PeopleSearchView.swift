@@ -353,7 +353,7 @@ struct PeopleSearchView: View {
     @ViewBuilder private var noResults: some View {
         let name = trimmed
         VStack(alignment: .leading, spacing: 6) {
-            Text(searchFailed ? "Couldn't search right now." : "No one called \u{201C}\(name)\u{201D} on Lore yet")
+            Text(searchFailed ? "Couldn't search right now." : "No results for \u{201C}\(name)\u{201D}")
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
             if searchFailed {
@@ -363,7 +363,7 @@ struct PeopleSearchView: View {
         }
         .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 8)
         if !searchFailed {
-            inviteRow(title: "Invite \(name) to Lore", detail: "Sends your invite link", contact: nil)
+            inviteRow(title: "Invite friends to Lore", detail: "Sends your invite link", contact: nil)
             contactsRow
         }
     }

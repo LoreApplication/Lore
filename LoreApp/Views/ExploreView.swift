@@ -432,15 +432,19 @@ struct ExploreView: View {
                 }
 
                 if searchOpen {
-                    PeopleSearchView(nights: LibrarySearch.nights(model.db), places: LibrarySearch.places(model.db),
+                    PeopleSearchView(nights: LibrarySearch.nights(model.db), places: searchablePlaces,
                                      onClose: { searchOpen = false },
                                      onNight: { id in recapId = id },
                                      onPlace: { place in
                                          searchOpen = false
-                                         // Someone's place has no spot on purpose: it's never looked up.
-                                         guard let c = place.coordinate else { return showWeekToast(WeekCopy.noSpotToast) }
-                                         openPlace(WeekPlace(name: place.name, area: place.area,
-                                                             latitude: c.latitude, longitude: c.longitude))
+                                         // Someone's place has no spot on purpose: it's never looked up. One
+                                         // of Lore's picks is.
+                                         let c = place.coordinate
+                                         let pick = c == nil ? ExplorePlaceFinder.recommendation(
+                                             name: place.name, area: place.area, in: explore.recommendations.all) : nil
+                                         guard c != nil || pick != nil else { return showWeekToast(WeekCopy.noSpotToast) }
+                                         openPlace(WeekPlace(name: place.name, area: place.area ?? pick?.neighborhood,
+                                                             latitude: c?.latitude, longitude: c?.longitude))
                                      },
                                      fixture: initialSearch)
                         .transition(.opacity)
@@ -1303,6 +1307,14 @@ struct ExploreView: View {
     }
 
     private func showWeekToast(_ text: String) {
+    /// What the search finds: your places, then the ones Explore has. A friend's stop far from here isn't
+    /// among them, as on the map.
+    private var searchablePlaces: [SearchPlace] {
+        LibrarySearch.places(model.db) + LocalSearch.explorePlaces(
+            friends: ExploreFriendPlace.make(explore.nearbyFriendRoutes, in: explore.reach),
+            popular: explore.modules.hotPlaces, picks: explore.recommendations.all)
+    }
+
         // Each toast has its own turn: an older toast's timer used to hide a newer one with the
         // same words early.
         let turn = toastTurn.begin(text)

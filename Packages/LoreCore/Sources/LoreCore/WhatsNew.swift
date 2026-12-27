@@ -148,8 +148,9 @@ public enum WhatsNewCatalog {
         features: [
             // The Lists redesign, built in PR #414: ship this only with it.
             WhatsNewFeature(symbol: "list.number", headline: "Your top 10, ranked",
-                            detail: "Bars, restaurants and clubs, best first. Swipe between them. Want to try sits below."),
-            // Needs PR #412 (each stop's X and the Undo line): ship this only with it.
+                            detail: "Your bars, restaurants and clubs, best first. Want to try sits below."),
+            // The next two are due in 1.0.1 (PR #412), so they'd be old news to anyone who has it.
+            // Replace them before registering (docs/whats-new.md, "1.1").
             WhatsNewFeature(symbol: "xmark.circle", headline: "Take a stop off",
                             detail: "Logging a night, each stop has its own X, with Undo if you slip."),
             WhatsNewFeature(symbol: "person.crop.circle", headline: "Your bio, on your card",
@@ -196,7 +197,7 @@ public enum WhatsNewCatalog {
                 out.append("\(name): the id must be lowercase letters, digits, dots and dashes, e.g. \"lore-2.0\".")
             }
             if !ids.insert(r.id).inserted { out.append("\(name): the id is used twice.") }
-            if r.id == sample.id { out.append("\(name): that's the screenshot sample, not a real release.") }
+            if r.id == sample.id { out.append("\(name): that's the made-up test sample, not a real release.") }
             if r.id == lore11Draft.id {
                 out.append("\(name): that's the unfinished 1.1 draft; finish it and give it the id \"lore-1.1\".")
             }

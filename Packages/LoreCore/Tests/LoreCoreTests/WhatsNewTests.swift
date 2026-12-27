@@ -421,7 +421,7 @@ final class WhatsNewCatalogTests: XCTestCase {
     }
 
     func testSampleIsValidAndNeverShips() {
-        XCTAssertEqual(WhatsNewCatalog.problems(in: [WhatsNewCatalog.sample]).filter { !$0.contains("screenshot sample") }, [])
+        XCTAssertEqual(WhatsNewCatalog.problems(in: [WhatsNewCatalog.sample]).filter { !$0.contains("made-up test sample") }, [])
         XCTAssertFalse(WhatsNewCatalog.releases.contains { $0.id == WhatsNewCatalog.sample.id })
         XCTAssertEqual(WhatsNewCatalog.preview, WhatsNewCatalog.releases.last ?? WhatsNewCatalog.lore11Draft)
     }
@@ -440,7 +440,7 @@ final class WhatsNewCatalogTests: XCTestCase {
 
     func testCatchesTheSampleInTheCatalog() {
         let p = WhatsNewCatalog.problems(in: [WhatsNewCatalog.sample])
-        XCTAssertTrue(p.contains { $0.contains("screenshot sample") }, "\(p)")
+        XCTAssertTrue(p.contains { $0.contains("made-up test sample") }, "\(p)")
     }
 
     func testCatchesABadVersion() {
@@ -543,6 +543,9 @@ final class WhatsNewLore11Tests: XCTestCase {
         XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.map(\.headline),
                        ["Your top 10, ranked", "Take a stop off", "Your bio, on your card"],
                        "three highlights, Lists first")
+        // No swiping in it: with one ranked category the Lists menu doesn't swipe.
+        XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.first?.detail,
+                       "Your bars, restaurants and clubs, best first. Want to try sits below.")
     }
 
     func testNothingInTheCatalogIsDueBefore11() {

@@ -19,15 +19,20 @@ When Lore ships a **big update** (a new App Store version with features worth te
 
 As of Dec 27, 2026 the catalog is still empty. 1.0 is out, and 1.0.1 is a patch with no popup. The 1.1 copy is `WhatsNewCatalog.lore11Draft` in `WhatsNew.swift`. The live rules never read it, and the `whats-new` screenshot screens show it.
 
-It has three highlights: the Lists redesign first, then taking a stop off while logging, and the bio on the profile card. It stays unregistered until the Version is bumped to 1.1. Two highlights depend on pull requests that weren't merged when this was written:
+It has three highlights: the Lists redesign first, then taking a stop off while logging, and the bio on the profile card. It stays unregistered until the Version is bumped to 1.1.
 
-- **Your top 10, ranked** needs [#414](https://github.com/LoreApplication/Lore/pull/414), the Lists redesign.
-- **Take a stop off** needs [#412](https://github.com/LoreApplication/Lore/pull/412), which adds the X on each stop and the Undo line.
+- **Your top 10, ranked** needs [#414](https://github.com/LoreApplication/Lore/pull/414), the Lists redesign, which wasn't merged when this was written.
+- **Take a stop off** and **Your bio, on your card** are not news for 1.1. Both are due in 1.0.1 ([#412](https://github.com/LoreApplication/Lore/pull/412), which ships with the bio move in [#407](https://github.com/LoreApplication/Lore/pull/407)). Anyone who installs 1.0.1 has them already. Only someone going straight from 1.0 to 1.1 would see them for the first time.
+
+**The draft isn't ready to register until those two are replaced** with things that are new in 1.1. They're placeholders for now, because an entry needs at least three highlights and the Lists redesign makes one. Two other ways around it were ruled out:
+
+- Hiding them from people who had 1.0.1 would leave those people one highlight.
+- Cutting the redesign into three (all ten places on the tab, tapping one to open it, its neighborhood under the name) would pad one change out, and the full list already shows neighborhoods. Want to try and your own lists are in 1.0, so they aren't news either.
 
 Register it **in the same PR that bumps the Version to 1.1**:
 
-1. Check that #412 and #414 are in the build. Drop or replace the highlight for either one that isn't (an entry needs at least three), and check the Lists copy against what the app really does.
-2. Swap out either small highlight if 1.1 has something better, and check that the subtitle still fits.
+1. Check that #414 is in the build, and check the Lists copy against what the app really does.
+2. Replace the two 1.0.1 highlights with things that are new in 1.1, and check that the subtitle still fits.
 3. Move the entry into `releases` and change its id from `lore-1.1-draft` to `lore-1.1`.
 4. Delete `lore11Draft`, point `preview` back at `releases.last ?? sample`, and remove the draft's check in `problems(in:)`. In the tests, drop `testDraftNeverShips` and `testDraftCopyFitsTheSheet`, and have the others use the registered entry.
 5. Follow the [release checklist](#release-checklist-a-big-update-with-a-whats-new-popup).
@@ -176,5 +181,5 @@ That covers every small update: bug fixes (2.0 to 2.0.1), small feature updates 
 - **Keep to 3 to 5 short highlights.** It's a glance, not release notes. The test fails at 2 or at 6.
 - **Add the entry in the same build as the version bump.** An entry added in a later patch (2.0 shipped, entry added in 2.0.1) won't show to people who already opened 2.0, because 2.0 isn't newer than what they've seen.
 - **Don't register patch updates.** "We fixed some bugs" is not a popup.
-- **Don't put `WhatsNewCatalog.sample` in `releases`.** It's only for screenshots and tests, and the catalog test fails if it's there.
+- **Don't put `WhatsNewCatalog.sample` in `releases`.** It's made-up copy for tests, and the catalog test fails if it's there.
 - **Don't use a version Xcode won't produce.** `version` must look like `2.0` or `2.1.3`: no `v`, no `-beta`, no build number.

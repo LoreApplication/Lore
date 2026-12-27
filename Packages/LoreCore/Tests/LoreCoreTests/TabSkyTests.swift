@@ -4,7 +4,7 @@ import XCTest
 /// The star trails behind the main tabs (`TabSkySpec`): how many, how bright, and that text over
 /// them still reads.
 final class TabSkyTests: XCTestCase {
-    private let tabsWithSky: [MainTab] = [.feed, .explore, .lists, .profile]
+    private let tabsWithSky: [MainTab] = [.feed, .explore, .profile]
 
     /// The trails' colors as the app draws them: the sky's ink, then the faces' three.
     private func trailInks(dark: Bool) -> [UInt32] {
@@ -31,7 +31,7 @@ final class TabSkyTests: XCTestCase {
 
     // MARK: How bright
 
-    func testEveryMainTabHasASkyNoBrighterThanFirstRuns() {
+    func testEachSkyIsNoBrighterThanFirstRunsAndActivityAndListsHaveNone() {
         for dark in [true, false] {
             for tab in tabsWithSky {
                 let opacity = TabSkySpec.opacity(on: tab, dark: dark)
@@ -39,6 +39,7 @@ final class TabSkyTests: XCTestCase {
                 XCTAssertLessThanOrEqual(opacity, StarTrailsSpec.maxOpacity, "\(tab)")
             }
             XCTAssertEqual(TabSkySpec.opacity(on: .activity, dark: dark), 0)
+            XCTAssertEqual(TabSkySpec.opacity(on: .lists, dark: dark), 0, "a plain page (Ben, Dec 27)")
         }
     }
 
@@ -52,7 +53,7 @@ final class TabSkyTests: XCTestCase {
         }
     }
 
-    /// Bright enough to see: the sky's own ink stands off the page by 1.4:1 on every tab.
+    /// Bright enough to see: the sky's own ink stands off the page by 1.4:1 on every tab with a sky.
     func testTheTrailsShowOnEveryTab() {
         for dark in [true, false] {
             let page = hex(Palette.background, dark: dark)

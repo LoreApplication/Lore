@@ -47,13 +47,15 @@ final class ListsShelvesTests: XCTestCase {
         }
     }
 
-    /// The gap between the two closest pins' centers.
-    private func closest(_ spots: [(x: Double, y: Double)]) -> Double {
+    /// The least map between two pins' edges. Below zero, they overlap.
+    private func leastSpace(_ pins: [ListsMapPin], in area: ListsMapArea) throws -> Double {
+        let spots = try drawn(pins, in: area)
         var least = Double.infinity
         for i in spots.indices {
             for j in spots.indices where j > i {
                 let dx = spots[i].x - spots[j].x, dy = spots[i].y - spots[j].y
-                least = min(least, (dx * dx + dy * dy).squareRoot())
+                let sides = ListsMap.pinSide(pins[i].number) + ListsMap.pinSide(pins[j].number)
+                least = min(least, (dx * dx + dy * dy).squareRoot() - sides / 2)
             }
         }
         return least
@@ -301,11 +303,35 @@ final class ListsShelvesTests: XCTestCase {
         let pins = [pin(1, 40.7323, -74.0036), pin(2, 40.7337, -74.0060), pin(3, 40.7193, -73.9897),
                     pin(4, 40.7305, -74.0021), pin(5, 40.7197, -73.9888)]
         for map in [area, ListsMapArea(width: 345, height: 132, marks: 0)] {
-            XCTAssertGreaterThan(closest(try drawn(pins, in: map)), ListsMap.pinGap - 0.5)
+            XCTAssertGreaterThan(try leastSpace(pins, in: map), 1)
             for n in ListsMap.nudges(for: pins, in: map).values {
                 XCTAssertLessThan(abs(n.dx) + abs(n.dy), 30, "still about where the place is")
             }
         }
+    }
+
+    /// Ben, Dec 27: ten bars around downtown Manhattan (`lists-ten-dark`) piled on top of each other,
+    /// since 21 pt between centers was less than a pin's own width.
+    func testTenPinsDowntownDontOverlap() throws {
+        let pins = [pin(1, 40.7323, -74.0036), pin(2, 40.7337, -74.0060), pin(3, 40.7193, -73.9897),
+                    pin(4, 40.7305, -74.0021), pin(5, 40.7197, -73.9888), pin(6, 40.7259, -73.9846),
+                    pin(7, 40.7271, -73.9837), pin(8, 40.7326, -73.9985), pin(9, 40.7033, -74.0110),
+                    pin(10, 40.7255, -73.9846)]
+        for height in [132.0, 170] {
+            let map = ListsMapArea(width: 390, height: height, marks: 30)
+            XCTAssertGreaterThan(try leastSpace(pins, in: map), 1, "map shows between every two pins")
+            for n in ListsMap.nudges(for: pins, in: map).values {
+                XCTAssertLessThan((n.dx * n.dx + n.dy * n.dy).squareRoot(), 40, "still about where the place is")
+            }
+        }
+    }
+
+    func testPinsAreAPinsWidthApartAndTheRoomClearsTheBiggest() {
+        for (a, b) in [(1, 2), (2, 1), (9, 10)] {
+            XCTAssertGreaterThan(ListsMap.pinGap(a, b), (ListsMap.pinSide(a) + ListsMap.pinSide(b)) / 2)
+        }
+        XCTAssertGreaterThan(ListsMapArea.edge, ListsMap.pinSide(1) / 2)
+        XCTAssertGreaterThan(ListsMapArea.marksEdge, ListsMap.pinSide(1) / 2)
     }
 
     func testPinsWithRoomStayPutAndTheSameSpotTwiceSplits() {
@@ -313,7 +339,7 @@ final class ListsShelvesTests: XCTestCase {
         XCTAssertEqual(ListsMap.nudges(for: [pin(1, 40.70, -74.02), pin(2, 40.74, -73.98)], in: map), [:])
         XCTAssertEqual(ListsMap.nudges(for: [], in: map), [:])
         let split = ListsMap.nudges(for: [pin(1, 40.70, -74.02), pin(2, 40.70, -74.02)], in: map)
-        XCTAssertEqual((split["v2"]?.dx ?? 0) - (split["v1"]?.dx ?? 0), ListsMap.pinGap, accuracy: 0.1)
+        XCTAssertEqual((split["v2"]?.dx ?? 0) - (split["v1"]?.dx ?? 0), ListsMap.pinGap(1, 2), accuracy: 0.1)
     }
 
     /// On the smallest phones a pin sat 22 pt above the panel, by Apple's logo and Legal link, and
@@ -332,19 +358,18 @@ final class ListsShelvesTests: XCTestCase {
             ("all one place", (1...10).map { pin($0, 40.70, -74.0) }),
             ("New York and London", [pin(1, 40.73, -74.0), pin(2, 51.51, -0.13), pin(3, 51.51, -0.131)]),
         ]
-        // Half the #1 pin, with its outline.
-        let half = 15.5
         for phone in phones {
             let map = ListsMapArea(width: phone.width, height: phone.height, marks: 30)
             for (name, pins) in layouts {
                 let spots = try drawn(pins, in: map)
-                for spot in spots {
+                for (pin, spot) in zip(pins, spots) {
+                    let half = ListsMap.pinSide(pin.number) / 2
                     XCTAssertLessThan(spot.y + half, map.height - map.marks, "\(name), \(phone)")
                     XCTAssertGreaterThan(spot.y - half, 0, "\(name), \(phone)")
                     XCTAssertGreaterThan(spot.x - half, 0, "\(name), \(phone)")
                     XCTAssertLessThan(spot.x + half, map.width, "\(name), \(phone)")
                 }
-                XCTAssertGreaterThan(closest(spots), ListsMap.pinGap - 1, "\(name), \(phone): every number shows")
+                XCTAssertGreaterThan(try leastSpace(pins, in: map), 1, "\(name), \(phone): every number shows")
             }
         }
     }

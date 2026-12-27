@@ -232,9 +232,9 @@ public struct ListsMapArea: Equatable, Sendable {
     public let marks: Double
 
     /// How far a pin's center keeps from the top and sides, and from the marks. Both are more than
-    /// half the biggest pin (31 pt across with its outline).
-    public static let edge = 22.0
-    public static let marksEdge = 18.0
+    /// half the biggest pin (`ListsMap.pinSide`), and `edge` keeps it out of the round corners.
+    public static let edge = 18.0
+    public static let marksEdge = 14.0
 
     public init(width: Double, height: Double, marks: Double) {
         // Before the first layout there's no size yet.
@@ -381,12 +381,18 @@ public enum ListsMap {
         public let dy: Double
     }
 
-    /// The closest two pins' centers get, in points: near enough to touch, with both numbers in view.
-    public static let pinGap = 21.0
+    /// How wide a pin is drawn, outline and all, in points: small enough for ten apart on the strip.
+    public static func pinSide(_ number: Int) -> Double { number == 1 ? 24 : 20 }
 
-    /// Small moves that keep every pin's number readable on the map in `area`: places a block apart
-    /// drew one pin on top of the other, hiding its number. Pins closer than `pinGap` are pushed
-    /// apart evenly along the line between them, and never out of the area's pin room, so a pushed
+    /// The map between two pins pushed apart, so none touch.
+    public static let pinSpace = 2.0
+
+    /// The closest the centers of the pins numbered `a` and `b` get, in points.
+    public static func pinGap(_ a: Int, _ b: Int) -> Double { (pinSide(a) + pinSide(b)) / 2 + pinSpace }
+
+    /// Small moves that keep every pin whole on the map in `area`: places a block apart drew one pin
+    /// on top of the other, hiding its number. Pins closer than their `pinGap` are pushed apart
+    /// evenly along the line between them, and never out of the area's pin room, so a pushed
     /// pin can't land on Apple's marks either. The rest stay put and aren't in the answer. Keyed by
     /// `venueId`.
     public static func nudges(for pins: [ListsMapPin], in area: ListsMapArea) -> [String: Nudge] {
@@ -405,14 +411,15 @@ public enum ListsMap {
             var moved = false
             for i in spots.indices {
                 for j in spots.indices where j > i {
+                    let gap = pinGap(pins[i].number, pins[j].number)
                     var dx = spots[j].x - spots[i].x
                     var dy = spots[j].y - spots[i].y
                     var distance = (dx * dx + dy * dy).squareRoot()
-                    guard distance < pinGap - 0.01 else { continue }
+                    guard distance < gap - 0.01 else { continue }
                     // The same spot twice: side by side.
                     if distance < 0.001 { dx = 1; dy = 0; distance = 0.001 }
                     let length = max((dx * dx + dy * dy).squareRoot(), 0.001)
-                    let push = (pinGap - distance) / 2
+                    let push = (gap - distance) / 2
                     spots[i].x -= dx / length * push
                     spots[i].y -= dy / length * push
                     spots[j].x += dx / length * push

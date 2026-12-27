@@ -36,9 +36,18 @@ final class ListsHomeTests: XCTestCase {
             XCTAssertEqual(area.width, 363, "\(size)")
             XCTAssertGreaterThan(area.height - area.marks, 100, "\(size)")
         }
-        // The #1 pin (31 pt with its outline) as far into the strip's round corner as a pin goes.
+        // The #1 pin as far into the strip's round corner as a pin goes.
         let toCorner = (ListsType.cardRadius - CGFloat(ListsMapArea.edge)) * CGFloat(2).squareRoot()
-        XCTAssertLessThan(toCorner + 15.5, ListsType.cardRadius, "the corner doesn't cut it")
+        XCTAssertLessThan(toCorner + CGFloat(ListsMap.pinSide(1)) / 2, ListsType.cardRadius, "the corner doesn't cut it")
+    }
+
+    /// Pins were drawn wider than the room made for them.
+    func testAPinIsDrawnAsBigAsTheRoomMadeForIt() {
+        for number in [1, 2, 10] {
+            let size = XLLayoutProbe.fittingSize(ListsPin(number: number), width: 100, size: .large)
+            XCTAssertEqual(size.width, CGFloat(ListsMap.pinSide(number)), accuracy: 0.5, "\(number)")
+            XCTAssertEqual(size.height, CGFloat(ListsMap.pinSide(number)), accuracy: 0.5, "\(number)")
+        }
     }
 
     func testTheStripIsItsOwnHeightAndThePanelsOverlap() throws {
@@ -58,6 +67,32 @@ final class ListsHomeTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(height(2), Theme.minTarget)
         XCTAssertGreaterThan(height(1), height(2))
+    }
+
+    /// Ben, Dec 27: no dots from the name to the score. The name is at the left, the score at the
+    /// right, and nothing between them.
+    func testNothingIsDrawnBetweenANameAndItsScore() throws {
+        let spot = ListShelfSpot(rank: 2, venueId: "v", name: "Dante")
+        let renderer = ImageRenderer(content: ListsMenuRow(spot: spot, scoreText: "9.4").frame(width: 349)
+            .environment(\.dynamicTypeSize, .large))
+        let image = try XCTUnwrap(renderer.cgImage)
+        let width = image.width, height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        try pixels.withUnsafeMutableBytes { bytes in
+            let context = try XCTUnwrap(CGContext(data: bytes.baseAddress, width: width, height: height,
+                                                  bitsPerComponent: 8, bytesPerRow: width * 4,
+                                                  space: CGColorSpaceCreateDeviceRGB(),
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        /// Whether anything is drawn in these columns, above the line under the row.
+        func hasInk(_ columns: Range<Int>) -> Bool {
+            (0..<(height - 4)).contains { y in columns.contains { x in pixels[(y * width + x) * 4 + 3] > 8 } }
+        }
+        XCTAssertEqual(width, 349)
+        XCTAssertTrue(hasInk(50..<120), "the name")
+        XCTAssertFalse(hasInk(140..<300), "no dots")
+        XCTAssertTrue(hasInk(315..<349), "the score, at the right")
     }
 
     func testTheWantToTryRowFitsAtEveryTextSize() {

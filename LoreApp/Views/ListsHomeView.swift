@@ -9,13 +9,14 @@ import LoreCore
 //   Apple's Maps logo and Legal link stay above the panel, with nothing drawn over them. It hides
 //   when no ranked spot has a location.
 // - The panel over the map's bottom edge: chips for bars, restaurants and clubs (the Drinks, Dinner
-//   and Club rankings), then that top 10 as a menu, its #1 on the pastel gradient, dots leading to
-//   each score. Swiping the menu sideways, the chips and the pins always agree. A row opens the
+//   and Club rankings), then that top 10 as a menu, its #1 on the pastel gradient, each score at the
+//   trailing edge. Swiping the menu sideways, the chips and the pins always agree. A row opens the
 //   place page (PlacePageView.swift); "See all N" opens the whole list.
 // - Want to try, one row: how many are saved and its newest as pictures. A picture opens its place;
 //   the rest of the row opens the whole list.
 // - "your lists" (Lists v2): one card of the person's own lists, each with a picture from it, its
 //   count of places and nights and a line of what's on it, then New list.
+// The page behind it all is plain: the other tabs' star trails aren't on Lists (Ben, Dec 27).
 // Left out on purpose: "From friends" (friends' rankings aren't loaded anywhere without new
 // server work) and anything sponsored.
 // The pure parts (shelves, order, pins, framing, copy) are LoreCore's `ListsShelves` and
@@ -165,7 +166,7 @@ struct ListsHomeView: View {
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: selected?.kind)
         }
         .overlay(alignment: .top) { ListsStatusBarGround(scroll: scroll, safeTop: safeTop) }
-        .background { TabSkyGround(tab: .lists) }
+        .background { Theme.background.ignoresSafeArea() }
         .task { await saved.refresh() }
         .task { if LaunchFlags.listsV2 { await userLists.refresh() } }
         .task { await placeNights.refresh() }
@@ -231,7 +232,7 @@ struct ListsHomeView: View {
     /// The facelift's section label (`.sec .lbl`): DM Mono 13, lowercase, `text2`, with an
     /// optional count at the trailing edge.
     private func sectionTitle(_ text: String, trailing: String? = nil) -> some View {
-        FaceliftSectionLabel(title: text, trailing: trailing, onSky: true)
+        FaceliftSectionLabel(title: text, trailing: trailing)
             .padding(.horizontal, Theme.pageEdge)
     }
 
@@ -241,7 +242,6 @@ struct ListsHomeView: View {
             Text(folded)
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .tabSkyScrim()
                 .padding(.horizontal, Theme.pageEdge)
         }
     }
@@ -901,8 +901,8 @@ struct ListsMenu: View {
     }
 }
 
-/// A line of the menu: the rank, the name with dots leading to its score, and the neighborhood
-/// under it. The #1 is bigger, its rank on the pastel gradient. At accessibility sizes the score
+/// A line of the menu: the rank, the name with its score at the trailing edge, and the
+/// neighborhood under it. The #1 is bigger, its rank on the pastel gradient. At accessibility sizes the score
 /// goes under the name, so the name has the whole width.
 struct ListsMenuRow: View {
     let spot: ListShelfSpot
@@ -936,12 +936,9 @@ struct ListsMenuRow: View {
                 area
                 score
             } else {
-                HStack(alignment: .lastTextBaseline, spacing: Theme.spaceSM) {
-                    name.lineLimit(2).layoutPriority(1)
-                    if scoreText != nil {
-                        ListsLeader()
-                        score.lineLimit(1).fixedSize()
-                    }
+                HStack(alignment: .lastTextBaseline, spacing: Theme.spaceMD) {
+                    name.lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                    score.lineLimit(1).fixedSize()
                 }
                 area
             }
@@ -991,26 +988,6 @@ struct ListsRank: View {
             .frame(width: isTop ? column : small, height: isTop ? column : small)
             .background { FaceliftAccentGround(shape: Circle(), on: isTop) }
             .frame(width: column)
-    }
-}
-
-/// The dots from a name to its score.
-struct ListsLeader: View {
-    private struct Line: Shape {
-        func path(in rect: CGRect) -> Path {
-            Path { path in
-                path.move(to: CGPoint(x: rect.minX + 1, y: rect.midY))
-                path.addLine(to: CGPoint(x: rect.maxX - 1, y: rect.midY))
-            }
-        }
-    }
-
-    var body: some View {
-        Line()
-            .stroke(Theme.textSecondary.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [0.1, 4]))
-            .frame(height: 2)
-            .frame(minWidth: 14, maxWidth: .infinity)
-            .accessibilityHidden(true)
     }
 }
 
@@ -1100,19 +1077,20 @@ struct ListsMapStage: View {
     }
 }
 
-/// A numbered pin on the pastel gradient, the #1's a little bigger.
+/// A numbered pin on the pastel gradient, the #1's a little bigger. Its outline is inside its size, so
+/// it's drawn exactly as big as `ListsMap.nudges` makes room for.
 struct ListsPin: View {
     let number: Int
 
-    private var side: CGFloat { number == 1 ? 29 : 24 }
+    private var side: CGFloat { CGFloat(ListsMap.pinSide(number)) }
 
     var body: some View {
         Text("\(number)")
-            .font(.system(size: number == 1 ? 14 : 12, weight: .bold))
+            .font(.system(size: number == 1 ? 13 : 11, weight: .bold))
             .foregroundColor(Facelift.Colors.ink)
             .frame(width: side, height: side)
             .background { FaceliftAccentGround(shape: Circle()) }
-            .overlay(Circle().stroke(Theme.surface, lineWidth: 2))
+            .overlay(Circle().strokeBorder(Theme.surface, lineWidth: 1.5))
     }
 }
 

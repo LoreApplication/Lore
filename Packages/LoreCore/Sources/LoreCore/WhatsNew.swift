@@ -147,8 +147,8 @@ public enum WhatsNewCatalog {
         subtitle: "A few things we built for your next night out.",
         features: [
             // The Lists redesign, built in PR #414: ship this only with it.
-            WhatsNewFeature(symbol: "map", headline: "Your top 10, on a map",
-                            detail: "Numbered pins above your list. Swipe to change category. Want to try sits below."),
+            WhatsNewFeature(symbol: "list.number", headline: "Your top 10, ranked",
+                            detail: "Bars, restaurants and clubs, best first. Swipe between them. Want to try sits below."),
             // Needs PR #412 (each stop's X and the Undo line): ship this only with it.
             WhatsNewFeature(symbol: "xmark.circle", headline: "Take a stop off",
                             detail: "Logging a night, each stop has its own X, with Undo if you slip."),

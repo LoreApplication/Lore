@@ -541,7 +541,7 @@ final class WhatsNewLore11Tests: XCTestCase {
         XCTAssertEqual(other, [])
         XCTAssertEqual(WhatsNewCatalog.lore11Draft.appVersion, AppVersion(1, 1))
         XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.map(\.headline),
-                       ["Your top 10, on a map", "Take a stop off", "Your bio, on your card"],
+                       ["Your top 10, ranked", "Take a stop off", "Your bio, on your card"],
                        "three highlights, Lists first")
     }
 

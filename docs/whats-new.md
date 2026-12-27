@@ -21,7 +21,7 @@ As of Dec 27, 2026 the catalog is still empty. 1.0 is out, and 1.0.1 is a patch 
 
 It has three highlights: the Lists redesign first, then taking a stop off while logging, and the bio on the profile card. It stays unregistered until the Version is bumped to 1.1. Two highlights depend on pull requests that weren't merged when this was written:
 
-- **Your top 10, on a map** needs [#414](https://github.com/LoreApplication/Lore/pull/414), the Lists redesign.
+- **Your top 10, ranked** needs [#414](https://github.com/LoreApplication/Lore/pull/414), the Lists redesign.
 - **Take a stop off** needs [#412](https://github.com/LoreApplication/Lore/pull/412), which adds the X on each stop and the Undo line.
 
 Register it **in the same PR that bumps the Version to 1.1**:

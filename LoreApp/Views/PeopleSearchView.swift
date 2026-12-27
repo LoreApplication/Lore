@@ -39,6 +39,8 @@ struct PeopleSearchView: View {
     // Contacts
     @State private var contactsOpen = false
     @State private var contactState: ContactPermission = .notDetermined
+    /// iOS's own list, to let Lore see more contacts.
+    @State private var pickingMore = false
     @State private var syncing = false
     @State private var contactMatches: [SearchPerson] = []
     @State private var invitable: [DeviceContact] = []
@@ -431,6 +433,10 @@ struct PeopleSearchView: View {
                 Text("Lore sees only the contacts you picked.")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .padding(.horizontal, 24).padding(.bottom, 4)
+                TextLinkButton(title: WhoContactsRow.addMore.title) { pickingMore = true }
+                    .accessibilityIdentifier("search.addContacts")
+                    .modifier(WhoAddMoreContacts(isPresented: $pickingMore) { Task { await syncContacts() } })
+                    .padding(.horizontal, 24)
             }
             if syncing {
                 ScreenLoading(screen: .search, padding: 24, line: "Looking through your contacts.")

@@ -4484,6 +4484,52 @@ final class SupabaseAPI {
         }
     }
 
+    // MARK: Deleting one photo
+
+    static let photoNotDeleted = "Couldn't delete this photo. Try again."
+
+    /// Deletes one photo of your own night: its `night_photos` row, then its file, as a removed
+    /// stop's photos go. Row level security (`night_photos_delete_own_night`) lets only the person
+    /// who added it to their own night do this, and the server clears the night's cover if this was
+    /// it. A photo that's already gone counts as deleted. Throws when the row is still there; a file
+    /// that couldn't be removed is only logged, as nothing shows it any more.
+    func deleteNightPhoto(nightId: String, photoId: String) async throws {
+        guard let uid = userId, isServerUUID(nightId), isServerUUID(photoId) else {
+            throw Err.api(Self.photoNotDeleted)
+        }
+        let row = ["id": "eq.\(photoId.lowercased())", "night_id": "eq.\(nightId.lowercased())", "select": "url"]
+        let found = try decode([SBPhotoRow].self, try await call("/rest/v1/night_photos", params: row))
+        guard let url = found.first?.url else { return }
+        let deleted = try await call("/rest/v1/night_photos", method: "DELETE", params: row,
+                                     prefer: "return=representation")
+        guard !(try decode([SBPhotoRow].self, deleted)).isEmpty else { throw Err.api(Self.photoNotDeleted) }
+
+        guard let path = Self.ownNightPhotoPath(url, uid: uid, nightId: nightId) else { return }
+        // A link signed earlier would go on showing it.
+        signedCacheLock.withLock {
+            signedCache = signedCache.filter { !$0.key.hasSuffix("|\(nightPhotoBucket)|\(path)") }
+        }
+        do {
+            // Only once no row shows the file.
+            guard !(try await photoRowExists(url)) else { return }
+            _ = try await call("/storage/v1/object/\(nightPhotoBucket)", method: "DELETE",
+                               body: ["prefixes": [path]])
+        } catch {
+            ErrorReporter.shared.report(error, source: "nightPhoto.delete.file")
+        }
+    }
+
+    /// The Storage object of a photo in this user's own folder for this night
+    /// (`<uid>/<nightId>/<file>`, or with the stop's folder before the file). Nil for any other.
+    static func ownNightPhotoPath(_ stored: String, uid: String, nightId: String) -> String? {
+        guard let path = StorageObjectRef.path(stored, bucket: "night-photos") else { return nil }
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3 || parts.count == 4, parts[0] == uid.lowercased(),
+              parts[1].lowercased() == nightId.lowercased(),
+              !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { return nil }
+        return path
+    }
+
     /// Saves one stop together with its rank in a single database call,
     /// `add_stop_with_rank` (supabase/migrations/20261209191500_add_stop_with_rank.sql):
     /// both land, or neither does. The night must already be on the server and be the

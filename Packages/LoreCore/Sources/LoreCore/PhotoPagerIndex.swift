@@ -14,6 +14,13 @@ public func photoPagerIndex(following oldURLs: [String], at index: Int, in newUR
     return min(max(index, 0), newURLs.count - 1)
 }
 
+/// Where the pager goes when the photo at `index` is deleted: the next of `pages` (the positions
+/// still shown), else the one before it. Nil when it was the only one, and the pager closes.
+public func photoPagerIndex(afterDeleting index: Int, from pages: [Int]) -> Int? {
+    let left = pages.filter { $0 != index }
+    return left.first { $0 > index } ?? left.last
+}
+
 /// True when every photo the profile's #1 night card asked for has loaded, so the drawn card
 /// can be kept for the session. A card drawn offline, or with a photo that failed, is shown
 /// but not kept, so the next Profile visit draws it again with its photos.

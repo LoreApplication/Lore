@@ -69,7 +69,7 @@ struct ClipRoot: View {
             Button("OK", role: .cancel) { model.problem = nil }
         }
         .onChange(of: model.offerFullApp) { _, offer in
-            // "Get the full app": once, after the take is saved. Never mid-task, never again.
+            // "Get the full app": once, after the take is saved or on a plain invite. Never mid-task.
             guard offer, presentsOverlay else { return }
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 700_000_000)
@@ -89,7 +89,10 @@ struct ClipRoot: View {
         case .loading:
             ProgressView().tint(ClipStyle.text2)
         case .unavailable:
-            ClipMessageScreen(title: "Lore", detail: ClipCopy.unavailable)
+            ClipMessageScreen(title: "Lore", detail: ClipCopy.unavailable, onGetApp: { ClipOverlay.present() })
+        case let .invite(invite):
+            ClipMessageScreen(title: ClipCopy.inviteTitle(from: invite.username), detail: ClipCopy.inviteDetail,
+                              onGetApp: { ClipOverlay.present() })
         case .offline:
             ClipMessageScreen(title: "Lore", detail: ClipCopy.loadFailed) { Task { await model.retry() } }
         case .night:
@@ -162,7 +165,8 @@ enum ClipAgeRange {
 /// Screenshots of the clip (scripts/ci-screenshots.sh with the clip's app): made-up data from the
 /// mockup, no network. `-LoreShotScreen clip-night` and so on; add `-light` for light mode.
 enum ClipShots {
-    static let screens = ["clip-night", "clip-shared", "clip-who", "clip-ask", "clip-take", "clip-done", "clip-asked"]
+    static let screens = ["clip-night", "clip-shared", "clip-who", "clip-ask", "clip-take", "clip-done", "clip-asked",
+                          "clip-invite"]
 
     static var screen: String? {
         let args = ProcessInfo.processInfo.arguments
@@ -190,6 +194,8 @@ enum ClipShots {
                               inviteCode: "AB12CD")
         let m = ClipModel()
         switch name {
+        case "clip-invite": m.show(night, link: shared, step: .invite(PlainInvite(code: "AB12CD", username: "noah")),
+                                   choice: nil, gut: nil, favorite: nil)
         case "clip-shared": m.show(night, link: shared, step: .night, choice: nil, gut: nil, favorite: nil)
         case "clip-who": m.show(night, link: personal, step: .whichOne, choice: .person(samTag), gut: nil, favorite: nil)
         case "clip-ask": m.show(night, link: shared, step: .whichOne, choice: .ask, gut: nil, favorite: nil)

@@ -13,6 +13,8 @@ final class ClipModel: ObservableObject {
         case waiting
         case loading
         case unavailable
+        /// An "Invite friends" link: no night in it, so there's only who it's from and the app.
+        case invite(PlainInvite)
         /// The night couldn't be asked for (no connection): "Try again".
         case offline
         case night
@@ -33,7 +35,7 @@ final class ClipModel: ObservableObject {
     @Published var problem: String?
     /// The 18+ check's dialog, for a brand-new account (AgeGate, as in the app's sign-up).
     @Published var ageDialog: AgeGateDialog?
-    /// Set once the take is in: LoreClipApp shows "Get the full app" (SKOverlay), once.
+    /// Set once the take is in, or on a plain invite: LoreClipApp shows "Get the full app" (SKOverlay), once.
     @Published private(set) var offerFullApp = false
 
     private let server: ClipServer
@@ -53,7 +55,13 @@ final class ClipModel: ObservableObject {
 
     func open(_ url: URL) async {
         guard let parsed = ClipLink.parse(url) else {
-            if link == nil { step = .unavailable }
+            guard link == nil else { return }
+            if InviteLink.parse(url) != nil, let invite = PlainInvite.from(url) {
+                step = .invite(invite)
+                offerFullApp = true
+            } else {
+                step = .unavailable
+            }
             return
         }
         guard ClipRules.loads(parsed, open: link, nightIsLive: nightIsLive) else { return }
@@ -67,6 +75,7 @@ final class ClipModel: ObservableObject {
         favorite = nil
         nightIsLive = false
         starting = false
+        offerFullApp = false
         // The link's own preview first, so the night shows at once; the server's answer replaces it.
         night = ClipNight.fromPreview(parsed)
         step = night == nil ? .loading : .night

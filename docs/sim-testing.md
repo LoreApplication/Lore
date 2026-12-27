@@ -108,7 +108,7 @@ Each journey saves screenshots at its key steps and a `steps.log`.
 
 A seeded random walk: taps anything tappable (from one accessibility snapshot per step), scrolls,
 types, goes back, dismisses sheets, answers permission alerts. It skips Log out, Delete and links
-that leave the app, and closes iOS's share sheet rather than tapping into other apps' share
+that leave the app (Apple Maps too), and closes iOS's share sheet rather than tapping into other apps' share
 extensions. It fails on a **crash** (app not running), a **hang** (the UI takes over 5 s to answer,
 or the app's watchdog saw its main thread blocked over 5 s, and the UI still takes over 5 s when
 asked again 3 s later) or a **blank screen** (no accessibility elements and a flat-colour screenshot,

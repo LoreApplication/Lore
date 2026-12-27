@@ -144,8 +144,10 @@ final class InvitedFriendJourneyTests: SimTestCase {
                                                     "\(Self.samName), ", "together")).firstMatch
         wait(face, "Sam (his account) in Your people", timeout: 30)
         shot("noah-your-people")
-        // His account and no other Sam's: the row opens the profile he made.
+        // His account and no other Sam's: his card's "View full profile" opens the profile he made.
         tap(face, "Sam in Your people")
+        wait(text(containing: "1 night together"), "Sam's card, with the night they share", timeout: 20)
+        tapWhenSettled(button("View full profile"), "View full profile")
         wait(text(containing: "@\(Self.samUsername)"), "Sam's own profile", timeout: 30)
         shot("noah-sams-profile")
         tap(button("Done"), "Done on Sam's profile")
@@ -335,7 +337,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
             // a no, else the step's main button. `exists`, not `isUsable`: at large text on a small
             // phone these end the scrolling page, below the fold, and `tap` scrolls to them.
             if let step = ["firstRun.quiet", "perm.notNow", "perm.next", "perm.cta", "firstRun.next"]
-                .map({ button($0) }).first(where: { $0.exists && $0.isEnabled }) {
+                .map({ button($0) }).first(where: isThereAndEnabled) {
                 tap(step, "a first-run step")
                 continue
             }

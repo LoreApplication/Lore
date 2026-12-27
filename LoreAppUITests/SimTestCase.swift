@@ -278,7 +278,7 @@ class SimTestCase: XCTestCase {
             if let ending, ending.exists { return }
             // Going there: the tabs show for a moment first.
             if ending == nil, button("tab.feed").exists, button("tab.feed").isHittable { return }
-            if let next = steps.map({ button($0) }).first(where: { $0.exists && $0.isEnabled }) {
+            if let next = steps.map({ button($0) }).first(where: isThereAndEnabled) {
                 tap(next, "a first-run step")
             }
             Thread.sleep(forTimeInterval: 0.6)
@@ -422,12 +422,20 @@ class SimTestCase: XCTestCase {
         return names
     }
 
+    /// On screen and enabled, from one look. `exists && isEnabled` is two, and `isEnabled` fails the
+    /// test when the button goes away between them, as a first-run step does when iOS's answer moves
+    /// it on by itself.
+    func isThereAndEnabled(_ element: XCUIElement) -> Bool {
+        guard element.exists, let now = try? element.snapshot() else { return false }
+        return now.isEnabled
+    }
+
     func exists(_ element: XCUIElement, within timeout: TimeInterval) -> Bool {
         element.waitForExistence(timeout: timeout)
     }
 
-    /// Makes `element` tappable if it isn't: scrolls the content up a little, or back down when the
-    /// element is above what shows (`pullBack`), then puts the keyboard away. XCTest's own tap also
+    /// Makes `element` tappable if it isn't: scrolls the content up a little, or by just what it
+    /// needs (`dragIntoView`), then puts the keyboard away. XCTest's own tap also
     /// scrolls an element inside a scroll view into view, so a tap after this usually lands.
     func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         wait(element, file: file, line: line)
@@ -437,11 +445,11 @@ class SimTestCase: XCTestCase {
         // At accessibility sizes one feed card can be four screens tall.
         let swipes = isLargeText ? 14 : 5
         for i in 0..<swipes {
-            if !pullBack(element) { app.swipeUp(velocity: isLargeText ? .default : .slow) }
+            if !dragIntoView(element) { app.swipeUp(velocity: isLargeText ? .default : .slow) }
             // The faster swipe at large text keeps the list moving for a moment, and a tap on a
             // moving list only stops it: let it settle before calling the element tappable.
             if isLargeText { Thread.sleep(forTimeInterval: 0.8) }
-            if element.isHittable, element.frame.midY > shownArea().minY {
+            if element.isHittable, element.frame.midY > shownArea().area.minY {
                 log("revealed \(element.description) after \(i + 1) swipes")
                 return
             }
@@ -451,32 +459,52 @@ class SimTestCase: XCTestCase {
 
     /// Where content shows: under the navigation bars, over the keyboard. XCTest calls a button under a
     /// see-through navigation bar hittable, and the tap lands on the bar.
-    private func shownArea() -> CGRect {
+    private func shownArea() -> (area: CGRect, keyboardUp: Bool, fields: [CGRect]) {
         let screen = app.frame
         var top: CGFloat = 60
         var bottom = screen.maxY - 100
+        var keyboardUp = false
+        var fields: [CGRect] = []
         func walk(_ node: XCUIElementSnapshot) {
-            if node.elementType == .keyboard { bottom = min(bottom, node.frame.minY); return }
-            if node.elementType == .navigationBar { top = max(top, node.frame.maxY); return }
-            for child in node.children { walk(child) }
+            switch node.elementType {
+            case .keyboard:
+                keyboardUp = true
+                // The suggestions bar is on top of the keys.
+                bottom = min(bottom, node.frame.minY - 50)
+            case .navigationBar:
+                top = max(top, node.frame.maxY)
+            case .textField, .secureTextField, .textView, .searchField:
+                fields.append(node.frame)
+            default:
+                for child in node.children { walk(child) }
+            }
         }
         if let root = try? app.snapshot() { walk(root) }
-        return CGRect(x: 0, y: top, width: screen.width, height: max(0, bottom - top))
+        return (CGRect(x: 0, y: top, width: screen.width, height: max(0, bottom - top)), keyboardUp, fields)
     }
 
-    /// Scrolls back down to an element a swipe threw past the top, by as much as it needs and without
-    /// a flick. False when it isn't above. Safe on a sheet: with something above, the finger scrolls
-    /// the content, not the sheet.
-    private func pullBack(_ element: XCUIElement) -> Bool {
+    /// Drags an element to the middle of what shows, by as much as that needs and without a flick (slow:
+    /// a faster drag coasts on after it lifts, however long it holds still first). For
+    /// where `swipeUp` can't: an element a swipe threw past the top or left under the navigation bar
+    /// (another one only takes it further), and any element while the keyboard is up (a swipe that
+    /// starts on the field being typed in moves its cursor and scrolls nothing, and one that starts
+    /// beside it throws a short page past the button). False otherwise.
+    private func dragIntoView(_ element: XCUIElement) -> Bool {
         let frame = element.frame
-        let area = shownArea()
-        guard !frame.isEmpty, frame.midY <= area.minY, area.height > 160 else { return false }
-        let from = area.minY + 20
-        let to = min(from + area.minY + area.height / 3 - frame.midY, area.maxY - 20)
+        let (area, keyboardUp, fields) = shownArea()
+        guard !frame.isEmpty, area.height > 160,
+              keyboardUp || frame.midY < area.minY + area.height * 0.4 else { return false }
+        let wanted = area.midY - frame.midY
+        // From the end with the most room, clear of any field.
+        let spots = stride(from: area.minY + 20, through: area.maxY - 20, by: 20)
+            .filter { y in !fields.contains { $0.insetBy(dx: 0, dy: -10).contains(CGPoint(x: area.midX, y: y)) } }
+        guard let from = wanted > 0 ? spots.first : spots.last else { return false }
+        let to = min(area.maxY - 10, max(area.minY + 10, from + wanted))
         let origin = app.coordinate(withNormalizedOffset: .zero)
         origin.withOffset(CGVector(dx: area.midX, dy: from))
             .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: area.midX, dy: to)),
-                   withVelocity: .default, thenHoldForDuration: 0.2)
+                   withVelocity: .slow, thenHoldForDuration: 0.3)
+        log("dragged from \(Int(from)) to \(Int(to)): it was at \(Int(frame.midY)), and \(Int(area.minY)) to \(Int(area.maxY)) shows")
         return true
     }
 

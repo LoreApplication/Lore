@@ -283,7 +283,8 @@ extension SimTestCase {
         // nameless button of exactly the same frame inside it (the menu's own control). VoiceOver
         // reads the labelled one and doesn't stop inside it, so that inner one isn't reported.
         // A SwiftUI Toggle is the same: its named switch ("Only me") holds the nameless switch it draws,
-        // here smaller than the named one. VoiceOver stops on the named one only
+        // of another size: 63 wide in one of 61 at default text, much narrower than its row at the
+        // largest. VoiceOver stops on the named one only
         // (OnlyMeRowVoiceOverTests), so a switch inside a named switch isn't reported either.
         // Any other nameless control is, nested or not.
         func sameFrame(_ a: CGRect, _ b: CGRect) -> Bool {
@@ -294,7 +295,7 @@ extension SimTestCase {
             guard let named else { return false }
             if sameFrame(named.frame, node.frame) { return true }
             return named.elementType == .switch && node.elementType == .switch
-                && named.frame.insetBy(dx: -1, dy: -1).contains(node.frame)
+                && named.frame.insetBy(dx: -4, dy: -4).contains(node.frame)
         }
         func walk(_ node: XCUIElementSnapshot, namedControl: XCUIElementSnapshot?) {
             if node.elementType == .keyboard { return }

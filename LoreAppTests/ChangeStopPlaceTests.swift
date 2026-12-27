@@ -3,7 +3,7 @@ import UIKit
 import LoreCore
 @testable import LoreApp
 
-/// "Change place" while logging.
+/// "Change place" while logging, and Edit night's unsaved changes.
 @MainActor
 final class ChangeStopPlaceTests: XCTestCase {
 
@@ -77,5 +77,32 @@ final class ChangeStopPlaceTests: XCTestCase {
         XCTAssertEqual(stops.lookingUp("Mezzrow", on: "a"), 0)
         stops[0].pending = false
         XCTAssertNil(stops.lookingUp("Mezzrow", on: "a"), "its details are in")
+    }
+
+    // MARK: Edit night
+
+    func testEditNightNoticesEveryChange() {
+        let stops = [stop("a", "Dante", at: 20 * 60)]
+        func signature(_ stops: [StopDraft], title: String = "Friday", date: String = "2026-12-18") -> LogDraftSignature {
+            EditNightView.signature(title: title, date: date, stops: stops)
+        }
+        let opened = signature(stops)
+        XCTAssertEqual(signature(stops), opened, "nothing changed: it closes without asking")
+        XCTAssertNotEqual(signature(stops, title: "Saturday"), opened)
+        XCTAssertNotEqual(signature(stops, date: "2026-12-19"), opened)
+        XCTAssertNotEqual(signature([]), opened, "a stop taken off")
+        XCTAssertNotEqual(signature(stops + [place("Smalls")]), opened)
+        var edited = stops
+        edited[0].timeMinutes = 21 * 60
+        XCTAssertNotEqual(signature(edited), opened)
+        edited = stops
+        edited[0].photos = [UIImage()]
+        XCTAssertNotEqual(signature(edited), opened, "a picked photo")
+    }
+
+    func testAPlaceTypedButNotAddedIsSaid() {
+        XCTAssertNil(EditNightView.notAddedLine(""))
+        XCTAssertNil(EditNightView.notAddedLine("  "))
+        XCTAssertEqual(EditNightView.notAddedLine("Dante "), "Tap + to add “Dante”, or clear it to save.")
     }
 }

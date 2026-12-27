@@ -4,7 +4,7 @@ How finding a place works when someone adds a stop to a night.
 
 ## What the person sees
 
-1. On "The itinerary" step of a new night, or under "Add a stop" in Edit night, there is a field that says "Search a place…".
+1. On "The itinerary" step of a new night, or under "Add a stop" in Edit night, there is a field that says "Search a place".
 2. After two letters, up to six suggestions appear under the field. They are real places from Apple Maps (restaurants, bars, cafes, theaters, parks and so on), each with its address line.
 3. Tapping a suggestion adds it to the night right away. For a moment the stop says "tagging…" while Lore looks the place up. Then it shows the place's name, its category (Dinner, Drinks, Coffee, Activity or Other), and its area, such as "Brooklyn, NY". Its location is saved too, so the stop can show up on the map.
 4. Typing a name and tapping + also adds the stop, with the name exactly as typed. Lore still tries to look it up for the category, area and location.
@@ -17,7 +17,7 @@ The search on a night ("Add a stop", "Add a place", "Somewhere else", "Change pl
 - New York is all five boroughs, by the city's outline. Hoboken and Yonkers are out.
 - In Australia and Japan Apple's city line names a suburb or a ward, so there it's anything within 20 km. The same goes for a stop with no city line.
 - With no stop to go by, places around the phone come first (if Location is already allowed), and others show only when there are none. With no location either, everything shows.
-- Edit night, the want-to-do list and the Google Maps import search everywhere.
+- The want-to-do list and the Google Maps import search everywhere.
 
 The map over the results sits on that city from the first letters typed and doesn't move while typing (`StopSearchCamera`). Tapping a pin moves it, and so does "Show results", which appears when every pin is out of view.
 

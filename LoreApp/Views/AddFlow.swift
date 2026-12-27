@@ -2330,6 +2330,10 @@ struct StopSearchField: View {
     var replacing: String? = nil
     /// Called once a place is on the night (its details can still be on their way).
     var onAdded: () -> Void = {}
+    /// Goes true: the keyboard comes up on the field.
+    var wantsFocus = false
+    /// Told what's in the field, so Edit night's Save can say a place isn't added yet.
+    var onTyped: (String) -> Void = { _ in }
     /// Called when the search gets text or results, so the form can scroll the box up to the top
     /// (above the keyboard, with the map and results under it).
     var onSearchActive: () -> Void = {}
@@ -2358,11 +2362,14 @@ struct StopSearchField: View {
     private var controlGlyph: CGFloat { controlSide * 0.4 }
 
     init(stops: Binding<[StopDraft]>, city: PlaceSearchCity?, replacing: String? = nil,
-         onAdded: @escaping () -> Void = {}, onSearchActive: @escaping () -> Void = {}) {
+         onAdded: @escaping () -> Void = {}, wantsFocus: Bool = false,
+         onTyped: @escaping (String) -> Void = { _ in }, onSearchActive: @escaping () -> Void = {}) {
         self.init(stops: stops, city: city, onSearchActive: onSearchActive, query: "",
                   searcher: VenueSearcher(findsSpots: true), user: nil, pickedPin: nil)
         self.replacing = replacing
         self.onAdded = onAdded
+        self.wantsFocus = wantsFocus
+        self.onTyped = onTyped
     }
 
     /// Screenshots and tests: text already typed, a searcher with made-up places, where you are,
@@ -2426,6 +2433,7 @@ struct StopSearchField: View {
                         .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.fieldBorder, lineWidth: 1))
                         .onChange(of: name) { oldVal, newVal in
                             searcher.update(query: newVal)
+                            onTyped(newVal)
                             if oldVal.trimmingCharacters(in: .whitespaces).isEmpty,
                                !newVal.trimmingCharacters(in: .whitespaces).isEmpty {
                                 onSearchActive()
@@ -2496,6 +2504,7 @@ struct StopSearchField: View {
             if !name.isEmpty { searcher.update(query: name) }
             resultsChanged()
         }
+        .onChange(of: wantsFocus) { _, wants in if wants { searchFocused = true } }
         .onChange(of: searcher.results.map(\.mapSpot)) { _, _ in
             resultsChanged()
             if !searcher.results.isEmpty { onSearchActive() }
@@ -2774,6 +2783,8 @@ struct DiscardNightDialog: View {
     static let title = "Discard this night?"
     static let message = "What you've entered for this night will be deleted."
 
+    var title = DiscardNightDialog.title
+    var message = DiscardNightDialog.message
     let onDiscard: () -> Void
     let onKeepEditing: () -> Void
 
@@ -2804,11 +2815,11 @@ struct DiscardNightDialog: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: Theme.spaceLG) {
-            Text(Self.title)
+            Text(title)
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(Self.message)
+            Text(message)
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: Theme.spaceSM) {

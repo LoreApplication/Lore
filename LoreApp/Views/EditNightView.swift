@@ -28,8 +28,8 @@ struct EditNightView: View {
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
     var focus: EditNightFocus = .details
-    @FocusState private var searchFocused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var title: String = ""
     @State private var date: String = ""
@@ -87,9 +87,16 @@ struct EditNightView: View {
     }
 
     // Add-a-stop state
-    @State private var newName = ""
-    @State private var newCat: Category = .dinner
-    @StateObject private var searcher = VenueSearcher()
+    @State private var focusesSearch = false
+    /// What's typed in the search and not added.
+    @State private var typedPlace = ""
+    /// Save was tapped with a place still typed: the line that says so.
+    @State private var notAddedYet: String? = nil
+
+    /// The night as it was read into the fields (`hasUnsavedChanges`).
+    @State private var openedAs: LogDraftSignature? = nil
+    /// "Discard your changes?" is showing.
+    @State private var confirmDiscard = false
 
     var body: some View {
         NavigationStack {
@@ -189,81 +196,22 @@ struct EditNightView: View {
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         FieldLabel(label: "Add a stop")
 
-                        // Category picker
-                        WrapHStack(spacing: 6) {
-                            ForEach(Category.allCases) { cm in
-                                let on = newCat == cm
-                                Button(action: { FaceliftHaptics.selection(); newCat = cm }) {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: cm.icon).font(Theme.caption)
-                                        Text(cm.label).font(Theme.caption).fontWeight(.semibold)
-                                    }
-                                    .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
-                                    .padding(.horizontal, 11).padding(.vertical, 7)
-                                    .background(on ? Theme.accent : Theme.surface)
-                                    .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
-                                    .clipShape(Capsule())
-                                }
+                        // The same search as logging, "Someone's place" included.
+                        StopSearchField(stops: $stops, city: searchCity, wantsFocus: focusesSearch,
+                                        onTyped: { typedPlace = $0; notAddedYet = nil }, onSearchActive: {
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                                proxy.scrollTo(EditNightFocus.addStopAnchor, anchor: .top)
                             }
-                        }
-
-                        // Search field
-                        HStack(spacing: Theme.spaceSM) {
-                            ZStack(alignment: .trailing) {
-                                TextField("Search a place…", text: $newName)
-                                    .font(Theme.body)
-                                    .padding(Theme.spaceMD).padding(.trailing, searcher.isSearching ? 24 : 0)
-                                    .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
-                                    .onChange(of: newName) { _, q in searcher.update(query: q) }
-                                    .focused($searchFocused)
-                                if searcher.isSearching {
-                                    ProgressView().scaleEffect(0.7).padding(.trailing, 10)
-                                }
-                            }
-                            Button(action: addTypedStop) {
-                                Image(systemName: "plus").foregroundColor(Theme.background)
-                                    .frame(width: 46, height: 46).background(Theme.text).cornerRadius(Theme.radiusMD)
-                            }
-                            .accessibilityLabel("Add stop")
-                        }
-
-                        // Search results
-                        if !searcher.results.isEmpty {
-                            VStack(spacing: 0) {
-                                ForEach(Array(searcher.results.enumerated()), id: \.offset) { _, r in
-                                    Button(action: { pickSuggestion(r) }) {
-                                        HStack(spacing: 10) {
-                                            Image(systemName: r.category.icon).foregroundColor(Theme.accent)
-                                                .frame(width: 28, height: 28).background(Theme.accentWash).cornerRadius(Theme.radiusSM)
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                HStack(spacing: 6) {
-                                                    Text(r.name).font(Theme.body).fontWeight(.semibold)
-                                                        .foregroundColor(Theme.text).lineLimit(1)
-                                                    if let tag = r.tag {
-                                                        Text(tag).font(Theme.caption).fontWeight(.semibold)
-                                                            .foregroundColor(Theme.accent)
-                                                    }
-                                                }
-                                                PlaceMeta(area: r.area, price: r.price)
-                                            }
-                                            Spacer()
-                                            Image(systemName: "plus").foregroundColor(Theme.textSecondary)
-                                        }
-                                        .padding(.horizontal, Theme.spaceMD).padding(.vertical, 10)
-                                    }
-                                    .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
-                                }
-                            }
-                            .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
-                        } else if searcher.hasError {
-                            Text("Couldn't reach search. Type the name and hit +.")
-                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        }
+                        })
                     }
                     .id(EditNightFocus.addStopAnchor)
 
+                    if let notAddedYet {
+                        Text(notAddedYet)
+                            .font(Theme.caption).foregroundColor(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("editNight.notAdded")
+                    }
                     PrimaryButton(title: loading ? "Saving…" : "Save changes",
                                   disabled: loading || newStops != nil || photosLoading
                                     || stops.contains(where: { $0.pending })) {
@@ -283,7 +231,7 @@ struct EditNightView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel") { isPresented = false }
+                    Button("Cancel", action: close)
                         .foregroundColor(Theme.textSecondary)
                         .disabled(loading)
                 }
@@ -301,8 +249,25 @@ struct EditNightView: View {
             tagsChecked = true
         }
         .signedPhotoReload(id: uploads.landed) { await loadPhotos() }
-        // While new stops are being ranked, Edit Night can't be swiped away underneath.
-        .interactiveDismissDisabled(newStops != nil || loading)
+        // While new stops are being ranked, Edit Night can't be swiped away underneath. With changes,
+        // the swipe asks, as Cancel does.
+        .interactiveDismissDisabled(newStops != nil || loading || hasUnsavedChanges)
+        .background(RefusedSwipe(isOn: hasUnsavedChanges, onSwipe: close))
+        // The question logging asks (`LogNightView`), over the whole sheet.
+        .overlay {
+            if confirmDiscard {
+                DiscardNightDialog(title: Self.discardTitle, message: Self.discardMessage,
+                                   onDiscard: {
+                                       FaceliftHaptics.answer(adds: false)
+                                       confirmDiscard = false
+                                       isPresented = false
+                                   },
+                                   onKeepEditing: { confirmDiscard = false })
+                    .padding(AddFlowView.edgePadding)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: confirmDiscard)
         .sheet(item: $rerank, onDismiss: rankNextNewStop) { target in
             RerankView(target: target, model: model,
                        isPresented: Binding(
@@ -318,7 +283,7 @@ struct EditNightView: View {
         guard let anchor = focus.anchor else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             withAnimation { proxy.scrollTo(anchor, anchor: .top) }
-            if focus == .addStop { searchFocused = true }
+            if focus == .addStop { focusesSearch = true }
         }
     }
 
@@ -373,42 +338,52 @@ struct EditNightView: View {
         date = ev.date
         openedStopIds = ev.stopIds.filter { model.db.items[$0] != nil }
         stops = StopDraft.saved(ev.stopIds.compactMap { model.db.items[$0] }, highlights: model.db.highlights)
+        openedAs = Self.signature(title: title, date: date, stops: stops)
+    }
+
+    // MARK: Closing without saving
+
+    static let discardTitle = "Discard your changes?"
+    static let discardMessage = "Anything unsaved will be lost."
+
+    /// What Save would save, to tell whether anything changed since the sheet opened.
+    static func signature(title: String, date: String, stops: [StopDraft]) -> LogDraftSignature {
+        var flow = FlowState()
+        flow.title = title
+        flow.date = date
+        flow.stops = stops
+        return LogDraftSignature(flow)
+    }
+
+    /// Closing now would lose something: a change, photos still loading, or a place typed but not added.
+    /// Not once it's saved and the new stops are being ranked.
+    private var hasUnsavedChanges: Bool {
+        guard let openedAs, newStops == nil, !loading else { return false }
+        return Self.signature(title: title, date: date, stops: stops) != openedAs || photosLoading
+            || Self.notAddedLine(typedPlace) != nil
+    }
+
+    private func close() {
+        guard hasUnsavedChanges else { isPresented = false; return }
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        confirmDiscard = true
     }
 
     // MARK: Add stop
 
-    private func addTypedStop() {
-        let nm = newName.trimmingCharacters(in: .whitespaces)
-        guard !nm.isEmpty else { return }
-        LNHaptics.play(.soft)
-        let tmpId = IDGen.next()
-        let chosen = newCat
-        stops.append(StopDraft(tmpId: tmpId, name: nm, category: newCat, highlight: false, pending: true,
-                               timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
-        newName = ""; searcher.update(query: "")
-        Task {
-            // The stop is already on the night. Search only fills in the details, and the
-            // picked category stays when it can't.
-            let r = await classifyVenue(nm)
-            if let idx = stops.firstIndex(where: { $0.tmpId == tmpId }) {
-                stops[idx].apply(r, chosen: chosen, typed: true)
-            }
-        }
+    /// The night's city, for the search. The drafts don't keep the saved stops' map spots.
+    private var searchCity: PlaceSearchCity? {
+        PlaceSearchCity.ofNight(stops.map { s in
+            let saved = model.db.items[s.tmpId]
+            return StopSearchMapModel.Spot(name: s.name, area: s.area, latitude: s.latitude ?? saved?.latitude,
+                                           longitude: s.longitude ?? saved?.longitude)
+        })
     }
 
-    private func pickSuggestion(_ r: PlaceResult) {
-        LNHaptics.play(.soft)
-        let tmpId = IDGen.next()
-        let chosen = newCat
-        stops.append(StopDraft(tmpId: tmpId, name: r.name, category: newCat, highlight: false,
-                               pending: true, timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
-        newName = ""; searcher.update(query: "")
-        Task {
-            let full = await searcher.resolve(r)
-            if let idx = stops.firstIndex(where: { $0.tmpId == tmpId }) {
-                stops[idx].apply(full, chosen: chosen, typed: false)
-            }
-        }
+    /// Over Save, when it was tapped with a place typed but not added. Nil with nothing typed.
+    static func notAddedLine(_ typed: String) -> String? {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : "Tap + to add “\(name)”, or clear it to save."
     }
 
     @MainActor
@@ -416,6 +391,12 @@ struct EditNightView: View {
         // The sheet stays open after Save while new stops are ranked. A second Save would
         // stage the same photos again and start the ranking over, so it only runs once.
         guard newStops == nil, !loading else { return }
+        // A place typed but not added isn't dropped: it's added or cleared first.
+        if let line = Self.notAddedLine(typedPlace) {
+            notAddedYet = line
+            UIAccessibility.post(notification: .announcement, argument: line)
+            return
+        }
         FaceliftHaptics.answer()
         loading = true
         // Photos not encoded yet are encoded off the main thread first, with the sheet held as it
@@ -524,5 +505,59 @@ struct EditNightView: View {
         queue.remove(sid)
         newStops = queue
         stops.removeAll { $0.tmpId == sid }
+    }
+}
+
+/// Hears a swipe down that `interactiveDismissDisabled` turned away, which SwiftUI has no callback for:
+/// the sheet's delegate is told of it. SwiftUI's own delegate stays behind this one and hears
+/// everything, and gets its place back when `isOn` goes false.
+private struct RefusedSwipe: UIViewControllerRepresentable {
+    let isOn: Bool
+    let onSwipe: () -> Void
+
+    func makeUIViewController(context: Context) -> Listener { Listener() }
+
+    func updateUIViewController(_ listener: Listener, context: Context) {
+        listener.isOn = isOn
+        listener.onSwipe = onSwipe
+        listener.settle()
+    }
+
+    final class Listener: UIViewController, UIAdaptivePresentationControllerDelegate {
+        var isOn = false
+        var onSwipe: () -> Void = {}
+        /// UIKit asks about it only on the main thread, but through NSObject's own methods below, which
+        /// aren't tied to it.
+        private nonisolated(unsafe) weak var swiftUI: UIAdaptivePresentationControllerDelegate?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            settle()
+        }
+
+        func settle() {
+            var top: UIViewController = self
+            while let parent = top.parent { top = parent }
+            guard top.presentingViewController != nil, let sheet = top.presentationController else { return }
+            if isOn, sheet.delegate !== self {
+                swiftUI = sheet.delegate
+                sheet.delegate = self
+            } else if !isOn, sheet.delegate === self {
+                sheet.delegate = swiftUI
+            }
+        }
+
+        func presentationControllerDidAttemptToDismiss(_ presentationController: UIPresentationController) {
+            swiftUI?.presentationControllerDidAttemptToDismiss?(presentationController)
+            onSwipe()
+        }
+
+        nonisolated override func responds(to aSelector: Selector!) -> Bool {
+            super.responds(to: aSelector) || swiftUI?.responds(to: aSelector) == true
+        }
+
+        nonisolated override func forwardingTarget(for aSelector: Selector!) -> Any? {
+            swiftUI?.responds(to: aSelector) == true ? swiftUI : super.forwardingTarget(for: aSelector)
+        }
     }
 }

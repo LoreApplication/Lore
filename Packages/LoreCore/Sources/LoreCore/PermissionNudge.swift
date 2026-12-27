@@ -212,6 +212,11 @@ public enum PermissionNudgeRule {
         if !answers.asksIOS(permission), let done = log.onboardedAt, now.timeIntervalSince(done) < restFor {
             return true
         }
+        // Always is explained once, on its own page after the first night (`offersAlways`). A row before
+        // that was a second location ask minutes after sign-up's.
+        if permission == .location, answers.location == .whileUsing(canAskAlways: true), log.alwaysOfferedAt == nil {
+            return true
+        }
         let acts = log.acts.filter { $0.permission == permission }
         guard let last = acts.map(\.at).max() else { return false }
         return acts.count >= maxAnswers || now.timeIntervalSince(last) < quietFor
@@ -242,10 +247,16 @@ public enum PermissionNudgeCopy {
     public static let motionButton = "Continue"
     public static let motionOffDetail = "Motion is off for Lore. Turn it on in Settings and Lore can tell the two apart. It stays on your phone."
 
-    /// The page's one button. Never "Allow", "Turn on" or the like: iOS's prompt is where they choose.
+    /// The page after the first night, about Always and motion together. Its button is never "Allow",
+    /// "Turn on" or the like: iOS's prompts are where they choose.
     public static let alwaysPageButton = "Continue"
-    public static let alwaysPageTitle = "Let Lore notice your nights out"
-    public static let alwaysPageDetail = "With location set to Always, Lore can notice a night out and have it drafted for you the next morning. It looks for places you stop, never your route, and friends never see where you are."
+    public static let alwaysPageTitle = "Let the next one fill itself in"
+    public static let alwaysPageDetail = "Lore notes the places you stop, so your next night is ready in the morning. Friends never see where you are."
+    /// What comes next, why motion, and that no is fine: the page has no way past iOS's prompts.
+    public static func alwaysPageNext(asksMotion: Bool) -> String {
+        asksMotion ? "Your iPhone asks about location, then motion, which tells a stop from the ride there. You can say no to either."
+            : "Your iPhone asks next. You can say no."
+    }
 
     // What the server sends the night's owner today: one digest a day of the photos, lines and stops
     // others added (`push_targets_for_shared_night_digest`). A gut take alone sends nothing.

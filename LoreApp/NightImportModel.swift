@@ -625,6 +625,11 @@ final class NightImportModel: ObservableObject {
     /// (`deepvision_signals`). Nil: not asked, and nothing about the night leaves the phone
     /// before it's kept. Only set behind `LaunchFlags.deepvisionCrowd`, which is on.
     var crowd: ((DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd])?
+    /// Asks Apple Maps whether a spot was a night venue (`NightVenueLookup`), for the evenings only
+    /// that makes a night. Nil: not asked (tests that don't ask).
+    var venues: (@Sendable (VenueCheck) async -> Bool?)?
+    /// Nights found before ("Rank a few"), which stay when Apple Maps can't say.
+    private var known: Set<String> = []
     /// Looks at what a stop's photos and clips show, for the guess, and so a lone photo from the
     /// back of a cab isn't offered as a stop (`DeepvisionTransit`). Nil: the photos aren't looked
     /// at (tests that don't ask).
@@ -650,13 +655,43 @@ final class NightImportModel: ObservableObject {
     private var speeds: [String: Double] = [:]
     /// When each scanned photo was taken, by id.
     private var takenAt: [String: Date] = [:]
-    /// Photos of the night being matched from a stop that turned out to be a ride.
-    private var rides: [LoosePhoto] = []
+    /// The scan read only as far back as the nights already found (`scan(since:)`). The rest is read
+    /// when those run out.
+    private var readRecentOnly = false
+    /// Every night the last read suggested, so reading further back doesn't bring one up again.
+    private var suggested: Set<String> = []
+
+    // MARK: The nights after the card
+
+    /// A night's places, looked up. It becomes the card's only when the night does.
+    private struct NightMatch {
+        var stops: [MatchedStop]
+        /// Photos from a stop that turned out to be a ride.
+        var rides: [LoosePhoto]
+        /// How vague each stop's location was, by stop id.
+        var accuracies: [String: Double]
+        /// Your places and corrections near its stops when it was guessed. Others don't matter to it.
+        var history: PlaceHistory
+    }
+    private struct Looking {
+        let date: String
+        let task: Task<NightMatch, Error>
+    }
+    /// How many nights after the card are looked up while it's up.
+    var nightsAhead = 2
+    private var ready: [String: NightMatch] = [:]
+    /// The one being looked up now: one at a time, so Apple Maps isn't asked too much at once.
+    private var looking: Looking?
+    private var lookingAhead: Task<Void, Never>?
+    /// Couldn't be looked up ahead. Tried again when their turn comes, and not before.
+    private var failedAhead: Set<String> = []
+    /// The account the nights were read for.
+    private var account: String?
+    private var isOpen = true
+
     /// What Lore guessed for each stop on the card, and where its photos were, by stop id: what an
     /// answer about the stop is made from (`DeepvisionFeedbackContext`). Stays on the phone.
     private var asked: [String: DeepvisionFeedbackContext] = [:]
-    /// How vague each of the night's stops' locations was, by stop id, for the same.
-    private var accuracies: [String: Double] = [:]
 
     init(calendar: ImportEventReading = CalendarEventReader(), photos: ImportPhotoReading = PhotoLibraryReader(),
          places: ImportPlaceSearching? = nil, skipped: SkippedNightStore = SkippedNightStore(),
@@ -709,16 +744,50 @@ final class NightImportModel: ObservableObject {
         phase = .sources
     }
 
-    /// Reads the allowed sources and shows the first night. Nothing leaves the phone in the scan;
-    /// only the night about to be shown has its places looked up.
-    func scan() async {
+    /// Reads the allowed sources and shows the first night. Only spots leave the phone, to
+    /// Apple Maps: in the scan, of evenings only a place would make a night (`venues`); then of the
+    /// night about to be shown, and the next two, to name their places.
+    ///
+    /// `oldest`: the oldest night first run already found ("Rank a few"). Only photos since then (and
+    /// at least as far back as first run looked, so home is told apart the same way) are read first:
+    /// two years of them held up the first card.
+    /// `known`: every night first run found.
+    func scan(since oldest: String? = nil, known: [String] = []) async {
         guard canScan, phase != .working else { return }
+        self.known = Set(known)
         phase = .working
+        account = skipped.userId()
+        turnedUp = 0
+        suggested = []
+        await read(since: oldest)
+        await showNext()
+    }
+
+    /// Which of `dates`, all within the last look, it didn't suggest. None unless it read every photo.
+    func notSuggested(of dates: [String]) -> Set<String> {
+        guard photoAccess == .allowed, phase != .sources, phase != .working else { return [] }
+        return Set(dates).subtracting(suggested)
+    }
+
+    private func read(since oldest: String?) async {
+        stopLookingAhead()
+        ready = [:]
+        failedAhead = []
         let end = now()
-        let months = NightImportConfig.standard.maxLookbackMonths
+        let calendarHere = storedDayCalendar(timeZone: timeZone)
         // A day more, so the first night is whole in any time zone.
-        let start = storedDayCalendar(timeZone: timeZone)
-            .date(byAdding: DateComponents(month: -months, day: -1), to: end) ?? end
+        func back(_ months: Int) -> Date {
+            calendarHere.date(byAdding: DateComponents(month: -months, day: -1), to: end) ?? end
+        }
+        var start = back(NightImportConfig.standard.maxLookbackMonths)
+        readRecentOnly = false
+        if let day = oldest.flatMap({ storedDayDate($0, timeZone: timeZone) }) {
+            let recent = min(back(FirstRunCopy.monthsBack), day.addingTimeInterval(-86_400))
+            if recent > start {
+                start = recent
+                readRecentOnly = true
+            }
+        }
         let events = calendarAccess.canRead ? await calendar.events(from: start, to: end) : []
         let taken = photoAccess.canRead ? await photos.photos(from: start, to: end) : []
         scannedEvents = events
@@ -728,15 +797,15 @@ final class NightImportModel: ObservableObject {
             p.speed.flatMap { $0 >= DeepvisionTransit.driftSpeed ? (p.id, $0) : nil }
         }, uniquingKeysWith: { first, _ in first })
         takenAt = Dictionary(taken.map { ($0.id, $0.takenAt) }, uniquingKeysWith: { first, _ in first })
-        let excluded = loggedDates().union(skipped.dates)
+        let excluded = loggedDates().union(skipped.dates).union(suggested)
         let zone = timeZone
-        lookback = await Task.detached(priority: .userInitiated) {
-            NightLookback(suggestNights(photos: taken, events: events, excludedDates: excluded, now: end, timeZone: zone),
-                          now: end, timeZone: zone)
+        let found = await Task.detached(priority: .userInitiated) {
+            findNights(photos: taken, events: events, excludedDates: excluded, now: end, timeZone: zone)
         }.value
+        let nights = await found.settled(known: known, ask: venues ?? { _ in nil })
+        suggested.formUnion(nights.map(\.date))
+        lookback = NightLookback(nights, now: end, timeZone: zone)
         queue = []
-        turnedUp = 0
-        await showNext()
     }
 
     /// Goes on to older nights, from the last screen.
@@ -854,12 +923,95 @@ final class NightImportModel: ObservableObject {
         await showNext()
     }
 
-    /// Shows the next night that has a place to show. One at a time: later nights are looked up
-    /// only when it's their turn. When they run out, looks further back if too few turned up.
+    // MARK: Looking ahead
+
+    /// The screen is up (again): the nights after the card can be looked up.
+    func opened() {
+        isOpen = true
+        lookAhead()
+    }
+
+    /// The screen closed: nothing more is looked up.
+    func closed() {
+        isOpen = false
+        stopLookingAhead()
+        ready = [:]
+    }
+
+    /// While a card is up, looks up the next nights' places (`nightsAhead`), one after the other, so
+    /// they're there when it's their turn. Only once the card is up: its own lookup comes first.
+    private func lookAhead() {
+        if case .card(let card) = phase { ready[card.date] = nil }
+        guard isOpen, nightsAhead > 0, lookingAhead == nil, nextAhead() != nil else { return }
+        lookingAhead = Task { [weak self] in
+            while !Task.isCancelled, let night = self?.nextAhead() { await self?.prepare(night) }
+            // Stopped: whoever stopped it may have started another.
+            if !Task.isCancelled { self?.lookingAhead = nil }
+        }
+    }
+
+    /// The closest night after the card that isn't looked up yet.
+    private func nextAhead() -> SuggestedNight? {
+        guard case .card(let card) = phase, isOpen, skipped.userId() == account else { return nil }
+        var coming = queue.filter { $0.date != card.date }
+        if coming.isEmpty {
+            // The card is the last of these: the ones `showNext` would go on to.
+            var further = lookback
+            coming = further.next(shown: turnedUp)
+        }
+        let logged = loggedDates()
+        return coming.filter { !logged.contains($0.date) }.prefix(nightsAhead)
+            .first { ready[$0.date] == nil && !failedAhead.contains($0.date) }
+    }
+
+    private func prepare(_ night: SuggestedNight) async {
+        let task = Task { try await match(night, ahead: true) }
+        looking = Looking(date: night.date, task: task)
+        let found = try? await task.value
+        // Stopped, or read again since.
+        guard looking?.task == task else { return }
+        looking = nil
+        if let found { ready[night.date] = found } else { failedAhead.insert(night.date) }
+    }
+
+    private func stopLookingAhead() {
+        lookingAhead?.cancel()
+        lookingAhead = nil
+        looking?.task.cancel()
+        looking = nil
+    }
+
+    /// Tests: until nothing more is being looked up ahead.
+    func settleAhead() async { await lookingAhead?.value }
+
+    /// The night's places: looked up already, being looked up, or looked up now.
+    private func matched(_ night: SuggestedNight) async throws -> NightMatch {
+        var found = ready.removeValue(forKey: night.date)
+        if found == nil, let looking, looking.date == night.date { found = try? await looking.task.value }
+        if let found {
+            // A place picked by hand or a night kept since can change the guess: then it's made again.
+            let known = await placeHistory()
+            if found.history == known.near(night.stops) { return found }
+        }
+        stopLookingAhead()
+        return try await match(night)
+    }
+
+    private func placeHistory() async -> PlaceHistory {
+        PlaceHistory(logged: await loggedPlaces(), corrections: corrections?.all ?? [])
+    }
+
+    /// Shows the next night that has a place to show. When they run out, looks further back if too
+    /// few turned up. The two after it are looked up while it's on screen (`lookAhead`).
     private func showNext() async {
         phase = .working
         while true {
             if queue.isEmpty { queue = lookback.next(shown: turnedUp) }
+            if queue.isEmpty, readRecentOnly, !lookback.hasOlder {
+                // The nights already found are done: the rest of the two years, now.
+                await read(since: nil)
+                queue = lookback.next(shown: turnedUp)
+            }
             guard let night = queue.first else { break }
             if loggedDates().contains(night.date) {
                 edits.save(nil, for: night.date)
@@ -867,7 +1019,8 @@ final class NightImportModel: ObservableObject {
                 continue
             }
             do {
-                let stops = try await match(night)
+                let match = try await matched(night)
+                let stops = match.stops
                 // Your nights can finish loading while the places are looked up: the check above, again,
                 // or a night you've logged comes up to be kept twice.
                 if loggedDates().contains(night.date) { continue }
@@ -877,15 +1030,16 @@ final class NightImportModel: ObservableObject {
                     // The night starts over (the screen was closed, or its nights read again): an
                     // answer from the time before may be about a stop that's grouped differently now.
                     feedback?.discard(nightDate: night.date)
-                    asked = Self.asked(stops, nightDate: night.date, altitudes: altitudes, accuracies: accuracies)
+                    asked = Self.asked(stops, nightDate: night.date, altitudes: altitudes, accuracies: match.accuracies)
                     // The night's other photos, on the stops they were taken at. After the guesses:
                     // a photo that doesn't say where it was says nothing about the place.
-                    let filled = LooseNightPhotos.adding(night.loosePhotos + rides, to: stops, takenAt: takenAt)
+                    let filled = LooseNightPhotos.adding(night.loosePhotos + match.rides, to: stops, takenAt: takenAt)
                     var card = ImportCard(date: night.date, stops: filled, clipIds: clipIds)
                     original = card
                     // Left part way through: it's as it was left.
                     if let left = edits.all[night.date] { card.apply(left) }
                     phase = .card(card)
+                    lookAhead()
                     return
                 }
                 queue.removeFirst()
@@ -910,8 +1064,16 @@ final class NightImportModel: ObservableObject {
         return out
     }
 
-    private func match(_ night: SuggestedNight) async throws -> [MatchedStop] {
-        let history = PlaceHistory(logged: await loggedPlaces(), corrections: corrections?.all ?? [])
+    /// Looks a night's places up. Changes nothing here: the night may not be on the card yet
+    /// (`ahead`), and then it stops as soon as it's cancelled or the account has changed.
+    private func match(_ night: SuggestedNight, ahead: Bool = false) async throws -> NightMatch {
+        func checkStillWanted() throws {
+            guard ahead else { return }
+            try Task.checkCancellation()
+            if skipped.userId() != account { throw CancellationError() }
+        }
+        let history = await placeHistory()
+        try checkStillWanted()
         let reader = photoText
         let looks = photoScenes
         let enricher = self.enricher
@@ -932,21 +1094,21 @@ final class NightImportModel: ObservableObject {
         let sceneOf = Dictionary(seen.values.flatMap { $0 }.map { ($0.photoId, $0) }, uniquingKeysWith: { first, _ in first })
         let readings = DeepvisionTransit.readings(night.stops, scenes: sceneOf, speeds: speeds)
         let stops = night.stops.filter { readings[$0.id] != .transit }
-        rides = night.stops.filter { readings[$0.id] == .transit && !$0.isNextDay }.flatMap { stop in
+        let rides: [LoosePhoto] = night.stops.filter { readings[$0.id] == .transit && !$0.isNextDay }.flatMap { stop in
             let spot = stop.latitude.flatMap { lat in stop.longitude.map { ImportSpot(latitude: lat, longitude: $0) } }
             return stop.photoIds.map { LoosePhoto(id: $0, takenAt: takenAt[$0] ?? stop.arrivedAt, spot: spot) }
         }
-        accuracies = Dictionary(stops.compactMap { stop in stop.accuracy.map { (stop.id, $0) } },
+        let accuracies = Dictionary(stops.compactMap { stop in stop.accuracy.map { (stop.id, $0) } },
                                 uniquingKeysWith: { first, _ in first })
-        var answers: [String: DeepvisionCrowd] = [:]
-        if let crowd {
-            let query = Deepvision.crowdQuery(for: stops)
-            if !query.stops.isEmpty { answers = await crowd(query) }
-        }
+        try checkStillWanted()
+        // Asked while Apple Maps looks up the first stop.
+        let askCrowd = crowd
+        async let answers = Self.crowdAnswers(for: stops, from: askCrowd)
         var found: [MatchedStop] = []
         // What the stops so far turned out to be: a night rarely has two dinners.
         var earlier: [StopStay.Earlier] = []
         for (index, stop) in stops.enumerated() {
+            try checkStillWanted()
             // Read while Apple Maps looks, so the card comes up no later.
             async let text = reader?.text(in: stop.photoIds) ?? []
             let first = seen[stop.id]
@@ -963,8 +1125,9 @@ final class NightImportModel: ObservableObject {
             }
             let stay = DateInterval(start: stop.arrivedAt, end: max(stop.arrivedAt, stop.departedAt ?? stop.arrivedAt))
             let enrichments = await enricher.enrichments(for: candidates.map { PlaceEnrichmentRequest($0) }, during: stay)
+            let crowdHere = await answers[stop.id]
             var clues = Deepvision.signals(for: stop, photoText: await text, events: events, altitudes: heights,
-                                           crowd: answers[stop.id], scene: StopScene.pooling(await looked),
+                                           crowd: crowdHere, scene: StopScene.pooling(await looked),
                                            position: (index, stops.count), earlier: earlier,
                                            enrichments: enrichments, transit: readings[stop.id] ?? .venue)
             var guess = matchStop(stop, candidates: candidates, history: history, clues: clues)
@@ -1007,7 +1170,17 @@ final class NightImportModel: ObservableObject {
                 found.append(home)
             }
         }
-        return mergingSamePlace(found)
+        try checkStillWanted()
+        return NightMatch(stops: mergingSamePlace(found), rides: rides, accuracies: accuracies,
+                          history: history.near(night.stops))
+    }
+
+    private static func crowdAnswers(for stops: [SuggestedStop],
+                                     from crowd: ((DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd])?) async
+        -> [String: DeepvisionCrowd] {
+        let query = Deepvision.crowdQuery(for: stops)
+        guard let crowd, !query.stops.isEmpty else { return [:] }
+        return await crowd(query)
     }
 
     /// What a stop's photos and clips show: what the first look found, or a look now.

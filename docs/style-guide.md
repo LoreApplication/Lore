@@ -465,7 +465,6 @@ VStack(spacing: Theme.spaceSM) {
 - One sentence: what is missing, then what to do about it.
 - End of a list: a single `caption` sentence in `textSecondary`, "You're all caught up."
 - Never show made-up people or nights as if they were real. With nothing real to show, show the empty state.
-- The first You and the first feed open full once, on a made-up person's nights, and let go into the real page (`LoreIntro` in LoreCore). They're named and tagged "Example", hold nothing from the server, and nothing on them opens.
 - First-run screens (Nights, Spots) may add one static example under the empty state, so a new user sees where things will go. It is visibly labeled "Example" (`ExampleTag`, or a caption that starts with "Example"), it comes from `FirstRunExamples` in LoreCore (real New York places, never from the server), it can't be tapped into or saved, and its score pill shows the band label, never a number.
 - A missing value inside a layout is an em dash, "—", never "N/A" or 0.
 - If a section has nothing to show and nothing to ask, render nothing (`SuggestedRow` returns `EmptyView()`).

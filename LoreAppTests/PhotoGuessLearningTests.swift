@@ -78,7 +78,7 @@ final class PhotoGuessLearningTests: XCTestCase {
                                      area: "New York, NY", latitude: 40.7291, longitude: -74.0018)
 
     private func photos(_ day: Int, _ hour: Int, accuracy: Double) -> [ImportPhoto] {
-        (0..<3).map { ImportPhoto(id: "\(day)-\(hour)-\($0)", takenAt: at(day, hour, $0 * 5),
+        (0..<3).map { ImportPhoto(id: "\(day)-\(hour)-\($0)", takenAt: at(day, hour, $0 * 15),
                                   latitude: dante.latitude, longitude: dante.longitude, accuracy: accuracy) }
     }
 

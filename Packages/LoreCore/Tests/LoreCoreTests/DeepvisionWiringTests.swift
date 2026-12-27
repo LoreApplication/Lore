@@ -146,7 +146,7 @@ final class DeepvisionWiringTests: XCTestCase {
     // MARK: Add past nights
 
     private func pastStop() throws -> SuggestedStop {
-        let photos = (0..<3).map { ImportPhoto(id: "p\($0)", takenAt: at(21, $0 * 5), latitude: nearest.latitude,
+        let photos = (0..<3).map { ImportPhoto(id: "p\($0)", takenAt: at(21, $0 * 15), latitude: nearest.latitude,
                                                longitude: nearest.longitude, accuracy: 10) }
         let nights = suggestNights(photos: photos, events: [], excludedDates: [], now: at(10).addingTimeInterval(7 * 86_400),
                                    timeZone: newYork)

@@ -105,7 +105,7 @@ final class DeepvisionV2AppTests: XCTestCase {
     }
 
     private func barPhotos() -> [ImportPhoto] {
-        (0..<3).map { ImportPhoto(id: "bar-\($0)", takenAt: at(5, 22, $0 * 5), latitude: spot.lat, longitude: spot.lon,
+        (0..<3).map { ImportPhoto(id: "bar-\($0)", takenAt: at(5, 22, $0 * 15), latitude: spot.lat, longitude: spot.lon,
                                   accuracy: 10, altitude: PhotoAltitude(meters: 31.4, accuracy: 3)) }
     }
 
@@ -237,7 +237,7 @@ final class DeepvisionV2AppTests: XCTestCase {
     /// Photos with no bar or restaurant near them, between two stops that have one: someone's
     /// place, and Google Places is never asked about it.
     func testAStopWithNoPlaceNearItIsAHousePartyAndNothingIsAskedAboutIt() async throws {
-        let home = (0..<3).map { ImportPhoto(id: "home-\($0)", takenAt: at(5, 20, $0 * 5), latitude: 40.7200,
+        let home = (0..<3).map { ImportPhoto(id: "home-\($0)", takenAt: at(5, 21, $0 * 15), latitude: 40.7200,
                                              longitude: -74.0150, accuracy: 10) }
         let lookups = Lookups(listedHours)
         let model = importModel(home + barPhotos(), places: [cornerBar])

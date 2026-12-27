@@ -99,7 +99,7 @@ public enum PhotoSuggestRules {
 
     // MARK: The day
 
-    /// The day of the date on the pill: from 7 AM that day to 7 AM the next (`nightAfterMidnightEndHour`),
+    /// The day of the night's date: from 7 AM that day to 7 AM the next (`nightAfterMidnightEndHour`),
     /// in `calendar`'s time zone. A night runs past midnight, so 1:30 AM belongs to the evening
     /// before it, as it does everywhere in Lore (the morning draft, `visitNightDate`, a stop's place
     /// on the timeline), and no photo is ever offered on two dates. It starts at 7 AM and not at the
@@ -264,6 +264,11 @@ public enum PhotoSuggestRules {
         return nightTimelineKey((c.hour ?? 0) * 60 + (c.minute ?? 0))
     }
 
+    /// Two stops at one place, by name.
+    static func isSamePlace(_ a: PhotoSuggestStop, _ b: PhotoSuggestStop) -> Bool {
+        isSameName(a.name, a.latitude, a.longitude, b.name, b.latitude, b.longitude)
+    }
+
     /// One name, and not known to be far apart.
     private static func isSameName(_ a: String, _ aLat: Double?, _ aLon: Double?,
                                    _ b: String, _ bLat: Double?, _ bLon: Double?) -> Bool {
@@ -293,7 +298,7 @@ public enum PhotoSuggestEmpty: Equatable, Sendable {
 // MARK: - Words
 
 public enum PhotoSuggestText {
-    /// "sat, dec 19", as on the date pill.
+    /// "sat, dec 19".
     public static func day(_ date: String) -> String {
         RankFunCopy.savedDateLine(date: date, stopCount: 0).lowercased()
             .replacingOccurrences(of: "\u{00A0}", with: " ")
@@ -304,13 +309,10 @@ public enum PhotoSuggestText {
         RankFunCopy.savedDateLine(date: date, stopCount: 0).replacingOccurrences(of: "\u{00A0}", with: " ")
     }
 
-    /// Over the date on the pill: what the date is.
-    public static let pillKicker = "night of"
-
-    /// Over the suggestions: "from your photos · sat, dec 19". With stops on the night already, these
-    /// are the rest: "also from your photos · sat, dec 19".
-    public static func title(date: String, hasStops: Bool) -> String {
-        "\(hasStops ? "also from" : "from") your photos · \(day(date))"
+    /// Over the suggestions; the date is at the top of the screen. With stops on the night already,
+    /// these are the rest.
+    public static func title(hasStops: Bool) -> String {
+        hasStops ? "also from your photos" : "from your photos"
     }
 
     /// Under a suggestion's name: "9:10 pm · 3 photos".
@@ -355,7 +357,7 @@ public enum PhotoSuggestText {
     /// Over your own past places, which only show when there's nothing from the photos.
     public static let pastTitle = "places you've been"
 
-    /// The empty screen's headline, for the night on the pill.
+    /// The empty screen's headline, for the night.
     public static func headline(date: String, now: Date, calendar: Calendar) -> String {
         let tonight = currentNightDate(now: now, calendar: calendar)
         if date == tonight { return "Where did tonight take you?" }

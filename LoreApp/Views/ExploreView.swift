@@ -238,6 +238,9 @@ struct ExploreView: View {
         asked(watched(screen))
     }
 
+    /// Something was opened, or the map or the sheet moved: the first-open tip is done.
+    private var isUsed: Bool { focusOpen || searchOpen || movedByHand || detent == .full }
+
     /// Nothing on the map moves on its own: Reduce Motion, tests and screenshots.
     private var still: Bool { reduceMotion || MotionEnv.still }
 
@@ -270,6 +273,7 @@ struct ExploreView: View {
             }
             .onChange(of: lists.allIds) { _, _ in closeIfGone() }
             .onChange(of: selectedId) { _, _ in loadOwnVisibility() }
+            .onChange(of: isUsed) { _, used in if used { FirstTipsStore.shared.close(.explore) } }
     }
 
     /// What the feed asked Explore to open: a place, or a whole night.
@@ -418,6 +422,14 @@ struct ExploreView: View {
                 sheet(total: total, safeTop: geo.safeAreaInsets.top)
                     // The open search is all there is to hear, as it's all there is to see.
                     .accessibilityHidden(searchOpen)
+
+                // Under the search bar, over the map, until the map is used.
+                if !focusOpen && !searchOpen && detent == .low {
+                    FirstTipSlot(.explore)
+                        .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+                        .padding(.horizontal, Theme.spaceLG)
+                        .padding(.top, topBarHeight + Theme.spaceSM)
+                }
 
                 if searchOpen {
                     PeopleSearchView(nights: LibrarySearch.nights(model.db), places: LibrarySearch.places(model.db),

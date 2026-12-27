@@ -52,7 +52,11 @@ final class PermissionNudgeTests: XCTestCase {
 
     /// Keeping While Using when iOS offered Always is an answer.
     func testAlwaysIsOnlyAskedWhileIOSStillOffersIt() {
-        let ask = nudge(night, PermissionNudgeAnswers(location: .whileUsing(canAskAlways: true)))
+        // Its page after the first night comes first: until then no row asks for it.
+        XCTAssertNil(nudge(night, PermissionNudgeAnswers(location: .whileUsing(canAskAlways: true))))
+        var offered = PermissionNudgeLog()
+        offered.offerAlways(at: now)
+        let ask = nudge(night, PermissionNudgeAnswers(location: .whileUsing(canAskAlways: true)), offered)
         XCTAssertEqual(ask?.button, PermissionNudgeCopy.alwaysButton)
         XCTAssertEqual(ask?.asksIOS, true)
         XCTAssertNil(nudge(night, PermissionNudgeAnswers(location: .whileUsing(canAskAlways: false))))
@@ -176,6 +180,17 @@ final class PermissionNudgeTests: XCTestCase {
         XCTAssertFalse(offers(log: log, at: now.addingTimeInterval(100 * day)))
     }
 
+    /// Both asks and the reason for each are on the page before iOS's prompts.
+    func testThePageSaysBothAsksAreComing() {
+        XCTAssertEqual(PermissionNudgeCopy.alwaysPageNext(asksMotion: true),
+                       "Your iPhone asks about location, then motion, which tells a stop from the ride there. You can say no to either.")
+        XCTAssertFalse(PermissionNudgeCopy.alwaysPageNext(asksMotion: false).contains("motion"))
+        for motion in [true, false] {
+            XCTAssertTrue(PermissionNudgeCopy.alwaysPageNext(asksMotion: motion).contains("You can say no"))
+        }
+        XCTAssertTrue(PermissionNudgeCopy.alwaysPageDetail.hasSuffix("Friends never see where you are."))
+    }
+
     /// iOS's prompt from the page is location's first answer: its row is quiet for 30 days, then once more.
     func testThePromptFromThePageCountsForTheRow() {
         var log = PermissionNudgeLog()
@@ -192,8 +207,12 @@ final class PermissionNudgeTests: XCTestCase {
 
     /// Every button of ours that comes right before one of iOS's prompts (App Review 5.1.1(iv)).
     func testNoPrePromptButtonUsesAllowEnableOrTurnOn() {
-        let buttons = [FirstRunCopy.continueAction, FirstRunCopy.nightsAction, PermissionStepsCopy.peopleAction,
-                       PermissionStepsCopy.placesAction, PermissionStepsCopy.motionAction,
+        // Not a page about a permission: it names what the tap does, beside a way to start without it.
+        for word in ["allow", "enable", "turn on"] {
+            XCTAssertFalse(FirstRunCopy.nightsAction.lowercased().contains(word), FirstRunCopy.nightsAction)
+        }
+        let buttons = [FirstRunCopy.continueAction, PermissionStepsCopy.peopleAction,
+                       PermissionStepsCopy.placesAction,
                        PermissionStepsCopy.notifyAction, PhotoSuggestText.askButton,
                        PermissionNudgeCopy.locationButton, PermissionNudgeCopy.alwaysButton,
                        PermissionNudgeCopy.motionButton, PermissionNudgeCopy.notificationsButton,

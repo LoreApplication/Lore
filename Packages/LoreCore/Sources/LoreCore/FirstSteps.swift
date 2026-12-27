@@ -29,15 +29,19 @@ public struct FirstStepsFacts: Equatable, Sendable {
     public var hasFoundNights: Bool
     /// The night a morning prompt last asked about (the draft, "Were you out?", New Year's Eve).
     public var askedNight: String?
+    /// Who sign-up was told they went out with last weekend, until that night is built.
+    public var weekendPicks: WeekendPicks?
 
     public init(loggedNights: Set<String> = [], nightCount: Int = 0, hasPerson: Bool? = nil,
-                hasPlace: Bool? = nil, hasFoundNights: Bool = false, askedNight: String? = nil) {
+                hasPlace: Bool? = nil, hasFoundNights: Bool = false, askedNight: String? = nil,
+                weekendPicks: WeekendPicks? = nil) {
         self.loggedNights = loggedNights
         self.nightCount = nightCount
         self.hasPerson = hasPerson
         self.hasPlace = hasPlace
         self.hasFoundNights = hasFoundNights
         self.askedNight = askedNight
+        self.weekendPicks = weekendPicks
     }
 
     public func has(_ piece: FirstPiece) -> Bool? {
@@ -56,6 +60,9 @@ public enum GuidePlanTime: Equatable, Sendable {
 
 /// The one thing the guide asks now.
 public enum GuideQuestion: Equatable, Sendable {
+    /// The night to build with the people sign-up was told about: "Sam and Ava", and the weekend's
+    /// nights not logged yet.
+    case build(with: String, nights: [String])
     /// Nights the photo scan found, waiting for a take.
     case foundNights
     /// Last night, "yyyy-MM-dd".
@@ -68,7 +75,7 @@ public enum GuideQuestion: Equatable, Sendable {
     /// The empty spot this fills: the one that breathes while the guide asks.
     public var piece: FirstPiece {
         switch self {
-        case .foundNights, .lastNight, .weekend: return .night
+        case .build, .foundNights, .lastNight, .weekend: return .night
         case .plan: return .place
         case .people: return .person
         }
@@ -79,18 +86,21 @@ public enum GuideQuestion: Equatable, Sendable {
         switch self {
         case .lastNight(let night): return [night]
         case .weekend(let nights): return nights
+        case .build(_, let nights): return nights
         case .foundNights, .plan, .people: return []
         }
     }
 
     /// The night a yes opens the log on: the weekend's Saturday, a tap away from the others there.
     public var nightToLog: String? {
-        nights.count == 3 ? nights[1] : nights.first
+        if case .build(_, let open) = self { return WeekendPicks.nightToBuild(open, photos: [:]) }
+        return nights.count == 3 ? nights[1] : nights.first
     }
 
     /// What an answer is remembered under. Last night and the weekend are one question.
     var key: String {
         switch self {
+        case .build: return "build"
         case .foundNights: return "found"
         case .lastNight, .weekend: return "out"
         case .plan: return "plan"
@@ -194,13 +204,17 @@ public enum FirstSteps {
 
     /// What the guide asks now, or nil when there's nothing useful to say.
     ///
-    /// The photo scan's nights come first until one night is logged, since first run just found
-    /// them. Then going out, then who with, then a plan: the order a night happens in.
+    /// The weekend sign-up was told about comes first: you just said who was there. Then the photo
+    /// scan's nights until one night is logged, since first run just found them. Then going out, then who with, then a plan: the order a night happens in.
     public static func question(_ record: FirstStepsRecord, facts: FirstStepsFacts, now: Date,
                                 calendar: Calendar) -> GuideQuestion? {
         guard !record.retired else { return nil }
         var asks: [GuideQuestion] = []
         let hasNight = record.lit.contains(.night)
+        if let picks = facts.weekendPicks, picks.isCurrent(now: now, calendar: calendar) {
+            let open = picks.openNights(logged: facts.loggedNights)
+            if !open.isEmpty { asks.append(.build(with: picks.firstNames, nights: open)) }
+        }
         if facts.hasFoundNights && !hasNight { asks.append(.foundNights) }
         if let out = outQuestion(record, facts: facts, now: now, calendar: calendar) { asks.append(out) }
         if facts.hasFoundNights && hasNight { asks.append(.foundNights) }
@@ -278,6 +292,7 @@ public enum FeedTopCard: CaseIterable, Sendable {
 public enum FirstStepsCopy {
     public static func title(_ question: GuideQuestion) -> String {
         switch question {
+        case .build(let names, _): return "Build your night with \(names)"
         case .foundNights: return "Your photos found some nights. Want to rank one?"
         case .lastNight: return "Did you go out last night?"
         case .weekend: return "Did you go out over the weekend?"
@@ -288,8 +303,15 @@ public enum FirstStepsCopy {
         }
     }
 
+    /// A line under the question, where it helps to know what happens next.
+    public static func detail(_ question: GuideQuestion) -> String? {
+        guard case .build = question else { return nil }
+        return "Add where you went last weekend, then check who was there."
+    }
+
     public static func yes(_ question: GuideQuestion) -> String {
         switch question {
+        case .build: return "Build it"
         case .foundNights, .plan: return "Show me"
         case .lastNight, .weekend: return "Yes"
         case .people: return "Find friends"
@@ -299,7 +321,7 @@ public enum FirstStepsCopy {
     public static func no(_ question: GuideQuestion) -> String {
         switch question {
         case .lastNight, .weekend: return "No"
-        case .foundNights, .plan, .people: return "Not now"
+        case .build, .foundNights, .plan, .people: return "Not now"
         }
     }
 
@@ -307,7 +329,7 @@ public enum FirstStepsCopy {
     public static func replyToYes(_ question: GuideQuestion) -> String {
         switch question {
         case .foundNights: return "Start with a good one."
-        case .lastNight, .weekend: return "Let's get it down."
+        case .build, .lastNight, .weekend: return "Let's get it down."
         case .plan: return "Save anything you like the look of."
         case .people: return "Let's see who's here."
         }
@@ -316,6 +338,7 @@ public enum FirstStepsCopy {
     /// The short line back after a no, over the next question.
     public static func replyToNo(_ question: GuideQuestion) -> String {
         switch question {
+        case .build: return "No rush."
         case .foundNights: return "They'll keep."
         case .lastNight, .weekend: return "Fair enough."
         case .plan: return "No rush."

@@ -19,6 +19,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - A basic night (one stop, gut take, a couple of face-offs) takes under 60 s from + to the reveal.
 - There are no red "incomplete" states, no required-field errors and no progress meters on the form. A disabled button is enough.
 - Nothing is lost. The draft autosaves, and the X asks before discarding a night (already true).
+- What Lore fills in belongs to its date (Dec 27 2026, `LogDateChange` in LoreCore): change the date and it leaves; what the person added or changed stays. Every stop has an x with a brief Undo.
 - "Who was there?" comes after the reveal and stays optional.
 
 ### Ranking

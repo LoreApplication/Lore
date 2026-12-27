@@ -227,6 +227,11 @@ public enum RecentSearch: Codable, Equatable, Identifiable {
         case .place(let name, _, _, _): return "place:" + PeopleSearch.folded(name)
         }
     }
+
+    public var isPlace: Bool {
+        if case .place = self { return true }
+        return false
+    }
 }
 
 /// The Recent list, kept on this phone: newest first, no duplicates, at most `limit`.

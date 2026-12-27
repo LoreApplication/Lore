@@ -102,12 +102,15 @@ struct NightAsksSection: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var loads = true
     var now: () -> Date = Date.init
+    /// Goes up on a pull to refresh, to load again.
+    var reloads = 0
 
     /// The live section: its model is made on the main actor, in this initializer's body (a
     /// default argument would be made off it).
     @MainActor
-    init(loads: Bool = true, now: @escaping () -> Date = Date.init) {
+    init(loads: Bool = true, reloads: Int = 0, now: @escaping () -> Date = Date.init) {
         self.init(model: NightAsksModel(), loads: loads, now: now)
+        self.reloads = reloads
     }
 
     /// Tests and screenshots pass their own model.
@@ -163,7 +166,7 @@ struct NightAsksSection: View {
         .padding(.horizontal, Facelift.Space.pageEdge)
         .padding(.top, asks.isEmpty && model.note == nil && model.failure == nil ? 0 : 18)
         .animation(Facelift.Motion.resolved(Facelift.Motion.settle, reduceMotion: reduceMotion), value: asks.map(\.id))
-        .task { if loads { await model.load() } }
+        .task(id: reloads) { if loads { await model.load() } }
     }
 }
 

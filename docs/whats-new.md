@@ -19,11 +19,14 @@ When Lore ships a **big update** (a new App Store version with features worth te
 
 As of Dec 27, 2026 the catalog is still empty. 1.0 is out, and 1.0.1 is a patch with no popup. The 1.1 copy is `WhatsNewCatalog.lore11Draft` in `WhatsNew.swift`. The live rules never read it, and the `whats-new` screenshot screens show it.
 
-It isn't registered because an entry needs three highlights and it has two, both small and both due in 1.0.1: taking a stop off while logging, and the bio on the profile card. The Lists redesign highlight isn't written, because no design has been picked.
+It has three highlights: the Lists redesign first, then taking a stop off while logging, and the bio on the profile card. It stays unregistered until the Version is bumped to 1.1. Two highlights depend on pull requests that weren't merged when this was written:
+
+- **Your top 10, on a map** needs [#414](https://github.com/LoreApplication/Lore/pull/414), the Lists redesign.
+- **Take a stop off** needs [#412](https://github.com/LoreApplication/Lore/pull/412), which adds the X on each stop and the Undo line.
 
 Register it **in the same PR that bumps the Version to 1.1**:
 
-1. Once the Lists redesign is built, add its highlight at the top of the draft's `features` (the `SLOT` comment), describing what the app really does. Use a headline of up to 32 characters, one sentence of up to 90, and an SF Symbol.
+1. Check that #412 and #414 are in the build. Drop or replace the highlight for either one that isn't (an entry needs at least three), and check the Lists copy against what the app really does.
 2. Swap out either small highlight if 1.1 has something better, and check that the subtitle still fits.
 3. Move the entry into `releases` and change its id from `lore-1.1-draft` to `lore-1.1`.
 4. Delete `lore11Draft`, point `preview` back at `releases.last ?? sample`, and remove the draft's check in `problems(in:)`. In the tests, drop `testDraftNeverShips` and `testDraftCopyFitsTheSheet`, and have the others use the registered entry.

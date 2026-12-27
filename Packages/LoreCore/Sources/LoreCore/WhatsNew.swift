@@ -136,18 +136,20 @@ public enum WhatsNewCatalog {
 
     /// The 1.1 popup, still being written. NOT in `releases`, so no one can be shown it: the live
     /// rules read only `releases`. It's here so the sheet can be reviewed on the `whats-new`
-    /// screenshot screen. It has two highlights and needs at least three.
+    /// screenshot screen.
     ///
-    /// To ship it, in the PR that bumps the Version to 1.1 (docs/whats-new.md, "1.1"): add the
-    /// missing highlight, move it into `releases` and change the id to "lore-1.1".
+    /// To ship it, in the PR that bumps the Version to 1.1 (docs/whats-new.md, "1.1"): check that
+    /// every highlight is in that build, move it into `releases` and change the id to "lore-1.1".
     public static let lore11Draft = WhatsNewRelease(
         id: "lore-1.1-draft",
         version: "1.1",
         title: "What's new in Lore",
         subtitle: "A few things we built for your next night out.",
         features: [
-            // SLOT: the Lists redesign highlight goes here, first. Write it once a design is
-            // picked and built, from what the app really does.
+            // The Lists redesign, built in PR #414: ship this only with it.
+            WhatsNewFeature(symbol: "map", headline: "Your top 10, on a map",
+                            detail: "Numbered pins above your list. Swipe to change category. Want to try sits below."),
+            // Needs PR #412 (each stop's X and the Undo line): ship this only with it.
             WhatsNewFeature(symbol: "xmark.circle", headline: "Take a stop off",
                             detail: "Logging a night, each stop has its own X, with Undo if you slip."),
             WhatsNewFeature(symbol: "person.crop.circle", headline: "Your bio, on your card",

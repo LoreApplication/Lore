@@ -485,8 +485,8 @@ final class WhatsNewCatalogTests: XCTestCase {
 
 // MARK: - 1.1
 
-/// 1.0 is out and 1.0.1 is a patch: neither shows a popup. The 1.1 popup is a draft until it has a
-/// third highlight.
+/// 1.0 is out and 1.0.1 is a patch: neither shows a popup. The 1.1 popup is a draft until the
+/// Version is bumped to 1.1.
 final class WhatsNewLore11Tests: XCTestCase {
     private var defaults: UserDefaults!
     private var suite: String!
@@ -534,14 +534,15 @@ final class WhatsNewLore11Tests: XCTestCase {
                       "registering it as it stands fails the catalog test")
     }
 
-    /// Only its id and, until the third highlight is written, its count are wrong.
+    /// Only its id is wrong.
     func testDraftCopyFitsTheSheet() {
         let other = WhatsNewCatalog.problems(in: [WhatsNewCatalog.lore11Draft])
-            .filter { !$0.contains("unfinished 1.1 draft") && !$0.contains("highlights; keep to") }
+            .filter { !$0.contains("unfinished 1.1 draft") }
         XCTAssertEqual(other, [])
         XCTAssertEqual(WhatsNewCatalog.lore11Draft.appVersion, AppVersion(1, 1))
-        XCTAssertLessThan(WhatsNewCatalog.lore11Draft.features.count, WhatsNewCatalog.featureCount.upperBound,
-                          "room for the Lists highlight")
+        XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.map(\.headline),
+                       ["Your top 10, on a map", "Take a stop off", "Your bio, on your card"],
+                       "three highlights, Lists first")
     }
 
     func testNothingInTheCatalogIsDueBefore11() {

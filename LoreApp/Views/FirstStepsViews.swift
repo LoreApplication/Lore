@@ -310,7 +310,7 @@ struct FirstPeopleSky: View {
 }
 
 /// Someone with five places around them: a face, or an empty star. Yours before any night together,
-/// and the full first page's, whose faces turn into those stars (LoreIntroViews.swift).
+/// on the People tab, with a star for each place still to fill.
 struct PeopleStarRing: View {
     let owner: CircleOwner
     let people: [PeopleRow]

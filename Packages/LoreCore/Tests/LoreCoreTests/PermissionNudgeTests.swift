@@ -192,7 +192,11 @@ final class PermissionNudgeTests: XCTestCase {
 
     /// Every button of ours that comes right before one of iOS's prompts (App Review 5.1.1(iv)).
     func testNoPrePromptButtonUsesAllowEnableOrTurnOn() {
-        let buttons = [FirstRunCopy.continueAction, FirstRunCopy.nightsAction, PermissionStepsCopy.peopleAction,
+        // Not a page about a permission: it names what the tap does, beside a way to start without it.
+        for word in ["allow", "enable", "turn on"] {
+            XCTAssertFalse(FirstRunCopy.nightsAction.lowercased().contains(word), FirstRunCopy.nightsAction)
+        }
+        let buttons = [FirstRunCopy.continueAction, PermissionStepsCopy.peopleAction,
                        PermissionStepsCopy.placesAction, PermissionStepsCopy.motionAction,
                        PermissionStepsCopy.notifyAction, PhotoSuggestText.askButton,
                        PermissionNudgeCopy.locationButton, PermissionNudgeCopy.alwaysButton,

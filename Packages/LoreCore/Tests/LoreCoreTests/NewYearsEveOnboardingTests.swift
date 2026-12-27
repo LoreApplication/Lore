@@ -97,13 +97,13 @@ final class NewYearsEveOnboardingTests: XCTestCase {
         XCTAssertEqual(eve.title, FirstRunCopy.nightsTitle, "the night isn't there to start with yet")
         let after = try XCTUnwrap(NewYearsEveOnboarding.photosStep(now: at(2027, 1, 2, 11), calendar: cal))
         XCTAssertEqual(after.title, "Start with New Year's Eve")
-        XCTAssertEqual(after.line, NewYearsEvePromptCopy.message, "the card's words")
+        XCTAssertNil(after.line, "the title says it; the usual line about photos is under it")
         XCTAssertNotNil(NewYearsEveOnboarding.photosStep(now: at(2027, 1, 7, 23), calendar: cal))
         for now in [at(2026, 12, 30, 12), at(2027, 1, 8, 0), at(2027, 7, 1, 12)] {
             XCTAssertNil(NewYearsEveOnboarding.photosStep(now: now, calendar: cal), "\(now)")
         }
         for words in [eve, after] {
-            for text in [words.overline, words.title, words.line] { XCTAssertFalse(text.contains("!"), text) }
+            for text in [words.overline, words.title, words.line ?? ""] { XCTAssertFalse(text.contains("!"), text) }
         }
     }
 

@@ -383,18 +383,6 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
-    /// The first You and the first feed, already full, light and dark.
-    func testTheFullFirstPagesAreInTheTour() throws {
-        let screens = try defaultScreens()
-        let harness = try text("LoreApp/Views/LoreIntroViews.swift")
-        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("LoreIntroShot.screens.contains(name)"))
-        for name in ["intro-full", "intro-fading", "intro-yours", "intro-feed"] {
-            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
-            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
-            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
-        }
-    }
-
     /// New Year's: the look, the week's card and first run's photos step, light and dark.
     func testNewYearsIsInTheTour() throws {
         let screens = try defaultScreens()
@@ -427,7 +415,7 @@ final class ScreenshotTourTests: XCTestCase {
         let shots = try text("LoreApp/Views/LogNightRitual.swift")
         let harness = try text("LoreApp/LoreApp.swift")
         XCTAssertTrue(harness.contains("LogNightShotScreen.screens.contains(name)"), "not in the harness")
-        let steps = ["sun", "stars", "stops", "named", "guess", "add", "nophotos", "photos", "photos-added",
+        let steps = ["sun", "stars", "stops", "evening", "earlier", "named", "guess", "add", "nophotos", "photos", "photos-added",
                      "photos-empty", "photos-off", "gut", "gut-guess",
                      "showdown", "faceoff", "faceoff-plain", "climb", "night", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
                      "end"]
@@ -477,6 +465,17 @@ final class ScreenshotTourTests: XCTestCase {
             XCTAssertTrue(views.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
         XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("FirstStepsShot(name: name)"))
+    }
+
+    /// The first-open tips, light and dark.
+    func testTheTipsAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let views = try text("LoreApp/Views/FirstTipsViews.swift")
+        for name in ["tips", "tips-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(views.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("FirstTipsShot(name: name)"))
     }
 
     /// #396: `hof-profile` scrolled once, 1.5 s after it appeared, and was captured 4 s after

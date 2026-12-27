@@ -89,4 +89,148 @@ final class FirstRunStepsAppTests: XCTestCase {
         XCTAssertEqual(store.waiting(logged: ["2026-12-12"]).dates, ["2026-12-05"])
         XCTAssertEqual(FoundNightsStore(defaults: defaults, userId: { "u2" }).waiting(logged: []).dates, [])
     }
+
+    // MARK: Found nights: add them, take some off, or start fresh
+
+    private func newStore() throws -> FoundNightsStore {
+        let suite = "found-nights-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        return FoundNightsStore(defaults: defaults, userId: { "u1" })
+    }
+
+    private func nights(_ count: Int, _ store: FoundNightsStore, offer: PastNightsOffer? = nil,
+                        access: ImportAccess = .allowed, answer: ImportAccess = .allowed) -> FirstRunNightsModel {
+        FirstRunNightsModel(photos: MadeUpNightPhotos(count: count, access: access, answer: answer), store: store,
+                            now: { MadeUpNightPhotos.noon }, tick: 0, offer: offer)
+    }
+
+    func testOnlyTheNightsLeftOnTheListAreAdded() async throws {
+        let store = try newStore()
+        let m = nights(5, store)
+        await m.find()
+        XCTAssertEqual(m.nights.count, 5)
+        let gone = m.nights[1].date
+        m.remove(gone)
+        m.remove(m.nights[2].date)
+        m.undo()
+        m.addNights()
+        XCTAssertTrue(m.added)
+        XCTAssertEqual(store.waiting(logged: []).dates, m.nights.map(\.date).filter { $0 != gone })
+        XCTAssertEqual(store.offer(logged: []), PastNightsOffer.none, "one row for them, not two")
+
+        let again = nights(5, store)
+        await again.find()
+        XCTAssertFalse(again.nights.contains { $0.date == gone }, "taken off stays off")
+    }
+
+    func testStartFreshBeforeALookThenTakingOneFromTheProfile() async throws {
+        let store = try newStore()
+        let m = nights(4, store, access: .notAsked)
+        m.startFresh()
+        XCTAssertEqual(m.phase, .ask, "nothing asked for photos")
+        XCTAssertEqual(store.waiting(logged: []).dates, [])
+        XCTAssertEqual(store.offer(logged: []), .notLooked)
+
+        let sheet = nights(4, store, offer: .notLooked, access: .notAsked)
+        sheet.closed()
+        XCTAssertEqual(store.offer(logged: []), .notLooked, "closed before a look: still there")
+        await sheet.start()
+        XCTAssertEqual(sheet.phase, .ask, "it says what a look does before iOS asks")
+        await sheet.find()
+        XCTAssertEqual(sheet.nights.count, 4)
+        sheet.remove(sheet.nights[0].date)
+        sheet.closed()
+        XCTAssertEqual(store.offer(logged: []), .waiting(FoundNights(dates: sheet.nights.dropFirst().map(\.date))))
+    }
+
+    func testStartFreshAfterALookWaitsOnTheProfile() async throws {
+        let store = try newStore()
+        let m = nights(4, store)
+        await m.find()
+        let dates = m.nights.map(\.date)
+        XCTAssertEqual(dates.count, 4)
+        m.remove(dates[3])
+        m.startFresh()
+        XCTAssertEqual(store.waiting(logged: []).dates, [], "none are added")
+        let offer = store.offer(logged: [dates[0]])
+        XCTAssertEqual(offer, .waiting(FoundNights(dates: [dates[1], dates[2]])))
+
+        let sheet = nights(4, store, offer: offer)
+        XCTAssertFalse(sheet.canGoBack, "it closes instead")
+        await sheet.start()
+        XCTAssertEqual(sheet.phase, .found)
+        XCTAssertEqual(sheet.list.kept, [dates[1], dates[2]])
+        XCTAssertFalse(sheet.nights.contains { $0.stops.isEmpty }, "with their stops")
+        sheet.addNights()
+        sheet.closed()
+        XCTAssertEqual(store.waiting(logged: []).dates, [dates[1], dates[2]])
+        XCTAssertEqual(store.offer(logged: []), PastNightsOffer.none)
+    }
+
+    /// Photos turned off since: the nights still open, by their dates, and nothing asks.
+    func testWaitingNightsOpenWithoutPhotos() async throws {
+        let sheet = nights(4, try newStore(), offer: .waiting(FoundNights(dates: ["2026-12-12"])),
+                           access: .denied, answer: .denied)
+        await sheet.start()
+        XCTAssertEqual(sheet.phase, .found)
+        XCTAssertEqual(sheet.nights, [SuggestedNight(date: "2026-12-12", stops: [])])
+    }
+
+    func testANoToPhotosThenOnLeavesTheLookForLater() async throws {
+        let store = try newStore()
+        let m = nights(4, store, access: .denied, answer: .denied)
+        XCTAssertEqual(m.phase, .ask, "starting fresh is still a choice")
+        await m.find()
+        XCTAssertEqual(m.phase, .refused)
+        m.startFresh()
+        XCTAssertEqual(store.offer(logged: []), .notLooked)
+        store.change { $0.putAway() }
+        XCTAssertEqual(store.offer(logged: []), PastNightsOffer.none)
+    }
+
+    func testTheAskOffersBothAndEachFoundNightCanBeTakenOff() throws {
+        let m = nights(5, FoundNightsStore(userId: { nil }))
+        let page = FirstRunNightsView(model: m, now: MadeUpNightPhotos.noon, onBack: {}, onDone: {})
+        try ScreenElements.read(page) { elements in
+            for title in [FirstRunCopy.nightsAction, FirstRunCopy.startFresh] {
+                XCTAssertNotNil(ScreenElements.button(title, in: elements), "\(ScreenElements.labels(elements))")
+            }
+        }
+        let looked = expectation(description: "looked")
+        Task {
+            await m.find()
+            looked.fulfill()
+        }
+        wait(for: [looked], timeout: 10)
+        let name = FoundNightName(date: try XCTUnwrap(m.nights.first).date)
+        try ScreenElements.read(page) { elements in
+            let labels = ScreenElements.labels(elements)
+            let remove = try XCTUnwrap(ScreenElements.button(FirstRunCopy.removeLabel(name), in: elements), "\(labels)")
+            XCTAssertGreaterThanOrEqual(remove.accessibilityFrame.height, 44)
+            for title in ["See all 5", "Add 5 nights", FirstRunCopy.startFresh] {
+                XCTAssertNotNil(ScreenElements.button(title, in: elements), "\(title): \(labels)")
+            }
+        }
+    }
+}
+
+/// Two photos a night at a made-up spot, every five days back from `noon`.
+struct MadeUpNightPhotos: ImportPhotoReading {
+    static let noon = Date(timeIntervalSince1970: 1_797_786_000)   // 2026-12-20, 12:00 in New York
+    let count: Int
+    var access = ImportAccess.allowed
+    var answer = ImportAccess.allowed
+
+    func requestAccess() async -> ImportAccess { answer }
+    func photos(from start: Date, to end: Date) async -> [ImportPhoto] {
+        (0..<count).flatMap { i -> [ImportPhoto] in
+            // 10 PM, five days apart, each about a kilometer from the last: nowhere looks like home.
+            let taken = Self.noon.addingTimeInterval(TimeInterval(10 * 3600 - (i + 1) * 5 * 86_400))
+            return (0..<2).map { n in
+                ImportPhoto(id: "made-up-\(i)-\(n)", takenAt: taken.addingTimeInterval(TimeInterval(n * 600)),
+                            latitude: 40.70 + Double(i) * 0.01, longitude: -73.99, accuracy: 10)
+            }
+        }
+    }
 }

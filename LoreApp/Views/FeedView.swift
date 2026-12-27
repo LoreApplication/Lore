@@ -75,6 +75,8 @@ struct FeedView: View {
     @StateObject private var feedMix = FeedMixStore()
     /// The guide and the first night's outline (FirstStepsViews.swift).
     @ObservedObject private var firstSteps = FirstStepsStore.shared
+    /// While the feed's first-open tip is up, nothing else at the top asks for anything.
+    @ObservedObject private var tips = FirstTipsStore.shared
     /// Opens Explore (the lead row, the day's row and the feed's end).
     var onOpenExplore: () -> Void = {}
     /// Opens Explore on one place (a pick, or the first place of a plan).
@@ -150,14 +152,6 @@ struct FeedView: View {
                        nightOwnerIds: posts.map(\.ownerId), hasMore: hasMore)
     }
 
-    /// For the full feed a new account sees once: whether there's nothing here but the first night's
-    /// outline. Nil until that's known.
-    private var hasNothingYet: Bool? {
-        guard !isLoading, loadError == nil else { return nil }
-        guard posts.isEmpty, topCard != .joined, topCard != .lastNight, topCard != .logNight else { return false }
-        return !hasMore && emptyState != .none && firstSteps.isDrawn(.night) ? true : nil
-    }
-
     var body: some View {
         // Where the hint cards and People you might know go among the nights (`feedLayout`).
         let flags = FeatureFlags.current
@@ -173,13 +167,14 @@ struct FeedView: View {
             if showsRefresh {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
             }
+            FirstTipSlot(.feed)
             // Only you see this, about your own nights, and only you decide.
             if topCard == .joined { JoinedLinkCards(offers: joinedOffers, onAnswer: onAnswerJoined) }
-            if topCard == .logNight, let logCard {
+            if topCard == .logNight, !tipIsUp, let logCard {
                 LogNightCardView(card: logCard, onLog: { onLogCard(logCard) }, onClose: { onCloseLogCard(logCard) })
                     .transition(.opacity)
             }
-            FirstStepsFeed(showsGuide: topCard == .guide, showsNight: emptyState != .none,
+            FirstStepsFeed(showsGuide: topCard == .guide && !tipIsUp, showsNight: emptyState != .none,
                            suggested: suggested, following: followingSuggested)
             if showsFirstRun {
                 firstRun
@@ -192,7 +187,7 @@ struct FeedView: View {
                 if topCard == .lastNight { leadCard }
 
                 // Inviting is an ask too: it waits until no card above is asking.
-                if topCard == nil { inviteAndFindFriends }
+                if topCard == nil, !tipIsUp { inviteAndFindFriends }
 
                 // "People you might know" lives in Find Friends now (round 3, #214), not in the
                 // feed. Only the flag-gated hint layout (`FeatureFlags.hintCards`, off) places it
@@ -281,7 +276,7 @@ struct FeedView: View {
             }
         }
         .loaderFades(isLoading)
-        .modifier(FeedIntroOverlay(isEmpty: hasNothingYet))
+        .onChange(of: tipFits, initial: true) { _, fits in tips.feed(isFree: fits) }
         .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM)
         .padding(.bottom, TabBarClearance.bottom)
         .background(alignment: .top) {
@@ -399,6 +394,14 @@ struct FeedView: View {
         return FeedTopCard.pick(waiting)
     }
 
+    private var tipIsUp: Bool { tips.showing == .feed }
+
+    /// The feed is in, and what's waiting at its top isn't about a real night or person.
+    private var tipFits: Bool {
+        let isLoaded = !isLoading && loadError == nil && (firstSteps.ready || firstSteps.record.retired)
+        return FirstTips.feedIsFree(isLoaded: isLoaded, topCard: topCard, logCard: logCard)
+    }
+
     /// The feed is in and the guide has had its say, so the card never comes up only to be replaced.
     private var showsLogCard: Bool {
         guard let logCard, !isLoading, firstSteps.ready || firstSteps.record.retired else { return false }
@@ -460,16 +463,16 @@ struct FeedView: View {
 
     /// Following nobody: two ways to find friends, and "Invite friends" as the screen's one primary
     /// button. While a card above is asking something, that's the one thing to do, and all of this
-    /// waits. What a full feed looks like shows once, on the first visit (LoreIntroStore.swift).
+    /// waits.
     @ViewBuilder private var firstRun: some View {
-        if topCard == nil {
+        if topCard == nil, !tipIsUp {
             FeedFirstRunCard(
                 onSync: { findFriends = .syncContacts },
                 onSearch: { findFriends = .browse })
             // Contacts already matched (access granted earlier) are real people to follow.
             SuggestedRow(suggested: suggested, following: $followingSuggested, reasons: suggestionReasons)
         }
-        if topCard == nil {
+        if topCard == nil, !tipIsUp {
             PrimaryButton(title: "Invite friends", disabled: preparingInvite, busy: preparingInvite) { Task { await prepareInviteAndShare() } }
                 .padding(.top, Theme.spaceSM)
             inviteErrorLine
@@ -839,7 +842,7 @@ extension FeedView {
             if let recap = week.recap {
                 VStack(spacing: 12) {
                     // The guide asks about the weekend itself, and another card's question comes first.
-                    if recap.showsAddRow, !firstSteps.isActive, topCard == nil { WeekAddRow(meName: "you", onAdd: onAddWeekend) }
+                    if recap.showsAddRow, !firstSteps.isActive, topCard == nil, !tipIsUp { WeekAddRow(meName: "you", onAdd: onAddWeekend) }
                     WeekendRecapCard(recap: recap,
                                      photos: Dictionary(recap.tiles.map { ($0.id, weekCover($0.id) ?? "") }.filter { !$0.1.isEmpty },
                                                         uniquingKeysWith: { a, _ in a }),

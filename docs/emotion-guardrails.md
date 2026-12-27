@@ -57,6 +57,12 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - It's gone for good after 3 nights and one person, or after a month (`FirstSteps` in LoreCore).
 - Only one card asks for something at the top of the feed (`FeedTopCard`).
 
+### Past nights at sign-up
+- **Evoke:** choice ("a blank page is fine"). **Avoid:** nights you didn't pick, and a door that shuts.
+- "Look for past nights" or "Start fresh" (Noah, Dec 27 2026; `FoundNightsList` and `FoundNightsShelf` in LoreCore). Photos are asked for only after "Look for past nights". It names what the tap does and sits beside a way on without it, so it isn't a page about a permission. Before iOS asks, the page says what is read, that it stays on the phone, and when friends see a night. Only lines that are strictly true.
+- Every found night can be seen and taken off, with Undo. Only the ones left are added, and one taken off isn't offered again.
+- After "Start fresh", one quiet row at the bottom of your own profile opens the same page again ("14 nights are waiting", or "Past nights in your photos" when nothing was looked at). No badge and no push. Its x puts it away for good.
+
 ### The full first pages
 - **Evoke:** "I want that" ("This is Riley's lore. What's yours?"). **Avoid:** a tutorial, and any doubt whose page it is.
 - The first time a new account opens You, it's a made-up person's six months of nights. It lets go calmly, a few pieces at a time, into their own page with "What's yours?" over it and the page's own one button (Noah, Dec 23 2026; `LoreIntro` in LoreCore). The feed does the same once, shorter, if nothing's in it.

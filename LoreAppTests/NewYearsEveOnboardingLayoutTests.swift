@@ -33,7 +33,10 @@ final class NewYearsEveOnboardingLayoutTests: XCTestCase {
         XCTAssertTrue(usual.contains(FirstRunCopy.nightsTitle), "\(usual)")
         XCTAssertFalse(usual.contains(NewYearsEveOnboarding.overline), "\(usual)")
         for all in [after, eve, usual] {
-            XCTAssertTrue(all.contains(FirstRunCopy.nightsSubtitle), "what happens to photos is always said: \(all)")
+            for point in FirstRunCopy.nightsPoints {
+                XCTAssertTrue(all.contains(point), "what happens to photos is always said: \(all)")
+            }
+            XCTAssertTrue(all.contains(FirstRunCopy.startFresh), "\(all)")
             XCTAssertTrue(all.contains(FirstRunCopy.nightsAction), "\(all)")
         }
     }

@@ -66,18 +66,13 @@ final class FirstRunSweepTests: XCTestCase {
 
     // MARK: Your nights
 
-    private struct NoPhotos: ImportPhotoReading {
-        let access = ImportAccess.allowed
-        func requestAccess() async -> ImportAccess { .allowed }
-        func photos(from start: Date, to end: Date) async -> [ImportPhoto] { [] }
-    }
-
     func testNoWayBackOnceTheNightsAreAdded() async {
-        let m = FirstRunNightsModel(photos: NoPhotos(), store: FoundNightsStore(userId: { nil }), tick: 0)
+        let m = FirstRunNightsModel(photos: MadeUpNightPhotos(count: 2), store: FoundNightsStore(userId: { nil }),
+                                    now: { MadeUpNightPhotos.noon }, tick: 0)
         XCTAssertTrue(m.canGoBack)
         await m.find()
         XCTAssertTrue(m.canGoBack)
-        m.addAll()
+        m.addNights()
         XCTAssertFalse(m.canGoBack, "step 4 is a moment away")
     }
 

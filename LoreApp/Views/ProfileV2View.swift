@@ -969,6 +969,12 @@ struct ProfileV2OwnPage: View {
                                        onLogNight: onLogNight)
                         .padding(.top, Theme.spaceMD)
                 }
+                // Past nights, after "Start fresh" at sign-up (FirstRunStepsView.swift). Redrawing the
+                // page counts "nights to rank" in the header again.
+                if fixture == nil {
+                    PastNightsRow(logged: Set(model.db.evenings.values.map(\.date)),
+                                  onChange: { model.objectWillChange.send() })
+                }
                 // Room for the tab bar.
                 Color.clear.frame(height: 90)
             }

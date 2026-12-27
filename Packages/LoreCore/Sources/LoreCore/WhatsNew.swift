@@ -167,13 +167,12 @@ public enum WhatsNewCatalog {
         title: "What's new in Lore",
         subtitle: "A few things we built for your next night out.",
         features: [
-            // The first three are the Lists redesign (PR #414): ship this only with it.
+            // The first two are the Lists redesign (PR #414): ship this only with it. It needs a
+            // third highlight for everyone, something new in 1.1, before it can be registered.
             WhatsNewFeature(symbol: "list.number", headline: "Your top 10, ranked",
                             detail: "Your top bars, restaurants and clubs, ranked right on your Lists tab."),
             WhatsNewFeature(symbol: "hand.tap", headline: "Straight to the place",
-                            detail: "Tap any spot in your top 10 to open it."),
-            WhatsNewFeature(symbol: "mappin.and.ellipse", headline: "Neighborhoods at a glance",
-                            detail: "Neighborhoods now show under the names in your top 10."),
+                            detail: "On your Lists tab, tap any spot in your top 10 to open it."),
             // Due in 1.0.1 (PR #412), so only for people who go from 1.0 straight to 1.1.
             WhatsNewFeature(symbol: "xmark.circle", headline: "Take a stop off",
                             detail: "Logging a night, each stop has its own X, with Undo if you slip.",

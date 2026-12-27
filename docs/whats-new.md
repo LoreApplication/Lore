@@ -19,21 +19,22 @@ When Lore ships a **big update** (a new App Store version with features worth te
 
 As of Dec 27, 2026 the catalog is still empty. 1.0 is out, and 1.0.1 is a patch with no popup. The 1.1 copy is `WhatsNewCatalog.lore11Draft` in `WhatsNew.swift`. The live rules never read it, and the `whats-new` screenshot screens show it.
 
-It has five highlights: three for everyone, then two only for people who skipped 1.0.1. It stays unregistered until the Version is bumped to 1.1.
+It has four highlights: two real 1.1 Lists ones for everyone, then two only for people who skipped 1.0.1. **It can't be registered yet:** it needs a third highlight for everyone, about something genuinely new in 1.1. Until then `problems(in:)` reports it as short. It also stays unregistered until the Version is bumped to 1.1.
 
 | Highlight | Who sees it | Needs |
 |---|---|---|
 | **Your top 10, ranked** | everyone | [#414](https://github.com/LoreApplication/Lore/pull/414), the Lists redesign, not merged when this was written |
 | **Straight to the place** | everyone | #414 |
-| **Neighborhoods at a glance** | everyone | #414. A spot with no saved area shows none. |
 | **Take a stop off** | last seen below 1.0.1 | [#412](https://github.com/LoreApplication/Lore/pull/412), due in 1.0.1 |
 | **Your bio, on your card** | last seen below 1.0.1 | [#407](https://github.com/LoreApplication/Lore/pull/407), which ships with #412 in 1.0.1 |
 
-So someone going from 1.0 straight to 1.1 sees all five, and someone who opened 1.0.1 sees the three Lists ones. The screenshot screens show all five.
+As drafted, someone going from 1.0 straight to 1.1 would see all four, and someone who opened 1.0.1 only the two Lists ones. The screenshot screens show all four.
+
+A third line, "Neighborhoods at a glance", was dropped because it was false. The ranked row prints the venue's saved `area`, which `placeAreaLabel` builds from the city and region or country ("New York, NY"), not a neighborhood. The full list already showed that line before #414. Don't replace it with anything the build doesn't do.
 
 Register it **in the same PR that bumps the Version to 1.1**:
 
-1. Check that #414 is in the build, and check the Lists copy against what the app really does.
+1. Add the third highlight for everyone, something new in 1.1. Check that #414 is in the build, and check all the copy against what the app really does.
 2. Check that 1.0.1 shipped with that Version number and with both the stop X and the bio move. If it didn't, change or drop the two conditions.
 3. Move the entry into `releases` and change its id from `lore-1.1-draft` to `lore-1.1`.
 4. Delete `lore11Draft`, point `preview` back at `releases.last ?? sample`, and remove the draft's check in `problems(in:)`. In the tests, drop `testDraftNeverShips` and `testDraftCopyFitsTheSheet`, and have the others use the registered entry.

@@ -522,7 +522,7 @@ final class WhatsNewLore11Tests: XCTestCase {
     private let existing = "0de00000-0000-4000-8000-0000000000b1"
     private let fresh = "0de00000-0000-4000-8000-0000000000b2"
     private let open = WhatsNewDecisionTests.open
-    private static let lists = ["Your top 10, ranked", "Straight to the place", "Neighborhoods at a glance"]
+    private static let lists = ["Your top 10, ranked", "Straight to the place"]
     private static let patch = ["Take a stop off", "Your bio, on your card"]
 
     /// The draft's words as they'd be registered: under the real id.
@@ -565,21 +565,25 @@ final class WhatsNewLore11Tests: XCTestCase {
                       "registering it as it stands fails the catalog test")
     }
 
-    /// Only its id is wrong.
+    /// The one thing the catalog would say about it under its real id: it is a highlight short.
+    private static func shortfall(_ id: String) -> String {
+        "Release \"\(id)\": only 2 highlights are for everyone; at least 3 must be."
+    }
+
+    /// Wrong in two ways only: its id, and it still needs a third highlight for everyone.
     func testDraftCopyFitsTheSheet() {
         let other = WhatsNewCatalog.problems(in: [WhatsNewCatalog.lore11Draft])
             .filter { !$0.contains("unfinished 1.1 draft") }
-        XCTAssertEqual(other, [])
+        XCTAssertEqual(other, [Self.shortfall("lore-1.1-draft")])
         XCTAssertEqual(WhatsNewCatalog.lore11Draft.appVersion, AppVersion(1, 1))
         XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.map(\.headline), Self.lists + Self.patch,
-                       "five highlights, Lists first")
+                       "four highlights, Lists first")
         XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.map(\.onlyIfLastSeenBelow),
-                       [nil, nil, nil, "1.0.1", "1.0.1"])
+                       [nil, nil, "1.0.1", "1.0.1"])
         // No swiping and no count in them: a category can have fewer than ten places, or be the only one.
-        XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.prefix(3).map(\.detail),
+        XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.prefix(2).map(\.detail),
                        ["Your top bars, restaurants and clubs, ranked right on your Lists tab.",
-                        "Tap any spot in your top 10 to open it.",
-                        "Neighborhoods now show under the names in your top 10."])
+                        "On your Lists tab, tap any spot in your top 10 to open it."])
     }
 
     func testNothingInTheCatalogIsDueBefore11() {
@@ -619,8 +623,8 @@ final class WhatsNewLore11Tests: XCTestCase {
         }
     }
 
-    func testStraightFrom10To11SeesAllFive() {
-        XCTAssertEqual(WhatsNewCatalog.problems(in: [registered]), [])
+    func testStraightFrom10To11SeesAllFour() {
+        XCTAssertEqual(WhatsNewCatalog.problems(in: [registered]), [Self.shortfall("lore-1.1")])
         store.save(WhatsNewState(lastSeenVersion: "1.0"), userId: existing)
         // The launch records nothing while the popup is due, so it still knows they came from 1.0.
         app("1.1", [registered]).recordVersion(userId: existing)

@@ -11,9 +11,9 @@ How finding a place works when someone adds a stop to a night.
 
 ## Which city it looks in
 
-The search on a night ("Add a stop", "Add a place", "Somewhere else", and "Search another place" on a suggested night or the morning draft) stays in the night's city. The rules are in LoreCore (`PlaceSearchCity`, `PlaceSearchScope`), so they're tested without MapKit.
+The search on a night ("Add a stop", "Add a place", "Somewhere else", "Change place", and "Search another place" on a suggested night or the morning draft) stays in the night's city. The rules are in LoreCore (`PlaceSearchCity`, `PlaceSearchScope`), so they're tested without MapKit.
 
-- The city is the one of the stop being replaced, or the one most of the night was in. Results and suggestions outside it don't show, and a typed name is only looked up there. When the city has nothing by that name the field says so, and + still adds it.
+- The city is the one of the stop being changed, or the one most of the night was in. Results and suggestions outside it don't show, and a typed name is only looked up there. When the city has nothing by that name the field says so, and + still adds it.
 - New York is all five boroughs, by the city's outline. Hoboken and Yonkers are out.
 - In Australia and Japan Apple's city line names a suburb or a ward, so there it's anything within 20 km. The same goes for a stop with no city line.
 - With no stop to go by, places around the phone come first (if Location is already allowed), and others show only when there are none. With no location either, everything shows.

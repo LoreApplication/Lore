@@ -1782,8 +1782,8 @@ struct BestGuessSheet: View {
                     }
                 }
                 HStack(spacing: 8) {
-                    sheetButton(BestGuess.somewhereElse, icon: "magnifyingglass", action: onSomewhereElse)
-                    sheetButton(BestGuess.notAStop, icon: nil, action: onNotAStop)
+                    Self.sheetButton(BestGuess.somewhereElse, icon: "magnifyingglass", action: onSomewhereElse)
+                    Self.sheetButton(BestGuess.notAStop, icon: nil, action: onNotAStop)
                 }
                 .padding(.top, 12)
             }
@@ -1795,7 +1795,7 @@ struct BestGuessSheet: View {
         .presentationBackground(LN.card)
     }
 
-    private func sheetButton(_ title: String, icon: String?, action: @escaping () -> Void) -> some View {
+    static func sheetButton(_ title: String, icon: String?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 7) {
                 if let icon { Image(systemName: icon).font(.system(size: 15, weight: .semibold)) }
@@ -1815,7 +1815,8 @@ struct BestGuessSheet: View {
 struct AddStopSheet: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var stops: [StopDraft]
-    /// "Somewhere else" on a best guess: the new place takes that stop's time and photos.
+    /// "Somewhere else" on a best guess, or "Change place": that stop gets the new place, and keeps
+    /// its time and photos.
     var replacing: String? = nil
     let onDone: () -> Void
     @State private var before: [DraftPlaceCandidate] = []
@@ -1823,25 +1824,7 @@ struct AddStopSheet: View {
 
     private var ordered: [StopDraft] { stops.sorted { nightTimelineKey($0.timeMinutes) < nightTimelineKey($1.timeMinutes) } }
 
-    /// The stops as the search sees them: a new one either joins the night, or (Somewhere else)
-    /// takes the place of the best guess, keeping its time and photos.
-    private var searchStops: Binding<[StopDraft]> {
-        Binding(get: { stops }, set: { new in
-            let added = new.filter { n in !stops.contains { $0.tmpId == n.tmpId } }
-            var next = new
-            if let r = replacing, let old = stops.first(where: { $0.tmpId == r }), let fresh = added.first,
-               let i = next.firstIndex(where: { $0.tmpId == fresh.tmpId }) {
-                next[i].timeMinutes = old.timeMinutes
-                next[i].photos = old.photos
-                next[i].photosInLibrary = old.photosInLibrary
-                next.removeAll { $0.tmpId == r }
-            }
-            stops = next
-            if !added.isEmpty { onDone() }
-        })
-    }
-
-    /// The city of the best guess being replaced, or the night's.
+    /// The city of the stop being changed, or the night's.
     private var searchCity: PlaceSearchCity? {
         PlaceSearchCity.ofNight(stops.map(\.searchSpot), replacing: stops.first { $0.tmpId == replacing }?.searchSpot)
     }
@@ -1849,9 +1832,13 @@ struct AddStopSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                LNSheetHeader(kicker: stops.isEmpty ? "add a stop" : "add a stop · optional",
-                              title: stops.isEmpty ? "Where did you go?" : "Anywhere else?")
-                StopSearchField(stops: searchStops, city: searchCity)
+                if replacing != nil {
+                    LNSheetHeader(kicker: "change the place", title: BestGuess.sheetTitle)
+                } else {
+                    LNSheetHeader(kicker: stops.isEmpty ? "add a stop" : "add a stop · optional",
+                                  title: stops.isEmpty ? "Where did you go?" : "Anywhere else?")
+                }
+                StopSearchField(stops: $stops, city: searchCity, replacing: replacing, onAdded: onDone)
                 if replacing == nil {
                     if let first = ordered.first, !before.isEmpty {
                         group("before \(first.name.lowercased()) · \(NightRibbonText.clockLabelLower(steppedTime(first.timeMinutes, by: -60)))",
@@ -1906,15 +1893,19 @@ struct AddStopSheet: View {
     }
 }
 
-/// A sure stop's sheet: change its time or photos, or take it off (the old stop card).
+/// A sure stop's sheet: change its place, time or photos, or take it off (the old stop card).
 struct StopEditSheet: View {
     @Binding var stops: [StopDraft]
     let tmpId: String
     /// True as a pick starts loading, false once it is done, each once.
     let onPhotosLoading: (Bool) -> Void
+    /// Opens the search for another place in this sheet's stead.
+    let onChangePlace: () -> Void
     /// Takes the stop off, with an Undo on the page behind. Nil only takes it out of `stops`.
     var onRemove: ((String) -> Void)? = nil
     let onDone: () -> Void
+
+    static let changePlace = "Change place"
 
     private var one: Binding<[StopDraft]> {
         Binding(get: { stops.filter { $0.tmpId == tmpId } }, set: { new in
@@ -1943,6 +1934,10 @@ struct StopEditSheet: View {
                     .accessibilityIdentifier("stop.done")
                 }
                 LNSheetHeader(kicker: "change the place or the time", title: stops.first { $0.tmpId == tmpId }?.name ?? "")
+                BestGuessSheet.sheetButton(Self.changePlace, icon: "magnifyingglass", action: onChangePlace)
+                    .accessibilityHint("Keeps the time and photos")
+                    .accessibilityIdentifier("stop.changePlace")
+                    .padding(.bottom, 12)
                 TimelineSection(stops: one, quiet: true,
                                 otherTimes: stops.filter { $0.tmpId != tmpId && $0.hasTime }.map(\.timeMinutes))
             }
@@ -2022,9 +2017,9 @@ struct LogNightShotScreen: View {
             LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false, clock: Self.clock)
                 .environment(\.nightTrackHold, NightTrackHold(from: 0.88, to: 0.28))
         case "time":
-            StopEditSheet(stops: $flow.stops, tmpId: "shot-eo", onPhotosLoading: { _ in }, onDone: {}).background(LN.card)
+            StopEditSheet(stops: $flow.stops, tmpId: "shot-eo", onPhotosLoading: { _ in }, onChangePlace: {}, onDone: {}).background(LN.card)
         case "time-drag":
-            StopEditSheet(stops: $flow.stops, tmpId: "shot-eo", onPhotosLoading: { _ in }, onDone: {}).background(LN.card)
+            StopEditSheet(stops: $flow.stops, tmpId: "shot-eo", onPhotosLoading: { _ in }, onChangePlace: {}, onDone: {}).background(LN.card)
                 .environment(\.nightTrackHold, NightTrackHold(from: 0.47, to: 0.7))
         case "guess":
             BestGuessSheet(stop: Self.stops[2], onPick: { _ in }, onSomewhereElse: {}, onNotAStop: {})

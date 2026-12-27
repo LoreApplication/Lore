@@ -64,6 +64,44 @@ extension StopDraft {
     }
 }
 
+extension StopDraft {
+    /// Another place for the same stop: its name and everything about where it is. The stop keeps its
+    /// id, time, photos, star and take. The place was picked by hand, so it's no longer a guess, or
+    /// something Lore filled in.
+    mutating func changePlace(to place: StopDraft) {
+        name = place.name
+        category = place.category
+        subtype = place.subtype
+        area = place.area
+        price = place.price
+        pending = place.pending
+        latitude = place.latitude
+        longitude = place.longitude
+        bestGuess = false
+        guessAlternatives = []
+        fill = nil
+    }
+}
+
+extension Array where Element == StopDraft {
+    /// Puts `place` on the night as a stop of its own, or on the stop `replacing`. Returns the id of
+    /// the stop that has it.
+    mutating func putPlace(_ place: StopDraft, replacing: String?) -> String {
+        guard let replacing, let i = firstIndex(where: { $0.tmpId == replacing }) else {
+            append(place)
+            return place.tmpId
+        }
+        self[i].changePlace(to: place)
+        return replacing
+    }
+
+    /// The stop `id`, while it's still waiting for the details of the place `name`. Nil once it's off
+    /// the night, or was changed to another place since: that one's details are the ones to keep.
+    func lookingUp(_ name: String, on id: String) -> Int? {
+        firstIndex { $0.tmpId == id && $0.pending && $0.name == name }
+    }
+}
+
 struct FlowState {
     var phase: String = "log" // log, rank, reveal, who
     var title: String = ""

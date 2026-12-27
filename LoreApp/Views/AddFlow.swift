@@ -1040,13 +1040,7 @@ struct LogNightView: View {
             if let stop = flow.stops.first(where: { $0.tmpId == id }) {
                 BestGuessSheet(stop: stop, onPick: { place in confirm(id, as: place) },
                                onSomewhereElse: {
-                                   // The place it's changed to can be anywhere, so the guess itself is
-                                   // what says not to offer it again. While it's still on the night,
-                                   // it isn't offered anyway.
-                                   FaceliftHaptics.play(.open)
-                                   notStops[flow.date, default: []].append(stop.photoSuggestStop)
-                                   sheet = nil
-                                   DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sheet = .replace(id) }
+                                   changePlace(id)
                                },
                                onNotAStop: {
                                    FaceliftHaptics.answer(adds: false)
@@ -1060,8 +1054,19 @@ struct LogNightView: View {
             AddStopSheet(stops: $flow.stops, replacing: id, onDone: { sheet = nil })
         case .edit(let id):
             StopEditSheet(stops: $flow.stops, tmpId: id, onPhotosLoading: { photoLoads += $0 ? 1 : -1 },
-                          onRemove: remove, onDone: { sheet = nil })
+                          onChangePlace: { changePlace(id) }, onRemove: remove, onDone: { sheet = nil })
         }
+    }
+
+    /// "Somewhere else" and "Change place": the search, for the stop that's there.
+    private func changePlace(_ id: String) {
+        guard let stop = flow.stops.first(where: { $0.tmpId == id }) else { return }
+        FaceliftHaptics.play(.open)
+        // The place it's changed to can be anywhere, so the one it had is what says not to offer it
+        // again from the photos. While it's still on the night, it isn't offered anyway.
+        notStops[flow.date, default: []].append(stop.photoSuggestStop)
+        sheet = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sheet = .replace(id) }
     }
 
     // MARK: Actions
@@ -1122,7 +1127,7 @@ struct LogNightView: View {
         let load = Task { @MainActor in
             for photoId in NightDraftRules.pickPhotos(s.photoIds) {
                 guard let image = await photoSource.image(for: photoId), !Task.isCancelled else { continue }
-                // Taken off, or changed to another place, while it loaded.
+                // Taken off while it loaded.
                 guard let i = flow.stops.firstIndex(where: { $0.tmpId == id }),
                       flow.stops[i].photos.count < NightDraftRules.maxPhotosPerStop else { return }
                 flow.stops[i].photos.append(image)
@@ -2321,6 +2326,10 @@ struct StopSearchField: View {
     @Binding var stops: [StopDraft]
     /// The night's city: results stay in it, and the map sits on it. Nil when no stop says where.
     let city: PlaceSearchCity?
+    /// "Change place": the stop that gets the place found, instead of a new one.
+    var replacing: String? = nil
+    /// Called once a place is on the night (its details can still be on their way).
+    var onAdded: () -> Void = {}
     /// Called when the search gets text or results, so the form can scroll the box up to the top
     /// (above the keyboard, with the map and results under it).
     var onSearchActive: () -> Void = {}
@@ -2348,9 +2357,12 @@ struct StopSearchField: View {
     private var controlSide: CGFloat { min(max(46, scaledControl), 56) }
     private var controlGlyph: CGFloat { controlSide * 0.4 }
 
-    init(stops: Binding<[StopDraft]>, city: PlaceSearchCity?, onSearchActive: @escaping () -> Void = {}) {
+    init(stops: Binding<[StopDraft]>, city: PlaceSearchCity?, replacing: String? = nil,
+         onAdded: @escaping () -> Void = {}, onSearchActive: @escaping () -> Void = {}) {
         self.init(stops: stops, city: city, onSearchActive: onSearchActive, query: "",
                   searcher: VenueSearcher(findsSpots: true), user: nil, pickedPin: nil)
+        self.replacing = replacing
+        self.onAdded = onAdded
     }
 
     /// Screenshots and tests: text already typed, a searcher with made-up places, where you are,
@@ -2439,7 +2451,7 @@ struct StopSearchField: View {
                             .frame(width: controlSide, height: controlSide)
                             .background(Theme.accent).cornerRadius(Theme.radiusMD)
                     }
-                    .accessibilityLabel("Add \(name) as a stop")
+                    .accessibilityLabel(replacing == nil ? "Add \(name) as a stop" : "Change the place to \(name)")
                     .accessibilityIdentifier("log.addStop")
                 }
             }
@@ -2455,9 +2467,7 @@ struct StopSearchField: View {
             .buttonStyle(.plain)
             // Wrapped text fills the tap area at accessibility sizes and sat tight under the field.
             .padding(.top, typeSize.isAccessibilitySize ? Theme.spaceSM : 0)
-            .accessibilityLabel(name.trimmingCharacters(in: .whitespaces).isEmpty
-                                ? "Add someone's place, like a friend's apartment"
-                                : "Add \(name) as someone's place")
+            .accessibilityLabel(someonesPlaceLabel)
             .accessibilityHint("Saved without an address or map spot")
 
             if showsMap { resultsMap }
@@ -2506,6 +2516,15 @@ struct StopSearchField: View {
         } message: {
             Text(bookmarkError ?? "")
         }
+    }
+
+    private var someonesPlaceLabel: String {
+        let typed = !name.trimmingCharacters(in: .whitespaces).isEmpty
+        if replacing != nil {
+            return typed ? "Change the place to \(name), someone's place"
+                : "Change to someone's place, like a friend's apartment"
+        }
+        return typed ? "Add \(name) as someone's place" : "Add someone's place, like a friend's apartment"
     }
 
     /// New results: new pins and no pick. The map stays where it is.
@@ -2659,7 +2678,7 @@ struct StopSearchField: View {
             .buttonStyle(.plain)
             // "2, Dante, 79 MacDougal St, Greenwich Village, 0.2 mi".
             .accessibilityLabel(StopSearchMapModel.accessibilityLabel(number: number, name: r.name, detail: detail))
-            .accessibilityHint("Adds it as a stop")
+            .accessibilityHint(replacing == nil ? "Adds it as a stop" : "Changes the stop to this place")
             // Save for later: adds the venue to the want-to-try list,
             // not to tonight's stops. Resolves it first for coordinates.
             SaveToListButton(key: r.name, onFailure: { bookmarkError = $0 }) {
@@ -2672,45 +2691,47 @@ struct StopSearchField: View {
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
     }
 
+    /// Puts the place on the night, or on the stop being changed, and closes the search. Returns the
+    /// stop's id.
+    private func put(_ place: StopDraft) -> String {
+        LNHaptics.play(.soft)
+        let id = stops.putPlace(place, replacing: replacing)
+        name = ""; searcher.update(query: "")
+        onAdded()
+        return id
+    }
+
     /// "Someone's place": the typed name (or "Someone's place"), no lookup, no map spot.
     private func addSomeonesPlace() {
-        LNHaptics.play(.soft)
-        stops.append(StopDraft(tmpId: IDGen.next(), name: PrivatePlace.name(typed: name), category: .other,
-                               subtype: PrivatePlace.subtype, pending: false,
-                               timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
-        name = ""; searcher.update(query: "")
+        _ = put(StopDraft(tmpId: IDGen.next(), name: PrivatePlace.name(typed: name), category: .other,
+                          subtype: PrivatePlace.subtype, pending: false,
+                          timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
     }
 
     private func addStop() {
         let nm = name.trimmingCharacters(in: .whitespaces)
         guard !nm.isEmpty else { return }
-        LNHaptics.play(.soft)
-        let tmpId = IDGen.next()
         let chosen = cat
         let scope = self.scope
-        stops.append(StopDraft(tmpId: tmpId, name: nm, category: cat, highlight: false, pending: true,
+        let id = put(StopDraft(tmpId: IDGen.next(), name: nm, category: cat, highlight: false, pending: true,
                                timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
-        name = ""; searcher.update(query: "")
         Task {
             // The stop is already on the night. Search only fills in the details, and the
             // picked category stays when it can't.
             let r = await classifyVenue(nm, in: scope)
-            if let idx = stops.firstIndex(where: { $0.tmpId == tmpId }) {
+            if let idx = stops.lookingUp(nm, on: id) {
                 stops[idx].apply(r, chosen: chosen, chosenSubtype: nil, typed: true)
             }
         }
     }
 
     private func pickSuggestion(_ r: PlaceResult) {
-        LNHaptics.play(.soft)
-        let tmpId = IDGen.next()
         let chosen = r.category
-        stops.append(StopDraft(tmpId: tmpId, name: r.name, category: r.category, highlight: false,
+        let id = put(StopDraft(tmpId: IDGen.next(), name: r.name, category: r.category, highlight: false,
                                pending: true, timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
-        name = ""; searcher.update(query: "")
         Task {
             let full = await searcher.resolve(r)
-            if let idx = stops.firstIndex(where: { $0.tmpId == tmpId }) {
+            if let idx = stops.lookingUp(r.name, on: id) {
                 stops[idx].apply(full, chosen: chosen, chosenSubtype: nil, typed: false)
             }
         }

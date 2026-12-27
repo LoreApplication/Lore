@@ -24,6 +24,10 @@ struct ActivityView: View {
     var searchFixture: PeopleSearchFixture? = nil
 
     @State private var recapId: String?
+    /// Someone else's night you were added to.
+    @State private var openNight: IdentifiableStr?
+    /// Goes up on a pull to refresh: requests, asks and invites load again too.
+    @State private var reloads = 0
     @State private var comments: FeedPost?
     @State private var profile: FriendRef?
     @State private var showRequests = false
@@ -155,6 +159,7 @@ struct ActivityView: View {
             NightRecapView(eveningId: item.value, model: model,
                            isPresented: Binding(get: { recapId != nil }, set: { if !$0 { recapId = nil } }))
         }
+        .sheet(item: $openNight) { OpenedNightPage(nightId: $0.value, model: model) }
         .sheet(item: $comments) { post in
             NightCommentsView(post: Self.openPost($comments, post),
                               isPresented: Binding(get: { comments != nil }, set: { if !$0 { comments = nil } }))
@@ -306,20 +311,24 @@ struct ActivityView: View {
         FriendRef(id: e.actorId, username: e.actorUsername, displayName: e.actorDisplayName, avatarURL: e.actorAvatarURL)
     }
 
+    enum NightOpens: Equatable { case ownPage(String), comments, night }
+
+    /// Your own night is its own page (its comments until your nights have loaded). Someone else's
+    /// that you were added to is that night, as much of it as you may see.
+    static func nightOpens(_ id: String, row: ActivityRow, me: String?, db: AppDatabase) -> NightOpens {
+        guard row.nightIsMine(me: me) else { return .night }
+        return db.ownNightId(id).map(NightOpens.ownPage) ?? .comments
+    }
+
     private func open(_ row: ActivityRow) {
         FaceliftHaptics.play(.open)
         switch row.target {
         case .night(let id, _):
             let me = SupabaseAPI.shared.userId
-            if row.nightIsMine(me: me), model.db.evenings[id] != nil {
-                recapId = id
-            } else if row.nightIsMine(me: me) {
-                comments = post(nightId: id, title: row.nightTitle, owner: me)
-            } else if let owner = row.nightOwnerId {
-                // Someone else's night: it lives on their profile.
-                profile = FriendRef(id: owner)
-            } else {
-                profile = ref(row.lead)
+            switch Self.nightOpens(id, row: row, me: me, db: model.db) {
+            case .ownPage(let own): recapId = own
+            case .comments: comments = post(nightId: id, title: row.nightTitle, owner: me)
+            case .night: openNight = IdentifiableStr(value: id)
             }
         case .comments(let nightId):
             comments = post(nightId: nightId, title: row.nightTitle,

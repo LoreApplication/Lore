@@ -53,6 +53,13 @@ public enum DeepvisionMapKinds {
         return kinds
     }
 
+    /// Where one evening photo makes a night (`NightImportConfig.venueHour`): bars and clubs,
+    /// restaurants, and where concerts are.
+    public static var nightVenues: [MKPointOfInterestCategory] {
+        if #available(iOS 18.0, macOS 15.0, *) { return bars + [.restaurant, .theater, .stadium, .musicVenue] }
+        return bars + [.restaurant, .theater, .stadium]
+    }
+
     /// The kinds a past night's photo stop is matched to ("Add past nights", and the harness).
     public static var photoStop: [MKPointOfInterestCategory] {
         [.restaurant, .cafe, .nightlife, .brewery, .winery, .movieTheater, .museum, .amusementPark, .aquarium]

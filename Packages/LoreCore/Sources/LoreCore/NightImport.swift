@@ -173,6 +173,20 @@ public struct NightImportConfig: Equatable, Sendable {
     public var onePlacePhotos = 3
     /// ...with this long from the first to the last, so someone stayed. Three of one dessert don't count.
     public var onePlaceMinutes = 30.0
+    /// Or one photo at a bar, restaurant, club or concert venue (Ben, Dec 27 2026): an early dinner, a
+    /// show, a night with a single photo. From this hour on, or after midnight...
+    public var venueHour = 18
+    /// ...with a location no vaguer than this: phones are often this unsure indoors...
+    public var venueAccuracyMeters = 65.0
+    /// ...and the nearest place Apple Maps knows is one of those, with its pin this close. A block
+    /// away there's a restaurant next to almost everything.
+    public var venueReachMeters = 40.0
+    /// Only Apple Maps can say, so a look asks about this many spots at most, newest first, this many
+    /// at once, and starts no more after this long. Apple answers about 50 questions a minute, and
+    /// the cards need theirs too.
+    public var venueChecks = 24
+    public var venueChecksAtOnce = 6
+    public var venueSeconds = 2.5
     /// The office, the gym, the coffee place: a spot (`homeMeters` wide) with weekday photos in the
     /// daytime, 7 AM up to this hour, on this many different days, and on this share of all the
     /// weekdays with a daytime photo. It never counts towards a night. The same care as home: a few
@@ -372,6 +386,62 @@ public struct SuggestedNight: Equatable, Identifiable, Sendable {
     }
 }
 
+/// Somewhere to ask Apple Maps about: was it a bar, a restaurant, a club or a concert venue?
+public struct VenueCheck: Hashable, Sendable {
+    public let latitude: Double
+    public let longitude: Double
+}
+
+/// An evening its photos alone don't make a night of. One of `checks` being a night venue would.
+public struct MaybeNight: Equatable, Sendable {
+    public let night: SuggestedNight
+    public let checks: [VenueCheck]
+}
+
+/// What a look at the photos and the calendar found, each newest first.
+public struct NightFinds: Equatable, Sendable {
+    public var nights: [SuggestedNight] = []
+    public var maybes: [MaybeNight] = []
+
+    /// The nights, and the maybes a place makes one. `ask`: whether a spot is a night venue, or nil when
+    /// Apple Maps couldn't say. `known`: nights already offered. They're asked about first, and stay
+    /// when nobody could say: being offline takes no night away.
+    public func settled(known: Set<String> = [], config: NightImportConfig = .standard,
+                        ask: @escaping @Sendable (VenueCheck) async -> Bool?) async -> [SuggestedNight] {
+        let order = maybes.filter { known.contains($0.night.date) } + maybes.filter { !known.contains($0.night.date) }
+        var seen: Set<VenueCheck> = []
+        let checks = order.flatMap(\.checks).filter { seen.insert($0).inserted }.prefix(config.venueChecks)
+        let end = Date().addingTimeInterval(config.venueSeconds)
+        var answers: [VenueCheck: Bool] = [:]
+        await withTaskGroup(of: (VenueCheck, Bool?).self) { group in
+            var left = checks.makeIterator()
+            func askNext() {
+                guard Date() < end, let check = left.next() else { return }
+                group.addTask { (check, await ask(check)) }
+            }
+            for _ in 0..<config.venueChecksAtOnce { askNext() }
+            while let (check, answer) = await group.next() {
+                answers[check] = answer
+                askNext()
+            }
+        }
+        let made = maybes.filter { maybe in
+            if maybe.checks.contains(where: { answers[$0] == true }) { return true }
+            return known.contains(maybe.night.date) && maybe.checks.contains { answers[$0] == nil }
+        }
+        return (nights + made.map(\.night)).sorted { $0.date > $1.date }
+    }
+}
+
+/// Whether the nearest of the places around a spot is a night venue, close enough to be where it was.
+public func isAtNightVenue(_ check: VenueCheck,
+                           among places: [(latitude: Double, longitude: Double, isNightVenue: Bool)],
+                           config: NightImportConfig = .standard) -> Bool {
+    let near = places.map { (distanceMeters(check.latitude, check.longitude, $0.latitude, $0.longitude), $0.isNightVenue) }
+        .min { $0.0 < $1.0 }
+    return near.map { $0.0 <= config.venueReachMeters && $0.1 } ?? false
+}
+
 /// The past nights worth suggesting, newest first, as far back as `maxLookbackMonths`. How many of
 /// them to show is up to `NightLookback`. `excludedDates` are nights already logged or skipped.
 /// Tonight is never suggested: it isn't over. `timeZone` is the phone's, for events that don't say
@@ -379,6 +449,14 @@ public struct SuggestedNight: Equatable, Identifiable, Sendable {
 public func suggestNights(photos: [ImportPhoto], events: [ImportEvent], excludedDates: Set<String>,
                           now: Date, timeZone: TimeZone = .current,
                           config: NightImportConfig = .standard) -> [SuggestedNight] {
+    findNights(photos: photos, events: events, excludedDates: excludedDates, now: now, timeZone: timeZone,
+               config: config).nights
+}
+
+/// The same, with the evenings that only a place would make a night (`NightFinds.settled`).
+public func findNights(photos: [ImportPhoto], events: [ImportEvent], excludedDates: Set<String>,
+                       now: Date, timeZone: TimeZone = .current,
+                       config: NightImportConfig = .standard) -> NightFinds {
     let earliest = lookbackStart(months: config.maxLookbackMonths, now: now, timeZone: timeZone)
     let local = LocalCalendars()
 
@@ -414,6 +492,7 @@ public func suggestNights(photos: [ImportPhoto], events: [ImportEvent], excluded
     var stops: [String: [SuggestedStop]] = [:]
     /// Not a night by the photos alone, kept for one the calendar makes.
     var tooFew: [String: [SuggestedStop]] = [:]
+    var checks: [String: [VenueCheck]] = [:]
     var loose: [String: [LoosePhoto]] = [:]
     for (n, taken) in photosByNight where !excludedDates.contains(n) {
         let night = away(taken)
@@ -423,6 +502,7 @@ public func suggestNights(photos: [ImportPhoto], events: [ImportEvent], excluded
             stops[n] = found.stops
         } else {
             tooFew[n] = found.stops
+            checks[n] = venueChecks(found.stops, taken: night, daytimeSpots: daytimeSpots, calendar: local.at, config: config)
         }
         // Taken on the way, or its location can't be right: no stop of its own, but still the night's.
         let moving = Set(found.outcomes.filter { $0.fate == .dropped && $0.reason == .moving }.map(\.photoId))
@@ -458,7 +538,7 @@ public func suggestNights(photos: [ImportPhoto], events: [ImportEvent], excluded
         stops[n] = adding(stop, to: stops[n] ?? tooFew[n] ?? [], config: config)
     }
 
-    let nights = stops.map { date, found in
+    func suggested(_ date: String, _ found: [SuggestedStop]) -> SuggestedNight {
         // Most certain first, to cut; then back in the order they happened.
         let kept = found.sorted {
             let a = $0.placeHint != nil, b = $1.placeHint != nil
@@ -469,7 +549,12 @@ public func suggestNights(photos: [ImportPhoto], events: [ImportEvent], excluded
         return SuggestedNight(date: date, stops: kept.sorted { ($0.arrivedAt, $0.id) < ($1.arrivedAt, $1.id) },
                               loosePhotos: loose[date] ?? [])
     }
-    return nights.sorted { $0.date > $1.date }
+    let maybes = checks.compactMap { date, asks in
+        // A calendar plan made it a night already.
+        stops[date] == nil && !asks.isEmpty ? MaybeNight(night: suggested(date, tooFew[date] ?? []), checks: asks) : nil
+    }
+    return NightFinds(nights: stops.map(suggested).sorted { $0.date > $1.date },
+                      maybes: maybes.sorted { $0.night.date > $1.night.date })
 }
 
 // MARK: - How far back to look
@@ -927,6 +1012,23 @@ func photosMakeANight(_ stops: [SuggestedStop], taken: [ImportPhoto], daytimeSpo
         let times = late(place, from: config.onePlaceHour)
         guard times.count >= config.onePlacePhotos, let first = times.min(), let last = times.max() else { return false }
         return last.timeIntervalSince(first) >= config.onePlaceMinutes * 60
+    }
+}
+
+/// The spots where a photo from `venueHour` on would make a night, if it was at a night venue.
+func venueChecks(_ stops: [SuggestedStop], taken: [ImportPhoto], daytimeSpots: [ImportSpot],
+                 calendar: (ImportSpot) -> Calendar, config: NightImportConfig = .standard) -> [VenueCheck] {
+    let takenAt = Dictionary(taken.map { ($0.id, $0.takenAt) }, uniquingKeysWith: { first, _ in first })
+    return stops.compactMap { stop in
+        guard let latitude = stop.latitude, let longitude = stop.longitude,
+              (stop.accuracy ?? 0) <= config.venueAccuracyMeters else { return nil }
+        let spot = ImportSpot(latitude: latitude, longitude: longitude)
+        guard !daytimeSpots.contains(where: { $0.isWithin(config.homeMeters, of: spot) }) else { return nil }
+        let local = calendar(spot)
+        guard stop.photoIds.contains(where: { id in
+            takenAt[id].map { isLate($0, from: config.venueHour, calendar: local) } ?? false
+        }) else { return nil }
+        return VenueCheck(latitude: latitude, longitude: longitude)
     }
 }
 

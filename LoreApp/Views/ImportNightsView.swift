@@ -78,6 +78,8 @@ struct ImportNightsView: View {
             if imports.corrections == nil { imports.corrections = PlaceCorrectionStore() }
             // The name on a sign in the photos settles which of two neighbors it was.
             if imports.photoText == nil { imports.photoText = PhotoTextReader() }
+            // One photo at a bar or a restaurant is a night too. Only Apple Maps knows which spots are.
+            if imports.venues == nil { imports.venues = { await NightVenueLookup.ask($0) } }
             // What the photos and clips show: plates or glasses, a hotel room, the inside of a cab.
             if imports.photoScenes == nil { imports.photoScenes = PhotoSceneReader() }
             // What the person says a stop was waits here until the night is kept, for Lore's crowd
@@ -102,7 +104,7 @@ struct ImportNightsView: View {
                 // Newest first: the last is as far back as it has to read for the first card.
                 let store = FoundNightsStore()
                 let waiting = store.waiting(logged: imports.loggedDates()).dates
-                await imports.scan(since: waiting.last)
+                await imports.scan(since: waiting.last, known: waiting)
                 // Found by an earlier version's looser rule, say: not counted as "to rank" any more.
                 let gone = imports.notSuggested(of: waiting)
                 if !gone.isEmpty { store.change { $0.forget(gone) } }
@@ -370,7 +372,7 @@ struct ImportSourcesView: View {
     /// the phone only with a night you keep ("9 photos will be added" on its card).
     static let photosDetail = "When and where you took photos from the afternoon on, and any signs in them. They stay on your phone until you keep a night."
     static let subtitle = "Lore can suggest nights out from \(lookbackLabel(months: NightImportConfig.standard.lookbackStepMonths)), and further back if it finds only a few. You pick which ones to keep."
-    static let privacyNote = "Lore looks through these on your phone. To name a place, it asks Apple Maps about that spot or the place in your calendar, for the night you're looking at and the next two. Nothing is saved to Lore until you keep a night and rank it. Then your followers can see it, like any night you log."
+    static let privacyNote = "Lore looks through these on your phone. It asks Apple Maps which evening spots were bars or restaurants, and to name the places on the night you're looking at and the next two. Nothing is saved to Lore until you keep a night and rank it. Then your followers can see it, like any night you log."
 
     let calendar: ImportAccess
     let photos: ImportAccess

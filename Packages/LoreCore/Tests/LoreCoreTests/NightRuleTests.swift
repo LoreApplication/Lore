@@ -154,4 +154,85 @@ final class NightRuleTests: XCTestCase {
                        "1:50 to 3:05 on the clock is 15 minutes")
         XCTAssertEqual(nights([0, 15, 30].map { photo(short.addingTimeInterval($0 * 60), bar) }), ["2026-03-07"])
     }
+
+    // MARK: One photo at a bar, a restaurant, a club or a concert
+
+    private func finds(_ photos: [ImportPhoto], _ events: [ImportEvent] = []) -> NightFinds {
+        findNights(photos: photos, events: events, excludedDates: [], now: at(12, 20, 12), timeZone: newYork)
+    }
+    private func dates(_ finds: NightFinds, known: Set<String> = [], venue: Bool?) async -> [String] {
+        await finds.settled(known: known) { _ in venue }.map(\.date)
+    }
+
+    func testOnePhotoAfterSixAtAVenueIsANight() async {
+        let one = finds([photo(at(12, 5, 18), deli)])
+        XCTAssertEqual(one.nights, [], "not by the photo alone")
+        let yes = await dates(one, venue: true)
+        XCTAssertEqual(yes, ["2026-12-05"])
+        let no = await dates(one, venue: false)
+        XCTAssertEqual(no, [])
+        let late = await dates(finds([photo(at(12, 6, 1), bar)]), venue: true)
+        XCTAssertEqual(late, ["2026-12-05"], "1 AM is still the night before")
+    }
+
+    func testBeforeSixIsNeverAskedAbout() {
+        XCTAssertEqual(finds([photo(at(12, 5, 17, 59), deli)]).maybes, [])
+        XCTAssertEqual(finds([photo(at(12, 5, 15), deli), photo(at(12, 5, 15, 1), deli)]).maybes, [])
+    }
+
+    func testOnlyTheEveningSpotIsAskedAbout() {
+        let day = finds([photo(at(12, 5, 14), office), photo(at(12, 5, 18, 30), deli)])
+        XCTAssertEqual(day.maybes.first?.checks.count, 1)
+        XCTAssertEqual(day.maybes.first?.checks.first?.latitude ?? 0, deli.lat, accuracy: 0.0001)
+        XCTAssertEqual(day.maybes.first?.night.stops.count, 2)
+    }
+
+    func testAVagueSpotOrTheOfficeIsNeverAskedAbout() {
+        let vague = ImportPhoto(id: "v", takenAt: at(12, 5, 19), latitude: deli.lat, longitude: deli.lon, accuracy: 90)
+        XCTAssertEqual(finds([vague]).maybes, [])
+        let late = finds(weekdays([1, 2, 3, 4, 7, 8, 9], office) + [photo(at(12, 10, 19), office)])
+        XCTAssertEqual(late.maybes, [])
+    }
+
+    func testANightAlreadyIsNotAskedAbout() {
+        let night = finds([photo(at(12, 5, 19), deli), photo(at(12, 5, 22), bar)])
+        XCTAssertEqual(night.nights.count, 1)
+        XCTAssertEqual(night.maybes, [])
+    }
+
+    /// Offline, nothing new is suggested, and a night already found isn't taken away.
+    func testWithNoAnswerOnlyAKnownNightStays() async {
+        let two = finds([photo(at(12, 5, 19), deli), photo(at(12, 12, 19), bar)])
+        let new = await dates(two, venue: nil)
+        XCTAssertEqual(new, [])
+        let known = await dates(two, known: ["2026-12-05"], venue: nil)
+        XCTAssertEqual(known, ["2026-12-05"])
+        let gone = await dates(two, known: ["2026-12-05"], venue: false)
+        XCTAssertEqual(gone, [])
+    }
+
+    func testItAsksAboutSoManySpotsNewestFirstWithKnownNightsBefore() async {
+        actor Log { var asked: [VenueCheck] = []; func add(_ c: VenueCheck) { asked.append(c) } }
+        let log = Log()
+        let found = finds((1...19).map { photo(at(12, $0, 19), (40.60 + Double($0) * 0.01, -73.99)) })
+        var config = NightImportConfig.standard
+        config.venueChecks = 3
+        config.venueChecksAtOnce = 1
+        let nights = await found.settled(known: ["2026-12-02"], config: config) { await log.add($0); return true }
+        XCTAssertEqual(nights.map(\.date), ["2026-12-19", "2026-12-18", "2026-12-02"], "newest first")
+        let asked = await log.asked
+        XCTAssertEqual(asked.first?.latitude ?? 0, 40.62, accuracy: 0.0001)
+        XCTAssertEqual(asked.count, 3)
+    }
+
+    func testTheNearestPlaceHasToBeAVenueAndClose() {
+        let here = VenueCheck(latitude: 40.7288, longitude: -74.0018)
+        func pin(_ meters: Double, _ venue: Bool) -> (latitude: Double, longitude: Double, isNightVenue: Bool) {
+            (here.latitude + meters / 111_195, here.longitude, venue)
+        }
+        XCTAssertTrue(isAtNightVenue(here, among: [pin(30, true), pin(50, false)]))
+        XCTAssertFalse(isAtNightVenue(here, among: [pin(30, true), pin(10, false)]), "the gym downstairs is nearer")
+        XCTAssertFalse(isAtNightVenue(here, among: [pin(45, true)]), "down the block")
+        XCTAssertFalse(isAtNightVenue(here, among: []))
+    }
 }

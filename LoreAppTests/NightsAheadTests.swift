@@ -249,4 +249,26 @@ final class NightsAheadTests: XCTestCase {
         XCTAssertEqual(m.notSuggested(of: ["2026-12-10", "2026-12-04"]), ["2026-12-04"], "not a night by the photos")
         XCTAssertEqual(m.phase, .done)
     }
+
+    // MARK: One photo at a bar
+
+    func testOneEveningPhotoIsANightOnlyAtAVenue() async throws {
+        let one = ImportPhoto(id: "one", takenAt: at(10, 19), latitude: Self.bar(10).latitude,
+                              longitude: Self.bar(10).longitude, accuracy: 10)
+        let m = model(Library([one]), Maps())
+        m.venues = { _ in true }
+        await m.scan()
+        XCTAssertEqual(try card(m).date, "2026-12-10")
+
+        let home = model(Library([one]), Maps())
+        home.venues = { _ in false }
+        await home.scan(since: "2026-12-10", known: ["2026-12-10"])
+        XCTAssertEqual(home.phase, .done)
+        XCTAssertEqual(home.notSuggested(of: ["2026-12-10"]), ["2026-12-10"])
+
+        let offline = model(Library([one]), Maps())
+        offline.venues = { _ in nil }
+        await offline.scan(since: "2026-12-10", known: ["2026-12-10"])
+        XCTAssertEqual(try card(offline).date, "2026-12-10", "being offline takes no night away")
+    }
 }

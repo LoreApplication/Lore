@@ -273,8 +273,9 @@ public enum FirstRunCopy {
     public static let styleAction = "Looks good"
     public static let nightsTitle = "Where do you want to start?"
     /// Why Lore asks for photos, and what happens to them. Strictly true of the search
-    /// (`FirstRunNightsModel.find`): it runs on the phone, and no request goes out.
-    public static let nightsLine = "Lore can find your past nights from when and where your photos were taken. The search happens on your phone, and nothing is shared."
+    /// (`FirstRunNightsModel.find`): it runs on the phone, and only a spot goes out, to Apple Maps
+    /// (`NightFinds.settled`), never a photo or a time.
+    public static let nightsLine = "Lore can find your past nights from when and where your photos were taken. Your photos stay on your phone, and Lore asks Apple Maps which spots were bars or restaurants."
     public static let nightsAction = "Look for past nights"
     public static let startFresh = "Start fresh"
     public static let needsATake = "Not ranked yet"

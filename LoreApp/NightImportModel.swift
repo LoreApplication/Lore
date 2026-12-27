@@ -625,6 +625,11 @@ final class NightImportModel: ObservableObject {
     /// (`deepvision_signals`). Nil: not asked, and nothing about the night leaves the phone
     /// before it's kept. Only set behind `LaunchFlags.deepvisionCrowd`, which is on.
     var crowd: ((DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd])?
+    /// Asks Apple Maps whether a spot was a night venue (`NightVenueLookup`), for the evenings only
+    /// that makes a night. Nil: not asked (tests that don't ask).
+    var venues: (@Sendable (VenueCheck) async -> Bool?)?
+    /// Nights found before ("Rank a few"), which stay when Apple Maps can't say.
+    private var known: Set<String> = []
     /// Looks at what a stop's photos and clips show, for the guess, and so a lone photo from the
     /// back of a cab isn't offered as a stop (`DeepvisionTransit`). Nil: the photos aren't looked
     /// at (tests that don't ask).
@@ -739,14 +744,17 @@ final class NightImportModel: ObservableObject {
         phase = .sources
     }
 
-    /// Reads the allowed sources and shows the first night. Nothing leaves the phone in the scan;
-    /// only the night about to be shown, then the next two, have their places looked up.
+    /// Reads the allowed sources and shows the first night. Only spots leave the phone, to
+    /// Apple Maps: in the scan, of evenings only a place would make a night (`venues`); then of the
+    /// night about to be shown, and the next two, to name their places.
     ///
     /// `oldest`: the oldest night first run already found ("Rank a few"). Only photos since then (and
     /// at least as far back as first run looked, so home is told apart the same way) are read first:
     /// two years of them held up the first card.
-    func scan(since oldest: String? = nil) async {
+    /// `known`: every night first run found.
+    func scan(since oldest: String? = nil, known: [String] = []) async {
         guard canScan, phase != .working else { return }
+        self.known = Set(known)
         phase = .working
         account = skipped.userId()
         turnedUp = 0
@@ -791,9 +799,10 @@ final class NightImportModel: ObservableObject {
         takenAt = Dictionary(taken.map { ($0.id, $0.takenAt) }, uniquingKeysWith: { first, _ in first })
         let excluded = loggedDates().union(skipped.dates).union(suggested)
         let zone = timeZone
-        let nights = await Task.detached(priority: .userInitiated) {
-            suggestNights(photos: taken, events: events, excludedDates: excluded, now: end, timeZone: zone)
+        let found = await Task.detached(priority: .userInitiated) {
+            findNights(photos: taken, events: events, excludedDates: excluded, now: end, timeZone: zone)
         }.value
+        let nights = await found.settled(known: known, ask: venues ?? { _ in nil })
         suggested.formUnion(nights.map(\.date))
         lookback = NightLookback(nights, now: end, timeZone: zone)
         queue = []

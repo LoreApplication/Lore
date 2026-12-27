@@ -624,6 +624,9 @@ final class FirstRunNightsModel: ObservableObject {
     private let tick: UInt64
     private var started = false
     var loggedDates: () -> Set<String> = { [] }
+    /// Asks Apple Maps whether a spot was a night venue (`NightVenueLookup`). Nil: not asked (tests
+    /// and screenshots).
+    var venues: (@Sendable (VenueCheck) async -> Bool?)?
 
     init(photos: ImportPhotoReading = PhotoLibraryReader(), store: FoundNightsStore = FoundNightsStore(),
          now: @escaping () -> Date = Date.init, tick: UInt64 = 95_000_000, offer: PastNightsOffer? = nil) {
@@ -665,9 +668,10 @@ final class FirstRunNightsModel: ObservableObject {
         // One taken off stays off. From the profile, the ones already added have their own row.
         let shelf = store.shelf
         let excluded = loggedDates().union(shelf.removed).union(fromProfile ? shelf.added : [])
-        nights = await Task.detached(priority: .userInitiated) {
-            suggestNights(photos: taken, events: [], excludedDates: excluded, now: end)
+        let found = await Task.detached(priority: .userInitiated) {
+            findNights(photos: taken, events: [], excludedDates: excluded, now: end)
         }.value
+        nights = await found.settled(ask: venues ?? { _ in nil })
         list = FoundNightsList(found: nights.map(\.date))
         while counted < nights.count {
             // A long list doesn't hold anyone up: the count speeds through it.
@@ -686,9 +690,9 @@ final class FirstRunNightsModel: ObservableObject {
             let end = now()
             let taken = await photos.photos(from: start, to: end)
             let found = await Task.detached(priority: .userInitiated) {
-                suggestNights(photos: taken, events: [], excludedDates: [], now: end)
+                findNights(photos: taken, events: [], excludedDates: [], now: end)
             }.value
-            for night in found { known[night.date] = night }
+            for night in found.nights + found.maybes.map(\.night) { known[night.date] = night }
         }
         nights = dates.map { known[$0] ?? SuggestedNight(date: $0, stops: []) }
         list = FoundNightsList(found: dates)
@@ -1078,6 +1082,7 @@ struct PastNightsRow: View {
         let m = FirstRunNightsModel(store: store, offer: offer)
         let logged = logged
         m.loggedDates = { logged }
+        m.venues = { await NightVenueLookup.ask($0) }
         return m
     }
 }
@@ -1152,6 +1157,7 @@ struct FirstRunFlowView<Permissions: View>: View {
     private func nightsModel() -> FirstRunNightsModel {
         let m = FirstRunNightsModel()
         m.loggedDates = loggedDates
+        m.venues = { await NightVenueLookup.ask($0) }
         return m
     }
 

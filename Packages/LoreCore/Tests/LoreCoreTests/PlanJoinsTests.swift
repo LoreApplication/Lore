@@ -32,6 +32,22 @@ final class PlanJoinsTests: XCTestCase {
                                      timeZone: Self.zone).map(\.id)
     }
 
+    // MARK: - Send again
+
+    func testAPlanAlreadySentGoesOutAgainWithItsOwnLink() throws {
+        let token = "0123456789abcdef0123456789abcdef"
+        func sent(_ startsAt: Date?, _ token: String?) -> SentPlan {
+            SentPlan(id: "p1", ownerId: "me", title: "Saturday at Smalls", startsAt: startsAt, expiresAt: Self.at(22, 12),
+                     stops: ["Smalls", "Dante"], joiners: [], shareToken: token)
+        }
+        let link = try XCTUnwrap(PlanLink(token: token)).urlString
+        XCTAssertEqual(sent(Self.at(19, 21), token).shareText(calendar: Self.ny),
+                       "Saturday at Smalls\nSat, Dec 19, from 9 PM\n1. Smalls\n2. Dante\nJoin on Lore: \(link)")
+        XCTAssertEqual(sent(nil, token).shareText(calendar: Self.ny),
+                       "Saturday at Smalls\n1. Smalls\n2. Dante\nJoin on Lore: \(link)")
+        XCTAssertNil(sent(Self.at(19, 21), nil).shareText(calendar: Self.ny), "no link, nothing to send")
+    }
+
     // MARK: - Whose joins count
 
     func testFriendsWhoJoinedThatEveningsPlanArePicked() {

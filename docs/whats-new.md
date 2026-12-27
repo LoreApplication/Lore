@@ -15,6 +15,33 @@ When Lore ships a **big update** (a new App Store version with features worth te
 
 ---
 
+## 1.1: drafted, not registered
+
+As of Dec 27, 2026 the catalog is still empty. 1.0 is out, and 1.0.1 is a patch with no popup. The 1.1 copy is `WhatsNewCatalog.lore11Draft` in `WhatsNew.swift`. The live rules never read it, and the `whats-new` screenshot screens show it.
+
+It has four highlights: two real 1.1 Lists ones for everyone, then two only for people who skipped 1.0.1. **It can't be registered yet:** it needs a third highlight for everyone, about something genuinely new in 1.1. Until then `problems(in:)` reports it as short. It also stays unregistered until the Version is bumped to 1.1.
+
+| Highlight | Who sees it | Needs |
+|---|---|---|
+| **Your top 10, ranked** | everyone | [#414](https://github.com/LoreApplication/Lore/pull/414), the Lists redesign, not merged when this was written |
+| **Straight to the place** | everyone | #414 |
+| **Take a stop off** | last seen below 1.0.1 | [#412](https://github.com/LoreApplication/Lore/pull/412), due in 1.0.1 |
+| **Your bio, on your card** | last seen below 1.0.1 | [#407](https://github.com/LoreApplication/Lore/pull/407), which ships with #412 in 1.0.1 |
+
+As drafted, someone going from 1.0 straight to 1.1 would see all four, and someone who opened 1.0.1 only the two Lists ones. The screenshot screens show all four.
+
+A third line, "Neighborhoods at a glance", was dropped because it was false. The ranked row prints the venue's saved `area`, which `placeAreaLabel` builds from the city and region or country ("New York, NY"), not a neighborhood. The full list already showed that line before #414. Don't replace it with anything the build doesn't do.
+
+Register it **in the same PR that bumps the Version to 1.1**:
+
+1. Add the third highlight for everyone, something new in 1.1. Check that #414 is in the build, and check all the copy against what the app really does.
+2. Check that 1.0.1 shipped with that Version number and with both the stop X and the bio move. If it didn't, change or drop the two conditions.
+3. Move the entry into `releases` and change its id from `lore-1.1-draft` to `lore-1.1`.
+4. Delete `lore11Draft`, point `preview` back at `releases.last ?? sample`, and remove the draft's check in `problems(in:)`. In the tests, drop `testDraftNeverShips` and `testDraftCopyFitsTheSheet`, and have the others use the registered entry.
+5. Follow the [release checklist](#release-checklist-a-big-update-with-a-whats-new-popup).
+
+---
+
 ## How it works, end to end
 
 ### 1. The catalog: one entry per big release
@@ -27,9 +54,11 @@ When Lore ships a **big update** (a new App Store version with features worth te
 | `version` | `"2.0"` | The first app version that shows it: Xcode's **Version** (`MARKETING_VERSION`). |
 | `title` | `"What's new in Lore"` | The sheet's big serif title. |
 | `subtitle` | `"A few things we built for your next night out."` | One sentence under the title. |
-| `features` | 3 to 5 `WhatsNewFeature`s | Each one: `symbol` (an SF Symbol name), `headline` (a few words), `detail` (one sentence). |
+| `features` | 3 to 5 `WhatsNewFeature`s | Each one: `symbol` (an SF Symbol name), `headline` (a few words), `detail` (one sentence), and optionally `onlyIfLastSeenBelow` (a version). At least 3 have no condition. |
 
 Only big releases get an entry. A version with no entry (1.0.1, 1.2, 2.0.3) never shows anything.
+
+**Highlights for some people only.** When a patch already gave people a feature, it's news only to those who skipped the patch. `onlyIfLastSeenBelow: "1.0.1"` shows that line only to an account whose last seen version is older than 1.0.1. The filter runs when the popup is presented; the entry itself doesn't change. At least 3 highlights must have no condition, so everyone gets a full popup, and there are at most 5 in all.
 
 ### 2. Versions are compared as numbers
 
@@ -52,7 +81,7 @@ Every time Lore checks (at launch and at each calm moment), it works through the
 2. **Fresh install or brand-new account** (nothing saved for this account yet): save today's version, mark every release up to it as seen, and **show nothing**. So someone who installs 2.0 never sees 2.0's popup. They only see the popup for the *next* big release. This is saved as soon as the signed-in screens appear, even while onboarding is up.
 3. **Work out what's due:** releases newer than `lastSeenVersion`, no newer than today's version, and not already seen.
    - **None due** (a patch, a small update, nothing new): save today's version and show nothing.
-4. **One or more due:** wait for a calm moment (below), then show **only the newest**. Closing it marks *every* due release seen and saves today's version.
+4. **One or more due:** wait for a calm moment (below), then show **only the newest**, without any highlight whose `onlyIfLastSeenBelow` this account is past. Closing it marks *every* due release seen and saves today's version.
 
 ### 5. Several versions at once: one popup, never a stack
 
@@ -108,7 +137,7 @@ Do all of this **in the same PR that bumps the Version** for the big release.
 
 3. **Write the copy** (the test enforces the limits):
    - A title of up to 40 characters and a subtitle of up to 110: one plain sentence.
-   - **3 to 5 highlights, most important first.** Each has a headline of up to 32 characters and one sentence of up to 90.
+   - **3 to 5 highlights, most important first**, at least 3 of them for everyone. Each has a headline of up to 32 characters and one sentence of up to 90.
    - Say what people can *do* now, in Lore's voice ([style-guide.md](style-guide.md)). Follow [emotion-guardrails.md](emotion-guardrails.md): no FOMO, no guilt, no "don't miss", no follower counts. `CopyLintTests` checks the banned phrases.
    - No real people's names, and no example nights from real users.
    - Don't add line breaks. The sheet wraps text itself.
@@ -121,9 +150,9 @@ Do all of this **in the same PR that bumps the Version** for the big release.
    swift test --package-path Packages/LoreCore --filter WhatsNew
    ```
 
-   `WhatsNewCatalogTests` checks that the id is unique and well formed, the version parses and is newer than the entry before it, there are 3 to 5 highlights, and the copy fits. Each failure says what to fix.
+   `WhatsNewCatalogTests` checks that the id is unique and well formed, the version parses and is newer than the entry before it, there are 3 to 5 highlights (at least 3 for everyone), any condition is a version, and the copy fits. Each failure says what to fix.
 
-6. **Preview it.** The `whats-new` screenshot screen always shows the **newest entry in the catalog** (or a made-up sample while the catalog is empty):
+6. **Preview it.** The `whats-new` screenshot screen always shows the **newest entry in the catalog** (or the [1.1 draft](#11-drafted-not-registered) while the catalog is empty):
    - **On CI (no Mac simulator needed):** the PR's Screenshots run shoots `whats-new`, `whats-new-dark` and `whats-new-end` (scrolled to the bottom, where Continue sits at XL text) at standard and XL text. Download them with `gh run download <run-id> -n screenshots -D shots` (see [ci.md](ci.md)), then look at `shots/large/` and `shots/accessibility-extra-large/`. Or run just those two screens: `gh workflow run screenshots.yml --ref <branch> -f screens="whats-new whats-new-dark whats-new-end"`.
    - **In Xcode:** open `LoreApp/Views/WhatsNewView.swift` and use the canvas's "What's New" preview. You can also run a Debug build with the launch argument `-LoreShotScreen whats-new` (Product, Scheme, Edit Scheme, Run, Arguments).
 
@@ -157,5 +186,5 @@ That covers every small update: bug fixes (2.0 to 2.0.1), small feature updates 
 - **Keep to 3 to 5 short highlights.** It's a glance, not release notes. The test fails at 2 or at 6.
 - **Add the entry in the same build as the version bump.** An entry added in a later patch (2.0 shipped, entry added in 2.0.1) won't show to people who already opened 2.0, because 2.0 isn't newer than what they've seen.
 - **Don't register patch updates.** "We fixed some bugs" is not a popup.
-- **Don't put `WhatsNewCatalog.sample` in `releases`.** It's only for screenshots and tests, and the catalog test fails if it's there.
+- **Don't put `WhatsNewCatalog.sample` in `releases`.** It's made-up copy for tests, and the catalog test fails if it's there.
 - **Don't use a version Xcode won't produce.** `version` must look like `2.0` or `2.1.3`: no `v`, no `-beta`, no build number.

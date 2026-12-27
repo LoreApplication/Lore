@@ -17,7 +17,7 @@ final class WhatsNewViewTests: XCTestCase {
 
     /// A misspelled symbol draws nothing, silently.
     func testEveryHighlightSymbolExists() {
-        for release in WhatsNewCatalog.releases + [WhatsNewCatalog.sample] {
+        for release in WhatsNewCatalog.releases + [WhatsNewCatalog.lore11Draft, WhatsNewCatalog.sample] {
             for f in release.features {
                 XCTAssertNotNil(UIImage(systemName: f.symbol),
                                 "\(release.id): \"\(f.symbol)\" isn't an SF Symbol (check the SF Symbols app)")
@@ -33,5 +33,6 @@ final class WhatsNewViewTests: XCTestCase {
 
     func testOverlineNamesTheVersion() {
         XCTAssertEqual(WhatsNewView.overline(WhatsNewCatalog.sample), "LORE 2.0")
+        XCTAssertEqual(WhatsNewView.overline(WhatsNewCatalog.lore11Draft), "LORE 1.1")
     }
 }

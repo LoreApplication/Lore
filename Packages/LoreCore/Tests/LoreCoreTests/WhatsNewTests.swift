@@ -421,9 +421,9 @@ final class WhatsNewCatalogTests: XCTestCase {
     }
 
     func testSampleIsValidAndNeverShips() {
-        XCTAssertEqual(WhatsNewCatalog.problems(in: [WhatsNewCatalog.sample]).filter { !$0.contains("screenshot sample") }, [])
+        XCTAssertEqual(WhatsNewCatalog.problems(in: [WhatsNewCatalog.sample]).filter { !$0.contains("made-up test sample") }, [])
         XCTAssertFalse(WhatsNewCatalog.releases.contains { $0.id == WhatsNewCatalog.sample.id })
-        XCTAssertEqual(WhatsNewCatalog.preview, WhatsNewCatalog.releases.last ?? WhatsNewCatalog.sample)
+        XCTAssertEqual(WhatsNewCatalog.preview, WhatsNewCatalog.releases.last ?? WhatsNewCatalog.lore11Draft)
     }
 
     func testCatchesADuplicateId() {
@@ -440,7 +440,7 @@ final class WhatsNewCatalogTests: XCTestCase {
 
     func testCatchesTheSampleInTheCatalog() {
         let p = WhatsNewCatalog.problems(in: [WhatsNewCatalog.sample])
-        XCTAssertTrue(p.contains { $0.contains("screenshot sample") }, "\(p)")
+        XCTAssertTrue(p.contains { $0.contains("made-up test sample") }, "\(p)")
     }
 
     func testCatchesABadVersion() {
@@ -466,6 +466,35 @@ final class WhatsNewCatalogTests: XCTestCase {
         XCTAssertTrue(WhatsNewCatalog.problems(in: [with(6)]).contains { $0.contains("6 highlights") })
     }
 
+    func testAtLeastThreeHighlightsAreForEveryoneAndAtMostFiveInAll() {
+        func with(everyone: Int, conditional: Int) -> WhatsNewRelease {
+            let limited = (0..<conditional).map { n in
+                WhatsNewFeature(symbol: "sparkles", headline: "Patch \(n)", detail: "One short sentence.",
+                                onlyIfLastSeenBelow: "1.0.1")
+            }
+            return WhatsNewRelease(id: "lore-2.0", version: "2.0", title: "What's new", subtitle: "Things.",
+                                   features: (0..<everyone).map(T.feature) + limited)
+        }
+        XCTAssertEqual(WhatsNewCatalog.problems(in: [with(everyone: 3, conditional: 2)]), [])
+        for (everyone, conditional) in [(2, 1), (2, 3), (0, 3)] {
+            let p = WhatsNewCatalog.problems(in: [with(everyone: everyone, conditional: conditional)])
+            XCTAssertTrue(p.contains { $0.contains("only \(everyone) highlights are for everyone") },
+                          "\(everyone) + \(conditional): \(p)")
+        }
+        XCTAssertTrue(WhatsNewCatalog.problems(in: [with(everyone: 3, conditional: 3)])
+            .contains { $0.contains("6 highlights") }, "conditional ones count toward the five")
+    }
+
+    func testCatchesAConditionThatIsNotAVersion() {
+        let odd = WhatsNewFeature(symbol: "sparkles", headline: "Patch", detail: "One short sentence.",
+                                  onlyIfLastSeenBelow: "1.0.1 beta")
+        let release = WhatsNewRelease(id: "lore-2.0", version: "2.0", title: "What's new", subtitle: "Things.",
+                                      features: (0..<3).map(T.feature) + [odd])
+        let p = WhatsNewCatalog.problems(in: [release])
+        XCTAssertTrue(p.contains { $0.contains("highlight 4's condition") }, "\(p)")
+        XCTAssertFalse(odd.isShown(lastSeen: AppVersion(1, 0)), "and it never shows")
+    }
+
     func testCatchesLongEmptyOrBrokenCopy() {
         let long = String(repeating: "a", count: 200)
         let good = T.feature(1)
@@ -480,5 +509,145 @@ final class WhatsNewCatalogTests: XCTestCase {
                          "highlight 4 needs an SF Symbol", "highlight 4's description is empty"] {
             XCTAssertTrue(p.contains { $0.contains(expected) }, "missing \"\(expected)\" in \(p)")
         }
+    }
+}
+
+// MARK: - 1.1
+
+/// 1.0 is out and 1.0.1 is a patch: neither shows a popup. The 1.1 popup is a draft until the
+/// Version is bumped to 1.1.
+final class WhatsNewLore11Tests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suite: String!
+    private let existing = "0de00000-0000-4000-8000-0000000000b1"
+    private let fresh = "0de00000-0000-4000-8000-0000000000b2"
+    private let open = WhatsNewDecisionTests.open
+    private static let lists = ["Your top 10, ranked", "Straight to the place"]
+    private static let patch = ["Take a stop off", "Your bio, on your card"]
+
+    /// The draft's words as they'd be registered: under the real id.
+    private var registered: WhatsNewRelease {
+        let d = WhatsNewCatalog.lore11Draft
+        return WhatsNewRelease(id: "lore-1.1", version: d.version, title: d.title,
+                               subtitle: d.subtitle, features: d.features)
+    }
+
+    override func setUp() {
+        super.setUp()
+        suite = "whats-new-11-tests-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        super.tearDown()
+    }
+
+    private var store: WhatsNewStore { WhatsNewStore(defaults: defaults) }
+
+    /// `releases` nil: the shipped catalog, as the app builds its evaluator.
+    private func app(_ version: String, _ releases: [WhatsNewRelease]? = nil) -> WhatsNewEvaluator {
+        guard let releases else { return WhatsNewEvaluator(store: store, currentVersion: version) }
+        return WhatsNewEvaluator(store: store, currentVersion: version, releases: releases)
+    }
+
+    private func assertNothing(_ version: String, _ releases: [WhatsNewRelease]?, _ userId: String,
+                               file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(app(version, releases).hasPending(userId: userId), version, file: file, line: line)
+        XCTAssertNil(app(version, releases).check(userId: userId, gate: open), version, file: file, line: line)
+    }
+
+    func testDraftNeverShips() {
+        let draft = WhatsNewCatalog.lore11Draft
+        XCTAssertFalse(WhatsNewCatalog.releases.contains { $0.id == draft.id })
+        XCTAssertFalse(app("1.1").releases.contains { $0.id == draft.id }, "the app's rules never see it")
+        XCTAssertTrue(WhatsNewCatalog.problems(in: [draft]).contains { $0.contains("unfinished 1.1 draft") },
+                      "registering it as it stands fails the catalog test")
+    }
+
+    /// The one thing the catalog would say about it under its real id: it is a highlight short.
+    private static func shortfall(_ id: String) -> String {
+        "Release \"\(id)\": only 2 highlights are for everyone; at least 3 must be."
+    }
+
+    /// Wrong in two ways only: its id, and it still needs a third highlight for everyone.
+    func testDraftCopyFitsTheSheet() {
+        let other = WhatsNewCatalog.problems(in: [WhatsNewCatalog.lore11Draft])
+            .filter { !$0.contains("unfinished 1.1 draft") }
+        XCTAssertEqual(other, [Self.shortfall("lore-1.1-draft")])
+        XCTAssertEqual(WhatsNewCatalog.lore11Draft.appVersion, AppVersion(1, 1))
+        XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.map(\.headline), Self.lists + Self.patch,
+                       "four highlights, Lists first")
+        XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.map(\.onlyIfLastSeenBelow),
+                       [nil, nil, "1.0.1", "1.0.1"])
+        // No swiping and no count in them: a category can have fewer than ten places, or be the only one.
+        XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.prefix(2).map(\.detail),
+                       ["Your top bars, restaurants and clubs, ranked right on your Lists tab.",
+                        "On your Lists tab, tap any spot in your top 10 to open it."])
+    }
+
+    func testNothingInTheCatalogIsDueBefore11() {
+        XCTAssertTrue(WhatsNewCatalog.releases.allSatisfy { ($0.appVersion ?? AppVersion(0)) >= AppVersion(1, 1) })
+    }
+
+    func testNothingShowsOn10Or101() {
+        for releases in [nil, [registered]] as [[WhatsNewRelease]?] {
+            defaults.removePersistentDomain(forName: suite)
+            // An account that already had Lore.
+            store.save(WhatsNewState(lastSeenVersion: "1.0"), userId: existing)
+            assertNothing("1.0", releases, existing)
+            assertNothing("1.0.1", releases, existing)
+            XCTAssertEqual(store.state(userId: existing), WhatsNewState(lastSeenVersion: "1.0.1"))
+            // Fresh installs, on either version.
+            for version in ["1.0", "1.0.1"] {
+                defaults.removePersistentDomain(forName: suite)
+                assertNothing(version, releases, fresh)
+                assertNothing(version, releases, fresh)
+            }
+        }
+    }
+
+    func testUpgradeFrom10Or101To11ShowsItOnce() {
+        for path in [["1.0"], ["1.0.1"], ["1.0", "1.0.1"]] {
+            defaults.removePersistentDomain(forName: suite)
+            // The account's history, starting as a fresh install.
+            for version in path { assertNothing(version, [registered], existing) }
+            guard let shown = app("1.1", [registered]).check(userId: existing, gate: open) else {
+                XCTFail("\(path) to 1.1 should show")
+                continue
+            }
+            XCTAssertEqual(shown.release.id, "lore-1.1", "\(path)")
+            app("1.1", [registered]).dismissed(shown, userId: existing)
+            assertNothing("1.1", [registered], existing)
+            assertNothing("1.1.1", [registered], existing)
+        }
+    }
+
+    func testStraightFrom10To11SeesAllFour() {
+        XCTAssertEqual(WhatsNewCatalog.problems(in: [registered]), [Self.shortfall("lore-1.1")])
+        store.save(WhatsNewState(lastSeenVersion: "1.0"), userId: existing)
+        // The launch records nothing while the popup is due, so it still knows they came from 1.0.
+        app("1.1", [registered]).recordVersion(userId: existing)
+        let shown = app("1.1", [registered]).check(userId: existing, gate: open)
+        XCTAssertEqual(shown?.release.features.map(\.headline), Self.lists + Self.patch)
+        XCTAssertEqual(shown?.release, registered)
+    }
+
+    func testFrom101To11SeesOnlyTheListsHighlights() {
+        // Came through 1.0.1, or first installed it.
+        for path in [["1.0", "1.0.1"], ["1.0.1"]] {
+            defaults.removePersistentDomain(forName: suite)
+            for version in path { app(version, [registered]).recordVersion(userId: existing) }
+            let shown = app("1.1", [registered]).check(userId: existing, gate: open)
+            XCTAssertEqual(shown?.release.features.map(\.headline), Self.lists, "\(path)")
+            XCTAssertEqual(shown?.release.id, "lore-1.1", "\(path)")
+            XCTAssertEqual(shown?.release.title, registered.title, "\(path)")
+            XCTAssertEqual(shown?.release.subtitle, registered.subtitle, "\(path)")
+        }
+    }
+
+    func testFreshInstallOn11SeesNothing() {
+        assertNothing("1.1", [registered], fresh)
+        assertNothing("1.1.1", [registered], fresh)
     }
 }

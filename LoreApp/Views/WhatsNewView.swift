@@ -119,7 +119,7 @@ struct WhatsNewFeatureRow: View {
 #if DEBUG
 /// PR screenshots (`-LoreShotScreen whats-new`, `whats-new-dark`, `whats-new-end`): the sheet as it
 /// opens over the feed's header and tab bar, showing `WhatsNewCatalog.preview`: the newest
-/// registered release, or the made-up sample while there is none. `-end` starts scrolled to the
+/// registered release, or the unshipped 1.1 draft while there is none. `-end` starts scrolled to the
 /// bottom, where Continue follows the highlights at XL text. No account, no network, nothing saved.
 struct WhatsNewShot: View {
     static let screens = ["whats-new", "whats-new-dark", "whats-new-end"]

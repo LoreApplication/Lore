@@ -68,11 +68,23 @@ public struct WhatsNewFeature: Equatable, Hashable {
     public let headline: String
     /// One short sentence, e.g. "See the spots your friends loved, all on one map."
     public let detail: String
+    /// Nil, the usual case: everyone who sees the popup sees this line. A version, e.g. "1.0.1":
+    /// only people whose last seen version is older than it. For something a patch already gave
+    /// them, which is news only to those who skipped the patch.
+    public let onlyIfLastSeenBelow: String?
 
-    public init(symbol: String, headline: String, detail: String) {
+    public init(symbol: String, headline: String, detail: String, onlyIfLastSeenBelow: String? = nil) {
         self.symbol = symbol
         self.headline = headline
         self.detail = detail
+        self.onlyIfLastSeenBelow = onlyIfLastSeenBelow
+    }
+
+    /// Whether someone who last opened `lastSeen` gets this line. A condition that doesn't parse
+    /// hides it (`WhatsNewCatalog.problems` reports it).
+    func isShown(lastSeen: AppVersion) -> Bool {
+        guard let limit = onlyIfLastSeenBelow else { return true }
+        return AppVersion(limit).map { lastSeen < $0 } ?? false
     }
 }
 
@@ -89,7 +101,8 @@ public struct WhatsNewRelease: Equatable, Identifiable {
     public let title: String
     /// One sentence under the title.
     public let subtitle: String
-    /// Three to five highlights, most important first.
+    /// Three to five highlights, most important first. At least three are for everyone; the rest
+    /// may have a condition (`WhatsNewFeature.onlyIfLastSeenBelow`).
     public let features: [WhatsNewFeature]
 
     public init(id: String, version: String, title: String, subtitle: String, features: [WhatsNewFeature]) {
@@ -103,6 +116,13 @@ public struct WhatsNewRelease: Equatable, Identifiable {
     /// `version` as numbers; nil if it doesn't parse (then the release never shows, and
     /// `WhatsNewCatalog.problems` reports it, which fails the catalog test).
     public var appVersion: AppVersion? { AppVersion(version) }
+
+    /// The popup as someone who last opened `lastSeen` gets it: the same release, without the
+    /// highlights that aren't for them.
+    func forLastSeen(_ lastSeen: AppVersion) -> WhatsNewRelease {
+        WhatsNewRelease(id: id, version: version, title: title, subtitle: subtitle,
+                        features: features.filter { $0.isShown(lastSeen: lastSeen) })
+    }
 }
 
 // MARK: - The catalog
@@ -121,7 +141,7 @@ public enum WhatsNewCatalog {
     ///         version: "2.0",            // the Version that first shows it (2.0.1 won't again)
     ///         title: "What's new in Lore",
     ///         subtitle: "A few things we built for your next night out.",
-    ///         features: [                // 3 to 5, most important first
+    ///         features: [                // 3 to 5, most important first (3 or more for everyone)
     ///             WhatsNewFeature(symbol: "map",        // an SF Symbol name
     ///                             headline: "Explore your city",
     ///                             detail: "See the spots your friends loved, all on one map."),
@@ -134,8 +154,35 @@ public enum WhatsNewCatalog {
     /// Preview it with the `whats-new` screenshot screen (it shows the newest entry here).
     public static let releases: [WhatsNewRelease] = []
 
-    /// A made-up release for the `whats-new` screenshot screen and tests while `releases` is
-    /// empty. Never put it in `releases`.
+    /// The 1.1 popup, still being written. NOT in `releases`, so no one can be shown it: the live
+    /// rules read only `releases`. It's here so the sheet can be reviewed on the `whats-new`
+    /// screenshot screen.
+    ///
+    /// To ship it, in the PR that bumps the Version to 1.1 (docs/whats-new.md, "1.1"): check that
+    /// every highlight is in that build and that the last two shipped in 1.0.1, then move it into
+    /// `releases` and change the id to "lore-1.1".
+    public static let lore11Draft = WhatsNewRelease(
+        id: "lore-1.1-draft",
+        version: "1.1",
+        title: "What's new in Lore",
+        subtitle: "A few things we built for your next night out.",
+        features: [
+            // The first two are the Lists redesign (PR #414): ship this only with it. It needs a
+            // third highlight for everyone, something new in 1.1, before it can be registered.
+            WhatsNewFeature(symbol: "list.number", headline: "Your top 10, ranked",
+                            detail: "Your top bars, restaurants and clubs, ranked right on your Lists tab."),
+            WhatsNewFeature(symbol: "hand.tap", headline: "Straight to the place",
+                            detail: "On your Lists tab, tap any spot in your top 10 to open it."),
+            // Due in 1.0.1 (PR #412), so only for people who go from 1.0 straight to 1.1.
+            WhatsNewFeature(symbol: "xmark.circle", headline: "Take a stop off",
+                            detail: "Logging a night, each stop has its own X, with Undo if you slip.",
+                            onlyIfLastSeenBelow: "1.0.1"),
+            WhatsNewFeature(symbol: "person.crop.circle", headline: "Your bio, on your card",
+                            detail: "It sits under your name now, inside the color on your profile.",
+                            onlyIfLastSeenBelow: "1.0.1"),
+        ])
+
+    /// A made-up release for tests. Never put it in `releases`.
     public static let sample = WhatsNewRelease(
         id: "sample-2.0",
         version: "2.0",
@@ -153,8 +200,8 @@ public enum WhatsNewCatalog {
         ])
 
     /// What the screenshot screen and a Debug preview show: the newest registered release, or
-    /// `sample` while there is none.
-    public static var preview: WhatsNewRelease { releases.last ?? sample }
+    /// `lore11Draft` while there is none. Every highlight shows there, conditional ones too.
+    public static var preview: WhatsNewRelease { releases.last ?? lore11Draft }
 
     /// Copy limits, so the sheet stays short and fits at large text sizes.
     public static let featureCount = 3...5
@@ -175,7 +222,10 @@ public enum WhatsNewCatalog {
                 out.append("\(name): the id must be lowercase letters, digits, dots and dashes, e.g. \"lore-2.0\".")
             }
             if !ids.insert(r.id).inserted { out.append("\(name): the id is used twice.") }
-            if r.id == sample.id { out.append("\(name): that's the screenshot sample, not a real release.") }
+            if r.id == sample.id { out.append("\(name): that's the made-up test sample, not a real release.") }
+            if r.id == lore11Draft.id {
+                out.append("\(name): that's the unfinished 1.1 draft; finish it and give it the id \"lore-1.1\".")
+            }
             if let v = r.appVersion {
                 if let p = previous, v <= p {
                     out.append("\(name): version \(r.version) must be newer than the release before it (\(p)). Oldest first.")
@@ -204,8 +254,15 @@ public enum WhatsNewCatalog {
         if !featureCount.contains(r.features.count) {
             out.append("\(name): it has \(r.features.count) highlights; keep to \(featureCount.lowerBound) to \(featureCount.upperBound).")
         }
+        let forEveryone = r.features.filter { $0.onlyIfLastSeenBelow == nil }.count
+        if forEveryone < r.features.count && forEveryone < featureCount.lowerBound {
+            out.append("\(name): only \(forEveryone) highlights are for everyone; at least \(featureCount.lowerBound) must be.")
+        }
         for (i, f) in r.features.enumerated() {
             let what = "highlight \(i + 1)"
+            if let limit = f.onlyIfLastSeenBelow, AppVersion(limit) == nil {
+                out.append("\(name): \(what)'s condition \"\(limit)\" isn't a version like \"2.0\" or \"2.1.0\".")
+            }
             if f.symbol.trimmingCharacters(in: .whitespaces).isEmpty || f.symbol.contains(" ") {
                 out.append("\(name): \(what) needs an SF Symbol name, e.g. \"map\".")
             }
@@ -285,6 +342,9 @@ public enum WhatsNewDecision: Equatable {
 /// 4. One or more due: wait for an open gate (signed in, onboarding done, Lore in front, nothing
 ///    else presented), then show only the newest. Closing it marks every due release seen, so
 ///    after a jump of several versions (1.0 to 3.0 past 2.0) only 3.0's shows, once.
+///
+/// The release in `.show` holds only this account's highlights: one with `onlyIfLastSeenBelow`
+/// is left out unless the last version seen is older than that.
 public func whatsNewDecision(state: WhatsNewState?, currentVersion: String,
                              releases: [WhatsNewRelease] = WhatsNewCatalog.releases,
                              gate: WhatsNewGate) -> WhatsNewDecision {
@@ -302,7 +362,7 @@ public func whatsNewDecision(state: WhatsNewState?, currentVersion: String,
         return current > lastSeen ? .save(state.adding([], version: current)) : .nothing
     }
     guard gate.isOpen else { return .nothing }
-    return .show(newest, afterDismiss: state.adding(due.map(\.id), version: current))
+    return .show(newest.forLastSeen(lastSeen), afterDismiss: state.adding(due.map(\.id), version: current))
 }
 
 /// Releases due for an account, oldest first: newer than `lastSeen`, no newer than `current`,

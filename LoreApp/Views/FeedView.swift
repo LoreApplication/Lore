@@ -1731,7 +1731,9 @@ struct OpenedFeedNight: View {
 
     @MainActor
     init(post: Binding<FeedPost>, showScore: Bool, moment: NightSkyMoment, style: NightSkyV4Expand.Style,
-         model: AppModel? = OnlyMeHost.model, onClose: @escaping () -> Void) {
+         model: AppModel? = nil, onClose: @escaping () -> Void) {
+        // Not a default value: those are read off the main actor, where this one can't be.
+        let model = model ?? OnlyMeHost.model
         _post = post
         self.showScore = showScore
         self.moment = moment

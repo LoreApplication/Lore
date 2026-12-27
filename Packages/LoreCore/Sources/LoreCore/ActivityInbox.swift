@@ -236,7 +236,8 @@ public enum ActivityInbox {
     }
 
     /// The row's words, without the time. The night's title is set apart by the view.
-    public static func text(_ row: ActivityRow) -> (lead: String, title: String?, tail: String) {
+    /// `me` only matters for a night with no name: whose it is.
+    public static func text(_ row: ActivityRow, me: String? = nil) -> (lead: String, title: String?, tail: String) {
         let who = names(row)
         let title = row.nightTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
         let night = (title?.isEmpty == false) ? title : nil
@@ -245,7 +246,7 @@ public enum ActivityInbox {
             return ("\(who) reacted to ", night ?? "your night", "")
         case .comment:
             let body = (row.detail ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return ("\(who) commented on ", night ?? "your night", body.isEmpty ? "" : ": \u{201C}\(body)\u{201D}")
+            return ("\(who) commented on ", night ?? (row.nightIsMine(me: me) ? "your night" : "a night"), body.isEmpty ? "" : ": \u{201C}\(body)\u{201D}")
         case .tag:
             return ("\(who) added you to ", night ?? "a night", "")
         case .photos:

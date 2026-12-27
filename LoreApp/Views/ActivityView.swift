@@ -294,7 +294,7 @@ struct ActivityView: View {
 
     /// "Nia and 3 others liked **Birthday that ended on a ferry** 5h".
     private func words(_ row: ActivityRow) -> Text {
-        let t = ActivityInbox.text(row)
+        let t = ActivityInbox.text(row, me: SupabaseAPI.shared.userId)
         var out = Text(t.lead).foregroundColor(Theme.text)
         if let title = t.title { out = out + Text(title).fontWeight(.semibold).foregroundColor(Theme.text) }
         if !t.tail.isEmpty { out = out + Text(t.tail).foregroundColor(Theme.text) }

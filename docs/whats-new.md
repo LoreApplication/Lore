@@ -15,6 +15,22 @@ When Lore ships a **big update** (a new App Store version with features worth te
 
 ---
 
+## 1.1: drafted, not registered
+
+As of Dec 27, 2026 the catalog is still empty. 1.0 is out, and 1.0.1 is a patch with no popup. The 1.1 copy is `WhatsNewCatalog.lore11Draft` in `WhatsNew.swift`. The live rules never read it, and the `whats-new` screenshot screens show it.
+
+It isn't registered because an entry needs three highlights and it has two, both small and both due in 1.0.1: taking a stop off while logging, and the bio on the profile card. The Lists redesign highlight isn't written, because no design has been picked.
+
+Register it **in the same PR that bumps the Version to 1.1**:
+
+1. Once the Lists redesign is built, add its highlight at the top of the draft's `features` (the `SLOT` comment), describing what the app really does. Use a headline of up to 32 characters, one sentence of up to 90, and an SF Symbol.
+2. Swap out either small highlight if 1.1 has something better, and check that the subtitle still fits.
+3. Move the entry into `releases` and change its id from `lore-1.1-draft` to `lore-1.1`.
+4. Delete `lore11Draft`, point `preview` back at `releases.last ?? sample`, and remove the draft's check in `problems(in:)`. In the tests, drop `testDraftNeverShips` and `testDraftCopyFitsTheSheet`, and have the others use the registered entry.
+5. Follow the [release checklist](#release-checklist-a-big-update-with-a-whats-new-popup).
+
+---
+
 ## How it works, end to end
 
 ### 1. The catalog: one entry per big release
@@ -123,7 +139,7 @@ Do all of this **in the same PR that bumps the Version** for the big release.
 
    `WhatsNewCatalogTests` checks that the id is unique and well formed, the version parses and is newer than the entry before it, there are 3 to 5 highlights, and the copy fits. Each failure says what to fix.
 
-6. **Preview it.** The `whats-new` screenshot screen always shows the **newest entry in the catalog** (or a made-up sample while the catalog is empty):
+6. **Preview it.** The `whats-new` screenshot screen always shows the **newest entry in the catalog** (or the [1.1 draft](#11-drafted-not-registered) while the catalog is empty):
    - **On CI (no Mac simulator needed):** the PR's Screenshots run shoots `whats-new`, `whats-new-dark` and `whats-new-end` (scrolled to the bottom, where Continue sits at XL text) at standard and XL text. Download them with `gh run download <run-id> -n screenshots -D shots` (see [ci.md](ci.md)), then look at `shots/large/` and `shots/accessibility-extra-large/`. Or run just those two screens: `gh workflow run screenshots.yml --ref <branch> -f screens="whats-new whats-new-dark whats-new-end"`.
    - **In Xcode:** open `LoreApp/Views/WhatsNewView.swift` and use the canvas's "What's New" preview. You can also run a Debug build with the launch argument `-LoreShotScreen whats-new` (Product, Scheme, Edit Scheme, Run, Arguments).
 

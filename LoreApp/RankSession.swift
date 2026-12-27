@@ -4,9 +4,9 @@ import LoreCore
 
 struct StopDraft: Identifiable {
     let tmpId: String
-    var name: String
+    var name: String { didSet { if name != oldValue { fill?.checked = true } } }
     var category: Category
-    var highlight: Bool = false
+    var highlight: Bool = false { didSet { if highlight != oldValue { fill?.checked = true } } }
     var subtype: String? = nil
     var area: String? = nil
     var price: Int? = nil
@@ -14,26 +14,36 @@ struct StopDraft: Identifiable {
     /// Minutes since midnight for where this stop falls on the night's timeline.
     /// Defaults are spread across a typical evening and can be dragged.
     var timeMinutes: Int = 20 * 60 {
-        didSet { if timeMinutes != oldValue { hasTime = true } }
+        didSet {
+            guard timeMinutes != oldValue else { return }
+            hasTime = true
+            fill?.checked = true
+        }
     }
     /// Where the place is, once MapKit has resolved it. Nil until then, and for names that never resolve.
     var latitude: Double? = nil
     var longitude: Double? = nil
     /// Photos picked for this stop, already shrunk for upload (at most 6).
-    var photos: [UIImage] = []
+    var photos: [UIImage] = [] {
+        didSet { if !photos.elementsEqual(oldValue, by: ===) { fill?.checked = true } }
+    }
     /// Photos from the phone that didn't fit under the cap (a drafted night's stop with more than
     /// 6): shown as "+2 more in your library". Never uploaded.
     var photosInLibrary: Int = 0
     /// A suggested past night only: this stop's own take, picked on the card. Nil copies the night's.
-    var take: Bucket? = nil
+    var take: Bucket? = nil { didSet { if take != oldValue { fill?.checked = true } } }
     /// Log a night v2: the photos' best guess at this stop's place ("Smalls?"). It never blocks
     /// Rank; rating the stop confirms it, and its gut card offers "Not Smalls?".
-    var bestGuess: Bool = false
+    var bestGuess: Bool = false { didSet { if bestGuess != oldValue { fill?.checked = true } } }
     /// The other places near a best guess, for "Where were you?" and "Not Smalls?".
     var guessAlternatives: [DraftPlaceCandidate] = []
     /// False for a saved stop that has no time (Edit Night). `timeMinutes` is then only its place on
     /// the timeline, and is never saved. Moving the time gives it one.
     var hasTime: Bool = true
+    /// Lore filled this stop in by itself, and for which night. Changing its place, time, photos, star
+    /// or take, or checking a best guess, makes it the person's (`checked`). Nil on every other stop.
+    /// Set it last: the changes above count from then on.
+    var fill: LogStopFill? = nil
     var id: String { tmpId }
 
     /// The time to save: nil for a stop that has none.
@@ -68,6 +78,8 @@ struct FlowState {
     var isImport: Bool = false
     /// "Only me": the night is saved private from the start. Shared unless it's turned on.
     var onlyMe: Bool = false
+    /// The name and Only me, when Lore set them filling the night in.
+    var filled: LogNightFill? = nil
 }
 
 struct RevealResult {

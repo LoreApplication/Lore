@@ -751,6 +751,21 @@ class SimTestCase: XCTestCase {
         let done = wait(button("share.done"), "the share card, the add flow's last screen",
                         timeout: 20, file: file, line: line)
         tap(done, "Done on the share card", file: file, line: line)
+        if exists(button("always.continue"), within: 3) { passAlwaysPage(file: file, line: line) }
+    }
+
+    /// The page about Always and motion, once ever, after the first night (`AlwaysLocationPage`). Its
+    /// Continue closes the flow and brings iOS's prompts up over the app one after the other, so both
+    /// are answered here, or the next tap would land on a prompt. Ends after a few quiet seconds: iOS
+    /// may ask only one, or neither.
+    func passAlwaysPage(file: StaticString = #filePath, line: UInt = #line) {
+        tap(button("always.continue"), "Continue on the page about Always", file: file, line: line)
+        let end = Date().addingTimeInterval(25)
+        var quietSince = Date()
+        while Date() < end, Date().timeIntervalSince(quietSince) < 5 {
+            if handleSystemAlerts(force: true) { quietSince = Date() }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
     }
 
     /// "Who was there?" (the invite loop's suggestions, Dec 19) closed with Done (nothing added),

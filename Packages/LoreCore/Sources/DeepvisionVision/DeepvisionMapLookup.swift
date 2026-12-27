@@ -83,6 +83,21 @@ public enum DeepvisionMapLookup {
         return out
     }
 
+    /// Whether a spot is a bar, restaurant, club or concert venue (`isAtNightVenue`), in one question.
+    /// Nil when Apple Maps couldn't say.
+    public static func isNightVenue(_ check: VenueCheck, timeout: TimeInterval) async -> Bool? {
+        let center = CLLocationCoordinate2D(latitude: check.latitude, longitude: check.longitude)
+        // A little past the reach, so somewhere nearer that isn't one still counts against it.
+        let found = try? await places(of: DeepvisionMapKinds.photoStop, around: center,
+                                      radius: NightImportConfig.standard.venueReachMeters * 1.5, timeout: timeout, partial: false)
+        return found.map { items in
+            isAtNightVenue(check, among: items.map { item in
+                (latitude: item.placemark.coordinate.latitude, longitude: item.placemark.coordinate.longitude,
+                 isNightVenue: item.pointOfInterestCategory.map(DeepvisionMapKinds.nightVenues.contains) ?? false)
+            })
+        }
+    }
+
     /// The places of these kinds within `radius` meters of a spot.
     private static func places(of kinds: [MKPointOfInterestCategory], around center: CLLocationCoordinate2D,
                                radius: Double, timeout: TimeInterval, partial: Bool) async throws -> [MKMapItem] {

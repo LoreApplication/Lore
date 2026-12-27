@@ -18,7 +18,7 @@ final class NightImportTripTests: XCTestCase {
     private var now: Date { at("America/New_York", 12, 13, 12) }
 
     private func photos(_ start: Date, _ spot: Spot, count: Int = 3) -> [ImportPhoto] {
-        (0..<count).map { ImportPhoto(id: "\(start.timeIntervalSince1970)-\($0)", takenAt: start.addingTimeInterval(Double($0) * 300),
+        (0..<count).map { ImportPhoto(id: "\(start.timeIntervalSince1970)-\($0)", takenAt: start.addingTimeInterval(Double($0) * 1200),
                                       latitude: spot.lat, longitude: spot.lon, accuracy: 10) }
     }
     private func event(_ start: Date, _ location: String, spot: Spot? = nil) -> ImportEvent {

@@ -414,4 +414,20 @@ final class PlaceGuessTests: XCTestCase {
         XCTAssertLessThan(draftDistanceMeters(s.latitude, s.longitude, door.lat, door.lon), 2)
         XCTAssertEqual(s.accuracy, 8)
     }
+
+    /// A night looked up ahead is guessed again only when something near its stops has changed.
+    func testOnlyHistoryNearAStopMattersToIt() {
+        let stop = SuggestedStop(id: "s", arrivedAt: Date(timeIntervalSince1970: 0), photoCount: 3,
+                                 latitude: 40.7288, longitude: -74.0018, timeZone: .gmt)
+        let here = KnownPlace(name: "Here", category: .drinks, latitude: 40.7300, longitude: -74.0018)
+        let far = KnownPlace(name: "Far", category: .drinks, latitude: 40.7400, longitude: -74.0018)
+        func pick(_ place: KnownPlace) -> PlaceCorrection {
+            PlaceCorrection(latitude: place.latitude, longitude: place.longitude, place: place,
+                            pickedAt: Date(timeIntervalSince1970: 0))
+        }
+        let all = PlaceHistory(logged: [far, here], corrections: [pick(far), pick(here)])
+        XCTAssertEqual(all.near([stop]), PlaceHistory(logged: [here], corrections: [pick(here)]))
+        XCTAssertEqual(all.near([]), .empty)
+        XCTAssertGreaterThan(PlaceHistory.reachMeters, max(PlaceGuess.correctionMeters, photoStopReach(accuracy: 10_000)))
+    }
 }

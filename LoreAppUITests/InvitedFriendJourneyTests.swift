@@ -36,7 +36,6 @@ final class InvitedFriendJourneyTests: SimTestCase {
         waitForFeed()
         openNewNight()
         addStop("Dante")
-        // The name chips and the field come with the first stop (Log a night v2).
         type(Self.nightTitle, into: field("night.name"))
         dismissKeyboard()
         addStop("Bar Pisellino")

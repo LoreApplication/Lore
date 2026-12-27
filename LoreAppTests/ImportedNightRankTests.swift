@@ -420,7 +420,7 @@ final class ImportedNightRankTests: XCTestCase {
         XCTAssertEqual(ImportNightsView.rerankNote, "You can re-rank any night from Nights.")
         let dante = ImportPlace(name: "Dante", category: .drinks, latitude: 40.7288, longitude: -74.0018)
         let now = Date(timeIntervalSince1970: 1_797_181_200)   // noon on Dec 13, 2026, in New York
-        let taken = (0..<3).map { ImportPhoto(id: "\($0)", takenAt: now.addingTimeInterval(-87 * 3600 + Double($0) * 300),
+        let taken = (0..<3).map { ImportPhoto(id: "\($0)", takenAt: now.addingTimeInterval(-87 * 3600 + Double($0) * 900),
                                               latitude: 40.7288, longitude: -74.0018, accuracy: 10) }
         let suite = "ImportedNightRankTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

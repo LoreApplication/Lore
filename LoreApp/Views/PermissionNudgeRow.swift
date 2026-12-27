@@ -263,7 +263,7 @@ struct PermissionNudgeShotScreen: View {
         case "nudge-location-off": log(location: .denied)
         case "nudge-motion": AutoDraftShotScreen.debrief(AutoDraftShots.draft(motion: .notAsked), auth: auth)
         case "nudge-notifications": end
-        case "nudge-always": AlwaysLocationPage(onContinue: {})
+        case "nudge-always": AlwaysLocationPage(asksMotion: true, onContinue: {})
         default: EmptyView()
         }
     }
@@ -275,7 +275,8 @@ struct PermissionNudgeShotScreen: View {
         sources.clock = AutoDraftShots.morning
         var flow = FlowState()
         flow.date = AutoDraftShots.nightDate
-        return LogNightView(flow: .constant(flow), auth: auth, onClose: {}, photoSource: sources, animatesIn: false)
+        return LogNightView(flow: .constant(flow), auth: auth, onClose: {}, photoSource: sources, animatesIn: false,
+                            clock: { AutoDraftShots.morning })
     }
 
     private var end: some View {

@@ -230,6 +230,11 @@ extension SimTestCase {
                 Thread.sleep(forTimeInterval: 1.5)
                 continue
             }
+            // Once ever, after the first night: the page about Always and motion.
+            if button("always.continue").exists {
+                passAlwaysPage()
+                continue
+            }
             // Then the end page (#366): the card, the web moment and rewards, one Done.
             let endDone = button("share.done")
             if endDone.exists {
@@ -483,11 +488,12 @@ final class MultiStopNightTests: SimTestCase {
         waitForFeed()
         openNewNight()
         for stop in ["Ramen House", "Corner Bar", "Jazz Cellar", "Bagel Place"] { addStop(stop) }
-        type("Four stop Friday", into: field("night.name"))
-        dismissKeyboard()
         shot("four-stops")
         addPhotos(toStop: 0, count: 2)
         addPhotos(toStop: 1, count: 1)
+        // Under the stops.
+        type("Four stop Friday", into: field("night.name"))
+        dismissKeyboard()
         shot("photos-added")
 
         _ = rankAndReveal()
@@ -685,7 +691,7 @@ final class LargestTextAccessibilityTests: SimTestCase {
 
         openNewNight()
         XCTAssertTrue(button("Close").exists, "New night out's X is labelled Close")
-        XCTAssertTrue(button("When").exists, "The date pill reads as When")
+        XCTAssertTrue(button("Another night").exists, "The calendar can be opened")
         // Log a night v2 (#366): the stop search is in "Add a stop"'s sheet.
         tap(wait(button("log.addAStop"), "Add a stop"), "Add a stop")
         let search = field("log.stopSearch")

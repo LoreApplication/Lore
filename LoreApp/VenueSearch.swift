@@ -193,6 +193,21 @@ extension ImportPlaceSearching {
     }
 }
 
+/// Whether a photo's spot was a bar, restaurant, club or concert venue, for the past nights only that
+/// makes one (`NightFinds.settled`). Answers are kept while Lore is open, so "Rank a few" after
+/// sign-up doesn't ask again. Apple Maps gets the spot, and nothing else.
+@MainActor
+enum NightVenueLookup {
+    private static var answers: [VenueCheck: Bool] = [:]
+
+    static func ask(_ check: VenueCheck) async -> Bool? {
+        if let known = answers[check] { return known }
+        let answer = await DeepvisionMapLookup.isNightVenue(check, timeout: 2.5)
+        if let answer { answers[check] = answer }
+        return answer
+    }
+}
+
 /// Apple Maps. Gets a coordinate and fixed words ("bar", "music venue"), or a place's name and city,
 /// never photos, times or event names.
 @MainActor

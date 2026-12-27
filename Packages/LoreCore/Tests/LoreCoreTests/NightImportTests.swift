@@ -27,6 +27,10 @@ final class NightImportTests: XCTestCase {
     private func photos(_ n: Int, from start: Date, _ spot: (lat: Double, lon: Double), prefix: String) -> [ImportPhoto] {
         (0..<n).map { photo("\(prefix)\($0)", start.addingTimeInterval(Double($0) * 300), spot) }
     }
+    /// Three photos over 40 minutes: from 9 PM on, a night at one place.
+    private func barNight(_ start: Date, _ spot: (lat: Double, lon: Double), prefix: String) -> [ImportPhoto] {
+        (0..<3).map { photo("\(prefix)\($0)", start.addingTimeInterval(Double($0) * 1200), spot) }
+    }
     private func event(_ start: Date, hours: Double = 2, location: String,
                        spot: (lat: Double, lon: Double)? = nil, allDay: Bool = false) -> ImportEvent {
         event("Drinks", start, hours: hours, location: location, spot: spot, allDay: allDay)
@@ -66,9 +70,9 @@ final class NightImportTests: XCTestCase {
     func testHoursAreTheHoursWhereThePhotoWasTaken() {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!
-        // 00:30 UTC on the 6th is 7:30 PM on the 5th in New York.
-        let t = utc.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 0, minute: 30))!
-        let found = suggestNights(photos: photos(2, from: t, dante, prefix: "a"), events: [], excludedDates: [],
+        // 02:30 UTC on the 6th is 9:30 PM on the 5th in New York.
+        let t = utc.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 2, minute: 30))!
+        let found = suggestNights(photos: barNight(t, dante, prefix: "a"), events: [], excludedDates: [],
                                   now: now, timeZone: TimeZone(identifier: "Asia/Tokyo")!)
         XCTAssertEqual(found.map(\.date), ["2026-12-05"])
     }
@@ -88,28 +92,28 @@ final class NightImportTests: XCTestCase {
     }
 
     func testVagueLocationsAreLeftOut() {
-        let vague = (0..<3).map { photo("v\($0)", at(12, 5, 21, $0), dante, accuracy: 900) }
+        let vague = (0..<3).map { photo("v\($0)", at(12, 5, 21, $0 * 20), dante, accuracy: 900) }
         XCTAssertTrue(suggest(vague).isEmpty)
-        let unknown = (0..<3).map { photo("u\($0)", at(12, 5, 21, $0), dante, accuracy: nil) }
+        let unknown = (0..<3).map { photo("u\($0)", at(12, 5, 21, $0 * 20), dante, accuracy: nil) }
         XCTAssertEqual(suggest(unknown).count, 1)
     }
 
     func testTonightAndOverTwoYearsAgoAreLeftOut() {
         XCTAssertTrue(suggest(photos(2, from: at(12, 13, 11), dante, prefix: "t")).isEmpty)
-        let lateTonight = suggestNights(photos: photos(2, from: at(12, 13, 20), dante, prefix: "t"), events: [],
+        let lateTonight = suggestNights(photos: barNight(at(12, 13, 21), dante, prefix: "t"), events: [],
                                         excludedDates: [], now: at(12, 13, 23), timeZone: newYork)
         XCTAssertTrue(lateTonight.isEmpty, "tonight isn't over")
-        XCTAssertTrue(suggest(photos(2, from: at(12, 12, 21, year: 2024), dante, prefix: "o")).isEmpty)
-        XCTAssertEqual(suggest(photos(2, from: at(12, 14, 21, year: 2024), dante, prefix: "o")).count, 1)
+        XCTAssertTrue(suggest(barNight(at(12, 12, 21, year: 2024), dante, prefix: "o")).isEmpty)
+        XCTAssertEqual(suggest(barNight(at(12, 14, 21, year: 2024), dante, prefix: "o")).count, 1)
     }
 
     func testLoggedAndSkippedNightsAreLeftOut() {
-        let p = photos(2, from: at(12, 5, 21), dante, prefix: "a") + photos(2, from: at(12, 8, 21), dante, prefix: "b")
+        let p = barNight(at(12, 5, 21), dante, prefix: "a") + barNight(at(12, 8, 21), dante, prefix: "b")
         XCTAssertEqual(suggest(p, excluding: ["2026-12-05"]).map(\.date), ["2026-12-08"])
     }
 
     func testNightsAreNewestFirst() {
-        let p = [8, 5, 9].flatMap { photos(2, from: at(12, $0, 21), dante, prefix: "n\($0)-") }
+        let p = [8, 5, 9].flatMap { barNight(at(12, $0, 21), dante, prefix: "n\($0)-") }
         XCTAssertEqual(suggest(p).map(\.date), ["2026-12-09", "2026-12-08", "2026-12-05"])
     }
 
@@ -153,13 +157,13 @@ final class NightImportTests: XCTestCase {
 
     func testHomeIsLeftOutButAPlaceVisitedOnceStays() {
         let home = (1...6).flatMap { photos(3, from: at(12, $0, 18), dante, prefix: "h\($0)-") }
-        let found = suggest(home + photos(2, from: at(12, 6, 21), westlight, prefix: "w"))
+        let found = suggest(home + barNight(at(12, 6, 21), westlight, prefix: "w"))
         XCTAssertEqual(found.map(\.date), ["2026-12-06"])
-        XCTAssertEqual(found.first?.stops.map(\.photoCount), [2])
+        XCTAssertEqual(found.first?.stops.map(\.photoCount), [3])
     }
 
     func testAPlaceOnAFewNightsIsNotHome() {
-        let p = (1...4).flatMap { photos(2, from: at(12, $0, 21), dante, prefix: "n\($0)-") }
+        let p = (1...4).flatMap { barNight(at(12, $0, 21), dante, prefix: "n\($0)-") }
         XCTAssertEqual(suggest(p).count, 4)
     }
 

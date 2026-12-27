@@ -105,6 +105,22 @@ public struct PlaceHistory: Equatable, Sendable {
         self.corrections = corrections
     }
 
+    /// The part that can matter to a guess about these stops: a pick counts within
+    /// `PlaceGuess.correctionMeters`, one of your places within `photoStopReach` (200 m at most).
+    public func near(_ stops: [SuggestedStop]) -> PlaceHistory {
+        let spots = stops.compactMap { stop in
+            stop.latitude.flatMap { lat in stop.longitude.map { ImportSpot(latitude: lat, longitude: $0) } }
+        }
+        func isNear(_ latitude: Double, _ longitude: Double) -> Bool {
+            let spot = ImportSpot(latitude: latitude, longitude: longitude)
+            return spots.contains { $0.isWithin(Self.reachMeters, of: spot) }
+        }
+        return PlaceHistory(logged: logged.filter { isNear($0.latitude, $0.longitude) },
+                            corrections: corrections.filter { isNear($0.latitude, $0.longitude) })
+    }
+    /// A little over the furthest either of them reaches.
+    static let reachMeters = 250.0
+
     /// The most corrections kept.
     public static let maxCorrections = 300
     /// A correction this close to an older one replaces it: the newer pick wins.

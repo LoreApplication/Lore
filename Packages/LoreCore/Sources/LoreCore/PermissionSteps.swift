@@ -40,16 +40,12 @@ public enum PermissionScreen: Equatable, Sendable {
     case peopleLater
     /// "Already on Lore", with Follow all.
     case peopleFound
-    /// "Who do you go out with most?"
+    /// "Who'd you go out with last weekend?"
     case peopleGoTo
     /// "Lore can fill in your night for you."
     case placesPrime
     /// Don't Allow on location.
     case placesLater
-    /// Motion & Fitness, still part of step 5: a stop, or just the ride there.
-    case motionPrime
-    /// Don't Allow on motion.
-    case motionLater
     /// "The morning after."
     case notifyPrime
     /// "You're set." (on), or what you'd go without (off). Both open the profile.
@@ -60,7 +56,7 @@ public enum PermissionScreen: Equatable, Sendable {
     public var step: PermissionStep? {
         switch self {
         case .peoplePrime, .peopleLater, .peopleFound, .peopleGoTo: return .people
-        case .placesPrime, .placesLater, .motionPrime, .motionLater: return .places
+        case .placesPrime, .placesLater: return .places
         case .notifyPrime, .notifyDone: return .notifications
         case .finished: return nil
         }
@@ -74,12 +70,10 @@ public enum PermissionEvent: Equatable, Sendable {
     /// iOS answered the contacts ask (or had answered already). `onLore`: accounts matched;
     /// `contacts`: contacts with a number Lore can see.
     case contactsAnswered(PermissionAnswer, onLore: Int, contacts: Int)
-    /// Done or Skip for now on the go-to pick.
+    /// Done or Skip on the go-to pick.
     case goToDone
     /// iOS answered the location ask, or it was changed in Settings.
     case locationAnswered(granted: Bool)
-    /// iOS answered the motion ask, or it was changed in Settings.
-    case motionAnswered(granted: Bool)
     /// iOS answered the notifications ask.
     case notificationsAnswered(granted: Bool)
 }
@@ -90,15 +84,11 @@ public enum PermissionEvent: Equatable, Sendable {
 public struct PermissionStepsFlow: Equatable, Sendable {
     public let contacts: PermissionAnswer
     public let location: PermissionAnswer
-    /// `.allowed` on a phone that doesn't keep motion, so nothing is asked there.
-    public let motion: PermissionAnswer
     public let notifications: PermissionAnswer
 
-    public init(contacts: PermissionAnswer, location: PermissionAnswer, motion: PermissionAnswer = .allowed,
-                notifications: PermissionAnswer) {
+    public init(contacts: PermissionAnswer, location: PermissionAnswer, notifications: PermissionAnswer) {
         self.contacts = contacts
         self.location = location
-        self.motion = motion
         self.notifications = notifications
     }
 
@@ -118,9 +108,6 @@ public struct PermissionStepsFlow: Equatable, Sendable {
         Self.screen(location, ask: .placesPrime, refused: .placesLater, after: afterPlaces)
     }
     private var afterPlaces: PermissionScreen {
-        Self.screen(motion, ask: .motionPrime, refused: .motionLater, after: afterMotion)
-    }
-    private var afterMotion: PermissionScreen {
         Self.screen(notifications, ask: .notifyPrime, refused: .notifyDone(on: false), after: .finished)
     }
 
@@ -151,10 +138,6 @@ public struct PermissionStepsFlow: Equatable, Sendable {
             return granted ? afterPlaces : .placesLater
         case (.placesLater, .next):
             return afterPlaces
-        case (.motionPrime, .motionAnswered(let granted)), (.motionLater, .motionAnswered(let granted)):
-            return granted ? afterMotion : .motionLater
-        case (.motionLater, .next):
-            return afterMotion
         case (.notifyPrime, .notificationsAnswered(let granted)),
              (.notifyDone(on: false), .notificationsAnswered(let granted)):
             return .notifyDone(on: granted)
@@ -199,16 +182,14 @@ public struct FoundOnLore: Equatable, Sendable {
     }
 }
 
-// MARK: - Who do you go out with most?
+// MARK: - Who'd you go out with last weekend?
 
-/// The go-to pick: 3 to 5 people for the inner ring. Five at most; fewer than three is allowed
-/// (the button just says Done), and none is Skip for now. Kept on the phone, and nobody is told.
+/// The pick: up to five people, searched for by name, for last weekend's night (`WeekendPicks`).
+/// Nobody is a fine answer too (Skip). Kept on the phone, and nobody is told.
 public struct GoToPick: Equatable, Sendable {
-    /// What the screen asks for.
-    public static let suggested: ClosedRange<Int> = 3...5
     public static let maxPicks = 5
 
-    /// Picked keys, in the order they were tapped (the number on each face).
+    /// Picked keys, in the order they were tapped.
     public private(set) var picked: [String]
 
     public init(picked: [String] = []) {
@@ -242,11 +223,92 @@ public struct GoToPick: Equatable, Sendable {
     }
 
     public var canFinish: Bool { !picked.isEmpty }
+}
 
-    /// The main button: "Pick a few" (off), "Done", then "Put them on my inner ring" from three.
-    public var buttonTitle: String {
-        if picked.isEmpty { return PermissionStepsCopy.goToPickAFew }
-        return picked.count < Self.suggested.lowerBound ? PermissionStepsCopy.goToDone : PermissionStepsCopy.goToRing
+/// The go-to pick's search, on the phone only. Names are folded once, so typing stays quick with a
+/// big address book. Contacts are only ever listed for a name someone typed.
+public struct GoToSearch: Sendable {
+    /// Fewer letters than this lists nobody.
+    public static let minimumLetters = 2
+    /// The most people listed; another letter narrows it.
+    public static let limit = 20
+
+    private struct Entry: Sendable {
+        let key: String
+        let name: String
+        let words: [String]
+    }
+
+    private let entries: [Entry]
+
+    public init(people: [(key: String, name: String)] = []) {
+        entries = people.map { person in
+            let name = Self.folded(person.name)
+            return Entry(key: person.key, name: name, words: name.split(separator: " ").map(String.init))
+        }
+    }
+
+    /// Lowercased, accents and apostrophes dropped, hyphens as spaces: "José O'Brien-Diaz" is
+    /// "jose obrien diaz".
+    public static func folded(_ text: String) -> String {
+        let plain = text.filter { $0 != "'" && $0 != "\u{2019}" }
+        return PeopleSearch.folded(String(plain.map { $0 == "-" ? " " : $0 }))
+    }
+
+    /// Whether enough is typed to list anyone.
+    public static func searches(_ query: String) -> Bool {
+        folded(query).filter { $0 != " " }.count >= minimumLetters
+    }
+
+    /// The keys of the people whose name matches: first names that start with it, then last (or
+    /// middle) names, each by name. Nobody until two letters are typed.
+    public func matches(_ query: String) -> [String] {
+        guard Self.searches(query) else { return [] }
+        let q = Self.folded(query)
+        let typed = q.split(separator: " ").map(String.init)
+        var first: [Entry] = []
+        var last: [Entry] = []
+        for entry in entries {
+            switch Self.tier(entry, q, typed) {
+            case 0?: first.append(entry)
+            case 1?: last.append(entry)
+            default: break
+            }
+        }
+        let ranked = first.sorted(by: Self.inOrder) + last.sorted(by: Self.inOrder)
+        return ranked.prefix(Self.limit).map(\.key)
+    }
+
+    private static func inOrder(_ a: Entry, _ b: Entry) -> Bool {
+        a.name != b.name ? a.name < b.name : a.key < b.key
+    }
+
+    /// 0: the name starts with it, or "sam p" for Samantha Park. 1: a later name does ("van b" for
+    /// Eva Van Buren). Nil: no match.
+    private static func tier(_ entry: Entry, _ query: String, _ typed: [String]) -> Int? {
+        if entry.name.hasPrefix(query) { return 0 }
+        let later = entry.words.dropFirst()
+        if typed.count > 1, let firstName = entry.words.first, firstName.hasPrefix(typed[0]),
+           typed.dropFirst().allSatisfy({ part in later.contains { $0.hasPrefix(part) } }) {
+            return 0
+        }
+        for start in later.indices where entry.words[start...].joined(separator: " ").hasPrefix(query) {
+            return 1
+        }
+        return nil
+    }
+}
+
+/// How much of the steps' 852-point canvas shows above the keyboard. The canvas is scaled to the
+/// phone and never moves, so the go-to pick lays itself out in what's left.
+public enum GoToRoom {
+    public static let canvasHeight = 852.0
+
+    /// The lowest visible point, in canvas points. `top` and `height` are where the canvas is on
+    /// the screen; `keyboardTop` is nil while the keyboard is down.
+    public static func visibleBottom(top: Double, height: Double, keyboardTop: Double?) -> Double {
+        guard let keyboardTop, height > 0 else { return canvasHeight }
+        return min(canvasHeight, max(0, (keyboardTop - top) * canvasHeight / height))
     }
 }
 
@@ -375,26 +437,17 @@ public enum PermissionStepsCopy {
     /// On every screen after a no.
     public static let changedMind = "I changed my mind"
     public static let goOnWithout = "Go on without it"
+    /// Under each button that brings up iOS's prompt.
+    public static let asksNext = "Your iPhone asks next. You can say no."
 
     // 4 · Your people
     public static let peopleTitle = "Lore's better with"
     public static let peopleTitleEmphasis = "your people."
-    public static let peopleSubtitle = "See which of your contacts are here."
-    /// The privacy line (PR: "New data type: contacts (hashed phone numbers)"), its second
-    /// sentence in bold on screen. About this step only: later checks send the numbers
-    /// (`ContactsCopy.matching`), and adding someone who isn't on Lore to a night keeps their name.
-    public static let privacyLead = "Matched privately."
-    public static let privacyBold = "Sends coded numbers, no names."
-    public static let privacyLine = privacyLead + " " + privacyBold
-    public static let privacyDetail = "Nothing is posted, and nobody is told."
+    public static let peopleSubtitle = "See which friends are already here. Nobody gets a message."
     public static let peopleAction = "Continue"
 
     public static let laterTitle = "Without contacts"
     public static let laterSubtitle = "You'd look friends up one at a time."
-    public static let laterLead = "Tag people when you log a night and they show up here."
-    public static let laterBold = "Find friends"
-    public static let laterTail = "is there whenever you want it."
-    public static let laterDetail = laterLead + " " + laterBold + " " + laterTail
 
     public static let foundTitle = "Already on Lore"
     public static let foundSubtitle = "From your contacts. Follow who you like."
@@ -410,44 +463,26 @@ public enum PermissionStepsCopy {
     public static let addMore = "Add more"
     public static let foundNone = "Nobody from the contacts you shared yet."
 
-    public static let goToTitle = "Who do you go out with"
-    public static let goToTitleEmphasis = "most?"
-    public static let goToSubtitle = "Pick 3 to 5. They go on your inner ring."
-    public static let goToHonestLead = "Lore can't see who you text or call, so"
-    public static let goToHonestBold = "you choose."
-    public static let goToHonestTail = "Nobody is told they were picked, and you can change it any time."
-    public static let goToHonest = goToHonestLead + " " + goToHonestBold + " " + goToHonestTail
-    public static let goToInviteHeader = "invite your go-to people · not on Lore yet"
-    public static let goToInviteDetail = "gets your night and a link"
-    public static let goToSomeoneElse = "Someone else"
+    public static let goToTitle = "Who'd you go out with"
+    public static let goToTitleEmphasis = "last weekend?"
+    public static let goToSubtitle = "Nobody gets a message. It's just to build your night."
+    /// The same promise in one line, while the keyboard is up.
+    public static let goToSubtitleShort = "Nobody gets a message."
     public static let goToSearch = "Search your contacts"
-    public static let send = "Send"
-    public static let sent = "Sent"
-    public static let goToPickAFew = "Pick a few"
+    public static let goToOnLore = "already on Lore"
+    public static let goToNoMatch = "Nobody by that name in your contacts."
+    public static let goToNoMatchLimited = "Nobody by that name in the contacts you shared."
     public static let goToDone = "Done"
-    public static let goToRing = "Put them on my inner ring"
-    public static let goToSkip = "Skip for now"
+    public static let goToNobodyYet = "Type a name to pick someone"
+    public static let goToSkip = "Skip"
     public static let goToFull = "Five is plenty. Tap one to swap."
-    public static let goToSet = "Your inner ring is set"
-
-    /// The text that goes with a night's link in Messages.
-    public static let nightInvite = "Logging our nights on Lore. Add your take on this one?"
-
-    /// The Messages text: the latest night's link when there is one, else the plain invite.
-    public static func inviteMessage(nightLink: String?, inviteCode: String?) -> String {
-        guard let nightLink, !nightLink.isEmpty else { return Invite.message(code: inviteCode) }
-        return nightInvite + "\n" + nightLink
-    }
+    public static let goToKept = "Kept for your night"
 
     // 5 · Your places
-    public static let placesTitle = "Lore can fill in your"
-    public static let placesTitleEmphasis = "night for you."
-    public static let placesSubtitle = "Your location: where you went, and when."
-    public static let whileUsingTitle = "While using"
-    public static let whileUsingDetail = "Names the bar you're at when you log."
-    public static let alwaysTitle = "Always"
-    public static let alwaysDetail = "Notices where you stopped, so the morning after is already written."
-    public static let placesTrust = "Places you stop, never your route. Friends never see where you are."
+    public static let placesTitle = "Find the bar"
+    public static let placesTitleEmphasis = "you're at."
+    /// While Using only. Always and motion come after the first night (`AlwaysLocationPage`).
+    public static let placesSubtitle = "Places near you come up when you log. Friends never see where you are."
     public static let placesAction = "Continue"
     /// The three stops on the map, in the night's order.
     public static let placesStops: [(name: String, time: String)] = [
@@ -455,46 +490,22 @@ public enum PermissionStepsCopy {
     ]
 
     public static let placesLaterTitle = "Without location"
-    public static let placesLaterSubtitle = "You'd fill in your nights by hand."
-    public static let placesLaterRows: [(title: String, detail: String)] = [
-        ("No night waiting for you", "Lore writes it from where you stopped."),
-        ("No bar names filled in", "You'd search for each stop yourself."),
-    ]
-    public static let motionTitle = "A stop, or just"
-    public static let motionTitleEmphasis = "the ride there."
-    public static let motionSubtitle = "Your phone's motion tells the two apart."
-    public static let motionRows: [(title: String, detail: String)] = [
-        ("Still, walking or riding", "That's all Lore looks at, and only for the night it's writing."),
-        ("Stays on your phone", "It's never saved or sent."),
-    ]
-    public static let motionAction = "Continue"
-    public static let motionLaterTitle = "Without motion"
-    public static let motionLaterSubtitle = "Lore guesses your stops from less."
-    public static let motionLaterRows: [(title: String, detail: String)] = [
-        ("More to tidy up", "A long red light can look like a stop."),
-    ]
+    public static let placesLaterSubtitle = "You'd search for each stop yourself."
 
     // 6 · The morning after. iOS's prompt comes next, so it names everything Lore sends: the morning
     // reminder, the evening photo one, and friends' nights (`push-notify`, one each). It used to say
     // "One a day, at most", which friends' nights break.
     public static let notifyTitle = "The morning"
     public static let notifyTitleEmphasis = "after."
-    public static let notifySubtitle = "A reminder or two, and your friends' nights."
+    public static let notifySubtitle = "A reminder or two, and your friends' nights. Turn them off any time."
     public static let notifyTime = "11:00"
     public static let pushTitle = "Out last night?"
     public static let pushBody = "Your night's ready to log: Bar Pisellino, Employees Only, Smalls."
     public static let pushAlso = "Sam added his take: 9.4"
-    public static let lateMorningTitle = "Late morning, after a night out"
-    public static let lateMorningDetail = "Your night, half logged. Never a nudge on a night in."
-    public static let friendsTitle = "Your friends' nights"
-    public static let friendsDetail = "When someone you follow logs one or tags you."
     public static let notifyAction = "Continue"
     public static let notifyOnTitle = "You're set."
     public static let notifyOnSubtitle = "See you the morning after a night out."
     public static let notifyOffTitle = "Without notifications"
     public static let notifyOffSubtitle = "Your nights wait on the feed instead."
-    public static let tooMuchTitle = "Too much?"
-    public static let settingsTitle = "Changed your mind?"
-    public static let settingsDetail = "It's one switch in Settings, Notifications, Lore."
     public static let openProfile = "Open my profile"
 }

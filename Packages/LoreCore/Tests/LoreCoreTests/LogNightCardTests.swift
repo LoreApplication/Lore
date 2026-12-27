@@ -89,4 +89,11 @@ final class LogNightCardTests: XCTestCase {
             }
         }
     }
+
+    func testTheCardSaysWhichNightItMeans() {
+        XCTAssertEqual(LogNightCard.lastNight("2026-12-26").nightLine, "saturday, dec 26")
+        XCTAssertEqual(LogNightCard.lastNight("2027-01-01").nightLine, "friday, jan 1")
+        XCTAssertNil(LogNightCard.lastNight("soon").nightLine)
+        XCTAssertNil(LogNightCard.firstNight.nightLine)
+    }
 }

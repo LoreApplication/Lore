@@ -72,6 +72,9 @@ public struct EditProfileStatus: Equatable, Sendable {
     }
 
     public static let changePhoto = "Change photo"
+    public static let removePhoto = "Remove photo"
+    public static let removePhotoQuestion = "Remove your photo?"
+    public static let removePhotoMessage = "Your initial shows instead once you tap Save profile."
     public static let savingPhotoLine = "Saving your new photo…"
     public static let savingPhotoLabel = "Saving your new photo"
 

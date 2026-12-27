@@ -4797,16 +4797,30 @@ final class SupabaseAPI {
         return try decode([SBProfile].self, data).first
     }
 
+    /// `avatarUrl` nil leaves the photo as it is; `removesAvatar` takes it off.
     func updateProfile(displayName: String?, bio: String?, tasteTags: [String],
-                       avatarUrl: String?) async throws {
+                       avatarUrl: String?, removesAvatar: Bool = false) async throws {
         guard let uid = userId else { return }
         guard PostFilter.allows(displayName, bio) else { throw Err.api(PostFilter.refusal) }
         var body: [String: Any] = ["taste_tags": tasteTags]
         body["display_name"] = displayName ?? NSNull()
         body["bio"] = bio ?? NSNull()
-        if let a = avatarUrl { body["avatar_url"] = a }
+        if let a = avatarUrl { body["avatar_url"] = a } else if removesAvatar { body["avatar_url"] = NSNull() }
         _ = try await call("/rest/v1/users", method: "PATCH",
                            params: ["id": "eq.\(uid)"], body: body, prefer: "return=minimal")
+    }
+
+    /// Deletes a profile photo that was taken off, so its public link stops working. Best effort: the
+    /// profile no longer points to it either way. Only ever a file in your own folder.
+    func deleteAvatarFile(_ url: String) async {
+        let folder = "\(base)/storage/v1/object/public/avatars/"
+        guard let uid = userId, url.lowercased().hasPrefix((folder + uid + "/").lowercased()) else { return }
+        do {
+            _ = try await call("/storage/v1/object/avatars", method: "DELETE",
+                               body: ["prefixes": [String(url.dropFirst(folder.count))]])
+        } catch {
+            ErrorReporter.shared.report(error, source: "profile.avatar_delete")
+        }
     }
 
     /// Sign-up's name, only when the account has none: a sign-up can end in an account that was

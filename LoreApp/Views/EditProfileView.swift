@@ -17,6 +17,7 @@ struct EditProfileView: View {
     /// Name font (Make it yours): kept on this phone, saved as soon as one is picked.
     @AppStorage(NameFontPicker.storageKey) private var nameFontRaw = NameFontChoice.standard.rawValue
     @State private var showNameFont = false
+    @State private var asksToRemovePhoto = false
 
     private var status: EditProfileStatus {
         EditProfileStatus(savingProfile: saving, uploadingHere: uploading,
@@ -70,6 +71,10 @@ struct EditProfileView: View {
                                 .multilineTextAlignment(.center)
                                 // The camera button already says it.
                                 .accessibilityHidden(true)
+                            if avatarHasPhoto(profile.avatarUrl), !status.pickerDisabled {
+                                TextLinkButton(title: EditProfileStatus.removePhoto) { asksToRemovePhoto = true }
+                                    .accessibilityIdentifier("editProfile.removePhoto")
+                            }
                         }
                         Spacer()
                     }
@@ -200,6 +205,8 @@ struct EditProfileView: View {
             }
             // Profile's own load may have failed (offline). Try again here before anything is saved.
             .task { await profile.load() }
+            .question(EditProfileStatus.removePhotoQuestion, message: EditProfileStatus.removePhotoMessage,
+                      action: EditProfileStatus.removePhoto, isPresented: $asksToRemovePhoto) { profile.removeAvatar() }
             .onChange(of: photoItem) { _, item in
                 guard let item = item else { return }
                 // So picking the same photo again (after one that failed) counts as a pick.

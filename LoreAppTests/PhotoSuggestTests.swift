@@ -381,7 +381,7 @@ final class PhotoSuggestTests: XCTestCase {
         try ScreenElements.onScreen(XLLayoutProbe.flowPage(LiveScreen(box: box, from: try fillsSaturday()))) { root in
             spin { !box.flow.stops.isEmpty }
             spin(0.5) { false }
-            func button(_ label: String) throws -> NSObject {
+            @MainActor func button(_ label: String) throws -> NSObject {
                 let on = ScreenElements.elements(in: root)
                 return try XCTUnwrap(ScreenElements.button(label, in: on), "\(label): \(ScreenElements.labels(on))")
             }
@@ -481,7 +481,7 @@ final class PhotoSuggestTests: XCTestCase {
     func testTheRecentNightsAreOneTapAway() throws {
         let box = saturdayBox()
         try ScreenElements.onScreen(choices(box, now: at(20, 11)).padding(16)) { root in
-            func button(_ label: String) throws -> NSObject {
+            @MainActor func button(_ label: String) throws -> NSObject {
                 let on = ScreenElements.elements(in: root)
                 return try XCTUnwrap(ScreenElements.button(label, in: on), "\(label): \(ScreenElements.labels(on))")
             }

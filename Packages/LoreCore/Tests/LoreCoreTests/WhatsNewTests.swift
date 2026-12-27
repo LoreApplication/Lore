@@ -466,6 +466,35 @@ final class WhatsNewCatalogTests: XCTestCase {
         XCTAssertTrue(WhatsNewCatalog.problems(in: [with(6)]).contains { $0.contains("6 highlights") })
     }
 
+    func testAtLeastThreeHighlightsAreForEveryoneAndAtMostFiveInAll() {
+        func with(everyone: Int, conditional: Int) -> WhatsNewRelease {
+            let limited = (0..<conditional).map { n in
+                WhatsNewFeature(symbol: "sparkles", headline: "Patch \(n)", detail: "One short sentence.",
+                                onlyIfLastSeenBelow: "1.0.1")
+            }
+            return WhatsNewRelease(id: "lore-2.0", version: "2.0", title: "What's new", subtitle: "Things.",
+                                   features: (0..<everyone).map(T.feature) + limited)
+        }
+        XCTAssertEqual(WhatsNewCatalog.problems(in: [with(everyone: 3, conditional: 2)]), [])
+        for (everyone, conditional) in [(2, 1), (2, 3), (0, 3)] {
+            let p = WhatsNewCatalog.problems(in: [with(everyone: everyone, conditional: conditional)])
+            XCTAssertTrue(p.contains { $0.contains("only \(everyone) highlights are for everyone") },
+                          "\(everyone) + \(conditional): \(p)")
+        }
+        XCTAssertTrue(WhatsNewCatalog.problems(in: [with(everyone: 3, conditional: 3)])
+            .contains { $0.contains("6 highlights") }, "conditional ones count toward the five")
+    }
+
+    func testCatchesAConditionThatIsNotAVersion() {
+        let odd = WhatsNewFeature(symbol: "sparkles", headline: "Patch", detail: "One short sentence.",
+                                  onlyIfLastSeenBelow: "1.0.1 beta")
+        let release = WhatsNewRelease(id: "lore-2.0", version: "2.0", title: "What's new", subtitle: "Things.",
+                                      features: (0..<3).map(T.feature) + [odd])
+        let p = WhatsNewCatalog.problems(in: [release])
+        XCTAssertTrue(p.contains { $0.contains("highlight 4's condition") }, "\(p)")
+        XCTAssertFalse(odd.isShown(lastSeen: AppVersion(1, 0)), "and it never shows")
+    }
+
     func testCatchesLongEmptyOrBrokenCopy() {
         let long = String(repeating: "a", count: 200)
         let good = T.feature(1)
@@ -493,6 +522,8 @@ final class WhatsNewLore11Tests: XCTestCase {
     private let existing = "0de00000-0000-4000-8000-0000000000b1"
     private let fresh = "0de00000-0000-4000-8000-0000000000b2"
     private let open = WhatsNewDecisionTests.open
+    private static let lists = ["Your top 10, ranked", "Straight to the place", "Neighborhoods at a glance"]
+    private static let patch = ["Take a stop off", "Your bio, on your card"]
 
     /// The draft's words as they'd be registered: under the real id.
     private var registered: WhatsNewRelease {
@@ -540,12 +571,15 @@ final class WhatsNewLore11Tests: XCTestCase {
             .filter { !$0.contains("unfinished 1.1 draft") }
         XCTAssertEqual(other, [])
         XCTAssertEqual(WhatsNewCatalog.lore11Draft.appVersion, AppVersion(1, 1))
-        XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.map(\.headline),
-                       ["Your top 10, ranked", "Take a stop off", "Your bio, on your card"],
-                       "three highlights, Lists first")
-        // No swiping in it: with one ranked category the Lists menu doesn't swipe.
-        XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.first?.detail,
-                       "Your bars, restaurants and clubs, best first. Want to try sits below.")
+        XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.map(\.headline), Self.lists + Self.patch,
+                       "five highlights, Lists first")
+        XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.map(\.onlyIfLastSeenBelow),
+                       [nil, nil, nil, "1.0.1", "1.0.1"])
+        // No swiping and no count in them: a category can have fewer than ten places, or be the only one.
+        XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.prefix(3).map(\.detail),
+                       ["Your top bars, restaurants and clubs, ranked right on your Lists tab.",
+                        "Tap any spot in your top 10 to open it.",
+                        "Neighborhoods now show under the names in your top 10."])
     }
 
     func testNothingInTheCatalogIsDueBefore11() {
@@ -582,6 +616,29 @@ final class WhatsNewLore11Tests: XCTestCase {
             app("1.1", [registered]).dismissed(shown, userId: existing)
             assertNothing("1.1", [registered], existing)
             assertNothing("1.1.1", [registered], existing)
+        }
+    }
+
+    func testStraightFrom10To11SeesAllFive() {
+        XCTAssertEqual(WhatsNewCatalog.problems(in: [registered]), [])
+        store.save(WhatsNewState(lastSeenVersion: "1.0"), userId: existing)
+        // The launch records nothing while the popup is due, so it still knows they came from 1.0.
+        app("1.1", [registered]).recordVersion(userId: existing)
+        let shown = app("1.1", [registered]).check(userId: existing, gate: open)
+        XCTAssertEqual(shown?.release.features.map(\.headline), Self.lists + Self.patch)
+        XCTAssertEqual(shown?.release, registered)
+    }
+
+    func testFrom101To11SeesOnlyTheListsHighlights() {
+        // Came through 1.0.1, or first installed it.
+        for path in [["1.0", "1.0.1"], ["1.0.1"]] {
+            defaults.removePersistentDomain(forName: suite)
+            for version in path { app(version, [registered]).recordVersion(userId: existing) }
+            let shown = app("1.1", [registered]).check(userId: existing, gate: open)
+            XCTAssertEqual(shown?.release.features.map(\.headline), Self.lists, "\(path)")
+            XCTAssertEqual(shown?.release.id, "lore-1.1", "\(path)")
+            XCTAssertEqual(shown?.release.title, registered.title, "\(path)")
+            XCTAssertEqual(shown?.release.subtitle, registered.subtitle, "\(path)")
         }
     }
 

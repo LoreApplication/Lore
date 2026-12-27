@@ -9,10 +9,15 @@ final class ExplorePanelJourneyTests: SimTestCase {
 
     /// Drags between two points of the screen (0 to 1), stopping before the finger lifts, so where
     /// the panel ends up is down to where it was left and not to a flick.
+    ///
+    /// Slow, as holding still isn't enough: XCTest sends nothing while it holds, so when the finger lifts
+    /// UIKit still has the speed of the last move. At `.default` that was 280 points a second after a
+    /// whole second's hold, and the list ran on: 335 points for a drag of 170 (Dec 27), further than the
+    /// one long pull below can undo and still lower the panel.
     private func drag(from: CGVector, to: CGVector, _ what: String) {
         app.coordinate(withNormalizedOffset: from)
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: to),
-                   withVelocity: .default, thenHoldForDuration: 0.2)
+                   withVelocity: .slow, thenHoldForDuration: 0.2)
         log(what)
     }
 

@@ -807,12 +807,10 @@ struct ScreenshotHarness: View {
                 NightBriefShot(name: name)
             case let name where FirstRunIntroShot.screens.contains(name):
                 FirstRunIntroShot(name: name)
-            case let name where LoreIntroShot.screens.contains(name):
-                // You and the feed as a new account first sees them, already full (LoreIntroViews.swift).
-                LoreIntroShot(name: name)
             case let name where FirstStepsShot.screens.contains(name):
                 // The guide and the unlit pieces (FirstStepsViews.swift).
                 FirstStepsShot(name: name)
+            case let name where FirstTipsShot.screens.contains(name): FirstTipsShot(name: name)
             // The permission row in its places (PermissionNudgeRow.swift).
             case let name where PermissionNudgeShotScreen.screens.contains(name): PermissionNudgeShotScreen(name: name)
             case let name where PermissionStepsShot.screens.contains(name):

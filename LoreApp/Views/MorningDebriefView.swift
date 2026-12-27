@@ -1399,6 +1399,7 @@ final class AutoDraftModel: ObservableObject {
         let typed = singleLineText(title)
         flow.title = typed.isEmpty ? suggestedTitle : typed
         flow.onlyMe = onlyMe
+        flow.filled = LogNightFill(night: nightDate, title: flow.title, onlyMe: onlyMe)
         for stop in kept {
             let subtype = stop.isPrivatePlace ? PrivatePlace.subtype : nil
             let spot = stop.savedSpot
@@ -1406,11 +1407,13 @@ final class AutoDraftModel: ObservableObject {
             let photos = picked.compactMap { images[$0] }
             // Late, or in iCloud with no signal: said on the stop, not dropped with nothing said.
             let unread = picked.count - photos.count
-            flow.stops.append(StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
-                                        subtype: subtype, area: stop.area, pending: false,
-                                        timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),
-                                        latitude: spot.latitude, longitude: spot.longitude, photos: photos,
-                                        photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count) + unread))
+            var draft = StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
+                                  subtype: subtype, area: stop.area, pending: false,
+                                  timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),
+                                  latitude: spot.latitude, longitude: spot.longitude, photos: photos,
+                                  photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count) + unread)
+            draft.fill = stop.isAdded ? nil : LogStopFill(night: nightDate)
+            flow.stops.append(draft)
         }
         return flow
     }
@@ -2503,7 +2506,7 @@ struct AutoDraftShotScreen: View {
         case "autodraft-photos-limited":
             debrief(AutoDraftShots.limited())
         case "autodraft-log":
-            LogNightView(flow: .constant(AutoDraftShots.flow), auth: auth, onClose: {})
+            LogNightView(flow: .constant(AutoDraftShots.flow), auth: auth, onClose: {}, clock: { AutoDraftShots.morning })
                 .padding(AddFlowView.edgePadding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .background(Theme.background)

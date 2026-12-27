@@ -60,6 +60,22 @@ public enum LogNightCard: Equatable, Sendable {
         }
     }
 
+    /// Which night it means, for the small line under the title: "saturday, dec 26".
+    public var nightLine: String? {
+        guard case .lastNight(let night) = self else { return nil }
+        let parts = night.split(separator: "-").compactMap { Int($0) }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
+        guard parts.count == 3,
+              let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return nil }
+        let format = DateFormatter()
+        format.calendar = calendar
+        format.timeZone = calendar.timeZone
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "EEEE, MMM d"
+        return format.string(from: date).lowercased()
+    }
+
     public var action: String {
         switch self {
         case .lastNight: return "Log it"

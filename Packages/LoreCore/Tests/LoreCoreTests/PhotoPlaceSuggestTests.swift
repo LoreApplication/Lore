@@ -310,8 +310,8 @@ final class PhotoPlaceSuggestTests: XCTestCase {
 
     func testLabelsNameTheDay() {
         XCTAssertEqual(PhotoSuggestText.day(date), "sat, dec 19")
-        XCTAssertEqual(PhotoSuggestText.title(date: date, hasStops: false), "from your photos · sat, dec 19")
-        XCTAssertEqual(PhotoSuggestText.title(date: "2026-12-05", hasStops: true), "also from your photos · sat, dec 5")
+        XCTAssertEqual(PhotoSuggestText.title(hasStops: false), "from your photos")
+        XCTAssertEqual(PhotoSuggestText.title(hasStops: true), "also from your photos")
         XCTAssertTrue(PhotoSuggestText.askBody(date: date).contains("Sat, Dec 19"))
         XCTAssertTrue(PhotoSuggestText.offBody(date: date).contains("Sat, Dec 19"))
         XCTAssertEqual(PhotoSuggestText.reading(date: date), "Reading photos from Sat, Dec 19")

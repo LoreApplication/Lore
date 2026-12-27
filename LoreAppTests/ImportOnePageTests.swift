@@ -54,7 +54,7 @@ final class ImportOnePageTests: XCTestCase {
             .date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
     }
     private func photos(_ day: Int, _ hour: Int, _ place: ImportPlace) -> [ImportPhoto] {
-        (0..<3).map { ImportPhoto(id: "\(day)-\(hour)-\($0)", takenAt: at(day, hour, $0 * 5),
+        (0..<3).map { ImportPhoto(id: "\(day)-\(hour)-\($0)", takenAt: at(day, hour, $0 * 15),
                                   latitude: place.latitude, longitude: place.longitude, accuracy: 10) }
     }
     /// Saturday the 5th (Dante at 9, Employees Only at 11) and, first up, the 8th (Dante).

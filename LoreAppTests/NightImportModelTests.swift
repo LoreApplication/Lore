@@ -91,7 +91,7 @@ final class NightImportModelTests: XCTestCase {
             .date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
     }
     private func photos(_ day: Int, _ hour: Int, at p: ImportPlace) -> [ImportPhoto] {
-        (0..<3).map { ImportPhoto(id: "\(day)-\(hour)-\($0)", takenAt: at(day, hour, $0 * 5),
+        (0..<3).map { ImportPhoto(id: "\(day)-\(hour)-\($0)", takenAt: at(day, hour, $0 * 15),
                                   latitude: p.latitude, longitude: p.longitude, accuracy: 10) }
     }
     private func event(_ title: String, _ day: Int, location: String) -> ImportEvent {
@@ -216,13 +216,12 @@ final class NightImportModelTests: XCTestCase {
 
     // MARK: Stepping through
 
-    func testSkipAndKeepMoveOnAndOnlyTheShownNightIsLookedUp() async throws {
+    func testSkipAndKeepMoveOn() async throws {
         let maps = places(dante)
         let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante) + photos(8, 21, at: dante)
                                                         + photos(10, 21, at: dante)), maps)
         await m.scan()
         XCTAssertEqual(try card(m).date, "2026-12-10")
-        XCTAssertEqual(maps.spots, 1, "later nights aren't looked up ahead of their turn")
         await m.skip()
         XCTAssertEqual(try card(m).date, "2026-12-08")
         XCTAssertEqual(store().dates, ["2026-12-10"])
@@ -349,7 +348,7 @@ final class NightImportModelTests: XCTestCase {
     /// Photos at Westlight on the 5th, months back from December 2026.
     private func monthsBack(_ n: Int) -> [ImportPhoto] {
         let night = storedDayCalendar(timeZone: newYork).date(byAdding: .month, value: -n, to: at(5, 21))!
-        return (0..<3).map { ImportPhoto(id: "\(n)-\($0)", takenAt: night.addingTimeInterval(Double($0) * 300),
+        return (0..<3).map { ImportPhoto(id: "\(n)-\($0)", takenAt: night.addingTimeInterval(Double($0) * 900),
                                          latitude: westlight.latitude, longitude: westlight.longitude, accuracy: 10) }
     }
     /// A night on each day, at one place then the other: five at one spot would look like home.
@@ -450,6 +449,7 @@ final class NightImportModelTests: XCTestCase {
         let maps = places(dante, westlight)
         let recent = nights([1, 3, 5, 8], dante, westlight)
         let m = model(FakeCalendar(.denied), FakePhotos(.allowed, recent + monthsBack(5) + monthsBack(8)), maps)
+        m.nightsAhead = 0   // its own lookup, when its turn comes, is what fails here
         await m.scan()
         for _ in 0..<3 { await m.skip() }
         maps.offline = true

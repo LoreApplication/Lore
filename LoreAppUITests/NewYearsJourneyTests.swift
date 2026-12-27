@@ -45,16 +45,24 @@ final class JoinsOnNewYearsEveTests: NewYearsJourney {
         launch("new", extraArguments: eveAtEight)
         join("casey")
         shot("after-first-run")
-        // You opens full and lets go into casey's own page by itself (LoreIntroStore.swift).
-        wait(text(containing: "What's yours?"), "casey's own page")
+        // Straight to casey's own page: what was just made, and nobody else's.
+        wait(text(containing: "casey"), "casey's own page")
         wait(button("firstPerson"), "the one thing to do next")
-        XCTAssertFalse(element("intro.full").exists, "nobody else's page is left over it")
+        XCTAssertFalse(text(containing: "Riley").exists, "no made-up page first")
+        let tip = button("tip.you")
+        wait(tip, "what a profile is for, once")
         shot("your-own-page")
+        tap(tip, "the profile's tip")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(tip.exists, "a tap puts it away")
         Thread.sleep(forTimeInterval: 3)
         XCTAssertFalse(addAStop.exists, "nobody is asked to log a night that hasn't happened")
         goToTab("feed")
+        wait(button("tip.feed"), "what the feed is for, once")
         XCTAssertFalse(text(containing: Self.cardTitle).exists, "the card waits for January 1")
         shot("feed")
+        goToTab("profile")
+        XCTAssertFalse(tip.exists, "never twice")
     }
 }
 

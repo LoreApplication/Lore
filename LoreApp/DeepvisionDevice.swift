@@ -22,7 +22,7 @@ import LoreCore
 /// Read on the phone, used for the draft and dropped: never saved, logged or sent.
 ///
 /// On while `LaunchFlags.deepvisionMotion` is (it is). Reading never asks: only `ask()` puts up
-/// iOS's Motion & Fitness prompt, from first run's motion screen or a row that says what it's for
+/// iOS's Motion & Fitness prompt, from the page after the first night or a row that says what it's for
 /// (`PermissionNudgeRule`), so an account from before that screen gets a sentence first too.
 /// Core Motion keeps about a week, so this is for the morning draft, not for "Add past nights".
 enum MotionActivityReader {
@@ -60,7 +60,7 @@ enum MotionActivityReader {
         }
     }
 
-    /// First run's motion screen, and the row: a look at the last minute makes iOS ask. What it
+    /// The page after the first night (`AlwaysLocationPage`), and the row: a look at the last minute makes iOS ask. What it
     /// reads is dropped.
     static func ask() async -> Bool {
         if permission() == .notAsked {

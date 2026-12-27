@@ -134,8 +134,27 @@ public enum WhatsNewCatalog {
     /// Preview it with the `whats-new` screenshot screen (it shows the newest entry here).
     public static let releases: [WhatsNewRelease] = []
 
-    /// A made-up release for the `whats-new` screenshot screen and tests while `releases` is
-    /// empty. Never put it in `releases`.
+    /// The 1.1 popup, still being written. NOT in `releases`, so no one can be shown it: the live
+    /// rules read only `releases`. It's here so the sheet can be reviewed on the `whats-new`
+    /// screenshot screen. It has two highlights and needs at least three.
+    ///
+    /// To ship it, in the PR that bumps the Version to 1.1 (docs/whats-new.md, "1.1"): add the
+    /// missing highlight, move it into `releases` and change the id to "lore-1.1".
+    public static let lore11Draft = WhatsNewRelease(
+        id: "lore-1.1-draft",
+        version: "1.1",
+        title: "What's new in Lore",
+        subtitle: "A few things we built for your next night out.",
+        features: [
+            // SLOT: the Lists redesign highlight goes here, first. Write it once a design is
+            // picked and built, from what the app really does.
+            WhatsNewFeature(symbol: "xmark.circle", headline: "Take a stop off",
+                            detail: "Logging a night, each stop has its own X, with Undo if you slip."),
+            WhatsNewFeature(symbol: "person.crop.circle", headline: "Your bio, on your card",
+                            detail: "It sits under your name now, inside the color on your profile."),
+        ])
+
+    /// A made-up release for tests. Never put it in `releases`.
     public static let sample = WhatsNewRelease(
         id: "sample-2.0",
         version: "2.0",
@@ -153,8 +172,8 @@ public enum WhatsNewCatalog {
         ])
 
     /// What the screenshot screen and a Debug preview show: the newest registered release, or
-    /// `sample` while there is none.
-    public static var preview: WhatsNewRelease { releases.last ?? sample }
+    /// `lore11Draft` while there is none.
+    public static var preview: WhatsNewRelease { releases.last ?? lore11Draft }
 
     /// Copy limits, so the sheet stays short and fits at large text sizes.
     public static let featureCount = 3...5
@@ -176,6 +195,9 @@ public enum WhatsNewCatalog {
             }
             if !ids.insert(r.id).inserted { out.append("\(name): the id is used twice.") }
             if r.id == sample.id { out.append("\(name): that's the screenshot sample, not a real release.") }
+            if r.id == lore11Draft.id {
+                out.append("\(name): that's the unfinished 1.1 draft; finish it and give it the id \"lore-1.1\".")
+            }
             if let v = r.appVersion {
                 if let p = previous, v <= p {
                     out.append("\(name): version \(r.version) must be newer than the release before it (\(p)). Oldest first.")

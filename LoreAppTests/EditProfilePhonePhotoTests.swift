@@ -2,11 +2,13 @@ import XCTest
 import LoreCore
 @testable import LoreApp
 
-/// Edit profile: taking your photo off, which couldn't be done (Dec 27 audit, C1). Offline: `StubNetwork` or the fake server.
+/// Edit profile: your phone number after sign-up, and taking your photo off. Neither could be done
+/// (Dec 27 audit, B2 and C1). Offline: `StubNetwork` or the fake server.
 @MainActor
 final class EditProfilePhonePhotoTests: XCTestCase {
     private var session: TestSession!
     private let uid = "55555555-5555-4555-8555-555555555555"
+    private let setPath = "/rest/v1/rpc/set_my_phone"
 
     override func setUp() async throws { session = .signedIn(uid) }
 
@@ -18,6 +20,70 @@ final class EditProfilePhonePhotoTests: XCTestCase {
 
     private func sent(_ method: String, _ path: String) -> [StubNetwork.Seen] {
         StubNetwork.requests.filter { $0.method == method && $0.path == path }
+    }
+
+    // MARK: Phone
+
+    private func servePhone(mine: (Int, String), set: (Int, String) = (200, #""saved""#)) {
+        let setPath = self.setPath
+        StubNetwork.start { rq in
+            if rq.url?.path == "/rest/v1/rpc/my_phone" { return mine }
+            if rq.url?.path == setPath { return set }
+            return (204, "")
+        }
+    }
+
+    /// Until the migration is applied there is no Phone field, and Save asks for nothing new.
+    func testNothingShowsWhileTheFunctionIsMissing() async {
+        servePhone(mine: (404, #"{"code":"PGRST202","message":"Could not find the function"}"#))
+        let phone = MyPhoneModel()
+        await phone.load()
+        XCTAssertFalse(phone.isOffered)
+        let line = await phone.save()
+        XCTAssertNil(line)
+        XCTAssertEqual(sent("POST", setPath).count, 0)
+    }
+
+    func testAddingANumber() async {
+        servePhone(mine: (200, "null"))
+        let phone = MyPhoneModel()
+        await phone.load()
+        XCTAssertTrue(phone.isOffered)
+        XCTAssertEqual(phone.text, "")
+        phone.text = "212 555 0101"
+        let line = await phone.save()
+        XCTAssertNil(line)
+        XCTAssertEqual((sent("POST", setPath).first?.json as? [String: Any])?["p_phone"] as? String, "+12125550101")
+        XCTAssertEqual(phone.text, "(212) 555-0101")
+        _ = await phone.save()
+        XCTAssertEqual(sent("POST", setPath).count, 1, "nothing changed since")
+    }
+
+    func testClearingTheFieldRemovesIt() async {
+        servePhone(mine: (200, #""+12125550101""#))
+        let phone = MyPhoneModel()
+        await phone.load()
+        XCTAssertEqual(phone.text, "(212) 555-0101")
+        phone.text = ""
+        let line = await phone.save()
+        XCTAssertNil(line)
+        XCTAssertTrue((sent("POST", setPath).first?.json as? [String: Any])?["p_phone"] is NSNull)
+    }
+
+    func testARefusedNumberSaysWhyAndCanBeTriedAgain() async {
+        servePhone(mine: (200, "null"), set: (200, #""taken""#))
+        let phone = MyPhoneModel()
+        await phone.load()
+        phone.text = "2125550101"
+        let taken = await phone.save()
+        XCTAssertEqual(taken, MyPhone.Answer.taken.problem)
+        XCTAssertEqual(phone.text, "2125550101", "what they typed stays")
+        servePhone(mine: (200, "null"), set: (500, "{}"))
+        let failed = await phone.save()
+        XCTAssertEqual(failed, MyPhone.failed)
+        phone.text = "555"
+        let short = await phone.save()
+        XCTAssertNotNil(short)
     }
 
     // MARK: Photo

@@ -4823,6 +4823,30 @@ final class SupabaseAPI {
         }
     }
 
+    /// `number` is nil when you have none.
+    struct SBMyPhone { let number: String? }
+
+    /// Your own phone number, from `my_phone()` (supabase/migrations/20261227200000_my_phone.sql). Nil
+    /// until that's on the server.
+    func fetchMyPhone() async throws -> SBMyPhone? {
+        guard isLoggedIn else { return nil }
+        do {
+            let data = try await call("/rest/v1/rpc/my_phone", method: "POST", body: [String: Any]())
+            return SBMyPhone(number: try decode(String?.self, data))
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+    }
+
+    /// Changes your own number, or removes it (nil). Throws a line to show when the server says no.
+    func setMyPhone(_ number: String?) async throws {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        let data = try await call("/rest/v1/rpc/set_my_phone", method: "POST",
+                                  body: ["p_phone": number.map { $0 as Any } ?? NSNull()])
+        guard let answer = MyPhone.Answer(rawValue: try decode(String.self, data)) else { throw Err.api(MyPhone.failed) }
+        if let problem = answer.problem { throw Err.api(problem) }
+    }
+
     /// Sign-up's name, only when the account has none: a sign-up can end in an account that was
     /// already there, whose own name, bio and tags stay as they are.
     func setDisplayNameIfNone(_ name: String) async throws {

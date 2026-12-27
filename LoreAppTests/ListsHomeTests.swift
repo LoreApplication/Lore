@@ -75,6 +75,7 @@ final class ListsHomeTests: XCTestCase {
         let spot = ListShelfSpot(rank: 2, venueId: "v", name: "Dante")
         let renderer = ImageRenderer(content: ListsMenuRow(spot: spot, scoreText: "9.4").frame(width: 349)
             .environment(\.dynamicTypeSize, .large))
+        renderer.scale = 1
         let image = try XCTUnwrap(renderer.cgImage)
         let width = image.width, height = image.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)

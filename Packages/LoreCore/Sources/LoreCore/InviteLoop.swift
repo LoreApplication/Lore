@@ -262,6 +262,25 @@ public struct WhoSuggestionLayout: Equatable {
     }
 }
 
+// MARK: - Text the link
+
+/// "Text the link" on a night already saved: Messages opens with the night's link and nobody picked,
+/// so it can go to anyone, on Lore or not.
+public enum TextNightLink {
+    public static let title = "Text the link"
+    /// While the link is made, which can take a few seconds.
+    public static let making = "Making the link…"
+
+    /// Whether a night offers it.
+    /// - isFriendsNightCopy: your copy of a friend's night. The night is theirs to send.
+    /// - isSaved: its first save has reached the server. Until then there is nothing to link to.
+    /// - hidesSharing: Only me, or on its way there or back.
+    public static func isOffered(nightId: String, isOwnNight: Bool, isFriendsNightCopy: Bool, isSaved: Bool,
+                                 hidesSharing: Bool) -> Bool {
+        UUID(uuidString: nightId) != nil && isOwnNight && !isFriendsNightCopy && isSaved && !hidesSharing
+    }
+}
+
 // MARK: - 2. The share link carries the night
 
 /// The night's link (`NightLink.url`) plus the owner's invite code (`code`, so sign-up is filled

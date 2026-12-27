@@ -335,8 +335,8 @@ struct NightRecapView: View {
                 await openShareCard()
             }
             .sheet(isPresented: $showShareCard) {
-                ShareCardEditor(data: shareData, isPresented: $showShareCard,
-                                cover: shareCover)
+                ShareCardEditor(data: shareData, isPresented: $showShareCard, cover: shareCover,
+                                textLinkNightId: fixture == nil ? model.textLinkNightId(eveningId) : nil)
             }
             .sheet(isPresented: $showCompare) {
                 if let source = compareSourceId {

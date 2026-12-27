@@ -39,7 +39,7 @@ autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-p
 overlap-settings overlap-settings-failed
 login-failed signup-after-failed-login age-gate-signup age-gate-ask-again age-gate-confirm
 age-gate-under-18 feed-card place-callout follow-requests unfollow-confirm
-share-editor feed-card-end share-editor-end feed-card-dark place-callout-dark
+share-editor feed-card-end share-editor-end share-editor-link-end feed-card-dark place-callout-dark
 followers followers-dark followers-remove followers-remove-dark followers-remove-private-dark followers-empty-dark followers-failed-dark
 follow-requests-dark unfollow-confirm-dark share-editor-dark feed-card-end-dark share-editor-end-dark
 whats-new whats-new-dark whats-new-end

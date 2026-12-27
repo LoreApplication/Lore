@@ -289,7 +289,8 @@ struct FeedView: View {
         .task { if LaunchFlags.weekRhythm && SupabaseAPI.shared.isLoggedIn { await weekSaved.refresh() } }
         .sheet(item: $weekShare) { post in
             ShareCardEditor(data: FeedPostCard.shareData(for: post, showScore: showScores),
-                            isPresented: Binding(get: { weekShare != nil }, set: { if !$0 { weekShare = nil } }))
+                            isPresented: Binding(get: { weekShare != nil }, set: { if !$0 { weekShare = nil } }),
+                            textLinkNightId: FeedPostCard.textLinkNightId(post))
         }
         .signedPhotoReload(id: 0) { await resignPhotos() }
         .onChange(of: visit) { _, _ in Task { await refresh() } }
@@ -1434,6 +1435,15 @@ struct FeedPostCard: View {
         return visibility.hidesSharing(post.nightId) || (post.onlyMe && visibility.isPrivate(post.nightId) != false)
     }
 
+    /// The night "Text the link" sends, or nil when this post doesn't offer it. A post comes from
+    /// the server, so its night is saved.
+    static func textLinkNightId(_ post: FeedPost) -> String? {
+        guard let id = post.nightId else { return nil }
+        return TextNightLink.isOffered(nightId: id, isOwnNight: isOwn(post),
+                                       isFriendsNightCopy: RankedCopies.source(of: id) != nil,
+                                       isSaved: true, hidesSharing: hidesSharing(post)) ? id : nil
+    }
+
     /// Who a tap on the byline opens.
     static func authorRef(_ post: FeedPost) -> FriendRef? {
         guard let ownerId = post.ownerId else { return nil }
@@ -1538,7 +1548,7 @@ struct FeedNightFooter: View {
         }
         .sheet(isPresented: $showShareCard) {
             ShareCardEditor(data: FeedPostCard.shareData(for: post, showScore: showScore),
-                            isPresented: $showShareCard)
+                            isPresented: $showShareCard, textLinkNightId: FeedPostCard.textLinkNightId(post))
         }
         .sheet(isPresented: $showCompare) {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
@@ -1736,7 +1746,7 @@ struct FeedNightSkyPage: View {
         }
         .sheet(isPresented: $showShareCard) {
             ShareCardEditor(data: FeedPostCard.shareData(for: post, showScore: showScore),
-                            isPresented: $showShareCard)
+                            isPresented: $showShareCard, textLinkNightId: FeedPostCard.textLinkNightId(post))
         }
         // The face and name, and the people in the footer, open profiles from here.
         .friendProfileHost()

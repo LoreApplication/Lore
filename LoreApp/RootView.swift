@@ -604,6 +604,14 @@ final class AppModel: ObservableObject {
     /// New nights whose first save hasn't landed yet, sent or waiting.
     private var nightsNotYetSaved: Set<String> { unsavedNights.union(syncingNights).subtracting(syncedNights) }
 
+    /// `id` when this night of yours can offer "Text the link", else nil.
+    func textLinkNightId(_ id: String) -> String? {
+        TextNightLink.isOffered(nightId: id, isOwnNight: db.evenings[id] != nil,
+                                isFriendsNightCopy: RankedCopies.source(of: id) != nil,
+                                isSaved: !nightsNotYetSaved.contains(id),
+                                hidesSharing: visibility.hidesSharing(id)) ? id : nil
+    }
+
     /// The add flow's rank step and re-rank call these as they appear and disappear. They rank
     /// on a copy of `db` and save it back, so a load must not land while one is open.
     @MainActor

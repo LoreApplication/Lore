@@ -138,7 +138,8 @@ struct WhoWasThereSheet: View {
                                 nightTags: model.allTags,
                                 nightId: nightId,
                                 onLink: { plan, target, hash in model.linkNameOnly(plan, to: target, phoneHash: hash) },
-                                onUndoLink: { model.undoLinkNameOnly($0) })
+                                onUndoLink: { model.undoLinkNameOnly($0) },
+                                textLinkNightId: model.textLinkNightId(nightId))
             }
         }
         .padding(AddFlowView.edgePadding)

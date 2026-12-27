@@ -1550,6 +1550,8 @@ struct WhoWasThereView: View {
     var preview: InviteNightPreview? = nil
     /// Your contacts, and which of them are on Lore. Read only with Contacts access.
     @StateObject private var book: WhoContactBook
+    /// A night already saved, for "Text the link" at the end of the list. Nil leaves it out.
+    let textLinkNightId: String?
     @State private var query: String
     @FocusState private var searchFocused: Bool
 
@@ -1595,7 +1597,8 @@ struct WhoWasThereView: View {
          onLink: @escaping (NameOnlyLinkPlan, NameOnlyTarget, String?) -> NameOnlyLinkUndo? = { _, _, _ in nil },
          onUndoLink: @escaping (NameOnlyLinkUndo) -> Void = { _ in },
          linkOffer: WhoLinkOffer? = nil, linked: WhoLinked? = nil,
-         contactsOnLore: [SBFriend] = [], preview: InviteNightPreview? = nil) {
+         contactsOnLore: [SBFriend] = [], preview: InviteNightPreview? = nil, textLinkNightId: String? = nil) {
+        self.textLinkNightId = textLinkNightId
         _person = person
         _tagged = tagged
         _openedWithPeople = State(initialValue: !person.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1762,6 +1765,10 @@ struct WhoWasThereView: View {
                                         preview: preview, onSent: markInvited)
 
                     followSection
+
+                    if let textLinkNightId, matchName == nil, whoFold(query).isEmpty {
+                        TextNightLinkButton(nightId: textLinkNightId)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
         } actions: {

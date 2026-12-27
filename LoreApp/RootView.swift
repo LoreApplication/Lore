@@ -3000,8 +3000,10 @@ struct RootView: View {
     /// Explore v1: the map's nights survive switching tabs; Activity's dot.
     @StateObject private var explore = ExploreModel()
     @ObservedObject private var activity = ActivityModel.shared
-    /// The night a link opened (`lore://night/<id>`).
+    /// The night a link opened (`lore://night/<id>`), or a tapped notification.
     @State private var openNight: IdentifiableStr? = nil
+    /// The night of a tapped notification, until it opens: one that's gone says so over the feed.
+    @State private var pushedNight: String? = nil
     /// What's New after a big update (docs/whats-new.md): asked for, and actually on screen. Only
     /// one that was on screen is marked seen when it closes.
     @State private var whatsNew: WhatsNewPresentation? = nil
@@ -3212,7 +3214,9 @@ struct RootView: View {
             .modifier(PlanJoinHost(auth: auth, isBusy: { somethingOnScreen || openNight != nil }))
             // "Noah added you to a night": a claimed invite, or a friend's tag. "Add your side" opens
             // Edit night on your copy, or "Rank it too" when you have none yet.
-            .addedNightSheet(addedNight, auth: auth, isBusy: { somethingOnScreen || openNight != nil }) { night in
+            // A tapped notification's night goes first: it's often the same one.
+            .addedNightSheet(addedNight, auth: auth,
+                             isBusy: { somethingOnScreen || openNight != nil || pushedNight != nil }) { night in
                 switch AddYoursRoute.route(nightId: night.nightId, knownCopy: RankedCopies.copy(of: night.nightId)) {
                 case .edit(let copyId): debriefEditId = copyId
                 case .rankIt: rankToo.request = night.rankPost
@@ -3505,12 +3509,14 @@ struct RootView: View {
         guard let route else { return }
         PushManager.shared.pendingRoute = nil
         switch route {
-        // A friend's night lives in the feed. Go there and refresh it in place: what's there stays
-        // up until the new night is in.
-        case .feedNight:
+        // The feed, refreshed in place, with the night itself over it. It opens as a link's does:
+        // once what's on screen is closed.
+        case .feedNight(let nightId):
             tab = .feed
             activityOpen = false
             feedVisits += 1
+            pushedNight = nightId
+            auth.pendingNightId = nightId
         // "A year ago tonight": the memory screen for that Hall of Fame night (HallOfFameMoments.swift).
         case .onThisDay(let nightId):
             OnThisDayRouter.shared.open(nightId)
@@ -3739,13 +3745,29 @@ struct RootView: View {
             // First, so that what opens with the app (onboarding, the debrief) is up already.
             try? await Task.sleep(nanoseconds: 400_000_000)
             guard !Task.isCancelled else { return }
-            let busy = somethingOnScreen
-            if openNight != nil || (!busy && UIApplication.shared.applicationState == .active) {
-                openNight = IdentifiableStr(value: id)
-                auth.pendingNightId = nil
-                return
+            guard canOpenPendingNight else { continue }
+            if pushedNight == id, model.db.ownNightId(id) == nil {
+                let gone = await PushedNight.isGone(id)
+                guard !Task.isCancelled else { return }
+                if gone {
+                    pushedNight = nil
+                    auth.pendingNightId = nil
+                    showFeedToast(PushedNight.goneLine)
+                    UIAccessibility.post(notification: .announcement, argument: PushedNight.goneLine)
+                    return
+                }
+                // Something may have come up while it was asked.
+                guard canOpenPendingNight else { continue }
             }
+            pushedNight = nil
+            openNight = IdentifiableStr(value: id)
+            auth.pendingNightId = nil
+            return
         }
+    }
+
+    private var canOpenPendingNight: Bool {
+        openNight != nil || (!somethingOnScreen && UIApplication.shared.applicationState == .active)
     }
 
     /// First run's steps 4 to 6, from what iOS says now about each permission.

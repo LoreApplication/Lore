@@ -2545,7 +2545,12 @@ final class AppModel: ObservableObject {
             else { next.highlights.remove(s.tmpId) }
             next.items[s.tmpId]?.timeMinutes = s.savedTime
             next.items[s.tmpId]?.name = s.name
-            next.items[s.tmpId]?.category = s.category
+            moveStop(s.tmpId, to: s.category, in: &next)
+            if s.placeChanged {
+                let spot = PrivatePlace.coordinates(subtype: s.subtype, latitude: s.latitude, longitude: s.longitude)
+                next.items[s.tmpId]?.latitude = spot.latitude
+                next.items[s.tmpId]?.longitude = spot.longitude
+            }
             next.items[s.tmpId]?.subtype = s.subtype
             next.items[s.tmpId]?.area = s.area
             next.items[s.tmpId]?.price = s.price

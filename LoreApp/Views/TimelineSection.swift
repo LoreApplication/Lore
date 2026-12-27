@@ -14,6 +14,8 @@ struct TimelineSection: View {
     /// Short rank line for a stop, e.g. "#2 in Dinner · Loved it".
     var rankLabel: (String) -> String? = { _ in nil }
     var onRerank: (String) -> Void = { _ in }
+    /// "Change place" on each stop's card (Edit night). Nil shows none.
+    var onChangePlace: ((String) -> Void)? = nil
     /// Photos already on the server, keyed by stop id (edit only).
     var savedPhotos: [String: [String]] = [:]
     /// false hides the per-stop photo picker, e.g. for a night that only exists on this phone.
@@ -50,7 +52,8 @@ struct TimelineSection: View {
                     otherTimes: otherTimes + stops.filter { $0.tmpId != id && $0.hasTime }.map(\.timeMinutes),
                     onRemove: { removeStop(id: id) },
                     rankLabel: rerankable ? rankLabel(id) : nil,
-                    onRerank: rerankable ? { onRerank(id) } : nil
+                    onRerank: rerankable ? { onRerank(id) } : nil,
+                    onChangePlace: onChangePlace.map { change in { change(id) } }
                 )
             }
         }
@@ -97,6 +100,8 @@ struct TimelineStopCard: View {
     var rankLabel: String? = nil
     /// Nil hides the re-rank control and menu.
     var onRerank: (() -> Void)? = nil
+    /// Nil hides "Change place".
+    var onChangePlace: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     /// 1 at the default text size (the rail is as wide as its node).
     @ScaledMetric(relativeTo: .body) private var nodeScale: CGFloat = 1
@@ -199,6 +204,17 @@ struct TimelineStopCard: View {
 
                     if !stop.pending && (stop.area != nil || stop.price != nil) {
                         PlaceMeta(area: stop.area, price: stop.price, compact: true)
+                    }
+                    if let onChangePlace {
+                        Button(action: { FaceliftHaptics.play(.open); onChangePlace() }) {
+                            Text(StopEditSheet.changePlace)
+                                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                                .minTapTarget(alignment: .leading)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Change place, \(stop.name)")
+                        .accessibilityHint("Keeps the time and photos")
+                        .accessibilityIdentifier("editNight.changePlace")
                     }
                     if large { labelledRemoveButton }
 

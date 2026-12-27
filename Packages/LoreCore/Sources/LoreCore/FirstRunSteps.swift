@@ -223,6 +223,11 @@ public struct FoundNightsShelf: Equatable, Sendable {
         added = []
     }
 
+    /// Added nights that Add past nights read the photos of and doesn't suggest (any more): "nights to
+    /// rank" would count them for good. They're only no longer offered: not skipped, and a logged
+    /// night isn't here at all.
+    public mutating func forget(_ dates: Set<String>) { added = added.filter { !dates.contains($0) } }
+
     /// The x on the profile's row.
     public mutating func putAway() { later = nil }
 

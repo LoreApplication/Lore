@@ -381,7 +381,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
     /// The same as Skip: the night is put away and not suggested again, and the next one shows.
     func testNotANightOutPutsTheNightAway() async throws {
         let taken = [5, 8].flatMap { day in
-            (0..<3).map { ImportPhoto(id: "\(day)-\($0)", takenAt: at(day, 21, $0 * 5),
+            (0..<3).map { ImportPhoto(id: "\(day)-\($0)", takenAt: at(day, 21, $0 * 15),
                                       latitude: dante.latitude, longitude: dante.longitude, accuracy: 10) }
         }
         let defaults = UserDefaults(suiteName: "ImportPhotoMap-\(UUID())")!
@@ -426,7 +426,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
 
     /// The model keeps the checks on its card, like the night's other edits.
     func testTheModelUnchecksOnItsCard() async throws {
-        let taken = (0..<3).map { ImportPhoto(id: "dante-\($0)", takenAt: at(5, 21, $0 * 5),
+        let taken = (0..<3).map { ImportPhoto(id: "dante-\($0)", takenAt: at(5, 21, $0 * 15),
                                               latitude: dante.latitude, longitude: dante.longitude, accuracy: 10) }
         let now = at(13, 12)
         let m = NightImportModel(calendar: NoCalendar(), photos: Library(found: taken), places: Places(all: [dante]),

@@ -47,7 +47,7 @@ The number 2 is `maxComparisonsPerImportedNight` in `RankingConfig`, next to the
 |---|---|---|
 | Reads back | 24 months | 24 months |
 | Reads | Event name, start, end, location, and the start of its notes (a booking often names its place there) | When and where each photo was taken, and the words in up to 2 photos per stop, the sharpest (below), plus how high up each photo was. The card shows the night's photos on the phone; the checked ones are read at full size and uploaded only after Keep, like photos added in New night out (up to 6 a stop). |
-| Keeps | Events starting 2 PM to 4 AM with a place in the location field | Photos taken 2 PM to 7 AM, anywhere |
+| Keeps | Events starting 2 PM to 4 AM with a place in the location field. One is a night by itself | Photos taken 2 PM to 7 AM, when they make a night ("What makes a night", below) |
 | Leaves out | All-day, cancelled and declined events; birthday and subscribed calendars; video calls; street addresses (often someone's home); flights, hotel check-ins, medical and similar appointments | Screenshots, photos with no location or a vague one, and spots that look like home |
 
 Night dates follow the rule the rest of the app uses: before 7 AM belongs to the night before (`nightAfterMidnightEndHour`). Times are read in the local time of where the photo or event was (`ImportTimeZones.swift`, the nearest of a list of cities), so 9 PM in Lisbon is an evening whatever time zone the phone is in now.
@@ -89,6 +89,14 @@ All of this is in `NightImport.swift` in `LoreCore`. The numbers are in `NightIm
 5. Walk each night in time order. A photo within 120 m of the current group joins it; otherwise it starts a new group.
 6. Cut a group where the photos moved next door: at least 40 m, and twice how vague the locations are, with 3 minutes or more without a photo and 2 photos or more on each side.
 7. A group needs 2 photos to be a stop. Groups at the same spot become one stop, unless 3 hours passed between them: then it's another visit, guessed for its own hour. At most 6 stops a night, the ones with the most photos.
+
+**What makes a night** (`photosMakeANight`), from photos alone. Two photos used to be enough, so a sandwich was a night out. Now it takes one of:
+- **A few places:** photos at 2 or more places more than 120 m apart, at least one of them after 8 PM.
+- **One place, late:** 3 or more photos there after 9 PM, with 30 minutes or more from the first to the last.
+
+Home doesn't count, and neither does the office or another weekday habit: a spot (150 m) with daytime photos (7 AM to 5 PM) on at least 5 weekdays, at least 20% of the weekdays with any, and on more days than evenings there. Morning-after photos don't count either. Hours are the city's own. Once it's a night, everything from 2 PM is on it.
+
+It applies to sign-up's found nights, "Rank a few" and Add past nights. Last night's draft and the test harness have their own rules. A found night saved before this that no longer counts just stops being suggested, and leaves "nights to rank". Logged and skipped nights are untouched.
 
 **Calendar into stops.** Each event that passes the filters is a stop at its start time. If it has coordinates within 150 m of a photo stop on that night, the two become one.
 

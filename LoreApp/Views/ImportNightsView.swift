@@ -100,7 +100,12 @@ struct ImportNightsView: View {
         .task {
             if startsLooking, imports.phase == .sources, imports.canScan {
                 // Newest first: the last is as far back as it has to read for the first card.
-                await imports.scan(since: FoundNightsStore().waiting(logged: imports.loggedDates()).dates.last)
+                let store = FoundNightsStore()
+                let waiting = store.waiting(logged: imports.loggedDates()).dates
+                await imports.scan(since: waiting.last)
+                // Found by an earlier version's looser rule, say: not counted as "to rank" any more.
+                let gone = imports.notSuggested(of: waiting)
+                if !gone.isEmpty { store.change { $0.forget(gone) } }
             }
         }
         // Closed, or signed out under it: the nights after the card aren't looked up any more.

@@ -91,7 +91,7 @@ final class NightImportModelTests: XCTestCase {
             .date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
     }
     private func photos(_ day: Int, _ hour: Int, at p: ImportPlace) -> [ImportPhoto] {
-        (0..<3).map { ImportPhoto(id: "\(day)-\(hour)-\($0)", takenAt: at(day, hour, $0 * 5),
+        (0..<3).map { ImportPhoto(id: "\(day)-\(hour)-\($0)", takenAt: at(day, hour, $0 * 15),
                                   latitude: p.latitude, longitude: p.longitude, accuracy: 10) }
     }
     private func event(_ title: String, _ day: Int, location: String) -> ImportEvent {
@@ -348,7 +348,7 @@ final class NightImportModelTests: XCTestCase {
     /// Photos at Westlight on the 5th, months back from December 2026.
     private func monthsBack(_ n: Int) -> [ImportPhoto] {
         let night = storedDayCalendar(timeZone: newYork).date(byAdding: .month, value: -n, to: at(5, 21))!
-        return (0..<3).map { ImportPhoto(id: "\(n)-\($0)", takenAt: night.addingTimeInterval(Double($0) * 300),
+        return (0..<3).map { ImportPhoto(id: "\(n)-\($0)", takenAt: night.addingTimeInterval(Double($0) * 900),
                                          latitude: westlight.latitude, longitude: westlight.longitude, accuracy: 10) }
     }
     /// A night on each day, at one place then the other: five at one spot would look like home.

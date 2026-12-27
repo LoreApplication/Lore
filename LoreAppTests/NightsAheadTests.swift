@@ -88,7 +88,7 @@ final class NightsAheadTests: XCTestCase {
     private func night(_ day: Int, spot: Int? = nil, year: Int = 2026, month: Int = 12) -> [ImportPhoto] {
         let place = Self.bar(spot ?? day)
         return (0..<3).map {
-            ImportPhoto(id: "\(year)-\(month)-\(day)-\($0)", takenAt: at(day, 21, $0 * 5, month: month, year: year),
+            ImportPhoto(id: "\(year)-\(month)-\(day)-\($0)", takenAt: at(day, 21, $0 * 15, month: month, year: year),
                         latitude: place.latitude, longitude: place.longitude, accuracy: 10)
         }
     }
@@ -246,6 +246,7 @@ final class NightsAheadTests: XCTestCase {
         }
         XCTAssertEqual(shown, ["2026-12-10", "2026-12-08", "2025-06-07"], "then the rest, and no night twice")
         XCTAssertEqual(library.starts.count, 2)
+        XCTAssertEqual(m.notSuggested(of: ["2026-12-10", "2026-12-04"]), ["2026-12-04"], "not a night by the photos")
         XCTAssertEqual(m.phase, .done)
     }
 }

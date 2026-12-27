@@ -69,10 +69,9 @@ final class DeepvisionRealNightTests: XCTestCase {
     }
 
     func testOnePhotoAloneIsNoNightInTheLibraryButIsAStopInAFolder() {
-        // A whole library is full of single evening photos that were no night out: a photo-only
-        // night there needs two photos. A folder someone hands over is a night by definition.
+        // A whole library is full of single evening photos that were no night out: a photo-only night
+        // there needs a few places or a while at one (NightRuleTests). A folder someone hands over is a night by definition.
         let one = [photo("a", at(5, 21), door)]
-        XCTAssertEqual(NightImportConfig.standard.minPhotosPerNight, 2)
         XCTAssertTrue(suggest(one).isEmpty)
         XCTAssertEqual(DeepvisionNight.plan(photos: one, timeZone: newYork).stops.map(\.photoIds), [["a"]])
     }
@@ -401,8 +400,8 @@ final class DeepvisionRealNightTests: XCTestCase {
     func testADaytimePhotoThatContinuesNoNightMakesNoNight() {
         // Lunch, on a day with no night before it: nothing.
         XCTAssertTrue(suggest([photo("lunch", at(6, 12, 30), door), photo("lunch2", at(6, 12, 40), door)]).isEmpty)
-        // A lunchtime photo, and an earlier one, both too long after the night's last (it ended at 7:30 PM).
-        let early = [photo("a", at(5, 18), door), photo("b", at(5, 19, 30), east(1500))]
+        // A lunchtime photo, and an earlier one, both too long after the night's last (it ended at 8:30 PM).
+        let early = [photo("a", at(5, 18), door), photo("b", at(5, 20, 30), east(1500))]
         let late = photo("late", at(6, 13), east(900, north: 900))
         let afternoon = photo("afternoon", at(6, 13, 50), east(900, north: 900))
         let nights = suggest(early + [late, afternoon])

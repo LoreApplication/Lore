@@ -755,6 +755,12 @@ final class NightImportModel: ObservableObject {
         await showNext()
     }
 
+    /// Which of `dates`, all within the last look, it didn't suggest. None unless it read every photo.
+    func notSuggested(of dates: [String]) -> Set<String> {
+        guard photoAccess == .allowed, phase != .sources, phase != .working else { return [] }
+        return Set(dates).subtracting(suggested)
+    }
+
     private func read(since oldest: String?) async {
         stopLookingAhead()
         ready = [:]

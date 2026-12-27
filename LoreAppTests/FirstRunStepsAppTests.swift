@@ -215,7 +215,7 @@ final class FirstRunStepsAppTests: XCTestCase {
     }
 }
 
-/// Two photos a night at a made-up spot, every five days back from `noon`.
+/// Three photos a night, over 40 minutes, at a made-up spot, every five days back from `noon`.
 struct MadeUpNightPhotos: ImportPhotoReading {
     static let noon = Date(timeIntervalSince1970: 1_797_786_000)   // 2026-12-20, 12:00 in New York
     let count: Int
@@ -227,8 +227,8 @@ struct MadeUpNightPhotos: ImportPhotoReading {
         (0..<count).flatMap { i -> [ImportPhoto] in
             // 10 PM, five days apart, each about a kilometer from the last: nowhere looks like home.
             let taken = Self.noon.addingTimeInterval(TimeInterval(10 * 3600 - (i + 1) * 5 * 86_400))
-            return (0..<2).map { n in
-                ImportPhoto(id: "made-up-\(i)-\(n)", takenAt: taken.addingTimeInterval(TimeInterval(n * 600)),
+            return (0..<3).map { n in
+                ImportPhoto(id: "made-up-\(i)-\(n)", takenAt: taken.addingTimeInterval(TimeInterval(n * 1200)),
                             latitude: 40.70 + Double(i) * 0.01, longitude: -73.99, accuracy: 10)
             }
         }

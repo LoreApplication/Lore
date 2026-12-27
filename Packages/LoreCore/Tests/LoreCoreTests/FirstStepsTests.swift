@@ -241,13 +241,14 @@ final class FirstStepsTests: XCTestCase {
         let feed = try String(contentsOf: root.appendingPathComponent("LoreApp/Views/FeedView.swift"), encoding: .utf8)
         XCTAssertTrue(feed.contains("if topCard == .joined { JoinedLinkCards("))
         XCTAssertTrue(feed.contains("if topCard == .lastNight { leadCard }"))
-        XCTAssertTrue(feed.contains("showsGuide: topCard == .guide"))
-        XCTAssertTrue(feed.contains("if topCard == .logNight, let logCard {"))
-        XCTAssertTrue(feed.contains("!firstSteps.isActive, topCard == nil { WeekAddRow("))
+        // Nor while a first-open tip is up (`FirstTip`).
+        XCTAssertTrue(feed.contains("showsGuide: topCard == .guide && !tipIsUp"))
+        XCTAssertTrue(feed.contains("if topCard == .logNight, !tipIsUp, let logCard {"))
+        XCTAssertTrue(feed.contains("!firstSteps.isActive, topCard == nil, !tipIsUp { WeekAddRow("))
         // Inviting and finding friends wait for it too: a new feed had three filled buttons at once.
-        XCTAssertTrue(feed.contains("if topCard == nil { inviteAndFindFriends }"))
-        XCTAssertTrue(feed.contains("if topCard == nil {\n            FeedFirstRunCard("))
-        XCTAssertTrue(feed.contains("if topCard == nil {\n            PrimaryButton(title: \"Invite friends\""))
+        XCTAssertTrue(feed.contains("if topCard == nil, !tipIsUp { inviteAndFindFriends }"))
+        XCTAssertTrue(feed.contains("if topCard == nil, !tipIsUp {\n            FeedFirstRunCard("))
+        XCTAssertTrue(feed.contains("if topCard == nil, !tipIsUp {\n            PrimaryButton(title: \"Invite friends\""))
     }
 
     func testTheCopyHasNoCountsOrPressure() {

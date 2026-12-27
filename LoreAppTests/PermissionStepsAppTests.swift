@@ -6,7 +6,7 @@ import LoreCore
 
 /// First run's steps 4 to 6 in the app: the real SHA-256 test vectors, the people step on fake
 /// contacts and a fake server (only hashes are sent), Follow all, the five-pick limit, step 5's
-/// While Using then Always, no location ask at a first run's sign-up, and Not now on
+/// While Using only, no location ask at a first run's sign-up, and Not now on
 /// notifications. All offline.
 @MainActor
 final class PermissionStepsAppTests: XCTestCase {
@@ -379,7 +379,7 @@ final class PermissionStepsAppTests: XCTestCase {
     }
 }
 
-/// Step 5: While Using, then Always straight after (Ben's pick), and no ask at a first run's
+/// Step 5: While Using and nothing else (Noah, Dec 27 2026), and no ask at a first run's
 /// sign-up, so the step's own screen comes first.
 @MainActor
 final class FirstRunLocationAskTests: XCTestCase {
@@ -416,21 +416,21 @@ final class FirstRunLocationAskTests: XCTestCase {
         XCTAssertEqual(fake.permissionRequests, 0, "step 5 asks, after its own screen")
     }
 
-    func testWhileUsingThenAlwaysRightAfter() {
+    /// Regression: sign-up asked for While Using, then Always, then motion. It's one ask now, whatever
+    /// iOS reports afterwards, at launch or back in front.
+    func testSignUpAsksForWhileUsingOnly() {
         let answers = location.authorizationAnswers
         XCTAssertTrue(location.requestForFirstRun())
         XCTAssertEqual(fake.permissionRequests, 1)
-        XCTAssertEqual(fake.alwaysRequests, 0)
 
         fake.authorizationStatus = .authorizedWhenInUse
         location.authorizationChanged(.authorizedWhenInUse)
-        XCTAssertEqual(fake.alwaysRequests, 1, "Always is asked straight after While Using")
-        XCTAssertTrue(store.systemPromptShown, "so the row never offers it again")
+        location.authorizationChanged(.authorizedWhenInUse)
+        location.sessionDidStart()
+        XCTAssertEqual(fake.alwaysRequests, 0)
+        XCTAssertFalse(store.systemPromptShown, "the page after the first night can still ask")
+        XCTAssertEqual(location.nudgeAccess, .whileUsing(canAskAlways: true))
         XCTAssertGreaterThan(location.authorizationAnswers, answers)
-
-        // iOS's Always answer doesn't ask a third time.
-        location.authorizationChanged(.authorizedAlways)
-        XCTAssertEqual(fake.alwaysRequests, 1)
     }
 
     func testDontAllowAsksNothingMore() {
@@ -445,7 +445,6 @@ final class FirstRunLocationAskTests: XCTestCase {
         fake.authorizationStatus = .authorizedWhenInUse
         XCTAssertFalse(location.requestForFirstRun())
         XCTAssertEqual(fake.permissionRequests, 0)
-        XCTAssertFalse(FirstRunLocationAsk.asksAlwaysNext(after: .authorizedAlways))
         XCTAssertEqual(FirstRunLocationAsk.answer(.denied), .denied)
         XCTAssertEqual(FirstRunLocationAsk.answer(.notDetermined), .notAsked)
     }

@@ -231,7 +231,10 @@ struct AddFlowView: View {
                         .padding(.horizontal, LN.edge).padding(.top, 6).padding(.bottom, 8)
                 }
             case "always":
-                AlwaysLocationPage(onContinue: askAlways)
+                AlwaysLocationPage(onContinue: askAlways, onNotNow: {
+                    PermissionNudgeStore().update { $0.declineAlways(at: Date()) }
+                    isPresented = false
+                })
             case "moment":
                 if let page = momentPage {
                     RankMomentPage(data: page, onDone: {
@@ -469,7 +472,7 @@ struct AddFlowView: View {
         flow.phase = "always"
     }
 
-    /// The page about Always comes after this night, once ever (`PermissionNudgeRule.offersAlways`).
+    /// The page about Always and motion comes after this night, once ever (`PermissionNudgeRule.offersAlways`).
     /// Not when this night had another moment of its own, or one opens as the flow closes: What's
     /// New, New Year's and its Hall of Fame pack.
     private var offersAlways: Bool {
@@ -484,13 +487,13 @@ struct AddFlowView: View {
             now: Date())
     }
 
-    /// Closes the flow. iOS's prompt waits for the sheet to go, so it's over the app.
+    /// Closes the flow. iOS's prompts wait for the sheet to go, so they're over the app.
     private func askAlways() {
         PermissionNudgeStore().update { $0.answerAlways(at: Date()) }
         isPresented = false
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 700_000_000)
-            LocationManager.shared.askFromNudge()
+            await AlwaysThenMotion.ask()
         }
     }
 

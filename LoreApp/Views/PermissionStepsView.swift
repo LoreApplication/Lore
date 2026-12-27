@@ -287,32 +287,7 @@ struct PermSub: View {
     }
 }
 
-/// An icon, then a line with its bold part (.trust).
-struct PermTrust: View {
-    let symbol: String
-    var iconSize: CGFloat = 18
-    let lead: String
-    var bold: String? = nil
-    var tail: String? = nil
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: symbol).font(.system(size: iconSize * 0.8, weight: .semibold))
-                .foregroundColor(PermStyle.text).frame(width: iconSize, height: iconSize).padding(.top, 1)
-                .accessibilityHidden(true)
-            (Text(lead).foregroundColor(PermStyle.text2)
-             + Text(bold.map { " " + $0 } ?? "").fontWeight(.semibold).foregroundColor(PermStyle.text)
-             + Text(tail.map { " " + $0 } ?? "").foregroundColor(PermStyle.text2))
-                .font(PermStyle.sans(13)).lineSpacing(19 - 13 * 1.2)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(width: 345, alignment: .leading)
-        .backdropScrim()
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// The privacy policy, under the contacts privacy line.
+/// The privacy policy: the whole story, for whoever wants it.
 private struct PermPrivacyLink: View {
     let font: Font
 
@@ -326,33 +301,6 @@ private struct PermPrivacyLink: View {
                 .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }
-    }
-}
-
-/// Two rows with a round icon (.bul).
-struct PermBullets: View {
-    let rows: [(symbol: String, title: String, detail: String)]
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(rows.indices, id: \.self) { i in
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: rows[i].symbol).font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(PermStyle.text)
-                        .frame(width: 36, height: 36).background(Circle().fill(PermStyle.fill))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(rows[i].title).font(PermStyle.sans(15, .semibold)).foregroundColor(PermStyle.text)
-                        Text(rows[i].detail).font(PermStyle.sans(14)).foregroundColor(PermStyle.text2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .lineSpacing(19 - 14 * 1.2)
-                    .padding(.top, 1)
-                    .accessibilityElement(children: .combine)
-                }
-            }
-        }
-        .frame(width: 345, alignment: .leading)
-        .backdropScrim()
     }
 }
 
@@ -497,9 +445,6 @@ struct PermissionStepsServices {
     var locationStatus: @MainActor () -> PermissionAnswer = {
         FirstRunLocationAsk.answer(LocationManager.shared.visits.authorizationStatus)
     }
-    var motionStatus: () -> PermissionAnswer = MotionActivityReader.permission
-    /// Asks for Motion & Fitness if iOS hasn't answered. True when Lore can read it.
-    var requestMotion: () async -> Bool = MotionActivityReader.ask
 }
 
 @MainActor
@@ -865,14 +810,6 @@ final class PermissionStepsModel: ObservableObject {
         send(.locationAnswered(granted: services.locationStatus().isYes))
     }
 
-    func turnOnMotion() async {
-        guard !busy else { return }
-        busy = true
-        let granted = await services.requestMotion()
-        busy = false
-        send(.motionAnswered(granted: granted))
-    }
-
     // MARK: After a no
 
     /// "I changed my mind". iOS asks only once, so this opens Lore's page in Settings.
@@ -890,8 +827,6 @@ final class PermissionStepsModel: ObservableObject {
             if Self.answer(services.contactsStatus()).isYes { await findMyPeople() }
         case .placesLater:
             if services.locationStatus().isYes { send(.locationAnswered(granted: true)) }
-        case .motionLater:
-            if services.motionStatus().isYes { send(.motionAnswered(granted: true)) }
         case .notifyDone(on: false):
             if notificationsAllowed { notificationsAnswered(granted: true) }
         default:
@@ -1440,8 +1375,6 @@ struct PermissionStepsView: View {
         case .peopleGoTo: return "goto"
         case .placesPrime: return "places"
         case .placesLater: return "places-later"
-        case .motionPrime: return "motion"
-        case .motionLater: return "motion-later"
         case .notifyPrime: return "notify"
         case .notifyDone(let on): return on ? "notify-on" : "notify-off"
         case .finished: return "finished"
@@ -1456,12 +1389,7 @@ struct PermissionStepsView: View {
         case .peopleGoTo: goTo
         case .placesPrime: places
         case .placesLater:
-            withoutPlaces(title: PermissionStepsCopy.placesLaterTitle, sub: PermissionStepsCopy.placesLaterSubtitle,
-                          symbols: Self.placesLaterSymbols, rows: PermissionStepsCopy.placesLaterRows)
-        case .motionPrime: motion
-        case .motionLater:
-            withoutPlaces(title: PermissionStepsCopy.motionLaterTitle, sub: PermissionStepsCopy.motionLaterSubtitle,
-                          symbols: Self.motionLaterSymbols, rows: PermissionStepsCopy.motionLaterRows)
+            placesLater
         case .notifyPrime: notify
         case .notifyDone(let on): notifyDone(on: on)
         case .finished: EmptyView()
@@ -2068,49 +1996,23 @@ struct PermissionStepsView: View {
             PermTitle(plain: PermissionStepsCopy.placesTitle + "\n", emphasis: PermissionStepsCopy.placesTitleEmphasis)
                 .permAt(24, 108)
             PermSub(text: PermissionStepsCopy.placesSubtitle).permAt(24, 192)
-            PermMapCard(dropped: dropped, labeled: labeled, skyShown: skyShown).permAt(20, 222)
-            PermBullets(rows: [("mappin", PermissionStepsCopy.whileUsingTitle, PermissionStepsCopy.whileUsingDetail),
-                               ("moon", PermissionStepsCopy.alwaysTitle, PermissionStepsCopy.alwaysDetail)])
-                .permAt(24, 520)
-            PermTrust(symbol: "lock", iconSize: 16, lead: PermissionStepsCopy.placesTrust).permAt(24, 664)
+            PermMapCard(dropped: dropped, labeled: labeled, skyShown: skyShown).permAt(20, 268)
+            PermPrivacyLink(font: PermStyle.sans(13)).permAt(24, 646)
             PermCTA(title: PermissionStepsCopy.placesAction, look: model.awaitingLocation ? .disabled : .gradient) {
                 model.turnOnLocation(asked: LocationManager.shared.requestForFirstRun())
             }
             .permAt(24, 716)
+            asksNext
         }
     }
 
-    /// Without location, or without motion: the map with nothing on it, and what you'd go without.
-    private func withoutPlaces(title: String, sub: String, symbols: [String],
-                               rows: [(title: String, detail: String)]) -> some View {
+    /// Without location: the map with nothing on it, and what you'd go without.
+    private var placesLater: some View {
         ZStack(alignment: .topLeading) {
-            PermTitle(plain: title).permAt(24, 108)
-            PermSub(text: sub).permAt(24, 156)
-            PermMapCard(dropped: [], labeled: [], skyShown: false).permAt(20, 196)
-            PermBullets(rows: Self.bullets(symbols, rows)).permAt(24, 520)
+            PermTitle(plain: PermissionStepsCopy.placesLaterTitle).permAt(24, 108)
+            PermSub(text: PermissionStepsCopy.placesLaterSubtitle).permAt(24, 156)
+            PermMapCard(dropped: [], labeled: [], skyShown: false).permAt(20, 268)
             changedMindButtons
-        }
-    }
-
-    static func bullets(_ symbols: [String], _ rows: [(title: String, detail: String)]) -> [(symbol: String, title: String, detail: String)] {
-        zip(symbols, rows).map { (symbol: $0, title: $1.title, detail: $1.detail) }
-    }
-
-    static let placesLaterSymbols = ["moon", "mappin"]
-    static let motionSymbols = ["figure.walk", "lock"]
-    static let motionLaterSymbols = ["car"]
-
-    private var motion: some View {
-        ZStack(alignment: .topLeading) {
-            PermTitle(plain: PermissionStepsCopy.motionTitle + "\n", emphasis: PermissionStepsCopy.motionTitleEmphasis)
-                .permAt(24, 108)
-            PermSub(text: PermissionStepsCopy.motionSubtitle).permAt(24, 192)
-            PermMapCard(dropped: [0, 1, 2], labeled: [0, 1, 2], skyShown: false).permAt(20, 222)
-            PermBullets(rows: Self.bullets(Self.motionSymbols, PermissionStepsCopy.motionRows)).permAt(24, 520)
-            PermCTA(title: PermissionStepsCopy.motionAction, look: model.busy ? .disabled : .gradient) {
-                Task { await model.turnOnMotion() }
-            }
-            .permAt(24, 716)
         }
     }
 
@@ -2221,15 +2123,7 @@ extension PermissionStepsView {
         case .peopleGoTo: largeGoTo
         case .placesPrime: largePlaces
         case .placesLater:
-            largeRows(PermLargeHeader(title: PermissionStepsCopy.placesLaterTitle, sub: PermissionStepsCopy.placesLaterSubtitle),
-                      Self.placesLaterSymbols, PermissionStepsCopy.placesLaterRows)
-        case .motionPrime:
-            largeRows(PermLargeHeader(title: PermissionStepsCopy.motionTitle, emphasis: PermissionStepsCopy.motionTitleEmphasis,
-                                      sub: PermissionStepsCopy.motionSubtitle),
-                      Self.motionSymbols, PermissionStepsCopy.motionRows)
-        case .motionLater:
-            largeRows(PermLargeHeader(title: PermissionStepsCopy.motionLaterTitle, sub: PermissionStepsCopy.motionLaterSubtitle),
-                      Self.motionLaterSymbols, PermissionStepsCopy.motionLaterRows)
+            PermLargeHeader(title: PermissionStepsCopy.placesLaterTitle, sub: PermissionStepsCopy.placesLaterSubtitle)
         case .notifyPrime: largeNotify
         case .notifyDone(let on): largeNotifyDone(on: on)
         case .finished: EmptyView()
@@ -2251,7 +2145,7 @@ extension PermissionStepsView {
     private var largeAsksNext: Bool {
         switch model.screen {
         case .peoplePrime: return model.flow.contacts == .notAsked && !model.matchFailed
-        case .notifyPrime: return true
+        case .placesPrime, .notifyPrime: return true
         default: return false
         }
     }
@@ -2265,13 +2159,9 @@ extension PermissionStepsView {
             if model.matchFailed {
                 PermLargeQuietButton(title: PermissionStepsCopy.goOnWithout) { model.goOnWithoutMatches() }
             }
-        case .peopleLater, .placesLater, .motionLater, .notifyDone(on: false):
+        case .peopleLater, .placesLater, .notifyDone(on: false):
             PermLargeButton(title: PermissionStepsCopy.changedMind, identifier: "perm.changedMind") { changeMind() }
             PermLargeQuietButton(title: PermissionStepsCopy.goOnWithout) { model.send(.next) }
-        case .motionPrime:
-            PermLargeButton(title: PermissionStepsCopy.motionAction, disabled: model.busy) {
-                Task { await model.turnOnMotion() }
-            }
         case .peopleFound:
             PermLargeButton(title: PermissionStepsCopy.next, identifier: "perm.next") { model.send(.next) }
         case .peopleGoTo:
@@ -2451,18 +2341,7 @@ extension PermissionStepsView {
         largeDrawing(PermMapCard.size.width, PermMapCard.size.height) {
             PermMapCard(dropped: dropped, labeled: labeled, skyShown: skyShown)
         }
-        PermLargeLine(symbol: "mappin",
-                      text: PermissionStepsCopy.whileUsingTitle + ". " + PermissionStepsCopy.whileUsingDetail)
-        PermLargeLine(symbol: "moon", text: PermissionStepsCopy.alwaysTitle + ". " + PermissionStepsCopy.alwaysDetail)
-        PermLargeLine(symbol: "lock", text: PermissionStepsCopy.placesTrust)
-    }
-
-    @ViewBuilder private func largeRows(_ header: PermLargeHeader, _ symbols: [String],
-                                        _ rows: [(title: String, detail: String)]) -> some View {
-        header
-        ForEach(Array(zip(symbols, rows).enumerated()), id: \.offset) { _, row in
-            PermLargeLine(symbol: row.0, text: row.1.title + ". " + row.1.detail)
-        }
+        PermPrivacyLink(font: .system(.body))
     }
 
     @ViewBuilder private var largeNotify: some View {
@@ -2683,7 +2562,7 @@ private struct PermAddMorePicker: ViewModifier {
 struct PermissionStepsShot: View {
     static let bases = ["perm-people", "perm-people-later", "perm-people-found", "perm-people-all",
                         "perm-people-limited", "perm-people-goto", "perm-people-goto-picked", "perm-people-goto-search",
-                        "perm-places", "perm-places-later", "perm-motion", "perm-motion-later",
+                        "perm-places", "perm-places-later",
                         "perm-notify", "perm-notify-on", "perm-notify-off"]
     static let screens = bases + bases.map { $0 + "-dark" }
 
@@ -2727,7 +2606,7 @@ struct PermissionStepsShot: View {
         s.follow = { _ in .following }
         s.unfollow = { _ in true }
         s.cancelRequest = { _ in true }
-        let flow = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, motion: .notAsked, notifications: .notAsked)
+        let flow = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, notifications: .notAsked)
         let m = PermissionStepsModel(flow: flow, services: s)
         m.userId = { nil }
         return m
@@ -2781,14 +2660,8 @@ struct PermissionStepsShot: View {
             refuseContacts(); model.send(.next)
         case "perm-places-later":
             refuseContacts(); model.send(.next); model.send(.locationAnswered(granted: false))
-        case "perm-motion":
-            refuseContacts(); model.send(.next); model.send(.locationAnswered(granted: true))
-        case "perm-motion-later":
-            refuseContacts(); model.send(.next); model.send(.locationAnswered(granted: true))
-            model.send(.motionAnswered(granted: false))
         case "perm-notify", "perm-notify-on", "perm-notify-off":
             refuseContacts(); model.send(.next); model.send(.locationAnswered(granted: true))
-            model.send(.motionAnswered(granted: true))
             if base == "perm-notify-on" { model.send(.notificationsAnswered(granted: true)) }
             if base == "perm-notify-off" { model.send(.notificationsAnswered(granted: false)) }
         default:

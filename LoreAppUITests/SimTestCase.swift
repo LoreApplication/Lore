@@ -647,6 +647,9 @@ class SimTestCase: XCTestCase {
         let done = wait(button("share.done"), "the share card, the add flow's last screen",
                         timeout: 20, file: file, line: line)
         tap(done, "Done on the share card", file: file, line: line)
+        // The page about Always and motion, once ever, after the first night (`AlwaysLocationPage`).
+        let notNow = button("always.notNow")
+        if exists(notNow, within: 3) { tap(notNow, "Not now on the page about Always", file: file, line: line) }
     }
 
     /// "Who was there?" (the invite loop's suggestions, Dec 19) closed with Done (nothing added),

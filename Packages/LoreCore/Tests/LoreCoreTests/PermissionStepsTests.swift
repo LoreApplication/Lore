@@ -38,7 +38,7 @@ final class PermissionStepsTests: XCTestCase {
 
     // MARK: Skip paths
 
-    private let all = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, motion: .notAsked,
+    private let all = PermissionStepsFlow(contacts: .notAsked, location: .notAsked,
                                           notifications: .notAsked)
 
     /// Lore never requires a permission: a no to every one still ends on the profile.
@@ -51,10 +51,6 @@ final class PermissionStepsTests: XCTestCase {
         s = all.next(after: s, .locationAnswered(granted: false))
         XCTAssertEqual(s, .placesLater)
         s = all.next(after: s, .next)
-        XCTAssertEqual(s, .motionPrime)
-        s = all.next(after: s, .motionAnswered(granted: false))
-        XCTAssertEqual(s, .motionLater)
-        s = all.next(after: s, .next)
         XCTAssertEqual(s, .notifyPrime)
         s = all.next(after: s, .notificationsAnswered(granted: false))
         XCTAssertEqual(s, .notifyDone(on: false))
@@ -63,15 +59,23 @@ final class PermissionStepsTests: XCTestCase {
 
     /// A screen that asks can't be passed without an answer from iOS.
     func testNoAskCanBeSkipped() {
-        for s in [PermissionScreen.peoplePrime, .placesPrime, .motionPrime, .notifyPrime] {
+        for s in [PermissionScreen.peoplePrime, .placesPrime, .notifyPrime] {
             XCTAssertEqual(all.next(after: s, .next), s)
+        }
+    }
+
+    /// Noah, Dec 27 2026: While Using, then Always, then motion was three asks in a row. Location is one
+    /// ask at sign-up; the other two wait for the first night.
+    func testLocationIsOneAskAtSignUp() {
+        XCTAssertEqual(all.next(after: .placesPrime, .locationAnswered(granted: true)), .notifyPrime)
+        for line in [PermissionStepsCopy.placesTitle, PermissionStepsCopy.placesSubtitle, PermissionStepsCopy.placesLaterSubtitle] {
+            for word in ["always", "motion", "closed"] { XCTAssertFalse(line.lowercased().contains(word), line) }
         }
     }
 
     func testChangingYourMindMovesTheStepOn() {
         XCTAssertEqual(all.next(after: .peopleLater, .contactsAnswered(.allowed, onLore: 2, contacts: 9)), .peopleFound)
-        XCTAssertEqual(all.next(after: .placesLater, .locationAnswered(granted: true)), .motionPrime)
-        XCTAssertEqual(all.next(after: .motionLater, .motionAnswered(granted: true)), .notifyPrime)
+        XCTAssertEqual(all.next(after: .placesLater, .locationAnswered(granted: true)), .notifyPrime)
         XCTAssertEqual(all.next(after: .notifyDone(on: false), .notificationsAnswered(granted: true)), .notifyDone(on: true))
     }
 
@@ -92,11 +96,10 @@ final class PermissionStepsTests: XCTestCase {
 
     /// Already allowed: skipped. Already refused: what you'd go without, as iOS won't ask again.
     func testStepsIOSAlreadyAnswered() {
-        let refused = PermissionStepsFlow(contacts: .denied, location: .denied, motion: .denied, notifications: .denied)
+        let refused = PermissionStepsFlow(contacts: .denied, location: .denied, notifications: .denied)
         XCTAssertEqual(refused.first, .peopleLater)
         XCTAssertEqual(refused.next(after: .peopleLater, .next), .placesLater)
-        XCTAssertEqual(refused.next(after: .placesLater, .next), .motionLater)
-        XCTAssertEqual(refused.next(after: .motionLater, .next), .notifyDone(on: false))
+        XCTAssertEqual(refused.next(after: .placesLater, .next), .notifyDone(on: false))
 
         let locationDone = PermissionStepsFlow(contacts: .notAsked, location: .allowed, notifications: .notAsked)
         XCTAssertEqual(locationDone.next(after: .peopleLater, .next), .notifyPrime)
@@ -390,8 +393,8 @@ private enum PermissionStepsCopyStrings {
     static let all: [String] = [
         PermissionStepsCopy.peopleTitle, PermissionStepsCopy.peopleTitleEmphasis, PermissionStepsCopy.peopleSubtitle,
         PermissionStepsCopy.peopleAction,
-        PermissionStepsCopy.placesLaterTitle, PermissionStepsCopy.placesLaterSubtitle, PermissionStepsCopy.motionTitle,
-        PermissionStepsCopy.motionLaterTitle, PermissionStepsCopy.motionLaterSubtitle, PermissionStepsCopy.changedMind,
+        PermissionStepsCopy.placesLaterTitle, PermissionStepsCopy.placesLaterSubtitle,
+        PermissionStepsCopy.changedMind,
         PermissionStepsCopy.laterTitle, PermissionStepsCopy.laterSubtitle, PermissionStepsCopy.asksNext,
         PermissionStepsCopy.foundTitle, PermissionStepsCopy.foundSubtitle, PermissionStepsCopy.foundSubtitleLimited,
         PermissionStepsCopy.followAll, PermissionStepsCopy.allFollowed, PermissionStepsCopy.addMoreTitle,
@@ -399,7 +402,6 @@ private enum PermissionStepsCopyStrings {
         PermissionStepsCopy.goToTitleEmphasis, PermissionStepsCopy.goToOnLore, PermissionStepsCopy.goToNoMatch,
         PermissionStepsCopy.goToNoMatchLimited, PermissionStepsCopy.goToNobodyYet, PermissionStepsCopy.goToFull, PermissionStepsCopy.goToKept, PermissionStepsCopy.goToSubtitleShort,
         PermissionStepsCopy.placesTitle, PermissionStepsCopy.placesSubtitle,
-        PermissionStepsCopy.whileUsingDetail, PermissionStepsCopy.alwaysDetail, PermissionStepsCopy.placesTrust,
         PermissionStepsCopy.notifyTitle, PermissionStepsCopy.notifySubtitle, PermissionStepsCopy.pushTitle,
         PermissionStepsCopy.pushBody,
         PermissionStepsCopy.notifyOnTitle, PermissionStepsCopy.notifyOffTitle, PermissionStepsCopy.notifyOffSubtitle,

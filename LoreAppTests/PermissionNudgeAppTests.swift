@@ -92,18 +92,30 @@ final class PermissionNudgeAppTests: XCTestCase {
 
     // MARK: The page about Always
 
-    /// Its one button opens iOS's prompt, and there's no way past it (App Review 5.1.1(iv)).
+    /// Continue goes to iOS's prompts, and Not now is as easy (Noah, Dec 27 2026).
     func testThePageSaysWhyAndGoesToIOSsPrompt() throws {
-        var continued = 0
-        try ScreenElements.read(AlwaysLocationPage(onContinue: { continued += 1 }),
+        var continued = 0, declined = 0
+        try ScreenElements.read(AlwaysLocationPage(asksMotion: true, onContinue: { continued += 1 }, onNotNow: { declined += 1 }),
                                 height: XLLayoutProbe.phone.height) { elements in
             let labels = ScreenElements.labels(elements)
             XCTAssertTrue(labels.contains(PermissionNudgeCopy.alwaysPageDetail), "\(labels)")
             let go = try XCTUnwrap(ScreenElements.button(PermissionNudgeCopy.alwaysPageButton, in: elements))
-            XCTAssertNil(ScreenElements.button(PermissionNudgeCopy.close, in: elements))
+            XCTAssertTrue(labels.contains(PermissionNudgeCopy.alwaysPageNext(asksMotion: true)), "\(labels)")
             XCTAssertTrue(go.accessibilityActivate())
+            XCTAssertTrue(try XCTUnwrap(ScreenElements.button(PermissionNudgeCopy.close, in: elements)).accessibilityActivate())
         }
         XCTAssertEqual(continued, 1)
+        XCTAssertEqual(declined, 1)
+    }
+
+    /// Motion waits until iOS's location prompt is answered.
+    func testMotionIsAskedAfterAlwaysIsAnswered() async {
+        var order: [String] = []
+        var checks = 0
+        await AlwaysThenMotion.ask(always: { order.append("always") },
+                                   isActive: { checks += 1; if checks == 3 { order.append("answered") }; return checks >= 3 },
+                                   motion: { order.append("motion") }, step: 1_000)
+        XCTAssertEqual(order, ["always", "answered", "motion"])
     }
 
     /// A row left unanswered is still an ask: the page about Always waits for another day.
@@ -114,7 +126,7 @@ final class PermissionNudgeAppTests: XCTestCase {
                                              now: AutoDraftShots.morning.addingTimeInterval(600))
         }
         XCTAssertTrue(offers())
-        try ScreenElements.read(logScreen(sources(location: whileUsing))) { _ in }
+        try ScreenElements.read(logScreen(sources(location: .notAsked))) { _ in }
         XCTAssertFalse(offers())
     }
 
@@ -152,7 +164,7 @@ final class PermissionNudgeAppTests: XCTestCase {
         fake.authorizationStatus = .authorizedWhenInUse
         XCTAssertEqual(location.nudgeAccess, .whileUsing(canAskAlways: true))
         location.authorizationChanged(.authorizedWhenInUse)
-        XCTAssertEqual(fake.alwaysRequests, 1, "Always straight after, as first run does")
+        XCTAssertEqual(fake.alwaysRequests, 1, "Always straight after")
         XCTAssertEqual(location.nudgeAccess, .whileUsing(canAskAlways: false))
         location.askFromNudge()
         XCTAssertEqual(fake.alwaysRequests, 1, "iOS shows it once")

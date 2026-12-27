@@ -46,10 +46,6 @@ public enum PermissionScreen: Equatable, Sendable {
     case placesPrime
     /// Don't Allow on location.
     case placesLater
-    /// Motion & Fitness, still part of step 5: a stop, or just the ride there.
-    case motionPrime
-    /// Don't Allow on motion.
-    case motionLater
     /// "The morning after."
     case notifyPrime
     /// "You're set." (on), or what you'd go without (off). Both open the profile.
@@ -60,7 +56,7 @@ public enum PermissionScreen: Equatable, Sendable {
     public var step: PermissionStep? {
         switch self {
         case .peoplePrime, .peopleLater, .peopleFound, .peopleGoTo: return .people
-        case .placesPrime, .placesLater, .motionPrime, .motionLater: return .places
+        case .placesPrime, .placesLater: return .places
         case .notifyPrime, .notifyDone: return .notifications
         case .finished: return nil
         }
@@ -78,8 +74,6 @@ public enum PermissionEvent: Equatable, Sendable {
     case goToDone
     /// iOS answered the location ask, or it was changed in Settings.
     case locationAnswered(granted: Bool)
-    /// iOS answered the motion ask, or it was changed in Settings.
-    case motionAnswered(granted: Bool)
     /// iOS answered the notifications ask.
     case notificationsAnswered(granted: Bool)
 }
@@ -90,15 +84,11 @@ public enum PermissionEvent: Equatable, Sendable {
 public struct PermissionStepsFlow: Equatable, Sendable {
     public let contacts: PermissionAnswer
     public let location: PermissionAnswer
-    /// `.allowed` on a phone that doesn't keep motion, so nothing is asked there.
-    public let motion: PermissionAnswer
     public let notifications: PermissionAnswer
 
-    public init(contacts: PermissionAnswer, location: PermissionAnswer, motion: PermissionAnswer = .allowed,
-                notifications: PermissionAnswer) {
+    public init(contacts: PermissionAnswer, location: PermissionAnswer, notifications: PermissionAnswer) {
         self.contacts = contacts
         self.location = location
-        self.motion = motion
         self.notifications = notifications
     }
 
@@ -118,9 +108,6 @@ public struct PermissionStepsFlow: Equatable, Sendable {
         Self.screen(location, ask: .placesPrime, refused: .placesLater, after: afterPlaces)
     }
     private var afterPlaces: PermissionScreen {
-        Self.screen(motion, ask: .motionPrime, refused: .motionLater, after: afterMotion)
-    }
-    private var afterMotion: PermissionScreen {
         Self.screen(notifications, ask: .notifyPrime, refused: .notifyDone(on: false), after: .finished)
     }
 
@@ -151,10 +138,6 @@ public struct PermissionStepsFlow: Equatable, Sendable {
             return granted ? afterPlaces : .placesLater
         case (.placesLater, .next):
             return afterPlaces
-        case (.motionPrime, .motionAnswered(let granted)), (.motionLater, .motionAnswered(let granted)):
-            return granted ? afterMotion : .motionLater
-        case (.motionLater, .next):
-            return afterMotion
         case (.notifyPrime, .notificationsAnswered(let granted)),
              (.notifyDone(on: false), .notificationsAnswered(let granted)):
             return .notifyDone(on: granted)
@@ -496,14 +479,10 @@ public enum PermissionStepsCopy {
     public static let goToKept = "Kept for your night"
 
     // 5 · Your places
-    public static let placesTitle = "Lore can fill in your"
-    public static let placesTitleEmphasis = "night for you."
-    public static let placesSubtitle = "Your location: where you went, and when."
-    public static let whileUsingTitle = "While using"
-    public static let whileUsingDetail = "Names the bar you're at when you log."
-    public static let alwaysTitle = "Always"
-    public static let alwaysDetail = "Notices where you stopped, so the morning after is already written."
-    public static let placesTrust = "Places you stop, never your route. Friends never see where you are."
+    public static let placesTitle = "Find the bar"
+    public static let placesTitleEmphasis = "you're at."
+    /// While Using only. Always and motion come after the first night (`AlwaysLocationPage`).
+    public static let placesSubtitle = "Places near you come up when you log. Friends never see where you are."
     public static let placesAction = "Continue"
     /// The three stops on the map, in the night's order.
     public static let placesStops: [(name: String, time: String)] = [
@@ -511,24 +490,7 @@ public enum PermissionStepsCopy {
     ]
 
     public static let placesLaterTitle = "Without location"
-    public static let placesLaterSubtitle = "You'd fill in your nights by hand."
-    public static let placesLaterRows: [(title: String, detail: String)] = [
-        ("No night waiting for you", "Lore writes it from where you stopped."),
-        ("No bar names filled in", "You'd search for each stop yourself."),
-    ]
-    public static let motionTitle = "A stop, or just"
-    public static let motionTitleEmphasis = "the ride there."
-    public static let motionSubtitle = "Your phone's motion tells the two apart."
-    public static let motionRows: [(title: String, detail: String)] = [
-        ("Still, walking or riding", "That's all Lore looks at, and only for the night it's writing."),
-        ("Stays on your phone", "It's never saved or sent."),
-    ]
-    public static let motionAction = "Continue"
-    public static let motionLaterTitle = "Without motion"
-    public static let motionLaterSubtitle = "Lore guesses your stops from less."
-    public static let motionLaterRows: [(title: String, detail: String)] = [
-        ("More to tidy up", "A long red light can look like a stop."),
-    ]
+    public static let placesLaterSubtitle = "You'd search for each stop yourself."
 
     // 6 · The morning after. iOS's prompt comes next, so it names everything Lore sends: the morning
     // reminder, the evening photo one, and friends' nights (`push-notify`, one each). It used to say

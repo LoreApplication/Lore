@@ -294,6 +294,10 @@ struct FeedView: View {
         }
         .signedPhotoReload(id: 0) { await resignPhotos() }
         .onChange(of: visit) { _, _ in Task { await refresh() } }
+        .onReceive(NotificationCenter.default.publisher(for: .ownNightClosed)) { note in
+            guard let id = note.object as? String else { return }
+            Task { await reloadOwnNight(id) }
+        }
         // Explore's cards lead with these nights' photos (ExplorePhotos.swift): no second fetch.
         .onChange(of: posts.allPhotoURLs, initial: true) { _, _ in ExplorePhotoIndex.shared.record(posts) }
         // Explore's week sections read the feed's nights (neighbourhoods, favorites, "often next").
@@ -612,15 +616,7 @@ struct FeedView: View {
             let previous = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             posts = nights.map { night in
                 var post = night.toFeedPost()
-                if let old = previous[post.id] {
-                    post.likes = old.likes
-                    post.likedByMe = old.likedByMe
-                    post.comments = old.comments
-                    post.reactions = old.reactions
-                    post.myReaction = old.myReaction
-                    post.hallOfFame = old.hallOfFame
-                    post.hallOfFamePeople = old.hallOfFamePeople
-                }
+                if let old = previous[post.id] { post.keepSocial(of: old) }
                 return post
             }
             followedIds = ids
@@ -716,6 +712,21 @@ struct FeedView: View {
         } while refreshQueued
         isRefreshing = false
         showsRefresh = false
+    }
+
+    /// Your own night was open: its card shows what it says now, or goes when you deleted it.
+    @MainActor
+    private func reloadOwnNight(_ id: String) async {
+        if MyNightsSnapshot.shared.db.ownNightId(id) == nil, OnlyMeHost.model?.serverLibraryApplied == true {
+            posts.removeAll { $0.nightId == id }
+        } else if let night = try? await SupabaseAPI.shared.fetchFeedNight(id: id),
+                  let i = posts.firstIndex(where: { $0.nightId == id }) {
+            var fresh = night.toFeedPost()
+            fresh.keepSocial(of: posts[i])
+            posts[i] = fresh
+        }
+        // The recap and On this day read your nights from here.
+        if weekOwn.loaded { await weekOwn.refresh() }
     }
 
     /// Following or unfollowing in Find Friends changes whose nights belong here.
@@ -1313,6 +1324,19 @@ private struct ShotScrollTarget: UIViewRepresentable {
 
 // MARK: - Post card
 
+extension FeedPost {
+    /// The counts, reactions and Hall of Fame marks already on the card: they come in requests of their own.
+    mutating func keepSocial(of old: FeedPost) {
+        likes = old.likes
+        likedByMe = old.likedByMe
+        comments = old.comments
+        reactions = old.reactions
+        myReaction = old.myReaction
+        hallOfFame = old.hallOfFame
+        hallOfFamePeople = old.hallOfFamePeople
+    }
+}
+
 /// The "✦ rank context" line shows only when there is something to say. An empty one left a lone
 /// icon whose frame ran into the stop line below it at accessibility text sizes (#169 preview).
 func feedShowsRankContext(_ text: String) -> Bool {
@@ -1344,7 +1368,7 @@ struct FeedPostCard: View {
 
     /// The night page, abbreviated (`NightBriefCard`, Noah, Dec 23): the photo beside the route's
     /// map on the night's sky, the name and score, who and when, the stops. A tap opens the full
-    /// night (`FeedNightSkyPage`), which grows out of the card; the photo count opens the photos.
+    /// night (`OpenedFeedNight`), which grows out of the card; the photo count opens the photos.
     /// Under it the feed's own footer (`FeedNightFooter`). A night whose date isn't known has no
     /// sky, so no full page: its card has the photos and the footer.
     var body: some View {
@@ -1362,7 +1386,12 @@ struct FeedPostCard: View {
         .fullScreenCover(isPresented: $showPhotos) {
             PhotoPagerView(urls: photos, startIndex: 0)
         }
-        .fullScreenCover(isPresented: $expanded) { expandedPage }
+        .fullScreenCover(isPresented: $expanded, onDismiss: {
+            // Your own night may have been edited or deleted in there.
+            if Self.isOwn(post), let id = post.nightId {
+                NotificationCenter.default.post(name: .ownNightClosed, object: id)
+            }
+        }) { expandedPage }
     }
 
     // MARK: Opening the night
@@ -1387,8 +1416,8 @@ struct FeedPostCard: View {
 
     @ViewBuilder private var expandedPage: some View {
         if let moment = Self.skyMoment(post) {
-            FeedNightSkyPage(post: $post, showScore: showScore, moment: moment, style: expandStyle,
-                             onClose: { setExpanded(false) })
+            OpenedFeedNight(post: $post, showScore: showScore, moment: moment, style: expandStyle,
+                            onClose: { setExpanded(false) })
                 .modifier(NightSkyZoomDestination(id: post.id, namespace: zoom, zooms: expandStyle == .zoom))
         }
     }
@@ -1679,6 +1708,51 @@ struct FeedNightFooter: View {
 }
 
 // MARK: - The full V4 night
+
+extension Notification.Name {
+    /// Your own night was closed, opened from a feed card. `object` is its id.
+    static let ownNightClosed = Notification.Name("LoreOwnNightClosed")
+}
+
+/// A feed card opened: your own night is its own page (`NightRecapView`), with Edit, Add photos,
+/// Re-rank, Who was there and Delete; anyone else's is the feed's. Your own before your nights have
+/// loaded is the feed's too.
+struct OpenedFeedNight: View {
+    @Binding var post: FeedPost
+    let showScore: Bool
+    let moment: NightSkyMoment
+    let style: NightSkyV4Expand.Style
+    let onClose: () -> Void
+    private let model: AppModel?
+    /// Set as it opens, so deleting the night there doesn't swap the page while it closes.
+    @State private var ownId: String?
+
+    @MainActor
+    init(post: Binding<FeedPost>, showScore: Bool, moment: NightSkyMoment, style: NightSkyV4Expand.Style,
+         model: AppModel? = OnlyMeHost.model, onClose: @escaping () -> Void) {
+        _post = post
+        self.showScore = showScore
+        self.moment = moment
+        self.style = style
+        self.model = model
+        self.onClose = onClose
+        _ownId = State(initialValue: Self.ownId(post.wrappedValue, model: model))
+    }
+
+    @MainActor
+    static func ownId(_ post: FeedPost, model: AppModel?) -> String? {
+        FeedPostCard.isOwn(post) ? model?.db.ownNightId(post.nightId) : nil
+    }
+
+    var body: some View {
+        if let ownId, let model {
+            NightRecapView(eveningId: ownId, model: model,
+                           isPresented: Binding(get: { true }, set: { if !$0 { onClose() } }))
+        } else {
+            FeedNightSkyPage(post: $post, showScore: showScore, moment: moment, style: style, onClose: onClose)
+        }
+    }
+}
 
 /// A feed night open as the full V4 night view (Noah, Launch 1.1): the sky block with the photo
 /// on it as a print, the date, the name, the score and who; then everything the card's footer

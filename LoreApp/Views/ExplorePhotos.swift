@@ -165,12 +165,16 @@ struct ExploreAppleMapsTag: View {
     /// The same on a picture too small for the tag: across its foot. 10 pt at the standard text size,
     /// about what Apple sets "Legal" at on its maps, growing with the text as far as the picture is wide.
     struct Strip: View {
-        static let inset: CGFloat = 3
+        /// The words are 59 pt wide at the standard text size, so 64 pt pictures leave 2 each side.
+        static let inset: CGFloat = 2
+        /// How far the words may shrink to stay whole. At the largest text they're about 3.7 times
+        /// as wide, on an 80 pt picture (`ListsSavedCard.stackedSide`): 0.4 cut them off.
+        static let minimumScale: CGFloat = 0.3
 
         var body: some View {
             Text("Apple Maps")
                 .scaledFont(size: 10, weight: .semibold).foregroundColor(.white)
-                .lineLimit(1).minimumScaleFactor(0.4)
+                .lineLimit(1).minimumScaleFactor(Self.minimumScale)
                 .padding(.horizontal, Self.inset).padding(.vertical, 2)
                 .frame(maxWidth: .infinity)
                 .background(.black.opacity(0.6))

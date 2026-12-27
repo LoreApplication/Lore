@@ -118,6 +118,11 @@ final class ListsHomeTests: XCTestCase {
             let tag = XLLayoutProbe.fittingSize(ExploreAppleMapsTag.Strip(), width: side, size: size)
             XCTAssertLessThanOrEqual(tag.width, side + 0.5, "\(size)")
             XCTAssertLessThan(tag.height, side / 2, "\(size): the picture still shows")
+            // The tag is as wide as the picture even with its words cut off, so measure them too.
+            let whole = Text("Apple Maps").scaledFont(size: 10, weight: .semibold).fixedSize()
+            XCTAssertLessThanOrEqual(XLLayoutProbe.fittingSize(whole, width: 500, size: size).width
+                                        * ExploreAppleMapsTag.Strip.minimumScale,
+                                     side - 2 * ExploreAppleMapsTag.Strip.inset, "\(size): shrunk, never cut off")
         }
         // At the standard size it isn't shrunk to fit.
         let words = Text("Apple Maps").font(.system(size: 10, weight: .semibold)).fixedSize()

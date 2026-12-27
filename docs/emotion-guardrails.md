@@ -57,13 +57,6 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - It's gone for good after 3 nights and one person, or after a month (`FirstSteps` in LoreCore).
 - Only one card asks for something at the top of the feed (`FeedTopCard`).
 
-### The full first pages
-- **Evoke:** "I want that" ("This is Riley's lore. What's yours?"). **Avoid:** a tutorial, and any doubt whose page it is.
-- The first time a new account opens You, it's a made-up person's six months of nights. It lets go calmly, a few pieces at a time, into their own page with "What's yours?" over it and the page's own one button (Noah, Dec 23 2026; `LoreIntro` in LoreCore). The feed does the same once, shorter, if nothing's in it.
-- No steps, arrows, tips, Next or Skip. Any touch moves it along, the nav always works, and leaving ends it. Once per account, only where the account was made, never for someone with 3 nights.
-- Their name is on it, with the Example tag. It's all in the app: nothing is loaded, saved, counted or opened.
-- Slow fades only. Reduce Motion gets one fade; VoiceOver gets one sentence, then the real page.
-
 ### Profile
 - **Evoke:** self-expression. **Avoid:** a popularity contest.
 - No follower or following counts on any profile, yours or a friend's (copy lint checks this).

@@ -150,14 +150,6 @@ struct FeedView: View {
                        nightOwnerIds: posts.map(\.ownerId), hasMore: hasMore)
     }
 
-    /// For the full feed a new account sees once: whether there's nothing here but the first night's
-    /// outline. Nil until that's known.
-    private var hasNothingYet: Bool? {
-        guard !isLoading, loadError == nil else { return nil }
-        guard posts.isEmpty, topCard != .joined, topCard != .lastNight, topCard != .logNight else { return false }
-        return !hasMore && emptyState != .none && firstSteps.isDrawn(.night) ? true : nil
-    }
-
     var body: some View {
         // Where the hint cards and People you might know go among the nights (`feedLayout`).
         let flags = FeatureFlags.current
@@ -281,7 +273,6 @@ struct FeedView: View {
             }
         }
         .loaderFades(isLoading)
-        .modifier(FeedIntroOverlay(isEmpty: hasNothingYet))
         .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM)
         .padding(.bottom, TabBarClearance.bottom)
         .background(alignment: .top) {
@@ -460,7 +451,7 @@ struct FeedView: View {
 
     /// Following nobody: two ways to find friends, and "Invite friends" as the screen's one primary
     /// button. While a card above is asking something, that's the one thing to do, and all of this
-    /// waits. What a full feed looks like shows once, on the first visit (LoreIntroStore.swift).
+    /// waits.
     @ViewBuilder private var firstRun: some View {
         if topCard == nil {
             FeedFirstRunCard(

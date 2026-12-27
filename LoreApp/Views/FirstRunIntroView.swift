@@ -261,7 +261,7 @@ private struct IntroNightCard: View {
 }
 
 /// Out-of-focus lights standing in for a night's photo: drawn, so nothing is bundled. The lights
-/// grow with the picture (the intro's is 64 pt; `IntroPhoto` fills whole cards).
+/// grow with the picture (the intro's is 64 pt).
 struct IntroNightLights: View {
     let index: Int
 

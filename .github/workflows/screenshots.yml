@@ -205,7 +205,7 @@ jobs:
                       print(d["udid"])' "$SIM_NAME"); do
             xcrun simctl uninstall "$UDID" com.noahbutler.LoreApp || true
           done
-          SCREENS="clip-night clip-shared clip-who clip-ask clip-take clip-done clip-asked clip-night-light clip-who-light clip-take-light clip-done-light" \
+          SCREENS="clip-night clip-shared clip-who clip-ask clip-take clip-done clip-asked clip-invite clip-night-light clip-who-light clip-take-light clip-done-light" \
             SIZES="large" bash scripts/ci-screenshots.sh "$CLIP" screenshots/clip
 
       - name: Upload screenshots

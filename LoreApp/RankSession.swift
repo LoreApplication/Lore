@@ -40,6 +40,8 @@ struct StopDraft: Identifiable {
     /// False for a saved stop that has no time (Edit Night). `timeMinutes` is then only its place on
     /// the timeline, and is never saved. Moving the time gives it one.
     var hasTime: Bool = true
+    /// Its place was changed (`changePlace`): Edit night saves the new map spot too, or none.
+    var placeChanged = false
     /// Lore filled this stop in by itself, and for which night. Changing its place, time, photos, star
     /// or take, or checking a best guess, makes it the person's (`checked`). Nil on every other stop.
     /// Set it last: the changes above count from then on.
@@ -59,8 +61,48 @@ extension StopDraft {
             last = v.timeMinutes ?? last
             return StopDraft(tmpId: v.id, name: v.name, category: v.category,
                              highlight: highlights.contains(v.id), subtype: v.subtype, area: v.area,
-                             price: v.price, timeMinutes: last, hasTime: v.timeMinutes != nil)
+                             price: v.price, timeMinutes: last, latitude: v.latitude, longitude: v.longitude,
+                             hasTime: v.timeMinutes != nil)
         }
+    }
+}
+
+extension StopDraft {
+    /// Another place for the same stop: its name and everything about where it is. The stop keeps its
+    /// id, time, photos, star and take. The place was picked by hand, so it's no longer a guess, or
+    /// something Lore filled in.
+    mutating func changePlace(to place: StopDraft) {
+        name = place.name
+        category = place.category
+        subtype = place.subtype
+        area = place.area
+        price = place.price
+        pending = place.pending
+        latitude = place.latitude
+        longitude = place.longitude
+        placeChanged = true
+        bestGuess = false
+        guessAlternatives = []
+        fill = nil
+    }
+}
+
+extension Array where Element == StopDraft {
+    /// Puts `place` on the night as a stop of its own, or on the stop `replacing`. Returns the id of
+    /// the stop that has it.
+    mutating func putPlace(_ place: StopDraft, replacing: String?) -> String {
+        guard let replacing, let i = firstIndex(where: { $0.tmpId == replacing }) else {
+            append(place)
+            return place.tmpId
+        }
+        self[i].changePlace(to: place)
+        return replacing
+    }
+
+    /// The stop `id`, while it's still waiting for the details of the place `name`. Nil once it's off
+    /// the night, or was changed to another place since: that one's details are the ones to keep.
+    func lookingUp(_ name: String, on id: String) -> Int? {
+        firstIndex { $0.tmpId == id && $0.pending && $0.name == name }
     }
 }
 

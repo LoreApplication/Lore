@@ -31,7 +31,9 @@ The clip is invoked by Lore's invite page URLs, the same ones Universal Links us
 - `https://loreapplication.github.io/Lore/invite.html?code=<code>&t=<claim token>#from=Noah&title=...` (a personal link, "Noah added you to this night")
 - `https://loreapplication.github.io/Lore/invite.html?night=<id>&code=<code>&s=<share token>#title=...&when=...&stop=...` (a share from #357, "Were you here?")
 
-`ClipLink.parse` (LoreCore) reads them. The text after `#` shows at once while the night loads; the server's answer (`clip-night`) replaces it. The owner's invite code (`code`), when the link has one, credits the owner for a brand-new account, as at sign-up; an account can be made without it.
+A plain invite (`?code=<code>#user=noah`, no night in it) shows who it's from and the App Store overlay, with no network call.
+
+`ClipLink.parse` (LoreCore) reads the two night links. The text after `#` shows at once while the night loads; the server's answer (`clip-night`) replaces it. The owner's invite code (`code`), when the link has one, credits the owner for a brand-new account, as at sign-up; an account can be made without it.
 
 ### Files
 

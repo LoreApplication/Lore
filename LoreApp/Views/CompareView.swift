@@ -120,6 +120,7 @@ struct CompareView: View {
                       shareTitle: ourNYEDate == nil ? "Share the comparison" : "Share the verdict",
                       onClose: { isPresented = false }, onShare: shareAction) {
             content
+            rankYours
         }
         .loaderFades(loading && sides.isEmpty)
         .padding(18)
@@ -164,6 +165,16 @@ struct CompareView: View {
             OurNYECard(sides: sides, nightDate: ourNYEDate)
         } else {
             CompareCards(sides: sides)
+        }
+    }
+
+    /// You added your side and haven't ranked it: there's nothing of yours to compare until you do.
+    @ViewBuilder private var rankYours: some View {
+        if let app = OnlyMeHost.model, let copy = RankedCopies.copy(of: sourceNightId),
+           YourSide.toRank(copy: copy, in: app.db) != nil {
+            RankYourSideButton(model: app, nightDate: nightDate ?? "", copyId: { copy },
+                               onClosed: { Task { await load() } })
+                .padding(.top, Theme.spaceLG)
         }
     }
 

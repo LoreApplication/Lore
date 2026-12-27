@@ -129,6 +129,20 @@ final class ActivityInboxTests: XCTestCase {
         }
     }
 
+    /// A reply on someone else's night (20261227210000_activity_replies.sql).
+    func testACommentOnAnothersNightOpensItsCommentsAndIsNeverCalledYours() {
+        func comment(owner: String, title: String?) -> ActivityRow {
+            ActivityInbox.rows([ActivityEvent(id: "comment:1", kind: .comment, createdAt: now, actorId: "sam",
+                                              actorUsername: "sam", nightId: "n1", nightOwnerId: owner,
+                                              nightTitle: title)])[0]
+        }
+        let theirs = comment(owner: "maya", title: "")
+        XCTAssertEqual(theirs.target, .comments(nightId: "n1"))
+        XCTAssertEqual(ActivityInbox.text(theirs, me: "me").title, "a night")
+        XCTAssertEqual(ActivityInbox.text(comment(owner: "ME", title: ""), me: "me").title, "your night")
+        XCTAssertEqual(ActivityInbox.text(comment(owner: "maya", title: "Dante"), me: "me").title, "Dante")
+    }
+
     func testWhatEachRowOpens() {
         XCTAssertEqual(ActivityInbox.rows([ev("a", .like, ago: 1)])[0].target, .night(id: "n1", isYours: true))
         XCTAssertEqual(ActivityInbox.rows([ev("a", .comment, ago: 1)])[0].target, .comments(nightId: "n1"))

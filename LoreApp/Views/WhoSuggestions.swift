@@ -218,6 +218,63 @@ final class NightSharer: ObservableObject {
     #endif
 }
 
+/// "Text the link" on a saved night (`TextNightLink`): Messages with the night's link and nobody
+/// picked. Quiet, under the screen's own button.
+struct TextNightLinkButton: View {
+    @StateObject private var sharer: NightSharer
+
+    init(nightId: String, maker: NightShareLinkMaker = .live) {
+        _sharer = StateObject(wrappedValue: NightSharer(nightId: nightId, maker: maker, storyOffered: false))
+    }
+
+    /// The link alone: with no link to send it says so, and never sends a picture instead.
+    static func send(_ sharer: NightSharer) async { await sharer.messages(card: nil) }
+
+    var body: some View {
+        VStack(spacing: Theme.spaceXS) {
+            Button {
+                FaceliftHaptics.answer()
+                Task { await Self.send(sharer) }
+            } label: {
+                HStack(spacing: Theme.spaceSM) {
+                    if sharer.busy {
+                        ProgressView().accessibilityHidden(true)
+                    } else {
+                        Image(systemName: "message").accessibilityHidden(true)
+                    }
+                    Text(sharer.busy ? TextNightLink.making : TextNightLink.title)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(Theme.body).fontWeight(.semibold)
+                .foregroundColor(Theme.textSecondary)
+                .frame(maxWidth: .infinity, minHeight: Theme.minTarget)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(sharer.busy)
+            .accessibilityLabel(sharer.busy ? TextNightLink.making : TextNightLink.title)
+            .accessibilityIdentifier("night.textLink")
+            if let note = sharer.note {
+                Text(note).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("night.textLink.note")
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .failureHaptic(sharer.note)
+        .sheet(item: $sharer.compose) { draft in
+            MessageComposer(recipients: draft.recipients, message: draft.message) { _ in sharer.compose = nil }
+                .ignoresSafeArea()
+        }
+        .sheet(item: $sharer.shareItems) { shared in
+            ShareSheet(items: shared.items) { _ in sharer.shareItems = nil }
+                .presentationDetents([.medium, .large])
+        }
+    }
+}
+
 /// "Send" next to someone not on Lore: Messages with their own invite (their claim token), so
 /// opening it claims their spot at once.
 @MainActor

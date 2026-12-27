@@ -51,4 +51,40 @@ final class InviteTests: XCTestCase {
             XCTAssertTrue(message.hasPrefix("Join me on Lore"))
         }
     }
+
+    // MARK: A plain invite, opened by someone who has Lore
+
+    func testThePlainLinkSaysWhoSentIt() throws {
+        let link = Invite.link(code: "AB12CD", username: "noah_b.1")
+        XCTAssertEqual(link, Invite.baseURL + "?code=AB12CD#user=noah_b.1")
+        XCTAssertTrue(Invite.message(code: "AB12CD", username: "noah").hasSuffix("?code=AB12CD#user=noah"))
+        XCTAssertEqual(PlainInvite.from(try XCTUnwrap(URL(string: link))), PlainInvite(code: "AB12CD", username: "noah_b.1"))
+        XCTAssertEqual(InviteLink.parse(pasted: "Tap my link: \(link)")?.code, "AB12CD", "still an invite when pasted")
+        for bad in ["", "no ah", "a&b", "<b>", String(repeating: "a", count: 41)] {
+            XCTAssertEqual(Invite.link(code: "AB12CD", username: bad), Invite.link(code: "AB12CD"), bad)
+        }
+    }
+
+    func testPlainInviteReadsOnlyInvitesWithNoNight() throws {
+        func read(_ s: String) throws -> PlainInvite? { PlainInvite.from(try XCTUnwrap(URL(string: s))) }
+        let base = Invite.baseURL
+        XCTAssertEqual(try read("lore://invite/ab12cd"), PlainInvite(code: "AB12CD", username: nil))
+        XCTAssertEqual(try read(base + "?code=AB12CD#user=a%20b"), PlainInvite(code: "AB12CD", username: nil))
+        XCTAssertNil(try read(base))
+        XCTAssertNil(try read(base + "?code=AB12CD&t=0123456789abcdef0123456789abcdef"))
+        XCTAssertNil(try read(base + "?code=AB12CD&night=6b1f0000-0000-4000-8000-000000000001"))
+    }
+
+    func testYourOwnLinkIsYours() {
+        let invite = PlainInvite(code: "AB12CD", username: "Noah")
+        XCTAssertTrue(invite.isFrom(code: nil, username: "noah"))
+        XCTAssertTrue(invite.isFrom(code: "ab12cd", username: "sam"))
+        XCTAssertFalse(invite.isFrom(code: "ZZ99", username: "sam"))
+        XCTAssertFalse(PlainInvite(code: "AB12CD", username: nil).isFrom(code: nil, username: nil))
+    }
+
+    func testTheClipSaysWhoAPlainInviteIsFrom() {
+        XCTAssertEqual(ClipCopy.inviteTitle(from: "noah"), "@noah invited you to Lore")
+        XCTAssertEqual(ClipCopy.inviteTitle(from: nil), "You're invited to Lore")
+    }
 }

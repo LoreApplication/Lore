@@ -315,6 +315,11 @@ struct AddToMyNightView: View {
                             .accessibilityHint("Takes the stops back off your night")
                     }
                 }
+                if let app = OnlyMeHost.model, let date = model.display?.date {
+                    RankYourSideButton(model: app, nightDate: date,
+                                       copyId: { model.myNightId ?? RankedCopies.copy(of: model.sourceNightId) },
+                                       getReady: { await model.addNow() })
+                }
             case .failed:
                 Text(model.error ?? "Couldn't add them yet.")
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
@@ -327,6 +332,68 @@ struct AddToMyNightView: View {
         .background(Theme.accentWash)
         .cornerRadius(Theme.radiusLG)
         .transition(.opacity)
+    }
+}
+
+/// "Rank it", after adding your side of a friend's night, until your night is ranked: the same
+/// questions as Re-rank on its own page. The night may still be on its way from the server, so a tap
+/// waits for it.
+struct RankYourSideButton: View {
+    @ObservedObject var model: AppModel
+    let nightDate: String
+    /// Your night, once it's known. Read again while waiting.
+    let copyId: () -> String?
+    var getReady: () async -> Void = {}
+    /// The questions closed, answered or not.
+    var onClosed: () -> Void = {}
+
+    static let title = "Rank it"
+    static let failedMessage = "Your night isn't ready to rank yet. Try again."
+
+    @State private var waiting = false
+    @State private var ranking: IdentifiableStr?
+    @State private var failure: String?
+
+    var body: some View {
+        if ranking != nil || YourSide.offersRank(copy: copyId(), nightDate: nightDate, in: model.db) {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                PrimaryButton(title: Self.title, disabled: waiting, busy: waiting) { Task { await rank() } }
+                    .accessibilityIdentifier("overlap.rankIt")
+                if let failure {
+                    Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .failureHaptic(failure)
+            // "Add your side" on the card behind this turns into "Compare your ranks".
+            .sheet(item: $ranking, onDismiss: {
+                RankedCopiesObserver.shared.changed()
+                onClosed()
+            }) { night in
+                RerankView(target: .night(night.value), model: model,
+                           isPresented: Binding(get: { ranking != nil }, set: { if !$0 { ranking = nil } }))
+            }
+        }
+    }
+
+    @MainActor
+    private func rank() async {
+        guard !waiting, ranking == nil else { return }
+        FaceliftHaptics.play(.open)
+        failure = nil
+        waiting = true
+        defer { waiting = false }
+        await getReady()
+        if model.db.ownNightId(copyId()) == nil { model.reloadAfterServerAdd() }
+        let until = Date().addingTimeInterval(8)
+        while model.db.ownNightId(copyId()) == nil, Date() < until, !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        if let id = YourSide.toRank(copy: copyId(), in: model.db) {
+            ranking = IdentifiableStr(value: id)
+        } else if model.db.ownNightId(copyId()) == nil {
+            failure = Self.failedMessage
+        }
     }
 }
 

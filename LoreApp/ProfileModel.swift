@@ -67,7 +67,7 @@ final class ProfileModel: ObservableObject {
                 bio = LateLoad.field(shown: bio, openedWith: start?.bio, loaded: server.bio)
                 tasteTags = LateLoad.tags(shown: tasteTags, openedWith: start?.tasteTags, loaded: server.tasteTags)
                 // A photo changed while this was out (here or in the photo viewer) is newer.
-                if avatarUrl == photoBefore, editUploadedAvatar == nil { avatarUrl = server.avatarUrl }
+                if avatarUrl == photoBefore, editUploadedAvatar == nil, editRemovedAvatar == nil { avatarUrl = server.avatarUrl }
                 // Cancel goes back to the loaded profile, not the blanks the sheet opened with.
                 if start != nil { editStart = server }
             }
@@ -93,8 +93,13 @@ final class ProfileModel: ObservableObject {
                 displayName: name.isEmpty ? nil : name,
                 bio: about.isEmpty ? nil : about,
                 tasteTags: tasteTags,
-                avatarUrl: avatarUrl
+                avatarUrl: avatarUrl,
+                removesAvatar: editRemovedAvatar != nil
             )
+            if let gone = editRemovedAvatar, avatarUrl == nil {
+                editRemovedAvatar = nil
+                Task { await SupabaseAPI.shared.deleteAvatarFile(gone) }
+            }
             displayName = name
             bio = about
             return nil
@@ -108,6 +113,7 @@ final class ProfileModel: ObservableObject {
             guard !Task.isCancelled else { return nil }
             avatarUrl = url
             if editStart != nil { editUploadedAvatar = url }
+            editRemovedAvatar = nil
             return nil
         case .failure(let problem):
             return problem.message
@@ -128,6 +134,17 @@ final class ProfileModel: ObservableObject {
     private var editStart: EditFields? = nil
     /// The photo Edit profile uploaded and hasn't saved yet, so Cancel can take it back.
     private var editUploadedAvatar: String? = nil
+    /// The saved photo Edit profile took off and hasn't saved yet, so Cancel can put it back.
+    private var editRemovedAvatar: String? = nil
+
+    /// Remove photo: the initial shows at once, and Save makes it so. A photo uploaded in this sheet
+    /// was never saved, so the one under it goes too.
+    func removeAvatar() {
+        let saved = editUploadedAvatar != nil && avatarUrl == editUploadedAvatar ? editStart?.avatarUrl : avatarUrl
+        editUploadedAvatar = nil
+        editRemovedAvatar = saved
+        avatarUrl = nil
+    }
 
     var currentEditFields: EditFields {
         EditFields(displayName: displayName, bio: bio, tasteTags: tasteTags, avatarUrl: avatarUrl)
@@ -137,6 +154,7 @@ final class ProfileModel: ObservableObject {
     func beginEditing() {
         editStart = currentEditFields
         editUploadedAvatar = nil
+        editRemovedAvatar = nil
     }
 
     /// Cancel or a swipe down: the name, bio and tags go back to what the sheet opened with, and
@@ -148,14 +166,17 @@ final class ProfileModel: ObservableObject {
         bio = start.bio
         tasteTags = start.tasteTags
         if let uploaded = editUploadedAvatar, avatarUrl == uploaded { avatarUrl = start.avatarUrl }
+        if let removed = editRemovedAvatar, avatarUrl == nil { avatarUrl = removed }
         editStart = nil
         editUploadedAvatar = nil
+        editRemovedAvatar = nil
     }
 
     /// Saved: nothing to put back.
     func endEditing() {
         editStart = nil
         editUploadedAvatar = nil
+        editRemovedAvatar = nil
     }
 
     /// The avatar's upload, shared by Edit profile and Change photo: the photo is shrunk, sent

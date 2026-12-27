@@ -41,6 +41,44 @@ final class ExploreHomeTests: XCTestCase {
         XCTAssertEqual(home([night("ben", .friend, "2026-12-22", boston), night("crowd", .crowd, nil, williamsburg)]), .manhattan)
     }
 
+    // MARK: No nights of your own
+
+    private func home(friends: [ExploreRoute], own: [ExploreRoute] = [], you: ExploreCoordinate? = nil,
+                      in clock: String) -> ExploreHome {
+        .make(own: own, friends: friends, you: you, now: now, timeZone: TimeZone(identifier: clock)!)
+    }
+
+    private let sanFrancisco = ExploreCoordinate(latitude: 37.7599, longitude: -122.4148)
+    private var sfNights: [ExploreRoute] {
+        [night("a", .friend, "2026-12-19", sanFrancisco), night("b", .friend, "2026-12-12", sanFrancisco)]
+    }
+
+    func testOutsideNewYorkWithNoNightsItOpensOnYourFriends() {
+        let h = home(friends: sfNights + [night("ny", .friend, "2026-12-20", westVillage)], in: "America/Los_Angeles")
+        XCTAssertLessThan(h.center.distance(to: sanFrancisco), 200)
+        XCTAssertTrue(h.reach.includes(sanFrancisco))
+        XCTAssertFalse(h.reach.includes(westVillage))
+        XCTAssertEqual(home(friends: [], in: "America/Los_Angeles"), .manhattan, "nobody to go by")
+    }
+
+    /// The rule that stands: a far friend's nights never show on a New Yorker's Explore.
+    func testANewYorkerNeverGetsFarFriendsNights() {
+        XCTAssertEqual(home(friends: sfNights, in: "America/New_York"), .manhattan)
+        XCTAssertEqual(home(friends: sfNights, you: westVillage, in: "America/Los_Angeles"), .manhattan,
+                       "the phone is in New York, whatever its clock says")
+        let own = [night("mine", .mine, "2026-11-01", williamsburg)]
+        XCTAssertEqual(home(friends: sfNights, own: own, in: "America/Los_Angeles").reach.boroughs, [.brooklyn])
+    }
+
+    func testAPhoneKnownToBeElsewhereGoesByFriendsToo() {
+        let h = home(friends: [night("a", .friend, "2026-12-19", boston)], you: boston, in: "America/New_York")
+        XCTAssertLessThan(h.center.distance(to: boston), 200)
+    }
+
+    func testFriendsMostlyInNewYorkIsStillManhattan() {
+        XCTAssertEqual(home(friends: [night("a", .friend, "2026-12-19", bushwick)], in: "Europe/London"), .manhattan)
+    }
+
     func testLoggingInBrooklynOpensOnBrooklyn() {
         let h = home([night("a", .mine, "2026-12-19", bushwick), night("b", .mine, "2026-12-05", bushwick)])
         XCTAssertLessThan(h.center.distance(to: bushwick), 100)

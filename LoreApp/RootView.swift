@@ -604,6 +604,14 @@ final class AppModel: ObservableObject {
     /// New nights whose first save hasn't landed yet, sent or waiting.
     private var nightsNotYetSaved: Set<String> { unsavedNights.union(syncingNights).subtracting(syncedNights) }
 
+    /// `id` when this night of yours can offer "Text the link", else nil.
+    func textLinkNightId(_ id: String) -> String? {
+        TextNightLink.isOffered(nightId: id, isOwnNight: db.evenings[id] != nil,
+                                isFriendsNightCopy: RankedCopies.source(of: id) != nil,
+                                isSaved: !nightsNotYetSaved.contains(id),
+                                hidesSharing: visibility.hidesSharing(id)) ? id : nil
+    }
+
     /// The add flow's rank step and re-rank call these as they appear and disappear. They rank
     /// on a copy of `db` and save it back, so a load must not land while one is open.
     @MainActor
@@ -2537,7 +2545,12 @@ final class AppModel: ObservableObject {
             else { next.highlights.remove(s.tmpId) }
             next.items[s.tmpId]?.timeMinutes = s.savedTime
             next.items[s.tmpId]?.name = s.name
-            next.items[s.tmpId]?.category = s.category
+            moveStop(s.tmpId, to: s.category, in: &next)
+            if s.placeChanged {
+                let spot = PrivatePlace.coordinates(subtype: s.subtype, latitude: s.latitude, longitude: s.longitude)
+                next.items[s.tmpId]?.latitude = spot.latitude
+                next.items[s.tmpId]?.longitude = spot.longitude
+            }
             next.items[s.tmpId]?.subtype = s.subtype
             next.items[s.tmpId]?.area = s.area
             next.items[s.tmpId]?.price = s.price
@@ -2992,8 +3005,10 @@ struct RootView: View {
     /// Explore v1: the map's nights survive switching tabs; Activity's dot.
     @StateObject private var explore = ExploreModel()
     @ObservedObject private var activity = ActivityModel.shared
-    /// The night a link opened (`lore://night/<id>`).
+    /// The night a link opened (`lore://night/<id>`), or a tapped notification.
     @State private var openNight: IdentifiableStr? = nil
+    /// The night of a tapped notification, until it opens: one that's gone says so over the feed.
+    @State private var pushedNight: String? = nil
     /// What's New after a big update (docs/whats-new.md): asked for, and actually on screen. Only
     /// one that was on screen is marked seen when it closes.
     @State private var whatsNew: WhatsNewPresentation? = nil
@@ -3196,14 +3211,19 @@ struct RootView: View {
                 scheduleWhatsNew()
             }) { night in
                 // A share link's token lets someone not on the night ask to be added (invite loop).
-                NightView(nightId: night.value, shareToken: auth.shareToken(forNight: night.value)).id(night.value)
+                OpenedNightPage(nightId: night.value, shareToken: auth.shareToken(forNight: night.value), model: model)
+                    .id(night.value)
             }
             .task(id: auth.pendingNightId) { await openPendingNight() }
             // A plan link: joins the plan, then says so.
             .modifier(PlanJoinHost(auth: auth, isBusy: { somethingOnScreen || openNight != nil }))
+            // A friend's invite link, opened with an account: their profile, or one line.
+            .modifier(InviterHost(auth: auth, isBusy: { somethingOnScreen || openNight != nil }))
             // "Noah added you to a night": a claimed invite, or a friend's tag. "Add your side" opens
             // Edit night on your copy, or "Rank it too" when you have none yet.
-            .addedNightSheet(addedNight, auth: auth, isBusy: { somethingOnScreen || openNight != nil }) { night in
+            // A tapped notification's night goes first: it's often the same one.
+            .addedNightSheet(addedNight, auth: auth,
+                             isBusy: { somethingOnScreen || openNight != nil || pushedNight != nil }) { night in
                 switch AddYoursRoute.route(nightId: night.nightId, knownCopy: RankedCopies.copy(of: night.nightId)) {
                 case .edit(let copyId): debriefEditId = copyId
                 case .rankIt: rankToo.request = night.rankPost
@@ -3496,12 +3516,14 @@ struct RootView: View {
         guard let route else { return }
         PushManager.shared.pendingRoute = nil
         switch route {
-        // A friend's night lives in the feed. Go there and refresh it in place: what's there stays
-        // up until the new night is in.
-        case .feedNight:
+        // The feed, refreshed in place, with the night itself over it. It opens as a link's does:
+        // once what's on screen is closed.
+        case .feedNight(let nightId):
             tab = .feed
             activityOpen = false
             feedVisits += 1
+            pushedNight = nightId
+            auth.pendingNightId = nightId
         // "A year ago tonight": the memory screen for that Hall of Fame night (HallOfFameMoments.swift).
         case .onThisDay(let nightId):
             OnThisDayRouter.shared.open(nightId)
@@ -3730,13 +3752,29 @@ struct RootView: View {
             // First, so that what opens with the app (onboarding, the debrief) is up already.
             try? await Task.sleep(nanoseconds: 400_000_000)
             guard !Task.isCancelled else { return }
-            let busy = somethingOnScreen
-            if openNight != nil || (!busy && UIApplication.shared.applicationState == .active) {
-                openNight = IdentifiableStr(value: id)
-                auth.pendingNightId = nil
-                return
+            guard canOpenPendingNight else { continue }
+            if pushedNight == id, model.db.ownNightId(id) == nil {
+                let gone = await PushedNight.isGone(id)
+                guard !Task.isCancelled else { return }
+                if gone {
+                    pushedNight = nil
+                    auth.pendingNightId = nil
+                    showFeedToast(PushedNight.goneLine)
+                    UIAccessibility.post(notification: .announcement, argument: PushedNight.goneLine)
+                    return
+                }
+                // Something may have come up while it was asked.
+                guard canOpenPendingNight else { continue }
             }
+            pushedNight = nil
+            openNight = IdentifiableStr(value: id)
+            auth.pendingNightId = nil
+            return
         }
+    }
+
+    private var canOpenPendingNight: Bool {
+        openNight != nil || (!somethingOnScreen && UIApplication.shared.applicationState == .active)
     }
 
     /// First run's steps 4 to 6, from what iOS says now about each permission.
@@ -4087,6 +4125,10 @@ struct RootView: View {
             }
         } catch {
             lookup = .failed
+        }
+        // Asked for from a night's page, which is closing.
+        for _ in 0..<20 where Self.windowIsPresenting() {
+            try? await Task.sleep(nanoseconds: 100_000_000)
         }
         switch rankTooAction(lookup: lookup, knownCopy: RankedCopies.copy(of: source)) {
         case .compare:

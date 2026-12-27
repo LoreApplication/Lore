@@ -7,7 +7,15 @@ struct ActivityRequestsSection: View {
     /// Screenshots: draw what's given without loading.
     var loads = true
     var preview: [FollowRequest]? = nil
+    /// Goes up on a pull to refresh, to load again.
+    var reloads = 0
+    /// The screen already says it couldn't load, with its own Try again.
+    var hidesFailure = false
+    /// Tests pass their own.
+    var fetch: () async throws -> [FollowRequest] = { try await SupabaseAPI.shared.fetchFollowRequests().incoming }
     let onSeeAll: () -> Void
+
+    static let loadFailedMessage = "Couldn't load your follow requests."
 
     static let shown = 3
 
@@ -20,6 +28,8 @@ struct ActivityRequestsSection: View {
     @State private var incoming: [FollowRequest] = []
     @State private var busy: Set<String> = []
     @State private var failure: String?
+    /// The last load didn't get an answer.
+    @State private var loadFailed = false
     /// Loads of the list, and answers on their way: an older load never brings a request back.
     @State private var freshLoads = FreshLoads()
 
@@ -63,9 +73,18 @@ struct ActivityRequestsSection: View {
                 .padding(.horizontal, -8)
             }
             .padding(.horizontal, 24).padding(.top, 4)
+        } else if loadFailed && !hidesFailure {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Self.loadFailedMessage)
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                TextLinkButton(title: "Try again") { Task { await load() } }
+                    .accessibilityIdentifier("activity.requests.retry")
+            }
+            .padding(.horizontal, 24).padding(.top, 4)
         }
         Color.clear.frame(height: 0)
-            .task { if loads && preview == nil { await load() } }
+            .task(id: reloads) { if loads && preview == nil { await load() } }
             .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followRequestsChanged)) { _ in
                 guard loads, preview == nil else { return }
                 Task { await load() }
@@ -75,14 +94,18 @@ struct ActivityRequestsSection: View {
 
     @MainActor
     private func load() async {
-        // A failed refresh keeps what's on screen; the inbox row still leads to the full list.
+        // A failed refresh keeps what's on screen. With nothing there, it says so.
         while true {
             let ticket = freshLoads.startLoad()
-            guard let fresh = try? await SupabaseAPI.shared.fetchFollowRequests() else { return }
+            guard let fresh = try? await fetch() else {
+                if !Task.isCancelled { loadFailed = true }
+                return
+            }
+            loadFailed = false
             let answer = freshLoads.answer(ticket)
             if answer == .askAgain { continue }
             // Dropped: a newer load is on screen, or an answer is out and loads the list when it ends.
-            if answer == .apply { incoming = fresh.incoming }
+            if answer == .apply { incoming = fresh }
             return
         }
     }

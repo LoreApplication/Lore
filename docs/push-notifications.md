@@ -16,7 +16,7 @@ Lore notifies you when someone you follow logs a night, and when someone you fol
    - `production`: TestFlight, App Store and ad hoc builds. It's read from the build's provisioning profile in `PushManager.apnsEnvironment`.
 3. **The database calls the function.** Triggers on `INSERT` into `nights` and `night_tags` call `push-notify` through `pg_net`. They send only the new row's id, plus the `x-push-secret` header, which they read from Vault.
 4. **The function asks the database who to notify** (`push_targets_for_night` / `push_targets_for_tag`), then sends through APNs to the right host for each token's environment.
-5. **Tapping a notification** opens Lore on the Feed tab and reloads it. The payload carries `type` (`friend_night` / `night_tag`) and `night_id`, which `PushRoute` reads.
+5. **Tapping a notification** opens that night over the Feed tab, once anything already on screen is closed. A night that's gone or private says so and stays on the Feed (`PushedNight`). The payload carries `type` (`friend_night` / `night_tag` / `night_digest`) and `night_id`, which `PushRoute` reads.
 
 | Event | Who is notified | What they see |
 |---|---|---|
@@ -122,7 +122,7 @@ It's safe before step 4: without the Vault secret, the triggers do nothing. **Do
 | `{"error":"user_id must be a user's uuid"}` (400) | The TEST call's `user_id` isn't a uuid. |
 | `{"error":"…"}` | A secret is missing, or the `.p8` didn't paste in whole. The text says which. |
 
-3. **For real:** with two accounts where B follows A and B has notifications on, A logs a night. About 10 seconds later B gets "A logged a night", and tapping it opens B's feed. Then A tags B, and B gets "A tagged you in a night". The function's Logs tab shows one line per event.
+3. **For real:** with two accounts where B follows A and B has notifications on, A logs a night. About 10 seconds later B gets "A logged a night", and tapping it opens that night. Then A tags B, and B gets "A tagged you in a night". The function's Logs tab shows one line per event.
 
 ## "Out last night?" reminder (local, no server)
 

@@ -153,7 +153,6 @@ struct OwnPeopleSection: View {
 
     @State private var invite: PeopleInvite?
     @State private var pair: CirclePair?
-    @State private var showsPrivate = false
     @ObservedObject private var firstSteps = FirstStepsStore.shared
 
     var body: some View {
@@ -189,9 +188,6 @@ struct OwnPeopleSection: View {
         }
         .sheet(item: $pair) { pair in
             CircleNightsSheet(pair: pair)
-        }
-        .alert(PeopleListCopy.privateTitle, isPresented: $showsPrivate) {
-            Button("OK", role: .cancel) {}
         }
     }
 
@@ -231,17 +227,20 @@ struct OwnPeopleSection: View {
 
     private func tap(_ row: PeopleRow) {
         switch row.kind {
-        case .lore: open(row)
-        case .privateAccount: showsPrivate = true
+        case .lore, .privateAccount: open(row)
         case .notOnLore: invite = inviteFor(row)
         case .you: break
         }
     }
 
     private func open(_ row: PeopleRow, full: Bool = false) {
-        guard row.kind == .lore, let id = row.userId else { return }
-        onOpenProfile(FriendRef(id: id, username: row.username, displayName: row.name, avatarURL: row.avatarUrl,
-                                opensFull: full))
+        if let ref = Self.profile(of: row, full: full) { onOpenProfile(ref) }
+    }
+
+    /// Whose profile a row opens. A private account's too: that's where Follow is.
+    static func profile(of row: PeopleRow, full: Bool = false) -> FriendRef? {
+        guard row.kind == .lore || row.kind == .privateAccount, let id = row.userId else { return nil }
+        return FriendRef(id: id, username: row.username, displayName: row.name, avatarURL: row.avatarUrl, opensFull: full)
     }
 
     private func seeNights(_ row: PeopleRow) {
@@ -361,7 +360,7 @@ struct PeopleRowView: View {
                 Spacer(minLength: 0)
                 if row.kind == .notOnLore {
                     if !typeSize.isAccessibilitySize { inviteLabel }
-                } else if row.kind == .lore || row.kind == .you {
+                } else {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 14, weight: .bold)).foregroundColor(Facelift.Colors.textSecondary)
                         .accessibilityHidden(true)
@@ -426,9 +425,8 @@ struct PeopleRowView: View {
 
     private var hint: String {
         switch row.kind {
-        case .lore: return "Opens their profile"
+        case .lore, .privateAccount: return "Opens their profile"
         case .you: return "Opens your profile"
-        case .privateAccount: return "Their profile is private"
         case .notOnLore: return "Opens the night invite text"
         }
     }

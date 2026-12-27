@@ -714,6 +714,8 @@ struct ClipMessageScreen: View {
     let detail: String
     /// "Try again", when trying again could help.
     var onRetry: (() -> Void)? = nil
+    /// "Get Lore": the system's App Store overlay.
+    var onGetApp: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -721,6 +723,8 @@ struct ClipMessageScreen: View {
                 .font(ClipStyle.font(.serif, 32, relativeTo: .largeTitle))
                 .tracking(-0.02 * 32)
                 .foregroundStyle(ClipStyle.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
             Text(detail)
                 .font(ClipStyle.font(.sans, 15.5))
                 .foregroundStyle(ClipStyle.text2)
@@ -729,6 +733,12 @@ struct ClipMessageScreen: View {
                 Button(ClipCopy.tryAgain, action: onRetry)
                     .buttonStyle(ClipGradientButtonStyle())
                     .padding(.top, 16)
+            }
+            if let onGetApp {
+                Button(ClipCopy.getApp, action: onGetApp)
+                    .buttonStyle(ClipGradientButtonStyle())
+                    .padding(.top, 16)
+                    .accessibilityIdentifier("clip.getApp")
             }
         }
         .padding(.horizontal, 24)

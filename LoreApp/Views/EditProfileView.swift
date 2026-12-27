@@ -17,6 +17,8 @@ struct EditProfileView: View {
     /// Name font (Make it yours): kept on this phone, saved as soon as one is picked.
     @AppStorage(NameFontPicker.storageKey) private var nameFontRaw = NameFontChoice.standard.rawValue
     @State private var showNameFont = false
+    @StateObject private var phone = MyPhoneModel()
+    @State private var asksToRemovePhoto = false
 
     private var status: EditProfileStatus {
         EditProfileStatus(savingProfile: saving, uploadingHere: uploading,
@@ -70,6 +72,10 @@ struct EditProfileView: View {
                                 .multilineTextAlignment(.center)
                                 // The camera button already says it.
                                 .accessibilityHidden(true)
+                            if avatarHasPhoto(profile.avatarUrl), !status.pickerDisabled {
+                                TextLinkButton(title: EditProfileStatus.removePhoto) { asksToRemovePhoto = true }
+                                    .accessibilityIdentifier("editProfile.removePhoto")
+                            }
                         }
                         Spacer()
                     }
@@ -137,6 +143,21 @@ struct EditProfileView: View {
                     }
                     .disabled(status.fieldsDisabled)
 
+                    // Not there until the server has the function for it. Last, so nothing above it
+                    // moves when it comes in.
+                    if phone.isOffered {
+                        VStack(alignment: .leading, spacing: 6) {
+                            FieldLabel(label: MyPhone.label)
+                            AppTextField(placeholder: MyPhone.placeholder, text: $phone.text, singleLine: true,
+                                         label: MyPhone.label, input: .phone)
+                                .accessibilityIdentifier("editProfile.phone")
+                            Text(MyPhone.note)
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .disabled(status.fieldsDisabled)
+                    }
+
                     if let error = error {
                         Text(error).font(Theme.caption).foregroundColor(Theme.accent)
                     }
@@ -147,7 +168,13 @@ struct EditProfileView: View {
                         FaceliftHaptics.answer()
                         saving = true
                         Task {
-                            error = await profile.save()
+                            // The number first: a refused one leaves the rest unsaved, so Cancel
+                            // still puts it all back.
+                            if let problem = await phone.save() {
+                                error = problem
+                            } else {
+                                error = await profile.save()
+                            }
                             saving = false
                             if error == nil {
                                 profile.endEditing()
@@ -200,6 +227,9 @@ struct EditProfileView: View {
             }
             // Profile's own load may have failed (offline). Try again here before anything is saved.
             .task { await profile.load() }
+            .task { await phone.load() }
+            .question(EditProfileStatus.removePhotoQuestion, message: EditProfileStatus.removePhotoMessage,
+                      action: EditProfileStatus.removePhoto, isPresented: $asksToRemovePhoto) { profile.removeAvatar() }
             .onChange(of: photoItem) { _, item in
                 guard let item = item else { return }
                 // So picking the same photo again (after one that failed) counts as a pick.
@@ -230,6 +260,43 @@ extension EditProfileView {
     private var nameFontRow: some View {
         NameFontRow(choice: NameFontChoice.decode(nameFontRaw), name: previewName) {
             showNameFont = true
+        }
+    }
+}
+
+// MARK: - Phone
+
+/// Your phone number in Edit profile. `isOffered` stays false until the server can change it.
+@MainActor
+final class MyPhoneModel: ObservableObject {
+    @Published var text = ""
+    @Published private(set) var isOffered = false
+    private var stored: String?
+
+    func load() async {
+        guard !isOffered, let answer = try? await SupabaseAPI.shared.fetchMyPhone() else { return }
+        stored = answer.number
+        text = MyPhone.shown(stored)
+        isOffered = true
+    }
+
+    /// Nil when it's saved, or there was nothing to change. Otherwise the line to show.
+    func save() async -> String? {
+        guard isOffered else { return nil }
+        let number: String?
+        switch MyPhone.change(stored: stored, typed: text) {
+        case .none: return nil
+        case .problem(let line): return line
+        case .remove: number = nil
+        case .set(let new): number = new
+        }
+        do {
+            try await SupabaseAPI.shared.setMyPhone(number)
+            stored = number
+            text = MyPhone.shown(number)
+            return nil
+        } catch {
+            return plainMessage(error, fallback: MyPhone.failed)
         }
     }
 }

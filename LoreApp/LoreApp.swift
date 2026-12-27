@@ -367,7 +367,8 @@ struct LoreApp: App {
 /// - XL follow-up (#177), on made-up data: `feed-card` (a feed card with no rank line, then
 ///   Suggested for you), `place-callout` (the map's callout on a long place name),
 ///   `follow-requests` (request rows with long names and handles), `unfollow-confirm` (the
-///   "Unfollow?" confirmation) and `share-editor` (the share editor with four photos picked).
+///   "Unfollow?" confirmation) and `share-editor` (the share editor with four photos picked;
+///   `share-editor-link` is a saved night of yours, with "Text the link").
 ///   Add `-end` to start scrolled to the bottom, `-mid` for the middle, and `-dark` for dark
 ///   appearance (`feed-card-end-dark`).
 /// - `whats-new`, `whats-new-dark`, `whats-new-end` (scrolled to Continue): the What's New sheet after a big update (`WhatsNewShot`), on
@@ -1919,7 +1920,7 @@ private struct ShotXLFollowup: View {
                        isPrivate: true)
 
     static let screens = ["feed-card", "place-callout", "follow-requests", "unfollow-confirm", "share-editor",
-                          "share-card-sky"]
+                          "share-editor-link", "share-card-sky"]
 
     /// The screen for `<screen>[-end|-mid][-dark]`; nil for any other name. `-end` starts scrolled
     /// to the bottom (at XL text, Suggested for you and the share editor's photo slots are below the
@@ -2058,7 +2059,8 @@ private struct ShotXLFollowup: View {
                                                 photoStops: Dictionary(uniqueKeysWithValues:
                                                     Self.photoURLs.enumerated().map { ($1, min($0, 2)) }),
                                                 nightDate: "2026-12-12"),
-                            isPresented: .constant(true))
+                            isPresented: .constant(true),
+                            textLinkNightId: screen == "share-editor-link" ? Self.feedPost.nightId : nil)
         }
     }
 }

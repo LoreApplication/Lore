@@ -351,14 +351,14 @@ struct FirstRunNameView: View {
     /// "Noah added you to WV Holiday Bar Crawl", from an invite link.
     var invited: InvitedNight? = nil
     /// Signed in with Apple, and Lore has no account for it: asks about one first (`HaveAccountCard`),
-    /// in place of the quiet "Already on Lore?" at the bottom.
+    /// in place of the quiet "Already on Lore?" at the bottom. The name is optional then.
     var asksAboutAccount = false
     let onContinue: () -> Void
     let onLogIn: () -> Void
     @FocusState private var focused: Bool
 
     private var ready: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty && model.state.canContinue
+        FirstRunHandle.canGoOn(name: name, needsName: !asksAboutAccount, state: model.state)
     }
 
     var body: some View {
@@ -366,7 +366,7 @@ struct FirstRunNameView: View {
             if asksAboutAccount { HaveAccountCard(onLogIn: onLogIn) }
             if let invited { InvitedNightCard(night: invited) }
             VStack(alignment: .leading, spacing: 8) {
-                Text(FirstRunCopy.namePrompt)
+                Text(asksAboutAccount ? FirstRunCopy.namePromptOptional : FirstRunCopy.namePrompt)
                     .font(Facelift.Fonts.mono(13, relativeTo: .footnote)).foregroundColor(PermStyle.text2)
                     .accessibilityAddTraits(.isHeader)
                 TextField(FirstRunCopy.namePlaceholder, text: $name)
@@ -384,7 +384,8 @@ struct FirstRunNameView: View {
             VStack(alignment: .leading, spacing: 10) {
                 handleField
                 Text(FirstRunHandle.note(model.state, handle: model.handle,
-                                         named: !name.trimmingCharacters(in: .whitespaces).isEmpty))
+                                         // With no name to fill it in, it says to pick one.
+                                         named: asksAboutAccount || !name.trimmingCharacters(in: .whitespaces).isEmpty))
                     .font(Facelift.Fonts.mono(12, relativeTo: .caption)).foregroundColor(PermStyle.text2)
                     .fixedSize(horizontal: false, vertical: true)
                 if !model.suggestions.isEmpty {

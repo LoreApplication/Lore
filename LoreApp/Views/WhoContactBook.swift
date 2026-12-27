@@ -236,7 +236,7 @@ struct WhoContactsNudge: View {
 
 /// iOS 18's own list for limited access, showing only the contacts Lore can't see yet. No app can
 /// widen limited access any other way.
-private struct WhoAddMoreContacts: ViewModifier {
+struct WhoAddMoreContacts: ViewModifier {
     @Binding var isPresented: Bool
     let onDone: () -> Void
 

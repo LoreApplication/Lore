@@ -115,4 +115,29 @@ final class ImportedNightRankingTests: XCTestCase {
         XCTAssertEqual(db.catRanks[.drinks], ["new"])
         XCTAssertNil(db.items["gone"])
     }
+
+    // MARK: Another category (`moveStop`)
+
+    /// "Change place" in Edit night: the take stays, and the rank is only kept against its own kind.
+    func testAMovedStopKeepsItsTakeInTheMiddleOfTheNewCategory() {
+        var db = emptyDatabase()
+        func add(_ id: String, _ category: LoreCore.Category, _ bucket: Bucket?) {
+            db.items[id] = Venue(id: id, name: id, category: category, eveningId: "n", bucket: bucket)
+            db.catRanks[category, default: []].append(id)
+        }
+        add("a", .drinks, .loved); add("b", .drinks, .fine); add("c", .drinks, nil)
+        add("x", .dinner, .loved); add("y", .dinner, .fine); add("z", .dinner, .fine); add("w", .dinner, .meh)
+        moveStop("b", to: .dinner, in: &db)
+        XCTAssertEqual(db.catRanks[.drinks], ["a", "c"])
+        XCTAssertEqual(db.catRanks[.dinner], ["x", "y", "b", "z", "w"])
+        XCTAssertEqual(db.items["b"]?.bucket, .fine)
+
+        moveStop("c", to: .dinner, in: &db)
+        XCTAssertEqual(db.catRanks[.dinner]?.last, "c", "never ranked: last, and still not ranked")
+        XCTAssertNil(db.items["c"]?.bucket)
+
+        let before = db.catRanks
+        moveStop("a", to: .drinks, in: &db)
+        XCTAssertEqual(db.catRanks, before, "the same category: nothing moves")
+    }
 }

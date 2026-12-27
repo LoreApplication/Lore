@@ -24,6 +24,10 @@ struct ActivityView: View {
     var searchFixture: PeopleSearchFixture? = nil
 
     @State private var recapId: String?
+    /// Someone else's night you were added to.
+    @State private var openNight: IdentifiableStr?
+    /// Goes up on a pull to refresh: requests, asks and invites load again too.
+    @State private var reloads = 0
     @State private var comments: FeedPost?
     @State private var profile: FriendRef?
     @State private var showRequests = false
@@ -75,13 +79,14 @@ struct ActivityView: View {
                 .padding(.leading, onBack == nil ? 24 : 14).padding(.trailing, 14)
                 .padding(.top, onBack == nil ? 16 : 8).padding(.bottom, 4)
                 // Requests are answered here, so the inbox doesn't list them a second time.
-                ActivityRequestsSection(loads: loads, preview: previewRequests, onSeeAll: { showRequests = true })
+                ActivityRequestsSection(loads: loads, preview: previewRequests, reloads: reloads,
+                                        hidesFailure: showsLoadFailed, onSeeAll: { showRequests = true })
                 // The invite loop: "Jules asked to be added to …", with Add and Ignore. Only the owner
                 // sees an ask, and only for 7 days; Ignore is silent.
-                NightAsksSection(loads: loads, now: now)
+                NightAsksSection(loads: loads, reloads: reloads, now: now)
                 // The invite inbox: people you tagged who aren't on Lore yet, with Invite and Invite
                 // all. Gone when there is nobody to invite.
-                InviteInboxSection(loads: loads, nights: inviteNights,
+                InviteInboxSection(loads: loads, reloads: reloads, nights: inviteNights,
                                    onlyMe: { Set(model.db.evenings.values.filter { $0.privacy != nil }.map(\.id)) })
                 if let failure {
                     Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
@@ -127,6 +132,7 @@ struct ActivityView: View {
         }
         .loaderFades(activity.loading && loads && activity.rows.isEmpty)
         .refreshable {
+            reloads += 1
             await activity.refresh()
             await prompts.load(model)
         }
@@ -155,6 +161,7 @@ struct ActivityView: View {
             NightRecapView(eveningId: item.value, model: model,
                            isPresented: Binding(get: { recapId != nil }, set: { if !$0 { recapId = nil } }))
         }
+        .sheet(item: $openNight) { OpenedNightPage(nightId: $0.value, model: model) }
         .sheet(item: $comments) { post in
             NightCommentsView(post: Self.openPost($comments, post),
                               isPresented: Binding(get: { comments != nil }, set: { if !$0 { comments = nil } }))
@@ -162,8 +169,7 @@ struct ActivityView: View {
         .sheet(item: $profile) { ref in FriendProfileSheet(root: ref) }
         .sheet(isPresented: $showRequests) { FollowRequestsView(isPresented: $showRequests) }
         .sheet(isPresented: $showSearch) {
-            PeopleSearchSheet(nights: LibrarySearch.nights(model.db), places: LibrarySearch.places(model.db),
-                              fixture: searchFixture)
+            ActivitySearch(model: model, fixture: searchFixture)
         }
         .failureHaptic(failure)
     }
@@ -204,6 +210,11 @@ struct ActivityView: View {
         rows.filter { $0.kind != .followRequest }
     }
 
+    /// "Couldn't load your activity." is up, with its Try again.
+    private var showsLoadFailed: Bool {
+        activity.loadFailed && !activity.loading && Self.inboxRows(activity.rows).isEmpty && prompts.items.isEmpty
+    }
+
     // MARK: Empty
 
     /// One warm line and Invite friends (LoreCore `EmptyStates.activity`).
@@ -225,6 +236,7 @@ struct ActivityView: View {
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             TextLinkButton(title: "Try again") {
+                reloads += 1
                 Task {
                     await activity.refresh()
                     activity.markSeen()
@@ -294,7 +306,7 @@ struct ActivityView: View {
 
     /// "Nia and 3 others liked **Birthday that ended on a ferry** 5h".
     private func words(_ row: ActivityRow) -> Text {
-        let t = ActivityInbox.text(row)
+        let t = ActivityInbox.text(row, me: SupabaseAPI.shared.userId)
         var out = Text(t.lead).foregroundColor(Theme.text)
         if let title = t.title { out = out + Text(title).fontWeight(.semibold).foregroundColor(Theme.text) }
         if !t.tail.isEmpty { out = out + Text(t.tail).foregroundColor(Theme.text) }
@@ -306,20 +318,24 @@ struct ActivityView: View {
         FriendRef(id: e.actorId, username: e.actorUsername, displayName: e.actorDisplayName, avatarURL: e.actorAvatarURL)
     }
 
+    enum NightOpens: Equatable { case ownPage(String), comments, night }
+
+    /// Your own night is its own page (its comments until your nights have loaded). Someone else's
+    /// that you were added to is that night, as much of it as you may see.
+    static func nightOpens(_ id: String, row: ActivityRow, me: String?, db: AppDatabase) -> NightOpens {
+        guard row.nightIsMine(me: me) else { return .night }
+        return db.ownNightId(id).map(NightOpens.ownPage) ?? .comments
+    }
+
     private func open(_ row: ActivityRow) {
         FaceliftHaptics.play(.open)
         switch row.target {
         case .night(let id, _):
             let me = SupabaseAPI.shared.userId
-            if row.nightIsMine(me: me), model.db.evenings[id] != nil {
-                recapId = id
-            } else if row.nightIsMine(me: me) {
-                comments = post(nightId: id, title: row.nightTitle, owner: me)
-            } else if let owner = row.nightOwnerId {
-                // Someone else's night: it lives on their profile.
-                profile = FriendRef(id: owner)
-            } else {
-                profile = ref(row.lead)
+            switch Self.nightOpens(id, row: row, me: me, db: model.db) {
+            case .ownPage(let own): recapId = own
+            case .comments: comments = post(nightId: id, title: row.nightTitle, owner: me)
+            case .night: openNight = IdentifiableStr(value: id)
             }
         case .comments(let nightId):
             comments = post(nightId: nightId, title: row.nightTitle,
@@ -371,5 +387,38 @@ struct ActivityView: View {
             }
             followBusy.remove(e.actorId)
         }
+    }
+}
+
+/// Activity's people search. Your nights and places in it open over it, and closing one comes back.
+struct ActivitySearch: View {
+    @ObservedObject var model: AppModel
+    var fixture: PeopleSearchFixture? = nil
+    @State private var night: IdentifiableStr?
+    @State private var place: PlaceRef?
+
+    var body: some View {
+        PeopleSearchSheet(nights: LibrarySearch.nights(model.db), places: LibrarySearch.places(model.db),
+                          onNight: { night = IdentifiableStr(value: $0) },
+                          onPlace: { place = Self.ref($0, in: model.db) },
+                          fixture: fixture)
+            .sheet(item: $night) { opened in
+                PlaceNightSheet(nightId: opened.value, model: model,
+                                isPresented: Binding(get: { night != nil }, set: { if !$0 { night = nil } }))
+            }
+            .sheet(item: $place) { opened in
+                PlaceSheet(place: opened, model: model,
+                           isPresented: Binding(get: { place != nil }, set: { if !$0 { place = nil } }))
+            }
+    }
+
+    /// The place's page. It comes from your own stop when there is one, which knows if it's someone's
+    /// place. A recent search with neither a stop nor a spot counts as one, so it's never looked up.
+    static func ref(_ found: SearchPlace, in db: AppDatabase) -> PlaceRef {
+        if let stop = db.items[found.id] ?? db.items.values.first(where: { $0.name == found.name }) {
+            return stop.placeRef
+        }
+        return PlaceRef(name: found.name, latitude: found.coordinate?.latitude, longitude: found.coordinate?.longitude,
+                        area: found.area, isPrivate: found.coordinate == nil)
     }
 }

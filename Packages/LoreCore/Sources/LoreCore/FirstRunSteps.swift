@@ -44,6 +44,12 @@ public enum FirstRunHandle {
         }
     }
 
+    /// Whether the name page goes on. `needsName`: not after Continue with Apple, which may not have
+    /// given one. Without a name, friends see the username.
+    public static func canGoOn(name: String, needsName: Bool, state: State) -> Bool {
+        state.canContinue && !(needsName && name.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+
     /// The line under the username. `named`: a name is typed, so an empty username is one the name
     /// had no letters for ("李", an emoji), and the line says what to do.
     public static func note(_ state: State, handle: String, named: Bool = false) -> String {
@@ -265,6 +271,8 @@ public struct FoundNightName: Equatable, Sendable {
 
 public enum FirstRunCopy {
     public static let namePrompt = "What do your friends call you?"
+    /// After Continue with Apple.
+    public static let namePromptOptional = "What do your friends call you? (optional)"
     public static let namePlaceholder = "Your name"
     public static let continueAction = "Continue"
     public static let styleTitle = "Make it yours"

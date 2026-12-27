@@ -9,7 +9,7 @@ Lore lets you log your nights out, rank them, and share them with friends. We co
 
 ## What we collect
 **You give us directly**
-- Account: username, display name, optional bio, taste tags and avatar, and the email and password used to sign in. If you use Continue with Apple instead, there's no password, and we get the name and email Apple shares with us (the email can be Apple's private relay address). If you add a phone number at signup (it's optional), we keep it so friends who have your number can find you.
+- Account: username, display name, optional bio, taste tags and avatar, and the email and password used to sign in. If you use Continue with Apple instead, there's no password, and we get the name and email Apple shares with us (the email can be Apple's private relay address). If you add a phone number (it's optional), we keep it so friends who have your number can find you.
 - Invite: if you joined through a friend's invite link, the invite code it carried and a record of who invited you, and who you invited. Anyone can join Lore. An invite code credits the friend who brought you and starts you off following them.
 - Content you create: nights, places/stops, times, ratings and rankings, notes, photos you add, share cards you save, and places you save to Want to try (with their location).
 - Lists you make: each list's name and the places and nights you save to it (with the place's location). They're kept with your account, only you can see them, and they're deleted when you delete them or your account.

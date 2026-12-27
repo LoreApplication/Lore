@@ -32,6 +32,16 @@ final class FirstRunStepsTests: XCTestCase {
         XCTAssertTrue(FirstRunHandle.note(.free(insteadOf: "maya"), handle: "maya.nyc").contains("@maya's taken"))
     }
 
+    /// Apple gives the name once at most: someone it gave none for was stopped until they typed one.
+    func testAfterAppleANameIsOptional() {
+        let free = FirstRunHandle.State.free(insteadOf: nil)
+        XCTAssertTrue(FirstRunHandle.canGoOn(name: "", needsName: false, state: free))
+        XCTAssertFalse(FirstRunHandle.canGoOn(name: " ", needsName: true, state: free))
+        XCTAssertTrue(FirstRunHandle.canGoOn(name: "Maya", needsName: true, state: free))
+        XCTAssertFalse(FirstRunHandle.canGoOn(name: "Maya", needsName: false, state: .taken), "a username never is")
+        XCTAssertFalse(FirstRunHandle.canGoOn(name: "", needsName: false, state: .empty))
+    }
+
     /// "李" or an emoji fills in no username, and Continue stayed grey with no word on why.
     func testANameWithNoLettersForAUsernameSaysWhatToDo() {
         XCTAssertEqual(FirstRunHandle.note(.empty, handle: ""), "It's how friends find you.")

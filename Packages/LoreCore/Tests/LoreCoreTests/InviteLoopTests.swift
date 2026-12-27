@@ -162,6 +162,23 @@ final class InviteLoopTests: XCTestCase {
         XCTAssertEqual(InviteLink.parse(url)?.code, "NOAH9", "and an invite the page and app already read")
     }
 
+    // MARK: Text the link
+
+    func testOnlyYourOwnSavedSharedNightOffersTheLink() {
+        let night = "6b1f0000-0000-4000-8000-000000000001"
+        func offered(_ id: String, own: Bool = true, copy: Bool = false, saved: Bool = true, hidden: Bool = false) -> Bool {
+            TextNightLink.isOffered(nightId: id, isOwnNight: own, isFriendsNightCopy: copy, isSaved: saved,
+                                    hidesSharing: hidden)
+        }
+        XCTAssertTrue(offered(night))
+        XCTAssertFalse(offered("local-123"), "no server id")
+        XCTAssertFalse(offered(""))
+        XCTAssertFalse(offered(night, own: false), "a friend's night")
+        XCTAssertFalse(offered(night, copy: true), "your copy of a friend's night")
+        XCTAssertFalse(offered(night, saved: false), "still on its way to the server")
+        XCTAssertFalse(offered(night, hidden: true), "Only me")
+    }
+
     func testBadTokensAndCodesAreLeftOut() throws {
         let base = try XCTUnwrap(URL(string: "https://loreapplication.github.io/Lore/invite.html?night=6b1f0000-0000-4000-8000-000000000001"))
         let url = NightShareLink.url(nightLink: base, inviteCode: "bad code!", shareToken: "nope")

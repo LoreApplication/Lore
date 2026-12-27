@@ -1353,6 +1353,18 @@ final class FakeStore {
                 !(sameId(str($0["requester_id"]), who) && sameId(str($0["target_id"]), me))
             }
             return .json(200, had)
+        case "my_phone", "set_my_phone":
+            guard let me, let i = (tables["users"] ?? []).firstIndex(where: { sameId(str($0["id"]), me) }) else {
+                return .error(401, "42501", "Not signed in.")
+            }
+            guard name == "set_my_phone" else { return .json(200, tables["users"]?[i]["phone"] ?? NSNull()) }
+            let number = str(args["p_phone"]).flatMap(PhoneNumber.e164)
+            let taken = number != nil && (tables["users"] ?? []).contains {
+                !sameId(str($0["id"]), me) && str($0["phone"]).flatMap(PhoneNumber.e164) == number
+            }
+            if taken { return .json(200, "taken") }
+            tables["users"]?[i]["phone"] = number.map { $0 as Any } ?? NSNull()
+            return .json(200, "saved")
         case "set_account_private":
             guard let me else { return .error(401, "42501", "Not signed in") }
             let on = bool(args["p_private"])

@@ -464,6 +464,57 @@ final class OnlyMeTests: XCTestCase {
         XCTAssertTrue(StubNetwork.requests.isEmpty)
     }
 
+    // MARK: "Text the link"
+
+    func testASavedNightOffersItsLinkAndAnOnlyMeNightNever() {
+        XCTAssertEqual(launch(Server(), library()).textLinkNightId(old), old)
+        XCTAssertNil(launch(Server(), library(.onlyMe)).textLinkNightId(old))
+        XCTAssertNil(launch(Server(), library(id: "local-1")).textLinkNightId("local-1"), "not a server night")
+        XCTAssertNil(launch(Server(), library()).textLinkNightId(source), "not one of your nights")
+
+        let switching = launch(Server(), library())
+        switching.visibility.beginSwitch(old)
+        XCTAssertNil(switching.textLinkNightId(old), "on its way to Only me")
+    }
+
+    func testACopyOfAFriendsNightNeverOffersTheLink() {
+        let before = RankedCopies.all
+        defer { RankedCopies.all = before }
+        let m = launch(Server())
+        RankedCopies.record(source: source, copy: old)
+        XCTAssertNil(m.textLinkNightId(old))
+    }
+
+    func testANightStillWaitingToSaveOffersNoLinkUntilItHas() async {
+        let server = Server()
+        server.offline = true
+        let m = launch(server)
+        log(m, onlyMe: false)
+        XCTAssertNil(m.textLinkNightId(new), "still being sent")
+        await m.serverWritesDone()
+        await waitUntil { m.unsavedNights.contains(new) }
+        XCTAssertNil(m.textLinkNightId(new), "the save failed")
+        XCTAssertEqual(m.textLinkNightId(old), old, "a saved night still does")
+    }
+
+    func testANightThatJustSavedOffersItsLink() async {
+        let m = launch(Server())
+        log(m, onlyMe: false)
+        await m.serverWritesDone()
+        await waitUntil { m.textLinkNightId(new) == new }
+    }
+
+    func testOnlyYourOwnPostOffersItsLink() throws {
+        func post(_ owner: String, _ visibility: String) throws -> FeedPost {
+            let json = #"{"id":"\#(old)","user_id":"\#(owner)","title":"Smalls","person":"","date":"2026-12-12","#
+                + #""created_at":"2026-12-13T00:00:00Z","visibility":"\#(visibility)"}"#
+            return try JSONDecoder().decode(SBNight.self, from: Data(json.utf8)).toFeedPost()
+        }
+        XCTAssertEqual(FeedPostCard.textLinkNightId(try post(me, "public")), old)
+        XCTAssertNil(FeedPostCard.textLinkNightId(try post(friend, "public")))
+        XCTAssertNil(FeedPostCard.textLinkNightId(try post(me, "private")))
+    }
+
     func testOnlyYourOwnNightEverHidesOrShowsIt() throws {
         func post(_ owner: String, _ id: String, _ visibility: String) throws -> FeedPost {
             let json = #"{"id":"\#(id)","user_id":"\#(owner)","title":"Smalls","person":"","date":"2026-12-12","#

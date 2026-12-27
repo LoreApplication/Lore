@@ -82,6 +82,9 @@ public struct NightEditSnapshot: Codable, Equatable, Sendable {
             let category = Category(rawValue: s.category) ?? .other
             if var v = db.items[sid] {
                 if v.category != category { db.catRanks[v.category]?.removeAll { $0 == sid } }
+                // Another place: its map spot isn't in here, and this one is the old place's. It
+                // comes with the next load.
+                if v.name != s.name { (v.latitude, v.longitude) = (nil, nil) }
                 v.name = s.name
                 v.category = category
                 v.subtype = s.subtype

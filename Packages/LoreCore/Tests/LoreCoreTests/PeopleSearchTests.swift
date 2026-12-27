@@ -105,6 +105,28 @@ final class PeopleSearchTests: XCTestCase {
         XCTAssertEqual(places[0].metaLine, "Drinks")
     }
 
+    /// Typing a bar Explore shows found nothing, and offered to invite the bar.
+    func testExploresOwnPlacesAreFound() {
+        let spot = ExploreCoordinate(latitude: 40.7407, longitude: -74.0080)
+        let night = ExploreRoute(id: "n", kind: .friend, ownerId: "sam", ownerDisplayName: "Sam", title: "Friday",
+                                 nightDate: "2026-12-18", stops: [ExploreStop(name: "Le Bain", coordinate: spot)])
+        let rec = NightRecommendation(id: "attaboy", name: "Attaboy", neighborhood: "Lower East Side", address: "134 Eldridge St",
+                                      category: .cocktailBar, collections: [], blurb: "No menu.")
+        let places = LocalSearch.explorePlaces(
+            friends: ExploreFriendPlace.make([night], in: nil),
+            popular: [.init(name: "Le Bain", coordinate: spot, area: "Meatpacking", category: "Drinks"),
+                      .init(name: "Westlight", coordinate: spot, area: "Williamsburg", category: "Drinks")],
+            picks: [rec])
+        XCTAssertEqual(LocalSearch.places(places, query: "le bain").map(\.coordinate), [spot], "once, with its spot")
+        XCTAssertEqual(LocalSearch.places(places, query: "westl").map(\.name), ["Westlight"])
+        XCTAssertEqual(LocalSearch.places(places, query: "attaboy").first?.metaLine, "Cocktails · Lower East Side")
+        XCTAssertEqual(LocalSearch.places(places, query: "smalls").map(\.area), ["West Village"], "Lore's own venues")
+        XCTAssertEqual(Set(places.map(\.id)).count, places.count)
+        // Yours come first, as yours.
+        let mine = SearchPlace(id: "mine", name: "Le Bain", category: "Drinks")
+        XCTAssertEqual(LocalSearch.places([mine] + places, query: "le bain").map(\.id), ["mine"])
+    }
+
     // MARK: Recent
 
     func testRecentIsNewestFirstWithoutDuplicates() {

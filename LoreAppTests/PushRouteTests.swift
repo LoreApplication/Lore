@@ -7,14 +7,46 @@ import LoreCore
 final class PushRouteTests: XCTestCase {
     private let nightId = "0B7E3C2A-1D4F-4A9B-8C6E-2F1A3B4C5D6E"
 
-    func testFriendNightOpensFeed() {
+    func testFriendNightOpensThatNight() {
         let route = PushRoute(userInfo: ["type": "friend_night", "night_id": nightId])
         XCTAssertEqual(route, .feedNight(nightId: nightId.lowercased()))
     }
 
-    func testNightTagOpensFeed() {
+    func testNightTagOpensThatNight() {
         let route = PushRoute(userInfo: ["type": "night_tag", "night_id": nightId.lowercased()])
         XCTAssertEqual(route, .feedNight(nightId: nightId.lowercased()))
+    }
+
+    /// The nightly "Maya and 1 other added to Dante" had no route: tapping it only opened Lore.
+    func testTheNightlyDigestOpensThatNight() {
+        XCTAssertEqual(PushRoute(userInfo: ["type": "night_digest", "night_id": nightId]),
+                       .feedNight(nightId: nightId.lowercased()))
+        XCTAssertNil(PushRoute(userInfo: ["type": "night_digest"]))
+    }
+
+    // MARK: A night that's gone says so instead of opening an empty page (`PushedNight`)
+
+    func testOnlyAnAnswerWithNoNightMeansItsGone() async {
+        let gone = await PushedNight.isGone(nightId, fetch: { _ in nil })
+        XCTAssertTrue(gone)
+        let offline = await PushedNight.isGone(nightId, fetch: { _ in throw URLError(.notConnectedToInternet) })
+        XCTAssertFalse(offline, "its own page says it couldn't load, with Try again")
+        let slow = await PushedNight.isGone(nightId, wait: 50_000_000, fetch: { _ in
+            try await Task.sleep(nanoseconds: 5_000_000_000)
+            return nil
+        })
+        XCTAssertFalse(slow, "a slow answer doesn't hold the tap")
+        let there = await PushedNight.isGone(nightId, fetch: { id in
+            LinkedNight(night: try Self.night(id), taggedIds: [], profiles: [:])
+        })
+        XCTAssertFalse(there)
+    }
+
+    private static func night(_ id: String) throws -> SBNight {
+        try JSONDecoder().decode(SBNight.self, from: Data("""
+        {"id":"\(id)","user_id":"0de00000-0000-4000-8000-0000000000a1","title":"Dante","person":"",
+         "date":"2026-12-11","score":9.1,"created_at":"2026-12-12T03:00:00Z","visibility":"public"}
+        """.utf8))
     }
 
     func testTestPushHasNoRoute() {

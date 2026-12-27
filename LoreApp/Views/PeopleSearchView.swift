@@ -39,6 +39,8 @@ struct PeopleSearchView: View {
     // Contacts
     @State private var contactsOpen = false
     @State private var contactState: ContactPermission = .notDetermined
+    /// iOS's own list, to let Lore see more contacts.
+    @State private var pickingMore = false
     @State private var syncing = false
     @State private var contactMatches: [SearchPerson] = []
     @State private var invitable: [DeviceContact] = []
@@ -188,6 +190,8 @@ struct PeopleSearchView: View {
     // MARK: Before typing
 
     @ViewBuilder private var beforeTyping: some View {
+        // A place opens only where the search was given somewhere to open it.
+        let recent = self.recent.filter { onPlace != nil || !$0.isPlace }
         let coldStart = suggestionsLoaded && suggestions.isEmpty && recent.isEmpty && contactMatches.isEmpty
         let mayKnow = suggestions.filter { s in !contactMatches.contains { $0.id == s.id } }
         if coldStart {
@@ -216,7 +220,7 @@ struct PeopleSearchView: View {
             if !recent.isEmpty {
                 header("Recent", trailing: "Clear") {
                     RecentSearchStore.clear()
-                    recent = []
+                    self.recent = []
                 }
                 ForEach(recent) { recentRow($0) }
             }
@@ -353,7 +357,7 @@ struct PeopleSearchView: View {
     @ViewBuilder private var noResults: some View {
         let name = trimmed
         VStack(alignment: .leading, spacing: 6) {
-            Text(searchFailed ? "Couldn't search right now." : "No one called \u{201C}\(name)\u{201D} on Lore yet")
+            Text(searchFailed ? "Couldn't search right now." : "No results for \u{201C}\(name)\u{201D}")
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
             if searchFailed {
@@ -363,7 +367,7 @@ struct PeopleSearchView: View {
         }
         .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 8)
         if !searchFailed {
-            inviteRow(title: "Invite \(name) to Lore", detail: "Sends your invite link", contact: nil)
+            inviteRow(title: "Invite friends to Lore", detail: "Sends your invite link", contact: nil)
             contactsRow
         }
     }
@@ -431,6 +435,10 @@ struct PeopleSearchView: View {
                 Text("Lore sees only the contacts you picked.")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .padding(.horizontal, 24).padding(.bottom, 4)
+                TextLinkButton(title: WhoContactsRow.addMore.title) { pickingMore = true }
+                    .accessibilityIdentifier("search.addContacts")
+                    .modifier(WhoAddMoreContacts(isPresented: $pickingMore) { Task { await syncContacts() } })
+                    .padding(.horizontal, 24)
             }
             if syncing {
                 ScreenLoading(screen: .search, padding: 24, line: "Looking through your contacts.")
@@ -733,7 +741,7 @@ struct PeopleSearchView: View {
         Task {
             var code = SupabaseAPI.shared.myInviteCode
             if code == nil { code = await SupabaseAPI.shared.fetchMyInviteCode() }
-            switch inviteShareAction(code: code) {
+            switch inviteShareAction(code: code, username: SupabaseAPI.shared.storedUsername) {
             case .failed(let text):
                 inviteNote = text
             case .share(let message):
@@ -819,12 +827,100 @@ struct PeopleSearchSheet: View {
     var startWithContacts = false
     var nights: [SearchNight] = []
     var places: [SearchPlace] = []
+    var onNight: ((String) -> Void)? = nil
+    var onPlace: ((SearchPlace) -> Void)? = nil
     /// Screenshot fixtures: skip the network and show these.
     var fixture: PeopleSearchFixture? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         PeopleSearchView(nights: nights, places: places, startWithContacts: startWithContacts,
-                         onClose: { dismiss() }, fixture: fixture)
+                         onClose: { dismiss() }, onNight: onNight, onPlace: onPlace, fixture: fixture)
+    }
+}
+
+// MARK: - Whoever sent an invite link
+
+/// RootView: a friend's invite link opened by someone who has an account opens that friend's
+/// profile, where Follow is, or says in one line why it can't. Waits, as a night link does, until
+/// nothing else is on screen.
+struct InviterHost: ViewModifier {
+    @ObservedObject var auth: AuthModel
+    let isBusy: () -> Bool
+    @State private var inviter: FriendRef?
+    @State private var notice: String?
+    /// The link to open again from "Try again".
+    @State private var retry: PlainInvite?
+
+    enum Answer: Equatable {
+        case open(FriendRef)
+        case say(String)
+        /// No answer (offline, server trouble): "Try again".
+        case failed(String)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: auth.pendingInvite) { await openPending() }
+            .task(id: auth.inviteNotice) { await sayPending() }
+            .sheet(item: $inviter) { FriendProfileSheet(root: $0) }
+            .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+                if let retry {
+                    Button("Try again") { auth.pendingInvite = retry }
+                    Button("Cancel", role: .cancel) {}
+                } else {
+                    Button("OK", role: .cancel) {}
+                }
+            }
+    }
+
+    @MainActor
+    private func openPending() async {
+        guard let invite = auth.pendingInvite, await screenIsFree() else { return }
+        let answer = await Self.answer(invite)
+        // Another link, or a log out, while the server was answering: not for this screen.
+        guard !Task.isCancelled, await screenIsFree() else { return }
+        retry = nil
+        switch answer {
+        case .open(let ref): inviter = ref
+        case .say(let line): notice = line
+        case .failed(let line):
+            retry = invite
+            notice = line
+        }
+        // Last: clearing it restarts (cancels) this task.
+        auth.pendingInvite = nil
+    }
+
+    @MainActor
+    private func sayPending() async {
+        guard let line = auth.inviteNotice, await screenIsFree() else { return }
+        retry = nil
+        notice = line
+        auth.inviteNotice = nil
+    }
+
+    /// Waits until nothing else is on screen. False when cancelled.
+    @MainActor
+    private func screenIsFree() async -> Bool {
+        repeat {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return false }
+        } while isBusy() || UIApplication.shared.applicationState != .active
+        return true
+    }
+
+    static func answer(_ invite: PlainInvite, myCode: String? = SupabaseAPI.shared.myInviteCode,
+                       myUsername: String? = SupabaseAPI.shared.storedUsername,
+                       find: (String) async throws -> SBProfile? = { try await SupabaseAPI.shared.fetchProfile(username: $0) })
+        async -> Answer {
+        if invite.isFrom(code: myCode, username: myUsername) { return .say(InviteNotice.ownLink) }
+        guard let username = invite.username else { return .say(InviteNotice.alreadyOnLore) }
+        do {
+            guard let person = try await find(username) else { return .say(InviteNotice.notFound(username)) }
+            return .open(FriendRef(person))
+        } catch {
+            return .failed(InviteNotice.failed(username))
+        }
     }
 }

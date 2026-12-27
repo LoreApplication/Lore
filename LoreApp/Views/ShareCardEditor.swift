@@ -14,9 +14,12 @@ struct ShareCardEditor: View {
     var cover: NightCoverControl? = nil
     /// The card's design: the app's one, unless a screenshot asks for an older one.
     let style: ShareCardStyle
+    /// Your own saved night, for "Text the link" under Share. Nil leaves it out.
+    let textLinkNightId: String?
 
     init(data: ShareCardData, isPresented: Binding<Bool>,
-         cover: NightCoverControl? = nil, style: ShareCardStyle = .standard) {
+         cover: NightCoverControl? = nil, style: ShareCardStyle = .standard, textLinkNightId: String? = nil) {
+        self.textLinkNightId = textLinkNightId
         _data = State(initialValue: data)
         _isPresented = isPresented
         self.cover = cover
@@ -102,6 +105,7 @@ struct ShareCardEditor: View {
                         PrimaryButton(title: "Share", disabled: importing || photosAreComing || mainIsWaiting) {
                             exportAndShare()
                         }
+                        if let textLinkNightId { TextNightLinkButton(nightId: textLinkNightId) }
                     }
                     .padding(.horizontal, 20).padding(.bottom, 24)
                 }

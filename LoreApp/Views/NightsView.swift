@@ -217,8 +217,8 @@ struct NightsView: View {
         .onlyMeSwitch($onlyMe, model: model)
         .sheet(isPresented: $showShareCard) {
             if let data = shareData {
-                ShareCardEditor(data: data, isPresented: $showShareCard,
-                                cover: shareCover)
+                ShareCardEditor(data: data, isPresented: $showShareCard, cover: shareCover,
+                                textLinkNightId: shareNightId.flatMap(model.textLinkNightId))
             }
         }
         .sheet(item: Binding(
@@ -408,6 +408,8 @@ struct NightsView: View {
 
     /// Saves the share card's Main as this night's cover.
     @State private var shareCover: NightCoverControl? = nil
+    /// The night `shareData` is for.
+    @State private var shareNightId: String? = nil
     @State private var shareRequest = LatestRequest<String>()
 
     /// The simplified list's rows, with Share, Edit and Re-rank on a long press. Lazy for a long
@@ -498,6 +500,7 @@ struct NightsView: View {
             // `photoIndex` signs every photo, so the card and the cover control both use the
             // signed URLs.
             shareCover = index.shareCoverControl(nightId: ev.id)
+            shareNightId = ev.id
             shareData = Self.shareCardData(
                 for: ev, db: model.db,
                 // Hidden until night scores unlock; a nil score hides the number on the card.

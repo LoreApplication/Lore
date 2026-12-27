@@ -1,0 +1,61 @@
+ 2066.5s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=se3-light-default
+ 2082.3s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+ 2097.0s open lore://invite/LOREFAKE
+ 2108.5s tap Log in, with an invite waiting
+ 2112.4s tap back to Sign up
+ 2120.2s tap field 
+ 2122.5s type "Riley"
+ 2124.0s probe sign-up-name-from-link: 92 elements, snapshot 0.1 s
+ 2124.4s screenshot 01-sign-up-name-from-link
+ 2126.2s tap Continue
+ 2129.6s tap field you@email.com
+ 2131.4s type "riley@fake.lore"
+ 2134.9s tap field Password
+ 2136.6s type "lorefake1"
+ 2136.7s probe sign-up-filled-from-link: 87 elements, snapshot 0.1 s
+ 2137.0s screenshot 02-sign-up-filled-from-link
+ 2138.7s tap Sign up
+ 2140.5s tap I'm 18 or older
+ 2145.1s probe onboarding-from-link: 54 elements, snapshot 0.2 s
+ 2145.4s screenshot 03-onboarding-from-link
+ 2153.8s tap a first-run step
+ 2161.0s tap a first-run step
+ 2168.9s tap a first-run step
+ 2176.3s tap a first-run step
+ 2184.5s tap a first-run step
+ 2195.2s tap Feed
+ 2199.1s tap +
+ 2207.5s tap Add a stop
+ 2212.7s tap field Search a place
+ 2215.2s type "Taco Spot"
+ 2224.7s tap add stop Taco Spot
+ 2230.6s tap field Name the night
+ 2233.6s type "First night out"
+ 2243.7s tap Add a stop
+ 2249.3s tap field Search a place
+ 2252.3s type "Corner Bar"
+ 2259.0s tap add stop Corner Bar
+ 2260.5s probe first-night-filled-from-link: 72 elements, snapshot 0.2 s
+ 2261.0s screenshot 04-first-night-filled-from-link
+ 2264.9s tap Rank this night
+ 2269.9s tap gut take rank.bucket.loved
+ 2276.2s tap gut take rank.bucket.loved
+ 2276.9s ranking done after 2 answers
+ 2278.1s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+ 2278.4s probe reveal-from-link: 51 elements, snapshot 0.2 s
+ 2278.9s screenshot 05-reveal-from-link
+ 2281.0s tap Done
+ 2283.4s probe share-the-night-from-link: 49 elements, snapshot 0.1 s
+ 2283.7s screenshot 06-share-the-night-from-link
+ 2291.8s tap Search for someone
+ 2296.9s tap field Search people
+ 2299.0s type "maya"
+ 2300.7s probe who-was-there-search-from-link: 109 elements, snapshot 0.3 s
+ 2301.2s screenshot 07-who-was-there-search-from-link
+ 2304.1s tap Clear search
+ 2306.9s tap Skip
+ 2310.2s tap Done on Who was there?
+ 2319.4s tap Done on the share card
+ 2320.9s probe nights-after-first-night-from-link: 86 elements, snapshot 0.1 s
+ 2321.4s screenshot 08-nights-after-first-night-from-link
+ 2321.5s app_errors reported by the app: 19

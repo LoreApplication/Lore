@@ -1,0 +1,29 @@
+ 1284.0s start JoinsOnNewYearsDayTests.testJoiningWithNothingAllowedEndsOnTheNight cell=iphone15-light-ax-xl
+ 1298.3s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreNewYearsNow 2028-01-01T11:00:00
+ 1304.5s tap field 
+ 1306.4s type "Riley"
+ 1309.7s tap Continue
+ 1312.7s tap field you@email.com
+ 1314.4s type "riley@fake.lore"
+ 1346.8s slow: 30.0 s scrolling to "Password" SecureTextField
+ 1348.0s tap field Password
+ 1350.0s type "lorefake1"
+ 1352.1s tap Sign up
+ 1356.7s tap I'm 18 or older
+ 1358.2s probe first-run: 46 elements, snapshot 0.1 s
+ 1358.7s screenshot 01-first-run
+ 1365.8s revealed "firstRun.next" Button after 1 swipes
+ 1366.4s tap a first-run step
+ 1372.5s revealed "firstRun.quiet" Button after 1 swipes
+ 1373.1s tap a first-run step
+ 1378.6s tap a first-run step
+ 1387.5s revealed "perm.notNow" Button after 1 swipes
+ 1388.6s tap a first-run step
+ 1393.4s probe new-years-eve: 41 elements, snapshot 0.8 s
+ 1393.7s screenshot 02-new-years-eve
+ 1398.0s tap Close
+ 1400.6s tap tab feed
+ 1401.8s probe feed-card: 64 elements, snapshot 0.0 s
+ 1402.0s screenshot 03-feed-card
+ 1405.1s left Lore and came back
+ 1412.4s app_errors reported by the app: 9

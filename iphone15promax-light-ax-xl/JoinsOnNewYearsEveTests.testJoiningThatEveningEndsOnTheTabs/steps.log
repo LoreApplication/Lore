@@ -1,0 +1,28 @@
+ 1036.0s start JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs cell=iphone15promax-light-ax-xl
+ 1042.2s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreNewYearsNow 2027-12-31T20:00:00
+ 1050.6s tap field 
+ 1053.0s type "Casey"
+ 1055.9s tap Continue
+ 1058.9s tap field you@email.com
+ 1060.6s type "casey@fake.lore"
+ 1063.3s tap field Password
+ 1064.9s type "lorefake1"
+ 1068.3s revealed "Sign up" Button after 1 swipes
+ 1068.7s tap Sign up
+ 1073.0s tap I'm 18 or older
+ 1074.2s probe first-run: 46 elements, snapshot 0.1 s
+ 1074.6s screenshot 01-first-run
+ 1082.9s revealed "firstRun.next" Button after 1 swipes
+ 1083.3s tap a first-run step
+ 1090.4s tap a first-run step
+ 1100.2s tap a first-run step
+ 1109.3s revealed "perm.notNow" Button after 1 swipes
+ 1110.2s tap a first-run step
+ 1116.1s probe after-first-run: 74 elements, snapshot 0.3 s
+ 1117.2s screenshot 02-after-first-run
+ 1119.9s probe your-own-page: 73 elements, snapshot 0.1 s
+ 1120.2s screenshot 03-your-own-page
+ 1124.8s tap tab feed
+ 1125.1s probe feed: 89 elements, snapshot 0.1 s
+ 1125.5s screenshot 04-feed
+ 1125.5s app_errors reported by the app: 12

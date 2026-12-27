@@ -1,0 +1,2 @@
+STALL at step 1 (recovered): UI answered in 17.0 s, then 0.1 s; watchdog: 2026-12-27T16:49:08.798Z main thread blocked 12.9 s; after: launch
+STALL at step 32 (recovered): UI answered in 0.2 s, then 0.1 s; watchdog: 2026-12-27T16:52:42.507Z main thread blocked 6.2 s; after: tap "Report night" id=flag

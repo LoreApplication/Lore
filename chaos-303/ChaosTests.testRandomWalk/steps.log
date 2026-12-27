@@ -1,0 +1,109 @@
+    0.8s start ChaosTests.testRandomWalk cell=chaos-303
+    0.8s chaos seed=303 minutes=10.0 scenario=empty
+   12.2s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   42.3s STALL at step 1 (recovered): UI answered in 17.0 s, then 0.1 s; watchdog: 2026-12-27T16:49:08.798Z main thread blocked 12.9 s; after: launch
+   48.8s 1: swipe up
+   60.0s 2: tap 9 "" id= @357,262
+   67.5s 3: back (swipe down)
+   75.1s 4: tap 9 "Block @maya" id=hand.raised @254,440
+   82.2s 5: swipe up
+   90.8s 6: swipe down
+   96.7s 7: tap 9 "You were there. Add your side →" id= @170,223
+  102.4s 8: tap 43 "Food" id=fork.knife @200,307
+  108.0s 9: tap 9 "Meh" id=rank.bucket.meh @327,734
+  113.9s 10: swipe down
+  119.1s 11: swipe left
+  124.2s 12: swipe left
+  129.5s 13: tap 43 "wineglass" id=wineglass @200,307
+  135.1s 14: tap 9 "Undo" id=arrow.uturn.backward @34,88
+  140.7s 15: tap 43 "Do Not Disturb" id=moon @386,142
+  146.3s 16: tap 43 "Food" id=fork.knife @200,307
+  151.7s 17: tap 43 "Food" id=fork.knife @200,307
+  157.0s 18: swipe up
+  162.3s 19: tap 9 "Loved it" id=rank.bucket.loved @74,734
+  167.4s 20: swipe up
+  172.4s 21: swipe left
+  177.7s 22: tap 9 "Good" id=rank.bucket.fine @201,734
+  182.8s 23: swipe left
+  188.3s 24: tap 43 "Do Not Disturb" id=moon @386,142
+  194.2s 25: back (Close/Cancel/Done)
+  200.0s 26: tap 9 "maya, maya with Leo" id= @157,149
+  207.5s 27: back (Done)
+  214.3s 28: tap 9 "More options for @maya" id= @357,271
+  220.9s 29: swipe left
+  228.0s 30: back (swipe down)
+  241.0s 31: tap 9 "Report night" id=flag @254,406
+  248.4s STALL at step 32 (recovered): UI answered in 0.2 s, then 0.1 s; watchdog: 2026-12-27T16:52:42.507Z main thread blocked 6.2 s; after: tap "Report night" id=flag
+  249.5s 32: tap 9 "Spam" id= @45,194
+  254.8s 33: tap 9 "Spam" id= @45,194
+  260.5s 34: tap 9 "Harassment" id= @127,194
+  265.6s 35: swipe left
+  271.4s 36: tap 9 "Block @maya" id= @201,456
+  277.2s 37: tap 9 "Cancel" id= @201,804
+  283.1s 38: swipe up
+  289.0s 39: tap 9 "Done" id= @201,523
+  295.1s 40: tap 9 "Explore" id=tab.explore @120,770
+  302.3s 41: tap 9 "" id= @337,93
+  308.8s 42: swipe down (dismiss)
+  314.0s 43: swipe up
+  320.1s 44: tap 9 "Lists" id=tab.lists @281,770
+  325.0s 45: tap 43 "Bookmark" id=bookmark @44,225
+  330.6s 46: swipe up
+  335.9s 47: tap 43 "Download" id=square.and.arrow.down @95,290
+  341.2s 48: tap 9 "Paste a Maps link" id= @73,559
+  347.1s 49: tap 9 "Done" id= @349,110
+  352.4s 50: tap 43 "Download" id=square.and.arrow.down @95,290
+  357.5s 51: tap 9 "Open Google Takeout" id= @201,739
+  363.3s 52: tap 9 "Done" id= @349,110
+  369.0s 53: back (Done)
+  374.3s 54: tap 9 "Want to try" id=lists.wantToTry @201,225
+  379.2s 55: swipe left
+  384.5s 56: tap 43 "Download" id=square.and.arrow.down @95,290
+  389.7s 57: tap 9 "Open Google Takeout" id= @201,739
+  394.9s 58: tap 9 "Paste a Maps link" id= @73,559
+  400.0s 59: tap 9 "Paste a Maps link" id= @73,559
+  405.2s 60: tap 9 "Open Google Takeout" id= @201,739
+  410.4s 61: tap 9 "Open Google Takeout" id= @201,739
+  417.1s 62: tap 9 "Done" id= @349,110
+  423.5s 63: tap 43 "Download" id=square.and.arrow.down @95,290
+  428.9s 64: swipe down
+  434.7s 65: tap 9 "Done" id= @349,110
+  439.7s 66: tap 9 "Date added" id= @85,475
+  445.6s 67: swipe up
+  450.5s 68: tap 9 "Dismiss" id=xmark @346,176
+  455.4s 69: tap 43 "Sort" id=arrow.up.arrow.down @26,280
+  460.8s 70: swipe down (dismiss)
+  466.4s 71: tap 9 "Done" id= @349,100
+  471.6s 72: swipe down
+  476.4s 73: tap 43 "Refresh" id=arrow.clockwise @44,536
+  481.6s 74: tap 43 "Bookmark" id=bookmark @44,225
+  487.2s 75: swipe up
+  492.9s 76: tap 9 "Done" id= @349,100
+  498.1s 77: swipe up
+  503.4s 78: tap 9 "Want to try, Places you want to go" id= @201,225
+  509.1s 79: back (Done)
+  514.3s 80: swipe down (dismiss)
+  519.3s 81: tap 9 "Feed" id=tab.feed @44,782
+  525.2s 82: back (swipe down)
+  531.7s 83: tap 9 "" id= @74,844
+  538.4s 84: back (swipe down)
+  544.3s 85: tap 9 "You were there. Add your side →" id= @170,796
+  550.0s 86: tap 9 "When" id= @311,88
+  557.1s 87: tap 9 "Thursday, December 10" id= @252,647
+  563.8s 88: tap 9 "Friday, December 25" id= @304,750
+  570.9s 89: tap 9 "Wednesday, December 16" id= @201,699
+  577.9s 90: tap 9 "Done" id= @343,456
+  583.3s 91: tap 9 "When" id= @311,88
+  590.5s 92: tap 9 "Thursday, December 10" id= @252,647
+  597.4s 93: tap 9 "Sunday, December 20" id= @45,750
+  603.7s 94: swipe left
+  610.4s 95: swipe up
+  616.2s 96: tap 9 "Friday, December 11" id= @309,308
+  622.1s 97: tap 9 "Tuesday, December 22" id= @147,416
+  626.5s chaos finished: 97 steps, no crash, hang or blank screen
+  626.6s probe chaos-end: 196 elements, snapshot 0.1 s
+  627.0s screenshot 01-chaos-end
+  627.0s app_errors reported by the app: 33
+  627.0s hangs: 2026-12-27T16:49:08.798Z main thread blocked 12.9 s
+2026-12-27T16:52:42.507Z main thread blocked 6.2 s
+

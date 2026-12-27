@@ -1,0 +1,95 @@
+  551.9s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15promax-light-ax-xl
+  561.9s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeContacts Sam Okafor:+12125550177
+  570.2s tap + Log a night
+  578.3s tap Add a stop
+  585.4s tap field Search a place
+  592.1s type "Dante"
+  598.7s tap add stop Dante
+  604.9s tap field Name the night
+  607.3s type "West Village crawl"
+  615.1s tap Add a stop
+  620.3s tap field Search a place
+  622.5s type "Bar Pisellino"
+  628.2s tap add stop Bar Pisellino
+  629.7s probe noah-night: 65 elements, snapshot 0.1 s
+  630.0s screenshot 01-noah-night
+  634.4s revealed "Rank this night →" Button after 1 swipes
+  638.1s tap Rank this night
+  643.0s tap gut take rank.bucket.loved
+  647.9s tap gut take rank.bucket.loved
+  653.1s tap compare rank.compare.new
+  657.4s tap compare rank.compare.new
+  668.4s tap compare rank.compare.new
+  668.7s ranking done after 5 answers
+  670.0s reveal: #1, of your 3 nights, Great night, New #1 night
+  677.4s revealed "reveal.done" Button after 2 swipes
+  677.4s slow: 5.8 s scrolling to "reveal.done" Button
+  677.9s tap Done
+  687.6s tap Search for someone
+  695.2s tap field Search people
+  697.4s type "Sam"
+  701.9s tap Sam Okafor from Your contacts
+  704.0s probe noah-who-was-there: 51 elements, snapshot 0.1 s
+  704.3s screenshot 02-noah-who-was-there
+  708.3s revealed "Save" Button after 1 swipes
+  709.2s tap Save
+  710.3s probe noah-send-the-night: 30 elements, snapshot 0.1 s
+  710.6s screenshot 03-noah-send-the-night
+  712.9s tap Send the night to Sam
+  713.0s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=97f3e2ad6e3b1ca7f29d9f441dde4554#from=Noah&title=West%20Village%20crawl&when=2026-12-27
+  713.0s invite link: code NOAHFAKE9, token 97f3e2…
+  719.1s share sheet: Copy
+  754.4s probe noah-after-sending: 68 elements, snapshot 0.1 s
+  754.8s screenshot 04-noah-after-sending
+  770.4s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  782.3s open lore://invite/NOAHFAKE9?t=97f3e2ad6e3b1c…
+  792.6s tap field 
+  794.6s type "Sam"
+  798.1s tap field Username
+  800.7s type "samokafor"
+  804.3s tap Continue
+  805.6s probe sam-sign-up-from-link: 43 elements, snapshot 0.3 s
+  805.9s screenshot 05-sam-sign-up-from-link
+  809.3s tap field you@email.com
+  811.1s type "sam.okafor@fake.lore"
+  814.2s tap field Password
+  815.8s type "lorefake1"
+  818.1s tap Sign up
+  820.7s tap I'm 18 or older
+  830.9s revealed "firstRun.next" Button after 1 swipes
+  832.2s tap a first-run step
+  840.9s tap a first-run step
+  874.2s tap a first-run step
+  882.1s tap a first-run step
+  888.2s screen (tabs covered after sign-up):
+  2 id= "Lore" @0,0
+  1 id= "Step 4 of 6" @174,80
+  9 id=chevron.left "Back" @16,62
+  48 id= "Lore's better with your people." @20,114
+  48 id= "See which of your contacts are here." @20,238
+  48 id= "Matched privately. Sends coded numbers, no names. Nothing is posted, and nobody is told." @20,410
+  9 id= "Privacy Policy" @20,670
+  9 id=perm.cta "Continue" @20,738
+  1 id= "Vertical scroll bar, 1 page" @407,134
+  1 id= "Vertical scroll bar, 1 page" @407,134
+  890.1s system alert "“Lore” would like to access your Contacts.": tapped Continue
+  897.8s contacts page: tapped Share All 6 Contacts
+  903.9s revealed "perm.notNow" Button after 1 swipes
+  904.9s tap a first-run step
+  913.8s revealed "perm.cta" Button after 1 swipes
+  914.2s tap a first-run step
+  922.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+  927.6s tap a first-run step
+  945.0s screenshot failure
+  945.0s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Step 6 of 6" @174,80
+  9 id=chevron.left "Back" @16,62
+  48 id= "You're set." @20,114
+  48 id= "See you the morning after a night out." @20,181
+  48 id= "Too much?. It's one switch in Settings, Notifications, Lore." @20,359
+  9 id=perm.next "Next" @20,523
+  1 id= "Vertical scroll bar, 1 page" @407,134
+  1 id= "Vertical scroll bar, 1 page" @407,134
+  945.0s FAILED
+  945.0s app_errors reported by the app: 26

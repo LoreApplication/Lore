@@ -1,0 +1,46 @@
+ 2417.1s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15promax-light-ax-xl
+ 2428.1s launch scenario=power args=-LoreFakeServer power -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 2449.0s probe feed: 116 elements, snapshot 0.5 s
+ 2449.8s screenshot 01-feed
+ 2463.3s revealed "feed.react" Button after 1 swipes
+ 2463.3s slow: 9.2 s scrolling to "feed.react" Button
+ 2470.2s tap React Legendary on the top night
+ 2475.1s tap Legendary
+ 2508.7s scrolled the feed
+ 2510.5s probe feed-scrolled: 168 elements, snapshot 1.8 s
+ 2510.9s screenshot 02-feed-scrolled
+ 2531.0s slow: 13.5 s found Button (First Match)
+ 2535.9s tap tab profile
+ 2541.9s probe profile: 182 elements, snapshot 0.2 s
+ 2542.2s screenshot 03-profile
+ 2548.8s tap Profile's Nights tab
+ 2564.1s probe nights-list: 247 elements, snapshot 0.5 s
+ 2564.6s screenshot 04-nights-list
+ 2565.0s probe nights-list size: 247 elements, snapshot 0.4 s
+ 2581.1s tap Profile's Nights tab
+ 2585.6s tap Best night of the year on the Nights tab
+ 2590.7s tap •••
+ 2597.7s tap Edit details on Best night of the year
+ 2605.5s tap field e.g. WV Holiday Bar Crawl
+ 2620.9s type "Best night, edited"
+ 2657.1s revealed "Re-rank night" Button after 1 swipes
+ 2657.1s slow: 6.1 s scrolling to "Re-rank night" Button
+ 2660.2s tap Re-rank night
+ 2661.9s probe rerank: 31 elements, snapshot 0.3 s
+ 2662.3s screenshot 05-rerank
+ 2675.1s tap gut take rank.bucket.loved
+ 2693.1s tap compare rank.compare.new
+ 2700.6s tap compare rank.compare.new
+ 2707.5s tap compare rank.compare.new
+ 2714.0s tap compare rank.compare.new
+ 2721.5s tap compare rank.compare.new
+ 2722.5s ranking done after 6 answers
+ 2745.7s revealed "Save changes" Button after 3 swipes
+ 2745.7s slow: 19.6 s scrolling to "Save changes" Button
+ 2751.4s tap Save changes
+ 2759.2s probe nights-after-edit: 93 elements, snapshot 3.5 s
+ 2762.1s screenshot 06-nights-after-edit
+ 2763.0s app_errors reported by the app: 22
+ 2763.0s hangs: 2026-12-27T18:36:43.749Z main thread blocked 14.8 s
+2026-12-27T18:37:59.929Z main thread blocked 5.8 s
+

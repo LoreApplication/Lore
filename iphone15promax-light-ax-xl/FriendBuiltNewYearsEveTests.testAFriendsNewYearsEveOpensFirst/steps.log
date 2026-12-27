@@ -1,0 +1,11 @@
+  505.5s start FriendBuiltNewYearsEveTests.testAFriendsNewYearsEveOpensFirst cell=iphone15promax-light-ax-xl
+  520.9s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreNewYearsNow 2028-01-01T11:00:00 -LoreFakeFriendsNewYearsEve YES
+  528.2s probe mayas-night: 42 elements, snapshot 0.3 s
+  528.5s screenshot 01-mayas-night
+  533.6s revealed "Later" Button after 1 swipes
+  535.5s tap Later
+  538.1s left Lore and came back
+  549.1s tap tab feed
+  550.4s probe feed-card: 102 elements, snapshot 0.2 s
+  550.7s screenshot 02-feed-card
+  550.7s app_errors reported by the app: 15

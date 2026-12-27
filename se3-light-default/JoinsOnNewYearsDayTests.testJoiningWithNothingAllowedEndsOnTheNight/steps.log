@@ -1,0 +1,29 @@
+ 1168.2s start JoinsOnNewYearsDayTests.testJoiningWithNothingAllowedEndsOnTheNight cell=se3-light-default
+ 1179.7s launch scenario=new args=-LoreFakeServer new -settings.appearance light -LoreNewYearsNow 2028-01-01T11:00:00
+ 1187.4s tap field 
+ 1189.6s type "Riley"
+ 1193.6s tap Continue
+ 1197.3s tap field you@email.com
+ 1199.2s type "riley@fake.lore"
+ 1202.8s tap field Password
+ 1204.7s type "lorefake1"
+ 1206.7s tap Sign up
+ 1208.7s tap I'm 18 or older
+ 1215.2s slow: 6.5 s found Make it yours
+ 1215.9s probe first-run: 54 elements, snapshot 0.6 s
+ 1216.3s screenshot 01-first-run
+ 1228.6s tap a first-run step
+ 1240.7s tap a first-run step
+ 1246.6s tap a first-run step
+ 1251.5s tap a first-run step
+ 1256.6s tap a first-run step
+ 1261.3s probe new-years-eve: 41 elements, snapshot 0.1 s
+ 1261.6s screenshot 02-new-years-eve
+ 1264.8s tap Close
+ 1266.8s tap tab feed
+ 1268.2s probe feed-card: 64 elements, snapshot 0.1 s
+ 1268.5s screenshot 03-feed-card
+ 1271.3s left Lore and came back
+ 1278.7s app_errors reported by the app: 9
+ 1278.7s hangs: 2026-12-27T16:11:34.506Z main thread blocked 6.7 s
+

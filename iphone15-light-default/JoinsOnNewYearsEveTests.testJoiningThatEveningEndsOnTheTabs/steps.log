@@ -1,0 +1,57 @@
+ 1118.1s start JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs cell=iphone15-light-default
+ 1127.3s launch scenario=new args=-LoreFakeServer new -settings.appearance light -LoreNewYearsNow 2027-12-31T20:00:00
+ 1136.0s tap field 
+ 1137.8s type "Casey"
+ 1141.4s tap Continue
+ 1147.3s tap field you@email.com
+ 1148.9s type "casey@fake.lore"
+ 1152.0s tap field Password
+ 1155.5s type "lorefake1"
+ 1157.3s tap Sign up
+ 1158.9s tap I'm 18 or older
+ 1162.4s probe first-run: 54 elements, snapshot 0.5 s
+ 1162.6s screenshot 01-first-run
+ 1169.3s tap a first-run step
+ 1176.2s tap a first-run step
+ 1183.1s tap a first-run step
+ 1190.6s tap a first-run step
+ 1196.1s probe after-first-run: 77 elements, snapshot 0.1 s
+ 1196.5s screenshot 02-after-first-run
+ 1200.3s screenshot failure
+ 1200.7s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  48 id= "What's yours?" @18,67
+  9 id= "Profile photo" @24,130
+  48 id= "@casey" @80,144
+  9 id=square.and.arrow.up "Share profile" @280,131
+  9 id=gearshape "Settings" @334,131
+  48 id= "Casey" @24,178
+  9 id= "Following" @24,237
+  9 id= "Edit profile" @120,237
+  9 id= "People" @24,315
+  9 id= "Nights" @121,315
+  48 id= "nights" @121,315
+  9 id= "Gallery" @216,315
+  48 id= "gallery" @216,315
+  48 id= "Your people" @24,379
+  48 id= "Log a night and add who was there." @24,422
+  9 id=firstPerson "Log a night" @24,454
+  48 id= "Log a night" @24,454
+  9 id= "Find friends" @162,523
+  1 id= "Vertical scroll bar, 2 pages" @369,94
+  1 id= "Vertical scroll bar, 2 pages" @369,94
+  9 id=intro.full "This is Riley's lore." @0,66
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @30,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @95,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @264,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "C" @329,746
+  48 id= "you" @346,801
+  9 id=tab.add "Log a night" @164,758
+ 1200.7s FAILED
+ 1200.7s app_errors reported by the app: 12

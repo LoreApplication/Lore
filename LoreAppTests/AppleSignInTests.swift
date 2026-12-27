@@ -167,6 +167,7 @@ final class AppleSignInTests: XCTestCase {
             let labels = ScreenElements.labels(elements)
             XCTAssertTrue(labels.contains(HaveAccountCard.question), "\(labels)")
             XCTAssertTrue(labels.contains(FirstRunCopy.continueAction), "someone new just goes on")
+            XCTAssertTrue(labels.contains(FirstRunCopy.namePromptOptional), "Apple may have given no name")
             XCTAssertFalse(labels.contains(AccountForm.switchTitle(.signUp)), "asked once")
             let logIn = try XCTUnwrap(ScreenElements.button(HaveAccountCard.action, in: elements))
             XCTAssertTrue(logIn.accessibilityActivate())

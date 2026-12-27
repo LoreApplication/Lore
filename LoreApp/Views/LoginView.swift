@@ -38,6 +38,8 @@ struct LoginView: View {
     /// Signed in with Apple with no profile yet: the sign-up form then asks for no email or password.
     @State private var appleSignUp: SupabaseAPI.AppleSignUp?
     @State private var appleNonce: String?
+    /// Apple gives the name only the first time: kept until they're in, as the App Clip does.
+    private let appleName = ClipAppleName()
     /// Left that sign-up to log in: the account they have was made with an email.
     @State private var leftApple = false
     @Environment(\.colorScheme) private var scheme
@@ -316,14 +318,15 @@ struct LoginView: View {
             error = appleSignInFailedMessage
         case let .answer(answer):
             guard let nonce = appleNonce else { error = appleSignInFailedMessage; return }
+            let given = appleName.name(given: answer.givenName, family: answer.familyName).given
             loading = true
             Task {
                 let outcome = await auth.signInWithApple(idToken: answer.idToken, nonce: nonce)
                 loading = false
                 switch outcome {
-                case .signedIn: break
+                case .signedIn: appleName.forget()
                 case .failed(let problem): error = problem
-                case .needsProfile(let held): startProfile(held, givenName: answer.givenName)
+                case .needsProfile(let held): startProfile(held, givenName: given)
                 }
             }
         }
@@ -444,6 +447,7 @@ struct LoginView: View {
                     await FirstRunName.send()
                 }
             }
+            if error == nil { appleName.forget() }
             loading = false
             if inviteWaits {
                 inviteWaits = false

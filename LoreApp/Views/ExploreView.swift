@@ -68,6 +68,9 @@ struct ExploreView: View {
     /// sheet), so it's there under the cards from the first point of a drag.
     @State private var listReady: Bool
     @State private var searchOpen = false
+    /// The location button had iOS ask, and goes there once the answer is yes.
+    @State private var askedForLocation = false
+    @State private var showsLocationOff = false
     /// The find-friends sheet, from the page with no friends' nights.
     @State private var findingFriends = false
     @State private var rowTouch = ExploreRowTouch()
@@ -141,8 +144,11 @@ struct ExploreView: View {
 
     // MARK: What's on the map
 
-    /// The neighborhoods you go out in, Manhattan until you've logged a night (`ExploreHome`).
-    private var home: ExploreHome { cache.home(model: model, now: explore.now()) }
+    /// The neighborhoods you go out in, Manhattan until you've logged a night (`ExploreHome`). Your
+    /// friends' nights count only once yours are known.
+    private var home: ExploreHome {
+        cache.home(model: model, friends: model.libraryLoaded ? explore.friendRoutes : [], now: explore.now())
+    }
     /// Whose nights show, on the map and in the list.
     private var reach: ExploreReach { scope.reach(home: home, you: userCoordinate) }
 
@@ -165,7 +171,6 @@ struct ExploreView: View {
     }
     /// The low sheet's row of nights.
     private var browseRoutes: [ExploreRoute] { lists.browse }
-    private var locationAllowed: Bool { LocationManager.shared.hasPermission }
 
     /// The glowing areas: posted nights (your friends', yours, crowd routes) and the server's heat.
     private var highlights: [ExploreHighlight] { lists.highlights }
@@ -399,7 +404,7 @@ struct ExploreView: View {
                 .zIndex(1)
 
                 // Not where a tall sheet (large text) leaves it no map to sit on.
-                if locationAllowed && !focusOpen && total - sheetHeight - topBarHeight >= Self.locateRoom {
+                if !focusOpen && total - sheetHeight - topBarHeight >= Self.locateRoom {
                     locateButton
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                         .padding(.trailing, Theme.spaceLG)
@@ -542,10 +547,14 @@ struct ExploreView: View {
     private var locateButton: some View {
         Button(action: {
             FaceliftHaptics.selection()
-            glidedId = nil
-            userCoordinate = LocationManager.shared.lastKnownCoordinate ?? userCoordinate
-            awaitingFix = userCoordinate == nil
-            if scope == .nearMe { frameMap(animated: true) } else { scope = .nearMe }
+            let location = LocationManager.shared
+            if location.hasPermission {
+                goNearMe()
+            } else if location.requestForFirstRun() {
+                askedForLocation = true
+            } else {
+                showsLocationOff = true
+            }
         }) {
             Image(systemName: scope == .nearMe ? "location.fill" : "location")
                 .font(.body.weight(.semibold))
@@ -559,6 +568,26 @@ struct ExploreView: View {
         .accessibilityLabel(ExploreScope.nearMe.label)
         .accessibilityAddTraits(scope == .nearMe ? .isSelected : [])
         .accessibilityIdentifier("explore.locate")
+        .onReceive(LocationManager.shared.$authorizationAnswers.dropFirst()) { _ in
+            guard askedForLocation else { return }
+            askedForLocation = false
+            if LocationManager.shared.hasPermission { goNearMe() }
+        }
+        .alert("Location is off for Lore", isPresented: $showsLocationOff) {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            Button("Not now", role: .cancel) {}
+        } message: {
+            Text("Turn it on in Settings to see nights near you.")
+        }
+    }
+
+    private func goNearMe() {
+        glidedId = nil
+        userCoordinate = LocationManager.shared.lastKnownCoordinate ?? userCoordinate
+        awaitingFix = userCoordinate == nil
+        if scope == .nearMe { frameMap(animated: true) } else { scope = .nearMe }
     }
 
     // MARK: The sheet's sizes
@@ -1278,6 +1307,14 @@ struct ExploreView: View {
     }
 
     /// Everywhere Explore already knows the spot of.
+    /// What the search finds: your places, then the ones Explore has. A friend's stop far from here isn't
+    /// among them, as on the map.
+    private var searchablePlaces: [SearchPlace] {
+        LibrarySearch.places(model.db) + LocalSearch.explorePlaces(
+            friends: ExploreFriendPlace.make(explore.nearbyFriendRoutes, in: explore.reach),
+            popular: explore.modules.hotPlaces, picks: explore.recommendations.all)
+    }
+
     private var knownPlaces: [WeekPlace] {
         let hot: [WeekPlace] = explore.modules.hotPlaces.map {
             WeekPlace(name: $0.name, area: $0.area, latitude: $0.coordinate?.latitude, longitude: $0.coordinate?.longitude)
@@ -1307,14 +1344,6 @@ struct ExploreView: View {
     }
 
     private func showWeekToast(_ text: String) {
-    /// What the search finds: your places, then the ones Explore has. A friend's stop far from here isn't
-    /// among them, as on the map.
-    private var searchablePlaces: [SearchPlace] {
-        LibrarySearch.places(model.db) + LocalSearch.explorePlaces(
-            friends: ExploreFriendPlace.make(explore.nearbyFriendRoutes, in: explore.reach),
-            popular: explore.modules.hotPlaces, picks: explore.recommendations.all)
-    }
-
         // Each toast has its own turn: an older toast's timer used to hide a newer one with the
         // same words early.
         let turn = toastTurn.begin(text)

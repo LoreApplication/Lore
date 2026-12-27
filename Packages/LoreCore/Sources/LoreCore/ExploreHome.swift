@@ -1,8 +1,8 @@
 import Foundation
 
 // Explore's home area (Noah, Dec 23): it opens on the neighborhoods you go out in, Manhattan until
-// you've logged a night, and shows nights from there. A far-away friend's nights stay in the home
-// feed. It never flies to where you are by itself: only the location button does, and then Explore
+// you've logged a night (or your friends' city, for someone clearly not in New York), and shows
+// nights from there. A far-away friend's nights stay in the home feed. It never flies to where you are by itself: only the location button does, and then Explore
 // is about the area around you. Foundation only (ExploreHomeTests).
 
 /// The boroughs `ExploreNeighbourhoods.newYork` covers.
@@ -149,13 +149,37 @@ public struct ExploreHome: Equatable {
         let weight: Double
     }
 
+    /// The area from your own nights. With none on the map, the city your friends go out in most, but
+    /// only when you're clearly not in New York: `you` (where the phone last was, when location is on)
+    /// says so, else the phone's clock does. A New Yorker never gets a far friend's nights here.
+    public static func make(own: [ExploreRoute], friends: [ExploreRoute], you: ExploreCoordinate?, now: Date,
+                            timeZone: TimeZone = .current) -> ExploreHome {
+        let mine = own.filter { route in route.kind == .mine && route.stops.contains { $0.coordinate.isValid } }
+        guard mine.isEmpty, !mayBeInNewYork(you, now: now, timeZone: timeZone) else {
+            return make(nights: mine, now: now, timeZone: timeZone)
+        }
+        let theirs = make(from: friends.filter { $0.kind == .friend }, now: now, timeZone: timeZone)
+        return theirs.reach.boroughs.isEmpty ? theirs : .manhattan
+    }
+
+    private static func mayBeInNewYork(_ you: ExploreCoordinate?, now: Date, timeZone: TimeZone) -> Bool {
+        if let you, you.isValid { return you.distance(to: ExplorePicks.newYorkCenter) < ExplorePicks.cityRadiusMeters }
+        guard let newYork = TimeZone(identifier: "America/New_York") else { return true }
+        return timeZone.secondsFromGMT(for: now) == newYork.secondsFromGMT(for: now)
+    }
+
     /// The area from your own logged nights (`kind == .mine`).
+    public static func make(nights routes: [ExploreRoute], now: Date, timeZone: TimeZone = .current) -> ExploreHome {
+        make(from: routes.filter { $0.kind == .mine }, now: now, timeZone: timeZone)
+    }
+
+    /// The area these nights are in.
     ///
     /// First the city: the one you went out in on the most separate weeks, recent ones counting
     /// more. A trip's nights fall in the same week, so one trip counts once, however many nights
     /// you logged on it. Then, in that city, the neighborhoods you log most.
-    public static func make(nights routes: [ExploreRoute], now: Date, timeZone: TimeZone = .current) -> ExploreHome {
-        let logged: [Night] = routes.filter { $0.kind == .mine }
+    private static func make(from routes: [ExploreRoute], now: Date, timeZone: TimeZone) -> ExploreHome {
+        let logged: [Night] = routes
             .compactMap { night($0, now: now, timeZone: timeZone) }
         let nights: [Night] = Array(logged.sorted { $0.age < $1.age }.prefix(nightLimit))
         guard let latest = nights.first else { return .manhattan }

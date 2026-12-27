@@ -19,9 +19,11 @@ public struct LogDraft: Codable, Equatable {
     public var savedAt: Date
     /// "Only me" was chosen. Nil when it wasn't, and in drafts saved before it was kept.
     public var onlyMe: Bool?
+    /// The name and Only me, when Lore set them. Nil when it didn't, and in drafts saved before it was kept.
+    public var filled: LogNightFill?
 
     public init(version: Int = LogDraft.currentVersion, ownerId: String?, title: String, date: String,
-                stops: [LogDraftStop], savedAt: Date = Date(), onlyMe: Bool? = nil) {
+                stops: [LogDraftStop], savedAt: Date = Date(), onlyMe: Bool? = nil, filled: LogNightFill? = nil) {
         self.version = version
         self.ownerId = ownerId
         self.title = title
@@ -29,6 +31,7 @@ public struct LogDraft: Codable, Equatable {
         self.stops = stops
         self.savedAt = savedAt
         self.onlyMe = onlyMe
+        self.filled = filled
     }
 }
 
@@ -52,11 +55,14 @@ public struct LogDraftStop: Codable, Equatable {
     public var bestGuess: Bool?
     /// The stop's photos that stayed in the library ("+2 more in your library"). Nil when none did.
     public var photosInLibrary: Int?
+    /// Lore filled it in, and for which night. Nil on a stop the person added, and in drafts saved
+    /// before it was kept: those stops are treated as the person's.
+    public var fill: LogStopFill?
 
     public init(tmpId: String, name: String, category: Category, highlight: Bool = false,
                 subtype: String? = nil, area: String? = nil, price: Int? = nil, timeMinutes: Int,
                 latitude: Double? = nil, longitude: Double? = nil, photoFiles: [String] = [],
-                bestGuess: Bool? = nil, photosInLibrary: Int? = nil) {
+                bestGuess: Bool? = nil, photosInLibrary: Int? = nil, fill: LogStopFill? = nil) {
         self.tmpId = tmpId
         self.name = name
         self.category = category
@@ -70,6 +76,7 @@ public struct LogDraftStop: Codable, Equatable {
         self.photoFiles = photoFiles
         self.bestGuess = bestGuess
         self.photosInLibrary = photosInLibrary
+        self.fill = fill
     }
 }
 

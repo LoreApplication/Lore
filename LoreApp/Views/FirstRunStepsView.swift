@@ -60,40 +60,77 @@ struct FoundNightsStore {
         return FoundNights(dates: defaults.stringArray(forKey: key) ?? [])
             .waiting(logged: logged, skipped: SkippedNightStore(defaults: defaults, userId: userId).dates)
     }
+
+    /// Added, set aside and taken off, together.
+    var shelf: FoundNightsShelf {
+        guard let key = FoundNights.key(userId: userId()),
+              let laterKey = FoundNightsShelf.laterKey(userId: userId()) else { return FoundNightsShelf() }
+        return FoundNightsShelf(added: defaults.stringArray(forKey: key) ?? [],
+                                later: defaults.stringArray(forKey: laterKey),
+                                removed: SkippedNightStore(defaults: defaults, userId: userId).dates)
+    }
+
+    /// What your own profile offers after "Start fresh".
+    func offer(logged: Set<String>) -> PastNightsOffer { shelf.offer(logged: logged) }
+
+    func change(_ edit: (inout FoundNightsShelf) -> Void) {
+        guard let key = FoundNights.key(userId: userId()),
+              let laterKey = FoundNightsShelf.laterKey(userId: userId()) else { return }
+        var next = shelf
+        edit(&next)
+        if next.added.isEmpty { defaults.removeObject(forKey: key) } else { defaults.set(next.added, forKey: key) }
+        if let later = next.later { defaults.set(later, forKey: laterKey) } else { defaults.removeObject(forKey: laterKey) }
+        // Taken off is the same as skipped in Add past nights, so "Rank a few" doesn't offer it
+        // again, and "Show skipped nights again" there still can.
+        let skipped = SkippedNightStore(defaults: defaults, userId: userId)
+        for date in next.removed.subtracting(skipped.dates) { skipped.add(date) }
+    }
 }
 
 // MARK: - Shared pieces
 
-/// Back (when there is one) and the six progress dots.
+/// Back (when there is one) and the six progress dots. Opened again from the profile there are no
+/// steps: a Close instead.
 private struct FirstRunTopBar: View {
-    let step: Int
+    let step: Int?
     var onBack: (() -> Void)? = nil
+    var onClose: (() -> Void)? = nil
 
     var body: some View {
         ZStack {
-            HStack(spacing: 7) {
-                ForEach(1...PermissionStep.totalSteps, id: \.self) { i in
-                    Capsule()
-                        .fill(i == step ? AnyShapeStyle(PermStyle.gradient)
-                              : i < step ? AnyShapeStyle(PermStyle.text) : AnyShapeStyle(PermStyle.text2.opacity(0.38)))
-                        .frame(width: i == step ? 22 : 7, height: 7)
-                }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Step \(step) of \(PermissionStep.totalSteps)")
+            if let step { dots(step) }
             if let onBack {
-                Button(action: onBack) {
-                    Image(systemName: "chevron.left").font(.system(size: 17, weight: .bold))
-                        .foregroundColor(PermStyle.text)
-                        .frame(width: 44, height: 44).background(Circle().fill(PermStyle.fill))
-                }
-                .buttonStyle(PermPress(scale: 0.92))
-                .accessibilityLabel("Back")
-                .frame(maxWidth: .infinity, alignment: .leading)
+                button("chevron.left", "Back", action: onBack).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let onClose {
+                button("xmark", "Close", action: onClose).frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .frame(height: 48)
         .padding(.horizontal, 16)
+    }
+
+    private func dots(_ step: Int) -> some View {
+        HStack(spacing: 7) {
+            ForEach(1...PermissionStep.totalSteps, id: \.self) { i in
+                Capsule()
+                    .fill(i == step ? AnyShapeStyle(PermStyle.gradient)
+                          : i < step ? AnyShapeStyle(PermStyle.text) : AnyShapeStyle(PermStyle.text2.opacity(0.38)))
+                    .frame(width: i == step ? 22 : 7, height: 7)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Step \(step) of \(PermissionStep.totalSteps)")
+    }
+
+    private func button(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .bold))
+                .foregroundColor(PermStyle.text)
+                .frame(width: 44, height: 44).background(Circle().fill(PermStyle.fill))
+        }
+        .buttonStyle(PermPress(scale: 0.92))
+        .accessibilityLabel(label)
     }
 }
 
@@ -173,15 +210,16 @@ private struct FirstRunHeader: View {
 /// A step's page: the dots, the content, and its buttons under it (after it, scrolling, at the
 /// accessibility sizes, so a button never covers a word).
 private struct FirstRunPage<Content: View, Actions: View>: View {
-    let step: Int
+    let step: Int?
     var onBack: (() -> Void)? = nil
+    var onClose: (() -> Void)? = nil
     @ViewBuilder let content: () -> Content
     @ViewBuilder let actions: () -> Actions
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(spacing: 0) {
-            FirstRunTopBar(step: step, onBack: onBack)
+            FirstRunTopBar(step: step, onBack: onBack, onClose: onClose)
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     content()
@@ -439,7 +477,7 @@ struct FirstRunStyleView: View {
 
     var body: some View {
         FirstRunPage(step: 2) {
-            FirstRunHeader(title: FirstRunCopy.styleTitle)
+            FirstRunHeader(title: FirstRunCopy.styleTitle, line: FirstRunCopy.styleLine)
             card
             VStack(alignment: .leading, spacing: 10) {
                 label("name font")
@@ -561,39 +599,80 @@ final class FirstRunNightsModel: ObservableObject {
 
     @Published private(set) var phase: Phase
     @Published private(set) var nights: [SuggestedNight] = []
+    /// Which of them are kept, taken off and showing.
+    @Published private(set) var list = FoundNightsList(found: [])
     /// Counts up through the nights found.
     @Published private(set) var counted = 0
-    @Published private(set) var added = false
+    /// iOS is asking about photos.
+    @Published private(set) var asking = false
+    var added: Bool { list.isAdded }
     /// Not while it looks, nor once the nights are added: the next step is on its way then, and
     /// going back to step 2 was overtaken by it a second later.
-    var canGoBack: Bool { phase != .scanning && !added }
+    var canGoBack: Bool { !fromProfile && !asking && phase != .scanning && !added }
+    /// What the profile's row offered. Nil at sign-up.
+    let offer: PastNightsOffer?
+    var fromProfile: Bool { offer != nil }
+    /// Opened on nights that were found before.
+    var opensWaiting: Bool {
+        if case .waiting? = offer { return true }
+        return false
+    }
     private let photos: ImportPhotoReading
     private let store: FoundNightsStore
     private let now: () -> Date
     /// Between two ticks of the count. Zero in tests.
     private let tick: UInt64
+    private var started = false
     var loggedDates: () -> Set<String> = { [] }
+    /// Asks Apple Maps whether a spot was a night venue (`NightVenueLookup`). Nil: not asked (tests
+    /// and screenshots).
+    var venues: (@Sendable (VenueCheck) async -> Bool?)?
 
     init(photos: ImportPhotoReading = PhotoLibraryReader(), store: FoundNightsStore = FoundNightsStore(),
-         now: @escaping () -> Date = Date.init, tick: UInt64 = 95_000_000) {
+         now: @escaping () -> Date = Date.init, tick: UInt64 = 95_000_000, offer: PastNightsOffer? = nil) {
         self.photos = photos
         self.store = store
         self.now = now
         self.tick = tick
-        phase = photos.access == .denied ? .refused : .ask
+        self.offer = offer
+        if case .waiting(let found)? = offer {
+            phase = .scanning
+            counted = found.dates.count
+        } else {
+            phase = .ask
+        }
+    }
+
+    /// From the profile: opens the nights that wait, or looks when iOS has nothing to ask.
+    func start() async {
+        guard !started, let offer else { return }
+        started = true
+        switch offer {
+        case .none: break
+        // The page says what a look does before iOS asks about photos.
+        case .notLooked: if photos.access != .notAsked { await find() }
+        case .waiting(let found): await open(found.dates)
+        }
     }
 
     func find() async {
-        guard phase == .ask || phase == .refused else { return }
-        guard await photos.requestAccess().canRead else { phase = .refused; return }
+        guard !asking, phase == .ask || phase == .refused else { return }
+        asking = true
+        let access = await photos.requestAccess()
+        asking = false
+        guard access.canRead else { phase = .refused; return }
         phase = .scanning
         let end = now()
         let start = Calendar.current.date(byAdding: .month, value: -FirstRunCopy.monthsBack, to: end) ?? end
         let taken = await photos.photos(from: start, to: end)
-        let logged = loggedDates()
-        nights = await Task.detached(priority: .userInitiated) {
-            suggestNights(photos: taken, events: [], excludedDates: logged, now: end)
+        // One taken off stays off. From the profile, the ones already added have their own row.
+        let shelf = store.shelf
+        let excluded = loggedDates().union(shelf.removed).union(fromProfile ? shelf.added : [])
+        let found = await Task.detached(priority: .userInitiated) {
+            findNights(photos: taken, events: [], excludedDates: excluded, now: end)
         }.value
+        nights = await found.settled(ask: venues ?? { _ in nil })
+        list = FoundNightsList(found: nights.map(\.date))
         while counted < nights.count {
             // A long list doesn't hold anyone up: the count speeds through it.
             if tick > 0 { try? await Task.sleep(nanoseconds: tick * 14 / UInt64(max(14, nights.count))) }
@@ -604,17 +683,62 @@ final class FirstRunNightsModel: ObservableObject {
         phase = .found
     }
 
+    /// The nights set aside, with their photos when Lore can still read them. Never asks for photos.
+    private func open(_ dates: [String]) async {
+        var known: [String: SuggestedNight] = [:]
+        if photos.access.canRead, let oldest = dates.min(), let start = storedDayDate(oldest) {
+            let end = now()
+            let taken = await photos.photos(from: start, to: end)
+            let found = await Task.detached(priority: .userInitiated) {
+                findNights(photos: taken, events: [], excludedDates: [], now: end)
+            }.value
+            for night in found.nights + found.maybes.map(\.night) { known[night.date] = night }
+        }
+        nights = dates.map { known[$0] ?? SuggestedNight(date: $0, stops: []) }
+        list = FoundNightsList(found: dates)
+        phase = .found
+    }
+
     /// Back from Settings, where photos may have been turned on.
     func refresh() async {
         if phase == .refused, photos.access.canRead { await find() }
     }
 
-    /// "Add all 14": they wait on this phone as "Not ranked yet". Nothing goes to Lore.
-    func addAll() {
-        guard phase == .found, !added else { return }
-        store.save(FoundNights(dates: nights.map(\.date)))
-        added = true
+    func remove(_ date: String) {
+        list.remove(date)
+        OnboardingHaptics.play(.chip)
+    }
+
+    func undo() {
+        list.undo()
+        OnboardingHaptics.play(.chip)
+    }
+
+    func showAll() { list.showAll() }
+
+    /// "Add 11 nights": they wait on this phone as "Not ranked yet". Nothing goes to Lore.
+    func addNights() {
+        guard phase == .found, !added, !list.kept.isEmpty else { return }
+        store.change { $0.add(list) }
+        list.markAdded()
         OnboardingHaptics.play(.saved)
+    }
+
+    /// On without adding any. What was found, or the look itself, waits on the profile.
+    func startFresh() {
+        guard !asking, !added else { return }
+        switch phase {
+        case .ask, .refused: store.change { $0.startFresh() }
+        case .found: store.change { $0.setAside(list) }
+        case .scanning: break
+        }
+    }
+
+    /// The profile's sheet closed, by its x or a swipe: the ones left wait there, the ones taken
+    /// off don't come back. Closed before a look, nothing changes.
+    func closed() {
+        guard fromProfile, phase == .found else { return }
+        startFresh()
     }
 }
 
@@ -628,6 +752,8 @@ struct FirstRunNightsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// VoiceOver goes to Undo when a night is taken off.
+    @AccessibilityFocusState private var undoFocus: String?
 
     init(model: @autoclosure @escaping () -> FirstRunNightsModel, images: ImportPhotoImages = PhotoLibraryImages(),
          now: Date = NewYearsClock.now(), onBack: @escaping () -> Void, onDone: @escaping () -> Void) {
@@ -638,8 +764,13 @@ struct FirstRunNightsView: View {
         self.onDone = onDone
     }
 
+    private var motion: Animation {
+        reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.48, bounce: 0.3)
+    }
+
     var body: some View {
-        FirstRunPage(step: 3, onBack: model.canGoBack ? onBack : nil) {
+        FirstRunPage(step: model.fromProfile ? nil : 3, onBack: model.canGoBack ? onBack : nil,
+                     onClose: model.fromProfile ? onDone : nil) {
             switch model.phase {
             case .ask: ask
             case .scanning: scanning
@@ -649,34 +780,55 @@ struct FirstRunNightsView: View {
         } actions: {
             actions
         }
-        .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.48, bounce: 0.3), value: model.phase)
+        .animation(motion, value: model.phase)
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.refresh() } }
         }
+        .task { await model.start() }
+        .onDisappear { model.closed() }
     }
 
     @ViewBuilder private var actions: some View {
         switch model.phase {
         case .ask:
             FirstRunButton(title: FirstRunCopy.nightsAction) { Task { await model.find() } }
+                .disabled(model.asking)
+            if !model.fromProfile {
+                FirstRunQuietButton(title: FirstRunCopy.startFresh, identifier: "firstRun.startFresh", action: startFresh)
+                    .disabled(model.asking)
+            }
         case .scanning:
             EmptyView()
         case .found:
-            if model.nights.isEmpty {
-                FirstRunButton(title: PermissionStepsCopy.next, action: onDone)
-            } else {
-                FirstRunButton(title: FirstRunCopy.addAll(model.nights.count), disabled: model.added) { addAll() }
+            FirstRunButton(title: FirstRunCopy.foundAction(model.list, fromProfile: model.fromProfile),
+                           disabled: model.added) {
+                if model.list.kept.isEmpty { startFresh() } else { addNights() }
+            }
+            if !model.fromProfile, !model.nights.isEmpty {
+                // Keeps its place when it has nothing to say, so the main button doesn't move.
+                let hidden = model.added || model.list.kept.isEmpty
+                FirstRunQuietButton(title: FirstRunCopy.startFresh, identifier: "firstRun.startFresh", action: startFresh)
+                    .opacity(hidden ? 0 : 1)
+                    .disabled(hidden)
+                    .accessibilityHidden(hidden)
             }
         case .refused:
             FirstRunButton(title: PermissionStepsCopy.changedMind, identifier: "firstRun.changedMind") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             }
-            FirstRunQuietButton(title: PermissionStepsCopy.goOnWithout, action: onDone)
+            if !model.fromProfile {
+                FirstRunQuietButton(title: PermissionStepsCopy.goOnWithout, action: startFresh)
+            }
         }
     }
 
-    private func addAll() {
-        model.addAll()
+    private func startFresh() {
+        model.startFresh()
+        onDone()
+    }
+
+    private func addNights() {
+        model.addNights()
         Task {
             // Long enough to see each one get its mark.
             try? await Task.sleep(nanoseconds: 1_200_000_000)
@@ -687,8 +839,9 @@ struct FirstRunNightsView: View {
     private static let lit: Set<Int> = [2, 5, 8, 15]
 
     @ViewBuilder private var ask: some View {
-        FirstRunHeader(overline: newYears?.overline, title: newYears?.title ?? FirstRunCopy.nightsTitle,
-                       line: newYears?.line, detail: FirstRunCopy.nightsSubtitle)
+        let words = model.fromProfile ? nil : newYears
+        FirstRunHeader(overline: words?.overline, title: words?.title ?? FirstRunCopy.nightsTitle,
+                       line: [words?.line, FirstRunCopy.nightsLine].compactMap { $0 }.joined(separator: " "))
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 4), spacing: 2) {
             ForEach(0..<16, id: \.self) { i in
                 IntroNightLights(index: i)
@@ -716,7 +869,7 @@ struct FirstRunNightsView: View {
                 .foregroundStyle(PermStyle.gradient)
                 .contentTransition(.numericText(value: Double(model.counted)))
                 .animation(.easeOut(duration: 0.12), value: model.counted)
-            Text("Looking back \(FirstRunCopy.monthsBack) months…")
+            Text(model.opensWaiting ? "Getting your nights…" : "Looking back \(FirstRunCopy.monthsBack) months…")
                 .font(Facelift.Fonts.mono(13, relativeTo: .footnote)).foregroundColor(PermStyle.text2)
         }
         .frame(maxWidth: .infinity, minHeight: 420)
@@ -725,23 +878,59 @@ struct FirstRunNightsView: View {
     }
 
     @ViewBuilder private var found: some View {
-        let count = model.nights.count
-        FirstRunHeader(title: model.added ? "\(count) in" : FirstRunCopy.foundTitle(count),
-                       detail: FirstRunCopy.foundSubtitle(count))
-        VStack(spacing: 14) {
-            ForEach(Array(model.nights.prefix(3).enumerated()), id: \.element.id) { i, night in
-                FoundNightCard(night: night, index: i, marked: model.added, images: images)
+        FirstRunHeader(title: FirstRunCopy.foundTitle(model.list), line: model.list.kept.isEmpty ? nil : FirstRunCopy.foundNote,
+                       detail: FirstRunCopy.foundSubtitle(model.list, later: model.opensWaiting))
+        // Lazy: See all can be months of nights, each with a photo to load.
+        LazyVStack(spacing: 14) {
+            ForEach(model.list.rows) { row in
+                foundRow(row).transition(.opacity)
             }
-            if count > 3 {
-                Text("+\(count - 3) more").font(.system(.footnote, weight: .bold)).foregroundColor(PermStyle.text)
-                    .padding(.horizontal, 14).padding(.vertical, 7).background(Capsule().fill(PermStyle.fill))
+            if model.list.hidesSome {
+                Button { model.showAll() } label: {
+                    Text(FirstRunCopy.seeAll(model.list.kept.count))
+                        .font(.system(.footnote, weight: .bold)).foregroundColor(PermStyle.text)
+                        .padding(.horizontal, 14).padding(.vertical, 7).background(Capsule().fill(PermStyle.fill))
+                        .frame(minWidth: 88, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(PermPress(scale: 0.95))
+                .accessibilityIdentifier("firstRun.seeAll")
             }
         }
-        if count > 0 {
-            Text(FirstRunCopy.foundNote)
-                .font(Facelift.Fonts.mono(12, relativeTo: .caption)).foregroundColor(PermStyle.text2)
-                .multilineTextAlignment(.center).frame(maxWidth: .infinity)
-                .fixedSize(horizontal: false, vertical: true)
+        .animation(motion, value: model.list)
+    }
+
+    @ViewBuilder private func foundRow(_ row: FoundNightsList.Row) -> some View {
+        switch row {
+        case .night(let date):
+            if let i = model.nights.firstIndex(where: { $0.date == date }) {
+                FoundNightCard(night: model.nights[i], index: i, marked: model.added, images: images) { remove(date) }
+            }
+        case .removed(let date):
+            let name = FoundNightName(date: date)
+            HStack(spacing: 8) {
+                Text(FirstRunCopy.removed(name))
+                    .font(Facelift.Fonts.mono(12, relativeTo: .caption)).foregroundColor(PermStyle.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button { model.undo() } label: {
+                    Text(FirstRunCopy.undo).font(.system(.subheadline, weight: .bold)).foregroundColor(PermStyle.text)
+                        .frame(minWidth: 56, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(PermPress(scale: 0.95))
+                .accessibilityLabel(FirstRunCopy.undoLabel(name))
+                .accessibilityIdentifier("firstRun.undo")
+                .accessibilityFocused($undoFocus, equals: date)
+            }
+            .padding(.leading, 18).padding(.trailing, 8)
+        }
+    }
+
+    private func remove(_ date: String) {
+        model.remove(date)
+        Task {
+            // Once Undo is on screen.
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            undoFocus = date
         }
     }
 
@@ -767,36 +956,49 @@ struct FirstRunNightsView: View {
     }
 }
 
-/// A night the scan found: its first photo, the day, and "Not ranked yet" once it's added.
+/// A night the scan found: its first photo, the day and an x, then "Not ranked yet" once it's added.
 private struct FoundNightCard: View {
     let night: SuggestedNight
     let index: Int
     let marked: Bool
     let images: ImportPhotoImages
+    let onRemove: () -> Void
     @State private var photo: UIImage?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var date: Date? { Self.parse.date(from: night.date) }
-    private static let parse: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
-    private static func format(_ pattern: String, _ date: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US"); f.dateFormat = pattern
-        return f.string(from: date)
-    }
-
-    private var title: String {
-        if isNewYearsEve(night.date) { return NewYearsEveOnboarding.nightName }
-        return date.map { Self.format("EEEE", $0) + " night" } ?? night.date
-    }
-    private var detail: String {
+    private func detail(_ name: FoundNightName) -> String {
         let stops = night.stops.count
-        return (date.map { Self.format("MMM d", $0) } ?? night.date) + " · \(stops) stop\(stops == 1 ? "" : "s")"
+        // Opened later, with its photos gone, a night has no stops to count.
+        return stops == 0 ? name.day : name.day + " · \(stops) stop\(stops == 1 ? "" : "s")"
     }
 
     var body: some View {
+        let name = FoundNightName(date: night.date)
+        HStack(spacing: 0) {
+            info(name)
+            if !marked {
+                Button(action: onRemove) {
+                    Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundColor(PermStyle.text2)
+                        .frame(width: 28, height: 28).background(Circle().fill(PermStyle.fill))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(PermPress(scale: 0.92))
+                .accessibilityLabel(FirstRunCopy.removeLabel(name))
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(PermStyle.card))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(PermStyle.glassline))
+        // The later ones share the last delay: with every night showing, one far down is marked in time.
+        .animation(reduceMotion ? .easeOut(duration: 0.2)
+                   : .spring(duration: 0.38, bounce: 0.4).delay(Double(min(index, 4)) * 0.11), value: marked)
+        .task {
+            guard photo == nil else { return }
+            if let id = night.stops.lazy.flatMap(\.photoIds).first { photo = await images.thumbnail(id) }
+        }
+    }
+
+    private func info(_ name: FoundNightName) -> some View {
         HStack(spacing: 12) {
             Group {
                 if let photo { Image(uiImage: photo).resizable().scaledToFill() } else { IntroNightLights(index: index) }
@@ -805,24 +1007,17 @@ private struct FoundNightCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(Facelift.Fonts.card(16.5, relativeTo: .headline)).foregroundColor(PermStyle.text)
-                Text(detail).font(Facelift.Fonts.mono(11.5, relativeTo: .caption)).foregroundColor(PermStyle.text2)
+                Text(name.title).font(Facelift.Fonts.card(16.5, relativeTo: .headline)).foregroundColor(PermStyle.text)
+                Text(detail(name)).font(Facelift.Fonts.mono(11.5, relativeTo: .caption)).foregroundColor(PermStyle.text2)
             }
             Spacer(minLength: 0)
             if marked {
                 Text(FirstRunCopy.needsATake).font(.system(.caption2, weight: .bold)).foregroundColor(PermStyle.ink)
                     .padding(.horizontal, 9).padding(.vertical, 5).background(Capsule().fill(PermStyle.gradient))
-                    .transition(.scale(scale: 1.6).combined(with: .opacity))
+                    .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.scale(scale: 1.6).combined(with: .opacity))
             }
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(PermStyle.card))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(PermStyle.glassline))
-        .animation(.spring(duration: 0.38, bounce: 0.4).delay(Double(index) * 0.11), value: marked)
         .accessibilityElement(children: .combine)
-        .task {
-            if let id = night.stops.lazy.flatMap(\.photoIds).first { photo = await images.thumbnail(id) }
-        }
     }
 }
 
@@ -846,6 +1041,84 @@ struct FoundNightsRow: View {
         .padding(.leading, 18).padding(.trailing, 10).padding(.vertical, 10)
         .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(PermStyle.card))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(PermStyle.glassline))
+    }
+}
+
+/// At the bottom of your own profile after "Start fresh": the nights that were found, or the look
+/// that wasn't taken. Opens the found page again. Its x puts it away for good.
+struct PastNightsRow: View {
+    let logged: Set<String>
+    var store = FoundNightsStore()
+    /// The nights changed: the profile's "nights to rank" row is counted again.
+    var onChange: () -> Void = {}
+    @State private var isOpen = false
+    /// Read again from the phone after a change.
+    @State private var revision = 0
+
+    var body: some View {
+        let _ = revision
+        let offer = store.offer(logged: logged)
+        // The sheet hangs on the stack, which stays when adding the nights takes the row away.
+        VStack(spacing: 0) {
+            if let words = FirstRunCopy.pastNightsRow(offer) {
+                PastNightsCard(title: words.title, detail: words.detail, action: words.action,
+                               onOpen: { isOpen = true }) {
+                    store.change { $0.putAway() }
+                    changed()
+                }
+            }
+        }
+        .sheet(isPresented: $isOpen, onDismiss: changed) {
+            FirstRunNightsView(model: sheetModel(offer), onBack: {}, onDone: { isOpen = false })
+        }
+    }
+
+    private func changed() {
+        revision += 1
+        onChange()
+    }
+
+    private func sheetModel(_ offer: PastNightsOffer) -> FirstRunNightsModel {
+        let m = FirstRunNightsModel(store: store, offer: offer)
+        let logged = logged
+        m.loggedDates = { logged }
+        m.venues = { await NightVenueLookup.ask($0) }
+        return m
+    }
+}
+
+private struct PastNightsCard: View {
+    let title: String
+    let detail: String
+    let action: String
+    let onOpen: () -> Void
+    let onPutAway: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(.subheadline, weight: .semibold)).foregroundColor(PermStyle.text)
+                Text(detail).font(Facelift.Fonts.mono(11.5, relativeTo: .caption)).foregroundColor(PermStyle.text2)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 0) {
+                PermPill(title: action, action: onOpen)
+                Button(action: onPutAway) {
+                    Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundColor(PermStyle.text2)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(PermPress(scale: 0.92))
+                .accessibilityLabel(FirstRunCopy.putAwayLabel)
+            }
+        }
+        .padding(.leading, 18).padding(.trailing, 4).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(PermStyle.card))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(PermStyle.glassline))
+        .padding(.horizontal, 24).padding(.top, 24)
     }
 }
 
@@ -884,6 +1157,7 @@ struct FirstRunFlowView<Permissions: View>: View {
     private func nightsModel() -> FirstRunNightsModel {
         let m = FirstRunNightsModel()
         m.loggedDates = loggedDates
+        m.venues = { await NightVenueLookup.ask($0) }
         return m
     }
 

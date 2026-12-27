@@ -969,6 +969,12 @@ struct ProfileV2OwnPage: View {
                                        onLogNight: onLogNight)
                         .padding(.top, Theme.spaceMD)
                 }
+                // Past nights, after "Start fresh" at sign-up (FirstRunStepsView.swift). Redrawing the
+                // page counts "nights to rank" in the header again.
+                if fixture == nil {
+                    PastNightsRow(logged: Set(model.db.evenings.values.map(\.date)),
+                                  onChange: { model.objectWillChange.send() })
+                }
                 // Room for the tab bar.
                 Color.clear.frame(height: 90)
             }
@@ -1021,12 +1027,6 @@ struct ProfileV2OwnPage: View {
         // "You" tapped in someone else's circle: back here, on People.
         .onReceive(OwnProfileRouter.shared.$request) { request in
             if request != nil { tab = .people; tabChosen = true }
-        }
-        // The full first page lets go into this one (LoreIntroStore.swift).
-        .onReceive(LoreIntroStore.shared.$landing) { landing in
-            guard fixture == nil, let landing else { return }
-            tab = landing
-            tabChosen = true
         }
         // A night just logged: show it on the Nights tab, scrolled to its card. Any scroll
         // request is done with here.

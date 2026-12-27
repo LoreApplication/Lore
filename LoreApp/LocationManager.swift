@@ -105,20 +105,18 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         startMonitoring()
     }
 
-    /// First run's step 5, "Turn on location", and the row's button (`askFromNudge`): While Using
-    /// now, and Always straight after it is granted (Ben's pick), when iOS shows its upgrade prompt
-    /// once. False when nothing was asked (signed out, or the phone has answered already), so the
-    /// step goes straight on.
+    /// First run's step 5: While Using, and nothing after it. Always is asked for after the first night,
+    /// with motion (`AlwaysLocationPage`). False when nothing was asked (signed out, or the phone has
+    /// answered already), so the step goes straight on.
     @discardableResult
     func requestForFirstRun() -> Bool {
         guard isSignedIn(), visits.authorizationStatus == .notDetermined else { return false }
-        firstRunAlwaysPending = true
         visits.requestWhenInUseAuthorization()
         return true
     }
 
-    /// Step 5 asked for While Using and the Always ask follows the answer.
-    private(set) var firstRunAlwaysPending = false
+    /// The row asked for While Using, and the Always ask follows the answer.
+    private var alwaysPending = false
 
     /// Goes up each time Core Location reports an answer, so step 5 knows iOS's prompt closed.
     @Published private(set) var authorizationAnswers = 0
@@ -148,10 +146,14 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         }
     }
 
-    /// The row's button: iOS's While Using prompt with Always straight after, as first run asks, or
-    /// just Always when While Using is on already.
+    /// The row's button: iOS's While Using prompt with Always straight after, or just Always when While
+    /// Using is on already.
     func askFromNudge() {
-        guard isSignedIn(), !requestForFirstRun() else { return }
+        guard isSignedIn() else { return }
+        if requestForFirstRun() {
+            alwaysPending = true
+            return
+        }
         guard nudgeAccess == .whileUsing(canAskAlways: true) else { return }
         askAlways()
     }
@@ -249,11 +251,9 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         if status == .authorizedAlways || status == .authorizedWhenInUse {
             startMonitoring()
         }
-        if firstRunAlwaysPending, status != .notDetermined {
-            firstRunAlwaysPending = false
-            if FirstRunLocationAsk.asksAlwaysNext(after: status) {
-                askAlways()
-            }
+        if alwaysPending, status != .notDetermined {
+            alwaysPending = false
+            if status == .authorizedWhenInUse { askAlways() }
         }
         if status != .notDetermined { authorizationAnswers += 1 }
     }
@@ -284,12 +284,6 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
 // MARK: - First run's step 5
 
 enum FirstRunLocationAsk {
-    /// Always is asked right after While Using is granted, and only then (Allow Once also reads
-    /// as While Using; iOS doesn't tell them apart).
-    static func asksAlwaysNext(after status: CLAuthorizationStatus) -> Bool {
-        status == .authorizedWhenInUse
-    }
-
     /// What step 5 tells the flow about Core Location's answer so far.
     static func answer(_ status: CLAuthorizationStatus) -> PermissionAnswer {
         switch status {

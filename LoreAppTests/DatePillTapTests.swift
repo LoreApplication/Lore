@@ -6,7 +6,8 @@ import UIKit
 /// Regression tests: on a real iPhone (iOS 26) the "When" date pill on the logging screen
 /// couldn't be tapped, so a night's date couldn't be changed. The pill was a plain label with a
 /// compact `DatePicker` laid over it at near-zero opacity, and the device sent the taps nowhere.
-/// The pill is now a real button that opens a calendar in a sheet.
+/// The pill became a real button that opens a calendar in a sheet, and is now the last of the dates at
+/// the top (`LNNightChoices`).
 ///
 /// Before the fix there is no "When" button with the hint "Changes the night's date", so
 /// `testPillIsAButtonVoiceOverCanRead` and `testTappingThePillOpensACalendar` fail.
@@ -128,15 +129,15 @@ final class DatePillTapTests: XCTestCase {
         window.rootViewController = nil
     }
 
-    /// The "When" button over the date pill, if there is one.
+    /// The button that opens the calendar ("Another night", which shows the date once it's from there).
     private func dateButton(in root: UIView) -> NSObject? {
         accessibilityObjects(root).first {
-            label($0) == "When" && $0.accessibilityTraits.contains(.button)
+            label($0) == "Another night" && $0.accessibilityTraits.contains(.button)
                 && ($0.accessibilityHint ?? "") == "Changes the night's date"
         }
     }
 
-    /// VoiceOver reads "When, Dec 6, 2026, button" with the hint "Changes the night's date",
+    /// VoiceOver reads "Another night, Dec 6, 2026, button" with the hint "Changes the night's date",
     /// at standard and accessibility text sizes.
     func testPillIsAButtonVoiceOverCanRead() throws {
         try Self.enableAccessibility()
@@ -146,12 +147,12 @@ final class DatePillTapTests: XCTestCase {
             let (window, host) = hosted(box, size: size)
             defer { close(window) }
             let button = dateButton(in: host.view)
-            XCTAssertNotNil(button, "\(size): no \"When\" button. Labels: \(accessibilityObjects(host.view).map(label(_:)).filter { !$0.isEmpty })")
+            XCTAssertNotNil(button, "\(size): no \"Another night\" button. Labels: \(accessibilityObjects(host.view).map(label(_:)).filter { !$0.isEmpty })")
             XCTAssertEqual(button?.accessibilityValue, "Dec 6, 2026", "\(size)")
             // Its frame is the pill's, not a speck: something you can actually tap.
             if let frame = button?.accessibilityFrame {
                 XCTAssertGreaterThanOrEqual(frame.height, 30, "\(size): \(frame)")
-                XCTAssertGreaterThanOrEqual(frame.width, 100, "\(size): \(frame)")
+                XCTAssertGreaterThanOrEqual(frame.width, 43.5, "\(size): \(frame)")
             }
         }
     }
@@ -161,11 +162,11 @@ final class DatePillTapTests: XCTestCase {
     func testTappingThePillOpensACalendar() throws {
         try Self.enableAccessibility()
         let box = Box()
-        box.flow.date = isoString(noon(daysAgo: 5))
+        box.flow.date = isoString(noon(daysAgo: 5))  // not one of the quick dates
         let (window, host) = hosted(box)
         defer { close(window) }
 
-        let button = try XCTUnwrap(dateButton(in: host.view), "no \"When\" button")
+        let button = try XCTUnwrap(dateButton(in: host.view), "no \"Another night\" button")
         XCTAssertTrue(button.accessibilityActivate(), "the pill didn't respond to a press")
         RunLoop.main.run(until: Date().addingTimeInterval(1.0))
 

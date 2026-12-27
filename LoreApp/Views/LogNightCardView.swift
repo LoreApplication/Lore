@@ -1,39 +1,76 @@
 import SwiftUI
 import LoreCore
 
-/// "Out last night?" on the feed, and the invitation to log a first night: the guide's card, with one
-/// button and an X. When it shows is LoreCore's `LogNightCard`.
+/// "Out last night?" on the feed, and the invitation to log a first night: one slim row, with one
+/// button and an X, so the feed's nights stay the main thing. When it shows is LoreCore's `LogNightCard`.
 struct LogNightCardView: View {
     let card: LogNightCard
     /// Opens the log. The sun's opening plays the haptics.
     let onLog: () -> Void
     let onClose: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 28, style: .continuous) }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 22, style: .continuous) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(card.title)
-                        .font(Facelift.Fonts.card(21, relativeTo: .title3)).foregroundColor(PermStyle.text)
-                        .accessibilityAddTraits(.isHeader)
-                    if let detail = card.detail {
-                        Text(detail)
-                            .font(.system(.subheadline)).foregroundColor(PermStyle.text2)
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
+        Group {
+            if typeSize.isAccessibilitySize { stacked } else {
+                // On a narrow phone the button goes under the words rather than squeezing them.
+                ViewThatFits(in: .horizontal) { row; stacked }
+            }
+        }
+        .padding(.leading, 10).padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(shape.fill(PermStyle.card))
+        .overlay(shape.strokeBorder(PermStyle.glassline))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var row: some View {
+        HStack(spacing: 0) {
+            moon
+            words.fixedSize().padding(.leading, 12)
+            Spacer(minLength: 10)
+            logButton
+            closeButton
+        }
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                if !typeSize.isAccessibilitySize { moon }
+                words.fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 closeButton
             }
             logButton
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(shape.fill(PermStyle.card))
-        .overlay(shape.strokeBorder(PermStyle.glassline))
-        .accessibilityElement(children: .contain)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(card.title)
+                .font(Facelift.Fonts.card(17, relativeTo: .headline)).foregroundColor(PermStyle.text)
+                .accessibilityAddTraits(.isHeader)
+            if let line = card.detail ?? card.nightLine {
+                Text(line)
+                    .font(Facelift.Fonts.mono(12, relativeTo: .caption)).foregroundColor(PermStyle.text2)
+            }
+        }
+    }
+
+    /// A small piece of night sky, the same in light and dark, like the night cards below it.
+    private var moon: some View {
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .fill(LinearGradient(colors: [Color(red: 0.10, green: 0.08, blue: 0.20), Color(red: 0.24, green: 0.14, blue: 0.27)],
+                                 startPoint: .top, endPoint: .bottom))
+            .overlay {
+                Image(systemName: "moon.stars.fill").font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(PermStyle.gradient)
+            }
+            .frame(width: 44, height: 44)
+            .accessibilityHidden(true)
     }
 
     private var closeButton: some View {
@@ -46,8 +83,6 @@ struct LogNightCardView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(PermPress(scale: 0.92))
-        // The glyph sits in the card's corner; the tap area reaches past it.
-        .padding(.top, -12).padding(.trailing, -14)
         .accessibilityLabel(card.closeLabel)
         .accessibilityIdentifier("logCard.close")
     }
@@ -55,10 +90,11 @@ struct LogNightCardView: View {
     private var logButton: some View {
         Button(action: onLog) {
             Text(card.action).font(.system(.subheadline, weight: .bold)).foregroundColor(PermStyle.ink)
-                .padding(.horizontal, 20).padding(.vertical, 8)
-                .frame(minWidth: 72, minHeight: 44)
+                .padding(.horizontal, 16).padding(.vertical, 8)
                 .background(Capsule().fill(PermStyle.gradient))
-                .contentShape(Capsule())
+                // The pill is slimmer than its 44-point tap area.
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PermPress(scale: 0.95))
         .accessibilityIdentifier("logCard.log")

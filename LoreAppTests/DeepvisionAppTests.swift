@@ -143,7 +143,7 @@ final class DeepvisionAppTests: XCTestCase {
         let suite = "DeepvisionAppTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let taken = (0..<3).map { ImportPhoto(id: "p\($0)", takenAt: at(5, 21, $0 * 5), latitude: nearest.latitude,
+        let taken = (0..<3).map { ImportPhoto(id: "p\($0)", takenAt: at(5, 21, $0 * 15), latitude: nearest.latitude,
                                               longitude: nearest.longitude, accuracy: 10) }
         let now = at(20, 12)
         let m = NightImportModel(calendar: Events(found: events), photos: Photos(found: taken),

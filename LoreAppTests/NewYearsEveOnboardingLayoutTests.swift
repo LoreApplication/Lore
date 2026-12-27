@@ -28,12 +28,13 @@ final class NewYearsEveOnboardingLayoutTests: XCTestCase {
         let after = try labels("2027-01-02T11:00:00")
         XCTAssertTrue(after.contains(NewYearsEveOnboarding.headline), "\(after)")
         let eve = try labels("2026-12-31T20:00:00")
-        XCTAssertTrue(eve.contains(NewYearsEveOnboarding.eveLine), "\(eve)")
+        XCTAssertTrue(eve.contains("\(NewYearsEveOnboarding.eveLine) \(FirstRunCopy.nightsLine)"), "\(eve)")
         let usual = try labels("2026-12-20T20:00:00")
         XCTAssertTrue(usual.contains(FirstRunCopy.nightsTitle), "\(usual)")
         XCTAssertFalse(usual.contains(NewYearsEveOnboarding.overline), "\(usual)")
         for all in [after, eve, usual] {
-            XCTAssertTrue(all.contains(FirstRunCopy.nightsSubtitle), "what happens to photos is always said: \(all)")
+            XCTAssertTrue(all.contains { $0.hasSuffix(FirstRunCopy.nightsLine) }, "what happens to photos is always said: \(all)")
+            XCTAssertTrue(all.contains(FirstRunCopy.startFresh), "\(all)")
             XCTAssertTrue(all.contains(FirstRunCopy.nightsAction), "\(all)")
         }
     }

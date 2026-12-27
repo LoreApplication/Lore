@@ -51,7 +51,7 @@ public struct ClipLink: Equatable {
 
     /// The night link or invite the clip was opened with, or nil when it isn't Lore's invite page
     /// (`InviteLink.parse`: https, Lore's host, `/Lore/invite` or `/Lore/invite.html`) or names
-    /// no night and holds no spot. A plain invite (`?code=` only) opens nothing here.
+    /// no night and holds no spot. A plain invite (`?code=` only) is `PlainInvite`.
     public static func parse(_ url: URL) -> ClipLink? {
         guard let invite = InviteLink.parse(url) else { return nil }
         let share = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
@@ -493,6 +493,14 @@ public enum ClipCopy {
     /// The night couldn't be asked for (no connection), with `tryAgain` under it.
     public static let loadFailed = "Couldn't reach Lore. Check your connection and try again."
     public static let tryAgain = "Try again"
+    /// Brings up the system's "Get the full app", from a night that isn't available or a plain invite.
+    public static let getApp = "Get Lore"
+
+    // A plain invite: no night in it.
+    public static func inviteTitle(from username: String?) -> String {
+        username.map { "@\($0) invited you to Lore" } ?? "You're invited to Lore"
+    }
+    public static let inviteDetail = "Log and rank your nights out, and see your friends' too."
 
     // The night.
     public static func addedTitle(owner: String) -> String {

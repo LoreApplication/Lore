@@ -400,8 +400,13 @@ final class ExploreListsCache {
     private let keptAreaRoutes = LastAnswer<FocusKey, [ExploreRoute]>()
     private let keptMapFocus = LastAnswer<FocusKey, ExploreMapFocus?>()
     private let keptFaces = LastAnswer<Key, [ExploreFaceSpot]>()
-    private let keptHome = LastAnswer<OwnKey, ExploreHome>()
+    private let keptHome = LastAnswer<HomeKey, ExploreHome>()
     private let keptWeek = LastAnswer<WeekKey, [WeekNight]>()
+
+    private struct HomeKey: Equatable {
+        let own: OwnKey
+        let friends: [ExploreRoute]
+    }
 
     private struct WeekKey: Equatable {
         let nights: [WeekNight]
@@ -428,10 +433,13 @@ final class ExploreListsCache {
         keptOwn.value(for: key) { ExploreModel.ownRoutes(model.db, scores: model.eveningScores) }
     }
 
-    /// Where Explore opens, from your own nights (`ExploreHome.make`).
-    func home(model: AppModel, now: Date) -> ExploreHome {
-        let key = OwnKey(dbRevision: model.dbRevision, today: ExploreDay(Date()))
-        return keptHome.value(for: key) { ExploreHome.make(nights: own(key, model: model), now: now) }
+    /// Where Explore opens, from your own nights, else your friends' (`ExploreHome.make`).
+    func home(model: AppModel, friends: [ExploreRoute] = [], now: Date, timeZone: TimeZone = .current) -> ExploreHome {
+        let key = HomeKey(own: OwnKey(dbRevision: model.dbRevision, today: ExploreDay(Date())), friends: friends)
+        return keptHome.value(for: key) {
+            ExploreHome.make(own: own(key.own, model: model), friends: friends,
+                             you: LocationManager.shared.lastKnownCoordinate, now: now, timeZone: timeZone)
+        }
     }
 
     func lists(_ key: Key, model: AppModel, explore: ExploreModel) -> ExploreRouteLists {

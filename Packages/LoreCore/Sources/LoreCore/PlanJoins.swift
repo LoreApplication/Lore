@@ -61,6 +61,16 @@ public struct SentPlan: Equatable, Identifiable {
 
     public func isActive(at now: Date) -> Bool { now < expiresAt }
 
+    /// The text that sends this plan to someone else, as it first went out, with the same link. Nil
+    /// when its link isn't known.
+    public func shareText(calendar: Calendar) -> String? {
+        guard let link = shareToken.flatMap(PlanLink.init(token:)) else { return nil }
+        let when = startsAt.map {
+            WeekRhythm.format("EEE, MMM d", $0, calendar) + ", from " + NightPlan.hourLabel(calendar.component(.hour, from: $0))
+        }
+        return NightPlan.shareText(title: title, when: when, stopNames: stops, link: link.urlString)
+    }
+
     /// The link of an open plan that is this very one (title, start and stops), so sending the same
     /// plan again doesn't split who joins between two. Nil when there isn't one.
     public static func link(in plans: [SentPlan], title: String, startsAt: Date?, stopNames: [String],
@@ -420,6 +430,7 @@ public enum PlanCopy {
     public static let nobodyJoined = "Friends you follow can join from the link you sent."
     public static let remove = "Remove"
     public static let removeFine = "Taking someone off is quiet. They aren't told."
+    public static let sendAgain = "Send again"
     public static let cancelPlan = "Cancel plan"
     public static let cancelTitle = "Cancel this plan?"
     public static let cancelMessage = "It's deleted, with who joined, and its link stops working."

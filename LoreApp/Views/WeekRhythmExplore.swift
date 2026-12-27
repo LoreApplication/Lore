@@ -957,6 +957,8 @@ struct WeekPlanSheet: View {
     /// Leaving or cancelling: the buttons wait.
     @State private var working = false
     @State private var asksToCancel = false
+    /// The plan's text, going to someone else.
+    @State private var sharing: IdentifiableStr?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -977,6 +979,14 @@ struct WeekPlanSheet: View {
                     header(title: p.title, startsAt: p.startsAt, line: nil)
                     stops(p.stops)
                     joiners(p)
+                    if let text = p.shareText(calendar: .current) {
+                        WeekCTA(title: PlanCopy.sendAgain, systemImage: "paperplane") {
+                            FaceliftHaptics.play(.open)
+                            sharing = IdentifiableStr(value: text)
+                        }
+                        .accessibilityIdentifier("plan.sendAgain")
+                        .padding(.top, 20)
+                    }
                     problemLine
                     WeekPill(title: PlanCopy.cancelPlan, height: 54) { asksToCancel = true }
                         .frame(maxWidth: .infinity)
@@ -996,6 +1006,7 @@ struct WeekPlanSheet: View {
         .disabled(working)
         .opacity(working ? 0.6 : 1)
         .background(Facelift.Colors.background.ignoresSafeArea())
+        .sheet(item: $sharing) { ShareSheet(items: [$0.value]) }
         // Who joined may have changed since Explore opened.
         .task { await plans.refresh() }
         // Expired, or cancelled on another phone: there's nothing left to show. Asked as it opens too,

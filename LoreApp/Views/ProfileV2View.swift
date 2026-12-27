@@ -1414,6 +1414,15 @@ struct FollowingListSheet: View {
             if people == nil { await load() }
         }
         .task { if fixture == nil { await followers.load() } }
+        // Someone unfollowed from their profile leaves the list at once.
+        .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
+            guard let change = followStateChange(note), let people else { return }
+            if let kept = Self.after(change, people: people) {
+                self.people = kept
+            } else {
+                Task { await load() }
+            }
+        }
         // Gone from the server between two loads: back to the one list.
         .onChange(of: followers.isOffered) { _, offered in if !offered { tab = .following } }
     }
@@ -1444,6 +1453,13 @@ struct FollowingListSheet: View {
         } else {
             ScreenLoading(screen: .people)
         }
+    }
+
+    /// The list once a follow button changed. Nil when it has to be read again: someone new is on it.
+    static func after(_ change: (userId: String, state: FollowState), people: [SBFriend]) -> [SBFriend]? {
+        let id = change.userId.lowercased()
+        guard change.state == .following else { return people.filter { $0.id.lowercased() != id } }
+        return people.contains { $0.id.lowercased() == id } ? people : nil
     }
 
     private func load() async {

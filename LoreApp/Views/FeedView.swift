@@ -506,7 +506,8 @@ struct FeedView: View {
         inviteError = nil
         await loadInviteCode()
         preparingInvite = false
-        switch inviteShareAction(code: inviteCode ?? SupabaseAPI.shared.myInviteCode) {
+        switch inviteShareAction(code: inviteCode ?? SupabaseAPI.shared.myInviteCode,
+                                 username: SupabaseAPI.shared.storedUsername) {
         case .share(let message): inviteShare = InviteShareText(text: message)
         case .failed(let text): inviteError = text
         }

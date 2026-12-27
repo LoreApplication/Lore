@@ -914,8 +914,12 @@ public struct NightPlan: Equatable, Sendable {
     /// What goes to Messages with the card: the title, the time, the stops, and the join link
     /// when there is one. Places only: nobody's name.
     public func shareText(title: String, dateLabel: String, hour: Int, link: String?) -> String {
-        var lines = [title, "\(dateLabel), from \(Self.hourLabel(hour))"]
-        for (i, s) in stops.enumerated() { lines.append("\(i + 1). \(s.name)") }
+        Self.shareText(title: title, when: "\(dateLabel), from \(Self.hourLabel(hour))", stopNames: stops.map(\.name), link: link)
+    }
+
+    static func shareText(title: String, when: String?, stopNames: [String], link: String?) -> String {
+        var lines = [title] + [when].compactMap { $0 }
+        for (i, name) in stopNames.enumerated() { lines.append("\(i + 1). \(name)") }
         if let link { lines.append("Join on Lore: \(link)") }
         return lines.joined(separator: "\n")
     }

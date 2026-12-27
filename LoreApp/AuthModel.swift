@@ -71,6 +71,12 @@ final class AuthModel: ObservableObject {
     @Published var claimedNightNotice: String? = nil
     /// The night an invite link just claimed: "Noah added you to a night" opens on it.
     @Published var claimedNightId: String? = nil
+    /// A friend's invite link opened by someone who has an account: RootView opens whoever sent it
+    /// (`InviterHost`), after logging in when it arrived signed out. A new account follows them
+    /// already (`redeem_invite`).
+    @Published var pendingInvite: PlainInvite? = nil
+    /// One line about an invite that couldn't be used, shown once (`InviterHost`).
+    @Published var inviteNotice: String? = nil
     /// True while `claimPendingNight` runs, so it runs once at a time.
     private var claimingNight = false
     /// Set when `claimPendingNight` is asked again while it runs (an invite link that lands
@@ -186,6 +192,8 @@ final class AuthModel: ObservableObject {
                 pendingInviteNight = InvitedNight.from(url: url)
             }
         }
+        // The newest link counts.
+        pendingInvite = PlainInvite.from(url)
         if let night = NightLink.nightId(from: url) {
             if let token = NightShareLink.shareToken(from: url) { nightShareTokens[night] = token }
             pendingNightId = night
@@ -207,6 +215,8 @@ final class AuthModel: ObservableObject {
             prefillNightDate = nil
             claimedNightNotice = nil
             claimedNightId = nil
+            pendingInvite = nil
+            inviteNotice = nil
         }
     }
 
@@ -219,6 +229,7 @@ final class AuthModel: ObservableObject {
             try await SupabaseAPI.shared.signUp(email: email, password: password,
                                                 username: username, phone: phone,
                                                 inviteCode: inviteCode)
+            pendingInvite = nil
             // A sign-up that found an already complete account signs in to it, under its own name.
             didSignIn(after: lastUserId, fallbackName: username)
             return nil
@@ -277,6 +288,8 @@ final class AuthModel: ObservableObject {
             claimedNightNotice = notice
             claimedNightId = nightId
         }
+        // Unless its number got them on a night all the same.
+        if result == .refused, claimedNightNotice == nil { inviteNotice = InviteNotice.refused }
         // "Noah added you to a night" waits for first run to end, and iOS can close Lore before
         // then: the night is kept, so the next launch still ends on it.
         if let claimed = claimedNightId, !Onboarding.isDone { HeldNight().keep(claimed) }
@@ -349,6 +362,7 @@ final class AuthModel: ObservableObject {
         do {
             try await SupabaseAPI.shared.finishAppleSignUp(held, username: username, phone: phone,
                                                            inviteCode: inviteCode)
+            pendingInvite = nil
             didSignIn(after: lastUserId, fallbackName: username)
             return nil
         } catch {

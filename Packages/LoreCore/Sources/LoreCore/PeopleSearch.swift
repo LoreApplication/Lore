@@ -39,7 +39,7 @@ public enum PeopleSearch {
     /// The fewest letters that start a people search on the server.
     public static let minimumQueryLength = 2
 
-    /// "No one called …" shows only for a query that was searched: under `minimumQueryLength` no
+    /// "No results …" shows only for a query that was searched: under `minimumQueryLength` no
     /// search ran, so nothing is known about who is on Lore. `found` counts every row shown.
     public static func showsNoResults(query: String, found: Int) -> Bool {
         found == 0 && query.count >= minimumQueryLength
@@ -209,6 +209,31 @@ public enum LocalSearch {
             let pb = PeopleSearch.folded(b.element.name).hasPrefix(q)
             return pa != pb ? pa : a.offset < b.offset
         }.map(\.element).prefix(max(limit, 0)))
+    }
+}
+
+extension LocalSearch {
+    /// The places Explore already has: where friends in the area have been, what's popular there, and
+    /// Lore's picks. With yours in front of them, a name on two lists shows once, as yours.
+    public static func explorePlaces(friends: [ExploreFriendPlace], popular: [ExploreServerModules.HotPlace],
+                                     picks: [NightRecommendation], venues: [PickVenue] = ExplorePicks.newYork) -> [SearchPlace] {
+        let been = friends.map { place in
+            SearchPlace(id: "friend:" + place.id, name: place.name, category: ExplorePlaceType.other.label,
+                        area: place.place.area, coordinate: place.coordinate)
+        }
+        let hot = popular.map { place in
+            SearchPlace(id: "popular:" + place.id, name: place.name, category: ExplorePlaceType.from(category: place.category).label,
+                        area: place.area, coordinate: place.coordinate)
+        }
+        let spots = venues.map { venue in
+            SearchPlace(id: "venue:" + venue.name, name: venue.name, category: venue.kind.placeType.label,
+                        area: venue.neighborhood, coordinate: venue.coordinate)
+        }
+        // These have no spot here: Explore looks one up when it's opened.
+        let picked = picks.map {
+            SearchPlace(id: "pick:" + $0.id, name: $0.name, category: $0.category.label, area: $0.neighborhood)
+        }
+        return been + hot + spots + picked
     }
 }
 

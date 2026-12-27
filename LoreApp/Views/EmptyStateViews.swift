@@ -152,7 +152,8 @@ struct InviteFriendsButton: View {
         error = nil
         let code = await SupabaseAPI.shared.fetchMyInviteCode()
         busy = false
-        switch inviteShareAction(code: code ?? SupabaseAPI.shared.myInviteCode) {
+        switch inviteShareAction(code: code ?? SupabaseAPI.shared.myInviteCode,
+                                 username: SupabaseAPI.shared.storedUsername) {
         case .share(let message): share = IdentifiableStr(value: message)
         case .failed(let text): error = text
         }

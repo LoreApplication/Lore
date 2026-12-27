@@ -5,7 +5,7 @@ import LoreCore
 @testable import LoreApp
 
 /// Log a night's places from the day's photos (`PhotoSuggestModel`, `LNPhotoSuggestions`), its
-/// "Add a stop" and its date pill, on fixture photos and places. No PhotoKit or MapKit. Which photos
+/// "Add a stop" and its dates, on fixture photos and places. No PhotoKit or MapKit. Which photos
 /// are a day's and which are one place is tested in LoreCore (PhotoPlaceSuggestTests).
 @MainActor
 final class PhotoSuggestTests: XCTestCase {
@@ -165,13 +165,13 @@ final class PhotoSuggestTests: XCTestCase {
         return box
     }
 
-    /// "Add a stop" leads, then the day's places, labeled as that day's photos. The places you've
+    /// "Add a stop" leads, then the day's places, labeled as from your photos. The places you've
     /// already been aren't on it.
     func testAddAStopLeadsAndThePhotosPlacesFollow() throws {
         try ScreenElements.read(screen(night(), sources())) { elements in
             let labels = ScreenElements.labels(elements)
             let add = try XCTUnwrap(ScreenElements.button("Add a stop", in: elements), "\(labels)")
-            let title = try XCTUnwrap(elements.first { $0.accessibilityLabel == "from your photos · sat, dec 19" }, "\(labels)")
+            let title = try XCTUnwrap(elements.first { $0.accessibilityLabel == "from your photos" }, "\(labels)")
             let first = try XCTUnwrap(ScreenElements.button("Add Bar Pisellino, 9:10 PM, 2 photos", in: elements), "\(labels)")
             let last = try XCTUnwrap(ScreenElements.button("Add Pacha, 1 AM, 1 photo", in: elements), "\(labels)")
             XCTAssertLessThan(add.accessibilityFrame.maxY, title.accessibilityFrame.minY + 1)
@@ -206,7 +206,7 @@ final class PhotoSuggestTests: XCTestCase {
         try ScreenElements.read(screen(night([stop]), sources()), height: 2_400) { elements in
             let labels = ScreenElements.labels(elements)
             XCTAssertNotNil(ScreenElements.button("Add a stop", in: elements), "\(labels)")
-            XCTAssertTrue(labels.contains("also from your photos · sat, dec 19"), "\(labels)")
+            XCTAssertTrue(labels.contains("also from your photos"), "\(labels)")
             XCTAssertNotNil(ScreenElements.button("Add Pacha, 1 AM, 1 photo", in: elements), "\(labels)")
             XCTAssertFalse(labels.contains { $0.hasPrefix("Add Bar Pisellino") }, "\(labels)")
         }
@@ -466,28 +466,86 @@ final class PhotoSuggestTests: XCTestCase {
         }
     }
 
-    // MARK: The date pill
+    // MARK: The dates at the top
 
-    /// The pill keeps beside the label at every standard size on the narrowest phone, 44 pt tall.
-    func testTheDatePillFitsItsBar() {
-        let bar = LNTopBar(label: "log a night", stacksRight: true) {
-            LNCircleButton(systemName: "xmark", label: "Close", action: {})
-        } right: {
-            LNDatePill(date: .constant("2026-12-19"))
+    private func choices(_ box: LiveBox, now: Date) -> some View {
+        struct Choices: View {
+            @ObservedObject var box: LiveBox
+            let now: Date
+            var body: some View { LNNightChoices(date: $box.flow.date, now: now) }
         }
-        for size in [DynamicTypeSize.large, .xLarge, .xxLarge, .xxxLarge] {
-            let pill = UIHostingController(rootView: LNDatePill(date: .constant("2026-12-19")).fixedSize()
-                .environment(\.dynamicTypeSize, size)).sizeThatFits(in: CGSize(width: 1_000, height: 1_000))
-            XCTAssertEqual(pill.height, 44, accuracy: 0.5, "\(size)")
-            let whole = UIHostingController(rootView: bar.fixedSize(horizontal: true, vertical: false)
-                .environment(\.dynamicTypeSize, size)).sizeThatFits(in: CGSize(width: 1_000, height: 1_000))
-            XCTAssertLessThanOrEqual(whole.width, 375, "\(size): the bar doesn't fit an iPhone SE")
+        return Choices(box: box, now: now)
+    }
+
+    /// One tap for last night and the two before it, the calendar for the rest, and the date chosen says so.
+    func testTheRecentNightsAreOneTapAway() throws {
+        let box = saturdayBox()
+        try ScreenElements.onScreen(choices(box, now: at(20, 11)).padding(16)) { root in
+            func button(_ label: String) throws -> NSObject {
+                let on = ScreenElements.elements(in: root)
+                return try XCTUnwrap(ScreenElements.button(label, in: on), "\(label): \(ScreenElements.labels(on))")
+            }
+            for label in ["Last night", "Friday", "Thursday", "Another night"] {
+                let frame = try button(label).accessibilityFrame
+                XCTAssertGreaterThanOrEqual(frame.height, 43.5, label)
+                XCTAssertGreaterThanOrEqual(frame.width, 43.5, label)
+                XCTAssertLessThanOrEqual(frame.maxX, XLLayoutProbe.phone.width, label)
+            }
+            XCTAssertTrue(try button("Last night").accessibilityTraits.contains(.selected))
+            XCTAssertTrue(try button("Thursday").accessibilityActivate())
+            spin(0.3) { false }
+            XCTAssertEqual(box.flow.date, "2026-12-17")
+            XCTAssertTrue(try button("Thursday").accessibilityTraits.contains(.selected))
+            box.flow.date = earlier
+            spin(0.3) { false }
+            XCTAssertEqual(try button("Another night").accessibilityValue, "Dec 5, 2026")
         }
     }
 
-    /// Under the pill's own line, the ribbon's hour labels grow upward with the text: the bar keeps
-    /// enough room that they never reach the pill.
-    func testTheHourLabelsStayClearOfTheStackedPill() {
+    /// The choices keep one row on the narrowest phone, tonight's included.
+    func testTheDatesFitOneRowOnASmallPhone() {
+        for now in [at(20, 11), at(19, 23)] {
+            let size = UIHostingController(rootView: choices(saturdayBox(), now: now)
+                .environment(\.dynamicTypeSize, .large)).sizeThatFits(in: CGSize(width: 375 - LN.edge * 2, height: 1_000))
+            XCTAssertLessThan(size.height, 60, "\(now)")
+        }
+    }
+
+    /// On a small phone the first stops are on the first screen, under the map and over the button.
+    func testTheMapLeavesTheFirstStopsOnASmallPhonesScreen() throws {
+        let stops = [StopDraft(tmpId: "a", name: "Bar Pisellino", category: .drinks, timeMinutes: 21 * 60 + 10,
+                               latitude: pisellino.lat, longitude: pisellino.lon),
+                     StopDraft(tmpId: "b", name: "Pacha", category: .club, timeMinutes: 60,
+                               latitude: pacha.lat, longitude: pacha.lon)]
+        try ScreenElements.read(screen(night(stops), nil), height: 667) { elements in
+            let labels = ScreenElements.labels(elements)
+            let second = try XCTUnwrap(elements.first { ($0.accessibilityLabel ?? "").hasPrefix("Stop 2: Pacha") }, "\(labels)")
+            let rank = try XCTUnwrap(ScreenElements.button("Rank this night\u{00A0}→", in: elements), "\(labels)")
+            XCTAssertLessThanOrEqual(second.accessibilityFrame.maxY, rank.accessibilityFrame.minY)
+        }
+    }
+
+    /// The date is only at the top, and there's one name field, before and after the first stop.
+    func testOneDateAndOneName() throws {
+        let stop = StopDraft(tmpId: "a", name: "Smalls", category: .club, timeMinutes: 60)
+        for box in [night(), night([stop])] {
+            try ScreenElements.read(screen(box, nil)) { elements in
+                let labels = ScreenElements.labels(elements)
+                XCTAssertFalse(labels.contains { $0.contains("dec 19") }, "\(labels)")
+                XCTAssertEqual(labels.filter { $0 == "Name the night" }.count, 1, "\(labels)")
+                let add = try XCTUnwrap(ScreenElements.button("Add a stop", in: elements), "\(labels)")
+                let name = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Name the night" })
+                XCTAssertLessThan(add.accessibilityFrame.minY, name.accessibilityFrame.minY)
+                if let row = elements.first(where: { ($0.accessibilityLabel ?? "").hasPrefix("Stop 1:") }) {
+                    XCTAssertLessThan(row.accessibilityFrame.minY, add.accessibilityFrame.minY, "under the stops")
+                }
+            }
+        }
+    }
+
+    /// The ribbon's hour labels grow upward with the text: the page keeps enough room over it that they
+    /// never reach what's above.
+    func testTheHourLabelsStayClearOfWhatsAboveThem() {
         for size in DynamicTypeSize.allCases where size.isAccessibilitySize {
             let label = UIHostingController(rootView: Text("11 PM").lnMono(10).fixedSize()
                 .environment(\.dynamicTypeSize, size)).sizeThatFits(in: CGSize(width: 1_000, height: 1_000))

@@ -5,7 +5,7 @@ import LoreCore
 @testable import LoreApp
 
 /// A quieter New night out (the effortless-logging proposal, B2): the stops hint no longer talks
-/// about a star, the optional name sits under the stops with the auto name as its placeholder,
+/// about a star, the optional name sits under the stops with the auto name standing in,
 /// each stop has one "Photos" link (no "0/6"), and its time is a dot on the night from the start.
 @MainActor
 final class QuietLogFormTests: XCTestCase {
@@ -41,27 +41,31 @@ final class QuietLogFormTests: XCTestCase {
         }
     }
 
-    /// Log a night v2 (the approved mockup): the night's name is the headline over the map and
-    /// the stops, with the auto name as its default and suggestions as chips, so nothing needs
-    /// typing. (It replaces B2's optional name field under the stops.)
-    func testTheNameLeadsWithTheAutoNameAndChips() throws {
+    /// The night's name is one quiet line under the stops (Dec 27; it was the headline over the map),
+    /// with the auto name standing in for yours. Its suggestions show only while it's being changed.
+    func testTheNameIsAQuietLineWithItsChipsWhileNaming() throws {
         var flow = FlowState()
         flow.date = "2026-12-12"
         flow.stops = stops()
         let auth = AuthModel()
         auth.currentUsername = "noah"
         let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: auth, onClose: {}))
-        try ScreenElements.read(view, height: 2_400) { elements in
+        try ScreenElements.onScreen(view, height: 2_400) { root in
+            let elements = ScreenElements.elements(in: root)
             let labels = ScreenElements.labels(elements)
             let name = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Name the night" }, "\(labels)")
-            let firstStop = try XCTUnwrap(elements.first { ($0.accessibilityLabel ?? "").hasPrefix("Stop 1: Dante") },
-                                          "\(labels)")
-            XCTAssertLessThan(name.accessibilityFrame.minY, firstStop.accessibilityFrame.minY,
-                              "the name leads, over the stops")
-            XCTAssertTrue(labels.contains("WV Holiday Bar Crawl"), "a name chip: \(labels)")
-            XCTAssertTrue(labels.contains("Type a name"), "the pencil: \(labels)")
+            let lastStop = try XCTUnwrap(elements.first { ($0.accessibilityLabel ?? "").hasPrefix("Stop 3: Employees Only") },
+                                         "\(labels)")
+            XCTAssertGreaterThan(name.accessibilityFrame.minY, lastStop.accessibilityFrame.minY, "under the stops")
+            XCTAssertFalse(labels.contains("WV Holiday Bar Crawl"), "a chip before anyone's naming: \(labels)")
+            let pencil = try XCTUnwrap(ScreenElements.button("Type a name", in: elements), "the pencil: \(labels)")
+            root.window?.makeKey()
+            XCTAssertTrue(pencil.accessibilityActivate())
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let naming = ScreenElements.labels(ScreenElements.elements(in: root))
+            XCTAssertTrue(naming.contains("WV Holiday Bar Crawl"), "a name chip: \(naming)")
         }
-        // Nothing picked, the night is saved under the auto name the headline shows.
+        // Nothing picked, the night is saved under the auto name the line shows.
         XCTAssertEqual(autoTitle(date: "2026-12-12", username: "noah"), "Noah's Saturday night")
         XCTAssertEqual(NightNameChips.suggestions(autoName: "Noah's Saturday night", date: flow.date,
                                                   areas: flow.stops.map(\.area),

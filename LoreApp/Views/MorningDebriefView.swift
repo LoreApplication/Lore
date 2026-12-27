@@ -2506,7 +2506,7 @@ struct AutoDraftShotScreen: View {
         case "autodraft-photos-limited":
             debrief(AutoDraftShots.limited())
         case "autodraft-log":
-            LogNightView(flow: .constant(AutoDraftShots.flow), auth: auth, onClose: {})
+            LogNightView(flow: .constant(AutoDraftShots.flow), auth: auth, onClose: {}, clock: { AutoDraftShots.morning })
                 .padding(AddFlowView.edgePadding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .background(Theme.background)

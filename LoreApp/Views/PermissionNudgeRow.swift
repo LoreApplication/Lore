@@ -275,7 +275,8 @@ struct PermissionNudgeShotScreen: View {
         sources.clock = AutoDraftShots.morning
         var flow = FlowState()
         flow.date = AutoDraftShots.nightDate
-        return LogNightView(flow: .constant(flow), auth: auth, onClose: {}, photoSource: sources, animatesIn: false)
+        return LogNightView(flow: .constant(flow), auth: auth, onClose: {}, photoSource: sources, animatesIn: false,
+                            clock: { AutoDraftShots.morning })
     }
 
     private var end: some View {

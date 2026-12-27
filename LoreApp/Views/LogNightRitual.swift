@@ -165,34 +165,26 @@ struct LNCircleButton: View {
 struct LNTopBar<Left: View, Right: View>: View {
     let label: String
     var spoken: String? = nil
-    /// At the accessibility sizes, `right` goes on its own line under the label (the date pill,
-    /// which left no room for the words beside it).
-    var stacksRight = false
     @ViewBuilder let left: Left
     @ViewBuilder let right: Right
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let large = typeSize.isAccessibilitySize
-        let stacked = large && stacksRight
-        VStack(alignment: .trailing, spacing: 4) {
-            HStack(spacing: 0) {
-                left
-                Spacer(minLength: 8)
-                Text(label).lnMono(12.5).foregroundColor(LN.text2)
-                    .lineLimit(large ? 2 : 1)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: large)
-                    .accessibilityLabel(spoken ?? label)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8)
-                // Stacked, a blank as wide as the left button keeps the label centred.
-                if stacked { Color.clear.frame(width: 44, height: 44) } else { right }
-            }
-            .frame(minHeight: 52)
-            .frame(height: large ? nil : 52)
-            if stacked { right.padding(.bottom, NightRibbonView.labelOverhang) }
+        HStack(spacing: 0) {
+            left
+            Spacer(minLength: 8)
+            Text(label).lnMono(12.5).foregroundColor(LN.text2)
+                .lineLimit(large ? 2 : 1)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: large)
+                .accessibilityLabel(spoken ?? label)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            right
         }
+        .frame(minHeight: 52)
+        .frame(height: large ? nil : 52)
         .padding(.horizontal, LN.barEdge)
     }
 }
@@ -419,8 +411,8 @@ struct NightRibbonView: View {
     static let inset: CGFloat = 30
     /// The middle of the hour labels, from the ribbon's top.
     static let labelY: CGFloat = 8
-    /// How far the hour labels can rise above the ribbon at the accessibility sizes: the room a
-    /// stacked `LNTopBar` leaves under the date pill, so they don't run into it.
+    /// How far the hour labels can rise above the ribbon at the accessibility sizes: the room Log a
+    /// night leaves over it, so they don't run into what's above.
     static let labelOverhang: CGFloat = 16
 
     var body: some View {
@@ -1028,74 +1020,91 @@ struct LogPastPlace: Identifiable, Equatable {
     }
 }
 
-/// `.datep`: the night's date as a pill, 44 pt: "night of" over "sat, dec 19", with a calendar and a
-/// chevron, all in Lore's pink on its tint, so it reads as the date you're logging and as something
-/// to tap (Ben, Dec 22: "it's not clear what that date is"). Opens the calendar; VoiceOver reads
-/// "When, Dec 19, 2026", as the old pill did.
-struct LNDatePill: View {
+/// Which night this is, at the top of the form: last night and the two before it, one tap each, and
+/// "Another night" for the calendar. The one that's on is in Lore's pink on its tint; a date from the
+/// calendar takes the last choice's place ("Sat, dec 5"), so the date is always here and only here.
+struct LNNightChoices: View {
     @Binding var date: String
+    let now: Date
+    /// The date the form opened on (`LogNightDates.quick`).
+    var openedOn: String? = nil
     @State private var picking = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// Beside the bar's label there's no room for the calendar at the largest standard sizes. At the
-    /// accessibility sizes the pill has its own line (`LNTopBar.stacksRight`).
-    private var showsCalendar: Bool { typeSize <= .xLarge || typeSize.isAccessibilitySize }
-
     var body: some View {
-        Button { FaceliftHaptics.play(.open); picking = true } label: {
-            HStack(spacing: 7) {
-                if showsCalendar {
-                    Image(systemName: "calendar").font(.system(size: 15, weight: .semibold))
-                }
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(PhotoSuggestText.pillKicker).ln(9.5, .medium, .mono)
-                    Text(PhotoSuggestText.day(date)).ln(13, .semibold, .mono)
-                }
-                .lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
-            }
-            .foregroundColor(LN.pink)
-            .padding(.leading, 13).padding(.trailing, 12)
-            .padding(.vertical, typeSize.isAccessibilitySize ? 6 : 0)
-            .frame(minHeight: 44)
-            .frame(height: typeSize.isAccessibilitySize ? nil : 44)
-            .background(Capsule().fill(LN.pinkWash))
-            .overlay(Capsule().strokeBorder(LN.pink, lineWidth: 1.5))
-            .contentShape(Capsule())
+        let quick = LogNightDates.quick(now: now, calendar: .current, openedOn: openedOn)
+        let large = typeSize.isAccessibilitySize
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { choices(quick, fills: true) }
+            WrapHStack(spacing: large ? 10 : 6) { choices(quick, fills: false) }
         }
-        .buttonStyle(LNPressStyle())
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(NightDate.accessibilityLabel)
-        .accessibilityValue(formatDateLabelLong(date))
-        .accessibilityHint(NightDate.accessibilityHint)
         .sheet(isPresented: $picking) { NightDateSheet(date: $date) }
+    }
+
+    @ViewBuilder
+    private func choices(_ quick: [LogNightChoice], fills: Bool) -> some View {
+        ForEach(quick) { night in
+            Button {
+                guard date != night.date else { return }
+                FaceliftHaptics.selection()
+                date = night.date
+            } label: {
+                chip(night.label, night.day, on: date == night.date, fills: fills)
+            }
+            .buttonStyle(LNPressStyle(scale: 0.95))
+            .accessibilityLabel(night.spoken)
+            .accessibilityValue(formatDateLabelLong(night.date))
+            .accessibilityAddTraits(date == night.date ? .isSelected : [])
+        }
+        another(on: !quick.contains { $0.date == date }, fills: fills)
+    }
+
+    /// VoiceOver: "Another night, Dec 5, 2026, button. Changes the night's date."
+    private func another(on: Bool, fills: Bool) -> some View {
+        let night = LogNightDates.other(date, now: now, calendar: .current)
+        return Button { FaceliftHaptics.play(.open); picking = true } label: {
+            chip(on ? night.label : LogNightDates.another, on ? night.day : nil, on: on, fills: fills)
+        }
+        .buttonStyle(LNPressStyle(scale: 0.95))
+        .accessibilityLabel(LogNightDates.spokenAnother)
+        .accessibilityValue(on ? formatDateLabelLong(date) : "")
+        .accessibilityHint(NightDate.accessibilityHint)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("log.anotherNight")
+    }
+
+    private func chip(_ title: String, _ day: String?, on: Bool, fills: Bool) -> some View {
+        VStack(spacing: 1) {
+            Text(title).ln(13.5, .semibold)
+            if let day { Text(day).ln(10.5, .regular, .mono).foregroundColor(on ? LN.pink : LN.text2) }
+        }
+        .foregroundColor(on ? LN.pink : LN.text)
+        .multilineTextAlignment(.center)
+        .fixedSize()
+        .padding(.horizontal, fills ? 6 : 14).padding(.vertical, 6)
+        .frame(minWidth: 44, maxWidth: fills ? .infinity : nil, minHeight: 48)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(on ? LN.pinkWash : LN.card))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .strokeBorder(on ? LN.pink : LN.line, lineWidth: on ? 1.5 : 1))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
-/// The night's name on Log a night, made to look like something you type on: "Name this night", the
-/// name over a line, and a pencil. A tap anywhere on it types. The night's automatic name only stands
-/// in for yours, so typing replaces it; a name of your own gets a clear button while it's being edited.
+/// The night's name on Log a night: one quiet line with a pencil. A tap anywhere on it types. The
+/// night's automatic name only stands in for yours, so typing replaces it; a name of your own gets a
+/// clear button while it's being edited.
 struct LNNightNameField: View {
-    static let label = "Name this night"
     @Binding var title: String
     let autoName: String
-    /// The mono line beside the label ("sat, dec 19 · west village").
-    var kicker: String? = nil
-    var size: CGFloat = 31
     @FocusState.Binding var focused: Bool
+    /// The name is being changed: its suggestions show.
+    @Binding var naming: Bool
+    private let size: CGFloat = 20
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    labelText
-                    Spacer(minLength: 4)
-                    kickerText.lineLimit(1)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    kickerText
-                    labelText
-                }
-            }
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 ZStack(alignment: .topLeading) {
                     automaticName
@@ -1107,17 +1116,13 @@ struct LNNightNameField: View {
             line
         }
         .contentShape(Rectangle())
-        .onTapGesture { focused = true }
+        .onTapGesture { start() }
+        .onChange(of: focused) { _, on in naming = on }
     }
 
-    private var labelText: some View {
-        // The field says it to VoiceOver.
-        Text(Self.label).ln(13, .semibold).foregroundColor(LN.pink).accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private var kickerText: some View {
-        if let kicker { Text(kicker).lnMono(11.5).foregroundColor(LN.text2) }
+    private func start() {
+        naming = true
+        focused = true
     }
 
     private var field: some View {
@@ -1158,7 +1163,7 @@ struct LNNightNameField: View {
         let clears = focused && !title.isEmpty
         return Button {
             if clears { title = "" }
-            focused = true
+            start()
         } label: {
             Image(systemName: clears ? "xmark" : "pencil")
                 .font(.system(size: clears ? 13 : 16, weight: .semibold))
@@ -1173,7 +1178,7 @@ struct LNNightNameField: View {
     }
 
     private var line: some View {
-        Capsule().fill(focused ? LN.pink : LN.text2.opacity(0.5))
+        Capsule().fill(focused ? LN.pink : LN.line)
             .frame(height: focused ? 2 : 1)
             .frame(height: 2)
             .accessibilityHidden(true)
@@ -1296,7 +1301,8 @@ struct LNRemovedLine: View {
     }
 }
 
-/// "Add a stop": the way to put any place on the night, at the top of the stops. It looks like the
+/// "Add a stop": the way to put any place on the night, first on an empty one and under its stops
+/// after that. It looks like the
 /// search it opens, in Lore's pink with a solid + (it was a faint dashed pill under the place tiles).
 struct LNAddStopButton: View {
     var title = LNAddStopButton.title
@@ -1345,7 +1351,7 @@ struct LNPlusDot: View {
 
 // MARK: - Places from the day's photos
 
-/// Reads the photos of the date on the pill and finds the places they were taken, for Log a night's
+/// Reads the photos of the night's date and finds the places they were taken, for Log a night's
 /// suggestions. The rules (what counts as that day, which photos are one place) are LoreCore's
 /// `PhotoSuggestRules`; the photos, the places and the pictures come from the same sources as the
 /// morning draft (`NightDraftSources`), so tests and screenshots read nothing from the phone.
@@ -1425,7 +1431,7 @@ final class PhotoSuggestModel: ObservableObject {
     }
 }
 
-/// "from your photos · sat, dec 19": the places that day's photos were taken, one tap each, or the
+/// "from your photos": the places that day's photos were taken, one tap each, or the
 /// quiet line when there are none. This view is only how they look: what's in
 /// it comes from `PhotoSuggestModel`, and adding a stop is `LogNightView.add`.
 struct LNPhotoSuggestions: View {
@@ -1454,7 +1460,7 @@ struct LNPhotoSuggestions: View {
                     HStack(spacing: 6) {
                         Image(systemName: "photo.on.rectangle").font(.system(size: 12, weight: .semibold))
                             .accessibilityHidden(true)
-                        Text(PhotoSuggestText.title(date: date, hasStops: hasStops)).ln(12, .medium, .mono)
+                        Text(PhotoSuggestText.title(hasStops: hasStops)).ln(12, .medium, .mono)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .foregroundColor(LN.pink)
@@ -1551,7 +1557,8 @@ struct LogStopsMap: View {
     @State private var routeHead: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let height: CGFloat = 206
+    /// From `LogNightLayout.mapHeight`.
+    var height: CGFloat = 206
 
     struct Pin: Identifiable {
         var id: String { stop.tmpId }
@@ -1574,7 +1581,7 @@ struct LogStopsMap: View {
             pin(item.stop, number: item.number)
                 .transition(reduceMotion ? .opacity : .offset(y: -34).combined(with: .scale(scale: 0.4)).combined(with: .opacity))
         }
-        .frame(height: Self.height)
+        .frame(height: height)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(LN.glassline, lineWidth: 1))
         .onAppear {
@@ -1966,7 +1973,9 @@ struct LogNightShotScreen: View {
     /// and photos off.
     /// `drag` holds a dot on the ribbon mid-drag; `time` is a stop's sheet, and `time-drag` its time
     /// mid-drag.
-    static let steps = ["sun", "stars", "stops", "drag", "time", "time-drag", "named", "guess", "add", "nophotos", "photos", "photos-added",
+    /// `evening` is that same night at 11 PM (Tonight leads), `earlier` a date from the calendar with one
+    /// of your own stops still on it.
+    static let steps = ["sun", "stars", "stops", "evening", "earlier", "drag", "time", "time-drag", "named", "guess", "add", "nophotos", "photos", "photos-added",
                         "photos-empty", "photos-off", "gut", "gut-guess",
                         "showdown", "faceoff", "faceoff-plain", "climb", "night", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
                         "end"]
@@ -2000,13 +2009,17 @@ struct LogNightShotScreen: View {
         switch step {
         case "sun", "stars":
             ZStack {
-                LogNightView(flow: $flow, auth: AuthModel(), onClose: {}, animatesIn: false)
+                LogNightView(flow: $flow, auth: AuthModel(), onClose: {}, animatesIn: false, clock: Self.clock)
                 SunOpeningOverlay(stillAt: step == "sun" ? 0.5 : 1, onDone: {})
             }
         case "stops", "named":
-            LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false)
+            LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false, clock: Self.clock)
+        case "evening":
+            LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false, clock: { Self.at(19, 23) })
+        case "earlier":
+            LogNightView(flow: .constant(Self.earlier), auth: Self.auth, onClose: {}, animatesIn: false, clock: Self.clock)
         case "drag":
-            LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false)
+            LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false, clock: Self.clock)
                 .environment(\.nightTrackHold, NightTrackHold(from: 0.88, to: 0.28))
         case "time":
             StopEditSheet(stops: $flow.stops, tmpId: "shot-eo", onPhotosLoading: { _ in }, onDone: {}).background(LN.card)
@@ -2059,7 +2072,21 @@ struct LogNightShotScreen: View {
         f.date = "2026-12-19"
         f.stops = stops
         return LogNightView(flow: .constant(f), auth: Self.auth, onClose: {}, photoSource: sources,
-                            pastPlaces: Self.pastPlaces, animatesIn: false)
+                            pastPlaces: Self.pastPlaces, animatesIn: false, clock: Self.clock)
+    }
+
+    /// The morning after: Dec 19 is last night.
+    private static let clock: () -> Date = { at(20, 11) }
+
+    private static func at(_ day: Int, _ hour: Int) -> Date {
+        Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour)) ?? Date()
+    }
+
+    private static var earlier: FlowState {
+        var f = FlowState()
+        f.date = "2026-12-05"
+        f.stops = [stops[1]]
+        return f
     }
 
     // MARK: The made-up night

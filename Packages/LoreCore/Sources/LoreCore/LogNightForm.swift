@@ -1,7 +1,7 @@
 import Foundation
 
-// Log a night's form: what Lore filled in by itself, what goes when the date changes, and Undo for a
-// stop taken off. No UI, no network.
+// Log a night's form: what Lore filled in by itself, what goes when the date changes, Undo for a
+// stop taken off, the quick dates at the top and how tall the map is. No UI, no network.
 
 /// A stop Lore put on the night by itself, from the photos, places and calendar of `night`.
 public struct LogStopFill: Codable, Equatable, Sendable {
@@ -90,4 +90,67 @@ public enum LogStopUndoText {
     public static func removed(_ name: String) -> String { "Removed \(name)" }
     public static func remove(_ name: String) -> String { "Remove \(name)" }
     public static func spokenUndo(_ name: String) -> String { "Undo, put \(name) back" }
+}
+
+/// One of the dates offered at the top of the form.
+public struct LogNightChoice: Identifiable, Equatable, Sendable {
+    /// "yyyy-MM-dd".
+    public let date: String
+    /// "Last night", "Thu".
+    public let label: String
+    /// "Last night", "Thursday".
+    public let spoken: String
+    /// "dec 24".
+    public let day: String
+    public var id: String { date }
+}
+
+public enum LogNightDates {
+    public static let tonight = "Tonight"
+    public static let lastNight = "Last night"
+    /// Opens the calendar. Two lines, as every choice has.
+    public static let another = "Another\nnight"
+    public static let spokenAnother = "Another night"
+
+    /// Last night and the two nights before it. A night runs to 7 AM (`currentNightDate`), so at 1 AM on
+    /// Sunday it's still Saturday night and last night was Friday. While Lore opens on tonight
+    /// (`defaultLogNightDate`: from 5 PM, until 7 AM, or once last night is logged, `openedOn`), tonight
+    /// leads. Never a date still to come.
+    public static func quick(now: Date, calendar: Calendar, openedOn: String? = nil) -> [LogNightChoice] {
+        let night = currentNightDate(now: now, calendar: calendar)
+        guard let start = storedDayDate(night, timeZone: calendar.timeZone) else { return [] }
+        let gregorian = storedDayCalendar(timeZone: calendar.timeZone)
+        let pastMidnight = night != todayLabel(now: now, timeZone: calendar.timeZone)
+        let evening = gregorian.component(.hour, from: now) >= logLastNightUntilHour
+        let first = pastMidnight || evening || openedOn == night ? 0 : 1
+        return (first...3).compactMap { back in
+            guard let day = gregorian.date(byAdding: .day, value: -back, to: start) else { return nil }
+            let date = storedDayString(day, timeZone: calendar.timeZone)
+            let name: String? = back == 0 ? tonight : (back == 1 ? lastNight : nil)
+            return choice(date, label: name, calendar: gregorian)
+        }
+    }
+
+    /// Any other date as a choice: "Sat" over "dec 5", with the year when it isn't this one.
+    public static func other(_ date: String, now: Date, calendar: Calendar) -> LogNightChoice {
+        let year = todayLabel(now: now, timeZone: calendar.timeZone).prefix(4)
+        return choice(date, label: nil, withYear: date.prefix(4) != year,
+                      calendar: storedDayCalendar(timeZone: calendar.timeZone))
+    }
+
+    private static func choice(_ date: String, label: String?, withYear: Bool = false, calendar: Calendar) -> LogNightChoice {
+        let english = Locale(identifier: "en_US_POSIX")
+        func text(_ format: String) -> String {
+            guard let day = storedDayDate(date, timeZone: calendar.timeZone) else { return date }
+            return DateLabelFormatters.shared.string(day, format, locale: english, calendar: calendar)
+        }
+        return LogNightChoice(date: date, label: label ?? text("EEE"), spoken: label ?? text("EEEE"),
+                              day: text(withYear ? "MMM d, yyyy" : "MMM d").lowercased())
+    }
+}
+
+public enum LogNightLayout {
+    /// The map over the stops: a quarter of the page, so the first stops are on screen under it on a small
+    /// phone too. `page` is the height that scrolls, 0 until it's known.
+    public static func mapHeight(page: Double) -> Double { min(206, max(110, page * 0.25)) }
 }

@@ -427,7 +427,7 @@ final class ScreenshotTourTests: XCTestCase {
         let shots = try text("LoreApp/Views/LogNightRitual.swift")
         let harness = try text("LoreApp/LoreApp.swift")
         XCTAssertTrue(harness.contains("LogNightShotScreen.screens.contains(name)"), "not in the harness")
-        let steps = ["sun", "stars", "stops", "named", "guess", "add", "nophotos", "photos", "photos-added",
+        let steps = ["sun", "stars", "stops", "evening", "earlier", "named", "guess", "add", "nophotos", "photos", "photos-added",
                      "photos-empty", "photos-off", "gut", "gut-guess",
                      "showdown", "faceoff", "faceoff-plain", "climb", "night", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
                      "end"]

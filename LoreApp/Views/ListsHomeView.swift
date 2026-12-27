@@ -2,20 +2,21 @@ import SwiftUI
 import MapKit
 import LoreCore
 
-// Profile v2's Lists tab (behind `LaunchFlags.profileV2`), layout A "Shelves" with a small map
-// (mockup ListsA.dc.html, Noah's pick on Dec 16), in the Launch 1.1 revamp's option A look: the
-// big lowercase title, mono section labels and one kind of card, 6 pt from the screen's edge.
-// - "saved" first: the Want to try card, its newest places as pictures. A picture opens its place;
-//   the card's title opens the whole list.
-// - "lists" and a + (New list), then a small map strip of the shelf in view: its top 10 as
-//   numbered pins. A glance, not a browser: no panning, no search, no sheet. Apple's Maps logo
-//   and Legal link stay in its bottom corners (nothing is drawn over them). It hides when no
-//   ranked spot has a location.
-// - "your top 10s": a shelf each for bars, restaurants and clubs (the Drinks, Dinner and Club
-//   rankings): a count, the top 3 and "See all N", which opens the whole list; each row there
-//   opens the place page (PlacePageView.swift).
+// Profile v2's Lists tab (behind `LaunchFlags.profileV2`): "The Menu" in the style of "Map Room"
+// (Ben's pick on Dec 27). No big title, and most of the screen is the menu.
+// - A small strip of map under the status bar (the big map is Explore's): the top 10 on screen as
+//   numbered pins. A glance, not a browser: no panning, no search. A tap opens the whole list.
+//   Apple's Maps logo and Legal link stay above the panel, with nothing drawn over them. It hides
+//   when no ranked spot has a location.
+// - The panel over the map's bottom edge: chips for bars, restaurants and clubs (the Drinks, Dinner
+//   and Club rankings), then that top 10 as a menu, its #1 on the pastel gradient, each score at the
+//   trailing edge. Swiping the menu sideways, the chips and the pins always agree. A row opens the
+//   place page (PlacePageView.swift); "See all N" opens the whole list.
+// - Want to try, one row: how many are saved and its newest as pictures. A picture opens its place;
+//   the rest of the row opens the whole list.
 // - "your lists" (Lists v2): one card of the person's own lists, each with a picture from it, its
 //   count of places and nights and a line of what's on it, then New list.
+// The page behind it all is plain: the other tabs' star trails aren't on Lists (Ben, Dec 27).
 // Left out on purpose: "From friends" (friends' rankings aren't loaded anywhere without new
 // server work) and anything sponsored.
 // The pure parts (shelves, order, pins, framing, copy) are LoreCore's `ListsShelves` and
@@ -35,11 +36,16 @@ struct ListsHomeView: View {
     /// The nights and photos at each place.
     @ObservedObject private var placeNights: PlaceNightsStore
     @ObservedObject private var blocks = BlockList.shared
-    /// The shelf scrolled into view; the map strip follows it.
-    @State private var shelfInView: ListShelfKind? = nil
+    /// The category picked, by its chip or by swiping the menu. What's on screen is
+    /// `ListsShelves.selected`.
+    @State private var picked: ListShelfKind? = nil
     @State private var sheet: ListsSheet? = nil
     /// A list just made in New list, opened once that sheet has gone.
     @State private var madeListId: String? = nil
+    /// How far the page is scrolled. Kept without observing it: scrolling redraws only the ground
+    /// behind the status bar.
+    @State private var scroll: ListsPageScroll
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum ListsSheet: Identifiable {
@@ -71,14 +77,13 @@ struct ListsHomeView: View {
         _saved = StateObject(wrappedValue: saved ?? WantToTryModel())
         _userLists = StateObject(wrappedValue: userLists ?? UserListsModel())
         _placeNights = ObservedObject(wrappedValue: placeNights ?? PlaceNightsStore.shared)
+        _scroll = State(initialValue: ListsPageScroll())
     }
-
-    /// Cards side by side in a row that scrolls, or one under the other at accessibility sizes,
-    /// where a 230 pt card holds a word per line.
-    static func shelvesStack(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
     /// Layout spruce-up 2: every card on the tab reaches 6 pt from the screen's edge.
     static let cardEdge = CGFloat(SpruceCard.screenEdge)
+    /// The strip of map's distance from the status bar.
+    static let mapTop = Theme.spaceXS
 
     /// What the Want to try card knows: loading, failed, empty or its open count. Places already
     /// loaded stay up through a later failed refresh (`ListsSavedState`).
@@ -117,7 +122,32 @@ struct ListsHomeView: View {
     }
 
     var body: some View {
+        GeometryReader { geo in
+            page(safeTop: geo.safeAreaInsets.top, size: geo.size)
+        }
+    }
+
+    /// Where the panel sits on the page, for keeping the page still as its menu changes.
+    private struct PanelPlace {
+        let top: CGFloat
+        /// The page's offset with the panel just under the status bar.
+        let menuTop: CGFloat
+        /// How much of the page shows: from the status bar down to the nav.
+        let visible: CGFloat
+    }
+
+    /// `size` is the room between the status bar (`safeTop` tall) and the nav.
+    @ViewBuilder
+    private func page(safeTop: CGFloat, size: CGSize) -> some View {
         let shelves = ListsShelves.shelves(db: model.db, scores: model.venueScores)
+        let shown = ListsShelves.shown(shelves)
+        let selected = ListsShelves.selected(shown, picked: picked)
+        let area = ListsMapStage.area(width: size.width - 2 * Self.cardEdge, at: typeSize)
+        let scene = ListsMap.scene(shelves, selected: selected?.kind, in: area)
+        // Where the panel starts: at the foot of the strip, or under the status bar with no map.
+        let panelTop = scene == nil ? Theme.spaceSM : Self.mapTop + CGFloat(area.height)
+        let place = PanelPlace(top: panelTop, menuTop: max(0, panelTop - Theme.spaceSM), visible: size.height)
+        let header = topTens(shelves, shown: shown, selected: selected, scene: scene, area: area, place: place)
         let index = placeIndex()
         let listItems = userLists.lists.flatMap { pictured($0) }
         let places = savedShown.map(\.placeRef) + listItems.map(\.placeRef)
@@ -127,13 +157,17 @@ struct ListsHomeView: View {
                 header
                 FirstTipSlot(.lists).padding(.horizontal, Self.cardEdge)
                 savedSection(index)
-                mapStrip(shelves)
-                topTensSection(shelves)
                 if LaunchFlags.listsV2 { userListsSection(index) }
             }
             .padding(.bottom, 90)
+            .frame(minHeight: CGFloat(ListsPage.minimumHeight(menuTop: Double(place.menuTop), visibleHeight: Double(place.visible),
+                                                              categories: shown.count)), alignment: .top)
+            .background(alignment: .top) { ListsScrollProbe(scroll: scroll).frame(height: 0).accessibilityHidden(true) }
+            // Another category's menu can be shorter: what's under it slides rather than jumps.
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: selected?.kind)
         }
-        .background { TabSkyGround(tab: .lists) }
+        .overlay(alignment: .top) { ListsStatusBarGround(scroll: scroll, safeTop: safeTop) }
+        .background { Theme.background.ignoresSafeArea() }
         .task { await saved.refresh() }
         .task { if LaunchFlags.listsV2 { await userLists.refresh() } }
         .task { await placeNights.refresh() }
@@ -148,46 +182,59 @@ struct ListsHomeView: View {
         }
     }
 
-    // MARK: Header and map
+    // MARK: The map and the menu
 
-    /// Layout spruce-up 1: the big lowercase title. No + beside it: "New list" is a row under your
-    /// lists, in words, and the one + on the screen logs a night.
-    private var header: some View {
-        HStack(alignment: .center, spacing: Theme.spaceSM) {
-            SpruceScreenTitle(title: "Lists")
-                .layoutPriority(1)
-                // Leaving Lists lets its cards rise in again next time.
-                .riseInScope("lists")
-            Spacer(minLength: 0)
+    /// The strip of map with the menu's panel over its bottom edge, both a card's width. With no map,
+    /// the panel starts under the status bar.
+    private func topTens(_ shelves: [ListShelf], shown: [ListShelf], selected: ListShelf?,
+                         scene: ListsMapScene?, area: ListsMapArea, place: PanelPlace) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            VStack(spacing: 0) {
+                ListsSpokenHeading(title: "Lists")
+                if let selected {
+                    if let scene {
+                        ListsMapStage(shelf: selected, scene: scene, area: area) { sheet = .shelf(selected.kind) }
+                            .padding(.top, Self.mapTop)
+                    }
+                    ListsMenuPanel(shelves: shown, selected: selected.kind, picked: $picked, model: model,
+                                   onOpenSpot: openSpot, onOpenAll: { sheet = .shelf($0) },
+                                   onSwitch: { old, new in menuSwitched(from: old, to: new, place) })
+                        .padding(.top, scene == nil ? place.top : -ListsMapStage.overlap)
+                }
+            }
+            // Together: the strip's square foot is only ever behind the panel.
+            .riseIn(0, scope: "lists")
+            .padding(.horizontal, Self.cardEdge)
+            // A category shows once it has a ranked place; the empty ones fold into one line.
+            foldedLine(shelves)
+            logLastNight(shelves)
         }
-        .padding(.leading, Theme.pageEdge).padding(.trailing, 16).padding(.top, Theme.spaceSM)
+        // Leaving Lists lets the panel rise in again next time.
+        .riseInScope("lists")
     }
 
-    @ViewBuilder
-    private func mapStrip(_ shelves: [ListShelf]) -> some View {
-        if let mapShelf = ListsMap.shelfForMap(shelves, preferred: shelfInView) {
-            ListsMapStrip(shelf: mapShelf) { sheet = .shelf(mapShelf.kind) }
-                .padding(.horizontal, Self.cardEdge)
-        }
+    private func openSpot(_ spot: ListShelfSpot) {
+        guard let venue = model.db.items[spot.venueId] else { return }
+        sheet = .place(venue.placeRef)
+    }
+
+    /// Another category's menu is on the panel, `old` and `new` points tall: the page stays where it
+    /// is, or goes to the start of a menu too short for where it's scrolled (`ListsPage`).
+    private func menuSwitched(from old: CGFloat, to new: CGFloat, _ place: PanelPlace) {
+        guard let offset = ListsPage.offsetAfterSwitch(offset: scroll.offset, visibleHeight: Double(place.visible),
+                                                       menuTop: Double(place.menuTop),
+                                                       oldFoot: Double(place.top + old), newFoot: Double(place.top + new))
+        else { return }
+        scroll.glide(to: offset, animated: !reduceMotion)
     }
 
     // MARK: Sections
 
     /// The facelift's section label (`.sec .lbl`): DM Mono 13, lowercase, `text2`, with an
-    /// optional count at the trailing edge. It lines up with the big title.
+    /// optional count at the trailing edge.
     private func sectionTitle(_ text: String, trailing: String? = nil) -> some View {
-        FaceliftSectionLabel(title: text, trailing: trailing, onSky: true)
+        FaceliftSectionLabel(title: text, trailing: trailing)
             .padding(.horizontal, Theme.pageEdge)
-    }
-
-    private func topTensSection(_ shelves: [ListShelf]) -> some View {
-        VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            sectionTitle("Your top 10s")
-            // A shelf shows once it has a ranked place; the empty ones fold into one line.
-            shelvesRow(ListsShelves.shown(shelves))
-            foldedLine(shelves)
-            logLastNight(shelves)
-        }
     }
 
     @ViewBuilder
@@ -196,7 +243,6 @@ struct ListsHomeView: View {
             Text(folded)
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .tabSkyScrim()
                 .padding(.horizontal, Theme.pageEdge)
         }
     }
@@ -215,11 +261,8 @@ struct ListsHomeView: View {
                            isNight: ListItemKind.of(sourceNightId: row.sourceNightId) == .night,
                            face: face(row.placeRef, row.sourceNightId, index))
         }
-        return VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            sectionTitle("Saved")
-            ListsSavedCard(state: savedState, tiles: tiles, onOpen: { sheet = .wantToTry }, onOpenTile: openSaved)
-                .padding(.horizontal, Self.cardEdge)
-        }
+        return ListsSavedCard(state: savedState, tiles: tiles, onOpen: { sheet = .wantToTry }, onOpenTile: openSaved)
+            .padding(.horizontal, Self.cardEdge)
     }
 
     /// A saved place opens its page; a saved night opens that night.
@@ -241,42 +284,6 @@ struct ListsHomeView: View {
                           onNew: { sheet = .newList })
                 .padding(.horizontal, Self.cardEdge)
         }
-    }
-
-    @ViewBuilder
-    private func shelvesRow(_ shelves: [ListShelf]) -> some View {
-        // One shelf takes the row's width: as a 230 pt card it left a gap with nothing to scroll to.
-        if Self.shelvesStack(at: typeSize) || shelves.count == 1 {
-            VStack(spacing: Theme.spaceMD) {
-                ForEach(shelves) { shelf in
-                    card(shelf, width: nil)
-                        .riseIn(shelves.firstIndex { $0.id == shelf.id } ?? 0, scope: "lists")
-                }
-            }
-            .padding(.horizontal, Self.cardEdge)
-        } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 10) {
-                    ForEach(shelves) { shelf in
-                        // `.shelf`: 262 pt wide.
-                        card(shelf, width: 262)
-                            .riseIn(shelves.firstIndex { $0.id == shelf.id } ?? 0, scope: "lists")
-                    }
-                }
-                .scrollTargetLayout()
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .contentMargins(.horizontal, Self.cardEdge, for: .scrollContent)
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $shelfInView, anchor: .leading)
-        }
-    }
-
-    private func card(_ shelf: ListShelf, width: CGFloat?) -> some View {
-        ListShelfCard(shelf: shelf, model: model, onOpen: { sheet = .shelf(shelf.kind) })
-            .frame(width: width)
-            .frame(maxWidth: width == nil ? .infinity : nil, maxHeight: .infinity, alignment: .topLeading)
-            .id(shelf.kind)
     }
 
     // MARK: Sheets
@@ -335,20 +342,124 @@ struct ListsHomeView: View {
     }
 }
 
+// MARK: - The page's scroll
+
+/// Where the Lists page is scrolled. Its scroll view is found by `ListsScrollProbe` (SwiftUI only
+/// reports an offset, or scrolls to one, from iOS 18).
+@MainActor
+final class ListsPageScroll: ObservableObject {
+    /// How solid the ground behind the status bar is (`ListsPage.statusBarBacking`). Changes only in
+    /// the first points of a scroll.
+    @Published private(set) var backing: Double = 0
+    fileprivate weak var scrollView: UIScrollView?
+
+    /// Points down from the top, negative while pulled past it.
+    var offset: Double {
+        guard let s = scrollView else { return 0 }
+        return Double(s.contentOffset.y + s.adjustedContentInset.top)
+    }
+
+    fileprivate func scrolled() {
+        let now = ListsPage.statusBarBacking(offset: offset)
+        if now != backing { backing = now }
+    }
+
+    /// Goes to `offset` along with the menu's own change of height. After this pass of layout, not in
+    /// the middle of it.
+    func glide(to offset: Double, animated: Bool) {
+        DispatchQueue.main.async { [weak self] in
+            guard let s = self?.scrollView else { return }
+            // What's left of a flick would carry it on.
+            s.setContentOffset(s.contentOffset, animated: false)
+            let to = CGPoint(x: s.contentOffset.x, y: CGFloat(offset) - s.adjustedContentInset.top)
+            // Its new place counts at once, so the page getting shorter meanwhile can't stop it.
+            UIView.animate(withDuration: animated ? 0.3 : 0, delay: 0,
+                           options: [.curveEaseInOut, .allowUserInteraction]) { s.contentOffset = to }
+        }
+    }
+}
+
+/// Behind the top of the page's content: finds its scroll view and watches it.
+private struct ListsScrollProbe: UIViewRepresentable {
+    let scroll: ListsPageScroll
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.isUserInteractionEnabled = false
+        view.scroll = scroll
+        return view
+    }
+
+    func updateUIView(_ view: ProbeView, context: Context) {}
+
+    static func dismantleUIView(_ view: ProbeView, coordinator: ()) { view.detach() }
+
+    @MainActor
+    final class ProbeView: UIView {
+        weak var scroll: ListsPageScroll?
+        private var watch: NSKeyValueObservation?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            detach()
+            guard window != nil else { return }
+            var ancestor = superview
+            while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+            guard let found = ancestor as? UIScrollView else { return }
+            scroll?.scrollView = found
+            watch = found.observe(\.contentOffset) { [weak self] _, _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.scroll?.scrolled()
+                }
+            }
+        }
+
+        func detach() {
+            watch?.invalidate()
+            watch = nil
+        }
+    }
+}
+
+/// Behind the clock and battery once the page scrolls: solid down to the end of the status bar and a
+/// short fade under it, so nothing passing there can be read through the clock. At rest only the
+/// page's own ground is there.
+private struct ListsStatusBarGround: View {
+    @ObservedObject var scroll: ListsPageScroll
+    let safeTop: CGFloat
+
+    /// The fade under the solid part.
+    private static let fade: CGFloat = 12
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Theme.background.frame(height: safeTop)
+            LinearGradient(colors: [Theme.background, Theme.background.opacity(0)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: Self.fade)
+        }
+        .opacity(scroll.backing)
+        .offset(y: -safeTop)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Card pieces
 
 /// The type on the Lists cards' rows: a list's name in the card serif, its count in mono.
 enum ListsType {
     static let rowTitle = Facelift.Fonts.card(17, relativeTo: .body)
     static let count = Facelift.Fonts.mono(12.5, relativeTo: .caption)
+    /// Every card on the tab has these corners.
+    static let cardRadius: CGFloat = 28
 }
 
 /// What sits at a card row's trailing edge.
 enum ListsRowAccessory: Equatable {
     case nothing
     case chevron
-    /// A count in mono before the chevron ("18").
-    case count(String)
     /// A request on its way, in place of what it will show.
     case spinner
 }
@@ -413,20 +524,15 @@ struct ListsCardRow: View {
         case .nothing:
             EmptyView()
         case .chevron:
-            chevron
-        case .count(let text):
-            HStack(spacing: 6) {
-                Text(text)
-                    .font(ListsType.count).foregroundColor(Theme.textSecondary)
-                    .lineLimit(1).fixedSize()
-                chevron
-            }
+            ListsChevron()
         case .spinner:
             ProgressView()
         }
     }
+}
 
-    private var chevron: some View {
+struct ListsChevron: View {
+    var body: some View {
         Image(systemName: "chevron.right")
             .font(Theme.caption).foregroundColor(Theme.textSecondary)
             .accessibilityHidden(true)
@@ -445,13 +551,27 @@ struct ListsRowDivider: View {
 }
 
 extension View {
-    /// The ground of a Lists card that holds rows: the facelift card at the shelf cards' radius,
-    /// its rows 16 pt in.
+    /// The ground of a Lists card that holds rows: the facelift card, its rows 16 pt in.
     func listsRowsCard() -> some View {
         self
             .padding(.horizontal, 16).padding(.vertical, Theme.spaceSM)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .faceliftCard(radius: ListShelfCard.radius)
+            .faceliftCard(radius: ListsType.cardRadius)
+    }
+}
+
+/// A heading for VoiceOver where the design draws none (the big "lists" title went on Dec 27): it
+/// takes no room.
+struct ListsSpokenHeading: View {
+    let title: String
+
+    var body: some View {
+        Color.clear
+            .frame(height: 1)
+            .accessibilityElement()
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.bottom, -1)
     }
 }
 
@@ -471,10 +591,10 @@ struct ListsSavedTile: Identifiable {
     let face: PlaceFace
 }
 
-/// The "saved" card: Want to try, its count, and the newest places on it as pictures in a row that
-/// scrolls (one under the other at accessibility sizes). The title opens Want to try; a picture
-/// opens its place. While the count loads it shows a spinner (never "Places you want to go"
-/// to someone who has saved some); a failed load says so and what to do.
+/// Want to try in one row: its name, how many are saved, its newest as small pictures and a chevron.
+/// At accessibility sizes the pictures go under it, each with its name. A picture opens its place;
+/// the rest of the row opens Want to try. While the count loads it shows a spinner (never "Places
+/// you want to go" to someone who has saved some); a failed load says so and what to do.
 struct ListsSavedCard: View {
     let state: ListsSavedState
     let tiles: [ListsSavedTile]
@@ -482,55 +602,93 @@ struct ListsSavedCard: View {
     var onOpenTile: (String) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// Pictures on the card. The title opens the rest.
-    static let shownCount = 8
-    /// At accessibility sizes each is a row, so fewer.
-    static let stackedCount = 3
-    static let tileSize = CGSize(width: 124, height: 140)
+    /// Pictures on the row. The list has the rest.
+    static let shownCount = 3
+    /// The smallest a picture can be with a readable "Apple Maps" across its foot, which a Look Around
+    /// one has to have (`ExploreAppleMapsTag.Strip`), and three still leave the name its line on the
+    /// narrowest phone.
+    static let tileSide: CGFloat = 64
+    /// At accessibility sizes, where the tag is bigger too.
+    static let stackedSide: CGFloat = 80
+    static let tileGap: CGFloat = 4
 
     static func stacks(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // The same as a shelf card: a light tap as it opens, and it dips under a finger.
-            Button(action: { FaceliftHaptics.play(.open); onOpen() }) {
-                ListsCardRow(icon: "bookmark", title: "Want to try", subtitle: state.subtitle, accessory: accessory)
+        Group {
+            if Self.stacks(at: typeSize) { stacked } else { row }
+        }
+        .listsRowsCard()
+    }
+
+    private var row: some View {
+        HStack(spacing: Theme.spaceMD) {
+            opener {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(ListsType.rowTitle).foregroundColor(Theme.text)
+                    Text(state.rowLine)
+                        .font(state.count == nil ? Theme.caption : ListsType.count)
+                        .foregroundColor(Theme.textSecondary)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: Theme.minTarget, alignment: .leading)
+                .contentShape(Rectangle())
             }
+            if !tiles.isEmpty {
+                HStack(spacing: Self.tileGap) {
+                    ForEach(tiles.prefix(Self.shownCount)) { tile in button(tile) { picture(tile, side: Self.tileSide) } }
+                }
+            }
+            if state == .loading {
+                ProgressView()
+            } else {
+                // The same as the name, for a finger that goes to the arrow. VoiceOver has the name.
+                Button(action: open) {
+                    ListsChevron()
+                        .frame(minHeight: Theme.minTarget)
+                        .padding(.horizontal, Theme.spaceMD)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, -Theme.spaceMD)
+                .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            opener {
+                ListsCardRow(icon: "bookmark", title: title, subtitle: state.rowLine,
+                             accessory: state == .loading ? .spinner : .chevron)
+            }
+            if !tiles.isEmpty {
+                VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                    ForEach(tiles.prefix(Self.shownCount)) { tile in button(tile) { stackedLabel(tile) } }
+                }
+                .padding(.vertical, Theme.spaceSM)
+            }
+        }
+    }
+
+    private var title: String { "Want to try" }
+
+    private func open() {
+        FaceliftHaptics.play(.open)
+        onOpen()
+    }
+
+    /// The part of the row that opens Want to try.
+    private func opener<Label: View>(@ViewBuilder label: () -> Label) -> some View {
+        Button(action: open) { label() }
             .buttonStyle(.pressResponse)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(ListsSaved.wantToTrySpoken(state.count))
             .accessibilityHint(state.subtitle)
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("lists.wantToTry")
-            if !tiles.isEmpty { pictures }
-        }
-        .listsRowsCard()
-    }
-
-    private var accessory: ListsRowAccessory {
-        if state == .loading { return .spinner }
-        if let count = ListsSaved.wantToTryCount(state.count) { return .count(count) }
-        return .chevron
-    }
-
-    @ViewBuilder
-    private var pictures: some View {
-        if Self.stacks(at: typeSize) {
-            VStack(alignment: .leading, spacing: Theme.spaceMD) {
-                ForEach(tiles.prefix(Self.stackedCount)) { tile in button(tile) { stackedLabel(tile) } }
-            }
-            .padding(.vertical, Theme.spaceSM)
-        } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 10) {
-                    ForEach(tiles) { tile in button(tile) { tileLabel(tile) } }
-                }
-            }
-            .contentMargins(.horizontal, 16, for: .scrollContent)
-            // To the card's edges, past its rows' 16 pt.
-            .padding(.horizontal, -16)
-            .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceSM)
-        }
     }
 
     private func button<Label: View>(_ tile: ListsSavedTile, @ViewBuilder label: () -> Label) -> some View {
@@ -542,26 +700,16 @@ struct ListsSavedCard: View {
             .accessibilityAddTraits(.isButton)
     }
 
-    private func tileLabel(_ tile: ListsSavedTile) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            PlaceThumb(face: tile.face, isNight: tile.isNight, looksAround: true)
-                .frame(width: Self.tileSize.width, height: Self.tileSize.height)
-                .clipShape(RoundedRectangle(cornerRadius: Facelift.Radius.tile, style: .continuous))
-            // Two lines' room under every picture, so the row's height doesn't follow its names.
-            Text(tile.name)
-                .font(Theme.meta).foregroundColor(Theme.text)
-                .multilineTextAlignment(.leading)
-                .lineLimit(2, reservesSpace: true)
-                .frame(width: Self.tileSize.width, alignment: .topLeading)
-        }
-        .contentShape(Rectangle())
+    private func picture(_ tile: ListsSavedTile, side: CGFloat) -> some View {
+        PlaceThumb(face: tile.face, isNight: tile.isNight, looksAround: true, isSmall: true)
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
+            .contentShape(Rectangle())
     }
 
     private func stackedLabel(_ tile: ListsSavedTile) -> some View {
         HStack(spacing: Theme.spaceMD) {
-            PlaceThumb(face: tile.face, isNight: tile.isNight)
-                .frame(width: 56, height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
+            picture(tile, side: Self.stackedSide)
             Text(tile.name)
                 .font(Theme.meta).foregroundColor(Theme.text)
                 .multilineTextAlignment(.leading)
@@ -587,185 +735,328 @@ struct ListsRowIcon: View {
     }
 }
 
-// MARK: - A shelf card
+// MARK: - The menu
 
-/// "Top bars", its count, the top 3 and "See all N" ("See list" when those are all of them). The
-/// whole card opens the full list; an empty shelf is a plain card with an invitation and opens
-/// nothing.
-struct ListShelfCard: View {
-    let shelf: ListShelf
+/// The panel over the map's edge: a chip per category, then its top 10. The menu swipes sideways
+/// between them, and is as tall as the one on screen. VoiceOver hears only that one; the chips
+/// change it.
+struct ListsMenuPanel: View {
+    /// The categories that show (`ListsShelves.shown`).
+    let shelves: [ListShelf]
+    let selected: ListShelfKind
+    @Binding var picked: ListShelfKind?
     @ObservedObject var model: AppModel
-    var onOpen: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-    /// Room for the widest digit at any text size, so every name starts at the same place.
-    @ScaledMetric(relativeTo: .body) private var rankWidth: CGFloat = 10
+    var onOpenSpot: (ListShelfSpot) -> Void
+    var onOpenAll: (ListShelfKind) -> Void
+    /// Another menu is on: how tall the panel was, and how tall it's going to be.
+    var onSwitch: (_ old: CGFloat, _ new: CGFloat) -> Void = { _, _ in }
+    /// Each menu's own height, once drawn.
+    @State private var heights: [ListShelfKind: CGFloat] = [:]
+    /// The chips over them, which wrap to more lines at large text.
+    @State private var chipsHeight: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The chips' and rows' distance from the panel's edge.
+    static let inset: CGFloat = 16
 
     var body: some View {
-        if shelf.isEmpty {
-            content
-                .accessibilityElement(children: .combine)
-        } else {
-            // Opening a card: light (the mockup's tag).
-            Button(action: { FaceliftHaptics.play(.open); onOpen() }) { content }
-                // A shelf card dips under a finger.
-                .buttonStyle(.pressResponse)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(spokenCard)
-                .accessibilityHint("Opens the full list")
-                .accessibilityAddTraits(.isButton)
+        VStack(alignment: .leading, spacing: 0) {
+            ListsSpokenHeading(title: "Your top 10s")
+            WrapHStack(spacing: 6) {
+                ForEach(shelves) { shelf in
+                    ListsCategoryChip(kind: shelf.kind, isOn: shelf.kind == selected) { pick(shelf.kind) }
+                }
+            }
+            .padding(.horizontal, Self.inset)
+            .padding(.top, Theme.spaceSM)
+            .background { measure { chipsHeight = $0 } }
+            menus
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .faceliftCard(radius: ListsType.cardRadius)
+        .onChange(of: selected) { old, new in
+            guard let was = heights[old], let now = heights[new] else { return }
+            onSwitch(chipsHeight + was, chipsHeight + now)
         }
     }
 
-    // The facelift's shelf card (facelift-v2 `.shelf`): the name in Gelasio 19 with its count in
-    // mono under it, then the top 3 as 38 pt rows (the #1's number on the pastel gradient), on a
-    // 28 pt card. No stickers.
-    static let titleFont = Facelift.Fonts.card(19, relativeTo: .title3)
-    static let countFont = Facelift.Fonts.mono(11.5, relativeTo: .caption2)
-    static let scoreFont = Facelift.Fonts.mono(12.5, relativeTo: .caption)
-    static let radius: CGFloat = 28
-    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 38
-    @ScaledMetric(relativeTo: .caption) private var numberSide: CGFloat = 24
+    /// The menu on screen, for the sideways scroll. It can say there's none for a moment (a turn, a
+    /// category gone), which would put the chips and pins back on the first one under another menu.
+    private var paged: Binding<ListShelfKind?> {
+        Binding(get: { picked }, set: { if let kind = $0 { picked = kind } })
+    }
 
-    private var content: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(shelf.kind.title)
-                    .font(Self.titleFont).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                if shelf.countBadge != nil {
-                    Text(shelf.countSpoken)
-                        .font(Self.countFont).foregroundColor(Theme.textSecondary)
+    private func pick(_ kind: ListShelfKind) {
+        guard kind != selected else { return }
+        FaceliftHaptics.play(.chip)
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { picked = kind }
+    }
+
+    private var menus: some View {
+        let height = heights[selected]
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(shelves) { shelf in
+                    ListsMenu(shelf: shelf, model: model, onOpenSpot: onOpenSpot,
+                              onOpenAll: { onOpenAll(shelf.kind) })
+                        .padding(.horizontal, Self.inset)
+                        .containerRelativeFrame(.horizontal)
                         .fixedSize(horizontal: false, vertical: true)
+                        .background { measure { heights[shelf.kind] = $0 } }
+                        .frame(height: height, alignment: .top)
+                        .accessibilityHidden(shelf.kind != selected)
                 }
             }
-            .padding(.bottom, 6)
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        // Centered: the chips and pins change once the next menu is more than halfway in.
+        .scrollPosition(id: paged, anchor: .center)
+        .scrollDisabled(shelves.count < 2)
+        .frame(height: height)
+    }
+
+    private func measure(_ height: @escaping (CGFloat) -> Void) -> some View {
+        GeometryReader { g in
+            Color.clear
+                .onAppear { height(g.size.height) }
+                .onChange(of: g.size.height) { _, now in height(now) }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// "bars": the pastel pill when it's the one on screen. Drawn 32 pt tall, with a 44 pt tap area.
+struct ListsCategoryChip: View {
+    let kind: ListShelfKind
+    let isOn: Bool
+    var onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            Text(kind.plural)
+                .font(Theme.meta).fontWeight(.medium)
+                .foregroundColor(isOn ? Facelift.Colors.ink : Theme.textSecondary)
+                .padding(.horizontal, 14).padding(.vertical, 6)
+                .background { FaceliftAccentGround(shape: Capsule(), on: isOn) }
+                .frame(minHeight: Theme.minTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(kind.title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityIdentifier("lists.category.\(kind.rawValue)")
+    }
+}
+
+/// One category's top 10, then "See all N" ("See list" when those are all of them). With nothing
+/// ranked, an invitation and nothing to open.
+struct ListsMenu: View {
+    let shelf: ListShelf
+    @ObservedObject var model: AppModel
+    var onOpenSpot: (ListShelfSpot) -> Void
+    var onOpenAll: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
             if shelf.isEmpty {
                 Text(shelf.kind.emptyLine)
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(shelf.preview) { spot in row(spot) }
-                }
+                    .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceLG)
             }
-            Spacer(minLength: 0)
+            ForEach(shelf.topTen) { spot in
+                let score = scoreText(spot)
+                Button(action: { FaceliftHaptics.play(.open); onOpenSpot(spot) }) {
+                    ListsMenuRow(spot: spot, scoreText: score)
+                }
+                .buttonStyle(.pressResponse)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(ListsShelves.spokenRow(spot, scoreText: score))
+                .accessibilityHint("Opens the place")
+                .accessibilityAddTraits(.isButton)
+            }
             if let seeAll = shelf.seeAllLabel {
-                Text(seeAll)
-                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
-                    .padding(.top, 6)
+                Button(action: { FaceliftHaptics.play(.open); onOpenAll() }) {
+                    Text(seeAll)
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                        .frame(maxWidth: .infinity, minHeight: Theme.minTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressResponse)
+                .accessibilityLabel("\(seeAll), \(shelf.countSpoken)")
+                .accessibilityHint("Opens the full list")
+                .accessibilityIdentifier("lists.seeAll")
+                .padding(.bottom, Theme.spaceXS)
             }
         }
-        .padding(.top, 14).padding(.horizontal, 16).padding(.bottom, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .faceliftCard(radius: Self.radius)
-        .contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// What the row's score says: the number once stop scores unlock, Loved it / It was fine /
     /// Not great until then (as on Spots), or nothing for a spot with no score.
-    private func pill(_ spot: ListShelfSpot) -> ScorePillContent? {
+    private func scoreText(_ spot: ListShelfSpot) -> String? {
         let bucket = model.db.items[spot.venueId]?.bucket
         guard spot.score != nil || bucket != nil else { return nil }
-        return .stop(score: spot.score, bucket: bucket, scoresVisible: model.stopScoresVisible)
-    }
-
-    @ViewBuilder
-    private func row(_ spot: ListShelfSpot) -> some View {
-        let p = pill(spot)
-        // `.li i`: the number on a 24 pt disc, the #1's on the pastel gradient.
-        let rank = Text("\(spot.rank)")
-            .font(.system(size: 11.5, weight: .bold))
-            .foregroundColor(spot.rank == 1 ? Facelift.Colors.ink : Theme.text)
-            .frame(width: numberSide, height: numberSide)
-            .background { FaceliftAccentGround(shape: Circle(), on: spot.rank == 1) }
-        let name = Text(spot.name)
-            .font(Theme.meta).foregroundColor(Theme.text)
-        let score = p.map { content in
-            Text(content.text)
-                .font(Self.scoreFont).foregroundColor(Theme.textSecondary)
-                .lineLimit(1).fixedSize()
-        }
-        if typeSize.isAccessibilitySize {
-            HStack(alignment: .center, spacing: 10) {
-                rank
-                VStack(alignment: .leading, spacing: 2) {
-                    name.fixedSize(horizontal: false, vertical: true)
-                    score
-                }
-            }
-            .padding(.vertical, 6)
-        } else {
-            HStack(alignment: .center, spacing: 10) {
-                rank
-                name.lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 4)
-                score
-            }
-            .frame(minHeight: rowHeight)
-        }
-    }
-
-    private var spokenCard: String {
-        let rows = shelf.preview.map { ListsShelves.spokenRow($0, scoreText: pill($0)?.text) }
-        return ([shelf.kind.title, shelf.countSpoken] + rows + [shelf.seeAllLabel].compactMap { $0 })
-            .joined(separator: ". ")
+        return ScorePillContent.stop(score: spot.score, bucket: bucket, scoresVisible: model.stopScoresVisible).text
     }
 }
 
-// MARK: - The map strip
-
-/// A small, still map of one shelf's top 10, numbered like the shelf. Nothing covers its bottom
-/// edge, where Apple's Maps logo and Legal link sit (MapKit's terms keep them visible). The chip
-/// at the top left (above the map at accessibility sizes) names the shelf and opens its full list.
-struct ListsMapStrip: View {
-    let shelf: ListShelf
-    var onOpen: () -> Void
-    @State private var position: MapCameraPosition
+/// A line of the menu: the rank, the name with its score at the trailing edge, and the
+/// neighborhood under it. The #1 is bigger, its rank on the pastel gradient. At accessibility sizes the score
+/// goes under the name, so the name has the whole width.
+struct ListsMenuRow: View {
+    let spot: ListShelfSpot
+    let scoreText: String?
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(shelf: ListShelf, onOpen: @escaping () -> Void) {
-        self.shelf = shelf
-        self.onOpen = onOpen
-        _position = State(initialValue: Self.camera(for: ListsMap.pins(for: shelf)))
+    static func stacks(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    private var isTop: Bool { spot.rank == 1 }
+
+    var body: some View {
+        HStack(spacing: Theme.spaceMD) {
+            ListsRank(number: spot.rank)
+                // The disc stops growing before it takes the name's room.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            words
+                .padding(.vertical, isTop ? Theme.spaceMD : Theme.spaceSM)
+                .frame(maxWidth: .infinity, minHeight: Theme.minTarget, alignment: .leading)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Facelift.Colors.line).frame(height: 1)
+                }
+        }
+        .contentShape(Rectangle())
     }
 
-    /// Taller at accessibility sizes, in step with the words around it.
-    static func height(at size: DynamicTypeSize) -> CGFloat { size.isAccessibilitySize ? 170 : 132 }
+    @ViewBuilder
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if Self.stacks(at: typeSize) {
+                name.fixedSize(horizontal: false, vertical: true)
+                area
+                score
+            } else {
+                HStack(alignment: .lastTextBaseline, spacing: Theme.spaceMD) {
+                    name.lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                    score.lineLimit(1).fixedSize()
+                }
+                area
+            }
+        }
+        .multilineTextAlignment(.leading)
+    }
 
-    static func camera(for pins: [ListsMapPin]) -> MapCameraPosition {
-        guard let r = ListsMap.region(for: pins) else { return .automatic }
-        return .region(MKCoordinateRegion(
+    private var name: some View {
+        Text(spot.name)
+            .font(isTop ? Font.system(.title2, weight: .semibold) : Theme.body)
+            .foregroundColor(Theme.text)
+    }
+
+    @ViewBuilder
+    private var area: some View {
+        if let area = spot.area {
+            Text(area)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private var score: some View {
+        if let scoreText {
+            Text(scoreText)
+                .font(isTop ? Facelift.Fonts.mono(17, relativeTo: .body, medium: true)
+                      : Facelift.Fonts.mono(13.5, relativeTo: .footnote))
+                .foregroundColor(Theme.text)
+        }
+    }
+}
+
+/// A rank on its disc: the #1's bigger, in ink on the pastel gradient. Both take the same width, so
+/// every name starts at the same place.
+struct ListsRank: View {
+    let number: Int
+    @ScaledMetric(relativeTo: .caption) private var column: CGFloat = 38
+    @ScaledMetric(relativeTo: .caption) private var small: CGFloat = 26
+
+    var body: some View {
+        let isTop = number == 1
+        Text("\(number)")
+            .scaledFont(size: isTop ? 19 : 12, weight: .bold)
+            .foregroundColor(isTop ? Facelift.Colors.ink : Theme.text)
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .frame(width: isTop ? column : small, height: isTop ? column : small)
+            .background { FaceliftAccentGround(shape: Circle(), on: isTop) }
+            .frame(width: column)
+    }
+}
+
+// MARK: - The map
+
+/// The small, still map at the top of the page: the top 10 on screen, numbered like the menu. It's as
+/// wide as the panel, which covers its last `overlap` points, so the map keeps its pins and Apple's
+/// Maps logo and Legal link above that (MapKit's terms keep them visible). A tap opens the full list,
+/// except along the foot with Apple's marks, where Legal opens as Apple has it.
+struct ListsMapStage: View {
+    /// The category on screen.
+    let shelf: ListShelf
+    let scene: ListsMapScene
+    /// The part of the map that shows (`area(width:at:)`), which `scene` was framed in.
+    let area: ListsMapArea
+    var onOpen: () -> Void
+    @State private var position: MapCameraPosition
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// How far the panel comes up over the map: past its own round corners, where the map shows.
+    static let overlap: CGFloat = 32
+    /// The map's foot, above the panel, where Apple's marks sit (their tops are 23 pt up): no pins, and
+    /// nothing to tap there but Legal.
+    static let marksHeight: CGFloat = 30
+
+    /// What shows of a map this wide, above the panel.
+    static func area(width: CGFloat, at size: DynamicTypeSize) -> ListsMapArea {
+        ListsMapArea(width: Double(width), height: ListsMap.stripHeight(accessibilityText: size.isAccessibilitySize),
+                     marks: Double(marksHeight))
+    }
+
+    init(shelf: ListShelf, scene: ListsMapScene, area: ListsMapArea, onOpen: @escaping () -> Void) {
+        self.shelf = shelf
+        self.scene = scene
+        self.area = area
+        self.onOpen = onOpen
+        _position = State(initialValue: Self.camera(for: scene.region))
+    }
+
+    static func camera(for r: ListsMapRegion) -> MapCameraPosition {
+        .region(MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: r.centerLatitude, longitude: r.centerLongitude),
             span: MKCoordinateSpan(latitudeDelta: r.latitudeDelta, longitudeDelta: r.longitudeDelta)))
     }
 
-    /// Whether the chip sits above the map instead of on it: at accessibility sizes it's half the
-    /// map wide and covered the pins.
-    static func chipAboveMap(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
-
-    /// The night page's map card's corners (`NightRouteMapCard.radius`), so the strip sits with
-    /// the cards under it. Apple's marks stay inside them, as they do there.
-    static let radius: CGFloat = 28
-    /// The chip's distance from the map's corner: inside the rounded corner.
-    static let chipInset: CGFloat = 10
-
     var body: some View {
-        if Self.chipAboveMap(at: typeSize) {
-            VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                chip(inset: 0)
-                map
+        // Square at the foot, which is behind the panel.
+        let shape = UnevenRoundedRectangle(topLeadingRadius: ListsType.cardRadius,
+                                           topTrailingRadius: ListsType.cardRadius, style: .continuous)
+        return map
+            .safeAreaPadding(.bottom, Self.overlap)
+            .frame(height: CGFloat(area.height) + Self.overlap)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Facelift.Colors.glassLine, lineWidth: 1).allowsHitTesting(false) }
+            .overlay {
+                Button(action: { FaceliftHaptics.play(.open); onOpen() }) {
+                    Color.clear.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, Self.overlap + Self.marksHeight)
+                // VoiceOver has "See all" under the menu.
+                .accessibilityHidden(true)
             }
-        } else {
-            map.overlay(alignment: .topLeading) { chip(inset: Self.chipInset) }
-        }
     }
 
     private var map: some View {
-        let pins = ListsMap.pins(for: shelf)
-        // About the strip's width on an iPhone (6 pt from each edge); only the pins' nudges use it.
-        let nudges = ListsMap.nudges(for: pins, width: 370, height: Double(Self.height(at: typeSize)))
-        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+        let pins = scene.pins
+        let nudges = ListsMap.nudges(for: pins, in: area)
         return Map(position: $position, interactionModes: []) {
             ForEach(pins) { pin in
                 Annotation(pin.name, coordinate: CLLocationCoordinate2D(latitude: pin.latitude,
@@ -778,49 +1069,29 @@ struct ListsMapStrip: View {
                 .annotationTitles(.hidden)
             }
         }
-        .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
-        .frame(height: Self.height(at: typeSize))
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
-        .onChange(of: pins) { _, newPins in
-            withAnimation(.easeInOut(duration: 0.35)) { position = Self.camera(for: newPins) }
+        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
+        .onChange(of: scene.region) { _, region in
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { position = Self.camera(for: region) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(ListsMap.accessibilitySummary(shelf))
     }
-
-    private func chip(inset: CGFloat) -> some View {
-        Button(action: { FaceliftHaptics.play(.open); onOpen() }) {
-            HStack(spacing: 4) {
-                Text(ListsMap.chipTitle(shelf))
-                Image(systemName: "chevron.right").imageScale(.small).accessibilityHidden(true)
-            }
-            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Theme.background.opacity(0.94))
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-            .padding(inset)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .frame(minHeight: Theme.minTarget)
-        .accessibilityLabel(ListsMap.chipTitle(shelf))
-        .accessibilityHint("Opens the full list")
-    }
 }
 
-/// A small numbered pin in the accent color.
+/// A numbered pin on the pastel gradient, the #1's a little bigger. Its outline is inside its size, so
+/// it's drawn exactly as big as `ListsMap.nudges` makes room for.
 struct ListsPin: View {
     let number: Int
 
+    private var side: CGFloat { CGFloat(ListsMap.pinSide(number)) }
+
     var body: some View {
         Text("\(number)")
-            .font(.system(size: 11, weight: .bold))
+            .font(.system(size: number == 1 ? 13 : 11, weight: .bold))
             .foregroundColor(Facelift.Colors.ink)
-            .frame(width: 22, height: 22)
+            .frame(width: side, height: side)
             .background { FaceliftAccentGround(shape: Circle()) }
-            .overlay(Circle().stroke(Theme.surface, lineWidth: 2))
+            .overlay(Circle().strokeBorder(Theme.surface, lineWidth: 1.5))
     }
 }
 
@@ -1677,17 +1948,18 @@ struct SaveToListSheet: View {
 #if DEBUG
 /// Debug builds only: the Lists tab for PR screenshots, opened with `-LoreShotScreen <name>`
 /// like the rest of `ScreenshotHarness`. Made-up nights at real places, no network calls.
-/// - `lists`: Want to try's pictures, shelves for bars, restaurants and clubs, the map strip and a list.
+/// - `lists`: the map with the top bars' pins, their menu, Want to try's pictures and a list.
 /// - `lists-dark`: the same in dark mode.
 /// - `lists-all`: Top bars' full list, open over it.
 /// - `lists-want-to-try`: the whole Want to try list (and `-dark`).
-/// - `lists-empty`: a new account: one warm empty shelf, no map, no count on Want to try.
-/// - `lists-bars-only`: only bars ranked so far: one shelf, then "No restaurants or clubs yet".
+/// - `lists-empty`: a new account: one warm empty menu, no map, no count on Want to try.
+/// - `lists-bars-only`: only bars ranked so far: one chip, then "No restaurants or clubs yet".
+/// - `lists-ten-dark`: twelve bars ranked: all ten rows and pins, then "See all 12".
 /// - `lists-detail-empty-dark`: a new list's page, with "+ Add places".
 /// - `lists-detail-dark`: the same list with places on it.
 /// - `lists-add-places-dark`: the picker, with those places ticked.
 enum ListsShots {
-    static let screens = ["lists", "lists-dark", "lists-all", "lists-empty", "lists-bars-only"]
+    static let screens = ["lists", "lists-dark", "lists-all", "lists-empty", "lists-bars-only", "lists-ten-dark"]
         + detailScreens + wantToTryScreens
     static let wantToTryScreens = ["lists-want-to-try", "lists-want-to-try-dark"]
     static let detailScreens = ["lists-detail-empty-dark", "lists-detail-dark", "lists-add-places-dark"]
@@ -1752,6 +2024,25 @@ enum ListsShots {
         db.eveningBucket = ["ln1": .loved, "ln2": .loved, "ln3": .fine]
         return db
     }
+
+    /// The same with seven more bars, for a menu longer than its ten rows.
+    static var fullDatabase: AppDatabase {
+        var db = database
+        let more: [(name: String, area: String, lat: Double, lng: Double)] = [
+            ("Death & Co", "East Village", 40.7259, -73.9846), ("Please Don't Tell", "East Village", 40.7271, -73.9837),
+            ("Mace", "Greenwich Village", 40.7326, -73.9985), ("The Dead Rabbit", "Financial District", 40.7033, -74.0110),
+            ("Amor y Amargo", "East Village", 40.7255, -73.9846), ("Westlight", "Williamsburg", 40.7223, -73.9569),
+            ("Union Pool", "Williamsburg", 40.7149, -73.9514),
+        ]
+        for (i, bar) in more.enumerated() {
+            let id = "ls-more-\(i)"
+            db.items[id] = Venue(id: id, name: bar.name, category: .drinks, eveningId: "ln3", bucket: .fine,
+                                 subtype: "Cocktail bar", area: bar.area, price: 3, latitude: bar.lat, longitude: bar.lng)
+            db.evenings["ln3"]?.stopIds.append(id)
+            db.catRanks[.drinks, default: []].append(id)
+        }
+        return db
+    }
 }
 
 struct ListsShotScreen: View {
@@ -1784,16 +2075,18 @@ struct ListsShotScreen: View {
     }
 
     private var tab: some View {
-        VStack(spacing: 0) {
-            ListsHomeView(model: model, openOnAppear: name == "lists-all" ? .bars : nil,
-                          saved: saved, userLists: lists, placeNights: store)
-            TabBarView(tab: .lists, onTab: { _ in }, onAdd: {}, profileV2: true)
-        }
+        ListsHomeView(model: model, openOnAppear: name == "lists-all" ? .bars : nil,
+                      saved: saved, userLists: lists, placeNights: store)
+            // An inset, as in RootView: the page runs under the nav's fade.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                TabBarView(tab: .lists, onTab: { _ in }, onAdd: {}, profileV2: true)
+            }
         .modifier(TabSkyHost(following: 5))
         .background(Theme.background.ignoresSafeArea())
         .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)
         .onAppear {
-            var db = name == "lists-empty" ? emptyDatabase() : ListsShots.database
+            var db = name == "lists-empty" ? emptyDatabase()
+                : name == "lists-ten-dark" ? ListsShots.fullDatabase : ListsShots.database
             if name == "lists-bars-only" {
                 db.catRanks[.dinner] = []
                 db.catRanks[.club] = []

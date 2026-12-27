@@ -304,7 +304,7 @@ extension StarTrailsView {
 
 // MARK: - Star trails behind the main tabs
 
-/// The sky Feed, Explore's sheet, Lists and Profile share (`TabSkySpec`). RootView's `TabSkyHost`
+/// The sky Feed, Explore's sheet and Profile share (`TabSkySpec`). RootView's `TabSkyHost`
 /// puts it in the environment; without one (a sheet's own page, a test) grounds are plain.
 struct TabSky: Equatable {
     var faces: Int

@@ -56,6 +56,11 @@ public enum ListsSavedState: Equatable, Sendable {
         case .empty, .filled: return ListsSaved.wantToTrySubtitle(count)
         }
     }
+
+    /// The compact row's line: "18 saved" once there are some, else `subtitle`.
+    public var rowLine: String {
+        ListsSaved.wantToTryCount(count).map { "\($0) saved" } ?? subtitle
+    }
 }
 
 // MARK: - A list's preview

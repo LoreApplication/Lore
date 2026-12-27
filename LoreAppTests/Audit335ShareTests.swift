@@ -86,11 +86,18 @@ final class Audit335ShareTests: XCTestCase {
 
     // MARK: Lists
 
-    /// The "Top bars" chip covered the pins at large text.
-    func testTheMapChipLeavesTheMapAtAccessibilitySizes() {
-        XCTAssertFalse(ListsMapStrip.chipAboveMap(at: .large))
-        XCTAssertFalse(ListsMapStrip.chipAboveMap(at: .xxxLarge))
-        XCTAssertTrue(ListsMapStrip.chipAboveMap(at: .accessibility1))
+    /// The "Top bars" chip covered the pins at large text. The chips are on the panel now, at every
+    /// size: they wrap inside it instead of running past its edge.
+    func testTheCategoryChipsStayInsideThePanel() {
+        let room = 375 - 2 * ListsHomeView.cardEdge - 2 * ListsMenuPanel.inset
+        for size in [DynamicTypeSize.large, .xxxLarge, .accessibility1, .accessibility3, .accessibility5] {
+            for kind in ListShelfKind.allCases {
+                let fit = XLLayoutProbe.fittingSize(ListsCategoryChip(kind: kind, isOn: true, onTap: {}),
+                                                    width: room, size: size)
+                XCTAssertLessThanOrEqual(fit.width, room + 0.5, "\(kind) at \(size)")
+                XCTAssertGreaterThanOrEqual(fit.height, Theme.minTarget, "\(kind) at \(size)")
+            }
+        }
     }
 
     /// The bookmark filled its tile at large text: the icon and its tile keep one size.

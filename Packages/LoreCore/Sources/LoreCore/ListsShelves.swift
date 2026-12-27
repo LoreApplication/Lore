@@ -1,8 +1,8 @@
 import Foundation
 
-// The Lists tab (Profile v2, layout A "Shelves" with a small map). Pure logic only: which spots
-// go on each shelf and in what order, what the shelf cards and the map strip say, and how the
-// map frames its pins. The views live in LoreApp/Views/ListsHomeView.swift.
+// The Lists tab (Profile v2, "The Menu" in the style of "Map Room"). Pure logic only: which spots
+// go on each shelf (bars, restaurants, clubs) and in what order, which one is on screen, what the
+// menu and the map say, and how the map frames its pins. The views live in LoreApp/Views/ListsHomeView.swift.
 //
 // A shelf is one of the user's own ranked lists (the Spots ranking, `AppDatabase.catRanks`):
 // bars are the Drinks list, restaurants the Dinner list, clubs the Club list. Nothing here
@@ -81,10 +81,7 @@ public struct ListShelf: Equatable, Identifiable, Sendable {
     public var isEmpty: Bool { spots.isEmpty }
     public var count: Int { spots.count }
 
-    /// The rows on the card: the top 3.
-    public var preview: [ListShelfSpot] { Array(spots.prefix(ListsShelves.previewCount)) }
-
-    /// The top 10 (what the map pins).
+    /// The top 10: the rows on the menu, and what the map pins.
     public var topTen: [ListShelfSpot] { Array(spots.prefix(ListsShelves.topCount)) }
 
     /// The card's count badge ("10"), or nil on an empty shelf.
@@ -95,18 +92,16 @@ public struct ListShelf: Equatable, Identifiable, Sendable {
         count == 1 ? "1 \(String(kind.plural.dropLast()))" : "\(count) \(kind.plural)"
     }
 
-    /// "See all 6" when the card leaves some out. "See list" when every place is already on it:
+    /// "See all 14" when the menu leaves some out. "See list" when every place is already on it:
     /// "See all 3" under all three promised more. Nil on an empty shelf.
     public var seeAllLabel: String? {
         if isEmpty { return nil }
-        return count > ListsShelves.previewCount ? "See all \(count)" : "See list"
+        return count > ListsShelves.topCount ? "See all \(count)" : "See list"
     }
 }
 
 public enum ListsShelves {
-    /// Rows on a shelf card.
-    public static let previewCount = 3
-    /// Places the map pins and the section is named for ("Your top 10s").
+    /// Rows on the menu and pins on the map ("Your top 10s").
     public static let topCount = 10
 
     /// The shelf for one kind, from the user's own ranking. Order is the ranked list's
@@ -146,6 +141,13 @@ public enum ListsShelves {
         return filled.isEmpty ? Array(shelves.prefix(1)) : filled
     }
 
+    /// The category on screen, out of the ones that show (`shown`): the one picked, by its chip or
+    /// by swiping, else the first. A pick that has gone (its last place was deleted) falls back too.
+    /// The chips, the menu and the map all read this, so they can't disagree.
+    public static func selected(_ shown: [ListShelf], picked: ListShelfKind?) -> ListShelf? {
+        shown.first { $0.kind == picked } ?? shown.first
+    }
+
     /// The empty shelves folded into one line under the cards: "No clubs yet", "No restaurants or
     /// clubs yet". Nil when every shelf has something, or when none does (the one card says it).
     public static func foldedLine(_ shelves: [ListShelf]) -> String? {
@@ -163,15 +165,16 @@ public enum ListsShelves {
             .joined(separator: " ")
     }
 
-    /// What VoiceOver reads for a row: "1, Bar Pisellino, 9.4". `scoreText` is what the row shows
-    /// (a number, or Loved it / It was fine / Not great while scores are hidden); nil leaves it out.
+    /// What VoiceOver reads for a row: "1, Bar Pisellino, West Village, 9.4". `scoreText` is what the
+    /// row shows (a number, or Loved it / It was fine / Not great while scores are hidden); a
+    /// missing area or score is left out.
     public static func spokenRow(_ spot: ListShelfSpot, scoreText: String?) -> String {
-        [String(spot.rank), spot.name, scoreText].compactMap { $0 }.filter { !$0.isEmpty }
+        [String(spot.rank), spot.name, spot.area, scoreText].compactMap { $0 }.filter { !$0.isEmpty }
             .joined(separator: ", ")
     }
 }
 
-// MARK: - The map strip
+// MARK: - The map
 
 /// One numbered pin: the spot's rank on its shelf.
 public struct ListsMapPin: Equatable, Identifiable, Sendable {
@@ -210,8 +213,123 @@ public struct ListsMapRegion: Equatable, Sendable {
     }
 }
 
+/// What the map shows for the category on screen: its numbered pins, and where it's framed.
+public struct ListsMapScene: Equatable, Sendable {
+    public let pins: [ListsMapPin]
+    public let region: ListsMapRegion
+
+    public init(pins: [ListsMapPin], region: ListsMapRegion) {
+        self.pins = pins
+        self.region = region
+    }
+}
+
+/// The part of the map that shows, in points: all of it above the panel. Apple's Maps logo and Legal
+/// link have the foot of it, `marks` tall.
+public struct ListsMapArea: Equatable, Sendable {
+    public let width: Double
+    public let height: Double
+    public let marks: Double
+
+    /// How far a pin's center keeps from the top and sides, and from the marks. Both are more than
+    /// half the biggest pin (`ListsMap.pinSide`), and `edge` keeps it out of the round corners.
+    public static let edge = 18.0
+    public static let marksEdge = 14.0
+
+    public init(width: Double, height: Double, marks: Double) {
+        // Before the first layout there's no size yet.
+        self.width = width.isFinite ? max(1, width) : 1
+        self.height = height.isFinite ? max(1, height) : 1
+        self.marks = marks
+    }
+
+    /// Where a pin's center can be. The middle, on a map too small for any room.
+    private var roomX: ClosedRange<Double> {
+        width > 2 * Self.edge ? Self.edge...(width - Self.edge) : (width / 2)...(width / 2)
+    }
+    private var roomY: ClosedRange<Double> {
+        let foot = height - marks - Self.marksEdge
+        return foot > Self.edge ? Self.edge...foot : (height / 2)...(height / 2)
+    }
+
+    var roomWidth: Double { max(1, roomX.upperBound - roomX.lowerBound) }
+    var roomHeight: Double { max(1, roomY.upperBound - roomY.lowerBound) }
+    var middleX: Double { (roomX.lowerBound + roomX.upperBound) / 2 }
+    var middleY: Double { (roomY.lowerBound + roomY.upperBound) / 2 }
+
+    /// The closest place to `x` or `y` that a pin's center can be.
+    func pinX(_ x: Double) -> Double { min(max(x, roomX.lowerBound), roomX.upperBound) }
+    func pinY(_ y: Double) -> Double { min(max(y, roomY.lowerBound), roomY.upperBound) }
+}
+
+/// Places on the flat map, in points from the area's top left, framed so every pin is in its room.
+/// Mercator, like Apple's map.
+struct ListsMapProjection {
+    /// Room left around the pins, as a share of their spread.
+    static let slack = 1.1
+
+    private let area: ListsMapArea
+    /// Points per degree of longitude.
+    private let scale: Double
+    /// The longitude and the Mercator latitude at the area's top left.
+    private let left: Double
+    private let top: Double
+
+    init?(fitting pins: [ListsMapPin], in area: ListsMapArea) {
+        let xs = pins.map(\.longitude), ys = pins.map { Self.mercator($0.latitude) }
+        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return nil }
+        // Never closer than `ListsMap.minimumSpan`, which is also what frames a single pin.
+        let middle = Self.latitude((minY + maxY) / 2)
+        let closest = area.height * max(cos(middle * .pi / 180), 0.01) / ListsMap.minimumSpan
+        let scale = min(closest,
+                        area.roomWidth / max((maxX - minX) * Self.slack, 1e-9),
+                        area.roomHeight / max((maxY - minY) * Self.slack, 1e-9))
+        self.area = area
+        self.scale = scale
+        left = (minX + maxX) / 2 - area.middleX / scale
+        top = (minY + maxY) / 2 + area.middleY / scale
+    }
+
+    func point(latitude: Double, longitude: Double) -> (x: Double, y: Double) {
+        (x: (longitude - left) * scale, y: (top - Self.mercator(latitude)) * scale)
+    }
+
+    /// What the whole area shows.
+    var region: ListsMapRegion {
+        let north = Self.latitude(top), south = Self.latitude(top - area.height / scale)
+        return ListsMapRegion(centerLatitude: (north + south) / 2,
+                              centerLongitude: min(180, max(-180, left + area.width / scale / 2)),
+                              latitudeDelta: north - south,
+                              longitudeDelta: min(360, area.width / scale))
+    }
+
+    private static func mercator(_ latitude: Double) -> Double {
+        asinh(tan(min(85, max(-85, latitude)) * .pi / 180)) * 180 / .pi
+    }
+
+    private static func latitude(_ mercator: Double) -> Double {
+        atan(sinh(mercator * .pi / 180)) * 180 / .pi
+    }
+}
+
 public enum ListsMap {
-    /// Room around the pins, as a share of their spread, so none sits on the strip's edge.
+    /// How much map shows above the menu, on every phone: a strip, so most of the screen is the menu
+    /// (the big map is Explore's). A little taller at accessibility sizes, with the words around it.
+    public static func stripHeight(accessibilityText: Bool) -> Double { accessibilityText ? 170 : 132 }
+
+    /// The map for the category on screen. Its pins are that category's own, never another's, so
+    /// their numbers always match the rows under it. A category with no locations keeps the map
+    /// where another one's places are, with no pins. Nil (the map hides) when no ranked place has
+    /// a location.
+    public static func scene(_ shelves: [ListShelf], selected: ListShelfKind?, in area: ListsMapArea) -> ListsMapScene? {
+        guard let framed = shelfForMap(shelves, preferred: selected),
+              let region = ListsMapProjection(fitting: pins(for: framed), in: area)?.region
+        else { return nil }
+        let own = shelves.first { $0.kind == selected } ?? framed
+        return ListsMapScene(pins: pins(for: own), region: region)
+    }
+
+    /// Room around the pins, as a share of their spread, so none sits on the map's edge.
     public static let padding = 1.6
     /// The tightest the map zooms (about 1.3 km of latitude), so one pin isn't street level.
     public static let minimumSpan = 0.012
@@ -233,8 +351,8 @@ public enum ListsMap {
         }
     }
 
-    /// The shelf the strip shows: the one asked for (the shelf in view) when it has a pin, else
-    /// the first shelf that has one, else nil (the strip hides).
+    /// The shelf the map is framed on: the one asked for (the category on screen) when it has a
+    /// pin, else the first shelf that has one, else nil (the map hides).
     public static func shelfForMap(_ shelves: [ListShelf], preferred: ListShelfKind?) -> ListShelf? {
         if let preferred, let shelf = shelves.first(where: { $0.kind == preferred }), !pins(for: shelf).isEmpty {
             return shelf
@@ -263,40 +381,51 @@ public enum ListsMap {
         public let dy: Double
     }
 
-    /// The closest two pins' centers get, in points: near enough to touch, with both numbers in view.
-    public static let pinGap = 18.0
+    /// How wide a pin is drawn, outline and all, in points: small enough for ten apart on the strip.
+    public static func pinSide(_ number: Int) -> Double { number == 1 ? 24 : 20 }
 
-    /// Small moves that keep every pin's number readable on a strip `width` x `height` points:
-    /// places a block apart drew one pin on top of the other, hiding its number. Pins closer than
-    /// `pinGap` are pushed apart evenly along the line between them; the rest stay put and aren't
-    /// in the answer. Keyed by `venueId`.
-    public static func nudges(for pins: [ListsMapPin], width: Double, height: Double) -> [String: Nudge] {
-        guard pins.count > 1, let region = region(for: pins), width > 0, height > 0 else { return [:] }
-        // Points per degree of latitude. A degree of longitude is shorter by cos(latitude), and
-        // the map shows the whole region, so the tighter side sets the scale.
-        let squeeze = max(cos(region.centerLatitude * .pi / 180), 0.01)
-        let scale = min(height / region.latitudeDelta, width / (region.longitudeDelta * squeeze))
-        let start: [(x: Double, y: Double)] = pins.map { pin in
-            (x: (pin.longitude - region.centerLongitude) * squeeze * scale,
-             y: (region.centerLatitude - pin.latitude) * scale)
-        }
+    /// The map between two pins pushed apart, so none touch.
+    public static let pinSpace = 2.0
+
+    /// The closest the centers of the pins numbered `a` and `b` get, in points.
+    public static func pinGap(_ a: Int, _ b: Int) -> Double { (pinSide(a) + pinSide(b)) / 2 + pinSpace }
+
+    /// Small moves that keep every pin whole on the map in `area`: places a block apart drew one pin
+    /// on top of the other, hiding its number. Pins closer than their `pinGap` are pushed apart
+    /// evenly along the line between them, and never out of the area's pin room, so a pushed
+    /// pin can't land on Apple's marks either. The rest stay put and aren't in the answer. Keyed by
+    /// `venueId`.
+    public static func nudges(for pins: [ListsMapPin], in area: ListsMapArea) -> [String: Nudge] {
+        guard pins.count > 1, let map = ListsMapProjection(fitting: pins, in: area) else { return [:] }
+        let start = pins.map { map.point(latitude: $0.latitude, longitude: $0.longitude) }
         var spots = start
-        for _ in 0..<200 {
+        /// Back inside the room. What a pin on its edge can't move outward it moves along the edge
+        /// instead, so a straight line of pins folds rather than piling up there.
+        func keepInside(_ i: Int) {
+            let side = i.isMultiple(of: 2) ? 1.0 : -1.0
+            let x = area.pinX(spots[i].x), y = area.pinY(spots[i].y)
+            let lostX = abs(spots[i].x - x), lostY = abs(spots[i].y - y)
+            spots[i] = (x: area.pinX(x + lostY * side), y: area.pinY(y + lostX * side))
+        }
+        for _ in 0..<400 {
             var moved = false
             for i in spots.indices {
                 for j in spots.indices where j > i {
+                    let gap = pinGap(pins[i].number, pins[j].number)
                     var dx = spots[j].x - spots[i].x
                     var dy = spots[j].y - spots[i].y
                     var distance = (dx * dx + dy * dy).squareRoot()
-                    guard distance < pinGap - 0.01 else { continue }
+                    guard distance < gap - 0.01 else { continue }
                     // The same spot twice: side by side.
                     if distance < 0.001 { dx = 1; dy = 0; distance = 0.001 }
                     let length = max((dx * dx + dy * dy).squareRoot(), 0.001)
-                    let push = (pinGap - distance) / 2
+                    let push = (gap - distance) / 2
                     spots[i].x -= dx / length * push
                     spots[i].y -= dy / length * push
                     spots[j].x += dx / length * push
                     spots[j].y += dy / length * push
+                    keepInside(i)
+                    keepInside(j)
                     moved = true
                 }
             }
@@ -310,13 +439,45 @@ public enum ListsMap {
         return out
     }
 
-    /// The strip's chip: "Top bars".
-    public static func chipTitle(_ shelf: ListShelf) -> String { shelf.kind.title }
-
-    /// What VoiceOver reads for the strip as a whole: "Map of your top bars, 4 pinned".
+    /// What VoiceOver reads for the map as a whole: "Map of your top bars, 4 pinned".
     public static func accessibilitySummary(_ shelf: ListShelf) -> String {
         let n = pins(for: shelf).count
-        return "Map of your top \(shelf.kind.plural), \(n) pinned"
+        return "Map of your top \(shelf.kind.plural), \(n == 0 ? "none" : "\(n)") pinned"
+    }
+}
+
+// MARK: - The page as it scrolls
+
+public enum ListsPage {
+    /// How far the page scrolls before the ground behind the clock and battery is solid: before the
+    /// first pin, chip or row gets there.
+    public static let backingDistance = 12.0
+
+    /// How solid that ground is, 0 to 1, with the page scrolled down by `offset`. Clear at rest and
+    /// when pulled down past the top, when nothing is behind the status bar.
+    public static func statusBarBacking(offset: Double) -> Double {
+        guard offset.isFinite else { return 0 }
+        return min(1, max(0, offset / backingDistance))
+    }
+
+    /// Where the page scrolls when another category's menu takes this one's place, or nil to stay
+    /// exactly where it is. `menuTop` is the offset with the chips just under the status bar;
+    /// `oldFoot` and `newFoot` are how far down the page each menu's panel ends.
+    ///
+    /// It stays when the chips are in view, and when the new menu still fills the screen as the old
+    /// one did. Otherwise a shorter menu would end above the screen or partway up it, with what was
+    /// under it pulled into its place: the page goes to that menu's start instead.
+    public static func offsetAfterSwitch(offset: Double, visibleHeight: Double, menuTop: Double,
+                                         oldFoot: Double, newFoot: Double) -> Double? {
+        guard offset > menuTop, newFoot < min(oldFoot, offset + visibleHeight) else { return nil }
+        return menuTop
+    }
+
+    /// The least the page's content is tall while there are categories to switch between: enough for
+    /// the chips to stay under the status bar whichever is up. Without it, a short menu left the page
+    /// too short for where it was scrolled, and it dropped back.
+    public static func minimumHeight(menuTop: Double, visibleHeight: Double, categories: Int) -> Double {
+        categories > 1 ? menuTop + visibleHeight : 0
     }
 }
 

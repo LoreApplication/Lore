@@ -103,7 +103,7 @@ public enum StarTrailsSpec {
 
 // MARK: - The same sky behind the main tabs
 
-/// Star trails behind Feed, Explore's sheet, Lists and Profile. One sky, the size of the screen:
+/// Star trails behind Feed, Explore's sheet and Profile. One sky, the size of the screen:
 /// each place that shows it is a window onto it, so it doesn't start over from tab to tab.
 ///
 /// Text rule: `Palette.text` reads at 4.5:1 or better straight on the brightest trail. Quieter inks
@@ -121,13 +121,13 @@ public enum TabSkySpec {
 
     /// The trails' opacity on `tab`, never over first run's. Light is lower than dark: dark lines on
     /// white read as heavier. Explore is the faintest, since its sheet is the densest with words.
-    /// Activity has no sky.
+    /// Activity and Lists have no sky: their pages are plain.
     public static func opacity(on tab: MainTab, dark: Bool) -> Double {
         switch tab {
-        case .feed, .lists: return dark ? 0.30 : 0.24
+        case .feed: return dark ? 0.30 : 0.24
         case .profile: return dark ? 0.28 : 0.22
         case .explore: return dark ? 0.24 : 0.18
-        case .activity: return 0
+        case .activity, .lists: return 0
         }
     }
 

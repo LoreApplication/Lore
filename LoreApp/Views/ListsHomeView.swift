@@ -3,10 +3,11 @@ import MapKit
 import LoreCore
 
 // Profile v2's Lists tab (behind `LaunchFlags.profileV2`): "The Menu" in the style of "Map Room"
-// (Ben's pick on Dec 27). No big title: the map is the top of the page.
-// - The map, behind the status bar: the top 10 on screen as numbered pins. A glance, not a browser:
-//   no panning, no search. A tap opens the whole list. Apple's Maps logo and Legal link stay above
-//   the panel, with nothing drawn over them. It hides when no ranked spot has a location.
+// (Ben's pick on Dec 27). No big title, and most of the screen is the menu.
+// - A small strip of map under the status bar (the big map is Explore's): the top 10 on screen as
+//   numbered pins. A glance, not a browser: no panning, no search. A tap opens the whole list.
+//   Apple's Maps logo and Legal link stay above the panel, with nothing drawn over them. It hides
+//   when no ranked spot has a location.
 // - The panel over the map's bottom edge: chips for bars, restaurants and clubs (the Drinks, Dinner
 //   and Club rankings), then that top 10 as a menu, its #1 on the pastel gradient, dots leading to
 //   each score. Swiping the menu sideways, the chips and the pins always agree. A row opens the
@@ -40,7 +41,11 @@ struct ListsHomeView: View {
     @State private var sheet: ListsSheet? = nil
     /// A list just made in New list, opened once that sheet has gone.
     @State private var madeListId: String? = nil
+    /// How far the page is scrolled. Kept without observing it: scrolling redraws only the ground
+    /// behind the status bar.
+    @State private var scroll: ListsPageScroll
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum ListsSheet: Identifiable {
         case shelf(ListShelfKind)
@@ -71,10 +76,13 @@ struct ListsHomeView: View {
         _saved = StateObject(wrappedValue: saved ?? WantToTryModel())
         _userLists = StateObject(wrappedValue: userLists ?? UserListsModel())
         _placeNights = ObservedObject(wrappedValue: placeNights ?? PlaceNightsStore.shared)
+        _scroll = State(initialValue: ListsPageScroll())
     }
 
     /// Layout spruce-up 2: every card on the tab reaches 6 pt from the screen's edge.
     static let cardEdge = CGFloat(SpruceCard.screenEdge)
+    /// The strip of map's distance from the status bar.
+    static let mapTop = Theme.spaceXS
 
     /// What the Want to try card knows: loading, failed, empty or its open count. Places already
     /// loaded stay up through a later failed refresh (`ListsSavedState`).
@@ -114,19 +122,31 @@ struct ListsHomeView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let safe = geo.safeAreaInsets
-            page(safeTop: safe.top, screen: CGSize(width: geo.size.width,
-                                                   height: geo.size.height + safe.top + safe.bottom))
+            page(safeTop: geo.safeAreaInsets.top, size: geo.size)
         }
     }
 
-    /// `screen` is the whole screen, behind the status bar and the nav too.
+    /// Where the panel sits on the page, for keeping the page still as its menu changes.
+    private struct PanelPlace {
+        let top: CGFloat
+        /// The page's offset with the panel just under the status bar.
+        let menuTop: CGFloat
+        /// How much of the page shows: from the status bar down to the nav.
+        let visible: CGFloat
+    }
+
+    /// `size` is the room between the status bar (`safeTop` tall) and the nav.
     @ViewBuilder
-    private func page(safeTop: CGFloat, screen: CGSize) -> some View {
+    private func page(safeTop: CGFloat, size: CGSize) -> some View {
         let shelves = ListsShelves.shelves(db: model.db, scores: model.venueScores)
         let shown = ListsShelves.shown(shelves)
         let selected = ListsShelves.selected(shown, picked: picked)
-        let header = topTens(shelves, shown: shown, selected: selected, safeTop: safeTop, screen: screen)
+        let area = ListsMapStage.area(width: size.width - 2 * Self.cardEdge, at: typeSize)
+        let scene = ListsMap.scene(shelves, selected: selected?.kind, in: area)
+        // Where the panel starts: at the foot of the strip, or under the status bar with no map.
+        let panelTop = scene == nil ? Theme.spaceSM : Self.mapTop + CGFloat(area.height)
+        let place = PanelPlace(top: panelTop, menuTop: max(0, panelTop - Theme.spaceSM), visible: size.height)
+        let header = topTens(shelves, shown: shown, selected: selected, scene: scene, area: area, place: place)
         let index = placeIndex()
         let listItems = userLists.lists.flatMap { pictured($0) }
         let places = savedShown.map(\.placeRef) + listItems.map(\.placeRef)
@@ -138,11 +158,13 @@ struct ListsHomeView: View {
                 if LaunchFlags.listsV2 { userListsSection(index) }
             }
             .padding(.bottom, 90)
+            .frame(minHeight: CGFloat(ListsPage.minimumHeight(menuTop: Double(place.menuTop), visibleHeight: Double(place.visible),
+                                                              categories: shown.count)), alignment: .top)
+            .background(alignment: .top) { ListsScrollProbe(scroll: scroll).frame(height: 0).accessibilityHidden(true) }
             // Another category's menu can be shorter: what's under it slides rather than jumps.
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: selected?.kind)
         }
-        .ignoresSafeArea(edges: .top)
-        .overlay(alignment: .top) { statusBarScrim(safeTop) }
+        .overlay(alignment: .top) { ListsStatusBarGround(scroll: scroll, safeTop: safeTop) }
         .background { TabSkyGround(tab: .lists) }
         .task { await saved.refresh() }
         .task { if LaunchFlags.listsV2 { await userLists.refresh() } }
@@ -160,27 +182,27 @@ struct ListsHomeView: View {
 
     // MARK: The map and the menu
 
-    /// The map with the menu's panel over its bottom edge. With no map, the panel starts under the
-    /// status bar.
+    /// The strip of map with the menu's panel over its bottom edge, both a card's width. With no map,
+    /// the panel starts under the status bar.
     private func topTens(_ shelves: [ListShelf], shown: [ListShelf], selected: ListShelf?,
-                         safeTop: CGFloat, screen: CGSize) -> some View {
-        let scene = ListsMap.scene(shelves, selected: selected?.kind)
-        return VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                         scene: ListsMapScene?, area: ListsMapArea, place: PanelPlace) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
             VStack(spacing: 0) {
                 ListsSpokenHeading(title: "Lists")
                 if let selected {
                     if let scene {
-                        ListsMapStage(shelf: selected, scene: scene, width: screen.width,
-                                      height: CGFloat(ListsMap.height(screen: Double(screen.height))),
-                                      safeTop: safeTop) { sheet = .shelf(selected.kind) }
+                        ListsMapStage(shelf: selected, scene: scene, area: area) { sheet = .shelf(selected.kind) }
+                            .padding(.top, Self.mapTop)
                     }
                     ListsMenuPanel(shelves: shown, selected: selected.kind, picked: $picked, model: model,
-                                   onOpenSpot: openSpot, onOpenAll: { sheet = .shelf($0) })
-                        .riseIn(0, scope: "lists")
-                        .padding(.horizontal, Self.cardEdge)
-                        .padding(.top, scene == nil ? safeTop + Theme.spaceSM : -ListsMapStage.overlap)
+                                   onOpenSpot: openSpot, onOpenAll: { sheet = .shelf($0) },
+                                   onSwitch: { old, new in menuSwitched(from: old, to: new, place) })
+                        .padding(.top, scene == nil ? place.top : -ListsMapStage.overlap)
                 }
             }
+            // Together: the strip's square foot is only ever behind the panel.
+            .riseIn(0, scope: "lists")
+            .padding(.horizontal, Self.cardEdge)
             // A category shows once it has a ranked place; the empty ones fold into one line.
             foldedLine(shelves)
             logLastNight(shelves)
@@ -194,16 +216,14 @@ struct ListsHomeView: View {
         sheet = .place(venue.placeRef)
     }
 
-    /// Keeps the clock and battery readable over the map, and over rows scrolled under them.
-    private func statusBarScrim(_ safeTop: CGFloat) -> some View {
-        LinearGradient(stops: [.init(color: Theme.background.opacity(0.85), location: 0),
-                               .init(color: Theme.background.opacity(0.6), location: 0.6),
-                               .init(color: Theme.background.opacity(0), location: 1)],
-                       startPoint: .top, endPoint: .bottom)
-            .frame(height: safeTop + 20)
-            .offset(y: -safeTop)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+    /// Another category's menu is on the panel, `old` and `new` points tall: the page stays where it
+    /// is, or goes to the start of a menu too short for where it's scrolled (`ListsPage`).
+    private func menuSwitched(from old: CGFloat, to new: CGFloat, _ place: PanelPlace) {
+        guard let offset = ListsPage.offsetAfterSwitch(offset: scroll.offset, visibleHeight: Double(place.visible),
+                                                       menuTop: Double(place.menuTop),
+                                                       oldFoot: Double(place.top + old), newFoot: Double(place.top + new))
+        else { return }
+        scroll.glide(to: offset, animated: !reduceMotion)
     }
 
     // MARK: Sections
@@ -318,6 +338,110 @@ struct ListsHomeView: View {
     private func refreshAfterSheet() {
         Task { await saved.refresh() }
         if LaunchFlags.listsV2 { Task { await userLists.refresh() } }
+    }
+}
+
+// MARK: - The page's scroll
+
+/// Where the Lists page is scrolled. Its scroll view is found by `ListsScrollProbe` (SwiftUI only
+/// reports an offset, or scrolls to one, from iOS 18).
+@MainActor
+final class ListsPageScroll: ObservableObject {
+    /// How solid the ground behind the status bar is (`ListsPage.statusBarBacking`). Changes only in
+    /// the first points of a scroll.
+    @Published private(set) var backing: Double = 0
+    fileprivate weak var scrollView: UIScrollView?
+
+    /// Points down from the top, negative while pulled past it.
+    var offset: Double {
+        guard let s = scrollView else { return 0 }
+        return Double(s.contentOffset.y + s.adjustedContentInset.top)
+    }
+
+    fileprivate func scrolled() {
+        let now = ListsPage.statusBarBacking(offset: offset)
+        if now != backing { backing = now }
+    }
+
+    /// Goes to `offset` along with the menu's own change of height. After this pass of layout, not in
+    /// the middle of it.
+    func glide(to offset: Double, animated: Bool) {
+        DispatchQueue.main.async { [weak self] in
+            guard let s = self?.scrollView else { return }
+            // What's left of a flick would carry it on.
+            s.setContentOffset(s.contentOffset, animated: false)
+            let to = CGPoint(x: s.contentOffset.x, y: CGFloat(offset) - s.adjustedContentInset.top)
+            // Its new place counts at once, so the page getting shorter meanwhile can't stop it.
+            UIView.animate(withDuration: animated ? 0.3 : 0, delay: 0,
+                           options: [.curveEaseInOut, .allowUserInteraction]) { s.contentOffset = to }
+        }
+    }
+}
+
+/// Behind the top of the page's content: finds its scroll view and watches it.
+private struct ListsScrollProbe: UIViewRepresentable {
+    let scroll: ListsPageScroll
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.isUserInteractionEnabled = false
+        view.scroll = scroll
+        return view
+    }
+
+    func updateUIView(_ view: ProbeView, context: Context) {}
+
+    static func dismantleUIView(_ view: ProbeView, coordinator: ()) { view.detach() }
+
+    @MainActor
+    final class ProbeView: UIView {
+        weak var scroll: ListsPageScroll?
+        private var watch: NSKeyValueObservation?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            detach()
+            guard window != nil else { return }
+            var ancestor = superview
+            while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+            guard let found = ancestor as? UIScrollView else { return }
+            scroll?.scrollView = found
+            watch = found.observe(\.contentOffset) { [weak self] _, _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.scroll?.scrolled()
+                }
+            }
+        }
+
+        func detach() {
+            watch?.invalidate()
+            watch = nil
+        }
+    }
+}
+
+/// Behind the clock and battery once the page scrolls: solid down to the end of the status bar and a
+/// short fade under it, so nothing passing there can be read through the clock. At rest only the
+/// page's own ground is there.
+private struct ListsStatusBarGround: View {
+    @ObservedObject var scroll: ListsPageScroll
+    let safeTop: CGFloat
+
+    /// The fade under the solid part.
+    private static let fade: CGFloat = 12
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Theme.background.frame(height: safeTop)
+            LinearGradient(colors: [Theme.background, Theme.background.opacity(0)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: Self.fade)
+        }
+        .opacity(scroll.backing)
+        .offset(y: -safeTop)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -479,8 +603,13 @@ struct ListsSavedCard: View {
 
     /// Pictures on the row. The list has the rest.
     static let shownCount = 3
-    /// A full tap target each.
-    static let tileSide: CGFloat = 44
+    /// The smallest a picture can be with a readable "Apple Maps" across its foot, which a Look Around
+    /// one has to have (`ExploreAppleMapsTag.Strip`), and three still leave the name its line on the
+    /// narrowest phone.
+    static let tileSide: CGFloat = 64
+    /// At accessibility sizes, where the tag is bigger too.
+    static let stackedSide: CGFloat = 80
+    static let tileGap: CGFloat = 4
 
     static func stacks(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
@@ -507,7 +636,7 @@ struct ListsSavedCard: View {
                 .contentShape(Rectangle())
             }
             if !tiles.isEmpty {
-                HStack(spacing: 6) {
+                HStack(spacing: Self.tileGap) {
                     ForEach(tiles.prefix(Self.shownCount)) { tile in button(tile) { picture(tile, side: Self.tileSide) } }
                 }
             }
@@ -571,7 +700,7 @@ struct ListsSavedCard: View {
     }
 
     private func picture(_ tile: ListsSavedTile, side: CGFloat) -> some View {
-        PlaceThumb(face: tile.face, isNight: tile.isNight)
+        PlaceThumb(face: tile.face, isNight: tile.isNight, looksAround: true, isSmall: true)
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
             .contentShape(Rectangle())
@@ -579,7 +708,7 @@ struct ListsSavedCard: View {
 
     private func stackedLabel(_ tile: ListsSavedTile) -> some View {
         HStack(spacing: Theme.spaceMD) {
-            picture(tile, side: 56)
+            picture(tile, side: Self.stackedSide)
             Text(tile.name)
                 .font(Theme.meta).foregroundColor(Theme.text)
                 .multilineTextAlignment(.leading)
@@ -618,8 +747,12 @@ struct ListsMenuPanel: View {
     @ObservedObject var model: AppModel
     var onOpenSpot: (ListShelfSpot) -> Void
     var onOpenAll: (ListShelfKind) -> Void
+    /// Another menu is on: how tall the panel was, and how tall it's going to be.
+    var onSwitch: (_ old: CGFloat, _ new: CGFloat) -> Void = { _, _ in }
     /// Each menu's own height, once drawn.
     @State private var heights: [ListShelfKind: CGFloat] = [:]
+    /// The chips over them, which wrap to more lines at large text.
+    @State private var chipsHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The chips' and rows' distance from the panel's edge.
@@ -635,10 +768,21 @@ struct ListsMenuPanel: View {
             }
             .padding(.horizontal, Self.inset)
             .padding(.top, Theme.spaceSM)
+            .background { measure { chipsHeight = $0 } }
             menus
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .faceliftCard(radius: ListsType.cardRadius)
+        .onChange(of: selected) { old, new in
+            guard let was = heights[old], let now = heights[new] else { return }
+            onSwitch(chipsHeight + was, chipsHeight + now)
+        }
+    }
+
+    /// The menu on screen, for the sideways scroll. It can say there's none for a moment (a turn, a
+    /// category gone), which would put the chips and pins back on the first one under another menu.
+    private var paged: Binding<ListShelfKind?> {
+        Binding(get: { picked }, set: { if let kind = $0 { picked = kind } })
     }
 
     private func pick(_ kind: ListShelfKind) {
@@ -657,7 +801,7 @@ struct ListsMenuPanel: View {
                         .padding(.horizontal, Self.inset)
                         .containerRelativeFrame(.horizontal)
                         .fixedSize(horizontal: false, vertical: true)
-                        .background { measure(shelf.kind) }
+                        .background { measure { heights[shelf.kind] = $0 } }
                         .frame(height: height, alignment: .top)
                         .accessibilityHidden(shelf.kind != selected)
                 }
@@ -666,16 +810,16 @@ struct ListsMenuPanel: View {
         }
         .scrollTargetBehavior(.paging)
         // Centered: the chips and pins change once the next menu is more than halfway in.
-        .scrollPosition(id: $picked, anchor: .center)
+        .scrollPosition(id: paged, anchor: .center)
         .scrollDisabled(shelves.count < 2)
         .frame(height: height)
     }
 
-    private func measure(_ kind: ListShelfKind) -> some View {
+    private func measure(_ height: @escaping (CGFloat) -> Void) -> some View {
         GeometryReader { g in
             Color.clear
-                .onAppear { heights[kind] = g.size.height }
-                .onChange(of: g.size.height) { _, height in heights[kind] = height }
+                .onAppear { height(g.size.height) }
+                .onChange(of: g.size.height) { _, now in height(now) }
         }
         .accessibilityHidden(true)
     }
@@ -872,33 +1016,36 @@ struct ListsLeader: View {
 
 // MARK: - The map
 
-/// The still map at the top of the page, behind the status bar: the top 10 on screen, numbered like
-/// the menu. The panel covers its last `overlap` points, so the map keeps its pins and Apple's Maps
-/// logo and Legal link above that (MapKit's terms keep them visible). A tap opens the full list,
-/// except on the strip with Apple's marks, where Legal opens as Apple has it.
+/// The small, still map at the top of the page: the top 10 on screen, numbered like the menu. It's as
+/// wide as the panel, which covers its last `overlap` points, so the map keeps its pins and Apple's
+/// Maps logo and Legal link above that (MapKit's terms keep them visible). A tap opens the full list,
+/// except along the foot with Apple's marks, where Legal opens as Apple has it.
 struct ListsMapStage: View {
     /// The category on screen.
     let shelf: ListShelf
     let scene: ListsMapScene
-    let width: CGFloat
-    let height: CGFloat
-    let safeTop: CGFloat
+    /// The part of the map that shows (`area(width:at:)`), which `scene` was framed in.
+    let area: ListsMapArea
     var onOpen: () -> Void
     @State private var position: MapCameraPosition
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// How far the panel comes up over the map.
+    /// How far the panel comes up over the map: past its own round corners, where the map shows.
     static let overlap: CGFloat = 32
-    /// The strip above the panel where Apple's marks sit: nothing to tap there but Legal.
-    static let marksHeight: CGFloat = 36
+    /// The map's foot, above the panel, where Apple's marks sit (their tops are 23 pt up): no pins, and
+    /// nothing to tap there but Legal.
+    static let marksHeight: CGFloat = 30
 
-    init(shelf: ListShelf, scene: ListsMapScene, width: CGFloat, height: CGFloat, safeTop: CGFloat,
-         onOpen: @escaping () -> Void) {
+    /// What shows of a map this wide, above the panel.
+    static func area(width: CGFloat, at size: DynamicTypeSize) -> ListsMapArea {
+        ListsMapArea(width: Double(width), height: ListsMap.stripHeight(accessibilityText: size.isAccessibilitySize),
+                     marks: Double(marksHeight))
+    }
+
+    init(shelf: ListShelf, scene: ListsMapScene, area: ListsMapArea, onOpen: @escaping () -> Void) {
         self.shelf = shelf
         self.scene = scene
-        self.width = width
-        self.height = height
-        self.safeTop = safeTop
+        self.area = area
         self.onOpen = onOpen
         _position = State(initialValue: Self.camera(for: scene.region))
     }
@@ -910,18 +1057,14 @@ struct ListsMapStage: View {
     }
 
     var body: some View {
-        map
-            .safeAreaPadding(.top, safeTop)
+        // Square at the foot, which is behind the panel.
+        let shape = UnevenRoundedRectangle(topLeadingRadius: ListsType.cardRadius,
+                                           topTrailingRadius: ListsType.cardRadius, style: .continuous)
+        return map
             .safeAreaPadding(.bottom, Self.overlap)
-            .frame(height: height)
-            // Beside the panel's round corners the map fades into the page.
-            .overlay(alignment: .bottom) {
-                LinearGradient(colors: [Theme.background.opacity(0), Theme.background],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: Self.overlap)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+            .frame(height: CGFloat(area.height) + Self.overlap)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Facelift.Colors.glassLine, lineWidth: 1).allowsHitTesting(false) }
             .overlay {
                 Button(action: { FaceliftHaptics.play(.open); onOpen() }) {
                     Color.clear.contentShape(Rectangle())
@@ -935,7 +1078,7 @@ struct ListsMapStage: View {
 
     private var map: some View {
         let pins = scene.pins
-        let nudges = ListsMap.nudges(for: pins, width: Double(width), height: Double(height - safeTop - Self.overlap))
+        let nudges = ListsMap.nudges(for: pins, in: area)
         return Map(position: $position, interactionModes: []) {
             ForEach(pins) { pin in
                 Annotation(pin.name, coordinate: CLLocationCoordinate2D(latitude: pin.latitude,
@@ -1832,11 +1975,12 @@ struct SaveToListSheet: View {
 /// - `lists-want-to-try`: the whole Want to try list (and `-dark`).
 /// - `lists-empty`: a new account: one warm empty menu, no map, no count on Want to try.
 /// - `lists-bars-only`: only bars ranked so far: one chip, then "No restaurants or clubs yet".
+/// - `lists-ten-dark`: twelve bars ranked: all ten rows and pins, then "See all 12".
 /// - `lists-detail-empty-dark`: a new list's page, with "+ Add places".
 /// - `lists-detail-dark`: the same list with places on it.
 /// - `lists-add-places-dark`: the picker, with those places ticked.
 enum ListsShots {
-    static let screens = ["lists", "lists-dark", "lists-all", "lists-empty", "lists-bars-only"]
+    static let screens = ["lists", "lists-dark", "lists-all", "lists-empty", "lists-bars-only", "lists-ten-dark"]
         + detailScreens + wantToTryScreens
     static let wantToTryScreens = ["lists-want-to-try", "lists-want-to-try-dark"]
     static let detailScreens = ["lists-detail-empty-dark", "lists-detail-dark", "lists-add-places-dark"]
@@ -1901,6 +2045,25 @@ enum ListsShots {
         db.eveningBucket = ["ln1": .loved, "ln2": .loved, "ln3": .fine]
         return db
     }
+
+    /// The same with seven more bars, for a menu longer than its ten rows.
+    static var fullDatabase: AppDatabase {
+        var db = database
+        let more: [(name: String, area: String, lat: Double, lng: Double)] = [
+            ("Death & Co", "East Village", 40.7259, -73.9846), ("Please Don't Tell", "East Village", 40.7271, -73.9837),
+            ("Mace", "Greenwich Village", 40.7326, -73.9985), ("The Dead Rabbit", "Financial District", 40.7033, -74.0110),
+            ("Amor y Amargo", "East Village", 40.7255, -73.9846), ("Westlight", "Williamsburg", 40.7223, -73.9569),
+            ("Union Pool", "Williamsburg", 40.7149, -73.9514),
+        ]
+        for (i, bar) in more.enumerated() {
+            let id = "ls-more-\(i)"
+            db.items[id] = Venue(id: id, name: bar.name, category: .drinks, eveningId: "ln3", bucket: .fine,
+                                 subtype: "Cocktail bar", area: bar.area, price: 3, latitude: bar.lat, longitude: bar.lng)
+            db.evenings["ln3"]?.stopIds.append(id)
+            db.catRanks[.drinks, default: []].append(id)
+        }
+        return db
+    }
 }
 
 struct ListsShotScreen: View {
@@ -1935,8 +2098,7 @@ struct ListsShotScreen: View {
     private var tab: some View {
         ListsHomeView(model: model, openOnAppear: name == "lists-all" ? .bars : nil,
                       saved: saved, userLists: lists, placeNights: store)
-            // An inset, as in RootView: the page runs under the nav's fade, and the map is measured
-            // against the whole screen.
+            // An inset, as in RootView: the page runs under the nav's fade.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 TabBarView(tab: .lists, onTab: { _ in }, onAdd: {}, profileV2: true)
             }
@@ -1944,7 +2106,8 @@ struct ListsShotScreen: View {
         .background(Theme.background.ignoresSafeArea())
         .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)
         .onAppear {
-            var db = name == "lists-empty" ? emptyDatabase() : ListsShots.database
+            var db = name == "lists-empty" ? emptyDatabase()
+                : name == "lists-ten-dark" ? ListsShots.fullDatabase : ListsShots.database
             if name == "lists-bars-only" {
                 db.catRanks[.dinner] = []
                 db.catRanks[.club] = []

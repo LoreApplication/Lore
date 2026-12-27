@@ -19,6 +19,46 @@ final class ListsShelvesTests: XCTestCase {
         return db
     }
 
+    /// The strip of map on an iPhone 16 Pro: 6 pt from each side, 132 pt above the panel.
+    private let area = ListsMapArea(width: 390, height: 132, marks: 30)
+
+    private func pin(_ n: Int, _ lat: Double, _ lng: Double) -> ListsMapPin {
+        ListsMapPin(number: n, venueId: "v\(n)", name: "Place \(n)", latitude: lat, longitude: lng)
+    }
+
+    private func shelf(_ pins: [ListsMapPin]) -> ListShelf {
+        ListShelf(kind: .bars, spots: pins.map {
+            ListShelfSpot(rank: $0.number, venueId: $0.venueId, name: $0.name,
+                          latitude: $0.latitude, longitude: $0.longitude)
+        })
+    }
+
+    /// Where the pins are drawn, from what the app gives MapKit: the region and the nudges.
+    private func drawn(_ pins: [ListsMapPin], in area: ListsMapArea) throws -> [(x: Double, y: Double)] {
+        let r = try XCTUnwrap(ListsMap.scene([shelf(pins)], selected: .bars, in: area)).region
+        let nudges = ListsMap.nudges(for: pins, in: area)
+        func mercator(_ lat: Double) -> Double { asinh(tan(lat * .pi / 180)) }
+        let north = mercator(r.centerLatitude + r.latitudeDelta / 2)
+        let south = mercator(r.centerLatitude - r.latitudeDelta / 2)
+        return pins.map { p in
+            let n = nudges[p.venueId]
+            return (x: ((p.longitude - r.centerLongitude) / r.longitudeDelta + 0.5) * area.width + (n?.dx ?? 0),
+                    y: (north - mercator(p.latitude)) / (north - south) * area.height + (n?.dy ?? 0))
+        }
+    }
+
+    /// The gap between the two closest pins' centers.
+    private func closest(_ spots: [(x: Double, y: Double)]) -> Double {
+        var least = Double.infinity
+        for i in spots.indices {
+            for j in spots.indices where j > i {
+                let dx = spots[i].x - spots[j].x, dy = spots[i].y - spots[j].y
+                least = min(least, (dx * dx + dy * dy).squareRoot())
+            }
+        }
+        return least
+    }
+
     // MARK: Category filter
 
     func testEachShelfReadsItsOwnRankedList() {
@@ -205,8 +245,8 @@ final class ListsShelvesTests: XCTestCase {
 
         let none = ListsShelves.shelves(db: db([venue("r1", "Lilia", .dinner)], ranks: [.dinner: ["r1"]]), scores: [:])
         XCTAssertNil(ListsMap.shelfForMap(none, preferred: nil), "no located spots: the map hides")
-        XCTAssertNil(ListsMap.scene(none, selected: .restaurants))
-        XCTAssertNil(ListsMap.scene([], selected: nil))
+        XCTAssertNil(ListsMap.scene(none, selected: .restaurants, in: area))
+        XCTAssertNil(ListsMap.scene([], selected: nil, in: area))
     }
 
     /// The pins are numbered like the rows under them, so they're never another category's.
@@ -216,24 +256,23 @@ final class ListsShelvesTests: XCTestCase {
                     venue("c1", "Le Bain", .club, lat: 40.7408, lng: -74.0078)],
                    ranks: [.drinks: ["b1"], .dinner: ["r1"], .club: ["c1"]])
         let shelves = ListsShelves.shelves(db: d, scores: [:])
-        let bars = try XCTUnwrap(ListsMap.scene(shelves, selected: .bars))
+        let bars = try XCTUnwrap(ListsMap.scene(shelves, selected: .bars, in: area))
         XCTAssertEqual(bars.pins.map(\.name), ["Bar Pisellino"])
-        let clubs = try XCTUnwrap(ListsMap.scene(shelves, selected: .clubs))
+        let clubs = try XCTUnwrap(ListsMap.scene(shelves, selected: .clubs, in: area))
         XCTAssertEqual(clubs.pins.map(\.name), ["Le Bain"])
         XCTAssertNotEqual(clubs.region, bars.region, "the map moves to the category's places")
 
-        let restaurants = try XCTUnwrap(ListsMap.scene(shelves, selected: .restaurants))
+        let restaurants = try XCTUnwrap(ListsMap.scene(shelves, selected: .restaurants, in: area))
         XCTAssertEqual(restaurants.pins, [], "no locations: no pins, not the bars'")
         XCTAssertEqual(restaurants.region, bars.region, "the map stays where there are places")
         XCTAssertEqual(ListsMap.accessibilitySummary(shelves[1]), "Map of your top restaurants, none pinned")
     }
 
-    func testTheMapIsAboutFortyPercentOfTheScreen() {
-        XCTAssertEqual(ListsMap.height(screen: 852), 340.8, accuracy: 0.01)
-        XCTAssertEqual(ListsMap.height(screen: 568), ListsMap.minimumHeight)
-        XCTAssertEqual(ListsMap.height(screen: 1366), ListsMap.maximumHeight)
-        XCTAssertEqual(ListsMap.height(screen: 0), ListsMap.minimumHeight, "before the first layout")
-        XCTAssertEqual(ListsMap.height(screen: .nan), ListsMap.minimumHeight)
+    /// It was 40% of the screen; the big map is Explore's (Ben, Dec 27).
+    func testTheMapIsAStrip() {
+        XCTAssertEqual(ListsMap.stripHeight(accessibilityText: false), 132)
+        XCTAssertEqual(ListsMap.stripHeight(accessibilityText: true), 170)
+        XCTAssertLessThan(ListsMap.stripHeight(accessibilityText: false) / 667, 0.2, "under a fifth of the smallest phone")
     }
 
     func testRegionFitsEveryPinWithRoom() throws {
@@ -259,39 +298,102 @@ final class ListsShelvesTests: XCTestCase {
 
     /// Attaboy and Double Chicken Please are a block apart: #5's number was hidden behind #3.
     func testPinsABlockApartAreNudgedSoBothNumbersShow() throws {
-        func pin(_ n: Int, _ lat: Double, _ lng: Double) -> ListsMapPin {
-            ListsMapPin(number: n, venueId: "v\(n)", name: "Place \(n)", latitude: lat, longitude: lng)
-        }
         let pins = [pin(1, 40.7323, -74.0036), pin(2, 40.7337, -74.0060), pin(3, 40.7193, -73.9897),
                     pin(4, 40.7305, -74.0021), pin(5, 40.7197, -73.9888)]
-        let width = 345.0, height = 132.0
-        let nudges = ListsMap.nudges(for: pins, width: width, height: height)
-        let region = try XCTUnwrap(ListsMap.region(for: pins))
-        let squeeze = cos(region.centerLatitude * .pi / 180)
-        let scale = min(height / region.latitudeDelta, width / (region.longitudeDelta * squeeze))
-        let drawn = pins.map { p -> (x: Double, y: Double) in
-            let n = nudges[p.venueId]
-            return (x: p.longitude * squeeze * scale + (n?.dx ?? 0), y: -p.latitude * scale + (n?.dy ?? 0))
-        }
-        for i in drawn.indices {
-            for j in drawn.indices where j > i {
-                let dx = drawn[i].x - drawn[j].x, dy = drawn[i].y - drawn[j].y
-                XCTAssertGreaterThan((dx * dx + dy * dy).squareRoot(), ListsMap.pinGap - 0.5,
-                                     "pins \(i + 1) and \(j + 1)")
+        for map in [area, ListsMapArea(width: 345, height: 132, marks: 0)] {
+            XCTAssertGreaterThan(closest(try drawn(pins, in: map)), ListsMap.pinGap - 0.5)
+            for n in ListsMap.nudges(for: pins, in: map).values {
+                XCTAssertLessThan(abs(n.dx) + abs(n.dy), 30, "still about where the place is")
             }
         }
-        for n in nudges.values { XCTAssertLessThan(abs(n.dx) + abs(n.dy), 30, "still about where the place is") }
     }
 
     func testPinsWithRoomStayPutAndTheSameSpotTwiceSplits() {
-        let far = [ListsMapPin(number: 1, venueId: "a", name: "A", latitude: 40.70, longitude: -74.02),
-                   ListsMapPin(number: 2, venueId: "b", name: "B", latitude: 40.74, longitude: -73.98)]
-        XCTAssertEqual(ListsMap.nudges(for: far, width: 345, height: 132), [:])
-        XCTAssertEqual(ListsMap.nudges(for: [], width: 345, height: 132), [:])
-        let same = [ListsMapPin(number: 1, venueId: "a", name: "A", latitude: 40.70, longitude: -74.02),
-                    ListsMapPin(number: 2, venueId: "b", name: "B", latitude: 40.70, longitude: -74.02)]
-        let split = ListsMap.nudges(for: same, width: 345, height: 132)
-        XCTAssertEqual((split["b"]?.dx ?? 0) - (split["a"]?.dx ?? 0), ListsMap.pinGap, accuracy: 0.1)
+        let map = ListsMapArea(width: 345, height: 132, marks: 0)
+        XCTAssertEqual(ListsMap.nudges(for: [pin(1, 40.70, -74.02), pin(2, 40.74, -73.98)], in: map), [:])
+        XCTAssertEqual(ListsMap.nudges(for: [], in: map), [:])
+        let split = ListsMap.nudges(for: [pin(1, 40.70, -74.02), pin(2, 40.70, -74.02)], in: map)
+        XCTAssertEqual((split["v2"]?.dx ?? 0) - (split["v1"]?.dx ?? 0), ListsMap.pinGap, accuracy: 0.1)
+    }
+
+    /// On the smallest phones a pin sat 22 pt above the panel, by Apple's logo and Legal link, and
+    /// one pushed off another could land on them.
+    func testEveryPinKeepsClearOfApplesMarksOnEveryPhone() throws {
+        // SE and 13 mini, 16, 16 Pro, 16 Plus, 16 Pro Max, less 6 pt at each side, at both the strip's heights.
+        let phones: [(width: Double, height: Double)] = [375.0, 393, 402, 430, 440].flatMap { width in
+            [false, true].map { (width: width - 12, height: ListsMap.stripHeight(accessibilityText: $0)) }
+        }
+        let layouts: [(name: String, pins: [ListsMapPin])] = [
+            ("one", [pin(1, 40.73, -74.0)]),
+            ("a pile at the south end", [pin(1, 40.75, -74.0)] + (2...10).map { pin($0, 40.70, -74.0 + Double($0) * 1e-5) }),
+            ("a pile in the marks' corner", [pin(1, 40.75, -73.95)] + (2...10).map { pin($0, 40.70, -74.02) }),
+            ("up an avenue", (1...10).map { pin($0, 40.70 + Double($0) * 0.004, -74.0) }),
+            ("along a street", (1...10).map { pin($0, 40.70, -74.0 + Double($0) * 0.004) }),
+            ("all one place", (1...10).map { pin($0, 40.70, -74.0) }),
+            ("New York and London", [pin(1, 40.73, -74.0), pin(2, 51.51, -0.13), pin(3, 51.51, -0.131)]),
+        ]
+        // Half the #1 pin, with its outline.
+        let half = 15.5
+        for phone in phones {
+            let map = ListsMapArea(width: phone.width, height: phone.height, marks: 30)
+            for (name, pins) in layouts {
+                let spots = try drawn(pins, in: map)
+                for spot in spots {
+                    XCTAssertLessThan(spot.y + half, map.height - map.marks, "\(name), \(phone)")
+                    XCTAssertGreaterThan(spot.y - half, 0, "\(name), \(phone)")
+                    XCTAssertGreaterThan(spot.x - half, 0, "\(name), \(phone)")
+                    XCTAssertLessThan(spot.x + half, map.width, "\(name), \(phone)")
+                }
+                XCTAssertGreaterThan(closest(spots), ListsMap.pinGap - 1, "\(name), \(phone): every number shows")
+            }
+        }
+    }
+
+    func testTheMapNeverZoomsToStreetLevelAndHasAFrameBeforeTheFirstLayout() throws {
+        let one = shelf([pin(1, 40.73, -74.0)])
+        let r = try XCTUnwrap(ListsMap.scene([one], selected: .bars, in: area)).region
+        XCTAssertEqual(r.latitudeDelta, ListsMap.minimumSpan, accuracy: 1e-4)
+
+        for map in [ListsMapArea(width: 0, height: 0, marks: 30), ListsMapArea(width: .nan, height: -80, marks: 30)] {
+            let r = try XCTUnwrap(ListsMap.scene([one], selected: .bars, in: map)).region
+            for value in [r.centerLatitude, r.centerLongitude, r.latitudeDelta, r.longitudeDelta] {
+                XCTAssertTrue(value.isFinite)
+            }
+            XCTAssertGreaterThan(r.latitudeDelta, 0)
+        }
+    }
+
+    // MARK: The page as it scrolls
+
+    /// Rows scrolled under the clock showed through its scrim.
+    func testTheStatusBarIsSolidOnceThePageScrolls() {
+        XCTAssertEqual(ListsPage.statusBarBacking(offset: 0), 0, "at rest nothing is behind it")
+        XCTAssertEqual(ListsPage.statusBarBacking(offset: -80), 0, "pulled down")
+        XCTAssertEqual(ListsPage.statusBarBacking(offset: 6), 0.5, accuracy: 1e-9)
+        XCTAssertEqual(ListsPage.statusBarBacking(offset: 12), 1)
+        XCTAssertEqual(ListsPage.statusBarBacking(offset: 900), 1)
+        XCTAssertEqual(ListsPage.statusBarBacking(offset: .nan), 0)
+        XCTAssertLessThanOrEqual(ListsPage.backingDistance, ListsMapArea.edge, "solid before the top pin's number is there")
+    }
+
+    /// Going from ten bars to two clubs, far down, pulled the page out from under the finger.
+    func testSwitchingToAShorterMenuGoesToItsStartOnlyWhenItHasTo() {
+        func after(_ offset: Double, old: Double, new: Double) -> Double? {
+            ListsPage.offsetAfterSwitch(offset: offset, visibleHeight: 800, menuTop: 240, oldFoot: old, newFoot: new)
+        }
+        XCTAssertNil(after(0, old: 1000, new: 500), "at the top")
+        XCTAssertNil(after(240, old: 1000, new: 500), "the chips are in view")
+        XCTAssertEqual(after(600, old: 1000, new: 500), 240, "it would end above the screen")
+        XCTAssertEqual(after(300, old: 1000, new: 900), 240, "it would end partway up")
+        XCTAssertNil(after(500, old: 500, new: 1000), "longer")
+        XCTAssertNil(after(500, old: 1000, new: 1000), "as long")
+        XCTAssertNil(after(300, old: 2000, new: 1500), "both run past the screen, at large text")
+    }
+
+    func testThePageIsTallEnoughForTheChipsToStayPut() {
+        // With 800 pt showing, the page scrolls as far as its height less that.
+        XCTAssertEqual(ListsPage.minimumHeight(menuTop: 240, visibleHeight: 800, categories: 3) - 800, 240)
+        XCTAssertEqual(ListsPage.minimumHeight(menuTop: 240, visibleHeight: 800, categories: 1), 0, "nothing to switch to")
     }
 
     func testMapCopy() {

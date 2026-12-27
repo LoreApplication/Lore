@@ -161,6 +161,41 @@ struct ExploreAppleMapsTag: View {
             .padding(Theme.spaceSM)
             .accessibilityHidden(true)
     }
+
+    /// The same on a picture too small for the tag: across its foot. 10 pt at the standard text size,
+    /// about what Apple sets "Legal" at on its maps, growing with the text as far as the picture is wide.
+    struct Strip: View {
+        static let inset: CGFloat = 3
+
+        var body: some View {
+            Text("Apple Maps")
+                .scaledFont(size: 10, weight: .semibold).foregroundColor(.white)
+                .lineLimit(1).minimumScaleFactor(0.4)
+                .padding(.horizontal, Self.inset).padding(.vertical, 2)
+                .frame(maxWidth: .infinity)
+                .background(.black.opacity(0.6))
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// The size to ask Apple for: a small picture is drawn from a bigger one. A curated place's
+    /// picture is kept at the first size asked for, and Explore draws the same one large.
+    static func requestSize(_ size: CGSize, isSmall: Bool) -> CGSize {
+        isSmall && size.width > 0 && size.height > 0 ? CGSize(width: max(size.width, 140), height: max(size.height, 140)) : size
+    }
+}
+
+/// The tag where the picture has room for it.
+private struct ExploreAppleMapsMark: View {
+    let isSmall: Bool
+
+    var body: some View {
+        if isSmall {
+            ExploreAppleMapsTag.Strip().frame(maxHeight: .infinity, alignment: .bottom)
+        } else {
+            ExploreAppleMapsTag()
+        }
+    }
 }
 
 /// A night's picture: its own photo, else a Look Around picture of its first place (tagged
@@ -220,6 +255,7 @@ struct ExploreNightPhoto: View {
 /// tagged "Apple Maps" when it's a Look Around picture, else a night sky with its kind.
 struct ExploreRecPhoto: View {
     let rec: NightRecommendation
+    var isSmall = false
     @State private var image: UIImage?
 
     var body: some View {
@@ -230,14 +266,15 @@ struct ExploreRecPhoto: View {
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .transition(.opacity)
-                    ExploreAppleMapsTag()
+                    ExploreAppleMapsMark(isSmall: isSmall)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .clipped()
             .task(id: "\(rec.id)@\(Int(geo.size.width))x\(Int(geo.size.height))") {
                 guard ExploreLookAround.isEnabled else { return }
-                let loaded = await RecommendationPlaces.shared.photo(for: rec, size: geo.size)
+                let size = ExploreAppleMapsTag.requestSize(geo.size, isSmall: isSmall)
+                let loaded = await RecommendationPlaces.shared.photo(for: rec, size: size)
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.25)) { image = loaded }
             }
@@ -250,6 +287,7 @@ struct ExploreRecPhoto: View {
 struct ExplorePlacePhoto: View {
     let coordinate: ExploreCoordinate?
     let type: ExplorePlaceType
+    var isSmall = false
     @Environment(\.colorScheme) private var scheme
     @State private var image: UIImage?
 
@@ -260,7 +298,7 @@ struct ExplorePlacePhoto: View {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
-                    ExploreAppleMapsTag()
+                    ExploreAppleMapsMark(isSmall: isSmall)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -272,7 +310,7 @@ struct ExplorePlacePhoto: View {
                     image = nil
                     return
                 }
-                let size = geo.size
+                let size = ExploreAppleMapsTag.requestSize(geo.size, isSmall: isSmall)
                 if let hit = ExploreLookAround.shared.cached(coordinate, size: size, dark: scheme == .dark) {
                     image = hit
                     return

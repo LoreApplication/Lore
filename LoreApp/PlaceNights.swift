@@ -267,6 +267,8 @@ struct PlaceThumb: View {
     let face: PlaceFace
     var isNight = false
     var looksAround = false
+    /// Too small for the usual tag: "Apple Maps" goes across the picture's foot. 64 pt at least.
+    var isSmall = false
     /// A link that ran out: falls back until the list signs its photos again.
     @State private var failedURL: String? = nil
 
@@ -291,9 +293,9 @@ struct PlaceThumb: View {
                         }
                     }
                 } else if looksAround, !isNight, face.coordinate != nil {
-                    ExplorePlacePhoto(coordinate: face.coordinate, type: face.type)
+                    ExplorePlacePhoto(coordinate: face.coordinate, type: face.type, isSmall: isSmall)
                 } else if looksAround, !isNight, let rec = face.curated {
-                    ExploreRecPhoto(rec: rec)
+                    ExploreRecPhoto(rec: rec, isSmall: isSmall)
                 } else {
                     placeholder
                 }

@@ -25,12 +25,30 @@ final class ListsHomeTests: XCTestCase {
         XCTAssertEqual(region?.center.latitude ?? 0, 40.7323, accuracy: 1e-9)
     }
 
-    /// The panel covers the map's foot by its own corners and no more than the map keeps clear, and
-    /// on the smallest phone there's still map between the status bar and Apple's marks.
-    func testThePanelLeavesTheMapRoom() {
+    /// The panel covers the strip's foot past its own corners, and what shows above it is the strip's
+    /// whole height, most of it clear of Apple's marks.
+    func testThePanelLeavesTheStripRoom() {
         XCTAssertGreaterThanOrEqual(ListsMapStage.overlap, ListsType.cardRadius)
-        let smallest = CGFloat(ListsMap.height(screen: 568))
-        XCTAssertGreaterThan(smallest - 20 - ListsMapStage.overlap - ListsMapStage.marksHeight, 120)
+        let heights: [(DynamicTypeSize, Double)] = [(.large, 132), (.xxxLarge, 132), (.accessibility1, 170), (.accessibility5, 170)]
+        for (size, height) in heights {
+            let area = ListsMapStage.area(width: 363, at: size)
+            XCTAssertEqual(area.height, height, "\(size)")
+            XCTAssertEqual(area.width, 363, "\(size)")
+            XCTAssertGreaterThan(area.height - area.marks, 100, "\(size)")
+        }
+        // The #1 pin (31 pt with its outline) as far into the strip's round corner as a pin goes.
+        let toCorner = (ListsType.cardRadius - CGFloat(ListsMapArea.edge)) * CGFloat(2).squareRoot()
+        XCTAssertLessThan(toCorner + 15.5, ListsType.cardRadius, "the corner doesn't cut it")
+    }
+
+    func testTheStripIsItsOwnHeightAndThePanelsOverlap() throws {
+        let spot = ListShelfSpot(rank: 1, venueId: "a", name: "Bar Pisellino", latitude: 40.7323, longitude: -74.0036)
+        let shelf = ListShelf(kind: .bars, spots: [spot])
+        let area = ListsMapStage.area(width: 363, at: .large)
+        let scene = try XCTUnwrap(ListsMap.scene([shelf], selected: .bars, in: area))
+        let stage = ListsMapStage(shelf: shelf, scene: scene, area: area, onOpen: {})
+        XCTAssertEqual(XLLayoutProbe.fittingSize(stage, width: 363, size: .large).height,
+                       132 + ListsMapStage.overlap, accuracy: 0.5)
     }
 
     func testARowIsATapTargetTallAndItsNumberOneIsBigger() {
@@ -56,6 +74,37 @@ final class ListsHomeTests: XCTestCase {
         }
     }
 
+    /// The row's pictures lost their Look Around fallback at 44 pt, where Apple's tag didn't fit. At
+    /// their size now it does, at every text size, and the row's name still has room beside three.
+    func testALookAroundPictureOnTheRowHasRoomForApplesTag() {
+        for size in [DynamicTypeSize.large, .xxxLarge, .accessibility1, .accessibility5] {
+            let side = ListsSavedCard.stacks(at: size) ? ListsSavedCard.stackedSide : ListsSavedCard.tileSide
+            let tag = XLLayoutProbe.fittingSize(ExploreAppleMapsTag.Strip(), width: side, size: size)
+            XCTAssertLessThanOrEqual(tag.width, side + 0.5, "\(size)")
+            XCTAssertLessThan(tag.height, side / 2, "\(size): the picture still shows")
+        }
+        // At the standard size it isn't shrunk to fit.
+        let words = Text("Apple Maps").font(.system(size: 10, weight: .semibold)).fixedSize()
+        XCTAssertLessThanOrEqual(XLLayoutProbe.fittingSize(words, width: 500, size: .large).width,
+                                 ListsSavedCard.tileSide - 2 * ExploreAppleMapsTag.Strip.inset)
+
+        // The narrowest phone: the card's inside, less the pictures, the two gaps and the arrow.
+        let pictures = 3 * ListsSavedCard.tileSide + 2 * ListsSavedCard.tileGap
+        let arrow = XLLayoutProbe.fittingSize(ListsChevron(), width: 500, size: .large).width
+        let room = 375 - 2 * ListsHomeView.cardEdge - 32 - pictures - 2 * Theme.spaceMD - arrow
+        let name = Text("Want to try").font(ListsType.rowTitle).fixedSize()
+        XCTAssertLessThanOrEqual(XLLayoutProbe.fittingSize(name, width: 500, size: .large).width, room)
+    }
+
+    /// Small pictures are asked for big enough for Explore, which keeps the first one it's given.
+    func testASmallPictureIsAskedForBig() {
+        XCTAssertEqual(ExploreAppleMapsTag.requestSize(CGSize(width: 64, height: 64), isSmall: true),
+                       CGSize(width: 140, height: 140))
+        XCTAssertEqual(ExploreAppleMapsTag.requestSize(CGSize(width: 64, height: 64), isSmall: false),
+                       CGSize(width: 64, height: 64))
+        XCTAssertEqual(ExploreAppleMapsTag.requestSize(.zero, isSmall: true), .zero, "not laid out yet: nothing to ask for")
+    }
+
     #if DEBUG
     func testTheScreenshotFixtureShowsScoresAndEveryShelf() {
         let model = AppModel()
@@ -69,14 +118,23 @@ final class ListsHomeTests: XCTestCase {
         XCTAssertEqual(ListsMap.pins(for: shelves[0]).map(\.number), [1, 2, 3, 4, 5])
     }
 
+    func testTheLongMenuFixtureFillsTheTopTenAndLeavesTheOtherShelvesAlone() {
+        let shelves = ListsShelves.shelves(db: ListsShots.fullDatabase, scores: [:])
+        XCTAssertEqual(shelves.map(\.count), [12, 3, 2])
+        XCTAssertEqual(shelves[0].topTen.count, 10)
+        XCTAssertEqual(shelves[0].seeAllLabel, "See all 12")
+        XCTAssertEqual(ListsMap.pins(for: shelves[0]).map(\.number), Array(1...10))
+    }
+
     func testTheScreenshotFixtureUsesOnlyAllowedNames() {
-        let db = ListsShots.database
+        // Everything in `database`, and the bars added to it.
+        let db = ListsShots.fullDatabase
         let words = db.items.values.map(\.name) + db.evenings.values.flatMap { [$0.title, $0.person] }
         for text in words {
             XCTAssertFalse(text.contains("Priya"), text)
             XCTAssertFalse(text.localizedCaseInsensitiveContains("tacos and a long walk"), text)
         }
-        XCTAssertEqual(ListsShots.screens, ["lists", "lists-dark", "lists-all", "lists-empty", "lists-bars-only",
+        XCTAssertEqual(ListsShots.screens, ["lists", "lists-dark", "lists-all", "lists-empty", "lists-bars-only", "lists-ten-dark",
                                             "lists-detail-empty-dark", "lists-detail-dark",
                                             "lists-add-places-dark", "lists-want-to-try", "lists-want-to-try-dark"])
     }

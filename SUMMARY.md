@@ -1,0 +1,18 @@
+# Simulator test results
+
+## Failing
+- `smoke-iphone15-light-default/ExplorePanelJourneyTests.testThePanelRaisesScrollsLowersAndItsCardsSwipe`
+- `smoke-iphone15-light-default/InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight`
+- `smoke-iphone15-light-default/LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable`
+
+### smoke-iphone15-light-default
+```
+cell: smoke-iphone15-light-default
+PASS ExplorePanelJourneyTests.testTheNavBarStaysBehindTheKeyboard
+FAIL ExplorePanelJourneyTests.testThePanelRaisesScrollsLowersAndItsCardsSwipe
+FAIL InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+FAIL LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied
+result: 3 passed, 3 failed (TEST FAILED)
+```

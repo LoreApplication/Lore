@@ -1,0 +1,8 @@
+cell: smoke-iphone15-light-default
+PASS ExplorePanelJourneyTests.testTheNavBarStaysBehindTheKeyboard
+FAIL ExplorePanelJourneyTests.testThePanelRaisesScrollsLowersAndItsCardsSwipe
+FAIL InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+FAIL LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied
+result: 3 passed, 3 failed (TEST FAILED)

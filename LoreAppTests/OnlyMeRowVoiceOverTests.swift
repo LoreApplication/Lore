@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 import UIKit
+import LoreCore
 @testable import LoreApp
 
 /// The "Only me" switch on a night being logged, as VoiceOver finds it. The nightly's largest-text

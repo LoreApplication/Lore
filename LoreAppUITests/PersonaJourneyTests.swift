@@ -166,8 +166,8 @@ extension SimTestCase {
     /// "Who was there?" (#200): search for someone on Lore and add them from the "On Lore" row.
     func addPersonOnLore(_ query: String, shownName: String) {
         openWhoSearch()
-        type(query, into: field("Search people"))
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(shownName), on Lore")).firstMatch
+        searchPeople(query, finding: row)
         tapWhoResult(row, "add \(shownName) (on Lore)")
     }
 
@@ -175,8 +175,21 @@ extension SimTestCase {
     /// the last row of the results, "Add “Grandma Rose” as just a name" (WhoJustANameRow).
     func addPersonNotOnLore(_ name: String) {
         openWhoSearch()
-        type(name, into: field("Search people"))
-        tapWhoResult(button("Add \(name) as just a name"), "add \(name) (not on Lore)")
+        let row = button("Add \(name) as just a name")
+        searchPeople(name, finding: row)
+        tapWhoResult(row, "add \(name) (not on Lore)")
+    }
+
+    /// Types `query` into the people search, whose box is empty again after each person added. On a slow
+    /// runner it once kept the start of the last name ("Sam Jess Lin", iPhone 15 dark AX XL, Dec 25
+    /// 2026): that is logged as a finding, and typed again into the cleared box, as in `addStop`. The
+    /// row must still be exactly the person asked for.
+    private func searchPeople(_ query: String, finding row: XCUIElement) {
+        let box = field("Search people")
+        type(query, into: box)
+        guard !exists(row, within: 5) else { return }
+        log("FINDING: the people search holds \"\(box.value as? String ?? "")\", not \"\(query)\"; typing it again")
+        type(query, into: box, clearing: true)
     }
 
     /// Taps a result under "Who was there?"'s search, with the keyboard still up. The keyboard's
@@ -269,20 +282,30 @@ extension SimTestCase {
         // A SwiftUI Menu shows up as its labelled button ("More options for @maya") with a
         // nameless button of exactly the same frame inside it (the menu's own control). VoiceOver
         // reads the labelled one and doesn't stop inside it, so that inner one isn't reported.
+        // A SwiftUI Toggle is the same: its named switch ("Only me") holds the nameless switch it draws,
+        // here smaller than the named one. VoiceOver stops on the named one only
+        // (OnlyMeRowVoiceOverTests), so a switch inside a named switch isn't reported either.
         // Any other nameless control is, nested or not.
         func sameFrame(_ a: CGRect, _ b: CGRect) -> Bool {
             abs(a.minX - b.minX) < 1 && abs(a.minY - b.minY) < 1
                 && abs(a.width - b.width) < 1 && abs(a.height - b.height) < 1
         }
-        func walk(_ node: XCUIElementSnapshot, namedControl: CGRect?) {
+        func isOwnControl(_ node: XCUIElementSnapshot, of named: XCUIElementSnapshot?) -> Bool {
+            guard let named else { return false }
+            if sameFrame(named.frame, node.frame) { return true }
+            return named.elementType == .switch && node.elementType == .switch
+                && named.frame.insetBy(dx: -1, dy: -1).contains(node.frame)
+        }
+        func walk(_ node: XCUIElementSnapshot, namedControl: XCUIElementSnapshot?) {
             if node.elementType == .keyboard { return }
             let isControl = kinds.contains(node.elementType)
             let nameless = node.label.trimmingCharacters(in: .whitespaces).isEmpty
             if isControl, nameless, node.frame.width > 1, node.frame.height > 1, screen.intersects(node.frame),
-               !(namedControl.map { sameFrame($0, node.frame) } ?? false) {
-                out.append("\(node.elementType.rawValue) id=\(node.identifier) @ \(Int(node.frame.minX)),\(Int(node.frame.minY)) \(Int(node.frame.width))x\(Int(node.frame.height))")
+               !isOwnControl(node, of: namedControl) {
+                out.append("\(node.elementType.rawValue) id=\(node.identifier) @ \(Int(node.frame.minX)),\(Int(node.frame.minY)) \(Int(node.frame.width))x\(Int(node.frame.height))"
+                           + (namedControl.map { " inside \($0.elementType.rawValue) \"\($0.label)\" \($0.frame)" } ?? ""))
             }
-            let named: CGRect? = isControl && !nameless ? node.frame : nil
+            let named = isControl && !nameless ? node : nil
             for child in node.children { walk(child, namedControl: named) }
         }
         walk(root, namedControl: nil)
@@ -477,6 +500,8 @@ final class MultiStopNightTests: SimTestCase {
         shot("who-was-there")
         tap(button("Save"))
         finishWhoWasThere(landingOn: "Four stop Friday")
+        openNightFromProfile("Four stop Friday")
+        describeScreen("the night's page")
         wait(text(containing: "Grandma Rose"), "the typed name on the night")
         wait(text(containing: "maya"), "Maya's tag on the night")
         XCTAssertFalse(text(containing: "didn't save").exists, "Nothing failed to save")

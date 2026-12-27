@@ -27,6 +27,8 @@ class SimTestCase: XCTestCase {
     private var shotCount = 0
     private var stepStart = Date()
     private var lastAlertCheck = Date.distantPast
+    /// This test's first launch has taken back the permissions an earlier test was given.
+    private var forgotPermissions = false
 
     static var env: [String: String] { ProcessInfo.processInfo.environment }
     static var appearance: String { env["LORE_APPEARANCE"].flatMap { $0.isEmpty ? nil : $0 } ?? "light" }
@@ -107,10 +109,23 @@ class SimTestCase: XCTestCase {
         if keepsServerState {
             app.launchEnvironment["LORE_FAKE_STATE_FILE"] = controlDir.appendingPathComponent("server-state.json").path
         }
+        forgetPermissionsIfDenying()
         app.launch()
         log("launch scenario=\(scenario) args=\(app.launchArguments.joined(separator: " "))")
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "The app didn't come up")
         handleSystemAlerts(force: true)
+    }
+
+    /// iOS keeps its answers for as long as the app is installed, so a permission an earlier test
+    /// allowed on this simulator was still on here, and nothing was denied. A test that says no starts
+    /// from a phone that hasn't been asked. (A relaunch keeps this test's own answers.)
+    private func forgetPermissionsIfDenying() {
+        guard !allowsPermissions, !forgotPermissions else { return }
+        forgotPermissions = true
+        for resource in [XCUIProtectedResource.contacts, .photos, .location] {
+            app.resetAuthorizationStatus(for: resource)
+        }
+        log("contacts, photos and location: not asked yet")
     }
 
     // MARK: Fake server control
@@ -200,6 +215,12 @@ class SimTestCase: XCTestCase {
         // Every query costs an accessibility snapshot; springboard needn't be asked every loop.
         guard force || Date().timeIntervalSince(lastAlertCheck) > 3 else { return false }
         lastAlertCheck = Date()
+        // SpringBoard is the simulator's, not Lore's, and can stop answering for over a minute (Apple
+        // Maps opening, chaos-101 on Dec 25 2026). `exists` fails the test then; `snapshot` says so.
+        guard (try? springboard.snapshot()) != nil else {
+            log("SpringBoard isn't answering: no alerts to answer now")
+            return false
+        }
         // Most prompts are springboard alerts; since iOS 18 the contacts prompt is its own process.
         var alert = springboard.alerts.firstMatch
         if !alert.exists {
@@ -405,8 +426,8 @@ class SimTestCase: XCTestCase {
         element.waitForExistence(timeout: timeout)
     }
 
-    /// Makes `element` tappable if it isn't: scrolls the content up a little (never down: a
-    /// downward swipe on a sheet closes it), then puts the keyboard away. XCTest's own tap also
+    /// Makes `element` tappable if it isn't: scrolls the content up a little, or back down when the
+    /// element is above what shows (`pullBack`), then puts the keyboard away. XCTest's own tap also
     /// scrolls an element inside a scroll view into view, so a tap after this usually lands.
     func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         wait(element, file: file, line: line)
@@ -416,16 +437,47 @@ class SimTestCase: XCTestCase {
         // At accessibility sizes one feed card can be four screens tall.
         let swipes = isLargeText ? 14 : 5
         for i in 0..<swipes {
-            app.swipeUp(velocity: isLargeText ? .default : .slow)
+            if !pullBack(element) { app.swipeUp(velocity: isLargeText ? .default : .slow) }
             // The faster swipe at large text keeps the list moving for a moment, and a tap on a
             // moving list only stops it: let it settle before calling the element tappable.
             if isLargeText { Thread.sleep(forTimeInterval: 0.8) }
-            if element.isHittable {
+            if element.isHittable, element.frame.midY > shownArea().minY {
                 log("revealed \(element.description) after \(i + 1) swipes")
                 return
             }
         }
         if app.keyboards.firstMatch.exists { dismissKeyboard() }
+    }
+
+    /// Where content shows: under the navigation bars, over the keyboard. XCTest calls a button under a
+    /// see-through navigation bar hittable, and the tap lands on the bar.
+    private func shownArea() -> CGRect {
+        let screen = app.frame
+        var top: CGFloat = 60
+        var bottom = screen.maxY - 100
+        func walk(_ node: XCUIElementSnapshot) {
+            if node.elementType == .keyboard { bottom = min(bottom, node.frame.minY); return }
+            if node.elementType == .navigationBar { top = max(top, node.frame.maxY); return }
+            for child in node.children { walk(child) }
+        }
+        if let root = try? app.snapshot() { walk(root) }
+        return CGRect(x: 0, y: top, width: screen.width, height: max(0, bottom - top))
+    }
+
+    /// Scrolls back down to an element a swipe threw past the top, by as much as it needs and without
+    /// a flick. False when it isn't above. Safe on a sheet: with something above, the finger scrolls
+    /// the content, not the sheet.
+    private func pullBack(_ element: XCUIElement) -> Bool {
+        let frame = element.frame
+        let area = shownArea()
+        guard !frame.isEmpty, frame.midY <= area.minY, area.height > 160 else { return false }
+        let from = area.minY + 20
+        let to = min(from + area.minY + area.height / 3 - frame.midY, area.maxY - 20)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: area.midX, dy: from))
+            .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: area.midX, dy: to)),
+                   withVelocity: .default, thenHoldForDuration: 0.2)
+        return true
     }
 
     func tap(_ element: XCUIElement, _ what: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
@@ -560,6 +612,30 @@ class SimTestCase: XCTestCase {
         row.press(forDuration: 1.2)
         log("long press \(title)")
         tap(button("Edit night"), "Edit night on \(title)", file: file, line: line)
+    }
+
+    /// From Profile, the night's own page: the #1 card, or its row in Your nights. On Profile v2
+    /// (People · Nights · Gallery) the Nights tab's #1 card, a Lately card or the calendar's day
+    /// ("Dec 17, 2026: West Village crawl") opens it.
+    func openNightFromProfile(_ title: String) {
+        let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
+        if exists(gallery, within: 3) {
+            scrollToProfileNightsTab()
+            tap(button("Nights"), "Profile's Nights tab")
+            let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                       ": ", title)).firstMatch
+            tap(day, "\(title) on Profile's Nights")
+            return
+        }
+        let hero = profileHeroCard(title)
+        if exists(hero, within: 5) {
+            for _ in 0..<12 where !hero.isHittable { app.swipeDown(velocity: .fast) }
+            tap(hero, "the #1 night's card (\(title))")
+            return
+        }
+        let row = profileNightRow(title)
+        scrollTo(row, "\(title) in Your nights")
+        tap(row, "\(title) in Your nights")
     }
 
     /// Adds a typed stop on New night out.

@@ -21,7 +21,8 @@ final class ChaosTests: SimTestCase {
 
     /// Never tapped: they end the session or leave the app, which isn't what this is looking for.
     private let avoid = ["Log out", "Delete account", "Delete my account", "Delete", "Terms", "Privacy Policy",
-                         "Send feedback", "Rate Lore", "Contact support", "Open Settings", "Settings app"]
+                         "Send feedback", "Rate Lore", "Contact support", "Open Settings", "Settings app",
+                         "Apple Maps"]
 
     func testRandomWalk() throws {
         let env = Self.env
@@ -47,6 +48,8 @@ final class ChaosTests: SimTestCase {
     // MARK: Health
 
     private func checkHealth() throws {
+        // First: this can wait on a frozen SpringBoard, and Lore may have left the screen meanwhile.
+        handleSystemAlerts()
         switch app.state {
         case .notRunning, .unknown:
             fail("CRASH: the app stopped running at step \(step)")
@@ -57,7 +60,6 @@ final class ChaosTests: SimTestCase {
         default:
             break
         }
-        handleSystemAlerts()
 
         // Hang: the UI doesn't answer (an accessibility snapshot needs the app's main thread) for
         // more than 5 s. A slow answer, or a block the app's watchdog saw, is checked again 3 s

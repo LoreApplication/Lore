@@ -68,14 +68,16 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
 2. **Power user** (60 nights): feed, like, scroll several pages, Profile counts 60, edit the #1
    night's name, re-rank it, the list shows the new name.
 3. **Four-stop night**: 4 stops, photos on two of them (system photo picker), rank, tag Maya plus
-   "Grandma Rose" (not on Lore), the night shows both and nothing failed to save.
+   "Grandma Rose" (not on Lore), the night's own page shows both and nothing failed to save.
 4. **Private account**: starts private, accepts one of two requests, goes public (the rest are
    accepted), goes private again.
 5. **Offline mid-log**: the connection drops while logging; ranking still works, the banner says
    the night didn't save and why, the night stays on the phone; back online, the feed and likes work.
 6. **Permissions denied**: location and contacts denied; the feed loads, Find Friends says contact
    access is off, and a night with a photo still logs (Lore uses the out-of-process photo picker,
-   which needs no library permission, so there is no photos prompt to deny).
+   which needs no library permission, so there is no photos prompt to deny). iOS keeps its answers
+   between tests, so a test with `allowsPermissions = false` first takes back what an earlier test on
+   the same simulator allowed (`forgetPermissionsIfDenying`).
 7. **Largest text + VoiceOver labels**: Accessibility XXXL; the tabs, like, comments, close, date,
    search and rank controls have labels and can be reached; every on-screen button on feed,
    profile, logging and the reveal has a VoiceOver label (any without one fails the test and is

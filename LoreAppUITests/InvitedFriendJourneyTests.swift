@@ -22,6 +22,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
     /// On Noah's phone only: a friend who isn't on Lore yet (no account has this number).
     static let contactName = "Sam Okafor"
     static let contactPhone = "+12125550177"
+    static let samName = "Sam"
     static let samUsername = "samokafor"
     static let samEmail = "sam.okafor@fake.lore"
 
@@ -84,7 +85,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
         // Step 1 first: his name, and the username.
         let name = field("firstRun.name")
         wait(name, "the name page", timeout: 30)
-        type("Sam", into: name)
+        type(Self.samName, into: name)
         type(Self.samUsername, into: field("Username"), clearing: true)
         wait(text(containing: "@\(Self.samUsername) is yours"), "the username is free")
         dismissKeyboard()
@@ -137,15 +138,22 @@ final class InvitedFriendJourneyTests: SimTestCase {
         launch("noah", extraArguments: noahsPhone)
         waitForFeed()
         goToTab("profile")
-        let face = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "\(Self.samUsername),")).firstMatch
+        // By his display name, the one he signed up with. Only an account's row says "together": someone
+        // not on Lore reads "Sam, not on Lore yet, invite" (PeopleListCopy).
+        let face = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@",
+                                                    "\(Self.samName), ", "together")).firstMatch
         wait(face, "Sam (his account) in Your people", timeout: 30)
         shot("noah-your-people")
+        // His account and no other Sam's: the row opens the profile he made.
+        tap(face, "Sam in Your people")
+        wait(text(containing: "@\(Self.samUsername)"), "Sam's own profile", timeout: 30)
+        shot("noah-sams-profile")
+        tap(button("Done"), "Done on Sam's profile")
+        XCTAssertTrue(button("Done").waitForNonExistence(timeout: 10), "Sam's profile closed")
         openNightFromProfile(Self.nightTitle)
-        // "You, samokafor and Sam": his account on the night (the face in Your people is "samokafor, …").
-        let onNight = app.descendants(matching: .any).matching(NSPredicate(
-            format: "label CONTAINS[c] %@ AND NOT (label BEGINSWITH[c] %@)",
-            Self.samUsername, "\(Self.samUsername),")).firstMatch
-        wait(onNight, "Sam tagged on the night", timeout: 30)
+        describeScreen("the night's page")
+        // Him once, by his display name: the name Noah typed gave way to the account.
+        wait(text(containing: "You and \(Self.samName)"), "Sam tagged on the night", timeout: 30)
         shot("noah-night-with-sam")
         if let addProblem { fail(addProblem) }
     }
@@ -355,29 +363,5 @@ final class InvitedFriendJourneyTests: SimTestCase {
         describeScreen("settling the new account")
         wait(button("tab.feed"), "the tabs after sign-up", timeout: 5)
         return claimLine
-    }
-
-    /// From Profile, the night's own page: the #1 card, or its row in Your nights. On Profile v2
-    /// (People · Nights · Gallery) the Nights tab's #1 card, a Lately card or the calendar's day
-    /// ("Dec 17, 2026: West Village crawl") opens it.
-    private func openNightFromProfile(_ title: String) {
-        let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
-        if exists(gallery, within: 3) {
-            scrollToProfileNightsTab()
-            tap(button("Nights"), "Profile's Nights tab")
-            let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                       ": ", title)).firstMatch
-            tap(day, "\(title) on Profile's Nights")
-            return
-        }
-        let hero = profileHeroCard(title)
-        if exists(hero, within: 5) {
-            for _ in 0..<12 where !isUsable(hero) { app.swipeDown(velocity: .fast) }
-            tap(hero, "the #1 night's card (\(title))")
-            return
-        }
-        let row = profileNightRow(title)
-        scrollTo(row, "\(title) in Your nights")
-        tap(row, "\(title) in Your nights")
     }
 }

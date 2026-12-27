@@ -28,6 +28,36 @@ final class ExplorePanelJourneyTests: SimTestCase {
         return last
     }
 
+    /// The pull that follows is as long as the screen allows: it takes the list back to its top and has to
+    /// lower the panel more than half way with what's left, or the panel rightly goes back up
+    /// (`ExplorePanelRules.settles`). On a busy simulator the drag before it can end as a flick, and the
+    /// list then runs on further than one pull can undo. Leaves the list scrolled, but within reach.
+    private func bringTheListNearItsTop(_ title: XCUIElement, top: CGFloat, low: CGFloat, high: CGFloat) {
+        let reach = app.frame.height * 0.65 - (low - high) / 2 - 60
+        for _ in 0..<8 {
+            waitForTheListToStop(title)
+            // A row far off the top isn't in the tree.
+            let scrolled = title.exists ? top - title.frame.minY : .infinity
+            log("the list is \(scrolled) from its top, one pull reaches \(reach)")
+            if scrolled <= reach { break }
+            // Never more than is scrolled, so the panel isn't what moves.
+            let back = min(scrolled - 60, app.frame.height * 0.3) / app.frame.height
+            drag(from: CGVector(dx: 0.5, dy: 0.45), to: CGVector(dx: 0.5, dy: 0.45 + back), "scroll the list back a little")
+            XCTAssertEqual(restingHandle(), high, accuracy: 2, "the panel stayed up")
+        }
+        XCTAssertTrue(title.exists && title.frame.minY < top - 20, "the list is still scrolled")
+    }
+
+    private func waitForTheListToStop(_ title: XCUIElement) {
+        var last: CGFloat?
+        for _ in 0..<20 {
+            Thread.sleep(forTimeInterval: 0.3)
+            let now = title.exists ? title.frame.minY : nil
+            if now == last { return }
+            last = now
+        }
+    }
+
     private func waitGone(_ element: XCUIElement, _ what: String) {
         for _ in 0..<20 where element.exists { Thread.sleep(forTimeInterval: 0.25) }
         XCTAssertFalse(element.exists, what)
@@ -72,6 +102,8 @@ final class ExplorePanelJourneyTests: SimTestCase {
         XCTAssertEqual(restingHandle(), high, accuracy: 2, "the panel stayed up")
         XCTAssertTrue(!title.exists || title.frame.minY < titleBefore - 20, "the list scrolled")
         XCTAssertTrue(map.exists)
+
+        bringTheListNearItsTop(title, top: titleBefore, low: low, high: high)
 
         // One long pull: the list comes back to its top, then the panel comes down.
         drag(from: CGVector(dx: 0.5, dy: 0.3), to: CGVector(dx: 0.5, dy: 0.95), "pull the panel down")

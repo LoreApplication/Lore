@@ -232,6 +232,41 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(m.phase, .done)
     }
 
+    /// "Not a night out" tapped by mistake: Undo brings the night back as it was left, and the one
+    /// that had come up is next. Answering that one instead is the end of the Undo.
+    func testUndoBringsBackANightJustSkipped() async throws {
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante) + photos(8, 21, at: dante)),
+                      places(dante))
+        await m.scan()
+        XCTAssertNil(m.undoableSkip)
+        m.setTitle("Mara's birthday")
+        await m.skip()
+        XCTAssertEqual(try card(m).date, "2026-12-05")
+        XCTAssertEqual(m.undoableSkip, "2026-12-08")
+
+        await m.undoSkip()
+        XCTAssertEqual(try card(m).date, "2026-12-08")
+        XCTAssertEqual(try card(m).title, "Mara's birthday")
+        XCTAssertTrue(store().dates.isEmpty)
+        XCTAssertNil(m.undoableSkip)
+
+        await m.skip()
+        await m.kept()
+        XCTAssertNil(m.undoableSkip)
+        XCTAssertEqual(m.phase, .done)
+        XCTAssertEqual(store().dates, ["2026-12-08"])
+    }
+
+    /// The last night too, from the page that says that was all of them.
+    func testUndoFromTheLastPage() async throws {
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante)), places(dante))
+        await m.scan()
+        await m.skip()
+        XCTAssertEqual(m.phase, .done)
+        await m.undoSkip()
+        XCTAssertEqual(try card(m).date, "2026-12-05")
+    }
+
     func testSkippedNightsComeBackOnlyWhenAskedFor() async throws {
         let library = FakePhotos(.allowed, photos(5, 21, at: dante))
         let first = model(FakeCalendar(.denied), library, places(dante))

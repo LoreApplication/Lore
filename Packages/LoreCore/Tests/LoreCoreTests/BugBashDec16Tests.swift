@@ -38,6 +38,15 @@ final class BugBashDec16Tests: XCTestCase {
         XCTAssertTrue(requests.isCurrent(second))
     }
 
+    // MARK: Photo pager after "Delete photo"
+
+    func testPagerGoesToTheNextPhotoAfterADelete() {
+        XCTAssertEqual(photoPagerIndex(afterDeleting: 1, from: [0, 1, 2]), 2)
+        XCTAssertEqual(photoPagerIndex(afterDeleting: 2, from: [0, 1, 2]), 1, "the last one: the one before it")
+        XCTAssertEqual(photoPagerIndex(afterDeleting: 2, from: [0, 2, 3]), 3, "one deleted earlier stays gone")
+        XCTAssertNil(photoPagerIndex(afterDeleting: 0, from: [0]), "the only one: the pager closes")
+    }
+
     // MARK: Photo pager after "Set as cover" (`photoPagerIndex`)
 
     /// On photo C of [A, B, C, D], Set as cover moves C to the front. The pager stayed at

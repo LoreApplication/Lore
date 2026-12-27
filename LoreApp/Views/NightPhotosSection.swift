@@ -422,6 +422,10 @@ private struct SignedPhotoReload<Key: Equatable>: ViewModifier {
                     round &+= 1
                 }
             }
+            // One of your photos was deleted: every screen that could show it loads again.
+            .onReceive(NotificationCenter.default.publisher(for: NightPhotoDeletion.deleted)) { _ in
+                round &+= 1
+            }
             .onReceive(NotificationCenter.default.publisher(for: SignedPhotoFailure.notification)) { _ in
                 Task { @MainActor in
                     guard inFront(),
@@ -499,7 +503,7 @@ struct PhotoPage: Identifiable {
 /// Full-screen, swipeable viewer for a set of photos: uploaded ones by URL, or any other pages
 /// (the photos on the phone that "Add past nights" shows). With `cover` (your own night's
 /// uploaded photos only) it has "Set as cover" under the photo, or "Cover ★" on the photo that
-/// already is the cover.
+/// already is the cover, and "Delete photo" beside it.
 struct PhotoPagerView: View {
     let count: Int
     private let page: (Int) -> AnyView
@@ -507,6 +511,8 @@ struct PhotoPagerView: View {
     private let urls: [String]
     private let cover: NightCoverControl?
     @State private var index: Int
+    /// Photos deleted here, gone at once: the screen behind takes a moment to load its list again.
+    @State private var deleted: Set<String> = []
     @Environment(\.dismiss) private var dismiss
     /// The close circle grows with its glyph so the xmark never spills out of it.
     @ScaledMetric(relativeTo: .body) private var closeSize: CGFloat = 36
@@ -545,6 +551,18 @@ struct PhotoPagerView: View {
         })
     }
 
+    /// The positions still shown.
+    private var pages: [Int] {
+        (0..<count).filter { !urls.indices.contains($0) || !deleted.contains(urls[$0]) }
+    }
+
+    private func photoDeleted(_ url: String) {
+        guard let at = urls.firstIndex(of: url) else { return }
+        guard let next = photoPagerIndex(afterDeleting: at, from: pages) else { return dismiss() }
+        if index == at { index = next }
+        deleted.insert(url)
+    }
+
     static var couldNotLoad: some View {
         Label("Couldn't load this photo", systemImage: "exclamationmark.triangle")
             .font(.footnote)
@@ -556,16 +574,16 @@ struct PhotoPagerView: View {
             Color.black.ignoresSafeArea()
 
             TabView(selection: swiped) {
-                ForEach(0..<count, id: \.self) { i in
+                ForEach(pages, id: \.self) { i in
                     page(i)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .tag(i)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: count > 1 ? .always : .never))
+            .tabViewStyle(.page(indexDisplayMode: pages.count > 1 ? .always : .never))
 
             HStack {
-                Text("\(index + 1) of \(count)")
+                Text("\((pages.firstIndex(of: index) ?? 0) + 1) of \(pages.count)")
                     .font(.subheadline)
                     .monospacedDigit()
                     // Plain white, like the close X: secondary grey was dim on the black.
@@ -584,10 +602,10 @@ struct PhotoPagerView: View {
             .padding(.top, 8)
 
             if let cover, urls.indices.contains(index) {
-                CoverPagerBar(cover: cover, url: urls[index])
+                CoverPagerBar(cover: cover, url: urls[index], onDeleted: photoDeleted)
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     // Clear of the page dots.
-                    .padding(.bottom, count > 1 ? 36 : Theme.spaceLG)
+                    .padding(.bottom, pages.count > 1 ? 36 : Theme.spaceLG)
             }
         }
         .foregroundStyle(.white)
@@ -802,56 +820,144 @@ final class NightCoverStore: ObservableObject {
     }
 }
 
-/// The pager's bar: "Set as cover", or "Cover ★" on the cover, and the notice after a failed save.
+/// Deletes a photo from your own night. Only once the server has: until then, and if it fails, the
+/// photo stays, with a line saying so.
+@MainActor
+final class NightPhotoDeletion: ObservableObject {
+    /// Posted once a photo is gone from the server.
+    static let deleted = Notification.Name("LoreNightPhotoDeleted")
+
+    /// The photo being deleted.
+    @Published private(set) var deleting: String? = nil
+    /// The photo that couldn't be.
+    @Published private(set) var failed: String? = nil
+    private let send: (String, String) async throws -> Void
+
+    init(send: @escaping (String, String) async throws -> Void = {
+        try await SupabaseAPI.shared.deleteNightPhoto(nightId: $0, photoId: $1)
+    }) {
+        self.send = send
+    }
+
+    /// Returns whether the photo is gone. One at a time.
+    func delete(photoId: String, nightId: String) async -> Bool {
+        guard deleting == nil else { return false }
+        deleting = photoId
+        failed = nil
+        defer { deleting = nil }
+        do {
+            try await send(nightId, photoId)
+        } catch {
+            // A failed request is already reported by `SupabaseAPI.send`.
+            failed = photoId
+            UIAccessibility.post(notification: .announcement, argument: SupabaseAPI.photoNotDeleted)
+            return false
+        }
+        NotificationCenter.default.post(name: Self.deleted, object: nil)
+        UIAccessibility.post(notification: .announcement, argument: DeletePhotoCopy.done)
+        return true
+    }
+}
+
+enum DeletePhotoCopy {
+    static let action = "Delete photo"
+    static let deleting = "Deleting…"
+    static let title = "Delete this photo?"
+    static let message = "It comes off this night for good."
+    static let done = "Photo deleted"
+}
+
+/// The pager's bar: "Set as cover", or "Cover ★" on the cover, with "Delete photo" beside it, and
+/// the notice after either fails.
 private struct CoverPagerBar: View {
     let cover: NightCoverControl
     let url: String
+    let onDeleted: (String) -> Void
     @ObservedObject private var store = NightCoverStore.shared
+    @StateObject private var deletion = NightPhotoDeletion()
+    @State private var confirming = false
 
     var body: some View {
-        if cover.isOwner, store.available, let photoId = cover.photoId(for: url) {
+        if cover.isOwner, let photoId = cover.photoId(for: url) {
             let isCover = cover.isCover(url, chosen: store.chosen(for: cover.nightId))
             VStack(spacing: Theme.spaceSM) {
-                if let notice = store.notice, notice.nightId == cover.nightId.lowercased() {
-                    Text(notice.text)
-                        .font(Theme.caption)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
-                        .background(.ultraThinMaterial, in: Capsule())
+                if deletion.failed == photoId {
+                    noticeText(SupabaseAPI.photoNotDeleted)
+                } else if let notice = store.notice, notice.nightId == cover.nightId.lowercased() {
+                    noticeText(notice.text)
                         .task(id: notice.id) {
                             try? await Task.sleep(nanoseconds: 2_500_000_000)
                             store.dismiss(notice)
                         }
-                        .accessibilityAddTraits(.isStaticText)
                 }
-                if isCover {
-                    Text("Cover ★")
-                        .font(Theme.body).fontWeight(.semibold)
-                        .padding(.horizontal, Theme.spaceLG)
-                        .minTapTarget()
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .accessibilityLabel("Cover photo")
-                } else {
-                    Button {
-                        FaceliftHaptics.play(RevealHaptic.light)
-                        Task { await store.setCover(nightId: cover.nightId, photoId: photoId) }
-                    } label: {
-                        Text("Set as cover")
-                            .font(Theme.body).fontWeight(.semibold)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, Theme.spaceLG)
-                            .minTapTarget()
-                            .background(.ultraThinMaterial, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Shows this photo first on your profile and night card")
+                // Side by side, or one under the other when both don't fit at a large text size.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.spaceSM) { buttons(photoId, isCover: isCover) }
+                    VStack(spacing: Theme.spaceSM) { buttons(photoId, isCover: isCover) }
                 }
             }
             .padding(.horizontal, Theme.spaceLG)
             .animation(.easeOut(duration: 0.15), value: isCover)
+            .confirmationDialog(DeletePhotoCopy.title, isPresented: $confirming, titleVisibility: .visible) {
+                Button(DeletePhotoCopy.action, role: .destructive) { delete(photoId) }
+            } message: {
+                Text(DeletePhotoCopy.message)
+            }
         }
+    }
+
+    private func delete(_ photoId: String) {
+        let gone = url
+        FaceliftHaptics.answer(adds: false)
+        Task { if await deletion.delete(photoId: photoId, nightId: cover.nightId) { onDeleted(gone) } }
+    }
+
+    private func noticeText(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.caption)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+            .background(.ultraThinMaterial, in: Capsule())
+            .accessibilityAddTraits(.isStaticText)
+    }
+
+    @ViewBuilder
+    private func buttons(_ photoId: String, isCover: Bool) -> some View {
+        if store.available {
+            if isCover {
+                Text("Cover ★")
+                    .font(Theme.body).fontWeight(.semibold)
+                    .padding(.horizontal, Theme.spaceLG)
+                    .minTapTarget()
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .accessibilityLabel("Cover photo")
+            } else {
+                Button {
+                    FaceliftHaptics.play(RevealHaptic.light)
+                    Task { await store.setCover(nightId: cover.nightId, photoId: photoId) }
+                } label: {
+                    capsule("Set as cover")
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows this photo first on your profile and night card")
+            }
+        }
+        Button { confirming = true } label: {
+            capsule(deletion.deleting == nil ? DeletePhotoCopy.action : DeletePhotoCopy.deleting)
+        }
+        .buttonStyle(.plain)
+        .disabled(deletion.deleting != nil)
+        .accessibilityIdentifier("photo.delete")
+    }
+
+    private func capsule(_ title: String) -> some View {
+        Text(title)
+            .font(Theme.body).fontWeight(.semibold)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, Theme.spaceLG)
+            .minTapTarget()
+            .background(.ultraThinMaterial, in: Capsule())
     }
 }
 

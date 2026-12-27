@@ -206,6 +206,7 @@ struct SkippedNightStore {
 
     var dates: Set<String> { Set(defaults.stringArray(forKey: key) ?? []) }
     func add(_ date: String) { defaults.set(dates.union([date]).sorted(), forKey: key) }
+    func remove(_ date: String) { defaults.set(dates.subtracting([date]).sorted(), forKey: key) }
     func clear() { defaults.removeObject(forKey: key) }
 }
 
@@ -607,6 +608,14 @@ final class NightImportModel: ObservableObject {
     private let edits: ImportEditStore
     /// The night on the card as it was suggested.
     private var original: ImportCard?
+    /// The last "Not a night out", which Undo brings back. Until the next night is answered.
+    private struct Skipped {
+        let night: SuggestedNight
+        let edits: ImportCardEdits?
+    }
+    @Published private var lastSkipped: Skipped?
+    /// The night Undo would bring back. Nil while the next one is still being looked up.
+    var undoableSkip: String? { phase == .working ? nil : lastSkipped?.night.date }
     private let now: () -> Date
     /// The phone's, for events that don't say where they were.
     private let timeZone: TimeZone
@@ -757,6 +766,7 @@ final class NightImportModel: ObservableObject {
         self.known = Set(known)
         phase = .working
         account = skipped.userId()
+        lastSkipped = nil
         turnedUp = 0
         suggested = []
         await read(since: oldest)
@@ -849,13 +859,28 @@ final class NightImportModel: ObservableObject {
         skipped.add(card.date)
         // A skipped night's answers are forgotten: nothing about it is ever sent.
         feedback?.discard(nightDate: card.date)
+        let left = edits.all[card.date]
+        lastSkipped = queue.first { $0.date == card.date }.map { Skipped(night: $0, edits: left) }
         await finishCard(card)
+    }
+
+    /// "Undo" after "Not a night out": the night is on the card again, as it was left. The one that
+    /// had come up since is next.
+    func undoSkip() async {
+        guard let back = lastSkipped, undoableSkip != nil else { return }
+        lastSkipped = nil
+        skipped.remove(back.night.date)
+        edits.save(back.edits, for: back.night.date)
+        if case .card = phase { turnedUp -= 1 }
+        queue.insert(back.night, at: 0)
+        await showNext()
     }
 
     /// The card's night was ranked and saved.
     func kept() async {
         guard case .card(let card) = phase else { return }
         keptCount += 1
+        lastSkipped = nil
         await finishCard(card)
     }
 

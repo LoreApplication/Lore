@@ -60,6 +60,17 @@ struct ImportNightsView: View {
             }
             screen
                 .safeAreaInset(edge: .bottom, spacing: 0) { missedPhotosLine }
+                // "Not a night out", tapped by mistake. At the top, so the buttons stay where they are
+                // for someone tapping through a few.
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if let date = imports.undoableSkip, !preparing {
+                        LNRemovedLine(name: ImportCardView.dateLine(date)) {
+                            FaceliftHaptics.answer()
+                            Task { await imports.undoSkip() }
+                        }
+                        .accessibilityIdentifier("import.undoSkip")
+                    }
+                }
                 .padding(AddFlowView.edgePadding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }

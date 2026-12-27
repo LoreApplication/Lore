@@ -217,6 +217,13 @@ extension SimTestCase {
                 Thread.sleep(forTimeInterval: 1.5)
                 continue
             }
+            // Once ever, after the first night: the page about Always and motion.
+            let notNow = button("always.notNow")
+            if notNow.exists {
+                tap(notNow, "Not now on the page about Always")
+                Thread.sleep(forTimeInterval: 1.5)
+                continue
+            }
             // Then the end page (#366): the card, the web moment and rewards, one Done.
             let endDone = button("share.done")
             if endDone.exists {

@@ -231,7 +231,10 @@ struct AddFlowView: View {
                         .padding(.horizontal, LN.edge).padding(.top, 6).padding(.bottom, 8)
                 }
             case "always":
-                AlwaysLocationPage(onContinue: askAlways)
+                AlwaysLocationPage(onContinue: askAlways, onNotNow: {
+                    PermissionNudgeStore().update { $0.declineAlways(at: Date()) }
+                    isPresented = false
+                })
             case "moment":
                 if let page = momentPage {
                     RankMomentPage(data: page, onDone: {
@@ -277,6 +280,8 @@ struct AddFlowView: View {
             if phase == "who", sharer.nightId != flow.result?.nightId {
                 startWhoSuggestions()
             }
+            // An Only me night has no "Who was there?", but it's still that weekend's night.
+            if phase == "who" || (phase == "reveal" && !asksWhoWasThere) { addWeekendPicks() }
             if phase == "share" { loadRewards() }
         }
         // Someone taken off here is never pre-picked again.
@@ -319,6 +324,29 @@ struct AddFlowView: View {
                                isLinkPending: { nightId.map { model.willLink($0) } ?? false })
         }
         pickPlanJoiners()
+    }
+
+    /// Who you said you went out with last weekend (sign-up) is on that weekend's night already, once.
+    /// Nothing goes to anyone: each can be tapped off, and Done saves whoever is left.
+    private func addWeekendPicks() {
+        guard !flow.isImport, flow.taggedFromNightId == nil, let result = flow.result,
+              let picks = WeekendPicksStore().take(for: result.date.isEmpty ? flow.date : result.date,
+                                                   userId: SupabaseAPI.shared.userId),
+              asksWhoWasThere else { return }
+        let people = picks.adding(to: WhoPeople(person: flow.person, tagged: tagged),
+                                  blockedIds: SupabaseAPI.shared.blockedIds)
+        tagged = people.tagged
+        flow.person = people.person
+        let names = picks.people.filter { $0.friend == nil && $0.contactId != nil }
+        guard !names.isEmpty, ContactSync.permissionStatus().canRead else { return }
+        Task { @MainActor in
+            // Their numbers, for the Send that's yours to tap. Read on the phone.
+            let contacts = await ContactSync.fetchContacts()
+            for person in names where !whoPicked.contains(where: { $0.key == whoKey(person.name) }) {
+                guard let card = contacts.first(where: { $0.id == person.contactId }) else { continue }
+                whoPicked.append(PendingPerson(name: person.name, phone: card.phone))
+            }
+        }
     }
 
     /// The people picked who aren't on Lore, for "Search for someone": those still on the night, with
@@ -444,7 +472,7 @@ struct AddFlowView: View {
         flow.phase = "always"
     }
 
-    /// The page about Always comes after this night, once ever (`PermissionNudgeRule.offersAlways`).
+    /// The page about Always and motion comes after this night, once ever (`PermissionNudgeRule.offersAlways`).
     /// Not when this night had another moment of its own, or one opens as the flow closes: What's
     /// New, New Year's and its Hall of Fame pack.
     private var offersAlways: Bool {
@@ -459,13 +487,13 @@ struct AddFlowView: View {
             now: Date())
     }
 
-    /// Closes the flow. iOS's prompt waits for the sheet to go, so it's over the app.
+    /// Closes the flow. iOS's prompts wait for the sheet to go, so they're over the app.
     private func askAlways() {
         PermissionNudgeStore().update { $0.answerAlways(at: Date()) }
         isPresented = false
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 700_000_000)
-            LocationManager.shared.askFromNudge()
+            await AlwaysThenMotion.ask()
         }
     }
 

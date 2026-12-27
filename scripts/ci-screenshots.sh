@@ -90,10 +90,10 @@ hof-profile hof-profile-dark hof-profile-friend hof-card hof-feed hof-feed-dark 
 intro-stack intro-ranked intro-fold intro-faces intro-end intro-reduced
 intro-stack-dark intro-ranked-dark intro-fold-dark intro-faces-dark intro-end-dark intro-reduced-dark
 perm-people perm-people-later perm-people-found perm-people-all perm-people-limited perm-people-goto
-perm-people-goto-picked perm-places perm-places-later perm-motion perm-motion-later perm-notify perm-notify-on perm-notify-off
+perm-people-goto-picked perm-people-goto-search perm-places perm-places-later perm-notify perm-notify-on perm-notify-off
 perm-people-dark perm-people-later-dark perm-people-found-dark perm-people-all-dark
-perm-people-limited-dark perm-people-goto-dark perm-people-goto-picked-dark perm-places-dark
-perm-places-later-dark perm-motion-dark perm-motion-later-dark
+perm-people-limited-dark perm-people-goto-dark perm-people-goto-picked-dark perm-people-goto-search-dark perm-places-dark
+perm-places-later-dark
 perm-notify-dark perm-notify-on-dark perm-notify-off-dark
 nudge-location nudge-location-off nudge-motion nudge-notifications nudge-always nudge-location-dark nudge-location-off-dark nudge-motion-dark nudge-notifications-dark nudge-always-dark
 lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-evening-dark lognight-earlier-dark lognight-drag-dark lognight-time-dark lognight-time-drag-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-photos-dark lognight-photos-added-dark lognight-photos-empty-dark lognight-photos-off-dark lognight-gut-dark lognight-gut-guess-dark
@@ -115,8 +115,8 @@ week-sat-feed-dark
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
 week-mon-feed week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
 feed-mix feed-mix-dark feed-mix@2 nights-together nights-together-dark
-guide-feed guide-plan guide-people guide-lit guide-sky guide-sky-new guide-log guide-log-first
-guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark guide-log-dark guide-log-first-dark tips tips-dark
+guide-feed guide-plan guide-people guide-lit guide-sky guide-sky-new guide-log guide-log-first guide-build
+guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark guide-log-dark guide-log-first-dark guide-build-dark tips tips-dark
 night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
 share-card-sky share-card-sky-dark
 story-card story-card-bright story-card-none story-card-many story-card-long story-card-solo

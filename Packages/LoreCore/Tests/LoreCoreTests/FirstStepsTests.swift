@@ -71,6 +71,7 @@ final class FirstStepsTests: XCTestCase {
                 case .plan(.tonight): XCTAssertTrue((6...7).contains(parts.weekday!) && parts.hour! >= 7)
                 case .plan: XCTAssertGreaterThanOrEqual(parts.hour!, 7, "no plans while the night is still going")
                 case .foundNights: XCTFail("none were found")
+                case .build: XCTFail("nobody was picked")
                 case .people: break
                 }
             }
@@ -240,10 +241,10 @@ final class FirstStepsTests: XCTestCase {
         let feed = try String(contentsOf: root.appendingPathComponent("LoreApp/Views/FeedView.swift"), encoding: .utf8)
         XCTAssertTrue(feed.contains("if topCard == .joined { JoinedLinkCards("))
         XCTAssertTrue(feed.contains("if topCard == .lastNight { leadCard }"))
+        // Nor while a first-open tip is up (`FirstTip`).
         XCTAssertTrue(feed.contains("showsGuide: topCard == .guide && !tipIsUp"))
         XCTAssertTrue(feed.contains("if topCard == .logNight, !tipIsUp, let logCard {"))
         XCTAssertTrue(feed.contains("!firstSteps.isActive, topCard == nil, !tipIsUp { WeekAddRow("))
-        // The feed's first-open tip counts as one of them: the questions wait until it's gone.
         // Inviting and finding friends wait for it too: a new feed had three filled buttons at once.
         XCTAssertTrue(feed.contains("if topCard == nil, !tipIsUp { inviteAndFindFriends }"))
         XCTAssertTrue(feed.contains("if topCard == nil, !tipIsUp {\n            FeedFirstRunCard("))
@@ -251,7 +252,7 @@ final class FirstStepsTests: XCTestCase {
     }
 
     func testTheCopyHasNoCountsOrPressure() {
-        let questions: [GuideQuestion] = [.foundNights, .lastNight("2026-11-20"), .weekend(["2026-11-13"]),
+        let questions: [GuideQuestion] = [.build(with: "Sam and Ava", nights: ["2026-11-14"]), .foundNights, .lastNight("2026-11-20"), .weekend(["2026-11-13"]),
                                           .plan(.tonight), .plan(.weekend), .plan(.nextWeekend),
                                           .people]
         for q in questions {

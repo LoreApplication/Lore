@@ -6,7 +6,7 @@ import LoreCore
 
 /// First run's steps 4 to 6 in the app: the real SHA-256 test vectors, the people step on fake
 /// contacts and a fake server (only hashes are sent), Follow all, the five-pick limit, step 5's
-/// While Using then Always, no location ask at a first run's sign-up, and Not now on
+/// While Using only, no location ask at a first run's sign-up, and Not now on
 /// notifications. All offline.
 @MainActor
 final class PermissionStepsAppTests: XCTestCase {
@@ -66,7 +66,6 @@ final class PermissionStepsAppTests: XCTestCase {
         s.follow = { id in rec.followed.append(id); return .following }
         s.unfollow = { id in rec.unfollowed.append(id); return true }
         s.cancelRequest = { id in rec.cancelled.append(id); return true }
-        s.inviteCode = { "ABC234" }
         return s
     }
 
@@ -87,9 +86,6 @@ final class PermissionStepsAppTests: XCTestCase {
         // Names come from the contact card on the phone, not from the server.
         XCTAssertEqual(model.foundPeople.map(\.name), ["Sam Park", "Ava Brooks"])
         XCTAssertEqual(model.foundPeople.map(\.detail), ["@sam.k", "@ava"])
-        // The go-to grid: on Lore first, then the rest; Dana has Send.
-        XCTAssertEqual(model.gridPeople.map(\.name), ["Sam Park", "Ava Brooks", "Dana Cole"])
-        XCTAssertEqual(model.gridPeople.last?.phone, "555-201-0009")
     }
 
     func testFollowAllFollowsEveryoneNotFollowedYet() async {
@@ -242,7 +238,7 @@ final class PermissionStepsAppTests: XCTestCase {
         await model.findMyPeople()
         model.send(.next)
         XCTAssertEqual(model.screen, .peopleGoTo)
-        let people = (0..<6).map { PermPerson(key: "k\($0)", name: "Person \($0)", detail: "", userId: nil, phone: nil) }
+        let people = (0..<6).map { PermPerson(key: "k\($0)", name: "Person \($0)", detail: "", userId: nil) }
         for p in people { model.togglePick(p) }
         XCTAssertEqual(model.pick.picked, ["k0", "k1", "k2", "k3", "k4"])
         XCTAssertEqual(model.toast, PermissionStepsCopy.goToFull)
@@ -250,18 +246,73 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertEqual(model.screen, .placesPrime)
     }
 
-    func testSendTextsTheNightLinkOrThePlainInvite() async {
+    /// The pick used to open on the first people in the address book. Now only people already on Lore
+    /// show without a search.
+    func testContactsShowOnlyWhenSearchedFor() async {
         let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
-        let dana = PermPerson(key: "contact:card-dana", name: "Dana Cole", detail: "", userId: nil, phone: "555-201-0009")
-        let plain = await model.draft(for: dana)
-        XCTAssertEqual(plain?.recipients, ["555-201-0009"])
-        XCTAssertEqual(plain?.message, Invite.message(code: "ABC234"))
+        model.userId = { nil }
+        await model.findMyPeople()
+        model.send(.next)
+        XCTAssertEqual(model.goToOnLore.map(\.name), ["Sam Park", "Ava Brooks"], "Dana isn't on Lore: never offered")
+        XCTAssertEqual(model.goToMatches, [])
+        model.goToQuery = "d"
+        XCTAssertEqual(model.goToMatches, [])
+        model.goToQuery = "co"
+        XCTAssertEqual(model.goToMatches.map(\.name), ["Dana Cole"])
+    }
 
-        model.latestNightLink = { "https://loreapplication.github.io/Lore/invite.html?night=1" }
-        let night = await model.draft(for: dana)
-        XCTAssertEqual(night?.message, PermissionStepsCopy.nightInvite + "\nhttps://loreapplication.github.io/Lore/invite.html?night=1")
-        if let night { model.messageFinished(night, sent: true) }
-        XCTAssertTrue(model.sent.contains("contact:card-dana"))
+    func testPickingFromTheSearchClearsItForTheNextName() async throws {
+        let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
+        model.userId = { nil }
+        await model.findMyPeople()
+        model.send(.next)
+        model.goToQuery = "dana"
+        model.pickFromSearch(try XCTUnwrap(model.goToMatches.first))
+        XCTAssertEqual(model.goToQuery, "")
+        XCTAssertEqual(model.pickedPeople.map(\.name), ["Dana Cole"])
+        // Return picks the only match.
+        model.goToQuery = "sam"
+        model.submitGoToSearch()
+        XCTAssertEqual(model.pickedPeople.map(\.name), ["Dana Cole", "Sam Park"])
+        XCTAssertEqual(model.goToOnLore.map(\.name), ["Ava Brooks"], "picked: with the picks instead")
+        // A tap on a picked face takes them off.
+        model.togglePick(model.pickedPeople[0])
+        XCTAssertEqual(model.pickedPeople.map(\.name), ["Sam Park"])
+    }
+
+    /// Done keeps them on the phone for last weekend's night, with no number, and sends nothing.
+    func testDoneKeepsThemForTheNightAndSendsNothing() async throws {
+        let suite = "weekend-picks-steps"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let rec = Recorder()
+        let model = PermissionStepsModel(flow: fresh, services: services(rec))
+        model.userId = { "u1" }
+        model.weekendPicks = WeekendPicksStore(defaults: defaults)
+        await model.findMyPeople()
+        let sentToMatch = rec.sent
+        model.send(.next)
+        await model.finishGoTo(reduceMotion: true)
+        XCTAssertEqual(model.screen, .peopleGoTo, "nobody picked yet")
+        XCTAssertEqual(model.toast, PermissionStepsCopy.goToNobodyYet)
+        model.goToQuery = "dana"
+        model.pickFromSearch(try XCTUnwrap(model.goToMatches.first))
+        model.togglePick(try XCTUnwrap(model.goToOnLore.first))
+        await model.finishGoTo(reduceMotion: true)
+        XCTAssertEqual(model.screen, .placesPrime)
+        let kept = try XCTUnwrap(WeekendPicksStore(defaults: defaults).load(userId: "u1"))
+        XCTAssertEqual(kept.people, [
+            WeekendPicks.Person(name: "Dana Cole", contactId: "card-dana"),
+            WeekendPicks.Person(name: "Sam Park", userId: sam, username: "sam.k", displayName: "Sam"),
+        ])
+        XCTAssertEqual(rec.sent, sentToMatch, "nothing more goes out")
+        XCTAssertEqual(rec.followed, [])
+    }
+
+    func testTheKeyboardsTopEdge() {
+        XCTAssertEqual(PermissionStepsView.keyboardTop(endFrame: CGRect(x: 0, y: 516, width: 393, height: 336), screenHeight: 852), 516)
+        XCTAssertNil(PermissionStepsView.keyboardTop(endFrame: CGRect(x: 0, y: 852, width: 393, height: 336), screenHeight: 852))
+        XCTAssertNil(PermissionStepsView.keyboardTop(endFrame: .zero, screenHeight: 852))
     }
 
     func testBackStepsThroughHistory() {
@@ -328,7 +379,7 @@ final class PermissionStepsAppTests: XCTestCase {
     }
 }
 
-/// Step 5: While Using, then Always straight after (Ben's pick), and no ask at a first run's
+/// Step 5: While Using and nothing else (Noah, Dec 27 2026), and no ask at a first run's
 /// sign-up, so the step's own screen comes first.
 @MainActor
 final class FirstRunLocationAskTests: XCTestCase {
@@ -365,21 +416,21 @@ final class FirstRunLocationAskTests: XCTestCase {
         XCTAssertEqual(fake.permissionRequests, 0, "step 5 asks, after its own screen")
     }
 
-    func testWhileUsingThenAlwaysRightAfter() {
+    /// Regression: sign-up asked for While Using, then Always, then motion. It's one ask now, whatever
+    /// iOS reports afterwards, at launch or back in front.
+    func testSignUpAsksForWhileUsingOnly() {
         let answers = location.authorizationAnswers
         XCTAssertTrue(location.requestForFirstRun())
         XCTAssertEqual(fake.permissionRequests, 1)
-        XCTAssertEqual(fake.alwaysRequests, 0)
 
         fake.authorizationStatus = .authorizedWhenInUse
         location.authorizationChanged(.authorizedWhenInUse)
-        XCTAssertEqual(fake.alwaysRequests, 1, "Always is asked straight after While Using")
-        XCTAssertTrue(store.systemPromptShown, "so the row never offers it again")
+        location.authorizationChanged(.authorizedWhenInUse)
+        location.sessionDidStart()
+        XCTAssertEqual(fake.alwaysRequests, 0)
+        XCTAssertFalse(store.systemPromptShown, "the page after the first night can still ask")
+        XCTAssertEqual(location.nudgeAccess, .whileUsing(canAskAlways: true))
         XCTAssertGreaterThan(location.authorizationAnswers, answers)
-
-        // iOS's Always answer doesn't ask a third time.
-        location.authorizationChanged(.authorizedAlways)
-        XCTAssertEqual(fake.alwaysRequests, 1)
     }
 
     func testDontAllowAsksNothingMore() {
@@ -394,7 +445,6 @@ final class FirstRunLocationAskTests: XCTestCase {
         fake.authorizationStatus = .authorizedWhenInUse
         XCTAssertFalse(location.requestForFirstRun())
         XCTAssertEqual(fake.permissionRequests, 0)
-        XCTAssertFalse(FirstRunLocationAsk.asksAlwaysNext(after: .authorizedAlways))
         XCTAssertEqual(FirstRunLocationAsk.answer(.denied), .denied)
         XCTAssertEqual(FirstRunLocationAsk.answer(.notDetermined), .notAsked)
     }

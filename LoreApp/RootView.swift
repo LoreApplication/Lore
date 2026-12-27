@@ -3744,18 +3744,12 @@ struct RootView: View {
         let flow = PermissionStepsFlow(
             contacts: PermissionStepsModel.answer(ContactSync.permissionStatus()),
             location: FirstRunLocationAsk.answer(LocationManager.shared.visits.authorizationStatus),
-            motion: MotionActivityReader.permission(),
             notifications: PermissionStepsModel.answer(notifications: PushManager.shared.status))
         let steps = PermissionStepsModel(flow: flow)
         // As `firstRunFinished` goes: on a friend's night, or New Year's Eve, it isn't the profile.
         steps.endsOnProfile = !cameForANight
             && NewYearsEveOnboarding.night(now: NewYearsClock.now(), calendar: .current,
                                            loggedNightDates: loggedNightDates) == nil
-        let latest = model.db.evenings.values.max { $0.date < $1.date }?.id
-        steps.latestNightLink = {
-            guard let latest, let night = try? await SupabaseAPI.shared.fetchLinkedNight(id: latest) else { return nil }
-            return night.shareURL(viewerId: SupabaseAPI.shared.userId, blockedIds: SupabaseAPI.shared.blockedIds)?.absoluteString
-        }
         return PermissionStepsView(model: steps, myName: auth.currentUsername,
                                    onBack: onBack,
                                    onFinish: {

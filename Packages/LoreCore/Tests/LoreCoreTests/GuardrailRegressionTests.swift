@@ -152,8 +152,9 @@ final class GuardrailRegressionTests: XCTestCase {
     func testGuardrailDocAsksPermissionsInOnboarding() throws {
         let doc = try text("docs/emotion-guardrails.md")
         XCTAssertFalse(doc.contains("never at sign-up"), "the never-at-sign-up rule was overruled in Dec 2026")
-        XCTAssertTrue(doc.contains("**Contacts**, then location **While Using**, then **Always** right after it, then **notifications**"),
+        XCTAssertTrue(doc.contains("**Contacts**, then location **While Using**, then **notifications**"),
                       "the doc should give the onboarding order")
+        XCTAssertTrue(doc.contains("**Always** and motion wait for the first night"), "one location ask at sign-up")
         XCTAssertTrue(doc.contains("**Not now**"), "each permission screen has a guilt-free Not now")
     }
 }

@@ -7,7 +7,7 @@ A night link shares one night with anyone, on Lore or not. The public page shows
 | Web link (what gets shared) | `https://loreapplication.github.io/Lore/invite.html?night=<night id>#…` |
 | App link (the page's "Open in Lore") | `lore://night/<night id>` |
 | Built and read by | `NightLink` in `Packages/LoreCore/Sources/LoreCore/NightLink.swift` |
-| App screen | `LoreApp/Views/NightView.swift` |
+| App screen | `OpenedNightPage` in `LoreApp/Views/NightView.swift`: your own night's page, the full night for its followers and the people tagged, `NightView`'s public version for anyone else |
 
 The public page and the app must agree on this format. Change both together.
 

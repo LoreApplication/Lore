@@ -1690,6 +1690,8 @@ struct FeedNightSkyPage: View {
     let showScore: Bool
     let moment: NightSkyMoment
     let style: NightSkyV4Expand.Style
+    /// The link it was opened from, for "Ask Noah to add you". Nil: not from a link.
+    var link: NightViewModel?
     let onClose: () -> Void
 
     @State private var pager: PhotoPage?
@@ -1707,11 +1709,12 @@ struct FeedNightSkyPage: View {
     static let cardEdge: CGFloat = 16
 
     init(post: Binding<FeedPost>, showScore: Bool, moment: NightSkyMoment, style: NightSkyV4Expand.Style,
-         onClose: @escaping () -> Void) {
+         link: NightViewModel? = nil, onClose: @escaping () -> Void) {
         _post = post
         self.showScore = showScore
         self.moment = moment
         self.style = style
+        self.link = link
         self.onClose = onClose
         _shown = State(initialValue: NightSkyV4Expand.startsVisible(style))
     }
@@ -1802,6 +1805,10 @@ struct FeedNightSkyPage: View {
             FeedNightSkyStops(rows: stopRows)
                 .padding(.horizontal, Self.cardEdge)
                 .padding(.top, Theme.spaceXL)
+            if let link {
+                NightLinkAsk(model: link, viewerId: SupabaseAPI.shared.userId)
+                    .padding(.horizontal, Self.textEdge)
+            }
             FeedNightSkyPhotos(urls: photos)
                 .padding(.horizontal, Self.textEdge)
                 .padding(.top, Theme.spaceXL)

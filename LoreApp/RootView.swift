@@ -3204,7 +3204,8 @@ struct RootView: View {
                 scheduleWhatsNew()
             }) { night in
                 // A share link's token lets someone not on the night ask to be added (invite loop).
-                NightView(nightId: night.value, shareToken: auth.shareToken(forNight: night.value)).id(night.value)
+                OpenedNightPage(nightId: night.value, shareToken: auth.shareToken(forNight: night.value), model: model)
+                    .id(night.value)
             }
             .task(id: auth.pendingNightId) { await openPendingNight() }
             // A plan link: joins the plan, then says so.

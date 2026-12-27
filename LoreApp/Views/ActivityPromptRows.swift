@@ -425,7 +425,7 @@ struct ActivityPromptsHost: ViewModifier {
     @ViewBuilder private func screen(_ sheet: ActivityPromptSheet) -> some View {
         switch sheet {
         case .night(let id):
-            NightView(nightId: id)
+            OpenedNightPage(nightId: id, model: model)
         case .ownNight(let id):
             NightRecapView(eveningId: id, model: model, isPresented: isPresented)
         case .compare(let id):

@@ -263,7 +263,7 @@ struct PermissionNudgeShotScreen: View {
         case "nudge-location-off": log(location: .denied)
         case "nudge-motion": AutoDraftShotScreen.debrief(AutoDraftShots.draft(motion: .notAsked), auth: auth)
         case "nudge-notifications": end
-        case "nudge-always": AlwaysLocationPage(asksMotion: true, onContinue: {}, onNotNow: {})
+        case "nudge-always": AlwaysLocationPage(asksMotion: true, onContinue: {})
         default: EmptyView()
         }
     }

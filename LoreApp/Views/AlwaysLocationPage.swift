@@ -5,12 +5,13 @@ import LoreCore
 /// The add flow's one extra page, once ever per account: why Always and motion, then iOS's two prompts
 /// back to back (`PermissionNudgeRule.offersAlways`). Sign-up asks only for While Using (Noah, Dec 27
 /// 2026: three asks in a row was a lot). It comes after the night's own last page is done, so the night
-/// is saved, it's clear what this is for, and nothing waits on it.
+/// is saved, it's clear what this is for, and nothing waits on it. One button, which always goes on to
+/// iOS's prompts, where no is fine and the page says so: Apple turns away a page before its prompt that
+/// has a way past it, or a button that reads like its Allow (App Review 5.1.1(iv)).
 struct AlwaysLocationPage: View {
     /// iOS hasn't asked about motion yet, and this phone keeps it.
     var asksMotion = MotionActivityReader.permission() == .notAsked
     let onContinue: () -> Void
-    let onNotNow: () -> Void
 
     var body: some View {
         LNScreen {
@@ -41,13 +42,6 @@ struct AlwaysLocationPage: View {
                     .fixedSize(horizontal: false, vertical: true)
                 LNButton(title: PermissionNudgeCopy.alwaysPageButton, action: onContinue)
                     .accessibilityIdentifier("always.continue")
-                Button(action: onNotNow) {
-                    Text(PermissionNudgeCopy.close).ln(16, .semibold).foregroundColor(LN.text)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(LNPressStyle())
-                .accessibilityIdentifier("always.notNow")
             }
         }
         .background(LN.bg.ignoresSafeArea())

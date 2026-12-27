@@ -180,23 +180,14 @@ final class PermissionNudgeTests: XCTestCase {
         XCTAssertFalse(offers(log: log, at: now.addingTimeInterval(100 * day)))
     }
 
-    /// "Not now" on the page is the X: quiet for 30 days, one row after that, and never the page again.
-    func testNotNowOnThePageIsAnAnswer() {
-        var log = PermissionNudgeLog()
-        log.offerAlways(at: now)
-        log.declineAlways(at: now)
-        let whileUsing = PermissionNudgeAnswers(location: .whileUsing(canAskAlways: true))
-        let soon = now.addingTimeInterval(29 * day), later = now.addingTimeInterval(30 * day)
-        XCTAssertNil(nudge(.emptyNight(date: storedDayString(soon, timeZone: utc)), whileUsing, log, at: soon))
-        XCTAssertNotNil(nudge(.emptyNight(date: storedDayString(later, timeZone: utc)), whileUsing, log, at: later))
-        XCTAssertFalse(offers(log: log, at: later))
-    }
-
     /// Both asks and the reason for each are on the page before iOS's prompts.
     func testThePageSaysBothAsksAreComing() {
         XCTAssertEqual(PermissionNudgeCopy.alwaysPageNext(asksMotion: true),
-                       "Your iPhone asks about location, then motion, which tells a stop from the ride there.")
+                       "Your iPhone asks about location, then motion, which tells a stop from the ride there. You can say no to either.")
         XCTAssertFalse(PermissionNudgeCopy.alwaysPageNext(asksMotion: false).contains("motion"))
+        for motion in [true, false] {
+            XCTAssertTrue(PermissionNudgeCopy.alwaysPageNext(asksMotion: motion).contains("You can say no"))
+        }
         XCTAssertTrue(PermissionNudgeCopy.alwaysPageDetail.hasSuffix("Friends never see where you are."))
     }
 

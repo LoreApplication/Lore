@@ -231,10 +231,7 @@ struct AddFlowView: View {
                         .padding(.horizontal, LN.edge).padding(.top, 6).padding(.bottom, 8)
                 }
             case "always":
-                AlwaysLocationPage(onContinue: askAlways, onNotNow: {
-                    PermissionNudgeStore().update { $0.declineAlways(at: Date()) }
-                    isPresented = false
-                })
+                AlwaysLocationPage(onContinue: askAlways)
             case "moment":
                 if let page = momentPage {
                     RankMomentPage(data: page, onDone: {

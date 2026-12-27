@@ -92,20 +92,19 @@ final class PermissionNudgeAppTests: XCTestCase {
 
     // MARK: The page about Always
 
-    /// Continue goes to iOS's prompts, and Not now is as easy (Noah, Dec 27 2026).
+    /// Its one button goes to iOS's prompts, there's no way past them (App Review 5.1.1(iv)), and it says no is fine.
     func testThePageSaysWhyAndGoesToIOSsPrompt() throws {
-        var continued = 0, declined = 0
-        try ScreenElements.read(AlwaysLocationPage(asksMotion: true, onContinue: { continued += 1 }, onNotNow: { declined += 1 }),
+        var continued = 0
+        try ScreenElements.read(AlwaysLocationPage(asksMotion: true, onContinue: { continued += 1 }),
                                 height: XLLayoutProbe.phone.height) { elements in
             let labels = ScreenElements.labels(elements)
             XCTAssertTrue(labels.contains(PermissionNudgeCopy.alwaysPageDetail), "\(labels)")
             let go = try XCTUnwrap(ScreenElements.button(PermissionNudgeCopy.alwaysPageButton, in: elements))
             XCTAssertTrue(labels.contains(PermissionNudgeCopy.alwaysPageNext(asksMotion: true)), "\(labels)")
             XCTAssertTrue(go.accessibilityActivate())
-            XCTAssertTrue(try XCTUnwrap(ScreenElements.button(PermissionNudgeCopy.close, in: elements)).accessibilityActivate())
+            XCTAssertNil(ScreenElements.button(PermissionNudgeCopy.close, in: elements))
         }
         XCTAssertEqual(continued, 1)
-        XCTAssertEqual(declined, 1)
     }
 
     /// Motion waits until iOS's location prompt is answered.

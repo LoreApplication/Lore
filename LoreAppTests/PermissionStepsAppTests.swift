@@ -309,6 +309,13 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertEqual(rec.followed, [])
     }
 
+    func testThePickOpensReadyToTypeOnlyWithNoFacesToTap() {
+        XCTAssertTrue(PermissionStepsView.opensTyping(onLore: 0, picked: 0, voiceOver: false))
+        XCTAssertFalse(PermissionStepsView.opensTyping(onLore: 1, picked: 0, voiceOver: false))
+        XCTAssertFalse(PermissionStepsView.opensTyping(onLore: 0, picked: 2, voiceOver: false), "back on it, with people picked")
+        XCTAssertFalse(PermissionStepsView.opensTyping(onLore: 0, picked: 0, voiceOver: true))
+    }
+
     func testTheKeyboardsTopEdge() {
         XCTAssertEqual(PermissionStepsView.keyboardTop(endFrame: CGRect(x: 0, y: 516, width: 393, height: 336), screenHeight: 852), 516)
         XCTAssertNil(PermissionStepsView.keyboardTop(endFrame: CGRect(x: 0, y: 852, width: 393, height: 336), screenHeight: 852))

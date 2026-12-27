@@ -119,11 +119,6 @@ public struct PermissionNudgeLog: Codable, Equatable, Sendable {
         acts.append(Act(permission: .location, place: .night, at: now, closed: false))
     }
 
-    /// That page's "Not now". It counts like the X on location's row.
-    public mutating func declineAlways(at now: Date) {
-        acts.append(Act(permission: .location, place: .night, at: now, closed: true))
-    }
-
     /// The X on the row.
     public mutating func close(_ permission: NudgePermission, in moment: PermissionNudgeMoment, at now: Date) {
         acts.append(Act(permission: permission, place: moment.place, at: now, closed: true))
@@ -257,9 +252,9 @@ public enum PermissionNudgeCopy {
     public static let alwaysPageButton = "Continue"
     public static let alwaysPageTitle = "Let the next one fill itself in"
     public static let alwaysPageDetail = "Lore notes the places you stop, so your next night is ready in the morning. Friends never see where you are."
-    /// What comes next, and why motion.
+    /// What comes next, why motion, and that no is fine: the page has no way past iOS's prompts.
     public static func alwaysPageNext(asksMotion: Bool) -> String {
-        asksMotion ? "Your iPhone asks about location, then motion, which tells a stop from the ride there."
+        asksMotion ? "Your iPhone asks about location, then motion, which tells a stop from the ride there. You can say no to either."
             : "Your iPhone asks next. You can say no."
     }
 

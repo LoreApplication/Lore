@@ -1304,6 +1304,12 @@ struct PermissionStepsView: View {
                                               keyboardTop: top.map { Double($0) }))
     }
 
+    /// The pick opens ready to type when there's no face to tap: the page would be a lone field. Never
+    /// under VoiceOver, which reads the question first.
+    static func opensTyping(onLore: Int, picked: Int, voiceOver: Bool) -> Bool {
+        onLore == 0 && picked == 0 && !voiceOver
+    }
+
     /// Where the keyboard's top edge is, from its notification. Nil when it covers nothing.
     static func keyboardTop(endFrame: CGRect, screenHeight: CGFloat) -> CGFloat? {
         min(endFrame.height, screenHeight - endFrame.minY) > 0 ? endFrame.minY : nil
@@ -1423,6 +1429,14 @@ struct PermissionStepsView: View {
             }
         case .peopleLater:
             arrived = []
+        case .peopleGoTo:
+            // Screenshots show the page itself.
+            guard animates, Self.opensTyping(onLore: model.goToOnLore.count, picked: model.pickedPeople.count,
+                                             voiceOver: UIAccessibility.isVoiceOverRunning) else { return }
+            // Once the screen is in place.
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled, model.screen == .peopleGoTo else { return }
+            searchFocused = true
         case .placesPrime:
             dropped = []; labeled = []; skyShown = false
             if still {

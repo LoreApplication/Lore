@@ -294,7 +294,6 @@ struct AddFlowView: View {
             if phase == "who", sharer.nightId != flow.result?.nightId {
                 startWhoSuggestions()
             }
-            if phase == "who" { addWeekendPicks() }
             if phase == "share" { loadRewards() }
         }
         // Someone taken off here is never pre-picked again.
@@ -337,37 +336,6 @@ struct AddFlowView: View {
                                isLinkPending: { nightId.map { model.willLink($0) } ?? false })
         }
         pickPlanJoiners()
-    }
-
-    /// Who you said you went out with last weekend (sign-up) is on that weekend's night already, once.
-    /// Nothing goes to anyone: each can be tapped off, and Done saves whoever is left.
-    private func addWeekendPicks() {
-        guard let result = flow.result,
-              let picks = Self.takeWeekendPicks(for: flow, on: result.date.isEmpty ? flow.date : result.date,
-                                                from: WeekendPicksStore(), userId: SupabaseAPI.shared.userId)
-        else { return }
-        let people = picks.adding(to: WhoPeople(person: flow.person, tagged: tagged),
-                                  blockedIds: SupabaseAPI.shared.blockedIds)
-        tagged = people.tagged
-        flow.person = people.person
-        let names = picks.people.filter { $0.friend == nil && $0.contactId != nil }
-        guard !names.isEmpty, ContactSync.permissionStatus().canRead else { return }
-        Task { @MainActor in
-            // Their numbers, for the Send that's yours to tap. Read on the phone.
-            let contacts = await ContactSync.fetchContacts()
-            for person in names where !whoPicked.contains(where: { $0.key == whoKey(person.name) }) {
-                guard let card = contacts.first(where: { $0.id == person.contactId }) else { continue }
-                whoPicked.append(PendingPerson(name: person.name, phone: card.phone))
-            }
-        }
-    }
-
-    /// The picks for a night dated `night`, forgotten once taken. A night nobody can be added to (Only
-    /// me, a friend's, an imported one) leaves them for another night of that weekend.
-    static func takeWeekendPicks(for flow: FlowState, on night: String, from store: WeekendPicksStore,
-                                 userId: String?, now: Date = Date(), calendar: Calendar = .current) -> WeekendPicks? {
-        guard !flow.isImport, asksWhoWasThere(flow) else { return nil }
-        return store.take(for: night, userId: userId, now: now, calendar: calendar)
     }
 
     /// The people picked who aren't on Lore, for "Search for someone": those still on the night, with

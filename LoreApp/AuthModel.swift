@@ -78,7 +78,9 @@ final class AuthModel: ObservableObject {
     /// One line about an invite that couldn't be used, shown once (`InviterHost`).
     @Published var inviteNotice: String? = nil
     /// True while `claimPendingNight` runs, so it runs once at a time.
-    private var claimingNight = false
+    private(set) var claimingNight = false
+    /// The invite's night has been asked for since sign-in or launch.
+    private(set) var hasAskedForNight = false
     /// Set when `claimPendingNight` is asked again while it runs (an invite link that lands
     /// while the launch claim is still waiting on the phone claim): the run goes once more
     /// instead of dropping the new link's claim until the next launch.
@@ -268,7 +270,7 @@ final class AuthModel: ObservableObject {
         // claim starts first, with nothing stored yet) is claimed straight after it, not dropped.
         if claimingNight { claimAgain = true; return }
         claimingNight = true
-        defer { claimingNight = false }
+        defer { claimingNight = false; hasAskedForNight = true }
         repeat {
             claimAgain = false
             await claimPendingNightOnce(store: store, claim: claim, claimByPhone: claimByPhone)

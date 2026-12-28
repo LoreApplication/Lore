@@ -150,7 +150,7 @@ extension GuideQuestion {
     public var isSetup: Bool {
         switch self {
         case .plan, .people: return true
-        case .build, .foundNights, .lastNight, .weekend: return false
+        case .foundNights, .lastNight, .weekend: return false
         }
     }
 }

@@ -10,7 +10,8 @@ import XCTest
 /// 2. A fresh install (every launch wipes the phone) opens that link as `lore://invite/CODE?t=TOKEN`,
 ///    which is what the invite page's "Open in Lore" opens. Sign up comes up holding the night
 ///    (open sign-up: no code box; the link's code is sent with the sign-up).
-/// 3. Sam signs up and answers the 18+ check. The night is claimed: he's tagged on it, by Noah.
+/// 3. Sam signs up and answers the 18+ check. The night is claimed (he's tagged on it, by Noah) and opens
+///    at once; first run's steps follow when he closes it.
 /// 4. Sam sees the night in his feed as one he was at, adds it, and finds it in his Nights.
 /// 5. Noah opens Lore again: Sam is tagged on the night, and is in Your people.
 ///
@@ -109,12 +110,16 @@ final class InvitedFriendJourneyTests: SimTestCase {
             tap(signUp, "Sign up")
         }
         tap(adult, "I'm 18 or older")
-        let claimLine = settleNewAccount()
-        if let claimLine {
-            log("claim shown: \(claimLine)")
-        } else {
-            log("FINDING: no \"You were added to …\" after sign-up (the first-run screens may have covered it)")
-        }
+        // The night first, the moment the account exists: no step and no permission before it.
+        let later = button("Later")
+        wait(later, "Noah's night, before anything else", timeout: 40)
+        XCTAssertFalse(button("firstRun.next").exists, "first run's steps come after the night")
+        XCTAssertTrue(text(containing: Self.nightTitle).exists, "the night itself")
+        shot("sam-night-first")
+        tap(later, "Later")
+        wait(button("firstRun.next"), "then first run's steps", timeout: 20)
+        let claimLine = settleNewAccount() ?? "Noah added you to a night (sheet)"
+        log("claim shown: \(claimLine)")
 
         // 4. The night is in Sam's feed as one he was at; he adds it and it's in his Nights.
         goToTab("feed")

@@ -81,7 +81,7 @@ final class FeedExtrasTests: XCTestCase {
     func testOnlySettingUpIsASetupTip() {
         XCTAssertTrue(GuideQuestion.people.isSetup)
         XCTAssertTrue(GuideQuestion.plan(.tonight).isSetup)
-        for question in [GuideQuestion.lastNight("2026-12-27"), .weekend(["2026-12-25"]), .foundNights, .build(with: "Sam", nights: ["2026-12-26"])] {
+        for question in [GuideQuestion.lastNight("2026-12-27"), .weekend(["2026-12-25"]), .foundNights] {
             XCTAssertFalse(question.isSetup, "\(question) is about a real night")
         }
     }

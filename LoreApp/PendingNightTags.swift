@@ -356,6 +356,13 @@ struct PendingClaimStore {
         return token
     }
 
+    /// A token waits that `account` may claim.
+    func waits(for account: String?, now: Date = Date()) -> Bool {
+        guard current(now: now) != nil else { return false }
+        let owner = defaults.string(forKey: Self.accountKey) ?? ""
+        return owner.isEmpty || owner == account?.lowercased()
+    }
+
     /// Opened signed out and not yet anyone's: it is for the person signing up or in now, not for
     /// the account that was on this phone before them.
     var waitsForNextSignIn: Bool { defaults.string(forKey: Self.accountKey) == "" }

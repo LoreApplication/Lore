@@ -14,7 +14,7 @@ final class FirstStepsStore: ObservableObject {
     }
     /// Something RootView opens.
     enum Errand: Equatable {
-        case log(String), build([String]), pastNights, explore
+        case log(String), pastNights, explore
     }
     /// Find friends.
     enum Sheet: String, Identifiable {

@@ -89,6 +89,7 @@ place-photos place-photos-dark place-map place-map-dark place-new place-new-dark
 feed-cards feed-cards-dark night-page-scrolled night-page-scrolled-dark profile-v2-nights-dark activity-requests-dark
 hof-reveal-ask hof-reveal-ask-dark hof-reveal-marked hof-reveal-marked-dark hof-reveal-full hof-reveal-full-dark hof-swap hof-swap-dark hof-night hof-night-dark
 hof-profile hof-profile-dark hof-profile-friend hof-card hof-feed hof-feed-dark hof-orbs hof-orbs-dark
+ambassador-welcome ambassador-welcome-dark ambassador-own ambassador-own-dark ambassador-friend ambassador-friend-dark ambassador-private ambassador-private-dark ambassador-seals ambassador-seals-dark
 intro-stack intro-ranked intro-fold intro-faces intro-end intro-reduced
 intro-stack-dark intro-ranked-dark intro-fold-dark intro-faces-dark intro-end-dark intro-reduced-dark
 perm-people perm-people-later perm-people-found perm-people-all perm-people-limited perm-people-goto

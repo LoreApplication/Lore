@@ -187,10 +187,15 @@ struct HallOfFameOrb: View {
         let detail = HallOfFameSeal.detail(size: Double(size))
         return Canvas { ctx, box in
             ctx.scaleBy(x: box.width / 100, y: box.height / 100)
-            Self.draw(in: ctx, detail: detail)
+            SealArt.draw(.hallOfFame, in: ctx, detail: detail)
         }
     }
+}
 
+// MARK: - Drawing a seal
+
+/// Lore's seals: the Hall of Fame's gold one and an ambassador's (`SealStyle`), from the same drawing.
+enum SealArt {
     // Everything below is in the 100 x 100 box, centre 50, 50. Angles are degrees clockwise from
     // the right (90 is the bottom).
 
@@ -212,40 +217,39 @@ struct HallOfFameOrb: View {
         }
     }
 
-    private static func draw(in ctx: GraphicsContext, detail: HallOfFameSeal.Detail) {
+    static func draw(_ style: SealStyle, in ctx: GraphicsContext, detail: HallOfFameSeal.Detail) {
         let center = CGPoint(x: 50, y: 50)
         let bezel = circle(center, 45.5)
-        ctx.fill(bezel, with: .color(backing.opacity(0.94)))
-        // Heavier when small, so the gold ring survives at 18 pt.
-        ctx.stroke(bezel, with: .linearGradient(Gradient(stops: [
-            .init(color: Color(hex: "FFF0C4"), location: 0), .init(color: Color(hex: "ECC273"), location: 0.32),
-            .init(color: Color(hex: "C99642"), location: 0.68), .init(color: Color(hex: "F7D998"), location: 1),
-        ]), startPoint: CGPoint(x: 15.42, y: 11.78), endPoint: CGPoint(x: 84.58, y: 88.22)),
-                   lineWidth: detail == .small ? 5 : 2.3)
+        ctx.fill(bezel, with: .color(backing.opacity(style.backingOpacity)))
+        let ring = Gradient(stops: style.ring.map { .init(color: Color(hex: $0.hex), location: CGFloat($0.at)) })
+        // Heavier when small, so the ring survives at 18 pt.
+        ctx.stroke(bezel, with: .linearGradient(ring, startPoint: CGPoint(x: style.ringFrom.x, y: style.ringFrom.y),
+                                                endPoint: CGPoint(x: style.ringTo.x, y: style.ringTo.y)),
+                   lineWidth: CGFloat(detail == .small ? style.smallRingWidth : style.ringWidth))
         guard detail == .full else {
             drawStar(in: ctx, center: center, radius: 27)
             return
         }
-        ctx.stroke(circle(center, 36.8), with: .color(Color(hex: "E8C27A").opacity(0.82)), lineWidth: 0.9)
-        drawTicks(in: ctx)
-        drawLaurels(in: ctx)
+        ctx.stroke(circle(center, 36.8), with: .color(Color(hex: "E8C27A").opacity(style.innerRingOpacity)), lineWidth: 0.9)
+        drawTicks(style, in: ctx)
+        drawLaurels(style, in: ctx)
         drawStar(in: ctx, center: CGPoint(x: 50, y: 48), radius: 18.5)
-        drawLettering(in: ctx)
+        drawLettering(style, in: ctx)
     }
 
     /// Every 15 degrees but the bottom arc, where the lettering sits; longer at the compass points.
-    private static func drawTicks(in ctx: GraphicsContext) {
+    private static func drawTicks(_ style: SealStyle, in ctx: GraphicsContext) {
         for i in 0..<24 {
             let degrees = i * 15
-            if (42...138).contains(degrees) { continue }
+            if style.tickGap.contains(degrees) { continue }
             let cardinal = i % 6 == 0
-            ctx.stroke(line(point(cardinal ? 37.2 : 39.4, CGFloat(degrees)), point(42.8, CGFloat(degrees))),
-                       with: .color(Color(hex: cardinal ? "F8DDA0" : "E6C17A").opacity(cardinal ? 0.95 : 0.78)),
+            ctx.stroke(line(point(cardinal ? 37.2 : 39.4, CGFloat(degrees)), point(CGFloat(style.tickOuter), CGFloat(degrees))),
+                       with: .color(Color(hex: cardinal ? "F8DDA0" : "E6C17A").opacity(cardinal ? style.compassTickOpacity : style.tickOpacity)),
                        lineWidth: cardinal ? 1.2 : 0.85)
         }
     }
 
-    private static func drawLaurels(in ctx: GraphicsContext) {
+    private static func drawLaurels(_ style: SealStyle, in ctx: GraphicsContext) {
         for side in [CGFloat(-1), 1] {
             let p0 = CGPoint(x: 50 + side * 2.2, y: 77.5)
             let p1 = CGPoint(x: 50 + side * 31.5, y: 74.5)
@@ -253,7 +257,7 @@ struct HallOfFameOrb: View {
             var stem = Path()
             stem.move(to: p0)
             stem.addQuadCurve(to: p2, control: p1)
-            ctx.stroke(stem, with: .color(Color(hex: "EBC378").opacity(0.92)),
+            ctx.stroke(stem, with: .color(Color(hex: "EBC378").opacity(style.stemOpacity)),
                        style: StrokeStyle(lineWidth: 1.05, lineCap: .round))
             for i in 0..<7 {
                 let along = CGFloat(i) / 6
@@ -312,16 +316,16 @@ struct HallOfFameOrb: View {
         ctx.fill(heart, with: .color(backing))
     }
 
-    /// "HALL OF FAME" round the bottom, letters upright, between its two dots. Each letter is set
+    /// The word round the bottom, letters upright, between its two dots. Each letter is set
     /// on its own, turned to the arc (DM Mono: every letter is .6 em wide).
-    private static func drawLettering(in ctx: GraphicsContext) {
-        for degrees in [CGFloat(142), 38] {
-            ctx.fill(circle(point(40.9, degrees), 1), with: .color(Color(hex: "F8DDA0")))
+    private static func drawLettering(_ style: SealStyle, in ctx: GraphicsContext) {
+        for degrees in [90 + style.dotDegrees, 90 - style.dotDegrees].map({ CGFloat($0) }) {
+            ctx.fill(circle(point(CGFloat(style.dotRadius), degrees), 1), with: .color(Color(hex: "F8DDA0")))
         }
         let fontSize: CGFloat = 5.3
-        let radius: CGFloat = 42.3
-        let step = fontSize * 0.6 + 1.05
-        let letters = Array(HallOfFame.title.uppercased())
+        let radius = CGFloat(style.letterRadius)
+        let step = fontSize * 0.6 + CGFloat(style.letterSpace)
+        let letters = Array(style.word)
         let font: Font = UIFont(name: "DMMono-Medium", size: fontSize) != nil
             ? .custom("DMMono-Medium", fixedSize: fontSize)
             : .system(size: fontSize, weight: .semibold, design: .monospaced)
@@ -470,9 +474,16 @@ struct HallOfFameAskCard: View {
 
     private var motion: Bool { animates && !reduceMotion && !MotionEnv.still }
 
+    /// At the accessibility sizes the seal, the words and the pill are stacked: in one row the words
+    /// had about a third of the card.
+    private var layout: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 14))
+    }
+
     private func card(marked: Bool) -> some View {
         Button { toggle(marked) } label: {
-            HStack(spacing: 14) {
+            layout {
                 ZStack {
                     HallOfFameOrb(size: 62, filled: false).opacity(marked ? 0 : 1)
                     HallOfFameOrb(size: 62)
@@ -495,13 +506,14 @@ struct HallOfFameAskCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Group {
                     if marked {
-                        Image(systemName: "checkmark").font(.system(size: 18, weight: .bold))
+                        Image(systemName: "checkmark").scaledFont(size: 18, weight: .bold)
                             .foregroundColor(HallOfFameInk.text2)
                     } else {
                         Text(HallOfFame.askYes)
-                            .font(.system(size: 15, weight: .bold)).foregroundColor(HallOfFameInk.text)
+                            .scaledFont(size: 15, weight: .bold).foregroundColor(HallOfFameInk.text)
                             .padding(.horizontal, 16)
-                            .background(Capsule().fill(HallOfFameInk.fill).frame(height: 38))
+                            .frame(minHeight: 38)
+                            .background(Capsule().fill(HallOfFameInk.fill))
                     }
                 }
                 .frame(minWidth: 38, minHeight: 44)
@@ -533,7 +545,7 @@ struct HallOfFameAskCard: View {
 
     private func full(year: Int, nights: [HallOfFameMark]) -> some View {
         Button { swapping = true } label: {
-            HStack(spacing: 14) {
+            layout {
                 HallOfFameOrb(size: 62, breathes: false)
                 // The pill goes under the words: beside them it left the title about 110 pt, and
                 // it wrapped onto four lines.
@@ -546,11 +558,12 @@ struct HallOfFameAskCard: View {
                         .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(HallOfFame.swapAction)
-                        .font(.system(size: 15, weight: .bold)).foregroundColor(HallOfFameInk.text)
+                        .scaledFont(size: 15, weight: .bold).foregroundColor(HallOfFameInk.text)
                         .padding(.horizontal, 16)
-                        .background(Capsule().fill(HallOfFameInk.fill).frame(height: 38))
+                        .frame(minHeight: 38)
+                        .background(Capsule().fill(HallOfFameInk.fill))
                         .frame(minHeight: 44)
-                        .fixedSize()
+                        .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
                         .padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -602,7 +615,7 @@ struct SecondaryPill: View {
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .font(.system(size: 15, weight: .bold)).foregroundColor(HallOfFameInk.text)
+                .scaledFont(size: 15, weight: .bold).foregroundColor(HallOfFameInk.text)
                 .padding(.horizontal, Theme.spaceLG)
                 .frame(maxWidth: .infinity, minHeight: Theme.minTarget)
                 .background(Capsule().fill(HallOfFameInk.fill))
@@ -619,6 +632,13 @@ struct HallOfFameSwapSheet: View {
     let titleFor: (String) -> String?
     let onSwap: (String) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Take out goes under the night's name at the accessibility sizes.
+    private var row: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
+    }
 
     var body: some View {
         NavigationStack {
@@ -629,7 +649,7 @@ struct HallOfFameSwapSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 6)
                     ForEach(nights, id: \.nightId) { night in
-                        HStack(spacing: 12) {
+                        row {
                             HallOfFameOrb(size: CGFloat(HallOfFameSeal.row), breathes: false)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(titleFor(night.nightId) ?? "A night")
@@ -637,16 +657,18 @@ struct HallOfFameSwapSheet: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                 Text(formatDateLabel(night.day)).font(HallOfFameFont.mono(12)).foregroundColor(HallOfFameInk.text2)
                             }
-                            Spacer(minLength: 8)
+                            if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                             Button(HallOfFame.swapOut) { onSwap(night.nightId) }
-                                .font(.system(size: 15, weight: .bold)).foregroundColor(HallOfFameInk.text)
+                                .scaledFont(size: 15, weight: .bold).foregroundColor(HallOfFameInk.text)
                                 .padding(.horizontal, 16)
-                                .background(Capsule().fill(HallOfFameInk.fill).frame(height: 38))
+                                .frame(minHeight: 38)
+                                .background(Capsule().fill(HallOfFameInk.fill))
                                 .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
                                 .accessibilityLabel("\(HallOfFame.swapOut): \(titleFor(night.nightId) ?? "this night")")
                         }
                         .padding(.horizontal, 12)
-                        .frame(minHeight: 84)
+                        .padding(.vertical, typeSize.isAccessibilitySize ? 14 : 0)
+                        .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(HallOfFameInk.card))
                         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(HallOfFameInk.glassLine, lineWidth: 1))
                     }
@@ -720,7 +742,7 @@ struct HallOfFameFriendsLine: View {
                     (Text(parts.bold).fontWeight(.bold) + Text(parts.rest.replacingOccurrences(of: HallOfFame.title, with: ""))
                      + Text(parts.rest.contains(HallOfFame.title) ? HallOfFame.title : "")
                         .font(HallOfFameFont.italic(16, relativeTo: .callout, semibold: true)))
-                        .font(.system(size: 16)).foregroundColor(HallOfFameInk.text)
+                        .scaledFont(size: 16).foregroundColor(HallOfFameInk.text)
                         .lineSpacing(5)
                         .fixedSize(horizontal: false, vertical: true)
                     if youToo {

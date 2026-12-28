@@ -310,6 +310,7 @@ struct LoreApp: App {
 /// - `shelf-…`: Profile v2's Nights tab from your #1 down (`ProfileShelfShots.screens`).
 /// - `hof-…`: Hall of Fame (the orb), reactions as faces and words, and the feed's top-10 rank
 ///   chip (`HallOfFameShots.screens`).
+/// - `ambassador-…`: the ambassador seal on a profile, and its welcome (`AmbassadorShotScreen.screens`).
 /// - `people-web-…` / `people-list…`: Profile v2's People tab (`PeopleListShots.screens`): your web
 ///   with 8 and with 40 people (your closest 15 and "More"), the card over the page (Ben's, a
 ///   private account's, Sam's with the photo from your latest night together), the list, a new
@@ -832,6 +833,7 @@ struct ScreenshotHarness: View {
                 PermissionStepsShot(name: name)
             case let name where ReportShots.screens.contains(name):
                 ReportShotScreen(name: name)
+            case let name where AmbassadorShotScreen.screens.contains(name): AmbassadorShotScreen(name: name, auth: auth)
             case let name where HallOfFameShots.screens.contains(name):
                 // Hall of Fame, reactions and the feed's rank chip (HallOfFameScreenshots.swift).
                 HallOfFameShotScreen(name: name, auth: auth)

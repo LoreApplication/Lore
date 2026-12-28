@@ -3161,6 +3161,7 @@ struct RootView: View {
     /// Explore v1: the map's nights survive switching tabs; Activity's dot.
     @StateObject private var explore = ExploreModel()
     @ObservedObject private var activity = ActivityModel.shared
+    @ObservedObject private var ambassador = AmbassadorStore.shared
     /// The night a link opened (`lore://night/<id>`), or a tapped notification.
     @State private var openNight: IdentifiableStr? = nil
     /// The night of a tapped notification, until it opens: one that's gone says so over the feed.
@@ -3271,7 +3272,7 @@ struct RootView: View {
     private var tipsCovered: Bool {
         if !firstRunOver || showOnboarding || showDebrief || showPastNights || activityOverFeed { return true }
         if openNight != nil || auth.pendingNightId != nil || profileSheet != nil { return true }
-        return compareSource != nil || debriefEditId != nil || whatsNew != nil || addedNight.shown != nil
+        return compareSource != nil || debriefEditId != nil || whatsNew != nil || addedNight.shown != nil || ambassador.isPresenting
     }
 
     /// Shows a line over the feed for two seconds, as Explore does. A newer one takes its place.
@@ -3634,6 +3635,8 @@ struct RootView: View {
             // Hall of Fame moments: the Jan 1 pack (once, at a calm moment), the "A year ago
             // tonight" memory screen, and that push kept in step with your marks.
             .hallOfFameMoments(model: model, auth: auth, busy: anythingPresented || newYearsEveToOpen != nil)
+            // "You're a Lore ambassador.", once, with nothing else up (AmbassadorViews.swift).
+            .modifier(AmbassadorWelcomeHost(isCalm: { isCalmForWelcome }, onProfile: { tapTab(.profile) }))
     }
 
     // Kept out of `body`: with every sheet and handler inline, the modifier chain was too long
@@ -3766,6 +3769,13 @@ struct RootView: View {
         }
     }
 
+    /// The ambassador's welcome goes after everything else, What's New included.
+    private var isCalmForWelcome: Bool {
+        UIApplication.shared.applicationState == .active && auth.isLoggedIn && Onboarding.isDone && firstRunOver
+            && !anythingPresented && !anythingInTheWay && !activityOverFeed && newYearsEveToOpen == nil
+            && !WhatsNewEvaluator.live.hasPending(userId: SupabaseAPI.shared.userId)
+    }
+
     /// Something is up, or on its way up, that the debrief can't go over. Asked for anyway, it never
     /// showed, and the day's one morning prompt was spent.
     private var anythingInTheWay: Bool {
@@ -3891,7 +3901,7 @@ struct RootView: View {
     private var anythingPresented: Bool {
         showOnboarding || showPastNights || showDebrief || showAddFlow || addFlowOnScreen
             || compareSource != nil || debriefEditId != nil || openNight != nil
-            || whatsNew != nil || whatsNewOnScreen != nil || auth.passwordRecoveryPending
+            || whatsNew != nil || whatsNewOnScreen != nil || auth.passwordRecoveryPending || ambassador.isPresenting
             || Self.windowIsPresenting()
     }
 
@@ -3924,7 +3934,7 @@ struct RootView: View {
     /// you to a night" waits for it to close.
     private var somethingOnScreen: Bool {
         showOnboarding || showPastNights || showDebrief || showAddFlow
-            || compareSource != nil || debriefEditId != nil || whatsNew != nil
+            || compareSource != nil || debriefEditId != nil || whatsNew != nil || ambassador.isPresenting
             || Self.windowIsPresenting()
     }
 

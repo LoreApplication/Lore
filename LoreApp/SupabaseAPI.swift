@@ -5001,6 +5001,24 @@ final class SupabaseAPI {
         }
     }
 
+    /// Whether a profile carries the ambassador seal, from `ambassador_status`
+    /// (supabase/migrations/20261229120000_ambassador_seal.sql). No for everyone until that's on the server.
+    func fetchAmbassador(_ id: String) async throws -> SBAmbassador? {
+        guard isLoggedIn else { return nil }
+        do {
+            let data = try await call("/rest/v1/rpc/ambassador_status", method: "POST", body: ["p_user": id])
+            return try decode([SBAmbassador].self, data).first ?? .no
+        } catch let error as Err where error.isMissingFunction {
+            return .no
+        }
+    }
+
+    /// The welcome was on screen, so it isn't due on any phone again.
+    func ambassadorWelcomed() async throws {
+        guard isLoggedIn else { return }
+        _ = try await call("/rest/v1/rpc/ambassador_welcomed", method: "POST", body: [String: Any]())
+    }
+
     /// Changes your own number, or removes it (nil). Throws a line to show when the server says no.
     func setMyPhone(_ number: String?) async throws {
         guard isLoggedIn else { throw Err.api("Not signed in.") }
@@ -6211,6 +6229,29 @@ struct SBFriendProfile: Decodable, Equatable {
     }
 
     var state: FollowState { iFollow ? .following : (iRequested ? .requested : .none) }
+}
+
+/// `ambassador_status`: `welcome_due` comes only for your own account.
+struct SBAmbassador: Decodable, Equatable {
+    var ambassador = false
+    var welcomeDue = false
+    static let no = SBAmbassador()
+
+    enum CodingKeys: String, CodingKey {
+        case ambassador
+        case welcomeDue = "welcome_due"
+    }
+
+    init(ambassador: Bool = false, welcomeDue: Bool = false) {
+        self.ambassador = ambassador
+        self.welcomeDue = welcomeDue
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ambassador = try c.decode(Bool.self, forKey: .ambassador)
+        welcomeDue = try c.decodeIfPresent(Bool.self, forKey: .welcomeDue) ?? false
+    }
 }
 
 /// One `follow_requests` row.

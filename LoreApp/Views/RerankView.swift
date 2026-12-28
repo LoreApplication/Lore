@@ -143,7 +143,7 @@ struct RerankView: View {
             if let newStop = newStop {
                 newStop.onRanked(session.work)
             } else {
-                model.applyRerank(session.work)
+                model.applyRerank(session.work, target: target)
             }
             isPresented = false
         }

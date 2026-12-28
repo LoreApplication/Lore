@@ -138,10 +138,14 @@ final class PlaceNightsStore: ObservableObject {
         let owner = me()
         if loadedAt == nil {
             friendsLoad = .loading
-            // Last time's, until the server's are in.
-            if friendNights.isEmpty { friendNights = nightsOnPhone }
         }
         let task = Task { @MainActor in
+            // Last time's, until the server's are in.
+            if self.loadedAt == nil, self.friendNights.isEmpty, OfflineCopies.store != nil {
+                let saved = await Task.detached(priority: .userInitiated) { Self.savedNights() }.value
+                guard started == self.generation else { return }
+                self.friendNights = saved
+            }
             do {
                 let fresh = try await self.fetchFriends()
                 guard started == self.generation else { return }
@@ -161,8 +165,11 @@ final class PlaceNightsStore: ObservableObject {
 
     /// Friends' nights this phone has without asking: loaded, or kept from the last week.
     var nightsOnPhone: [PlaceNight] {
-        if !friendNights.isEmpty { return friendNights }
-        return (OfflineCopies.load([PlaceNight].self, .friends, maxAge: OfflineCopy.friendsMaxAge) ?? [])
+        friendNights.isEmpty ? Self.savedNights() : friendNights
+    }
+
+    private nonisolated static func savedNights() -> [PlaceNight] {
+        (OfflineCopies.load([PlaceNight].self, .friends, maxAge: OfflineCopy.friendsMaxAge) ?? [])
             .filter { !OfflineCopies.isGone($0.owner?.id) }
     }
 

@@ -47,6 +47,22 @@ final class SavedCopiesTests: XCTestCase {
         XCTAssertEqual(copies.load([String].self, "feed", for: me), ["c"], "the next sign-in keeps its own")
     }
 
+    func testAWriteThatStartedBeforeAClearIsDroppedHoweverLate() {
+        let turn = copies.turn
+        copies.clear()
+        copies.save(["late"], "feed", for: me, turn: turn)
+        copies.change([String].self, "photos", for: me, turn: turn, creating: []) { $0.append("late") }
+        copies.flush()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
+    }
+
+    func testChangesAtOnceAllLand() {
+        DispatchQueue.concurrentPerform(iterations: 40) { i in
+            copies.change([Int].self, "photos", for: me, creating: []) { $0.append(i) }
+        }
+        XCTAssertEqual(copies.load([Int].self, "photos", for: me)?.sorted(), Array(0..<40))
+    }
+
     func testAnOldCopyIsNotShownAndAChangeKeepsItsAge() {
         let then = Date(timeIntervalSince1970: 1_000_000)
         copies.save(["sam", "ava"], "feed", for: me, now: then)
@@ -119,8 +135,92 @@ final class SavedCopiesTests: XCTestCase {
         server.evenings["new"] = shown.evenings["new"]
         server.eveningBucket["new"] = .loved
         server.eveningRank.insert("new", at: 2)
-        SavedCopyRanks.place(["new"], rankedIn: shown, into: &server)
-        XCTAssertEqual(server.eveningRank, ["x", "y", "a", "c", "b", "new"], "right under b, the night it lost to")
+        server.libraryStamp = 1
+        let placed = SavedCopyRanks.moving(nights: ["new"], from: shown, to: server)
+        XCTAssertEqual(placed.eveningRank, ["x", "y", "a", "c", "b", "new"], "right under b, the night it lost to")
+    }
+
+    private func logged(in base: AppDatabase, at place: Int, stopAt: Int = 0) -> AppDatabase {
+        var d = base
+        d.evenings["new"] = Evening(id: "new", title: "New", person: "", date: "2026-12-20", stopIds: ["n1"])
+        d.items["n1"] = Venue(id: "n1", name: "Smalls", category: .drinks, eveningId: "new", bucket: .loved)
+        d.catRanks[.drinks, default: []].insert("n1", at: stopAt)
+        d.highlights.insert("n1")
+        d.eveningRank.insert("new", at: place)
+        d.eveningBucket["new"] = .loved
+        return d
+    }
+
+    /// The library landed after the ranking's copy was made: only the new night comes from the copy.
+    func testOnlyTheNewNightIsTakenFromAnOlderCopy() {
+        let old = logged(in: library([("a", .loved), ("b", .loved)], drinks: [("s1", .loved), ("s2", .loved)]), at: 1, stopAt: 1)
+        var server = library([("b", .loved), ("a", .fine), ("c", .fine)], drinks: [("s2", .loved), ("s1", .meh)])
+        server.libraryStamp = 3
+        let out = SavedCopyRanks.adding("new", from: old, to: server)
+        XCTAssertEqual(out.eveningRank, ["b", "new", "a", "c"])
+        XCTAssertEqual(out.eveningBucket, ["a": .fine, "b": .loved, "c": .fine, "new": .loved])
+        XCTAssertEqual(out.catRanks[.drinks], ["s2", "n1", "s1"])
+        XCTAssertEqual(out.items["s1"]?.bucket, .meh)
+        XCTAssertTrue(out.highlights.contains("n1"))
+        XCTAssertEqual(out.libraryStamp, 3)
+    }
+
+    func testAReRankFromAnOlderCopyMovesOnlyItsTarget() {
+        var old = library([("a", .loved), ("b", .loved), ("c", .fine)], drinks: [("s1", .loved), ("s2", .loved)])
+        old.eveningRank = ["a", "c", "b"]
+        old.eveningBucket["c"] = .loved
+        old.catRanks[.drinks] = ["s2", "s1"]
+        let server = library([("b", .loved), ("a", .loved), ("c", .fine), ("d", .meh)], drinks: [("s1", .loved), ("s2", .loved)])
+        let night = SavedCopyRanks.moving(nights: ["c"], from: old, to: server)
+        XCTAssertEqual(night.eveningRank, ["b", "a", "c", "d"])
+        XCTAssertEqual(night.eveningBucket["c"], .loved)
+        XCTAssertEqual(night.catRanks[.drinks], ["s1", "s2"], "its stops keep their places")
+        let gone = SavedCopyRanks.moving(nights: ["c"], from: old, to: library([("a", .loved)]))
+        XCTAssertEqual(gone.eveningRank, ["a"], "deleted elsewhere: stays gone")
+    }
+
+    func testANewStopRankedInAnOlderCopyKeepsTheNewerOrder() throws {
+        let base = library([("a", .loved)], drinks: [("s1", .loved), ("s2", .loved)])
+        var waiting = EditNightNewStops(nightId: "a", timeline: ["x"], stops: [UnsavedStop(id: "x", name: "Dante", category: .drinks)])
+        var sheet = try XCTUnwrap(waiting.rankingDatabase(for: "x", from: base))
+        sheet.items["x"]?.bucket = .loved
+        sheet.catRanks[.drinks] = ["s1", "x", "s2"]
+        var server = library([("a", .loved)], drinks: [("s2", .loved), ("s1", .loved), ("s3", .loved)])
+        server.libraryStamp = 1
+        let done = try XCTUnwrap(waiting.finishRanking("x", ranked: sheet, into: server))
+        XCTAssertEqual(done.db.catRanks[.drinks], ["s2", "s1", "x", "s3"])
+        XCTAssertEqual(done.params.categoryRank, 2)
+    }
+
+    /// Logged out and in again: there is no copy, only the night's own record.
+    func testAWaitingNightKnowsItsNeighborsWithoutACopy() throws {
+        let base = library([("a", .loved), ("b", .loved), ("c", .loved)], drinks: [("s1", .loved), ("s2", .loved)])
+        let night = try XCTUnwrap(OutboxNight(nightId: "new", in: logged(in: base, at: 2, stopAt: 1), ownerId: me, createdAt: Date()))
+        let outbox = NightOutbox(root: root.appendingPathComponent("outbox"))
+        outbox.save(night)
+        let kept = try XCTUnwrap(NightOutbox(root: outbox.root).night("new", ownerId: me))
+
+        // Three newer nights on top since: place 2 would now be above a.
+        var server = library([("x", .loved), ("y", .loved), ("z", .loved), ("a", .loved), ("b", .loved), ("c", .loved)],
+                             drinks: [("s2", .loved), ("s1", .loved)])
+        kept.insert(into: &server)
+        OutboxNight.placeByNeighbors([kept], in: &server)
+        XCTAssertEqual(server.eveningRank, ["x", "y", "z", "a", "b", "new", "c"])
+        XCTAssertEqual(server.catRanks[.drinks], ["s2", "s1", "n1"])
+    }
+
+    /// A record written before neighbors were kept reads, and stays where its place put it.
+    func testAnOlderRecordStillReads() throws {
+        let base = library([("a", .loved), ("b", .loved)])
+        let night = try XCTUnwrap(OutboxNight(nightId: "new", in: logged(in: base, at: 1), ownerId: me, createdAt: Date()))
+        var json = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(night)) as? [String: Any])
+        XCTAssertNotNil(json.removeValue(forKey: "nightNeighbors"))
+        XCTAssertNotNil(json.removeValue(forKey: "stopNeighbors"))
+        let old = try JSONDecoder().decode(OutboxNight.self, from: JSONSerialization.data(withJSONObject: json))
+        var server = base
+        old.insert(into: &server)
+        OutboxNight.placeByNeighbors([old], in: &server)
+        XCTAssertEqual(server.eveningRank, ["a", "new", "b"])
     }
 
     func testWithNoNightInCommonItGoesLastOfItsRatingNotFirst() {

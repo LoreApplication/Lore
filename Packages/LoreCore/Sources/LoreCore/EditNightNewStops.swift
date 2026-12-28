@@ -122,11 +122,19 @@ public struct EditNightNewStops: Equatable {
         var next = db
         next.items[id] = stop.venue(nightId: nightId, bucket: bucket)
         // The category's new order from the sheet. Ids no longer in `db` are left out.
-        let list = rankedList.filter { next.items[$0] != nil }
+        var list = rankedList.filter { next.items[$0] != nil }
+        // The library landed while the sheet was up: only this stop's place comes from it.
+        let isOld = ranked.libraryStamp != db.libraryStamp
+        if isOld {
+            let items = next.items
+            list = SavedCopyRanks.place([id], as: rankedList, into: (db.catRanks[stop.category] ?? []).filter { $0 != id } + [id]) {
+                items[$0]?.bucket
+            }
+        }
         guard let categoryRank = list.firstIndex(of: id) else { return nil }
         next.catRanks[stop.category] = list
         // Same as a re-rank: the comparisons' buckets for the rest of that category.
-        for sid in list where sid != id {
+        for sid in list where sid != id && !isOld {
             if let b = ranked.items[sid]?.bucket { next.items[sid]?.bucket = b }
         }
         if stop.highlight { next.highlights.insert(id) } else { next.highlights.remove(id) }

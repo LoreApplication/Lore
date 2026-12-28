@@ -214,6 +214,60 @@ public struct OutboxNight: Codable, Identifiable {
         peopleAtStops = left.isEmpty ? nil : left
     }
 
+    // MARK: Its neighbors in your rankings
+
+    /// The nights (or stops) ranked nearest to it, nearest first.
+    struct Neighbors: Codable, Equatable {
+        var above: [String]
+        var below: [String]
+
+        static let most = 20
+
+        /// Nil when `id` has no rating or no place.
+        init?(of id: String, in order: [String], isRanked: (String) -> Bool) {
+            guard isRanked(id), let i = order.firstIndex(of: id) else { return nil }
+            above = Array(order[..<i].reversed().lazy.filter(isRanked).prefix(Self.most))
+            below = Array(order[(i + 1)...].lazy.filter(isRanked).prefix(Self.most))
+        }
+    }
+
+    /// Who it was ranked between, so it can be placed in a library that has changed since. `rankIndex`
+    /// alone is a place in a list that may be gone. Optional so older files still read (as none).
+    private var nightNeighbors: Neighbors?
+    /// The same for each ranked stop, by stop id.
+    private var stopNeighbors: [String: Neighbors]?
+
+    /// Puts nights that just went back into `d` by the ones they were ranked between, best first. Nothing
+    /// else moves. A record from before neighbors were kept stays where it is.
+    public static func placeByNeighbors(_ nights: [OutboxNight], in d: inout AppDatabase) {
+        let buckets = d.eveningBucket
+        let ranked = nights.filter { $0.nightNeighbors != nil && buckets[$0.id] != nil && d.eveningRank.contains($0.id) }
+        let moving = Set(ranked.map(\.id))
+        var order = d.eveningRank.filter { !moving.contains($0) }
+        for n in bestFirst(ranked, by: { $0.rankIndex }) {
+            guard let beside = n.nightNeighbors else { continue }
+            SavedCopyRanks.insert(n.id, above: beside.above, below: beside.below, into: &order) { buckets[$0] }
+        }
+        d.eveningRank = order
+
+        let items = d.items
+        var stops: [Category: [(id: String, beside: Neighbors, place: Int?)]] = [:]
+        for n in nights {
+            for (id, beside) in n.stopNeighbors ?? [:] {
+                guard let v = items[id], v.bucket != nil, d.catRanks[v.category]?.contains(id) == true else { continue }
+                stops[v.category, default: []].append((id: id, beside: beside, place: n.stopRanks[id]))
+            }
+        }
+        for (category, group) in stops {
+            let moving = Set(group.map(\.id))
+            var order = (d.catRanks[category] ?? []).filter { !moving.contains($0) }
+            for s in bestFirst(group.sorted { $0.id < $1.id }, by: { $0.place }) {
+                SavedCopyRanks.insert(s.id, above: s.beside.above, below: s.beside.below, into: &order) { items[$0]?.bucket }
+            }
+            d.catRanks[category] = order
+        }
+    }
+
     // MARK: Untag tracking
 
     /// Friends taken off the night whose tags may still be on the server. Optional so older files
@@ -272,6 +326,12 @@ public struct OutboxNight: Codable, Identifiable {
                   rankIndex: db.eveningRank.firstIndex(of: nightId),
                   stopRanks: stopRanks, taggedFromNightId: taggedFromNightId, tags: tags,
                   photos: photos, createdAt: createdAt)
+        nightNeighbors = Neighbors(of: nightId, in: db.eveningRank) { db.eveningBucket[$0] != nil }
+        var beside: [String: Neighbors] = [:]
+        for v in stops {
+            beside[v.id] = Neighbors(of: v.id, in: db.catRanks[v.category] ?? []) { db.items[$0]?.bucket != nil }
+        }
+        stopNeighbors = beside.isEmpty ? nil : beside
     }
 
     /// This night re-read from `db` (an Edit Night, a re-rank, who was there), keeping its id,

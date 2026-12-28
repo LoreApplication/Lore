@@ -8,7 +8,7 @@ import LoreCore
 @MainActor
 final class OfflineOpeningTests: XCTestCase {
     /// Takes new nights and rankings, and remembers what it was sent.
-    private final class Server: EditNightServer, @unchecked Sendable {
+    private final class Server: EditNightServer, NightExitServer, @unchecked Sendable {
         private let lock = NSLock()
         private var _nights: [String] = []
         private var _orders: [[String]] = []
@@ -30,6 +30,17 @@ final class OfflineOpeningTests: XCTestCase {
         }
         func saveRankedNewStop(_ params: AddStopWithRankParams) async throws { lock.withLock { _edits += 1 } }
         func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws {}
+        private var _private: [String: Bool] = [:]
+        var madePrivate: [String: Bool] { lock.withLock { _private } }
+        func setNightPrivate(nightId: String, _ isPrivate: Bool) async throws { lock.withLock { _private[nightId] = isPrivate } }
+
+        /// Runs while a delete is on its way.
+        var duringDelete: (@MainActor () -> Void)?
+        func deleteNight(id: String) async throws { await duringDelete?() }
+        func removeDeletedNightFiles() async {}
+        func leaveNight(id: String) async throws {}
+        func rejoinNight(id: String) async throws -> Bool { false }
+        func leftNights() async throws -> [LeftNightRow] { [] }
     }
 
     private var session: TestSession!
@@ -59,6 +70,7 @@ final class OfflineOpeningTests: XCTestCase {
     override func tearDown() async throws {
         OfflineCopies.clear()
         OfflineCopies.store = nil
+        OwnNightVisibility.shared.reset()
         OfflineCopies.photos = nil
         StubNetwork.stop()
         LocationManager.shared.visits = realVisits
@@ -85,6 +97,7 @@ final class OfflineOpeningTests: XCTestCase {
     private func model(_ server: Server = Server()) -> AppModel {
         let m = AppModel(outbox: outbox, copies: OfflineCopies.store)
         m.editNightServer = server
+        m.nightExitServer = server
         return m
     }
 
@@ -98,8 +111,8 @@ final class OfflineOpeningTests: XCTestCase {
         let m = model(server)
         m.fetchLibrary = { throw URLError(.notConnectedToInternet) }
         m.loadFromServer()
-        XCTAssertTrue(m.isShowingSavedLibrary, "there before the server is even asked")
         await m.libraryLoadTask?.value
+        XCTAssertTrue(m.isShowingSavedLibrary)
         return m
     }
 
@@ -214,6 +227,88 @@ final class OfflineOpeningTests: XCTestCase {
         XCTAssertNil(outbox.ranks(for: me))
     }
 
+    /// The library lands while the delete is out, puts the night back in line to be sent, and the
+    /// delete then finishes: the night must not be published.
+    func testANightDeletedWhileTheLibraryLandsIsNeverSent() async {
+        useOnline([a, b])
+        let server = Server()
+        let m = await openOffline(server)
+        logNew(m, at: 1)
+        await settle(m)
+        let landed = library([b, a])
+        server.duringDelete = {
+            // Nothing has changed since that fetch began, as far as the load can tell.
+            m.finishLoad(MyLibrary(db: landed, rankingColumnsAvailable: true), editsAtStart: 1)
+        }
+        let line = await m.deleteNight(new)
+        await m.serverWritesDone()
+        await m.serverWritesDone()
+        XCTAssertNil(line)
+        XCTAssertTrue(m.serverLibraryApplied, "the load did land")
+        XCTAssertTrue(server.nights.isEmpty, "never sent")
+        XCTAssertEqual(m.db.eveningRank, [b, a])
+        XCTAssertNil(outbox.night(new, ownerId: me))
+        XCTAssertNil(m.onlyMeProblem(a, toOnlyMe: true), "nothing is left saving")
+        for order in server.orders { XCTAssertEqual(order, [b, a]) }
+    }
+
+    /// Ranking copied the kept library, then the server's landed before the copy came back.
+    func testALibraryThatLandsBetweenCopyingAndSavingKeepsItsOrder() async {
+        useOnline([a, b, c])
+        let server = Server()
+        let m = await openOffline(server)
+        var ranked = m.db
+        ranked.evenings[new] = Evening(id: new, title: "Logged offline", person: "", date: "2026-12-27", stopIds: [])
+        ranked.eveningBucket[new] = .loved
+        ranked.eveningRank.insert(new, at: 1)
+        m.finishLoad(MyLibrary(db: library([c, b, a]), rankingColumnsAvailable: true), editsAtStart: 0)
+        m.commit(ranked, addedId: new)
+        XCTAssertEqual(m.db.eveningRank, [c, b, a, new])
+        await waitUntil { !server.orders.isEmpty }
+        for order in server.orders { XCTAssertEqual(order, [c, b, a, new]) }
+    }
+
+    func testAReRankCopiedBeforeALibraryLandedMovesOnlyItsNight() async {
+        useOnline([a, b, c])
+        let server = Server()
+        let m = model(server)
+        m.finishLoad(MyLibrary(db: library([a, b, c]), rankingColumnsAvailable: true), editsAtStart: 0)
+        var ranked = m.db
+        ranked.eveningRank = [c, a, b]
+        m.finishLoad(MyLibrary(db: library([b, a, c]), rankingColumnsAvailable: true), editsAtStart: 0)
+        m.applyRerank(ranked, target: .night(c))
+        await m.serverWritesDone()
+        XCTAssertEqual(m.db.eveningRank, [b, c, a], "right over a, and b stays on top")
+        XCTAssertEqual(server.orders.last, [b, c, a])
+    }
+
+    /// Log out keeps the waiting night and takes the copy.
+    func testWithoutACopyAWaitingNightStillGoesByItsNeighbors() async {
+        useOnline([a, b])
+        let first = await openOffline()
+        logNew(first, at: 2)
+        await settle(first)
+        OfflineCopies.clear()
+        let server = Server()
+        let m = model(server)
+        m.finishLoad(MyLibrary(db: library([c, a, b]), rankingColumnsAvailable: true), editsAtStart: 0)
+        XCTAssertEqual(m.db.eveningRank, [c, a, b, new])
+        await waitUntil { !server.orders.isEmpty }
+        XCTAssertEqual(server.orders.last, [c, a, b, new])
+    }
+
+    func testANightCanBeMadePrivateOverACopy() async {
+        useOnline([a, b])
+        let server = Server()
+        let m = await openOffline(server)
+        let line = await m.setOnlyMe(a, true)
+        XCTAssertNil(line)
+        XCTAssertEqual(server.madePrivate, [a: true])
+        XCTAssertEqual(m.db.evenings[a]?.privacy, .onlyMe)
+        XCTAssertTrue(server.orders.isEmpty)
+        XCTAssertEqual(server.edits, 0)
+    }
+
     // MARK: The account leaves
 
     private func seedCopies() {
@@ -296,6 +391,26 @@ final class OfflineOpeningTests: XCTestCase {
         seedCopies()
         try await SupabaseAPI.shared.unfollow(sam)
         XCTAssertEqual(SavedFeed.load()?.nights.map(\.ownerId), [ava])
+    }
+
+    /// They blocked you, or took a night back: the server only leaves it out.
+    func testTheFirstRefreshTakesAwayWhatTheServerNoLongerSends() throws {
+        let gone = night(by: sam, photo: "gone"), blocker = night(by: ava)
+        SavedFeed.save([gone, blocker], followedIds: [sam, ava], owner: me)
+        let photos = try XCTUnwrap(OfflineCopies.photos)
+        let keys = [gone, blocker].flatMap { SavedNight($0).photoKeys }
+        XCTAssertEqual(keys.count, 2)
+        for key in keys { photos.store(Data([1]), for: key, account: me, turn: photos.turn) }
+        OfflineCopies.save([PlaceNight(id: "n", owner: .init(id: ava, name: "Ava"), title: "T", date: "2026-12-20", stops: [])],
+                           .friends, owner: me)
+        let still = night(by: sam)
+        SavedFeed.save([still], followedIds: [sam], owner: me)
+        XCTAssertEqual(SavedFeed.load()?.nights.map(\.id), [still.id])
+        XCTAssertEqual(OfflineCopies.load([PlaceNight].self, .friends)?.count, 0)
+        for key in keys { XCTAssertNil(photos.data(for: key, account: me)) }
+        // Followed again later: nothing stands in the way.
+        SavedFeed.save([still, blocker], followedIds: [sam, ava], owner: me)
+        XCTAssertEqual(SavedFeed.load()?.nights.count, 2)
     }
 
     // MARK: Photos

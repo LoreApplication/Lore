@@ -114,15 +114,21 @@ final class AppModel: ObservableObject {
     /// and then `db` holds only this session's edits, not the library.
     @Published private(set) var serverLibraryApplied = false
     /// `db` is the library this phone kept from last time (`SavedLibrary`), up until the server's lands.
-    /// It is for reading, and for ranking a new night in: nothing made from it is sent. A night logged
-    /// meanwhile waits in the outbox, and goes once the server's library is in and the night has been
-    /// placed in that (`SavedCopyRanks`), so an older order never goes over a newer one.
+    /// It is for reading, and for ranking a new night in: no order, edit or new night made from it is
+    /// sent. A night logged meanwhile waits in the outbox, and goes once the server's library is in and
+    /// the night has been placed in that (`OutboxNight.placeByNeighbors`), so an older order never goes
+    /// over a newer one. Who can see a night (`setOnlyMe`) can still be switched: it writes that one
+    /// field and nothing else from the copy, and making a night private must never have to wait.
     @Published private(set) var isShowingSavedLibrary = false
     /// New nights waiting for the server's library before they are sent.
     @Published private(set) var nightsWaitingForLibrary: Set<String> = []
     /// Where the library is kept between launches. The app passes `OfflineCopies.store`; without it, or
     /// without an outbox to hold new nights, nothing is kept or shown.
     private let copies: SavedCopies?
+    /// The account `db` was loaded for.
+    private var libraryOwner: String?
+    /// Reads the kept library. Tests await it.
+    private(set) var savedLibraryTask: Task<Void, Never>?
     /// Nights whose first save failed: they exist only on this phone, so a reload must not
     /// replace `db` while there are any.
     /// "Add past nights" counts its own here, so it never says one of these is in your rankings.
@@ -267,22 +273,34 @@ final class AppModel: ObservableObject {
 
     /// Keeps the library as it stands, once it is the server's. Written off the main thread.
     private func keepLibrary() {
-        guard serverLibraryApplied, let copies, let owner = SupabaseAPI.shared.userId, isSignedIn() else { return }
-        copies.save(SavedLibrary(db), OfflineCopies.Name.library.rawValue, for: owner)
+        guard serverLibraryApplied, let copies, let owner = libraryOwner else { return }
+        let turn = copies.turn
+        guard isSignedIn(), isStillSignedIn(as: owner) else { return }
+        copies.save(SavedLibrary(db), OfflineCopies.Name.library.rawValue, for: owner, turn: turn)
     }
 
     /// Opens on what this phone had last time, with the nights, edits and rankings it hasn't sent yet on
-    /// top. Only before anything has loaded or changed.
+    /// top. Only before anything has loaded or changed. Read off the main thread: years of nights take
+    /// longer than a frame. Lore opens on the feed, so nobody is looking at an empty list meanwhile.
     private func showSavedLibrary() {
-        guard let copies, let outbox, !serverLibraryApplied, !isShowingSavedLibrary, localEditCount == 0,
-              db.evenings.isEmpty, let owner = SupabaseAPI.shared.userId,
-              let saved = copies.load(SavedLibrary.self, OfflineCopies.Name.library.rawValue, for: owner) else { return }
-        let kept = outbox.nights(for: owner)
-        let shown = saved.database(with: kept, ranks: outbox.ranks(for: owner))
-        isShowingSavedLibrary = true
-        nightsWaitingForLibrary = Set(kept.filter { !$0.nightSaved }.map(\.id))
-        db = shown
-        visibility.libraryLoaded(shown.evenings, notSaved: nightsWaitingForLibrary)
+        guard let copies, let outbox, !serverLibraryApplied, !isShowingSavedLibrary,
+              let owner = SupabaseAPI.shared.userId else { return }
+        savedLibraryTask = Task { @MainActor in
+            let found = await Task.detached(priority: .userInitiated) { () -> (db: AppDatabase, waiting: Set<String>)? in
+                guard let saved = copies.load(SavedLibrary.self, OfflineCopies.Name.library.rawValue, for: owner) else { return nil }
+                let kept = outbox.nights(for: owner)
+                return (saved.database(with: kept, ranks: outbox.ranks(for: owner)),
+                        Set(kept.filter { !$0.nightSaved }.map(\.id)))
+            }.value
+            // The server's may have landed first.
+            guard let found, isStillSignedIn(as: owner), !self.serverLibraryApplied, !self.isShowingSavedLibrary,
+                  self.localEditCount == 0, self.db.evenings.isEmpty else { return }
+            self.isShowingSavedLibrary = true
+            self.libraryOwner = owner
+            self.nightsWaitingForLibrary = found.waiting
+            self.db = found.db
+            self.visibility.libraryLoaded(found.db.evenings, notSaved: found.waiting)
+        }
     }
 
     /// Shown when a change to a night already on the server is asked for over the kept library.
@@ -325,6 +343,8 @@ final class AppModel: ObservableObject {
                 self.historyLoadFailures = 0
                 self.finishLoad(lib, editsAtStart: editsAtStart, startedFor: userId)
             } catch {
+                // What this phone kept goes up before anything is said about the failure.
+                await self.savedLibraryTask?.value
                 guard isStillSignedIn(as: userId) else { return }
                 self.didStartLoad = false
                 self.libraryLoadInFlight = false
@@ -438,10 +458,15 @@ final class AppModel: ObservableObject {
             // Nights kept on this phone that the server doesn't have yet go back in, in their
             // places, and are sent again below.
             var library = lib.db
-            let shown = isShowingSavedLibrary ? db : nil
-            let waited = nightsWaitingForLibrary
+            let shownTags = isShowingSavedLibrary ? db.nightTags : [:]
+            // Those ranked in the kept library, and those the server doesn't have.
+            let unplaced = nightsWaitingForLibrary.union((userId.flatMap { outbox?.nights(for: $0) } ?? [])
+                .filter { !$0.nightSaved && lib.db.evenings[$0.id] == nil }.map(\.id))
             isShowingSavedLibrary = false
             nightsWaitingForLibrary = []
+            libraryOwner = userId
+            libraryStamp += 1
+            library.libraryStamp = libraryStamp
             resend = restoreUnsentNights(into: &library, ownerId: userId)
             // Rankings that never reached the server (a re-rank made offline, then the app closed):
             // back in over the ones that loaded, and sent below.
@@ -449,13 +474,13 @@ final class AppModel: ObservableObject {
                 ranks.apply(to: &library)
                 ranksUnsent = true
             }
-            // Ranked against last time's list: each goes by the same neighbors in this one.
-            if let shown {
-                SavedCopyRanks.place(waited, rankedIn: shown, into: &library)
-                for id in waited where library.evenings[id] != nil { library.nightTags[id] = shown.nightTags[id] }
+            // Ranked in a list that may be old by now: each goes by the same neighbors in this one.
+            if let owner = userId, let store = outbox, !unplaced.isEmpty {
+                OutboxNight.placeByNeighbors(store.nights(for: owner).filter { unplaced.contains($0.id) }, in: &library)
             }
+            for (id, tags) in shownTags where library.evenings[id] != nil { library.nightTags[id] = tags }
             db = library
-            if shown != nil { refreshUnsent(waited, ownerId: userId) }
+            if !unplaced.isEmpty { refreshUnsent(unplaced, ownerId: userId) }
             visibility.libraryLoaded(library.evenings, notSaved: unsavedNights)
             // Stop photos this account hadn't sent when it was signed out here.
             if StopPhotoUploads.shared.bringBack(ownerId: userId) {
@@ -522,6 +547,9 @@ final class AppModel: ObservableObject {
             retryKeptStopAdds(announce: true)
         }
     }
+
+    /// Goes up with every library the server's load puts in (`AppDatabase.libraryStamp`).
+    private var libraryStamp = 0
 
     /// How many waiting nights the last restore put back as drafts (not sent on their own).
     private var restoredDrafts = 0
@@ -1393,7 +1421,9 @@ final class AppModel: ObservableObject {
                 writtenPhotos: WrittenPhotos? = nil, taggedFromNightId: String? = nil) {
         // `next` was copied from `db` when ranking started. Who was on your other nights can have
         // changed since (a name tidied to an account, a tag that landed): that stays as it is now.
-        var next = next
+        // If the server's library landed after that copy was made, only the new night comes from it: the
+        // rest is an older order, and would be sent over the newer one.
+        var next = next.libraryStamp == db.libraryStamp ? next : SavedCopyRanks.adding(addedId, from: next, to: db)
         for (id, night) in db.evenings where id != addedId && next.evenings[id] != nil {
             next.evenings[id]?.person = night.person
             next.nightTags[id] = db.nightTags[id]
@@ -2332,12 +2362,15 @@ final class AppModel: ObservableObject {
     private func sendFirstSave(_ first: FirstSave, notes: [String] = [], announceFailure: Bool = true) {
         let addedId = first.nightId
         let userId = first.userId
+        guard !wasDeleted(addedId) else { return dropDeletedSave(addedId) }
         nightsAwaitingInsert.insert(addedId)
         let server = editNightServer
         // The save waits its turn in the queue; if the account that logged the night has signed
         // out by then, nothing is sent (it would go under the next one).
         rankWrites.enqueue { @MainActor in
             guard isStillSignedIn(as: userId) else { return }
+            // Deleted while this waited its turn: `atCommit` must not bring it back.
+            guard !self.wasDeleted(addedId) else { return self.dropDeletedSave(addedId) }
             var messages = notes
             var nightSaved = false
             var failure: String? = nil
@@ -2547,8 +2580,16 @@ final class AppModel: ObservableObject {
     /// Saves a finished re-rank. Only the rank fields (night order and buckets, each
     /// category's order, and stop buckets) are taken from `ranked`; scores recompute from
     /// them. The server gets the same rows as any other save, through `syncRankPositions`.
-    func applyRerank(_ ranked: AppDatabase) {
+    /// `target` is what was re-ranked: all that is taken if the library landed since `ranked` was copied.
+    func applyRerank(_ ranked: AppDatabase, target: RerankTarget? = nil) {
         guard !refuseWhileSaved() else { return }
+        var ranked = ranked
+        if let target, ranked.libraryStamp != db.libraryStamp {
+            switch target {
+            case .night(let id): ranked = SavedCopyRanks.moving(nights: [id], from: ranked, to: db)
+            case .stop(let id): ranked = SavedCopyRanks.moving(stops: [id], from: ranked, to: db)
+            }
+        }
         var next = db
         next.eveningRank = ranked.eveningRank
         next.eveningBucket = ranked.eveningBucket
@@ -2818,6 +2859,20 @@ final class AppModel: ObservableObject {
 
     /// Nights deleted since Lore opened: a list read from the server before that still has them.
     private(set) var deletedNights: Set<String> = []
+
+    private func wasDeleted(_ id: String) -> Bool { deletedNights.contains(id.lowercased()) }
+
+    /// The first save of a night deleted meanwhile: nothing is sent, and nothing waits for it.
+    private func dropDeletedSave(_ id: String) {
+        nightsAwaitingInsert.remove(id)
+        syncingNights.remove(id)
+        unsavedNights.remove(id)
+        nightsToLink.remove(id)
+        announceNextFailure.remove(id)
+        failedFirstSaves.removeAll { $0.nightId == id }
+        afterSync[id] = nil
+        _ = NightTagQueue.shared.take(nightId: id)
+    }
 
     /// Drops a deleted night from everything this phone keeps about it.
     @MainActor

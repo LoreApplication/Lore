@@ -68,10 +68,15 @@ public final class SavedCopies: @unchecked Sendable {
 
     // MARK: Writing
 
+    /// Taken before checking who is signed in, and handed to a write: one that `clear` came before
+    /// is dropped, however late the check and the write are.
+    public var turn: Int { lock.withLock { generation } }
+
     /// Keeps `body` over any copy before it. Returns at once.
-    public func save<Body: Codable>(_ body: Body, _ name: String, for ownerId: String, now: Date = Date()) {
+    public func save<Body: Codable>(_ body: Body, _ name: String, for ownerId: String, turn: Int? = nil, now: Date = Date()) {
         guard let url = file(name, ownerId) else { return }
         let started = lock.withLock { () -> Int in
+            if let turn, turn != generation { return turn }
             waiting[url] = {
                 try? JSONEncoder().encode(Envelope(version: Self.version, ownerId: ownerId, savedAt: now, body: body))
             }
@@ -84,14 +89,16 @@ public final class SavedCopies: @unchecked Sendable {
         }
     }
 
-    /// Changes a copy in place, keeping its age. Done when this returns.
-    public func change<Body: Codable>(_ type: Body.Type, _ name: String, for ownerId: String,
-                                      _ change: (inout Body) -> Void) {
+    /// Changes a copy in place, keeping its age; with `creating`, one that isn't there starts as that.
+    /// One change at a time. Done when this returns.
+    public func change<Body: Codable>(_ type: Body.Type, _ name: String, for ownerId: String, turn: Int? = nil,
+                                      creating: Body? = nil, _ change: (inout Body) -> Void) {
         guard let url = file(name, ownerId) else { return }
-        let started = lock.withLock { generation }
+        let started = turn ?? self.turn
         flush()
         queue.sync {
-            guard var found: Envelope<Body> = read(url, ownerId) else { return }
+            let made = creating.map { Envelope(version: Self.version, ownerId: ownerId, savedAt: Date(), body: $0) }
+            guard var found: Envelope<Body> = read(url, ownerId) ?? made else { return }
             change(&found.body)
             guard let data = try? JSONEncoder().encode(found) else { return }
             write(data, to: url, started: started)
@@ -206,46 +213,74 @@ public struct SavedLibrary: Codable {
         }
         OutboxNight.settleRanks(of: putBack, in: &db)
         ranks?.apply(to: &db)
+        OutboxNight.placeByNeighbors(putBack, in: &db)
         return db
     }
 }
 
-/// Where nights ranked against a saved copy go once the server's order is in.
+/// Puts a night or stop ranked in one copy of the library into another, by its neighbors.
 ///
-/// Only those nights and their stops move. Everything else keeps the server's order exactly, so
-/// the write that follows can't undo a re-rank made on another phone.
+/// Only that night or stop moves. Everything else keeps the order it has, so the write that follows
+/// can't undo a re-rank made on another phone.
 public enum SavedCopyRanks {
-    /// `ids` are the nights that aren't on the server yet; `shown` is what they were ranked in.
-    public static func place(_ ids: Set<String>, rankedIn shown: AppDatabase, into db: inout AppDatabase) {
-        let buckets = db.eveningBucket
-        db.eveningRank = place(ids, as: shown.eveningRank, into: db.eveningRank) { buckets[$0] }
-        let stops = Set(ids.flatMap { db.evenings[$0]?.stopIds ?? [] })
-        guard !stops.isEmpty else { return }
-        let items = db.items
-        for (category, order) in db.catRanks {
-            db.catRanks[category] = place(stops, as: shown.catRanks[category] ?? [], into: order) { items[$0]?.bucket }
+    /// `current` with the new night `id` from `ranked`: the night, its stops and their places.
+    public static func adding(_ id: String, from ranked: AppDatabase, to current: AppDatabase) -> AppDatabase {
+        var db = current
+        guard let night = ranked.evenings[id] else { return db }
+        db.evenings[id] = night
+        db.nightTags[id] = ranked.nightTags[id]
+        db.eveningBucket[id] = ranked.eveningBucket[id]
+        if !db.eveningRank.contains(id) { db.eveningRank.append(id) }
+        for stop in night.stopIds.compactMap({ ranked.items[$0] }) {
+            db.items[stop.id] = stop
+            if ranked.highlights.contains(stop.id) { db.highlights.insert(stop.id) }
+            if db.catRanks[stop.category]?.contains(stop.id) != true { db.catRanks[stop.category, default: []].append(stop.id) }
         }
+        return moving(nights: [id], stops: Set(night.stopIds), from: ranked, to: db)
     }
 
-    /// Each of `ids` goes right under the nearest one above it that the new order has too, else right
-    /// over the nearest one below, else last of its rating.
+    /// `current` with these nights and stops rated and placed as in `ranked`. One that is gone stays gone.
+    public static func moving(nights: Set<String> = [], stops: Set<String> = [], from ranked: AppDatabase,
+                              to current: AppDatabase) -> AppDatabase {
+        var db = current
+        for id in nights where db.evenings[id] != nil { db.eveningBucket[id] = ranked.eveningBucket[id] }
+        let buckets = db.eveningBucket
+        db.eveningRank = place(nights, as: ranked.eveningRank, into: db.eveningRank) { buckets[$0] }
+        for id in stops where db.items[id] != nil { db.items[id]?.bucket = ranked.items[id]?.bucket }
+        let items = db.items
+        for (category, order) in db.catRanks {
+            db.catRanks[category] = place(stops, as: ranked.catRanks[category] ?? [], into: order) { items[$0]?.bucket }
+        }
+        return db
+    }
+
     static func place(_ ids: Set<String>, as shown: [String], into order: [String],
                       bucket: (String) -> Bucket?) -> [String] {
         let here = Set(order)
         var out = order.filter { !ids.contains($0) || bucket($0) == nil || !shown.contains($0) }
         for (i, id) in shown.enumerated() where ids.contains(id) && here.contains(id) {
-            guard let b = bucket(id) else { continue }
-            let at: Int
-            if let above = shown[..<i].last(where: { out.contains($0) && bucket($0) != nil }) {
-                at = (out.firstIndex(of: above) ?? 0) + 1
-            } else if let below = shown[(i + 1)...].first(where: { out.contains($0) && bucket($0) != nil }) {
-                at = out.firstIndex(of: below) ?? 0
-            } else {
-                at = out.count
-            }
-            out.insert(id, at: bucketedInsertIndex(preferred: at, bucket: b, in: out.map(bucket)))
+            insert(id, above: shown[..<i].reversed(), below: shown[(i + 1)...], into: &out, bucket: bucket)
         }
         return out
+    }
+
+    /// Right under the nearest one above it that the order has too, else right over the nearest one
+    /// below, else last of its rating: never first over nights it was not compared with. `above` and
+    /// `below` are nearest first.
+    static func insert(_ id: String, above: some Sequence<String>, below: some Sequence<String>, into out: inout [String],
+                       bucket: (String) -> Bucket?) {
+        guard let b = bucket(id) else { return }
+        var places: [String: Int] = [:]
+        for (i, other) in out.enumerated() where bucket(other) != nil { places[other] = i }
+        let at: Int
+        if let over = above.first(where: { places[$0] != nil }) {
+            at = places[over]! + 1
+        } else if let under = below.first(where: { places[$0] != nil }) {
+            at = places[under]!
+        } else {
+            at = out.count
+        }
+        out.insert(id, at: bucketedInsertIndex(preferred: at, bucket: b, in: out.map(bucket)))
     }
 }
 
@@ -266,5 +301,5 @@ public enum OfflineCopy {
     }
 
     /// Over Edit night and Re-rank while your nights are only a copy.
-    public static let editingWaits = "This needs a connection. Lore changes a night only once it has your latest nights."
+    public static let editingWaits = "This needs a connection, so Lore has your latest nights first."
 }

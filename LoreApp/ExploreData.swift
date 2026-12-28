@@ -196,7 +196,8 @@ final class ExploreModel: ObservableObject {
         loadFailed = false
         // Last time's nights, until the server's are in.
         let owner = SupabaseAPI.shared.userId
-        if !hasLoaded, friendRoutes.isEmpty, let saved = SavedExplore.load() {
+        if !hasLoaded, friendRoutes.isEmpty, OfflineCopies.store != nil,
+           let saved = await Task.detached(priority: .userInitiated, operation: { SavedExplore.load() }).value {
             friendRoutes = ExploreRouteFilter.visible(Self.routes(from: saved), blocked: SupabaseAPI.shared.blockedIds)
         }
         // Who's close, asked at the same time. The nights wait for it a moment at most.

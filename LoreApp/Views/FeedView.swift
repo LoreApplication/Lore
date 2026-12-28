@@ -643,7 +643,7 @@ struct FeedView: View {
             followedIds = ids
             onFollowing(ids.count)
             showsSaved = false
-            SavedFeed.save(nights, followedIds: ids, owner: owner)
+            Task.detached(priority: .utility) { SavedFeed.save(nights, followedIds: ids, owner: owner) }
             cursor = fresh
             hasMore = fresh.hasMore
             loadError = nil

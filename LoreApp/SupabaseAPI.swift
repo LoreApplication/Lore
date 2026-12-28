@@ -3462,6 +3462,9 @@ final class SupabaseAPI {
 
     /// The most rows the server answers with at once.
     private static let libraryPageSize = 1000
+    /// Longer than other reads (`ReadLimits`): it is the biggest, editing waits for it, and last time's
+    /// nights are on screen meanwhile.
+    static let libraryTimeout: TimeInterval = 30
 
     /// Loads the signed-in user's nights and stops, oldest first, and rebuilds the local database.
     func fetchMyLibrary() async throws -> MyLibrary {
@@ -3494,7 +3497,7 @@ final class SupabaseAPI {
         while answer == nil {
             settled = asksVisibility ? "visibility," + steps[step] : steps[step]
             do {
-                answer = try await call("/rest/v1/nights", params: params(settled))
+                answer = try await call("/rest/v1/nights", params: params(settled), timeout: Self.libraryTimeout)
             } catch let error where missingColumn(error) {
                 if asksVisibility, error.localizedDescription.lowercased().contains("visibility") {
                     asksVisibility = false
@@ -3519,7 +3522,7 @@ final class SupabaseAPI {
             var next = params(select)
             next["offset"] = String(asked)
             next["limit"] = String(Self.libraryPageSize)
-            let page = try decode([SBNight].self, try await call("/rest/v1/nights", params: next))
+            let page = try decode([SBNight].self, try await call("/rest/v1/nights", params: next, timeout: Self.libraryTimeout))
             pageCount = page.count
             asked += page.count
             nights += page.filter { known.insert($0.id).inserted }

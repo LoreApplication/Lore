@@ -27,8 +27,11 @@ enum OfflineCopies {
 
     /// `owner` is the account that asked for it: one that has left writes nothing.
     static func save<Body: Codable>(_ body: Body, _ name: Name, owner: String?) {
-        guard let owner, SupabaseAPI.shared.isLoggedIn, isStillSignedIn(as: owner) else { return }
-        store?.save(body, name.rawValue, for: owner)
+        guard let owner, let store else { return }
+        // Before the check: a log out in between empties the store, and this write with it.
+        let turn = store.turn
+        guard SupabaseAPI.shared.isLoggedIn, isStillSignedIn(as: owner) else { return }
+        store.save(body, name.rawValue, for: owner, turn: turn)
     }
 
     /// Log out, account switch, delete account.
@@ -55,11 +58,19 @@ enum OfflineCopies {
     /// Their nights and photos leave every copy now.
     static func forget(person id: String) {
         lock.withLock { _ = left.insert(id.lowercased()) }
-        guard let owner = SupabaseAPI.shared.userId, let store else { return }
+        drop([id])
+    }
+
+    /// The same for people the server says you don't follow any more: unfollowed on another phone, or
+    /// they blocked you, which ends the follow.
+    static func drop(_ people: [String]) {
+        let gone = Set(people.map { $0.lowercased() })
+        guard !gone.isEmpty, let owner = SupabaseAPI.shared.userId, let store else { return }
+        let isGone: (String?) -> Bool = { $0.map { gone.contains($0.lowercased()) } ?? false }
         store.change(SavedFeed.self, Name.feed.rawValue, for: owner) { $0.leaveOut(isGone) }
         store.change([PlaceNight].self, Name.friends.rawValue, for: owner) { $0.removeAll { isGone($0.owner?.id) } }
         store.change(SavedExplore.self, Name.explore.rawValue, for: owner) { $0.leaveOut(isGone) }
-        photos?.removePerson(id, account: owner)
+        for id in people { photos?.removePerson(id, account: owner) }
         // Kept by path, not by person.
         PhotoLoader.forgetAll()
     }
@@ -99,6 +110,10 @@ struct SavedNight: Codable {
     }
 
     var ownerId: String { night.userId }
+    var id: String { night.id.lowercased() }
+    var photoKeys: [PhotoCacheKey] {
+        (night.nightPhotos ?? []).compactMap { PhotoCacheKey(bucket: "night-photos", path: $0.url) }
+    }
 
     mutating func leaveOutTags(_ isGone: (String?) -> Bool) {
         night.nightTags = night.nightTags?.filter { !isGone($0.taggedUserId) }
@@ -127,7 +142,19 @@ struct SavedFeed: Codable {
         return feed.nights.isEmpty ? nil : feed
     }
 
+    /// The server's first page takes the place of the last one. People no longer followed leave every
+    /// copy, and so do the photos of friends' nights that aren't on it any more: it doesn't say which
+    /// were deleted, made private or only moved down, and one that moved down just loads again. Reads
+    /// and writes files: not on the main thread.
     static func save(_ nights: [SBNight], followedIds: [String], owner: String?) {
+        guard let me = owner, isStillSignedIn(as: me) else { return }
+        if let last = OfflineCopies.load(SavedFeed.self, .feed) {
+            let followed = Set(followedIds.map { $0.lowercased() })
+            OfflineCopies.drop(last.followedIds.filter { !followed.contains($0.lowercased()) })
+            let still = Set(nights.map { $0.id.lowercased() })
+            PhotoLoader.forget(last.nights.filter { !still.contains($0.id) && $0.ownerId.lowercased() != me.lowercased() }
+                .flatMap(\.photoKeys))
+        }
         var feed = SavedFeed(nights: nights, followedIds: followedIds)
         feed.leaveOut(OfflineCopies.isGone)
         OfflineCopies.save(feed, .feed, owner: owner)
@@ -202,18 +229,22 @@ struct SavedNightPhotos: Codable {
 
     /// The server's answer for these nights replaces what was kept for them.
     static func keep(rows: [SBNightPhotoRow], stops: [SBStopRef]?, for ids: [String], owner: String?) {
-        guard OfflineCopies.store != nil else { return }
-        var saved = OfflineCopies.load(SavedNightPhotos.self, .photos) ?? SavedNightPhotos()
+        guard let store = OfflineCopies.store, let owner else { return }
+        let turn = store.turn
+        guard SupabaseAPI.shared.isLoggedIn, isStillSignedIn(as: owner) else { return }
         let byNight = Dictionary(grouping: rows.compactMap { row in
             StorageObjectRef.path(row.url, bucket: "night-photos")
                 .map { SBNightPhotoRow(nightId: row.nightId, url: $0, stopId: row.stopId, id: row.id) }
         }) { $0.nightId.lowercased() }
         let stopsByNight = stops.map { Dictionary(grouping: $0) { ($0.nightId ?? "").lowercased() } }
-        for id in ids.map({ $0.lowercased() }) {
-            saved.rows[id] = byNight[id]
-            if let stopsByNight { saved.stops[id] = stopsByNight[id] }
+        // In the store's own turn: two screens loading at once each keep theirs.
+        store.change(SavedNightPhotos.self, OfflineCopies.Name.photos.rawValue, for: owner, turn: turn,
+                     creating: SavedNightPhotos()) { saved in
+            for id in ids.map({ $0.lowercased() }) {
+                saved.rows[id] = byNight[id]
+                if let stopsByNight { saved.stops[id] = stopsByNight[id] }
+            }
         }
-        OfflineCopies.save(saved, .photos, owner: owner)
     }
 }
 

@@ -301,7 +301,7 @@ struct EditNightView: View {
     private func openOnFocus(_ proxy: ScrollViewProxy) {
         guard let anchor = focus.anchor else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            withAnimation { proxy.scrollTo(anchor, anchor: .top) }
+            withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(anchor, anchor: .top) }
             if focus == .addStop { focusesSearch = true }
         }
     }

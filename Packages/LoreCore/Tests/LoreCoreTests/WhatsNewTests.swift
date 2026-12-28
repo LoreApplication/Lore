@@ -86,6 +86,15 @@ final class WhatsNewDecisionTests: XCTestCase {
         XCTAssertFalse(Self.background.isOpen)
     }
 
+    /// The please-update screen wins over What's New: nothing shows and nothing is saved, so the popup
+    /// is still due once the person has updated.
+    func testPleaseUpdateScreenBlocksTheWhatsNewPopup() {
+        let updateRequired = WhatsNewGate(signedIn: true, onboardingDone: true, appActive: true,
+                                          somethingPresented: false, updateRequired: true)
+        XCTAssertFalse(updateRequired.isOpen)
+        XCTAssertEqual(decide(WhatsNewState(lastSeenVersion: "1.0"), "2.0", Self.catalog, updateRequired), .nothing)
+    }
+
     // v1.0 ships with nothing
 
     func testLaunchVersionWithAnEmptyCatalogShowsNothing() {

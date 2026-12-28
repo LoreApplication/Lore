@@ -551,6 +551,8 @@ final class AuthModel: ObservableObject {
             if Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
                                     newUserId: api.userId) {
                 accountSwitches += 1
+                // Anything the last account's screens kept while its session was still stored.
+                OfflineCopies.clear()
             }
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
@@ -730,6 +732,8 @@ final class AuthModel: ObservableObject {
         // Photos and avatars the image loader kept. The cache is large; don't leave this
         // account's photos for the next person.
         URLCache.shared.removeAllCachedResponses()
+        // The last library, feed, friends' nights and photos, kept for opening Lore offline.
+        OfflineCopies.clear()
         // The feed's night photos that Explore's cards lead with.
         ExplorePhotoIndex.shared.clear()
         // The feed's nights that Explore's week sections read.

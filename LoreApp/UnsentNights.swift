@@ -97,16 +97,37 @@ func restageStopPhotos(_ night: OutboxNight, from outbox: NightOutbox, uploads: 
 final class ConnectionWatch: @unchecked Sendable {
     static let shared = ConnectionWatch()
     static let cameBack = Notification.Name("LoreConnectionCameBack")
+    /// `isOffline` changed, either way (`ConnectionStatus`).
+    static let changed = Notification.Name("LoreConnectionChanged")
 
     private let lock = NSLock()
     private var offline = false
+    /// iOS says there is no network at all.
+    private var noNetwork = false
     private var monitor: NWPathMonitor?
     private let post: () -> Void
+    private let postChanged: () -> Void
 
     init(post: @escaping () -> Void = {
         DispatchQueue.main.async { NotificationCenter.default.post(name: ConnectionWatch.cameBack, object: nil) }
+    }, changed: @escaping () -> Void = {
+        DispatchQueue.main.async { NotificationCenter.default.post(name: ConnectionWatch.changed, object: nil) }
     }) {
         self.post = post
+        postChanged = changed
+    }
+
+    /// The last request didn't reach the server, or iOS has no network.
+    var isOffline: Bool { lock.withLock { offline } }
+    var hasNoNetwork: Bool { lock.withLock { noNetwork } }
+
+    private func wentOffline() {
+        let was = lock.withLock { () -> Bool in
+            let w = offline
+            offline = true
+            return w
+        }
+        if !was { postChanged() }
     }
 
     /// Errors that mean the request never reached the server.
@@ -124,7 +145,7 @@ final class ConnectionWatch: @unchecked Sendable {
     /// A request failed. Only a connection error counts.
     func requestFailed(_ error: Error) {
         guard Self.isConnectionError(error) else { return }
-        lock.withLock { offline = true }
+        wentOffline()
     }
 
     /// The server answered (any status). The first answer after a connection error posts.
@@ -134,11 +155,14 @@ final class ConnectionWatch: @unchecked Sendable {
             offline = false
             return w
         }
-        if was { post() }
+        guard was else { return }
+        postChanged()
+        post()
     }
 
     func pathChanged(satisfied: Bool) {
-        if satisfied { requestAnswered() } else { lock.withLock { offline = true } }
+        lock.withLock { noNetwork = !satisfied }
+        if satisfied { requestAnswered() } else { wentOffline() }
     }
 
     /// Starts watching iOS's network path. Calling it again does nothing.

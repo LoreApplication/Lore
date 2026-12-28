@@ -436,7 +436,7 @@ struct RankPhotoCard: View {
             Color.clear.overlay(Image(uiImage: image).resizable().scaledToFill()).clipped()
         } else if let url = card.url.flatMap(URL.init(string:)) {
             Color.clear.overlay(
-                AsyncImage(url: url) { phase in
+                CachedImage(url: url) { phase in
                     if let image = phase.image { image.resizable().scaledToFill() } else { fallback }
                 }
             ).clipped()
@@ -469,7 +469,7 @@ struct RankThumb: View {
             if let image = image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else if let url = url.flatMap(URL.init(string:)) {
-                AsyncImage(url: url) { phase in
+                CachedImage(url: url) { phase in
                     if let image = phase.image { image.resizable().scaledToFill() } else { LNSkyArt(seed: name, category: category) }
                 }
             } else {

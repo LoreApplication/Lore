@@ -975,7 +975,7 @@ struct NightRecapView: View {
         // `photoIndex` signs every photo, so each ref's url is already a signed link (or the
         // public URL for one that couldn't be signed). `fetchNightPhotos` signs too. Per stop,
         // so the share card (#216) can spread its photos across the stops.
-        let index = await api.photoIndex(for: [ev], db: model.db, perStop: true, covers: true)
+        let index = await api.photoIndex(for: [ev], db: model.db, perStop: true, covers: true, orSaved: true)
         guard !Task.isCancelled else { return }
         var refs = index.refsByNight[eveningId] ?? []
         var loaded = index.photosLoaded
@@ -1465,7 +1465,7 @@ private struct NightPagePhoto: View {
     let url: String
 
     var body: some View {
-        AsyncImage(url: URL(string: url)) { phase in
+        CachedImage(url: URL(string: url)) { phase in
             switch phase {
             case .success(let image):
                 image.resizable().scaledToFill()

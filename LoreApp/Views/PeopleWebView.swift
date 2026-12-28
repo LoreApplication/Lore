@@ -1041,7 +1041,7 @@ struct PeopleMatteFace: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
             if let photo, let url = URL(string: photo) {
-                AsyncImage(url: url) { phase in
+                CachedImage(url: url) { phase in
                     switch phase {
                     case .success(let image): image.resizable().scaledToFill()
                     case .failure: Color.clear.onAppear { SignedPhotoFailure.report(photo) }

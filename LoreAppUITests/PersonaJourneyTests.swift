@@ -618,6 +618,63 @@ final class OfflineMidLogTests: SimTestCase {
     }
 }
 
+// MARK: - 5b. Opened offline, after having used the app
+
+final class OfflineOpenTests: SimTestCase {
+    /// Lore is used once, closed, and opened with no connection: your nights and the feed are there, a
+    /// night can be logged and ranked, and it goes once the connection is back.
+    func testOpeningOfflineShowsYourNightsAndFeedAndANightLoggedThenIsSentLater() {
+        keepsServerState = true
+        launch("regular")
+        waitForFeed()
+        seeMyNight(Seed.topNight, "your nights, online")
+        // Written as they change; a moment for the photos.
+        Thread.sleep(forTimeInterval: 2)
+        app.terminate()
+
+        keepsPhone = true
+        setOffline(true)
+        launch("regular")
+        waitForFeed()
+        wait(app.staticTexts["offline.line"].firstMatch, "the quiet line")
+        XCTAssertTrue(text(containing: "Showing your last update").exists)
+        XCTAssertFalse(text(containing: "Couldn't load your nights").exists)
+        shot("feed-opened-offline")
+        seeMyNight(Seed.topNight, "your nights, offline")
+        shot("profile-opened-offline")
+
+        openNewNight()
+        addStop("Wine Bar")
+        type("Ranked offline", into: field("night.name"))
+        dismissKeyboard()
+        _ = rankAndReveal()
+        tap(button("reveal.done"), "Done")
+        wait(text(containing: "Who was there?"), "Who was there?")
+        skipWhoWasThere()
+        XCTAssertTrue(exists(text(containing: "Ranked offline"), within: 10), "The night is in your nights")
+        XCTAssertTrue(exists(text(containing: "saved on this phone"), within: 10), "The line says where it is")
+        XCTAssertFalse(text(containing: "didn't save to the server").exists)
+        shot("logged-after-opening-offline")
+
+        setOffline(false)
+        goToTab("feed")
+        let line = app.staticTexts["offline.line"].firstMatch
+        XCTAssertTrue(line.waitForNonExistence(timeout: 60), "Back online, the line goes")
+        shot("back-online")
+        seeMyNight("Ranked offline", "still there with the server's nights in")
+    }
+
+    /// Profile → Nights has a card for this night.
+    private func seeMyNight(_ title: String, _ what: String) {
+        goToTab("profile")
+        if exists(app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch, within: 3) {
+            scrollToProfileNightsTab()
+            tap(button("Nights"), "Profile's Nights tab")
+        }
+        wait(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch, what)
+    }
+}
+
 // MARK: - 6. Every permission denied
 
 final class PermissionsDeniedTests: SimTestCase {

@@ -832,7 +832,7 @@ struct ProfileView: View {
 
     @MainActor
     private func loadPhotos() async {
-        let index = await SupabaseAPI.shared.photoIndex(for: ranked, db: model.db, perStop: false, covers: true)
+        let index = await SupabaseAPI.shared.photoIndex(for: ranked, db: model.db, perStop: false, covers: true, orSaved: true)
         // A newer load replaced this one; its half-finished index would blank the strips. A failed
         // reload (offline) keeps the photos already showing.
         guard !Task.isCancelled, index.photosLoaded else { return }

@@ -100,6 +100,14 @@ struct EditNightView: View {
     @State private var confirmDiscard = false
 
     var body: some View {
+        if model.isShowingSavedLibrary {
+            NeedsConnection(title: "Edit night", onClose: { isPresented = false })
+        } else {
+            editor
+        }
+    }
+
+    private var editor: some View {
         NavigationStack {
             ScrollViewReader { proxy in
             ScrollView {

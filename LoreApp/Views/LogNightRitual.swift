@@ -929,7 +929,7 @@ struct LNFaceOffCard: View {
         if let image = card.image {
             Image(uiImage: image).resizable().scaledToFill()
         } else if let url = card.url.flatMap(URL.init(string:)) {
-            AsyncImage(url: url) { phase in
+            CachedImage(url: url) { phase in
                 if let image = phase.image { image.resizable().scaledToFill() } else { fallback }
             }
         } else {

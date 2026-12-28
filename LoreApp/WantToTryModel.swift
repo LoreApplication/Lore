@@ -87,6 +87,9 @@ final class WantToTryModel: ObservableObject {
 
     func refresh() async {
         loading = true
+        let owner = SupabaseAPI.shared.userId
+        // Last time's list, until the server's is in.
+        if !loaded, items.isEmpty, let saved = OfflineCopies.load([SBWantToTry].self, .wantToTry) { items = saved }
         do {
             while true {
                 let ticket = loads.startLoad()
@@ -96,6 +99,7 @@ final class WantToTryModel: ObservableObject {
                 // A newer load is on screen, or a change is out and loads the list when it ends.
                 guard answer == .apply else { return }
                 items = fresh
+                OfflineCopies.save(fresh, .wantToTry, owner: owner)
                 break
             }
             loadError = nil

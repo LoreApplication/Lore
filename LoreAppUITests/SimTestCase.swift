@@ -22,6 +22,8 @@ class SimTestCase: XCTestCase {
     /// The fake server keeps its tables between this test's launches (`LORE_FAKE_STATE_FILE`),
     /// so one launch can be the inviter's phone and the next a friend's fresh install.
     var keepsServerState = false
+    /// The next launch is the same phone opened again: what Lore keeps for opening offline stays.
+    var keepsPhone = false
     private(set) var outDir = URL(fileURLWithPath: NSTemporaryDirectory())
     private(set) var controlDir = URL(fileURLWithPath: NSTemporaryDirectory())
     private var shotCount = 0
@@ -109,6 +111,7 @@ class SimTestCase: XCTestCase {
         if keepsServerState {
             app.launchEnvironment["LORE_FAKE_STATE_FILE"] = controlDir.appendingPathComponent("server-state.json").path
         }
+        if keepsPhone { app.launchEnvironment["LORE_FAKE_KEEP_PHONE"] = "1" }
         forgetPermissionsIfDenying()
         app.launch()
         log("launch scenario=\(scenario) args=\(app.launchArguments.joined(separator: " "))")

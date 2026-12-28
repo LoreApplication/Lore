@@ -680,7 +680,7 @@ struct FaceliftTileAvatar: View {
                 .font(Facelift.Fonts.serif(22, relativeTo: .title3))
                 .foregroundColor(Color(red: 0xFF / 255, green: 0xF3 / 255, blue: 0xEC / 255))
             if let photoURL, let url = URL(string: photoURL) {
-                AsyncImage(url: url) { phase in
+                CachedImage(url: url) { phase in
                     switch phase {
                     case .success(let image): image.resizable().scaledToFill()
                     default: Color.clear

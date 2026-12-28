@@ -211,7 +211,7 @@ private struct NightBriefPhoto: View {
     var body: some View {
         NightBriefInk.photoGround
             .overlay {
-                AsyncImage(url: URL(string: url)) { phase in
+                CachedImage(url: URL(string: url)) { phase in
                     switch phase {
                     case .success(let image):
                         image.resizable().scaledToFill()

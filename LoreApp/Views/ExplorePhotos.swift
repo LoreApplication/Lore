@@ -217,7 +217,7 @@ struct ExploreNightPhoto: View {
             ZStack(alignment: .topLeading) {
                 LNSkyArt(night: route)
                 if let url = index.cover(nightId: route.nightId), let u = URL(string: url) {
-                    AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
+                    CachedImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
                         if let image = phase.image {
                             image.resizable().scaledToFill()
                         } else if phase.error != nil {

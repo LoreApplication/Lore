@@ -20,6 +20,8 @@ struct FeedView: View {
     @State private var isLoadingMore = false
     @State private var loadMoreFailed = false
     @State private var loadError: String? = nil
+    /// What's on screen is the feed this phone kept (`SavedFeed`), until the server answers.
+    @State private var showsSaved = false
     /// Who the loaded pages were filtered to. Later pages reuse it, so one pass through
     /// the feed pages over a single, fixed set of people.
     @State private var followedIds: [String] = []
@@ -294,6 +296,10 @@ struct FeedView: View {
         }
         .signedPhotoReload(id: 0) { await resignPhotos() }
         .onChange(of: visit) { _, _ in Task { await refresh() } }
+        // Back online: what couldn't load does now, in place.
+        .onReceive(NotificationCenter.default.publisher(for: ConnectionWatch.cameBack)) { _ in
+            if showsSaved || loadError != nil { Task { await refresh() } }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .ownNightClosed)) { note in
             guard let id = note.object as? String else { return }
             Task { await reloadOwnNight(id) }
@@ -415,8 +421,13 @@ struct FeedView: View {
                              now: Date(), calendar: .current)
     }
 
-    /// The invite button and Find Friends, once the user follows someone.
+    /// Not over last time's feed: inviting needs a connection, and what the refresh brings would push it down.
     @ViewBuilder private var inviteAndFindFriends: some View {
+        if !showsSaved { inviteButtons }
+    }
+
+    /// The invite button and Find Friends, once the user follows someone.
+    @ViewBuilder private var inviteButtons: some View {
         // No friend's night yet: one warm line over the invite button, and your own nights
         // (if any) under it.
         if emptyState == .invite {
@@ -590,6 +601,15 @@ struct FeedView: View {
             isLoading = false
             return
         }
+        // Last time's feed at once. The page that comes back takes its place, card for card.
+        if posts.isEmpty, isLoading, let saved = SavedFeed.load() {
+            posts = saved.nights.map { $0.night(base: api.base).toFeedPost() }
+            followedIds = saved.followedIds
+            onFollowing(saved.followedIds.count)
+            showsSaved = true
+            isLoading = false
+        }
+        let owner = api.userId
         // Follows, page 0 and the like/comment counts: until the feed is fully filled in.
         let perf = PerfSignpost.begin("feed.firstPage")
         defer { PerfSignpost.end(perf) }
@@ -622,6 +642,8 @@ struct FeedView: View {
             }
             followedIds = ids
             onFollowing(ids.count)
+            showsSaved = false
+            SavedFeed.save(nights, followedIds: ids, owner: owner)
             cursor = fresh
             hasMore = fresh.hasMore
             loadError = nil
@@ -630,7 +652,9 @@ struct FeedView: View {
             // Whatever was already on screen stays. With nothing loaded that is the empty
             // state.
             if gen == generation && !isCancellation(error) {
-                loadError = "Couldn't load your feed. Pull down to try again."
+                // With nights on screen and no connection, the quiet line at the top says it.
+                loadError = !posts.isEmpty && ConnectionWatch.isConnectionError(error)
+                    ? nil : "Couldn't load your feed. Pull down to try again."
             }
         }
         if gen == generation {

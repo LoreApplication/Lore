@@ -135,7 +135,12 @@ final class PlaceNightsStore: ObservableObject {
             return
         }
         let started = generation
-        if loadedAt == nil { friendsLoad = .loading }
+        let owner = me()
+        if loadedAt == nil {
+            friendsLoad = .loading
+            // Last time's, until the server's are in.
+            if friendNights.isEmpty { friendNights = nightsOnPhone }
+        }
         let task = Task { @MainActor in
             do {
                 let fresh = try await self.fetchFriends()
@@ -143,6 +148,7 @@ final class PlaceNightsStore: ObservableObject {
                 self.friendNights = fresh
                 self.friendsLoad = .loaded
                 self.loadedAt = Date()
+                OfflineCopies.save(fresh.filter { !OfflineCopies.isGone($0.owner?.id) }, .friends, owner: owner)
             } catch {
                 guard started == self.generation else { return }
                 if self.loadedAt == nil { self.friendsLoad = .failed }
@@ -151,6 +157,13 @@ final class PlaceNightsStore: ObservableObject {
         inFlight = task
         await task.value
         if started == generation { inFlight = nil }
+    }
+
+    /// Friends' nights this phone has without asking: loaded, or kept from the last week.
+    var nightsOnPhone: [PlaceNight] {
+        if !friendNights.isEmpty { return friendNights }
+        return (OfflineCopies.load([PlaceNight].self, .friends, maxAge: OfflineCopy.friendsMaxAge) ?? [])
+            .filter { !OfflineCopies.isGone($0.owner?.id) }
     }
 
     private struct IndexKey: Equatable {
@@ -278,7 +291,7 @@ struct PlaceThumb: View {
                 if let link = face.url, link != failedURL, let url = URL(string: link) {
                     ZStack {
                         placeholder
-                        AsyncImage(url: url) { phase in
+                        CachedImage(url: url) { phase in
                             switch phase {
                             case .success(let image):
                                 Color.clear.overlay { image.resizable().scaledToFill() }.clipped()

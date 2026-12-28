@@ -209,7 +209,7 @@ private struct GalleryTile: View {
 
     @ViewBuilder private var photo: some View {
         if let u = URL(string: url) {
-            AsyncImage(url: u, transaction: Transaction(animation: reduceMotion ? nil : .easeOut(duration: 0.2))) { phase in
+            CachedImage(url: u, transaction: Transaction(animation: reduceMotion ? nil : .easeOut(duration: 0.2))) { phase in
                 switch phase {
                 case .success(let image):
                     image.resizable().scaledToFill()
@@ -455,7 +455,7 @@ private struct GalleryViewerPage: View {
 
     @ViewBuilder private var image: some View {
         if loads, let url = URL(string: photo.url) {
-            AsyncImage(url: url, transaction: Transaction(animation: reduceMotion ? nil : .easeOut(duration: 0.2))) { phase in
+            CachedImage(url: url, transaction: Transaction(animation: reduceMotion ? nil : .easeOut(duration: 0.2))) { phase in
                 switch phase {
                 case .success(let image):
                     image.resizable().scaledToFit()

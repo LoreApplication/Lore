@@ -1404,7 +1404,7 @@ final class SupabaseAPI {
     /// The live project. Debug builds launched with `-LoreFakeServer <scenario>` use
     /// `FakeServer.baseURL` instead (see FakeServer.swift), so simulator tests never reach it.
     static let liveBase = SupabaseProject.url
-    private var base: String {
+    var base: String {
         #if DEBUG
         if let fake = FakeServer.activeBaseURL { return fake }
         #endif
@@ -1700,18 +1700,21 @@ final class SupabaseAPI {
 
     /// `bearer` sends that token instead of the stored session's (the password-reset session).
     /// A request sent with it is never refresh-and-retried by `send`, which only does that for the
-    /// stored session's own token. `timeout` replaces URLSession's default 60 s wait.
+    /// stored session's own token. `timeout` replaces URLSession's default 60 s wait. Without one, a
+    /// read made as the signed-in account gives up in ten seconds (`ReadLimits`).
     private func call(_ path: String, method: String = "GET", params: [String: String] = [:],
                       body: Any? = nil, prefer: String? = nil, authd: Bool = true,
                       bearer: String? = nil, timeout: TimeInterval? = nil) async throws -> Data {
         var rq = URLRequest(url: makeURL(path, params: params))
         rq.httpMethod = method
-        if let timeout { rq.timeoutInterval = timeout }
         rq.setValue(anon, forHTTPHeaderField: "apikey")
         rq.setValue("application/json", forHTTPHeaderField: "Content-Type")
         rq.setValue("application/json", forHTTPHeaderField: "Accept")
         // The stored session's own token is put on by `send`, which also has to know which one it was.
         let asSession = bearer == nil && authd
+        if let wait = timeout ?? (asSession ? ReadLimits.limit(method: method, path: path) : nil) {
+            rq.timeoutInterval = wait
+        }
         if !asSession { rq.setValue("Bearer \(bearer ?? anon)", forHTTPHeaderField: "Authorization") }
         if let p = prefer { rq.setValue(p, forHTTPHeaderField: "Prefer") }
         if let b = body {
@@ -2634,7 +2637,8 @@ final class SupabaseAPI {
     /// asked. A person can always read their own row, so an empty answer means it is gone.
     private func accountStillExists() async -> Bool? {
         guard let uid = userId,
-              let data = try? await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "id"]),
+              // iOS's own wait: "is the account gone?" is worth a minute.
+              let data = try? await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "id"], timeout: 60),
               let rows = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { return nil }
         return !rows.isEmpty
     }
@@ -3983,6 +3987,8 @@ final class SupabaseAPI {
                 for p in chunk { signedCache[cacheKey(p)] = fresh[p].map { (url: $0, expires: expires) } }
             }
         }
+        // Gone, or no longer this person's to see: off this phone too.
+        if !refused.isEmpty { PhotoLoader.forget(refused.compactMap { PhotoCacheKey(bucket: bucket, path: $0) }) }
         var out: [String: String] = [:]
         for s in stored {
             // Refused: no public URL either. It doesn't load from a private bucket, and it would
@@ -5506,8 +5512,10 @@ final class SupabaseAPI {
     /// URL for any that can't be. Each stored value maps to one URL, so the same photo has the same
     /// URL in `byNight`, `byStop`, `unattached` and `refsByNight`, and views can still de-duplicate
     /// by URL.
+    ///
+    /// `orSaved`: when the server can't be reached, what it said last (`SavedNightPhotos`).
     func photoIndex(for nights: [Evening], db: AppDatabase, perStop: Bool,
-                    covers: Bool = false) async -> NightPhotoIndex {
+                    covers: Bool = false, orSaved: Bool = false) async -> NightPhotoIndex {
         var index = NightPhotoIndex()
         var localNightId: [String: String] = [:]   // lowercased server id -> local id
         for ev in nights where isServerUUID(ev.id) { localNightId[ev.id.lowercased()] = ev.id }
@@ -5518,9 +5526,12 @@ final class SupabaseAPI {
             return index
         }
         let ids = Array(localNightId.keys)
+        let owner = userId
+        var freshStops: [SBStopRef]?
 
         var venueForStop: [String: String] = [:]   // lowercased stops.id -> local venue id
-        if perStop || covers, let refs = try? await fetchStopRefs(nightIds: ids) {
+        if perStop || covers { freshStops = try? await fetchStopRefs(nightIds: ids) }
+        if perStop || covers, let refs = freshStops ?? (orSaved ? SavedNightPhotos.stops(for: ids) : nil) {
             index.stopsLoaded = true
             let refsByNight = Dictionary(grouping: refs) { ($0.nightId ?? "").lowercased() }
             for (serverId, localId) in localNightId {
@@ -5544,7 +5555,11 @@ final class SupabaseAPI {
             }
         }
 
-        guard let rows = try? await fetchNightPhotoRows(nightIds: ids, withStops: perStop || covers) else { return index }
+        let freshRows = try? await fetchNightPhotoRows(nightIds: ids, withStops: perStop || covers)
+        if let freshRows, perStop || covers, !Task.isCancelled {
+            SavedNightPhotos.keep(rows: freshRows, stops: freshStops, for: ids, owner: owner)
+        }
+        guard let rows = freshRows ?? (orSaved && !Task.isCancelled ? SavedNightPhotos.rows(for: ids) : nil) else { return index }
         index.photosLoaded = true
         let shown = await resolveNightPhotoURLs(rows.map { $0.url })
         for row in rows {
@@ -6186,6 +6201,8 @@ extension SupabaseAPI {
     static let followRequestsChanged = Notification.Name("lore.followRequestsChanged")
 
     fileprivate func announceFollowState(_ state: FollowState, for userId: String) async {
+        // Someone unfollowed leaves the copies on this phone; someone followed may come back.
+        if state == .none { OfflineCopies.forget(person: userId) } else { OfflineCopies.welcome(person: userId) }
         await MainActor.run {
             NotificationCenter.default.post(name: SupabaseAPI.followStateChanged, object: nil,
                                             userInfo: ["userId": userId, "state": state.rawValue])
@@ -7068,6 +7085,7 @@ extension SupabaseAPI {
             throw Err.api("Couldn't block that account. Try again.")
         }
         saved = { $0.union([targetId.lowercased()]) }
+        OfflineCopies.forget(person: targetId)
     }
 
     /// Removes a block. Hidden nights and comments can be seen again; the follows that the

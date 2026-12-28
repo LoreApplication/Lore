@@ -451,7 +451,7 @@ struct AvatarView: View {
     var body: some View {
         Group {
             if let url = url, let u = URL(string: url) {
-                AsyncImage(url: u) { phase in
+                CachedImage(url: u) { phase in
                     switch phase {
                     case .success(let img): img.resizable().scaledToFill()
                     case .empty: ProgressView()
@@ -583,7 +583,7 @@ struct AvatarPhotoViewer: View {
         if let pending {
             Image(uiImage: pending).resizable().scaledToFit()
         } else if let url, avatarHasPhoto(url), let u = URL(string: url) {
-            AsyncImage(url: u) { phase in
+            CachedImage(url: u) { phase in
                 switch phase {
                 case .success(let image):
                     image.resizable().scaledToFit()

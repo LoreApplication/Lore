@@ -550,7 +550,7 @@ struct ProfilePhoto: View {
         Color.clear
             .overlay {
                 if let url, let u = URL(string: url) {
-                    AsyncImage(url: u) { phase in
+                    CachedImage(url: u) { phase in
                         switch phase {
                         case .success(let image):
                             image.resizable().scaledToFill()
@@ -937,7 +937,7 @@ enum HeroCardCache {
             for url in urls {
                 group.addTask {
                     guard let u = URL(string: url),
-                          let (data, _) = try? await URLSession.shared.data(from: u),
+                          let data = try? await PhotoLoader.data(u),
                           let full = UIImage(data: data) else { return (url, nil) }
                     let longest = max(full.size.width, full.size.height)
                     guard longest > heroCardPhotoMaxPixels else { return (url, full) }

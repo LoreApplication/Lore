@@ -25,7 +25,7 @@ struct MatteFace: View {
         ZStack {
             matte
             if let photoURL {
-                AsyncImage(url: photoURL) { phase in
+                CachedImage(url: photoURL) { phase in
                     switch phase {
                     case .success(let image): image.resizable().scaledToFill()
                     default: Color.clear

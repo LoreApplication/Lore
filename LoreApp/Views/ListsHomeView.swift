@@ -182,6 +182,13 @@ struct ListsHomeView: View {
         .task { await saved.refresh() }
         .task { if LaunchFlags.listsV2 { await userLists.refresh() } }
         .task { await placeNights.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: ConnectionWatch.cameBack)) { _ in
+            Task {
+                if saved.loadError != nil { await saved.refresh() }
+                if LaunchFlags.listsV2, userLists.loadError != nil { await userLists.refresh() }
+                await placeNights.refresh()
+            }
+        }
         .signedPhotoReload(id: PlaceCoversKey(places: places, nightIds: nightIds, index: index)) {
             await placeNights.loadCovers(places: places, nightIds: nightIds, index: index)
         }
@@ -1379,6 +1386,12 @@ final class UserListsModel: ObservableObject {
         guard live else { return }
         refreshGeneration += 1
         let generation = refreshGeneration
+        let owner = SupabaseAPI.shared.userId
+        // Last time's lists, until the server's are in.
+        if !loaded, lists.isEmpty, let saved = OfflineCopies.load(SavedLists.self, .lists) {
+            lists = saved.lists
+            items = saved.items
+        }
         // Asked again when a change was saved meanwhile; a few times at most.
         for _ in 0..<3 {
             let before = changes
@@ -1390,6 +1403,7 @@ final class UserListsModel: ObservableObject {
                 guard before == changes else { continue }
                 lists = newLists
                 items = newItems
+                OfflineCopies.save(SavedLists(lists: newLists, items: newItems), .lists, owner: owner)
                 loadError = nil
             } catch {
                 guard generation == refreshGeneration else { return }

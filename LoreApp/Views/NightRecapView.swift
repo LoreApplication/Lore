@@ -54,6 +54,8 @@ struct NightRecapView: View {
     /// How you and the friends who were there ranked it (`compare_night`). Empty until loaded,
     /// and when nobody else was tagged.
     @State private var sides: [CompareSide] = []
+    /// The stop the people on the night agree on, from what they already gave.
+    @State private var favorite: NightFavorite?
     @State private var comments: [SBNightComment] = []
     /// The comments sheet works on a feed post; this one stands for this night.
     @State private var commentsPost: FeedPost
@@ -127,6 +129,7 @@ struct NightRecapView: View {
             _hallOfFamePeople = State(initialValue: fixture.hallOfFamePeople)
             _photoRefs = State(initialValue: fixture.photos)
             _sides = State(initialValue: fixture.sides)
+            _favorite = State(initialValue: fixture.favorite)
             _comments = State(initialValue: fixture.comments)
         }
     }
@@ -439,9 +442,17 @@ struct NightRecapView: View {
             }
             // Overlapping nights (flag on): when paths differ, the route with faces (friends'
             // stops too); otherwise the route as before.
+            // The stop everyone on it agrees on, over the map.
+            if !hidesSharing, favorite != nil {
+                NightFavoriteLine(favorite: favorite)
+                    .padding(.horizontal, Self.textEdge - Self.cardEdge)
+                    .padding(.top, Theme.spaceXL)
+                    .background(alignment: .top) { scrollMarker(NightPageAnchor.favorite, barBottom: barBottom) }
+            }
             // `#nMap`: the route on a map card, when the stops have places.
             if NightRouteMapCard.hasPlaces(orderedStops) {
-                NightRouteMapCard(stops: orderedStops, drawn: fixture?.drawsMap == true)
+                NightRouteMapCard(stops: orderedStops, drawn: fixture?.drawsMap == true, nightId: eveningId,
+                                  photos: mapPhotos, heldAt: fixture?.mapHeldAt)
                     // Drawn again around the stops when one is added or taken off.
                     .id(orderedStops.map(\.id))
                     .padding(.top, Theme.spaceMD)
@@ -721,6 +732,11 @@ struct NightRecapView: View {
         }?.url
     }
 
+    /// A photo for each stop's pin on the map.
+    private var mapPhotos: [String: String] {
+        orderedStops.reduce(into: [:]) { out, stop in out[stop.id] = stopPhoto(stop.id) }
+    }
+
     /// The photos, three across, cover first. A tap opens the pager on that photo.
     private var photos: some View {
         let urls = photoURLs
@@ -995,9 +1011,13 @@ struct NightRecapView: View {
         guard let source = compareSourceId, let me = SupabaseAPI.shared.userId,
               let rows = try? await SupabaseAPI.shared.compareNight(nightId: source) else {
             sides = []
+            favorite = nil
             return
         }
         sides = compareSides(rows: compareSideRows(rows), myId: me)
+        let found = await SupabaseAPI.shared.fetchNightFavorite(nightId: source, withText: ev?.person, rows: rows)
+        guard !Task.isCancelled else { return }
+        withAnimation(MotionEnv.still || reduceMotion ? nil : .easeOut(duration: 0.25)) { favorite = found }
     }
 
     @MainActor
@@ -1023,6 +1043,7 @@ struct EditNightOpen: Identifiable {
 enum NightPageAnchor {
     static let details = "night-page-details"
     static let route = "night-page-route"
+    static let favorite = "night-page-favorite"
     static let photos = "night-page-photos"
     static let comments = "night-page-comments"
 }
@@ -1738,6 +1759,9 @@ struct NightPageFixture {
     var hallOfFamePeople: [HallOfFamePerson] = []
     /// PR screenshots: the route card's map is drawn, for shots with no map tiles.
     var drawsMap = false
+    /// Screenshots: the night drawing itself, held this many seconds in.
+    var mapHeldAt: Double? = nil
+    var favorite: NightFavorite? = nil
     /// PR screenshots of the other sky layouts (V2, V3). Nil: `NightSkyVariant.current`.
     var skyVariant: NightSkyVariant? = nil
 }
@@ -1764,10 +1788,14 @@ struct HallOfFameSwapRequest: Identifiable {
 /// - `night-page-solo`: a night on your own with one photo: no people line, no verdict, and the
 ///   quiet "Who was there? · Add people" row (E1): nobody is on it.
 /// - `night-page-details`: Halloween scrolled to "the details" (layout spruce-up 3).
+/// - `night-page-favorite`: the crawl scrolled to "Everyone's favorite: Employees Only" and its map, drawn.
+/// - `night-page-split`: the same, "Split between Employees Only and Smalls".
+/// - `night-page-draws`: the same map while the night draws itself, held between the 2nd and 3rd stop.
 /// Each also takes `-dark` (`night-page-details-dark`).
 enum NightPageShots {
     static let screens = ["night-page", "night-page-scrolled", "night-page-comments",
-                          "night-page-tagged", "night-page-solo", "night-page-details"]
+                          "night-page-tagged", "night-page-solo", "night-page-details",
+                          "night-page-favorite", "night-page-split", "night-page-draws"]
     /// The sky over your night (mockup night-sky): the crawl under its real sky over Smalls at
     /// 1:20 AM (V4, light and dark, then V2 and V3), and Dinner at Dante with the moon not up yet.
     static let skyScreens = ["night-page-sky", "night-page-sky-dark", "night-page-sky-v2", "night-page-sky-v3",
@@ -1921,6 +1949,19 @@ enum NightPageShots {
                         CompareSide(name: "Sam", position: 1, bucket: .loved, isMe: false),
                         CompareSide(name: "Ava", position: 3, bucket: .loved, isMe: false)],
                 canCompare: true, skyVariant: variant))
+        case "night-page-favorite", "night-page-split", "night-page-draws":
+            var fixture = NightPageFixture(
+                photos: photos(["pisellino", "neon", "karaoke"], nightId: crawlId, atStops: 3),
+                tagged: [sam, ava],
+                sides: [CompareSide(name: "You", position: 2, bucket: .loved, isMe: true),
+                        CompareSide(name: "Sam", position: 1, bucket: .loved, isMe: false),
+                        CompareSide(name: "Ava", position: 3, bucket: .loved, isMe: false)],
+                canCompare: true)
+            fixture.scrollTo = NightPageAnchor.favorite
+            fixture.drawsMap = true
+            fixture.favorite = name == "night-page-split" ? .split("Employees Only", "Smalls") : .everyone("Employees Only")
+            if name == "night-page-draws" { fixture.mapHeldAt = 1.25 }
+            return (crawlId, fixture)
         case "night-page-sky-moonless":
             return (danteId, NightPageFixture(photos: photos(["dante"]), tagged: [ben]))
         default:

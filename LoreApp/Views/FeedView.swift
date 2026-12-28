@@ -1808,6 +1808,11 @@ struct FeedNightSkyPage: View {
         }
     }
 
+    /// The first photo from each stop, for its pin.
+    private var mapPhotos: [String: String] {
+        post.stops.enumerated().reduce(into: [:]) { out, stop in out["\(stop.offset)"] = stop.element.photoURLs.first }
+    }
+
     private var stopRows: [NightSkyV4Stop] {
         NightSkyV4Stops.rows(places: post.stops.map { (name: $0.name, minutes: $0.timeMinutes, highlight: $0.highlight,
                                                area: $0.area, subtype: $0.subtype) })
@@ -1879,8 +1884,16 @@ struct FeedNightSkyPage: View {
                 .padding(.horizontal, Self.textEdge - CGFloat(SpruceCard.textInset))
                 .padding(.top, Theme.spaceXS)
             // The route on its map, as your own night's page has it.
+            if let nightId = post.nightId, post.isServerNight {
+                NightFavoriteSection(nightId: nightId,
+                                     role: NightTakes.role(viewerId: SupabaseAPI.shared.userId, ownerId: post.ownerId,
+                                                           taggedIds: post.tagged.map(\.id)),
+                                     withText: post.person)
+                    .padding(.horizontal, Self.textEdge)
+            }
             if NightRouteMapCard.hasPlaces(mapStops) {
-                NightRouteMapCard(stops: mapStops, drawn: MotionEnv.still)
+                NightRouteMapCard(stops: mapStops, drawn: MotionEnv.still, nightId: post.nightId ?? post.id,
+                                  photos: mapPhotos)
                     .padding(.horizontal, Self.cardEdge)
                     .padding(.top, Theme.spaceLG)
             }

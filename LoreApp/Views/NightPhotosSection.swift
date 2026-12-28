@@ -503,7 +503,8 @@ struct PhotoPage: Identifiable {
 /// Full-screen, swipeable viewer for a set of photos: uploaded ones by URL, or any other pages
 /// (the photos on the phone that "Add past nights" shows). With `cover` (your own night's
 /// uploaded photos only) it has "Set as cover" under the photo, or "Cover ★" on the photo that
-/// already is the cover, and "Delete photo" beside it.
+/// already is the cover, and "Delete photo" beside it; the page dots give way to a strip of the
+/// night's photos, so any of them is one slide of a thumb away.
 struct PhotoPagerView: View {
     let count: Int
     private let page: (Int) -> AnyView
@@ -563,6 +564,9 @@ struct PhotoPagerView: View {
         deleted.insert(url)
     }
 
+    /// Your own night's photos, when there's more than one.
+    private var showsStrip: Bool { cover?.isOwner == true && !urls.isEmpty && pages.count > 1 }
+
     static var couldNotLoad: some View {
         Label("Couldn't load this photo", systemImage: "exclamationmark.triangle")
             .font(.footnote)
@@ -580,7 +584,7 @@ struct PhotoPagerView: View {
                         .tag(i)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: pages.count > 1 ? .always : .never))
+            .tabViewStyle(.page(indexDisplayMode: pages.count > 1 && !showsStrip ? .always : .never))
 
             HStack {
                 Text("\((pages.firstIndex(of: index) ?? 0) + 1) of \(pages.count)")
@@ -602,10 +606,17 @@ struct PhotoPagerView: View {
             .padding(.top, 8)
 
             if let cover, urls.indices.contains(index) {
-                CoverPagerBar(cover: cover, url: urls[index], onDeleted: photoDeleted)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    // Clear of the page dots.
-                    .padding(.bottom, pages.count > 1 ? 36 : Theme.spaceLG)
+                VStack(spacing: Theme.spaceLG) {
+                    CoverPagerBar(cover: cover, url: urls[index], onDeleted: photoDeleted)
+                    if showsStrip {
+                        PhotoScrubStrip(urls: pages.map { urls[$0] },
+                                        index: Binding(get: { pages.firstIndex(of: index) ?? 0 },
+                                                       set: { if pages.indices.contains($0) { swiped.wrappedValue = pages[$0] } }))
+                            .padding(.horizontal, Theme.spaceLG)
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, Theme.spaceLG)
             }
         }
         .foregroundStyle(.white)
@@ -615,6 +626,65 @@ struct PhotoPagerView: View {
         .onChange(of: urls) { old, new in
             index = photoPagerIndex(following: old, at: index, in: new)
         }
+    }
+}
+
+/// The night's photos side by side across the screen. A thumb slid along it (or a tap) shows the photo
+/// under it, with a light tick for each; "Set as cover" stays its own tap, so a slide never changes
+/// anything. VoiceOver swipes up and down through them.
+struct PhotoScrubStrip: View {
+    let urls: [String]
+    @Binding var index: Int
+
+    static let height: CGFloat = 52
+    /// Wide enough to read as photos when there are only two or three.
+    static let maxThumb: CGFloat = 52
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = min(geo.size.width, Self.maxThumb * CGFloat(urls.count))
+            HStack(spacing: 0) {
+                ForEach(Array(urls.enumerated()), id: \.element) { i, url in
+                    thumb(url, on: i == index).frame(width: width / CGFloat(max(1, urls.count)))
+                }
+            }
+            .frame(width: width, height: Self.height)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                guard let i = PhotoScrub.index(at: Double(drag.location.x), width: Double(width), count: urls.count),
+                      i != index else { return }
+                index = i
+            })
+            .frame(maxWidth: .infinity)
+        }
+        .frame(height: Self.height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("The night's photos")
+        .accessibilityValue(PhotoScrub.spoken(index, of: urls.count))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: if index + 1 < urls.count { index += 1 }
+            case .decrement: if index > 0 { index -= 1 }
+            @unknown default: break
+            }
+        }
+        .accessibilityIdentifier("photo.strip")
+    }
+
+    /// The photo that's up stands a little taller, with a white edge.
+    private func thumb(_ url: String, on: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        return Color.white.opacity(0.12)
+            .overlay {
+                AsyncImage(url: URL(string: url)) { phase in
+                    if let image = phase.image { image.resizable().scaledToFill() }
+                }
+            }
+            .clipShape(shape)
+            .overlay { if on { shape.strokeBorder(.white, lineWidth: 2) } }
+            .opacity(on ? 1 : 0.6)
+            .padding(.horizontal, 1.5)
+            .frame(height: on ? Self.height : Self.height - 12)
     }
 }
 

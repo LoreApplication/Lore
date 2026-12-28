@@ -282,6 +282,8 @@ struct LoreApp: App {
 /// - `cover-pager`: your own night's full-screen photo pager on its second photo, with
 ///   "Set as cover" (the first photo is the default cover).
 /// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".
+/// - `year-awards`, `year-awards-few`, `year-awards-image` (and `-dark`): "you and your people" in Year
+///   in review, for a full year, for someone with two nights, and the picture Share sends.
 /// - `feed-cards`: the feed's cards (the short night card with reactions, comments and •••)
 ///   for the two made-up nights, with drawn photos and their routes, under the app header.
 /// - `night-card`, `night-card-plain` (and `-dark`): the short night card on its own, with photos and
@@ -622,6 +624,8 @@ struct ScreenshotHarness: View {
             case let name where AddedNightShots.screens.contains(name):
                 AddedNightShotScreen(name: name, auth: auth)
             case let name where NightTakeShotScreen.screens.contains(name): NightTakeShotScreen(name: name)
+            // Year in review's lines about you and your friends (YearInReviewView.swift).
+            case let name where YearAwardsShot.screens.contains(name): YearAwardsShot(name: name)
             // The invite loop: "Who was there?" with its one-tap suggestions, and asks (Dec 19).
             case let name where InviteWhoShots.screens.contains(name): InviteWhoShotScreen(name: name)
             // Matching a name, the contacts row, and Edit night's people (EditNightPeople.swift).

@@ -131,6 +131,9 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - "I was there" on a friend's night asks its owner, in the same quiet row as a share link's ask, and only when the owner follows you or has tagged you before (`20261223140000_ask_on_friends_night.sql`). People already tagged add their side at once.
 - The App Clip (docs/app-clip.md) lists only the names the owner tagged who aren't on Lore yet, by first name, to someone holding the owner's own link (Noah's design, Dec 19). Anyone else asks, and nothing about them shows until the owner adds them. "Asked Noah." reads the same whatever the owner does, so an Ignore is never told. "Get the full app" shows once, after the take, never mid-task.
 
+- **The night's favorite** (`NightFavorite`): one line over the night's map, "Everyone's favorite: Smalls", "The night's favorite: Smalls" or "Split between Dante and Smalls". Only people on the night see it. Nobody is asked for it: it's each person's one starred stop, else the favorite on their take, and only from what the person looking can already read. It needs two people. "Everyone's" is only said when everyone on the night picked it. Never who picked what, who didn't, or a score.
+- **The night draws itself** (`NightReplay`): the first time a night's map is on screen, its route draws once, stop by stop, in 2 to 3 seconds. Any touch ends it. The small arrow plays it again. With Reduce Motion the route is simply there. Which nights have played stays on this phone.
+
 ### Hall of Fame
 - **Evoke:** pride, and an honour ("this one made it"). **Avoid:** a sticker, a chore or a tally.
 - The one special mark in Lore (Dec 19 2026; "core memory" in the mockups). You put your own night in after the rank reveal, or from the night's •••. It's asked once, on the reveal, as one quiet card: no pulse, nothing to dismiss, and nothing ever reminds you later.
@@ -173,6 +176,12 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - The flame warms with the streak: grey, gold from 2 weeks, orange from 4, coral from 8, magenta from 12, white-hot from 26 (Ben, Dec 22 2026; `StreakHeatTier`). It's color and a soft glow only. No copy names a tier or says what the next one takes, and a shorter streak simply shows its own color.
 - A miss resets silently. There's no "streak lost", no "your streak is safe", no countdown and no "keep it alive".
 - No streak pushes, and no streak on the feed. The weekly recap's share image is the only share card with a streak.
+
+### Year in review
+- **Evoke:** nostalgia, and thanks for your people. **Avoid:** a ranking of friends.
+- **"You and your people"** (`FriendAwards`): up to three true lines, "Most loyal bar: Smalls, 6 nights with Sam", "Latest stop: 3:40 AM, Employees Only with Ava", "Best night: WV Holiday Bar Crawl, with Sam and Ava". Only your own nights, and only friends you follow who are tagged on them. A line with too little behind it isn't there, and nothing says so. Friends are never compared, and nothing says who you saw less.
+- It says "Latest stop", never when a night ended: a stop's time is when you got there. Someone's place is never named.
+- The shared picture leaves out Only me nights, and any line that is only true because of one.
 
 ### Data and permissions
 - **Evoke:** trust ("it's clear what Lore knows"). **Avoid:** surprises about what is collected.

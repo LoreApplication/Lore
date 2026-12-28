@@ -13,6 +13,9 @@ struct StatStop {
     let highlight: Bool
     /// Only known for stops ranked on this device. The server stores a score per night, not per stop.
     let score: Double?
+    /// The stop's own id, to match the friends tagged at it. Empty when it isn't known.
+    var id = ""
+    var timeMinutes: Int? = nil
 }
 
 /// A night from the local database or from Supabase, in one shape so stats don't care which.
@@ -30,6 +33,8 @@ struct StatNight: Identifiable {
     let day: Date?
     let score: Double?
     let stops: [StatStop]
+    /// Only me, or on its way there: never in anything that's shared.
+    var isOnlyMe = false
 }
 
 // `statDay(_:)` lives in LoreCore (DatesAndLabels.swift).
@@ -51,10 +56,12 @@ extension StatNight {
             let stops = ev.stopIds.compactMap { sid -> StatStop? in
                 guard let v = db.items[sid] else { return nil }
                 return StatStop(name: v.name, category: v.category, subtype: v.subtype, area: v.area,
-                                highlight: db.highlights.contains(sid), score: stopScores[sid])
+                                highlight: db.highlights.contains(sid), score: stopScores[sid],
+                                id: sid, timeMinutes: v.timeMinutes)
             }
             return StatNight(id: "local:\(ev.id)", nightId: ev.id, title: ev.title, person: ev.person,
-                             date: ev.date, day: statDay(ev.date), score: nightScores[ev.id], stops: stops)
+                             date: ev.date, day: statDay(ev.date), score: nightScores[ev.id], stops: stops,
+                             isOnlyMe: ev.privacy != nil)
         }
     }
 
@@ -65,8 +72,9 @@ extension StatNight {
                   date: n.date, day: statDay(n.date), score: n.score,
                   stops: ordered.map { s in
                       StatStop(name: s.name, category: Category(rawValue: s.category) ?? .other,
-                               subtype: s.subtype, area: s.area, highlight: s.highlight, score: nil)
-                  })
+                               subtype: s.placeKind == "private" ? PrivatePlace.subtype : s.subtype, area: s.area,
+                               highlight: s.highlight, score: nil, id: s.id ?? "", timeMinutes: s.timeMinutes)
+                  }, isOnlyMe: n.visibility == "private")
     }
 
     /// Local nights, plus the server nights this device doesn't already hold.

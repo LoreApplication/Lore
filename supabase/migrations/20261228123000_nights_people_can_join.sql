@@ -31,6 +31,11 @@
 --      in. On a hosted plan nobody reads who's in, the plan's owner included; someone going sees only
 --      friends (each follows the other). plan_host_total gives the total from 10 people on, to the
 --      service role only. host_venue_id has no foreign key: another migration owns the venues.
+--   7. A stop marked "home" never leaves the server with an area or a spot, whatever was saved with it:
+--      plan_invite, plan_by_token and my_joined_plans pass on its name and time (lore_private.plan_stops_shown).
+--   8. A block takes each of the two off the other's plans, blocks made before this included. Undoing
+--      the block doesn't put them back; someone the owner blocked counts as taken off.
+--      Plans by someone else stay as they are; plan_invite already hides the two from each other there.
 --
 -- Limits: 300 people on a plan, 60 open plans joined per person, a start at most 60 days ahead, 12
 -- stops (the app offers 6), 30 open plans per person as before.
@@ -185,6 +190,100 @@ create trigger plan_joins_taken_off
   for each row execute function lore_private.plan_joins_remember_taken_off();
 
 
+-- What the functions below pass on of a plan's stops: someone's place without its area or spot.
+create or replace function lore_private.plan_stops_shown(p_stops jsonb)
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(case when jsonb_typeof(s.stop) = 'object'
+                                      and coalesce(s.stop -> 'home', 'false'::jsonb) not in ('false'::jsonb, 'null'::jsonb)
+                                 then s.stop - array['area', 'lat', 'lng'] else s.stop end order by s.n), '[]'::jsonb)
+  from jsonb_array_elements(case when jsonb_typeof(p_stops) = 'array' then p_stops else '[]'::jsonb end)
+    with ordinality as s(stop, n);
+$$;
+
+revoke all on function lore_private.plan_stops_shown(jsonb) from public, anon, authenticated;
+
+-- As in 20261220120100_plan_joins.sql and 20261222120000_plan_expiry_cleanup.sql, but for the stops.
+create or replace function public.plan_by_token(p_token text)
+returns table (plan_id uuid, title text, starts_at timestamptz, stops jsonb, owner_name text, joined boolean)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p.id, p.title, p.starts_at, lore_private.plan_stops_shown(p.stops), u.display_name,
+         exists (select 1 from public.plan_joins j where j.plan_id = p.id and j.user_id = auth.uid())
+  from public.night_plans p
+  join public.users u on u.id = p.user_id
+  where p_token ~ '^[0-9a-f]{32}$'
+    and p.share_token = p_token
+    and (p.user_id = auth.uid() or lore_private.can_join_plan(p, auth.uid()));
+$$;
+
+revoke all on function public.plan_by_token(text) from public, anon;
+grant execute on function public.plan_by_token(text) to authenticated;
+
+CREATE OR REPLACE FUNCTION public.my_joined_plans()
+ RETURNS TABLE(plan_id uuid, title text, starts_at timestamp with time zone, expires_at timestamp with time zone, stops jsonb, owner_name text, joined_at timestamp with time zone)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    return;
+  end if;
+  perform lore_private.cleanup_expired_night_plans();
+  return query
+    select p.id,
+           case when b.blocked then 'A plan' else p.title end,
+           case when b.blocked then null else p.starts_at end,
+           p.expires_at,
+           case when b.blocked then '[]'::jsonb else lore_private.plan_stops_shown(p.stops) end,
+           case when b.blocked then null else u.display_name::text end,
+           j.joined_at
+    from public.plan_joins j
+    join public.night_plans p on p.id = j.plan_id
+    join public.users u on u.id = p.user_id
+    cross join lateral (select lore_private.block_between(p.user_id, v_uid) as blocked) b
+    where j.user_id = v_uid
+      and p.expires_at > now()
+    order by p.starts_at nulls last, p.created_at, p.id;
+end $function$;
+
+-- A block ends each one's place on the other's plans, as it ends follows between them.
+create or replace function lore_private.blocks_remove_plan_joins()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.plan_joins j
+  using public.night_plans p
+  where p.id = j.plan_id
+    and ((p.user_id = new.blocker_id and j.user_id = new.blocked_id)
+      or (p.user_id = new.blocked_id and j.user_id = new.blocker_id));
+  return null;
+end $$;
+
+revoke all on function lore_private.blocks_remove_plan_joins() from public, anon, authenticated;
+
+drop trigger if exists blocks_remove_plan_joins on public.blocks;
+create trigger blocks_remove_plan_joins
+  after insert on public.blocks
+  for each row execute function lore_private.blocks_remove_plan_joins();
+
+delete from public.plan_joins j
+using public.night_plans p
+where p.id = j.plan_id and lore_private.block_between(p.user_id, j.user_id);
+
+
 -- 4. public.plan_invite ------------------------------------------------------------------------------
 -- By its token (the link), or by its id for its owner and people on it (Your plans). Null for anything
 -- the caller can't open: a wrong token, an ended plan, a block, someone taken off. Asked with neither,
@@ -248,7 +347,7 @@ begin
                                            'lng', s.stop -> 'lng', 'cat', s.stop -> 'cat',
                                            'home', s.stop -> 'home') end) order by s.n), '[]'::jsonb)
     into v_stops
-  from jsonb_array_elements(v_plan.stops) with ordinality as s(stop, n)
+  from jsonb_array_elements(lore_private.plan_stops_shown(v_plan.stops)) with ordinality as s(stop, n)
   where jsonb_typeof(s.stop) = 'object' and s.stop ->> 'name' is not null;
 
   if v_uid is not null and not (v_mine and v_plan.host_label is not null) then

@@ -1765,6 +1765,15 @@ struct WhoWasThereView: View {
                         linkedLine(linked)
                     }
 
+                    ForEach(state.unconfirmed) { match in
+                        if let account = match.account {
+                            NameOnlyLinkCard(title: contactMatchTitle(match.contact.name),
+                                             detail: contactMatchDetail(account), icon: WhoIcon(lore: account),
+                                             primary: contactMatchYes, secondary: contactMatchNo,
+                                             onPrimary: { confirm(match) }, onSecondary: { decline(match) })
+                        }
+                    }
+
                     WhoSearchField(text: $query, focused: $searchFocused, onSubmit: submit)
                         .id(Self.searchID)
 
@@ -1799,7 +1808,7 @@ struct WhoWasThereView: View {
         } actions: {
             VStack(spacing: Theme.spaceMD) {
                 // Taking the last person off is a change to save too.
-                PrimaryButton(title: "Save", disabled: matching || resolved.isEmpty && tagged.isEmpty && !openedWithPeople) { FaceliftHaptics.answer(); save() }
+                PrimaryButton(title: "Save", disabled: matching || resolved.isEmpty && tagged.isEmpty && state.unconfirmed.isEmpty && !openedWithPeople) { FaceliftHaptics.answer(); save() }
                 Button(action: skip) {
                     Text(skipTitle).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                         .padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 44)
@@ -1983,8 +1992,8 @@ struct WhoWasThereView: View {
         added()
     }
 
-    /// A contact from search: matched like a picked card (`match_contacts`), so someone on
-    /// Lore is tagged and anyone else goes on with their number.
+    /// A contact from search: matched like a picked card (`match_contacts`). Someone you follow is
+    /// tagged, an account you don't follow is asked about, and anyone else goes on with their number.
     private func add(_ contact: WhoContact) {
         added()
         addPicked([PickedContact(id: contact.id, fullName: contact.name, phones: contact.allPhones,
@@ -2126,8 +2135,9 @@ struct WhoWasThereView: View {
         if myPhone == nil { myPhone = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone }
     }
 
-    /// Matches cards' numbers (`match_contacts`, as Find Friends does), then tags whoever is on
-    /// Lore and adds everyone else by name with their number. Your own card is left out.
+    /// Matches cards' numbers (`match_contacts`, as Find Friends does), then tags whoever you follow,
+    /// asks about other accounts, and adds everyone else by name with their number. Your own card is
+    /// left out.
     private func resolveAndApply(_ picks: [PickedContact]) async {
         await loadForMatching()
         if ContactPickResolver.notMine(picks, myPhone: myPhone).isEmpty {
@@ -2143,12 +2153,17 @@ struct WhoWasThereView: View {
             results = ContactPickResolver.unmatched(picks, myPhone: myPhone)
             note = plainMessage(error, fallback: "Couldn't check who's on Lore, so they're added by name.")
         }
+        // An account to ask about: the name being matched stays until the answer.
+        let asks = results.contains { r in
+            guard case .confirm(let friend, _) = r.outcome else { return false }
+            return !tagged.contains { $0.id == friend.id }
+        }
         var problem: String?
         mutate { s in
-            replaceMatched(&s)
+            if !asks { replaceMatched(&s) }
             problem = s.apply(results)
         }
-        matchName = nil
+        if !asks { matchName = nil }
         contactNote = problem ?? note
         // Theo Lam from your contacts: the Theo on your other nights can become him.
         for r in results {
@@ -2156,10 +2171,35 @@ struct WhoWasThereView: View {
             case .tag(let friend, _): offerLink(.account(friend))
             // The card's full name: the night calls them by their first name.
             case .invite: offerLink(.contact(name: r.contact.title), phone: r.contact.textPhone)
-            case .follow: break
+            case .confirm, .follow: break
             }
         }
         await loadRequested(results)
+    }
+
+    /// "Yes, add them": the account is on the night.
+    private func confirm(_ match: ContactPickResult) {
+        guard let friend = match.account else { return }
+        FaceliftHaptics.answer()
+        mutate { s in
+            replaceMatched(&s)
+            s.confirm(match)
+        }
+        matchName = nil
+        offerLink(.account(friend))
+    }
+
+    /// "Someone else": they go on by name, as anyone not on Lore does.
+    private func decline(_ match: ContactPickResult) {
+        FaceliftHaptics.answer()
+        var problem: String?
+        mutate { s in
+            replaceMatched(&s)
+            problem = s.decline(match)
+        }
+        matchName = nil
+        contactNote = problem
+        offerLink(.contact(name: match.contact.title), phone: match.contact.textPhone)
     }
 
     private func addPicked(_ picks: [PickedContact]) {
@@ -2181,7 +2221,7 @@ struct WhoWasThereView: View {
         let onNight = Set(tagged.map(\.id))
         return contactResults.filter { result in
             switch result.outcome {
-            case .tag(_, following: true), .invite: return false
+            case .tag(_, following: true), .confirm, .invite: return false
             default: break
             }
             guard let id = result.account?.id, onNight.contains(id) else { return false }
@@ -2219,7 +2259,7 @@ struct WhoWasThereView: View {
     private func loadRequested(_ results: [ContactPickResult]) async {
         let notFollowed = results.compactMap { r -> String? in
             switch r.outcome {
-            case .tag(let friend, following: false), .follow(let friend, _): return friend.id
+            case .tag(let friend, following: false), .confirm(let friend, _), .follow(let friend, _): return friend.id
             default: return nil
             }
         }
@@ -2254,7 +2294,14 @@ struct WhoWasThereView: View {
     /// Anyone else waiting to join (already invited) gets a claim row now, so Edit Night can
     /// offer their invite later.
     private func save() {
-        let s = state
+        var s = state
+        // Nobody said it's them: on by name, never tagged.
+        for match in s.unconfirmed { s.decline(match) }
+        if !state.unconfirmed.isEmpty {
+            let before = Set(icons.map(\.id))
+            write(s)
+            for id in s.people.icons().map(\.id) where !before.contains(id) { groups.add(id, to: addTarget) }
+        }
         let p = s.people
         let waiting = s.waiting
         let invitees = s.invitees
@@ -2270,7 +2317,7 @@ struct WhoWasThereView: View {
         }
         // Two groups: each stop gets its group, one set_stop_people call per stop.
         if OverlapUI.offersNewGroup(stopCount: stops.count, flag: overlapOn) {
-            let writes = stopPeopleWrites(groups, icons: icons, stops: stops)
+            let writes = stopPeopleWrites(groups, icons: p.icons(invited: s.invitedKeys), stops: stops)
             if !writes.isEmpty { onStopPeople(writes) }
         }
         onPending(waiting)

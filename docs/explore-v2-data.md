@@ -108,7 +108,7 @@ Three friends who rank the same night are 3 different people, but one night out 
 
 A night and its "Rank it too" copies are one outing. They are also one date, even when the night was logged at 1:30 AM and the copies the next day: a copy that keeps its original's date goes by when the original was logged.
 
-**This is a cautious default that Ben hasn't decided on yet.** To turn it off, set `route_min_dates` and `min_outings` to 1 in `algo_params`. No new migration is needed.
+**This is a cautious default that Ben hasn't decided on yet.** To turn it off for routes, set `route_min_dates` to 1 in `algo_params`; no new migration is needed. Popular spots and heat always need 2 outings (`20261228201000_numbers_and_homes.sql`).
 
 It doesn't catch everything. Three friends who each log the same evening as their own night are 3 outings, so they can make a popular spot or heat, though usually not a route. They make a route only if their nights also fall on 2 dates, for example when one of them logs it the next day and leaves the date on that day. The same goes for copies whose original night was deleted. Trends need 40 nights, with copies counted once, and have no extra rule.
 
@@ -127,7 +127,7 @@ What can still get through: a home typed under an ordinary name with a category 
 
 ## Tuning
 
-The numbers are rows in `algo_params`. The minimums can be raised there; a lower value is ignored. The exceptions are `route_min_dates` and `min_outings`, which can go down to 1 (off).
+The numbers are rows in `algo_params`. The minimums can be raised there; a lower value is ignored. The one exception is `route_min_dates`, which can go down to 1 (off).
 
 | Key | Value |
 |---|---|

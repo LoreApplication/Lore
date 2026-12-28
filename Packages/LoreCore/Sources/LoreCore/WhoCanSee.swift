@@ -103,13 +103,13 @@ public enum WhoCanSeeCopy {
     public static let title = "Who can see what"
 
     public static let nightsTitle = "Your nights"
-    /// Someone who signs up from your invite follows you without asking (`redeem_invite`), so it says so.
-    /// Once a migration makes them ask on a private account, take "unless…" out.
+    /// On a private account everyone new asks first, someone with your invite too
+    /// (20261228200000_invite_private_accounts.sql).
     public static func nights(isPrivateAccount: Bool?) -> String {
         let who: String
         switch isPrivateAccount {
         case .some(true):
-            who = "Your followers can see your nights. New followers need your OK, unless they join Lore with your invite."
+            who = "Your followers can see your nights. New followers need your OK."
         case .some(false):
             who = "Anyone on Lore can follow you and see your nights. Friends you add to a night can see that one too."
         case .none:

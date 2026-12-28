@@ -10,7 +10,7 @@
 Lore is where you log your nights out, stop by stop, rank them against each other, and see where the people you follow have been.
 
 ### 2. How do I join?
-Anyone can join; you don't need an invite. Open Lore and tap **Sign up**. You'll pick a username (you can change it later in **Edit profile**) and, if you like, add your phone number so friends who have it can find you. If a friend sent you an invite link, open it on your iPhone with Lore installed before you sign up, and you'll follow them from the start.
+Anyone can join; you don't need an invite. Open Lore and tap **Sign up**. You'll pick a username (you can change it later in **Edit profile**) and, if you like, add your phone number so friends who have it can find you. If a friend sent you an invite link, open it on your iPhone with Lore installed before you sign up, and you'll follow them from the start (if their account is private, they get a follow request instead).
 
 ### 3. My friend's invite didn't connect us. What now?
 You don't need a code to join, and there's no box to type one in. If you signed up without their invite link, find them in **Find Friends** and tap **Follow**.
@@ -37,7 +37,7 @@ After you log a night, tap the faces on "Who was there?" or search for someone. 
 People who follow you and people tagged on the night (if your account is private, only tagged people who follow you). Your night's page says who, under who was there. If you share a night's link, anyone who has it can see a short version of the night (its title, date, stops and who was there). A night set to Only me is shown only to you; switch it in the **•••** on your night, on Edit night, or while logging. Anyone signed in to Lore can see your name, @username, photo, bio and taste tags.
 
 ### 11. Can I make my account private?
-Yes. Go to **Profile → gear (Settings) → Who can see what → Private account**. When it's on, people have to ask to follow you, and their requests are on the same page under **Follow requests**. Someone who joins Lore with your invite follows you straight away. People who already follow you still can. Turning it off accepts everyone who's waiting.
+Yes. Go to **Profile → gear (Settings) → Who can see what → Private account**. When it's on, people have to ask to follow you, and their requests are on the same page under **Follow requests**. That goes for someone who joins with your invite too. People who already follow you still can. Turning it off accepts everyone who's waiting.
 
 ### 12. Can I share a night with someone who doesn't have Lore?
 Yes, as a picture. Tap **Share** on a night (press and hold it in your nights list, or the share button on the night itself), pick the photo, then tap **Share** to send the card anywhere or save it to your photos. It's an image, so anyone you send it to can see it and pass it on. You can also share a night's link with **Share link** on your night. The link opens a web page with a short version of the night: its title and date, its stops with their times, and who was there. Private accounts are never named, a friend's home shows only as "A private place", and rankings and photos aren't included. Nights set to Only me don't get a link. If your account is private, a link you share still opens that page, but people in the app have to follow you to see the night there.

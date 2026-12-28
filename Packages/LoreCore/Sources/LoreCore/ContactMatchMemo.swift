@@ -4,7 +4,7 @@ import Foundation
 /// accounts it found, or nobody. Feed suggestions, "Who was there?" and Find Friends all check
 /// the whole address book, and Feed does it every time the tab appears. Since
 /// 20261217220100_match_contacts_daily_cap.sql the server counts every number sent toward a daily
-/// cap (10,000), repeats included, and once it is used up every contact "matches nobody" for the
+/// cap (and a weekly one, 20261228201000_numbers_and_homes.sql), repeats included, and once it is used up every contact "matches nobody" for the
 /// rest of the day: friends already on Lore show up as people to invite, and "On Lore · from your
 /// contacts" goes empty. With this memo a number is sent again only after `ttl`.
 ///

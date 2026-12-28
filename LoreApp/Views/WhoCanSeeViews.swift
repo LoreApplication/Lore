@@ -178,6 +178,7 @@ struct WhoCanSeeView: View {
     var everyone: [ProfilePerson] = []
     @StateObject private var trends: AnonymousTrendsModel
     @StateObject private var autoLink: AutoLinkNightsModel
+    @StateObject private var findable: FindableByNumberModel
 
     @State private var showRequests = false
     @State private var showNightsOn = false
@@ -186,11 +187,13 @@ struct WhoCanSeeView: View {
 
     init(privacy: AccountPrivacyModel, everyone: [ProfilePerson] = [],
          trends: @autoclosure @escaping () -> AnonymousTrendsModel,
-         autoLink: @autoclosure @escaping () -> AutoLinkNightsModel) {
+         autoLink: @autoclosure @escaping () -> AutoLinkNightsModel,
+         findable: @autoclosure @escaping () -> FindableByNumberModel = FindableByNumberModel()) {
         _privacy = ObservedObject(wrappedValue: privacy)
         self.everyone = everyone
         _trends = StateObject(wrappedValue: trends())
         _autoLink = StateObject(wrappedValue: autoLink())
+        _findable = StateObject(wrappedValue: findable())
     }
 
     /// Nil until the server has said: the words then claim nothing about it.
@@ -215,7 +218,7 @@ struct WhoCanSeeView: View {
             }
             if OverlapUI.showsAutoLinkSetting() { AutoLinkNightsSection(model: autoLink) }
             section(WhoCanSeeCopy.profileTitle, WhoCanSeeCopy.profile(isPrivateAccount: isPrivate)) {
-                // "People with my number can find me" goes here, when it's built.
+                if findable.available { FindableByNumberRow(model: findable) }
                 row("Blocked people", icon: "hand.raised") { showBlocked = true }
                 row("Hidden from your people", icon: "eye.slash") { showHidden = true }
             }
@@ -239,6 +242,7 @@ struct WhoCanSeeView: View {
         .task {
             if !privacy.available { await privacy.load() }
         }
+        .task { await findable.load() }
         .task { if Self.showsTrends() { await trends.load() } }
         .task { if OverlapUI.showsAutoLinkSetting() { await autoLink.load() } }
         .sheet(isPresented: $showRequests, onDismiss: { Task { await privacy.load() } }) {

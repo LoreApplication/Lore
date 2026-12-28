@@ -89,7 +89,7 @@ final class WhoCanSeeTests: XCTestCase {
         XCTAssertTrue(WhoCanSeeCopy.nights(isPrivateAccount: false).hasPrefix("Anyone on Lore can follow you"))
         let isPrivate = WhoCanSeeCopy.nights(isPrivateAccount: true)
         XCTAssertFalse(isPrivate.contains("Anyone"))
-        XCTAssertTrue(isPrivate.contains("unless they join Lore with your invite"), "redeem_invite asks nobody")
+        XCTAssertTrue(isPrivate.contains("New followers need your OK."), "redeem_invite asks too")
         XCTAssertTrue(WhoCanSeeCopy.nights(isPrivateAccount: nil).hasPrefix("Your followers can see your nights. A"))
         for account in accounts { XCTAssertTrue(WhoCanSeeCopy.nights(isPrivateAccount: account).contains(OnlyMeCopy.title)) }
     }

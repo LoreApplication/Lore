@@ -38,7 +38,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(37);
+select plan(38);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-a000-0000000009a1', 'ma-a@test.local'),
@@ -243,8 +243,11 @@ select ok((select actor_username = 'test_ma_sam' and actor_display_name = 'Sam O
           '1: the actor''s username, display name and avatar come back');
 
 -- 2. Tags -------------------------------------------------------------------------------
-select is((select count(*)::int from got where call = 'a' and kind = 'tag'), 2,
+select is((select count(*)::int from got where call = 'a' and kind = 'tag' and night_id is not null), 2,
           '2: tags on nights 2 and 6 only');
+select results_eq($$select actor_username, night_owner_id, night_title from got where call = 'a' and kind = 'tag' and night_id is null$$,
+                  $$select username, null::uuid, null::text from public.users where id = '00000000-0000-4000-a000-0000000009d1'$$,
+          '2: a is told that d added them, and nothing of the night (20261228201000_numbers_and_homes.sql)');
 select is((select count(*)::int from got where call = 'a' and kind = 'tag'
            and night_id = '00000000-0000-4000-b000-000000000902'), 1,
           '2: a night tagged twice (whole night and a stop) is one row');

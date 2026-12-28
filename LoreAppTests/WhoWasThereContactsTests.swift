@@ -84,13 +84,54 @@ final class WhoWasThereContactsTests: XCTestCase {
         XCTAssertTrue(following)
     }
 
-    func testSomeoneOnLoreYouDontFollowIsTaggedWithFollowOffered() async throws {
+    private let joFriend = SBFriend(id: "jo-id", username: "jo_r", displayName: nil, avatarUrl: nil)
+
+    /// Anyone can put anyone's number on an account, so a match alone never tags.
+    func testAnAccountYouDontFollowIsAskedAboutThenTaggedByYourYes() async throws {
         serve(["5552010002": ("jo-id", "jo_r")])
         let results = try await ContactPickResolver.resolve([jordan], followed: [samFriend])
-        XCTAssertEqual(results.first?.outcome,
-                       .tag(SBFriend(id: "jo-id", username: "jo_r", displayName: nil, avatarUrl: nil),
-                            following: false))
+        XCTAssertEqual(results.first?.outcome, .confirm(joFriend, name: "Jo"))
         XCTAssertEqual(results.first?.account?.id, "jo-id")
+
+        var s = WhoNightState(people: WhoPeople(person: "", tagged: [samFriend]))
+        s.apply(results)
+        XCTAssertEqual(s.people.tagged, [samFriend])
+        XCTAssertEqual(s.people.pending, [])
+        XCTAssertEqual(s.waiting.map(\.name), [], "no text is offered to them meanwhile")
+        XCTAssertEqual(s.unconfirmed.map(\.id), ["c-jordan"])
+        s.confirm(try XCTUnwrap(s.unconfirmed.first))
+        XCTAssertEqual(s.people.tagged.map(\.id), ["sam-id", "jo-id"])
+        XCTAssertTrue(s.unconfirmed.isEmpty)
+        XCTAssertEqual(s.results.map(\.outcome), [.tag(joFriend, following: false)], "and Follow is offered")
+    }
+
+    func testSomeoneElseGoesOnByNameWithTheirNumber() async throws {
+        serve(["5552010002": ("jo-id", "jo_r")])
+        var s = WhoNightState(people: WhoPeople(person: "", tagged: []))
+        s.apply(try await ContactPickResolver.resolve([jordan], followed: []))
+        XCTAssertNil(s.decline(try XCTUnwrap(s.unconfirmed.first)))
+        XCTAssertTrue(s.people.tagged.isEmpty)
+        XCTAssertTrue(s.unconfirmed.isEmpty)
+        XCTAssertEqual(s.waiting.map(\.name), ["Jo"])
+        XCTAssertEqual(s.waiting.map(\.phone), ["555 201 0002"])
+    }
+
+    func testNothingIsAskedAboutSomeoneOnTheNightAlready() async throws {
+        serve(["5552010002": ("jo-id", "jo_r")])
+        var s = WhoNightState(people: WhoPeople(person: "", tagged: [joFriend]))
+        s.apply(try await ContactPickResolver.resolve([jordan], followed: []))
+        XCTAssertTrue(s.unconfirmed.isEmpty)
+        XCTAssertEqual(s.people.tagged, [joFriend])
+    }
+
+    func testOfTwoAccountsWithOneNumberTheOneYouFollowIsTagged() async throws {
+        server.answer = { [self] sent in
+            guard sent.contains("+15552010003") else { return [] }
+            return [row("other-id", username: "sam_k", matched: "+15552010003"),
+                    row("sam-id", username: "sam.k", matched: "+15552010003")]
+        }
+        let results = try await ContactPickResolver.resolve([sam], followed: [samFriend])
+        XCTAssertEqual(results.first?.outcome, .tag(samFriend, following: true))
     }
 
     func testSomeoneNotOnLoreIsInvited() async throws {
@@ -166,8 +207,8 @@ final class WhoWasThereContactsTests: XCTestCase {
         serve(["5552010002": ("jo-id", "jo_r"), "+15552010003": ("sam-id", "sam.k")])
         let results = try await ContactPickResolver.resolve([sam, jordan, maya], followed: [samFriend])
         let applied = applyingContactPicks(results.map(\.outcome), person: "", tagged: [])
-        XCTAssertEqual(applied.tagged.map(\.id), ["sam-id", "jo-id"])
-        XCTAssertEqual(applied.person, "Sam, jo_r and Maya")
+        XCTAssertEqual(applied.tagged.map(\.id), ["sam-id"], "Jordan's account is asked about first")
+        XCTAssertEqual(applied.person, "Sam and Maya")
     }
 
     func testWhenMatchingFailsEveryoneIsAddedByName() {

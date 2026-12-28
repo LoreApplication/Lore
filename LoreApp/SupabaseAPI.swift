@@ -2190,7 +2190,7 @@ final class SupabaseAPI {
         var insertSent = false
         do {
             // With a code, the server looks up the inviter, records who brought whom, and makes
-            // us follow the inviter. It runs before the profile insert, as it always has, so the
+            // us follow the inviter (or ask to, when their account is private). It runs before the profile insert, as it always has, so the
             // switch back to invite-only (app_config.signup_requires_invite) still works for
             // link sign-ups. A code it can't use (an old link) answers false: the sign-up goes
             // on without the credit. A failed request still stops here, so a retry can redeem.
@@ -6697,6 +6697,34 @@ extension SupabaseAPI {
         struct Row: Decodable { let share_in_trends: Bool }
         guard let saved = try decode([Row].self, data).first?.share_in_trends else {
             throw Err.api(AnonymousTrendsModel.saveFailed)
+        }
+        return saved
+    }
+
+    // MARK: People with my number can find me (`users.findable_by_number`)
+
+    /// Whether people with your number find your account from their contacts. On unless you turned it
+    /// off. Nil when signed out, or before 20261228201000_numbers_and_homes.sql is applied.
+    func fetchFindableByNumber() async throws -> Bool? {
+        guard let uid = userId else { return nil }
+        do {
+            let data = try await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "findable_by_number"])
+            struct Row: Decodable { let findable_by_number: Bool }
+            return try decode([Row].self, data).first?.findable_by_number
+        } catch let error as Err where error.isMissingColumn {
+            return nil
+        }
+    }
+
+    /// Changes it for the signed-in person only, and returns what the server saved.
+    func setFindableByNumber(_ on: Bool) async throws -> Bool {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        let data = try await call("/rest/v1/users", method: "PATCH",
+                                  params: ["id": "eq.\(uid)", "select": "findable_by_number"],
+                                  body: ["findable_by_number": on], prefer: "return=representation")
+        struct Row: Decodable { let findable_by_number: Bool }
+        guard let saved = try decode([Row].self, data).first?.findable_by_number else {
+            throw Err.api(FindableByNumberModel.saveFailed)
         }
         return saved
     }

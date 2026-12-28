@@ -129,6 +129,18 @@ final class ActivityInboxTests: XCTestCase {
         }
     }
 
+    /// Added to a night by a private account you don't follow: who did it and a way off, never the night.
+    func testBeingAddedToANightYouCantOpenSaysWhoAndCanBeLeft() {
+        let night = "00000000-0000-4000-b000-00000000f911"
+        let row = ActivityInbox.rows([ev("tag:" + night, .tag, ago: 60, night: nil, title: nil)])[0]
+        XCTAssertEqual(row.unseenNightId, night)
+        XCTAssertEqual(ActivityInbox.text(row).lead, "Sam added you to a night only their followers can open")
+        XCTAssertNil(ActivityInbox.text(row).title)
+        XCTAssertEqual(row.target, .profile(userId: row.lead.actorId))
+        XCTAssertNil(ActivityInbox.rows([ev("tag:" + night, .tag, ago: 60)])[0].unseenNightId, "one you can open is left from its page")
+        XCTAssertNil(ActivityInbox.rows([ev("follower:" + night, .follower, ago: 60, night: nil, title: nil)])[0].unseenNightId)
+    }
+
     /// A reply on someone else's night (20261227210000_activity_replies.sql).
     func testACommentOnAnothersNightOpensItsCommentsAndIsNeverCalledYours() {
         func comment(owner: String, title: String?) -> ActivityRow {

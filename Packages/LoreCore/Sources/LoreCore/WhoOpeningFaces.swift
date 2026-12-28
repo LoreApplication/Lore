@@ -12,7 +12,7 @@ import Foundation
 /// One face to tap.
 public struct WhoFaceSuggestion: Identifiable, Equatable {
     public let person: WhoPastPerson
-    /// The quiet line under the name, when there's a reason worth saying: "at Smalls too".
+    /// The quiet line under the name, when there's a reason worth saying: "at Smalls too", "@samk".
     public let caption: String?
 
     public init(person: WhoPastPerson, caption: String? = nil) {
@@ -56,7 +56,8 @@ public let whoOpeningFaceLimit = 8
 /// - planJoiners: every one shows, past `limit` too: the ones you don't follow aren't pre-picked, so
 ///   this is where you add them.
 /// - usual: `UsualPeople.people`; anyone else on two or more of your nights fills in after them.
-/// - contactsOnLore: already in order (`whoContactsOnLore`).
+/// - contactsOnLore: already in order (`whoContactsOnLore`). Each says its @username: it's there because
+///   of a number, and anyone can type a number.
 public func whoOpeningFaces(planJoiners: [SBFriend] = [], usual: [WhoPastPerson], overlap: [OverlapFriendSuggestion],
                             contactsOnLore: [SBFriend], past: [WhoPastPerson], blockedIds: Set<String> = [],
                             usualLimit: Int = 4, limit: Int = whoOpeningFaceLimit) -> [WhoFaceSuggestion] {
@@ -76,7 +77,7 @@ public func whoOpeningFaces(planJoiners: [SBFriend] = [], usual: [WhoPastPerson]
         WhoFaceSuggestion(person: p, caption: p.friend.flatMap { places[$0.id.lowercased()] })
     }
     all += overlap.map { WhoFaceSuggestion(friend: $0.friend, caption: places[$0.friendId.lowercased()]) }
-    all += contactsOnLore.map { WhoFaceSuggestion(friend: $0) }
+    all += contactsOnLore.map { WhoFaceSuggestion(friend: $0, caption: "@\($0.username)") }
     all += past.map { WhoFaceSuggestion(person: $0) }
 
     let accountNames = Set(all.compactMap { $0.person.friend.map { whoKey(whoName(of: $0)) } })

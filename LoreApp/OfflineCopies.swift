@@ -8,7 +8,7 @@ import LoreCore
 // MARK: - The copies
 
 enum OfflineCopies {
-    enum Name: String { case library, feed, friends, explore, profile, photos, wantToTry, lists, ambassador }
+    enum Name: String { case library, feed, friends, explore, profile, photos, wantToTry, lists, ambassador, contacts }
 
     /// Off in unit tests unless one sets its own, so no test sees another's nights.
     nonisolated(unsafe) static var store: SavedCopies? =
@@ -75,6 +75,7 @@ enum OfflineCopies {
         let isGone: (String?) -> Bool = { $0.map { gone.contains($0.lowercased()) } ?? false }
         store.change(SavedFeed.self, Name.feed.rawValue, for: owner) { $0.leaveOut(isGone) }
         store.change([PlaceNight].self, Name.friends.rawValue, for: owner) { $0.removeAll { isGone($0.owner?.id) } }
+        store.change([SBProfile].self, Name.contacts.rawValue, for: owner) { $0.removeAll { isGone($0.id) } }
         store.change(SavedExplore.self, Name.explore.rawValue, for: owner) { $0.leaveOut(isGone) }
         // Before, so a download on its way keeps nothing; and after, for one read from here meanwhile.
         // Everything: these are kept by path, not by person.

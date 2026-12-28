@@ -21,7 +21,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(10);
+select plan(11);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-a000-0000000c0a01', 'mcc-a@test.local'),
@@ -88,9 +88,18 @@ select results_eq(
   $$ values ('00000000-0000-4000-a000-0000000c0a02'::uuid) $$,
   'a the next day: b''s number finds b again');
 reset role;
+select is((select m.numbers from lore_private.match_contacts_usage m
+           where m.user_id = '00000000-0000-4000-a000-0000000c0a01' and m.day = current_date - 1),
+  5, 'a: yesterday''s count is kept, for the weekly cap (20261228201000_numbers_and_homes.sql)');
+update lore_private.match_contacts_usage set day = current_date - 7
+where user_id = '00000000-0000-4000-a000-0000000c0a01' and day = current_date - 1;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-0000000c0a01","role":"authenticated"}';
+set local role authenticated;
+select from public.match_contacts(array['+15550170002']);
+reset role;
 select is((select count(*) from lore_private.match_contacts_usage m
            where m.user_id = '00000000-0000-4000-a000-0000000c0a01' and m.day < current_date),
-  0::bigint, 'a: the old day''s row is deleted');
+  0::bigint, 'a: a count over 7 days old is deleted');
 
 -- 6. No signed-in user (no sub in the claims): nothing.
 set local request.jwt.claims = '{}';

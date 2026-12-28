@@ -1304,7 +1304,18 @@ final class FakeStore {
         case "redeem_invite":
             guard let me else { return .error(401, "42501", "Not signed in") }
             guard let inviterId = inviter(forCode: str(args["code"])) else { return .json(200, false) }
-            if inviterId != me, !follows(me, inviterId) {
+            // 20261228200000_invite_private_accounts.sql: a private account is asked; a block, neither.
+            if inviterId == me || follows(me, inviterId) || blocked(by: me, of: inviterId) || blocked(by: inviterId, of: me) {
+                return .json(200, true)
+            }
+            if isPrivateAccount(inviterId) {
+                if !(tables["follow_requests"] ?? []).contains(where: {
+                    sameId(str($0["requester_id"]), me) && sameId(str($0["target_id"]), inviterId)
+                }) {
+                    tables["follow_requests", default: []].append(["requester_id": me, "target_id": inviterId,
+                                                                   "created_at": Self.now()])
+                }
+            } else {
                 tables["follows", default: []].append(["follower_id": me, "following_id": inviterId,
                                                        "created_at": Self.now()])
             }

@@ -25,7 +25,8 @@ final class WhoOpeningFacesTests: XCTestCase {
                                     overlap: [atSmalls], contactsOnLore: [maya, sam],
                                     past: [past("Sam", sam, nights: 3), past("Leo", nights: 1)])
         XCTAssertEqual(faces.map(\.person.name), ["Ben Wilson", "Sam", "Dev", "Jake", "Maya Fields", "Leo"])
-        XCTAssertEqual(faces.map(\.caption), ["joined your plan", nil, nil, "at Smalls too", nil, nil])
+        XCTAssertEqual(faces.map(\.caption), ["joined your plan", nil, nil, "at Smalls too", "@maya", nil],
+                       "someone here because of a number says whose account it is")
     }
 
     func testANewAccountStartsFromItsContactsOnLore() {

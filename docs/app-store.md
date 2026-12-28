@@ -74,7 +74,7 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 |---|---|---|---|
 | Contact Info → **Name** | Display name, username (and the ones you had before a change), the name Apple shares | `users`, `lore_private.old_usernames`; `updateProfile`; `signInWithApple` | Same type |
 | Contact Info → **Email Address** | Sign-in email, or the one Apple shares; a new one waiting for its link | `/auth/v1/signup`, `/auth/v1/token`, `/auth/v1/user` | Same type |
-| Contact Info → **Phone Number** | Your own number, optional, and a hash of it for matching | `users.phone`, `user_phone_hashes` | Same type; the hash wasn't listed |
+| Contact Info → **Phone Number** | Your own number, optional, and a hash of it for matching. Matching can be turned off (`users.findable_by_number`, 1.1) | `users.phone`, `user_phone_hashes` | Same type; the hash wasn't listed |
 | Contacts → **Contacts** | Numbers sent to find friends (hashed in setup, plain after), not stored. Stored: the name and a keyed hash of the number of someone not on Lore whom you add to a night | `match_contact_hashes`, `match_contacts`, `pending_night_tags` | Same |
 | Location → **Precise Location** | Map spots of places you log and save. The draft's stops, to about 11 m: sent, not stored. For a kept night, where its photos or visit were, stored | `stops`, `want_to_do`, `list_items`, `deepvision_signals`, `deepvision_feedback` | Same type; the stored `deepvision_feedback` was only in the notes |
 | Location → **Coarse Location** | The middle of Explore's area, to about 1 km, on opening Explore, and for the feed's trending night. Not stored | `fetchExploreModules`, `fetchCrowdRoutes` | Same |
@@ -93,7 +93,7 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 1. In App Store Connect, add **Usage Data → Product Interaction** and tick **Product Personalization** on Other User Content. The app's manifest already has both.
 2. The live privacy page needs two changes: its Explore paragraph is out of date (it says Explore opens on Near me and follows the map; it now opens on your usual neighborhoods, and on where you are only after a tap), and the new "last opened your feed" line is missing. `docs/privacy-policy.md` is right on both.
 3. `invite_activation_stats` (20261223120000, not applied) counts who invited whom and who became active, for payouts. If it's applied and used, tick **Analytics** on User ID and Other User Content.
-4. Night photos still sit at web addresses that open for anyone with the exact link, until `20261217220000_night_photos_bucket_private` is applied. The privacy page says so.
+4. Night photos are stored privately and open through links that last an hour (`20261217220000_night_photos_bucket_private`). Profile photos still open for anyone with the exact link. The privacy page says both.
 
 ### Earlier checks
 
@@ -141,6 +141,7 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 - The app writes `home-widget.json` into the App Group on the phone (up to ten Loved nights' names, dates, places' names and a drawing of their shape, and open plans); the widget only reads it. Nothing leaves the phone, so the label doesn't change. `LoreWidget/PrivacyInfo.xcprivacy` declares no collected data and `UserDefaults` (`CA92.1`), because LoreCore is linked into it. `docs/privacy-policy.md` changed, so update the published page before 1.1 ships.
 **Checked Dec 28 for opening Lore offline (1.1). Nothing new is collected:**
 - The app keeps its last library, feed page, friends' nights, lists, profile and viewed photos on the phone (`Application Support/SavedCopies`, `Caches/LorePhotos`), per account, protected until first unlock and out of backups. Nothing new leaves the phone, so the label doesn't change, and no new required-reason API is used (the photo cache keeps its own list of when each was seen, not file dates). `docs/privacy-policy.md` changed, so update the published page before 1.1 ships.
+- `supabase/migrations/20261228201000_numbers_and_homes.sql` (not applied): `users.findable_by_number`, the switch for being found by number, and a count of the contact numbers an account checked each day, now kept 7 days instead of 1. A switch and a count, no number: the label and `PrivacyInfo.xcprivacy` don't change. The phone also keeps which contacts are on Lore for two days, without their numbers. `docs/privacy-policy.md` changed: publish it when the migration is applied, before the update ships.
 
 **Privacy manifest:** `LoreApp/PrivacyInfo.xcprivacy` declares no tracking, the collected types above, and the two required-reason APIs the app uses: `UserDefaults` (reason `CA92.1`) and system boot time (`ProcessInfo.systemUptime`, reason `35F9.1`: time between two events in the app). Apple rejects uploads that use required-reason APIs without it; `PrivacyManifestTests` (LoreCore) checks each target's code against its manifest.
 

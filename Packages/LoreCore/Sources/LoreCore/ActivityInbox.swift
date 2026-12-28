@@ -160,6 +160,15 @@ public struct ActivityRow: Equatable, Identifiable {
         }
     }
 
+    /// The night of a "Sam added you to a night" you can't open (Sam's account is private and you don't
+    /// follow them), to take yourself off it. The server sends no night, only its id inside the row's own
+    /// ("tag:<night>", 20261228201000_numbers_and_homes.sql). Nil on every other row.
+    public var unseenNightId: String? {
+        guard kind == .tag, nightId == nil, id.hasPrefix("tag:") else { return nil }
+        let night = String(id.dropFirst(4))
+        return UUID(uuidString: night) == nil ? nil : night
+    }
+
     /// Whether the row ends with a Follow back pill.
     public var offersFollowBack: Bool { kind == .follower }
 }
@@ -248,6 +257,7 @@ public enum ActivityInbox {
             let body = (row.detail ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return ("\(who) commented on ", night ?? (row.nightIsMine(me: me) ? "your night" : "a night"), body.isEmpty ? "" : ": \u{201C}\(body)\u{201D}")
         case .tag:
+            if row.unseenNightId != nil { return ("\(who) added you to a night only their followers can open", nil, "") }
             return ("\(who) added you to ", night ?? "a night", "")
         case .photos:
             let count = Int(row.detail ?? "") ?? 0

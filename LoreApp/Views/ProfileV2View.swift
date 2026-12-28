@@ -558,6 +558,11 @@ struct ProfileTileGround: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.faceliftReduceMotion) private var reduceOverride
     @Environment(\.tabPageHidden) private var tabPageHidden
+    @Environment(\.tabSky) private var sky
+    @Environment(\.isPresented) private var isPresented
+
+    /// Something is over the tabs. A header inside it inherits their resting sky, and goes on.
+    private var covered: Bool { sky?.resting == true && !isPresented }
 
     private var live: Bool {
         ProfileHeaderDrift.isLive(reduceMotion: reduceOverride ?? systemReduceMotion, still: MotionEnv.still)
@@ -575,10 +580,11 @@ struct ProfileTileGround: View {
         .accessibilityHidden(true)
     }
 
-    /// The clock runs only while the lights may move, and stops while another tab is shown.
+    /// The clock runs only while the lights may move, and stops while another tab is shown or
+    /// something covers them.
     @ViewBuilder private func lights(in size: CGSize) -> some View {
         if live {
-            TimelineView(.animation(minimumInterval: ProfileHeaderDrift.frameInterval, paused: tabPageHidden)) { context in
+            TimelineView(.animation(minimumInterval: ProfileHeaderDrift.frameInterval, paused: tabPageHidden || covered)) { context in
                 ProfileTileLights(size: size, time: context.date.timeIntervalSinceReferenceDate, live: true)
             }
         } else {

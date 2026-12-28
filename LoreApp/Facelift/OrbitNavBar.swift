@@ -350,23 +350,70 @@ struct OrbitPlanetBody: View {
     }
 }
 
-/// The moon going around the tab you're on: one turn every 14 s, still with Reduce Motion.
+/// The moon going around the tab you're on: one turn every 14 s, still with Reduce Motion. It rests
+/// where it is while something covers the tabs, and goes on from there.
 struct OrbitMoon: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var start = Date()
+    @Environment(\.orbitCovered) private var covered
+    @State private var began = Date()
+    @State private var restedAt: Date?
+
+    private var still: Bool { !OrbitNav.moonMoves(reduceMotion: reduceMotion) || MotionEnv.still }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !OrbitNav.moonMoves(reduceMotion: reduceMotion))) { context in
-            let angle = OrbitNav.moonAngle(elapsed: context.date.timeIntervalSince(start), reduceMotion: reduceMotion)
-            let offset = OrbitNav.moonOffset(angle: angle)
-            Circle()
-                .fill(Facelift.Gradients.pastel)
-                .frame(width: CGFloat(OrbitNav.moonDiameter), height: CGFloat(OrbitNav.moonDiameter))
-                .shadow(color: OrbitColors.glow.opacity(0.7), radius: 4)
-                .offset(x: CGFloat(offset.x), y: CGFloat(offset.y))
+        ZStack {
+            if still {
+                OrbitMoonDot(angle: OrbitNav.moonStartAngle).transition(.identity)
+            } else if let restedAt {
+                OrbitMoonDot(angle: angle(at: restedAt)).transition(.identity)
+            } else {
+                OrbitTurningMoon(from: angle(at: Date())).transition(.identity)
+            }
+        }
+        .onChange(of: covered, initial: true) { _, covered in
+            if covered {
+                restedAt = restedAt ?? Date()
+            } else if let rested = restedAt {
+                began += Date().timeIntervalSince(rested)
+                restedAt = nil
+            }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private func angle(at time: Date) -> Double {
+        OrbitNav.moonAngle(elapsed: time.timeIntervalSince(began), reduceMotion: false)
+    }
+}
+
+/// One rotation that repeats, so nothing is worked out again for each frame.
+private struct OrbitTurningMoon: View {
+    @State private var angle: Double
+
+    init(from angle: Double) { _angle = State(initialValue: angle) }
+
+    var body: some View {
+        OrbitMoonDot(angle: angle)
+            // Only the moon: the bar folding under it keeps its own motion.
+            .animation(.linear(duration: OrbitNav.moonPeriod).repeatForever(autoreverses: false), value: angle)
+            .geometryGroup()
+            .onAppear { angle += 360 }
+    }
+}
+
+private struct OrbitMoonDot: View {
+    let angle: Double
+
+    var body: some View {
+        Circle()
+            .fill(Facelift.Gradients.pastel)
+            .frame(width: CGFloat(OrbitNav.moonDiameter), height: CGFloat(OrbitNav.moonDiameter))
+            .shadow(color: OrbitColors.glow.opacity(0.7), radius: 4)
+            // Its colors stay upright on the way round.
+            .rotationEffect(.degrees(-angle))
+            .offset(x: CGFloat(OrbitNav.moonOrbitRadius))
+            .rotationEffect(.degrees(angle))
     }
 }
 
@@ -410,11 +457,21 @@ struct OrbitFlippingPlus: View {
     }
 }
 
+private struct OrbitCoveredKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 private struct OrbitStillFlipKey: EnvironmentKey {
     static let defaultValue: Double? = nil
 }
 
 extension EnvironmentValues {
+    /// Something full screen is over the nav: its moon rests.
+    var orbitCovered: Bool {
+        get { self[OrbitCoveredKey.self] }
+        set { self[OrbitCoveredKey.self] = newValue }
+    }
+
     /// Screenshots: the plus held part way through its flip, in degrees.
     var orbitStillFlip: Double? {
         get { self[OrbitStillFlipKey.self] }

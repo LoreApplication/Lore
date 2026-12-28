@@ -3216,6 +3216,7 @@ struct RootView: View {
                            activityDot: activity.hasUnread, initial: OrbitNav.initial(for: auth.currentUsername),
                            followRequests: followRequests,
                            collapsed: navCollapsed, onExpand: { FaceliftHaptics.play(.open); setNav(expanded: true) })
+                    .environment(\.orbitCovered, navCovered)
             }
             .modifier(OrbitFoldWatcher(tab: tab, onOffset: navScrolled, onTab: { setNav(expanded: true) }))
         }
@@ -3259,9 +3260,10 @@ struct RootView: View {
     }
 
     /// Something is over the tabs, so their star trails rest.
-    private var skyCovered: Bool {
-        showAddFlow || showDebrief || showOnboarding || showPastNights || activityOverFeed
-    }
+    private var skyCovered: Bool { navCovered || activityOverFeed }
+
+    /// The nav is covered too: Activity leaves it in view.
+    private var navCovered: Bool { showAddFlow || showDebrief || showOnboarding || showPastNights }
 
     /// Something other than logging is over the tabs, or about to be: the first-open tips wait.
     private var tipsCovered: Bool {

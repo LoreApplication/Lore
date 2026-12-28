@@ -98,6 +98,11 @@ public enum LogDraftRules {
         return date != startDate
     }
 
+    /// Whether closing would lose something. Not a new date alone: it's one tap to pick again.
+    public static func losesSomething(title: String, stopCount: Int) -> Bool {
+        hasContent(title: title, stopCount: stopCount, date: "", startDate: "")
+    }
+
     /// Empty form: close. Anything entered: confirm first.
     public static func closeAction(hasContent: Bool) -> LogCloseAction {
         hasContent ? .confirmDiscard : .closeNow

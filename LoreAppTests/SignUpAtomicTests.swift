@@ -76,6 +76,7 @@ final class FakeSignUpServer: @unchecked Sendable {
     var password = "hunter22"
     var loginExists = false
     var usernameTaken = false
+    var usernameReply: (Int, String)? = nil
     var profileUsername: String?
     /// Replies that replace the normal answer: status 0 drops the connection.
     var redeemReply: (Int, String)? = nil
@@ -90,7 +91,7 @@ final class FakeSignUpServer: @unchecked Sendable {
         case ("POST", "/rest/v1/rpc/code_is_valid"):
             return (200, "true")
         case ("POST", "/rest/v1/rpc/username_is_available"):
-            return (200, usernameTaken ? "false" : "true")
+            return usernameReply ?? (200, usernameTaken ? "false" : "true")
         case ("POST", "/auth/v1/signup"):
             if loginExists { return (422, Self.alreadyRegistered) }
             loginExists = true
@@ -225,6 +226,22 @@ final class SignUpAtomicTests: XCTestCase {
         XCTAssertNil(message)
         XCTAssertTrue(auth.isLoggedIn)
         XCTAssertEqual(auth.currentUsername, "dana")
+    }
+
+    /// Bad signal: the check gives up before anything is made, and trying again makes one account.
+    func testNoAnswerAboutTheUsernameMakesNothing() async throws {
+        server.usernameReply = (0, "")
+        let failed = await signUpError()
+        XCTAssertNotNil(failed)
+        XCTAssertTrue(requests("POST", "/auth/v1/signup").isEmpty)
+        XCTAssertTrue(requests("POST", "/rest/v1/users").isEmpty)
+        assertNothingStored()
+        XCTAssertLessThanOrEqual(SupabaseAPI.usernameCheckTimeout, 6)
+
+        server.usernameReply = nil
+        try await signUp()
+        XCTAssertEqual(requests("POST", "/auth/v1/signup").count, 1)
+        assertSignedInAsNewAccount()
     }
 
     // MARK: The username is taken, by you

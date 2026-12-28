@@ -155,6 +155,14 @@ struct ImportNightsView: View {
         }
     }
 
+    /// The nights first run found, while none is logged: how many are left to rank. Nil when that
+    /// isn't what this was opened for, or your nights aren't known yet.
+    private var toRank: Int? {
+        guard startsLooking, model.rankGate == .rank, model.db.evenings.isEmpty else { return nil }
+        let left = FoundNightsStore().waiting(logged: []).dates.count
+        return left > 0 ? left : nil
+    }
+
     /// Said once the night is kept: the card promised "9 photos will be added".
     @ViewBuilder private var missedPhotosLine: some View {
         if missedPhotos > 0 {
@@ -179,7 +187,8 @@ struct ImportNightsView: View {
                                   onClose: close)
             case .working:
                 VStack(alignment: .leading, spacing: 0) {
-                    StepHeader(title: ImportSourcesView.title, sub: "Looking for your nights…", onClose: close)
+                    StepHeader(title: toRank.map(FirstRunCopy.waitingTitle) ?? ImportSourcesView.title,
+                               sub: "Looking for your nights…", onClose: close)
                     // The header above already says what's happening.
                     ScreenStateMark(screen: .nights).frame(maxWidth: .infinity).padding(.vertical, 50)
                     Spacer(minLength: 0)
@@ -199,7 +208,7 @@ struct ImportNightsView: View {
                                onClose: close,
                                photos: photoImages,
                                onTogglePhoto: { FaceliftHaptics.selection(); imports.togglePhoto($0) },
-                               preparing: preparing)
+                               preparing: preparing, toRank: toRank)
                     // A new card starts at its top, with its own menus and text field.
                     .id(card.id)
             case .lookupFailed:
@@ -565,6 +574,8 @@ struct ImportCardView: View {
     var onTogglePhoto: (String) -> Void = { _ in }
     /// Keep was tapped and the photos are being read: the buttons wait.
     var preparing = false
+    /// No night is logged yet: how many found ones wait, over the card's own question.
+    var toRank: Int? = nil
     /// Screenshots: `ImportPlaceSearchSheet.searchField`.
     private let searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)?
     /// The stop opened with "Change", if any.
@@ -591,7 +602,7 @@ struct ImportCardView: View {
          onKeep: @escaping () -> Void,
          onSkip: @escaping () -> Void, onClose: @escaping () -> Void,
          photos: ImportPhotoImages = PhotoLibraryImages(), onTogglePhoto: @escaping (String) -> Void = { _ in },
-         preparing: Bool = false, expandedStop: String? = nil,
+         preparing: Bool = false, toRank: Int? = nil, expandedStop: String? = nil,
          photosOpenAt: String? = nil, searchingStop: String? = nil,
          searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)? = nil) {
         self.card = card
@@ -610,6 +621,7 @@ struct ImportCardView: View {
         self.photos = photos
         self.onTogglePhoto = onTogglePhoto
         self.preparing = preparing
+        self.toRank = toRank
         _expanded = State(initialValue: expandedStop)
         // Screenshots: the pager or the place search already open.
         let pagerIds = photosOpenAt.map { importPagerPhotoIds(card.stops, startingAt: $0) } ?? []
@@ -620,7 +632,17 @@ struct ImportCardView: View {
     var body: some View {
         ScreenWithActions {
             VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                StepHeader(title: Self.title, sub: Self.headerLine(card), onClose: onClose)
+                if let toRank {
+                    StepHeader(title: FirstRunCopy.waitingTitle(toRank), sub: FirstRunCopy.waitingLine, onClose: onClose)
+                    VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                        Text(Self.title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(Self.headerLine(card)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    StepHeader(title: Self.title, sub: Self.headerLine(card), onClose: onClose)
+                }
                 VStack(alignment: .leading, spacing: Theme.spaceXS) {
                     NightNameField(title: $title, placeholder: defaultTitle)
                     if card.namedFromCalendar {

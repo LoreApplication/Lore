@@ -1031,8 +1031,12 @@ struct RevealStepView: View {
                 }
                 .padding(.top, 22)
             }
-            // Every night until scores unlock (design/v3 First5Reveal), after tonight's spots.
-            if revealShowsScoreUnlock(total: result.total, scoresVisible: result.showNightScore) {
+            // Every night but the first until scores unlock (design/v3 First5Reveal), after tonight's spots.
+            if result.total == 1 {
+                Text(RankFunCopy.firstLogNext).ln(15).foregroundColor(LN.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 16)
+            } else if revealShowsScoreUnlock(total: result.total, scoresVisible: result.showNightScore) {
                 unlockCard(ScoreUnlockProgress(rankedCount: result.rankedNights)).padding(.top, 16)
             }
             if result.anyEstimated {

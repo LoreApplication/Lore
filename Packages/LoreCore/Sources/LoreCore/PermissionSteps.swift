@@ -445,6 +445,8 @@ public enum PermissionStepsCopy {
     public static let peopleTitleEmphasis = "your people."
     public static let peopleSubtitle = "See which friends are already here. Nobody gets a message."
     public static let peopleAction = "Continue"
+    /// On the button once iOS has said yes, while Lore looks for them.
+    public static let peopleChecking = "Checking your contacts…"
 
     public static let laterTitle = "Without contacts"
     public static let laterSubtitle = "You'd look friends up one at a time."
@@ -482,7 +484,8 @@ public enum PermissionStepsCopy {
     public static let placesTitle = "Find the bar"
     public static let placesTitleEmphasis = "you're at."
     /// While Using only. Always and motion come after the first night (`AlwaysLocationPage`).
-    public static let placesSubtitle = "Places near you come up when you log. Friends never see where you are."
+    /// The search starts around you when no stop says where the night was (`PlaceSearchScope`).
+    public static let placesSubtitle = "Look up a bar and Lore starts near you. Friends never see where you are."
     public static let placesAction = "Continue"
     /// The three stops on the map, in the night's order.
     public static let placesStops: [(name: String, time: String)] = [
@@ -499,12 +502,15 @@ public enum PermissionStepsCopy {
     public static let notifyTitleEmphasis = "after."
     public static let notifySubtitle = "A reminder or two, and your friends' nights. Turn them off any time."
     public static let notifyTime = "11:00"
-    public static let pushTitle = "Out last night?"
-    public static let pushBody = "Your night's ready to log: Bar Pisellino, Employees Only, Smalls."
-    public static let pushAlso = "Sam added his take: 9.4"
+    /// The preview shows what Lore really sends: the morning reminder, and a friend's night as
+    /// `push-notify` words it (their username).
+    public static let pushTitle = LastNightReminderCopy.title
+    public static let pushBody = LastNightReminderCopy.body
+    public static let pushAlso = "sam logged a night"
     public static let notifyAction = "Continue"
     public static let notifyOnTitle = "You're set."
-    public static let notifyOnSubtitle = "See you the morning after a night out."
+    /// The reminder is set when Lore is used that night (`lastNightReminderDate`). One line: the preview is right under it.
+    public static let notifyOnSubtitle = "Open Lore while you're out for a reminder."
     public static let notifyOffTitle = "Without notifications"
     public static let notifyOffSubtitle = "Your nights wait on the feed instead."
     public static let openProfile = "Open my profile"

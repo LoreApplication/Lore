@@ -72,7 +72,7 @@ report-form report-sending report-failed report-sent
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search
 feed-own feed-own-night feed-own-first-run feed-own-first-run-night
 signed-photos-nights signed-photos-sharecard
-import-card-open import-card-open-dark import-card-end import-card-open-end import-card-photos
+import-card-first import-card-first-dark import-card-open import-card-open-dark import-card-end import-card-open-end import-card-photos
 import-card-photos-off import-card-search import-one-page import-one-page-dark
 import-one-page-added import-one-page-added-dark import-sources import-sources-end
 forgot-password forgot-password-sent new-password new-password-link-retry new-password-link-expired
@@ -104,7 +104,7 @@ perm-people-limited-dark perm-people-goto-dark perm-people-goto-picked-dark perm
 perm-places-later-dark
 perm-notify-dark perm-notify-on-dark perm-notify-off-dark
 nudge-location nudge-location-off nudge-motion nudge-notifications nudge-always nudge-location-dark nudge-location-off-dark nudge-motion-dark nudge-notifications-dark nudge-always-dark
-lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-evening-dark lognight-earlier-dark lognight-drag-dark lognight-time-dark lognight-time-drag-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-photos-dark lognight-photos-added-dark lognight-photos-empty-dark lognight-photos-off-dark lognight-gut-dark lognight-gut-guess-dark
+lognight-first-dark lognight-first lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-evening-dark lognight-earlier-dark lognight-drag-dark lognight-time-dark lognight-time-drag-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-photos-dark lognight-photos-added-dark lognight-photos-empty-dark lognight-photos-off-dark lognight-gut-dark lognight-gut-guess-dark
 lognight-showdown-dark lognight-faceoff-dark lognight-faceoff-plain-dark lognight-climb-dark lognight-night-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-drag lognight-time lognight-time-drag lognight-photos lognight-gut lognight-reveal lognight-end
 rank-recapcard rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
 rank-profile-top10 rank-board-top10 rank-reveal rank-reveal-dark
@@ -125,7 +125,7 @@ week-mon-feed week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
 feed-mix feed-mix-dark feed-mix@2 nights-together nights-together-dark
 plan-row plan-make-empty plan-make plan-start plan-stop plan-invite plan-in plan-now plan-owner plan-people plan-hosted plan-code plan-log-card
 plan-row-dark plan-make-empty-dark plan-make-dark plan-start-dark plan-stop-dark plan-invite-dark plan-in-dark plan-now-dark plan-owner-dark plan-people-dark plan-hosted-dark plan-code-dark plan-log-card-dark
-guide-feed guide-plan guide-people guide-lit guide-sky guide-sky-new guide-log guide-log-first guide-build
+guide-feed guide-nophotos guide-nophotos-dark guide-plan guide-people guide-lit guide-sky guide-sky-new guide-log guide-log-first guide-build
 guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark guide-log-dark guide-log-first-dark guide-build-dark tips tips-dark
 night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
 share-card-sky share-card-sky-dark

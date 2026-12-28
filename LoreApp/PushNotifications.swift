@@ -547,8 +547,8 @@ enum LastNightReminderScheduler {
                               locationAuthorized: false, visitNightDate: nil).setsReminder else { return nil }
 
         let content = UNMutableNotificationContent()
-        content.title = "Out last night?"
-        content.body = "Log it while it's fresh."
+        content.title = LastNightReminderCopy.title
+        content.body = LastNightReminderCopy.body
         content.sound = .default
         content.userInfo = ["type": payloadType, nightDateKey: nightDate]
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)

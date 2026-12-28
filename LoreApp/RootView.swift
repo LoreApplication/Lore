@@ -3505,7 +3505,7 @@ struct RootView: View {
     /// First run is over. Someone who came from a friend's night goes to that night
     /// (`openPendingNight` opens it once this cover is gone; a claimed one has its own sheet).
     /// January 1 to 7, straight to building New Year's Eve. Otherwise your own profile, with the name,
-    /// font and color you just picked.
+    /// font and color you just picked, and over it the nights added from your photos, to rank.
     private func firstRunFinished() {
         let cameForANight = self.cameForANight
         firstRunOver = true
@@ -3520,8 +3520,12 @@ struct RootView: View {
             tab = .profile
             // With nights already on it, the page opens on them by itself.
             if cameForANight || model.db.evenings.isEmpty { OwnProfileRouter.shared.request = .init() }
+            if !cameForANight, hasNightsToRank { showPastNights = true }
         }
     }
+
+    /// Nights added from the photos, not ranked yet.
+    private var hasNightsToRank: Bool { !FoundNightsStore().waiting(logged: loggedNightDates).dates.isEmpty }
 
     /// A friend's night brought them here, and first run ends on it.
     private var cameForANight: Bool { auth.pendingNightId != nil || HeldNight().current() != nil }
@@ -3537,7 +3541,7 @@ struct RootView: View {
             }) {
                 ImportNightsView(model: model, auth: auth, isPresented: $showPastNights,
                                  onKept: { didKeepPastNight = true },
-                                 startsLooking: !FoundNightsStore().waiting(logged: loggedNightDates).dates.isEmpty)
+                                 startsLooking: hasNightsToRank)
             }
             // What's New: once per big release, at a calm moment (`presentWhatsNewIfCalm`).
             // Continue or a swipe down both mark it seen.
@@ -4003,8 +4007,8 @@ struct RootView: View {
             location: FirstRunLocationAsk.answer(LocationManager.shared.visits.authorizationStatus),
             notifications: PermissionStepsModel.answer(notifications: PushManager.shared.status))
         let steps = PermissionStepsModel(flow: flow)
-        // As `firstRunFinished` goes: on a friend's night, or New Year's Eve, it isn't the profile.
-        steps.endsOnProfile = !cameForANight
+        // As `firstRunFinished` goes: on a friend's night, New Year's Eve or nights to rank, it isn't the profile.
+        steps.endsOnProfile = !cameForANight && !hasNightsToRank
             && NewYearsEveOnboarding.night(now: NewYearsClock.now(), calendar: .current,
                                            loggedNightDates: loggedNightDates) == nil
         return PermissionStepsView(model: steps, myName: auth.currentUsername,

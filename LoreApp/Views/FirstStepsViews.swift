@@ -108,9 +108,12 @@ struct FirstStepsFeed: View {
                 .transition(.opacity)
         }
         if showsNight, store.isDrawn(.night) {
-            FirstNightSpot(lit: lit, title: store.nightTitle, breathes: store.breathing == .night) {
+            // Add past nights has nothing to read with photos turned off.
+            let photosOff = PhotoLibraryReader().access == .denied
+            FirstNightSpot(lit: lit, title: store.nightTitle, breathes: store.breathing == .night,
+                           detail: photosOff ? FirstStepsCopy.nightDetailWithoutPhotos : FirstStepsCopy.nightDetail) {
                 FaceliftHaptics.play(.open)
-                store.errand = .pastNights
+                store.errand = photosOff ? .log(yesterdayNightDate()) : .pastNights
             }
             .modifier(LightsUp(piece: .night, lit: $lit))
             .transition(.opacity)
@@ -214,6 +217,7 @@ struct FirstNightSpot: View {
     let lit: Bool
     let title: String
     let breathes: Bool
+    var detail = FirstStepsCopy.nightDetail
     let action: () -> Void
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 28, style: .continuous) }
@@ -235,7 +239,7 @@ struct FirstNightSpot: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(lit && !title.isEmpty ? title : FirstStepsCopy.nightTitle)
                         .font(Facelift.Fonts.card(18, relativeTo: .headline)).foregroundColor(PermStyle.text)
-                    Text(lit ? FirstStepsCopy.nightLit : FirstStepsCopy.nightDetail)
+                    Text(lit ? FirstStepsCopy.nightLit : detail)
                         .font(Facelift.Fonts.mono(12, relativeTo: .caption)).foregroundColor(PermStyle.text2)
                 }
                 .multilineTextAlignment(.leading)
@@ -389,7 +393,7 @@ struct PeopleStarRing: View {
 /// `guide-build`: last weekend's night, with the people picked at sign-up.
 /// `guide-log`: "Out last night?" over a friend's night. `guide-log-first`: the same with no night yet.
 struct FirstStepsShot: View {
-    static let bases = ["guide-feed", "guide-plan", "guide-people", "guide-lit", "guide-sky", "guide-sky-new",
+    static let bases = ["guide-feed", "guide-nophotos", "guide-plan", "guide-people", "guide-lit", "guide-sky", "guide-sky-new",
                         "guide-log", "guide-log-first", "guide-build"]
     static let screens = bases + bases.map { $0 + "-dark" }
 
@@ -423,6 +427,8 @@ struct FirstStepsShot: View {
         case "guide-feed":
             GuideCard(card: .init(question: .lastNight("2026-12-19"), reply: nil), onAnswer: { _ in })
             FirstNightSpot(lit: false, title: "", breathes: true, action: {})
+        case "guide-nophotos":
+            FirstNightSpot(lit: false, title: "", breathes: true, detail: FirstStepsCopy.nightDetailWithoutPhotos, action: {})
         case "guide-build":
             GuideCard(card: .init(question: .build(with: "Sam and Ava", nights: ["2026-12-18", "2026-12-19"]), reply: nil),
                       onAnswer: { _ in })

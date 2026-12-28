@@ -2079,9 +2079,6 @@ final class SupabaseAPI {
         return "\(prefix.isEmpty ? "LORE" : prefix)\(suffix)"
     }
 
-    /// Open sign-up (20261220050000_open_signup.sql): anyone can make an account. `inviteCode` is
-    /// the code a friend's invite link brought, or "" for someone who came on their own. It only
-    /// credits that friend (`redeem_invite`); it is never a gate.
     /// Your username and whether you can change it. Nil when the server has no such function yet
     /// (20261229110000_change_username.sql): then Edit profile only shows it.
     func fetchMyUsername() async throws -> UsernameChange.Status? {
@@ -2117,13 +2114,15 @@ final class SupabaseAPI {
         NotificationCenter.default.post(name: .loreUsernameChanged, object: nil)
     }
 
+    /// Someone waits for the username check: on a dead connection it gives up in seconds, not a minute.
+    static let usernameCheckTimeout: TimeInterval = 6
+
     /// Whether `name` is free, for the username that fills itself in. Nil when it couldn't ask;
     /// `signUp` asks again before anything is made. `asMe`: signed in, so a username you had before
     /// is free to you.
     func usernameIsFree(_ name: String, asMe: Bool = false) async -> Bool? {
-        // Continue waits for this: on a dead connection it gives up in seconds, not a minute.
         guard let data = try? await call("/rest/v1/rpc/username_is_available", method: "POST",
-                                         body: ["name": name], authd: asMe, timeout: 6) else { return nil }
+                                         body: ["name": name], authd: asMe, timeout: Self.usernameCheckTimeout) else { return nil }
         switch usernameAvailability(fromRPCBody: data) {
         case .available: return true
         case .taken: return false
@@ -2131,19 +2130,23 @@ final class SupabaseAPI {
         }
     }
 
+    /// Open sign-up (20261220050000_open_signup.sql): anyone can make an account. `inviteCode` is
+    /// the code a friend's invite link brought, or "" for someone who came on their own. It only
+    /// credits that friend (`redeem_invite`); it is never a gate.
     func signUp(email: String, password: String, username: String, phone: String?,
                 inviteCode: String) async throws {
         let email = Self.cleanEmail(email)
         let codeUsed = inviteCode.trimmingCharacters(in: .whitespaces).uppercased()
 
         // The users table is closed to anonymous reads; ask the server instead.
+        // No answer in time stops here, before anything is made: trying again starts clean.
         // Argument name is `name` and the body is a JSON boolean. A missing function
         // used to surface as a raw server error, and a non-boolean body was reported
         // as "already taken", so no username could get through.
         let availData: Data
         do {
             availData = try await call("/rest/v1/rpc/username_is_available", method: "POST",
-                                       body: ["name": username], authd: false)
+                                       body: ["name": username], authd: false, timeout: Self.usernameCheckTimeout)
         } catch let error as Err {
             if error.isMissingUsernameCheck {
                 throw Err.api(usernameCheckUnavailableMessage)
@@ -2221,6 +2224,7 @@ final class SupabaseAPI {
         }
 
         save(auth, username: username)
+        OfflineCopies.startEmptyLibrary(owner: auth.user.id)
         struct CodeOnly: Codable { let invite_code: String? }
         if let code = (try? decode([CodeOnly].self, created))?.first?.invite_code {
             UserDefaults.standard.set(code, forKey: kInviteCode)

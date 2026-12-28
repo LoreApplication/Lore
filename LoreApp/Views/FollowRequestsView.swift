@@ -85,10 +85,30 @@ final class AccountPrivacyModel: ObservableObject {
     /// Shows the new setting straight away. A flip made while a save is on its way isn't dropped:
     /// it shows at once and is sent when that save ends, so the server ends on the last flip.
     func set(_ on: Bool) async {
-        guard available, on != isPrivate else { return }
+        guard apply(on) else { return }
+        await persist()
+    }
+
+    /// The switch itself: show the flip on this turn. A `Task` in the Binding let a quick tap
+    /// land after a reload, or snap back before `isPrivate` moved.
+    func flip(_ on: Bool) {
+        guard apply(on) else { return }
+        Task { await persist() }
+    }
+
+    /// True when the switch moved. The save follows in `persist`.
+    @discardableResult
+    func apply(_ on: Bool) -> Bool {
+        guard available, on != isPrivate else { return false }
         generation += 1
         isPrivate = on
         failure = nil
+        return true
+    }
+
+    /// Sends whatever the switch shows, one save at a time. A flip during a save stays on
+    /// screen; the loop sends it next.
+    private func persist() async {
         guard !saving else { return }
         saving = true
         while isPrivate != confirmed {

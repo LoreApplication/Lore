@@ -147,11 +147,27 @@ final class InvitedFriendJourneyTests: SimTestCase {
         let face = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@",
                                                     "\(Self.samName), ", "together")).firstMatch
         wait(face, "Sam (his account) in Your people", timeout: 30)
+        // `exists` is not enough: at large text his row can sit below the fold.
+        if !isSamOnScreen(face) { scrollTo(face, "Sam (his account) in Your people") }
         shot("noah-your-people")
-        // His account and no other Sam's: his card's "View full profile" opens the profile he made.
+        // His account and no other Sam's. On the web a tap opens his card, then "View full
+        // profile". At large text People opens on the list, and a row opens his whole profile
+        // (the small sheet never fits accessibility sizes).
         tap(face, "Sam in Your people")
-        wait(text(containing: "1 night together"), "Sam's card, with the night they share", timeout: 20)
-        tapWhenSettled(button("View full profile"), "View full profile")
+        // Web: his card, with the night they share and "View full profile". List / large text:
+        // his whole profile straight away ("More options for @samokafor"), and no card.
+        let viewFull = button("View full profile")
+        let samMenu = app.buttons.matching(NSPredicate(format: "label CONTAINS %@",
+                                                       "More options for @\(Self.samUsername)")).firstMatch
+        let opened = Date().addingTimeInterval(20)
+        while Date() < opened && !viewFull.exists && !samMenu.exists {
+            handleSystemAlerts()
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        if viewFull.exists {
+            wait(text(containing: "1 night together"), "Sam's card, with the night they share", timeout: 20)
+            tapWhenSettled(viewFull, "View full profile")
+        }
         wait(text(containing: "@\(Self.samUsername)"), "Sam's own profile", timeout: 30)
         shot("noah-sams-profile")
         tap(button("Done"), "Done on Sam's profile")
@@ -283,6 +299,13 @@ final class InvitedFriendJourneyTests: SimTestCase {
         wait(button("tab.profile"), "the add flow to close")
     }
 
+    /// Sam's row is on this screen, so a tap lands on him.
+    private func isSamOnScreen(_ element: XCUIElement) -> Bool {
+        guard element.exists else { return false }
+        let f = element.frame
+        return !f.isEmpty && app.frame.contains(CGPoint(x: f.midX, y: f.midY))
+    }
+
     /// There, with its middle on the screen. Not `isHittable`: XCTest fails the test outright
     /// when it can't work out an element's activation point (a button on another tab, say: the
     /// new account's empty Profile has its own "Log last night →").
@@ -343,6 +366,12 @@ final class InvitedFriendJourneyTests: SimTestCase {
             if let step = ["firstRun.quiet", "perm.notNow", "perm.next", "perm.cta", "firstRun.next"]
                 .map({ button($0) }).first(where: isThereAndEnabled) {
                 tap(step, "a first-run step")
+                continue
+            }
+            // "Who can follow you?": Anyone on Lore is already picked, and Continue is firstRun.next.
+            // If that button is still coming up, wait rather than treating the tabs as ready.
+            if button("firstRun.anyone").exists {
+                Thread.sleep(forTimeInterval: 0.5)
                 continue
             }
             let close = button("Close")

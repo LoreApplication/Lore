@@ -908,6 +908,8 @@ struct ProfileV2OwnPage: View {
     /// The same night, which keeps its place on the Nights tab until you pick a tab.
     @State private var landedNight: String?
     @State private var scrollToTop = 0
+    /// Height of the slim header card while it is over the page, so the tabs sit below it.
+    @State private var pinClearance: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Your web has been a table or more on this phone, so Profile opens on People straight away.
@@ -953,46 +955,52 @@ struct ProfileV2OwnPage: View {
     var body: some View {
         ScrollViewReader { proxy in
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            // The tabs stick under the slim header card, so People · Nights · Gallery stay
+            // tappable after the tile has scrolled away. At large text they stack, and without
+            // this they sat under the card (PowerUserTests, ax-xl).
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 header.id(ProfileScrollID.top)
-                // The #1 and Lately are on Nights now: the header stays short, so the web fits on
-                // the first screen.
-                ProfileV2TabBar(selection: Binding(get: { tab }, set: { tab = $0; tabChosen = true; landedNight = nil }))
-                    .padding(.top, 6)
-                switch tab {
-                case .people:
-                    OwnPeopleSection(model: people, me: me, nights: Array(model.db.evenings.values),
-                                     nightTags: model.allTags, photosByNight: photosByNight,
-                                     initialMode: fixture?.peopleMode, initialSelection: fixture?.peopleSelection,
-                                     tier: tier,
-                                     onOpenProfile: { shownProfile = $0 }, onLogNight: onLogNight)
-                        .padding(.top, Facelift.Space.md)
-                case .nights:
-                    if timeline.isEmpty {
-                        EmptyStateBlock(copy: EmptyStates.profileNights, screen: .nights, onLogNight: onLogNight)
+                Section {
+                    switch tab {
+                    case .people:
+                        OwnPeopleSection(model: people, me: me, nights: Array(model.db.evenings.values),
+                                         nightTags: model.allTags, photosByNight: photosByNight,
+                                         initialMode: fixture?.peopleMode, initialSelection: fixture?.peopleSelection,
+                                         tier: tier,
+                                         onOpenProfile: { shownProfile = $0 }, onLogNight: onLogNight)
+                            .padding(.top, Facelift.Space.md)
+                    case .nights:
+                        if timeline.isEmpty {
+                            EmptyStateBlock(copy: EmptyStates.profileNights, screen: .nights, onLogNight: onLogNight)
+                                .padding(.top, Theme.spaceMD)
+                        } else {
+                        // Your #1, Lately, the next few, Hall of Fame, the calendar (ProfileShelf.swift).
+                        OwnNightsTab(model: model, photosByNight: photosByNight, coverControls: coverControls,
+                                     social: social, isPreview: fixture != nil, visit: visit, landed: landedNight)
+                        }
+                    case .gallery:
+                        let photos = profileGallery(timeline.map {
+                            GalleryNight(nightId: $0.id, date: $0.date, title: $0.title, photoURLs: photosByNight[$0.id] ?? [])
+                        })
+                        ProfileGalleryView(photos: photos, isOwn: true,
+                                           onOpen: { recap = ProfileV2NightID(value: $0.nightId) },
+                                           onLogNight: onLogNight)
                             .padding(.top, Theme.spaceMD)
-                    } else {
-                    // Your #1, Lately, the next few, Hall of Fame, the calendar (ProfileShelf.swift).
-                    OwnNightsTab(model: model, photosByNight: photosByNight, coverControls: coverControls,
-                                 social: social, isPreview: fixture != nil, visit: visit, landed: landedNight)
                     }
-                case .gallery:
-                    let photos = profileGallery(timeline.map {
-                        GalleryNight(nightId: $0.id, date: $0.date, title: $0.title, photoURLs: photosByNight[$0.id] ?? [])
-                    })
-                    ProfileGalleryView(photos: photos, isOwn: true,
-                                       onOpen: { recap = ProfileV2NightID(value: $0.nightId) },
-                                       onLogNight: onLogNight)
-                        .padding(.top, Theme.spaceMD)
+                    // Past nights, after "Start fresh" at sign-up (FirstRunStepsView.swift). Redrawing the
+                    // page counts "nights to rank" in the header again.
+                    if fixture == nil {
+                        PastNightsRow(logged: Set(model.db.evenings.values.map(\.date)),
+                                      onChange: { model.objectWillChange.send() })
+                    }
+                    // Room for the tab bar.
+                    Color.clear.frame(height: 90)
+                } header: {
+                    // The #1 and Lately are on Nights now: the header stays short, so the web fits on
+                    // the first screen.
+                    ProfileV2TabBar(selection: Binding(get: { tab }, set: { tab = $0; tabChosen = true; landedNight = nil }))
+                        .padding(.top, 6 + pinClearance)
                 }
-                // Past nights, after "Start fresh" at sign-up (FirstRunStepsView.swift). Redrawing the
-                // page counts "nights to rank" in the header again.
-                if fixture == nil {
-                    PastNightsRow(logged: Set(model.db.evenings.values.map(\.date)),
-                                  onChange: { model.objectWillChange.send() })
-                }
-                // Room for the tab bar.
-                Color.clear.frame(height: 90)
             }
             // How far you've scrolled, for the Orbit nav's fold (#370).
             .background(alignment: .top) { OrbitScrollProbe() }
@@ -1000,7 +1008,8 @@ struct ProfileV2OwnPage: View {
             .background(alignment: .top) { ProfileHeaderScrollProbe() }
         }
         // The slim header card over the top of the page once the tile has scrolled away.
-        .modifier(ProfileHeaderPinOverlay(info: pinned, reduceMotion: reduceMotion, proxy: proxy))
+        .modifier(ProfileHeaderPinOverlay(info: pinned, reduceMotion: reduceMotion, proxy: proxy,
+                                          tabClearance: $pinClearance))
         .tabPageGround(Facelift.Colors.background)
         // As Profile v1 does: the card of the night just logged comes into view (its row, your #1
         // or Lately has `ProfileScrollID.night`: `ProfileShelf.topRows`).

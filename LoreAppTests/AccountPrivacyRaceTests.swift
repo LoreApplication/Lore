@@ -185,6 +185,44 @@ final class AccountPrivacyRaceTests: XCTestCase {
         XCTAssertFalse(model.saving)
     }
 
+    // PrivateAccountTests: a quick tap while Settings is busy. The switch has to move on this
+    // turn, before any save Task runs, or the tap is lost and the control snaps back.
+    func testAFlipShowsOnThisTurnBeforeTheSaveStarts() async {
+        let model = await loadedPrivate()
+        let write = Gate()
+        model.save = { _ in try await write.wait() }
+
+        model.flip(false)
+        XCTAssertFalse(model.isPrivate, "the tap shows at once")
+
+        await until { write.entered == 1 }
+        XCTAssertTrue(model.saving)
+        write.open(false)
+        await until { !model.saving }
+        XCTAssertFalse(model.isPrivate)
+    }
+
+    // The same tap while a save is already on its way: it still shows, and is sent after.
+    func testAFlipWhileSavingShowsAtOnce() async {
+        let model = await loadedPrivate()
+        let write = Gate()
+        let sent = Sent()
+        model.save = { on in
+            if await sent.add(on) == 1 { return try await write.wait() }
+            return on
+        }
+
+        model.flip(false)
+        await until { write.entered == 1 }
+        model.flip(true)
+        XCTAssertTrue(model.isPrivate, "the second tap shows while the first save is out")
+
+        write.open(false)
+        await until { !model.saving }
+        XCTAssertEqual(sent.values, [false, true])
+        XCTAssertTrue(model.isPrivate)
+    }
+
     // A save that fails puts the switch back to what the server last said.
     func testAFailedSaveGoesBackToTheServersSetting() async {
         let model = await loadedPrivate()

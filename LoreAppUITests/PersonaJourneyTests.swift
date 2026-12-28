@@ -521,23 +521,27 @@ final class MultiStopNightTests: SimTestCase {
 // MARK: - 4. A private account
 
 final class PrivateAccountTests: SimTestCase {
-    /// The Private account switch and Follow requests are in Settings (they moved off Profile in
-    /// the Profile redesign), behind Profile's gear, which says how many people are waiting.
+    /// The Private account switch and Follow requests are on Settings > Privacy > Who can see what,
+    /// behind Profile's gear, which says how many people are waiting.
     func testPrivateAccountHandlesRequestsAndSwitchesPublic() {
         launch("private")
         goToTab("profile")
         // Omar and Zoe are waiting: the gear says so to VoiceOver (settingsButtonLabel).
         let gear = wait(button("Settings, 2 follow requests"), "the Settings gear with 2 follow requests", timeout: 30)
         tap(gear, "Settings")
+        // 1.1 moved the switch and the requests off the Settings list, onto Who can see what.
+        let who = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Who can see what")).firstMatch
+        scrollTo(who, "Who can see what in Settings")
+        tap(who, "Who can see what")
         let toggle = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Private account")).firstMatch
-        // Settings is a lazy list: at large text the switch isn't built until it scrolls near.
-        scrollTo(toggle, "the Private account switch in Settings")
+        // The page is a lazy list: at large text the switch isn't built until it scrolls near.
+        scrollTo(toggle, "the Private account switch on Who can see what")
         XCTAssertEqual(toggle.value as? String, "1", "The account starts private")
         shot("private-on")
 
         let requests = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Follow requests")).firstMatch
         // The row sits under the switch: at the largest text sizes it starts below the fold.
-        scrollTo(requests, "the Follow requests row in Settings")
+        scrollTo(requests, "the Follow requests row on Who can see what")
         tap(requests, "Follow requests")
         wait(text(containing: "Omar Farouk"), "Omar's request")
         let accept = app.buttons.matching(NSPredicate(format: "label == %@", "Accept"))

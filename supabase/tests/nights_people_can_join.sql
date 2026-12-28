@@ -13,7 +13,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(63);
+select plan(66);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('00000000-0000-4000-a000-000000f8' || lpad(n::text, 4, '0'))::uuid;
@@ -84,6 +84,12 @@ select is(pg_temp.inv(3, 'old', 'title'), null, '1: nor to a stranger');
 select is(pg_temp.ask(3, format('select public.join_open_plan(%L)', pg_temp.tok('old'))), 'unavailable', '1: who cannot join it');
 select is(pg_temp.inv(2, 'old', 'title'), 'Old', '1: a friend she follows sees it');
 select is(pg_temp.ask(2, format('select public.join_plan(%L)', pg_temp.tok('old'))), 'joined', '1: and joins as before');
+insert into public.follows (follower_id, following_id) values (pg_temp.u(1), pg_temp.u(3));
+select is(pg_temp.ask(3, format('select public.join_open_plan(%L)', pg_temp.tok('old'))), 'joined', '1: another friend says yes on the new invite');
+select is(pg_temp.inv(2, 'old', 'people')::jsonb #>> '{0,display_name}' || ' ' || pg_temp.inv(2, 'old', 'stars'), 'Finn 1',
+          '1: each sees only themselves, as those versions say');
+select is(jsonb_array_length(pg_temp.inv(1, 'old', 'people')::jsonb), 2, '1: and she sees both');
+delete from public.follows where follower_id = pg_temp.u(1) and following_id = pg_temp.u(3);
 select is(pg_temp.ask(1, 'update public.night_plans set link_joins = true returning id'), 'ERROR 42501', '1: it cannot be opened up later');
 
 -- 2. A plan for Saturday -------------------------------------------------------------------

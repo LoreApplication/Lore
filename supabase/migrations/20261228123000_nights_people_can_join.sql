@@ -25,6 +25,7 @@
 --      names and times, the look, the host, the owner's first name and how many stars to draw (12 at
 --      most), and only for a link_joins plan. Signed in, it also says who's in, by name and photo, to
 --      people who can open the plan, and only people who said yes on the invite, which says so (shown).
+--      On a plan made by 1.0 or 1.0.1, still only its owner.
 --   5. join_open_plan: "I'm in".
 --   6. Hosted by a place: a label only the service role can set, with set_plan_host, before anyone is
 --      in. On a hosted plan nobody reads who's in, the plan's owner included; someone going sees only
@@ -236,6 +237,8 @@ begin
   select count(*) into v_total from public.plan_joins j where j.plan_id = v_plan.id;
   -- A place holds the link too: under 10 people, a hosted plan's stars would tell it the total.
   if v_plan.host_label is not null and v_total < 10 then v_total := 0; end if;
+  -- A plan from 1.0 or 1.0.1: only its owner, and each person their own, ever sees a join.
+  if not v_plan.link_joins and not v_mine then v_total := v_in::integer; end if;
 
   -- Signed out: the stops' names and times only.
   select coalesce(jsonb_agg(jsonb_strip_nulls(
@@ -257,7 +260,7 @@ begin
           join public.users u on u.id = j.user_id
           where j.plan_id = v_plan.id
             and (u.id = v_uid
-                 or ((j.shown or v_mine)
+                 or (((j.shown and v_plan.link_joins) or v_mine)
                      and not lore_private.block_between(u.id, v_uid)
                      and (v_plan.host_label is null
                           or (exists (select 1 from public.follows f

@@ -195,6 +195,21 @@ final class PlanInviteTests: XCTestCase {
                        "Bar Pisellino at 8 PM, then Dante at 9:15 PM, then Smalls at 10:30 PM")
     }
 
+    /// What the invite says about who sees a yes is what the policy says.
+    func testThePrivacyPolicyMatchesTheInvite() throws {
+        XCTAssertEqual(PlanInviteCopy.whoSees(PlanInvite(id: "p", title: "T", startsAt: nil, stops: [], linkJoins: false)),
+                       "Only whoever sent it sees that you're in.")
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        guard let policy = try? String(contentsOf: root.appendingPathComponent("docs/privacy-policy.md"), encoding: .utf8) else {
+            throw XCTSkip("docs not reachable from this test run")
+        }
+        for claim in ["2 days after it starts", "Anyone who has the link can see", "so do people who open the plan in Lore",
+                      "only once there are at least 10, and never who", "Joining never adds anyone to your night"] {
+            XCTAssertTrue(policy.contains(claim), "the policy no longer says: \(claim)")
+        }
+    }
+
     // MARK: - Now and next
 
     func testNowAndNextFollowThePlansTimes() {

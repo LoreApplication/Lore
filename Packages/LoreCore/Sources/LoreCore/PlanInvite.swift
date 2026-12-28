@@ -474,7 +474,7 @@ public enum PlanInviteCopy {
     public static func whoSees(_ invite: PlanInvite) -> String {
         if let host = invite.host { return "\(host) never sees who's in. Friends who open the plan do." }
         if invite.linkJoins { return "People who open the link in Lore see that you're in." }
-        return "People on Lore who can open this plan see that you're in."
+        return "Only whoever sent it sees that you're in."
     }
 
     /// "now Dante · next Smalls, 11 PM", by the plan's own times.

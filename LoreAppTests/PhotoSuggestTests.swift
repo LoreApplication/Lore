@@ -372,6 +372,42 @@ final class PhotoSuggestTests: XCTestCase {
         }
     }
 
+    private struct DraftedScreen: View {
+        @ObservedObject var box: LiveBox
+        let from: NightDraftSources
+        let makeDraft: (String) -> AutoDraftModel
+        var body: some View {
+            LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, photoSource: from, makeDraft: makeDraft,
+                         animatesIn: false)
+        }
+    }
+
+    /// Regression (#412 review): the name typed and Only me turned on earlier on the morning's draft
+    /// fill the log in too, and counted as Lore's: a new date cleared both.
+    func testWhatYouSetOnTheMorningsDraftStaysWhenTheDateChanges() throws {
+        let box = saturdayBox()
+        let from = try fillsSaturday()
+        let night = saturday
+        let screen = DraftedScreen(box: box, from: from) { date in
+            let model = AutoDraftModel(nightDate: date, sources: from)
+            if date == night {
+                model.title = "Maya's birthday"
+                model.onlyMe = true
+            }
+            return model
+        }
+        try ScreenElements.onScreen(XLLayoutProbe.flowPage(screen)) { _ in
+            spin { !box.flow.stops.isEmpty }
+            XCTAssertEqual(box.flow.title, "Maya's birthday")
+            XCTAssertTrue(box.flow.onlyMe)
+            box.flow.date = earlier
+            spin(1) { box.flow.stops.isEmpty }
+            XCTAssertEqual(box.flow.stops.count, 0, "Lore's stop leaves")
+            XCTAssertEqual(box.flow.title, "Maya's birthday")
+            XCTAssertTrue(box.flow.onlyMe, "a night kept to yourself would be shared")
+        }
+    }
+
     // MARK: Taking a stop off
 
     /// The x on a stop's row takes it off, Undo puts it back, and one Lore found doesn't come back by

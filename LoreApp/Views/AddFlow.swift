@@ -1311,7 +1311,7 @@ struct LogNightView: View {
                               photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count) + unread)
             d.bestGuess = s.asking
             d.guessAlternatives = s.alternatives
-            d.fill = s.isAdded ? nil : LogStopFill(night: night)
+            d.fill = s.fill(night: night)
             drafts.append(d)
         }
         // The date was changed while the photos were read: those stops are another night's.
@@ -1319,17 +1319,10 @@ struct LogNightView: View {
         tried.insert(night)
         draftingNight = nil
         guard flow.stops.isEmpty, !drafts.isEmpty else { return }
-        // What was already typed or chosen on the morning's draft.
-        var filled = LogNightFill(night: night)
-        if flow.title.isEmpty, !model.title.isEmpty {
-            flow.title = model.title
-            filled.title = model.title
-        }
-        if model.onlyMe, !flow.onlyMe {
-            flow.onlyMe = true
-            filled.onlyMe = true
-        }
-        if filled.title != nil || filled.onlyMe { flow.filled = filled }
+        // What was already typed or chosen on the morning's draft. It's the person's, not Lore's, so it
+        // isn't in `filled`: another date keeps it.
+        if flow.title.isEmpty, !model.title.isEmpty { flow.title = model.title }
+        if model.onlyMe { flow.onlyMe = true }
         filledFrom[night] = FilledFrom(photoCount: model.stops.reduce(0) { $0 + $1.photoIds.count },
                                        eventTitle: model.stops.compactMap(\.eventTitle).first)
         dropPins(drafts)

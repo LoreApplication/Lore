@@ -22,6 +22,7 @@ Lore notifies you when someone you follow logs a night, and when someone you fol
 |---|---|---|
 | A night is logged | Everyone who follows the person who logged it | **maya logged a night** / WV Holiday Bar Crawl |
 | Someone is tagged | The tagged person, if they follow the person who tagged them | **maya tagged you in a night** / WV Holiday Bar Crawl |
+| A report is filed (once turned on) | Only the accounts you choose, never anyone else | **Lore** / A report is waiting. [How to turn it on](report-block.md#get-told-when-a-report-arrives) |
 
 Rules (they live in the SQL functions, so a forged call can't invent a notification):
 - **Only people you follow.** A push is only ever about someone the recipient follows. This matches the card's promise ("Only about people you follow, and your own nights.") and night visibility (`can_see_night`).

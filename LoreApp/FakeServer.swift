@@ -536,6 +536,14 @@ final class FakeStore {
             if method == "PUT", let password = str(json["password"]) {
                 if let i = authUsers.firstIndex(where: { $0.id == me }) { authUsers[i].password = password }
             }
+            // A new email waits for its link, which nobody opens here.
+            if method == "PUT", let email = str(json["email"])?.lowercased(), email != user.email {
+                if authUsers.contains(where: { $0.email == email }) {
+                    return .authError(422, "email_exists", "A user with this email address has already been registered")
+                }
+                return .json(200, ["id": user.id, "email": user.email, "new_email": email,
+                                   "email_change_sent_at": Self.now()])
+            }
             return .json(200, ["id": user.id, "email": user.email])
         case "logout":
             return .empty(204)
@@ -1356,6 +1364,22 @@ final class FakeStore {
                 !(sameId(str($0["requester_id"]), who) && sameId(str($0["target_id"]), me))
             }
             return .json(200, had)
+        case "my_username", "change_username":
+            guard let me, let i = (tables["users"] ?? []).firstIndex(where: { sameId(str($0["id"]), me) }) else {
+                return .error(401, "42501", "Not signed in.")
+            }
+            let current = str(tables["users"]?[i]["username"]) ?? ""
+            guard name == "change_username" else {
+                return .json(200, ["username": current, "changes_left": 2, "next_change_at": NSNull()] as [String: Any])
+            }
+            let wanted = (str(args["p_username"]) ?? "").lowercased()
+            if wanted == current { return .json(200, "saved") }
+            if FirstRunHandle.slug(wanted) != wanted || wanted.count < FirstRunHandle.minLength { return .json(200, "invalid") }
+            if (tables["users"] ?? []).contains(where: { str($0["username"])?.lowercased() == wanted }) { return .json(200, "taken") }
+            tables["users"]?[i]["username"] = wanted
+            return .json(200, "saved")
+        case "profile_for_old_username":
+            return .json(200, [Any]())
         case "my_phone", "set_my_phone":
             guard let me, let i = (tables["users"] ?? []).firstIndex(where: { sameId(str($0["id"]), me) }) else {
                 return .error(401, "42501", "Not signed in.")

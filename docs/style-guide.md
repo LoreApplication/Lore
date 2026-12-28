@@ -434,7 +434,7 @@ NavigationStack {
 
 - Title is inline, sentence case, and names the task: "Edit night", "Edit profile", "Share card".
 - The primary button is the last item in the scroll content, not a toolbar item and not pinned.
-- A read-only field is `border` at low opacity, `textSecondary` text, no stroke, with help text under it ("Username can't be changed.").
+- A read-only field is `border` at low opacity, `textSecondary` text, no stroke, with a line under it when there is something to say ("You can change it again after January 27.").
 
 **Flow sheet** (`AddFlowView`): no nav bar. The early steps start with `StepHeader` (`display` title, `caption` subtitle in `textSecondary`). The first step passes `onClose`, the second passes `onBack`, and the rank step passes neither, so ranking cannot be backed out of once it starts. `.padding(18)`, `Theme.background`, and `.interactiveDismissDisabled()` so a swipe cannot throw away a half-logged night. Ranking steps show `ProgressDots` under the header. A step that advances by button puts it at the bottom with a trailing "→"; the last step's button names where you land ("See it in your rankings").
 
@@ -584,7 +584,7 @@ The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It wa
 
 ### Punctuation
 
-- **Periods on sentences, even short ones:** "Welcome back." "You're all caught up." "Username can't be changed."
+- **Periods on sentences, even short ones:** "Welcome back." "You're all caught up." "Enter your new email."
 - **No period** on buttons, labels, titles, taglines, the greeting headline, or lowercase fragments.
 - **Questions make good labels:** "Who with?" "When?" "What was the night?" "Which was better?"
 - **Ellipsis is one character, `…`,** and means in progress or keep typing: "Saving…", "Please wait…", "Search a place…".

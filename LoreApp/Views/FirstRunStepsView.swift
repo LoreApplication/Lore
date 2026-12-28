@@ -261,9 +261,13 @@ final class FirstRunHandleModel: ObservableObject {
     /// True, false, or nil when it couldn't ask.
     private let isFree: (String) async -> Bool?
     private let pause: UInt64
+    /// Edit profile only says whether a name is free: no others to tap, no buzz.
+    private let suggests: Bool
     private var check: Task<Void, Never>?
 
-    init(handle: String = "", pause: UInt64 = 380_000_000, isFree: @escaping (String) async -> Bool?) {
+    init(handle: String = "", pause: UInt64 = 380_000_000, suggests: Bool = true,
+         isFree: @escaping (String) async -> Bool?) {
+        self.suggests = suggests
         self.handle = handle
         self.pause = pause
         self.isFree = isFree
@@ -313,9 +317,10 @@ final class FirstRunHandleModel: ObservableObject {
     }
 
     private func lookUp(_ next: String) {
-        run { [isFree] in
+        run { [isFree, suggests] in
             guard let free = await isFree(next) else { return (next, .unknown, []) }
             if free { return (next, .free(insteadOf: nil), []) }
+            guard suggests else { return (next, .taken, []) }
             var others: [String] = []
             for option in FirstRunHandle.candidates(for: next).dropFirst() where others.count < 3 {
                 if await isFree(option) == true { others.append(option) }
@@ -336,7 +341,7 @@ final class FirstRunHandleModel: ObservableObject {
             self.handle = handle
             self.state = state
             self.suggestions = suggestions
-            if case .free = state { OnboardingHaptics.play(.saved) }
+            if case .free = state, self.suggests { OnboardingHaptics.play(.saved) }
         }
     }
 

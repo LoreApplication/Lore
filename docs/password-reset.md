@@ -41,6 +41,31 @@ Then do the whole flow. **Also open one link about 10 minutes after asking for i
 
 Try it from Gmail as well as Mail. The email's link reaches our page through a redirect from Supabase, and iOS doesn't always open the app after a redirect; the **Open Lore** button covers that.
 
+## Changing your email or password (Settings → Account)
+
+Both ask for the current password first. The app checks it by signing in with it (`SupabaseAPI.signInAgain`) and goes on with that fresh session, so neither of Supabase's password switches below has to be on or off.
+
+- **Email:** `PUT /auth/v1/user {email}`. Supabase emails a link to the new address. Until it's opened the account keeps its old email, and Settings says the new one isn't confirmed yet. The link comes back to this same page as `…/reset-password.html?for=email&code=…`. Lore opens and says which email the account has now. It never uses the code, and nobody else can: its verifier is thrown away when the change is asked for. Opened in a browser or on a computer, the change still counts.
+- **Password:** `PUT /auth/v1/user {password, current_password}`. Supabase ends the account's other sessions; this phone stays logged in. A reset link asked for earlier stops working.
+- **Continue with Apple only:** there's no Lore password and the email is Apple's, so Settings says that and offers neither.
+
+### Supabase settings to check before this ships
+
+Read from Supabase Auth's source on Dec 28, 2026; the dashboard itself was not opened, so names and places may differ a little.
+
+| Where | Setting | What it must be | Why |
+|---|---|---|---|
+| Authentication → URL Configuration → Redirect URLs | A new entry: `https://loreapplication.github.io/Lore/reset-password.html?for=email` | Added, next to the one without `?for=email` | Without it the email still changes, but the link lands on the Site URL instead of in Lore |
+| Authentication → Sign In / Providers → Email | **Secure email change** | **Off**, for as long as **Confirm email** is off | With this on, a link also goes to the old address. While Confirm email is off, opening *either* one finishes the change, so a mistyped address could be confirmed from the old inbox. Off, only the new address gets a link |
+| The same page | **Confirm email** | Leave it as it is | Turning it on breaks sign-up in every version of Lore: the app expects to be logged in straight away |
+| Authentication → Emails → "Change email address" template | The link | `{{ .ConfirmationURL }}` (the default) | The app relies on Supabase's own link |
+| Authentication → Emails → Security notifications | **Email address changed** and **Password changed** | On, if your plan shows them | They tell the old address, which is what Secure email change was for |
+| Authentication → Emails → SMTP settings | Custom SMTP | On (see "Before launch") | The built-in sender allows only a few emails an hour, and may only send to your own team |
+
+Also copy the new `docs/password-reset-site/reset-password.html` to `gh-pages`: the one there now would tell someone who confirmed an email to choose a new password.
+
+**Try it on a phone:** change to an address you can read, check Settings still shows the old one, check that only the new address got an email, open the link, and log out and in with the new one. Then change it back.
+
 ## Before launch
 
 - Supabase's built-in email sender is rate-limited (a few emails per hour per project) and meant for testing. Set up custom SMTP (Authentication → Emails → SMTP settings), for example Resend or Postmark, or password resets and signup emails will stall under real use. Custom SMTP also unlocks editing the email templates (branding, wording).

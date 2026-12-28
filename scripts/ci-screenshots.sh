@@ -59,6 +59,10 @@ web-moment-table web-moment-orbit web-moment-sky web-moment-one web-moment-one-l
 web-moment-new web-moment-solo web-import
 settings settings-privacy who-can-see who-can-see-dark who-can-see@2 who-can-see-private who-can-see-private-dark
 nights-youre-on nights-youre-on-dark night-audience night-audience-dark
+account-settings account-settings-dark account-settings-waiting account-settings-waiting-dark account-settings-apple account-settings-apple-dark
+account-email account-email-dark account-email-sent account-email-sent-dark account-password account-password-dark
+account-password-wrong account-password-wrong-dark account-password-done account-password-done-dark
+account-username account-username-dark account-username-free account-username-free-dark account-username-taken account-username-taken-dark account-username-limit account-username-limit-dark
 explore-friends explore-friends-dark explore-friends-up explore-friends-up-dark
 explore-one-night explore-one-night-dark explore-big-night explore-big-night-dark explore-no-friends explore-no-friends-dark explore-no-friends-up explore-no-friends-up-dark
 explore-neighbourhood-focus explore-neighbourhood-focus-dark explore-sheet-mid explore-sheet-mid-dark
@@ -210,7 +214,7 @@ wait_for() {
     log-*-close) echo 11 ;;
     log-*) echo 8 ;;
     # Map tiles; and Settings screens that push one or two screens after they appear.
-    explore*|loading-explore*|settings-*) echo 6 ;;
+    explore*|loading-explore*|settings-*|account-*) echo 6 ;;
     # Map tiles come over the network.
     import-*|place-callout*) echo 8 ;;
     stop-search-map*) echo 6 ;;

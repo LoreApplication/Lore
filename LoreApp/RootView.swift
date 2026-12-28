@@ -3623,6 +3623,12 @@ struct RootView: View {
                 MyNightsSnapshot.shared.userId = SupabaseAPI.shared.userId
                 MyNightsSnapshot.shared.initial = String(auth.currentUsername.prefix(1)).uppercased()
             }
+            .onChange(of: auth.currentUsername) { old, new in
+                guard !old.isEmpty, !new.isEmpty else { return }
+                MyNightsSnapshot.shared.initial = String(new.prefix(1)).uppercased()
+                // Nights Lore named after you ("Sam's Friday night") have the new name now.
+                model.reloadAfterServerAdd()
+            }
             .onChange(of: logWith.request?.id) { _, id in
                 guard id != nil, let friend = logWith.request else { return }
                 logWith.request = nil

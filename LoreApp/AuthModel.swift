@@ -89,6 +89,7 @@ final class AuthModel: ObservableObject {
     /// `recheckStoredSession` asks again.
     private var sessionUnreadAtLaunch = false
     private var rejectedSessionObserver: NSObjectProtocol?
+    private var usernameObserver: NSObjectProtocol?
 
     init() {
         isLoggedIn = SupabaseAPI.shared.isLoggedIn
@@ -102,6 +103,14 @@ final class AuthModel: ObservableObject {
             forName: .loreSessionRejected, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.signOutAfterRejectedSession() }
         }
+        // Changed in Edit profile, or found to have changed on another phone.
+        usernameObserver = NotificationCenter.default.addObserver(
+            forName: .loreUsernameChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.isLoggedIn, let name = SupabaseAPI.shared.storedUsername else { return }
+                self.currentUsername = name
+            }
+        }
         // A refused session's sign-out that a kill cut short: finish clearing this phone.
         if !isLoggedIn, UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey) {
             Task { @MainActor [weak self] in self?.finishInterruptedSignOut() }
@@ -110,6 +119,7 @@ final class AuthModel: ObservableObject {
 
     deinit {
         if let o = rejectedSessionObserver { NotificationCenter.default.removeObserver(o) }
+        if let o = usernameObserver { NotificationCenter.default.removeObserver(o) }
     }
 
     /// The refresh token was refused. `SupabaseAPI` has already taken the session off the phone;
@@ -440,7 +450,22 @@ final class AuthModel: ObservableObject {
             else { showResetLinkProblem(Self.resetLinkExpired) }
         case .rejected: showResetLinkProblem(Self.resetLinkFailed)
         case .code(let code): await openPasswordRecovery(code: code)
+        case .emailChange(let failed): await emailLinkOpened(failed: failed)
         }
+    }
+
+    /// One line about a new email's link, shown once over whatever is on screen (LoreApp).
+    @Published var emailNotice: String?
+    /// Goes up with each one, so Settings reads the email again.
+    @Published private(set) var emailLinksOpened = 0
+
+    /// The link that confirms a new email. Supabase has already made the change (or refused it) by the
+    /// time it opens Lore: this only asks how the account logs in now, and says so.
+    @MainActor
+    private func emailLinkOpened(failed: Bool) async {
+        let account = isLoggedIn ? (try? await SupabaseAPI.shared.fetchAccountLogIn()) ?? nil : nil
+        emailLinksOpened += 1
+        emailNotice = EmailChange.linkNotice(failed: failed, signedIn: isLoggedIn, account: account)
     }
 
     /// Try again on the new-password sheet, after a link that couldn't be checked.
@@ -904,6 +929,9 @@ enum PasswordResetLink: Equatable {
     case rejected
     /// Nothing to act on (the page opened without a code). The app does nothing.
     case ignore
+    /// Not a reset: the link that confirms a new email (`SupabaseAPI.emailChangeRedirect`), which uses
+    /// the same page. Its code is never used.
+    case emailChange(failed: Bool)
 
     static let webLink = "https://loreapplication.github.io/Lore/reset-password.html"
 
@@ -921,6 +949,9 @@ enum PasswordResetLink: Equatable {
         let query = items(url.query), fragment = items(url.fragment)
         func has(_ name: String) -> Bool { query[name] != nil || fragment[name] != nil }
         if has("access_token") || has("refresh_token") { return .rejected }
+        if query["for"] == "email" {
+            return .emailChange(failed: has("error") || has("error_code") || has("error_description"))
+        }
         if has("error") || has("error_code") || has("error_description") {
             // Never the link's own sentence: anyone can write one.
             return (query["error_code"] ?? fragment["error_code"]) == "otp_expired" ? .expired : .rejected

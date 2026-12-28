@@ -1,5 +1,6 @@
 // push-notify: turns a new night, a new friend tag or a verdict nudge into push notifications,
-// and sends the daily shared-night digest.
+// sends the daily shared-night digest, and tells the accounts that look after reports that one is
+// waiting (docs/report-block.md, "Get told when a report arrives").
 //
 // DEPLOYED to uuvmkntzriiwnrqbjdtg on 2026-12-08 (version 1, JWT verification off).
 // This copy is AHEAD of version 1 (the logic moved to lib.ts, with tests in
@@ -44,6 +45,8 @@ import {
   nudgeAlert,
   ProviderTokenCache,
   readApnsError,
+  reportAlert,
+  sendReportAlert,
   type SendResult,
   type Summary,
   tagAlert,
@@ -76,6 +79,7 @@ Deno.serve((req) =>
     notifyTag,
     notifyNudge,
     notifyDigest,
+    notifyReport,
     background: (work) => {
       if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(work);
     },
@@ -110,6 +114,19 @@ async function notifyDigest(since: string, until: string): Promise<Summary> {
     p_until: until,
   });
   return send(targets, "night_digest", digestAlert);
+}
+
+// Whether anything is due, and which phones, is the database's to say
+// (supabase/migrations/20261229111000_report_alerts.sql).
+async function notifyReport(): Promise<Summary> {
+  return sendReportAlert(
+    await targetsFrom("push_targets_for_report_alert", {}),
+    (targets) => send(targets, "report_alert", reportAlert),
+    async (alert, readAt) => {
+      const { error } = await supabase.rpc("report_alert_sent", { p_alert: alert, p_read_at: readAt });
+      if (error) throw new Error(`report_alert_sent: ${error.message}`);
+    },
+  );
 }
 
 async function sendTest(userId: string): Promise<Summary> {

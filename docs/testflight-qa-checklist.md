@@ -25,7 +25,7 @@ A manual pass on a real iPhone before each external TestFlight build and before 
     - a link with a wrong code, or a deleted account's code (sign-up still works; nobody is followed)
     - interrupting signup partway
 - [ ] **02 Profile.**
-  - Expected: display name, bio, taste tags and photo save and come back after relaunch. Username shows "Username can't be changed."
+  - Expected: display name, bio, taste tags and photo save and come back after relaunch. A new username is checked as you type; a friend's says it's taken, and after Save the new one shows on Profile and on nights Lore named after you. Before `20261229110000_change_username.sql` is applied the username only shows.
   - Also try:
     - a taken username at signup
     - long names and emoji

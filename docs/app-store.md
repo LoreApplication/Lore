@@ -72,8 +72,8 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 
 | Type | What Lore collects | Proof in the code | Against the last version of this file |
 |---|---|---|---|
-| Contact Info → **Name** | Display name, username, the name Apple shares | `users`; `updateProfile`; `signInWithApple` | Same type |
-| Contact Info → **Email Address** | Sign-in email, or the one Apple shares | `/auth/v1/signup`, `/auth/v1/token` | Same type |
+| Contact Info → **Name** | Display name, username (and the ones you had before a change), the name Apple shares | `users`, `lore_private.old_usernames`; `updateProfile`; `signInWithApple` | Same type |
+| Contact Info → **Email Address** | Sign-in email, or the one Apple shares; a new one waiting for its link | `/auth/v1/signup`, `/auth/v1/token`, `/auth/v1/user` | Same type |
 | Contact Info → **Phone Number** | Your own number, optional, and a hash of it for matching | `users.phone`, `user_phone_hashes` | Same type; the hash wasn't listed |
 | Contacts → **Contacts** | Numbers sent to find friends (hashed in setup, plain after), not stored. Stored: the name and a keyed hash of the number of someone not on Lore whom you add to a night | `match_contact_hashes`, `match_contacts`, `pending_night_tags` | Same |
 | Location → **Precise Location** | Map spots of places you log and save. The draft's stops, to about 11 m: sent, not stored. For a kept night, where its photos or visit were, stored | `stops`, `want_to_do`, `list_items`, `deepvision_signals`, `deepvision_feedback` | Same type; the stored `deepvision_feedback` was only in the notes |
@@ -96,6 +96,8 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 4. Night photos still sit at web addresses that open for anyone with the exact link, until `20261217220000_night_photos_bucket_private` is applied. The privacy page says so.
 
 ### Earlier checks
+
+**Changing your username, email and password (Dec 28). No new data types:** earlier usernames are kept with the account (Name), and a new email waits in Supabase Auth until its link is opened (Email Address). `docs/privacy-policy.md` changed, so update the published page before this ships.
 
 **Checked again Dec 9 against recently merged PRs. No new data types:**
 - #37 report and block: reports are Other User Content, and blocks are Other User Content. Both are already declared.
@@ -159,7 +161,7 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 - [x] **Open sign-up** (`20261220050000_open_signup.sql`): applied, says Ben (Dec 22). The support page's "Joining Lore" still says invite-only; see the item above.
 - [ ] Screenshots: the seven in "Screenshots" below.
 - [ ] Age rating questionnaire: answers below, then choose 18+.
-- [ ] Someone checks `public.reports` daily: the Terms promise review within 24 hours.
+- [ ] Reports are read within 24 hours, as the Terms promise. The alert that tells you one is waiting has to be turned on: [report-block.md](report-block.md#get-told-when-a-report-arrives). Until then someone checks `public.reports` daily.
 
 ## Age rating answers (App Store Connect → App Information → Age Rating)
 Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 18+**, and the questionnaire changed. Answers for the current questions (from App Store Connect Help, "Age ratings"):

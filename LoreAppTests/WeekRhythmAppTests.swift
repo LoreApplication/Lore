@@ -305,9 +305,9 @@ final class WeekRhythmAppTests: XCTestCase {
     }
 
     func testTheHarnessHasEveryMockupScreen() {
-        // The mockup's feed, draft and plan screens, and "nights you've seen" (Dec 23) light and dark.
-        XCTAssertEqual(WeekShots.screens.count, 14)
-        XCTAssertEqual(Set(WeekShots.screens).count, 14)
+        // The mockup's feed, draft and plan screens, one extra card among the nights, and "nights you've seen" (Dec 23) light and dark.
+        XCTAssertEqual(WeekShots.screens.count, 15)
+        XCTAssertEqual(Set(WeekShots.screens).count, 15)
         XCTAssertEqual(WeekShots.screens.filter { $0.hasSuffix("-dark") }.count, 10)
         XCTAssertEqual(WeekShots.photoFiles.count, 10, "the mockup's ten place photos")
     }

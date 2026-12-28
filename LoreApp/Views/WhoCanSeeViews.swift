@@ -477,9 +477,18 @@ struct WhoCanSeeShotScreen: View {
                            fixture: NightPageShots.screen("night-page-sky").fixture)
         default:
             NavigationStack {
-                WhoCanSeeView(privacy: privacy, trends: Self.trends, autoLink: AutoLinkNightsModel())
+                WhoCanSeeView(privacy: privacy, trends: Self.trends, autoLink: AutoLinkNightsModel(),
+                              findable: Self.findable)
             }
         }
+    }
+
+    /// The switch on, never the server.
+    private static var findable: FindableByNumberModel {
+        let model = FindableByNumberModel()
+        model.fetch = { true }
+        model.save = { $0 }
+        return model
     }
 
     private static var trends: AnonymousTrendsModel {

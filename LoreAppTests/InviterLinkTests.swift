@@ -80,9 +80,9 @@ final class InviterLinkTests: XCTestCase {
         func row(_ kind: PeopleRowKind) -> PeopleRow {
             PeopleRow(id: "u1", userId: "u1", username: "theo", name: "Theo", kind: kind, nightsTogether: 2)
         }
-        XCTAssertEqual(PeopleListView.profile(of: row(.privateAccount))?.id, "u1")
-        XCTAssertEqual(PeopleListView.profile(of: row(.lore))?.username, "theo")
-        XCTAssertNil(PeopleListView.profile(of: row(.notOnLore)))
+        XCTAssertEqual(OwnPeopleSection.profile(of: row(.privateAccount))?.id, "u1")
+        XCTAssertEqual(OwnPeopleSection.profile(of: row(.lore))?.username, "theo")
+        XCTAssertNil(OwnPeopleSection.profile(of: row(.notOnLore)))
     }
 
     func testUnfollowingLeavesTheFollowingListAtOnce() {

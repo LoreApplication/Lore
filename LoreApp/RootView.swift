@@ -3245,6 +3245,7 @@ struct RootView: View {
                     didLogNight = false
                     skyPulses += 1
                     apply(.afterLoggingNight(model.takeLoggedNightToShow(), from: navigation))
+                    if !pastNightsAfterFirstNight { scheduleRatingAsk() }
                 }
                 // Onboarding goes on to connect calendar and photos, logged or skipped. Past
                 // nights' own close looks for What's New too.
@@ -3698,6 +3699,19 @@ struct RootView: View {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             presentWhatsNewIfCalm()
+        }
+    }
+
+    /// Apple's rating prompt, after you log a night: a couple of seconds on, so the night has landed,
+    /// and only with nothing else up. Missed, it waits for the next night you log.
+    private func scheduleRatingAsk() {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            guard scenePhase == .active, auth.isLoggedIn, Onboarding.isDone, !anythingPresented,
+                  RatingAskHost.isDue(ownNights: model.db.evenings.count,
+                                      somethingElseDue: WhatsNewEvaluator.live.hasPending(userId: SupabaseAPI.shared.userId))
+            else { return }
+            RatingAskHost.ask()
         }
     }
 

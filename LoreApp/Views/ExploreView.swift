@@ -10,10 +10,11 @@ import LoreCore
 //   few of them the row goes on with suggested nights, each labelled. Swiping moves the map to each
 //   night and draws its route; a tap opens it.
 // - Pulled up: your open plans, then `ExploreSection`: your friends' nights, where they go, what's
-//   popular around here, places to try and your own nights. An empty one isn't shown, and with no
-//   friends there is still plenty to open.
+//   popular around here and places to try. An empty one isn't shown, and with no friends there is still
+//   plenty to open. Your own nights are on Lists and your profile; they're here only where there would be
+//   nothing else (`ExploreRouteLists.yours`).
 // - The time control beside the search bar filters the map and the sheet together (`ExploreTimeFilter`).
-// - The map: a glow where nights are, brighter where they're yours or there are more, the areas' names
+// - The map: a glow where nights are, brighter where there are more, the areas' names
 //   and up to 4 of your friends' faces. Tapping one opens that neighbourhood: its places as type badges,
 //   and the sheet a pager of its nights. ✕ or a tap outside: back.
 //

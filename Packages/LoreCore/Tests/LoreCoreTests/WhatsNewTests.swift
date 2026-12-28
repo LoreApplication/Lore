@@ -582,7 +582,7 @@ final class WhatsNewLore11Tests: XCTestCase {
                        [nil, nil, "1.0.1", "1.0.1"])
         // No swiping and no count in them: a category can have fewer than ten places, or be the only one.
         XCTAssertEqual(WhatsNewCatalog.lore11Draft.features.prefix(2).map(\.detail),
-                       ["Your top bars, restaurants and clubs, ranked right on your Lists tab.",
+                       ["Your top bars, restaurants and clubs on your Lists tab, with a map you can open up.",
                         "On your Lists tab, tap any spot in your top 10 to open it."])
     }
 

@@ -1,3 +1,5 @@
+import LoreCore
+import StoreKit
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -149,5 +151,37 @@ enum SettingsInfo {
         if let e = email?.trimmingCharacters(in: .whitespacesAndNewlines), !e.isEmpty { return e }
         let u = username.trimmingCharacters(in: .whitespacesAndNewlines)
         return u.isEmpty ? "—" : "@\(u)"
+    }
+}
+
+// MARK: - Rating Lore
+
+/// Shows Apple's rating prompt when `RatingAsk` says it's time.
+@MainActor
+enum RatingAskHost {
+    private static let key = "ratingAsk.lastVersion"
+    private static var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    }
+
+    /// Lore's own page on the App Store, open at "Write a Review" (Settings).
+    static let reviewURL = URL(string: "https://apps.apple.com/app/id6844849858?action=write-review")!
+
+    static func isDue(ownNights: Int, somethingElseDue: Bool) -> Bool {
+        #if DEBUG
+        // Simulated users and screenshots: Apple's prompt would cover the app.
+        if FakeServer.isActive || UserDefaults.standard.string(forKey: "LoreShotScreen") != nil { return false }
+        #endif
+        return RatingAsk.isDue(ownNights: ownNights, version: version,
+                               lastAskedVersion: UserDefaults.standard.string(forKey: key),
+                               somethingElseDue: somethingElseDue)
+    }
+
+    static func ask() {
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }) else { return }
+        UserDefaults.standard.set(version, forKey: key)
+        AppStore.requestReview(in: scene)
     }
 }

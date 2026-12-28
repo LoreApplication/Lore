@@ -308,6 +308,7 @@ struct SettingsView: View {
     private var helpSection: some View {
         Section {
             navRow("Send feedback", icon: "bubble.left") { sendFeedback() }
+            linkRow("Rate Lore", icon: "star", url: RatingAskHost.reviewURL)
             linkRow("Privacy Policy", icon: "hand.raised.square", url: SettingsInfo.privacyPolicyURL)
             linkRow("Terms of Service", icon: "doc.text", url: SettingsInfo.termsURL)
             valueRow("Version", icon: "info.circle") {

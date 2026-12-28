@@ -54,10 +54,11 @@ public enum PlanSky {
         return (0..<max(0, count)).map { Point(xs[$0 % xs.count], top + Double($0) * step) }
     }
 
+    /// Clear of the corners, where the buttons are.
     private static let places: [Point] = [
-        Point(0.10, 0.20), Point(0.93, 0.33), Point(0.08, 0.46), Point(0.90, 0.56), Point(0.12, 0.70), Point(0.80, 0.76),
-        Point(0.32, 0.11), Point(0.94, 0.45), Point(0.22, 0.84), Point(0.93, 0.68), Point(0.52, 0.15), Point(0.05, 0.33),
-        Point(0.62, 0.86), Point(0.07, 0.58), Point(0.40, 0.90), Point(0.06, 0.12),
+        Point(0.07, 0.27), Point(0.93, 0.33), Point(0.08, 0.46), Point(0.90, 0.56), Point(0.12, 0.70), Point(0.80, 0.76),
+        Point(0.32, 0.11), Point(0.94, 0.45), Point(0.22, 0.84), Point(0.93, 0.68), Point(0.52, 0.15), Point(0.17, 0.90),
+        Point(0.62, 0.86), Point(0.07, 0.58), Point(0.40, 0.90), Point(0.74, 0.90),
     ]
 
     /// The first `count` people's stars. Always in the same places, clear of the stops and their names,

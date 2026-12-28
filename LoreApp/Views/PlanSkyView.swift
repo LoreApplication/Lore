@@ -152,7 +152,7 @@ struct PlanBackdrop: View {
                     context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
                                  with: .color(.white.opacity(0.25 + rng.next() * 0.55)))
                 }
-                Self.moon(&context, at: CGPoint(x: size.width * 0.80, y: size.height * 0.19))
+                Self.moon(&context, at: CGPoint(x: size.width * 0.68, y: size.height * 0.19))
                 Self.roofs(&context, size)
             }
         }

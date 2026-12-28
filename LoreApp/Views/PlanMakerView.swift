@@ -88,9 +88,9 @@ struct PlanMakerView: View {
                 VStack(spacing: 0) {
                     PlanSkyView(look: draft.look, stops: draft.stops.map(\.place),
                                 onStop: { panel = .stop(draft.stops[$0].id) }, onAdd: { panel = .search })
-                        .frame(height: max(380, geo.size.height * 0.62) + 34)
+                        .frame(height: max(340, geo.size.height * 0.50) + 34)
                     form
-                        .frame(minHeight: geo.size.height * 0.38, alignment: .top)
+                        .frame(minHeight: geo.size.height * 0.50, alignment: .top)
                         .padding(.top, -34)
                 }
             }

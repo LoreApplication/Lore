@@ -65,8 +65,8 @@ footer{padding:26px 0 0;text-align:center;color:#A69C92;font-size:13px}
   var W = 390, H = 480, SVG = "http://www.w3.org/2000/svg";
   // Where the stars go: PlanSky in Packages/LoreCore/Sources/LoreCore/PlanInvite.swift.
   var XS = [.24, .53, .38, .55, .26, .46];
-  var PLACES = [[.10, .20], [.93, .33], [.08, .46], [.90, .56], [.12, .70], [.80, .76], [.32, .11], [.94, .45], [.22, .84],
-                [.93, .68], [.52, .15], [.05, .33], [.62, .86], [.07, .58], [.40, .90], [.06, .12]];
+  var PLACES = [[.07, .27], [.93, .33], [.08, .46], [.90, .56], [.12, .70], [.80, .76], [.32, .11], [.94, .45], [.22, .84],
+                [.93, .68], [.52, .15], [.17, .90], [.62, .86], [.07, .58], [.40, .90], [.74, .90]];
 
   function byId(id) { return document.getElementById(id); }
   function say(id, text) { var e = byId(id); e.textContent = text; e.hidden = !text; }
@@ -132,8 +132,8 @@ footer{padding:26px 0 0;text-align:center;color:#A69C92;font-size:13px}
       el(svg, "circle", { cx: Math.round(random() * W), cy: Math.round(random() * H * .8), r: (.5 + random() * 1.1).toFixed(1),
                           fill: "#fff", opacity: (.25 + random() * .55).toFixed(2) });
     }
-    el(svg, "circle", { cx: W * .8, cy: H * .19, r: 70, fill: "url(#moon)" });
-    el(svg, "path", { d: "M322 73.8A20 20 0 1 0 322 108.6C295 105.6 295 76.8 322 73.8Z", fill: "#FCEBD8" });
+    el(svg, "circle", { cx: W * .68, cy: H * .19, r: 70, fill: "url(#moon)" });
+    el(svg, "path", { d: "M275 73.8A20 20 0 1 0 275 108.6C248 105.6 248 76.8 275 73.8Z", fill: "#FCEBD8" });
     var roof = seeded(5);
     for (var x = -8; x < W + 8;) {
       var w = 24 + Math.round(roof() * 28), h = 24 + Math.round(roof() * 62);

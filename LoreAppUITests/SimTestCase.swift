@@ -314,7 +314,13 @@ class SimTestCase: XCTestCase {
     enum ReactionWord: String { case legendary = "Legendary", next = "Take me next time" }
 
     func react(_ word: ReactionWord, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
-        tap(button("feed.react"), what, file: file, line: line)
+        // Monday to Wednesday the weekend recap leads. At large text it fills the screen, and the
+        // lazy feed hasn't built the first card's react button yet.
+        let reactButton = button("feed.react")
+        if !reactButton.exists || !reactButton.isHittable {
+            scrollTo(reactButton, "the first card's reactions", swipes: 30, file: file, line: line)
+        }
+        tap(reactButton, what, file: file, line: line)
         tap(app.buttons[word.rawValue].firstMatch, word.rawValue, file: file, line: line)
         _ = wait(app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "feed.react",
                                               "Your reaction: \(word.rawValue)")).firstMatch,

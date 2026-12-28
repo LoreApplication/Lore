@@ -125,7 +125,14 @@ struct PlanPageHost: ViewModifier {
     func body(content: Content) -> some View {
         content
             .task(id: router.planId) { await openPlan() }
-            .sheet(item: $open) { plan in WeekPlanSheet(open: plan, plans: WeekPlans.shared) { open = nil } }
+            // The same page Your plans opens.
+            .sheet(item: $open) { plan in
+                if WeekPlans.shared.canMake {
+                    PlanInviteSheet(open: plan, onClose: { open = nil })
+                } else {
+                    WeekPlanSheet(open: plan, plans: WeekPlans.shared) { open = nil }
+                }
+            }
             .alert(PlanPageLink.goneTitle, isPresented: $isGone) {
                 Button("OK", role: .cancel) {}
             } message: {

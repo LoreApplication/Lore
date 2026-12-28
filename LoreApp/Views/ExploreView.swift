@@ -990,8 +990,8 @@ struct ExploreView: View {
         let joined = plans(weekPlans.joined) { $0.isActive(at: explore.now()) }
         let hasFriends = !lists.people.isEmpty
         VStack(alignment: .leading, spacing: 0) {
-            if !sent.isEmpty || !joined.isEmpty {
-                WeekPlansSection(sent: sent, joined: joined, onOpen: { weekOpenPlan = $0 })
+            if !sent.isEmpty || !joined.isEmpty || weekPlans.canMake {
+                WeekPlansSection(sent: sent, joined: joined, canMake: weekPlans.canMake, onOpen: { weekOpenPlan = $0 })
                     .padding(.top, Theme.spaceMD)
             }
             // Not while your friends' nights are still coming: they'd push the rest down.

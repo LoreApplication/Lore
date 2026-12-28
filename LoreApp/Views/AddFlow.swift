@@ -36,11 +36,11 @@ struct AddFlowView: View {
     @State private var afterMoment: (() -> Void)?
     /// "Jake was at Smalls too": friends whose own logged night overlaps this one.
     @StateObject private var overlapSuggestions = WhoOverlapModel()
-    /// Friends who joined the plan you sent for this evening, and who among them has been
+    /// Everyone who joined the plan you sent for this evening, and who among them has been
     /// pre-picked or taken off. Nobody is on the night until Done.
     @State private var planJoiners: [SBFriend] = []
     @State private var planPicks = PlanJoinPreselection()
-    @State private var planJoinersRead: Task<[SBFriend]?, Never>?
+    @State private var planJoinersRead: Task<PlanJoinersFetch.Found?, Never>?
     /// The share option on "Who was there?": the night's link with its share token.
     @State private var sharer = NightSharer(nightId: nil)
     /// The people you usually go out with, read when "Who was there?" opens.
@@ -100,6 +100,13 @@ struct AddFlowView: View {
             start.date = defaultLogNightDate(loggedNightDates: LastNightReminderScheduler.loggedNightDates(
                 model.db.evenings.values, calendar: .current))
         }
+        let store = draftStore ?? LogDraftStore.shared
+        // The morning after a plan of yours, it opens on that night. A night you'd started typing wins.
+        if prefill == nil, let plan = Self.lastNightsPlan(for: auth.prefillNightDate ?? start.date),
+           store.restorableDraft == nil {
+            start.date = auth.prefillNightDate ?? start.date
+            start.fill(from: plan)
+        }
         if prefill != nil, Self.keepsOnlyMe(start, typed: (draftStore ?? LogDraftStore.shared).restorableDraft) {
             start.onlyMe = true
         }
@@ -108,9 +115,14 @@ struct AddFlowView: View {
         self.sunFolded = sunFolded
         _hiddenUnderSun = State(initialValue: prefill == nil && sunFolded != nil
                                 && !UIAccessibility.isReduceMotionEnabled)
-        let store = draftStore ?? LogDraftStore.shared
         self.draftStore = store
         _draft = StateObject(wrappedValue: LogDraftSession.opening(start, store: store))
+    }
+
+    /// Your plan for that night, now that it's over (`PlanMorning`).
+    static func lastNightsPlan(for nightDate: String, plans: [SentPlan]? = nil,
+                               me: String? = SupabaseAPI.shared.userId, now: Date = Date()) -> SentPlan? {
+        PlanMorning.plan(for: nightDate, in: plans ?? WeekPlans.shared.sent, ownerId: me, now: now, calendar: .current)
     }
 
     var body: some View {
@@ -197,7 +209,7 @@ struct AddFlowView: View {
                                 nightTitle: flow.result?.title ?? "",
                                 tokenMaker: tokenMaker,
                                 past: whoHistory.past, usual: whoHistory.usual,
-                                overlap: overlapSuggestions.suggestions,
+                                overlap: overlapSuggestions.suggestions, planJoiners: planJoiners,
                                 // Numbers picked earlier, and who has been sent the night already.
                                 pendingPeople: whoPending, onPending: keepPending,
                                 stops: StopPeopleDraft.from(flow.stops),
@@ -362,21 +374,21 @@ struct AddFlowView: View {
         for p in waiting where p.invited { whoSender.markSent(p.key) }
     }
 
-    /// Pre-picks who joined your plan, if you're still choosing when they arrive: after Done it's
+    /// Offers who joined your plan, the ones you follow picked, if you're still choosing when they arrive: after Done it's
     /// too late to add anyone you haven't seen.
     private func pickPlanJoiners() {
         guard let read = planJoinersRead else { return }
         Task { @MainActor in
-            var joiners = await read.value ?? []
+            var found = await read.value ?? .init()
             // It couldn't be read during the reveal: once more, now that it's needed.
             if await read.value == nil {
                 let date = flow.result.map { $0.date.isEmpty ? flow.date : $0.date } ?? flow.date
-                joiners = await PlanJoinersFetch.load(nightDate: date) ?? []
+                found = await PlanJoinersFetch.load(nightDate: date) ?? .init()
             }
-            guard !joiners.isEmpty, flow.phase == "who" || flow.phase == "who-search" else { return }
-            planJoiners = joiners
+            guard !found.joiners.isEmpty, flow.phase == "who" || flow.phase == "who-search" else { return }
+            planJoiners = found.joiners
             var people = WhoPeople(person: flow.person, tagged: tagged)
-            for f in planPicks.picks(from: joiners, tagged: tagged) { people.tag(f) }
+            for f in planPicks.picks(from: found.joiners, tagged: tagged, followedIds: found.followedIds) { people.tag(f) }
             tagged = people.tagged
             flow.person = people.person
         }
@@ -1510,6 +1522,8 @@ struct WhoWasThereView: View {
     /// Who you usually go out with, and friends whose own night overlaps this one: the first faces.
     var usual: [WhoPastPerson] = []
     var overlap: [OverlapFriendSuggestion] = []
+    /// Who joined your plan for that evening: faces to tap, unless they're on the night already.
+    var planJoiners: [SBFriend] = []
     /// A name on an old night being matched to a friend or contact: whoever is picked takes its place.
     @State private var matchName: String?
     /// Everyone on the night who isn't on Lore yet, handed over on Save with their numbers.
@@ -1591,7 +1605,7 @@ struct WhoWasThereView: View {
          nightTitle: String = "",
          tokenMaker: PendingTokenMaker = PendingTokenMaker(nightId: nil),
          past: [WhoPastPerson] = [], usual: [WhoPastPerson] = [], overlap: [OverlapFriendSuggestion] = [],
-         contactResults: [ContactPickResult] = [], pendingPeople: [PendingPerson] = [],
+         planJoiners: [SBFriend] = [], contactResults: [ContactPickResult] = [], pendingPeople: [PendingPerson] = [],
          onPending: @escaping ([PendingPerson]) -> Void = { _ in },
          matching: String? = nil, skipTitle: String = "Skip", book: WhoContactBook? = nil,
          friends: [SBFriend] = [], contacts: [WhoContact] = [], query: String = "",
@@ -1615,6 +1629,7 @@ struct WhoWasThereView: View {
         self.past = past
         self.usual = usual
         self.overlap = overlap
+        self.planJoiners = planJoiners
         self.onPending = onPending
         self.skipTitle = skipTitle
         _matchName = State(initialValue: matching)
@@ -1671,7 +1686,7 @@ struct WhoWasThereView: View {
     }
 
     private var faces: [WhoFaceSuggestion] {
-        whoFacesToAdd(whoOpeningFaces(usual: usual, overlap: overlap, contactsOnLore: contactsOnLore, past: past,
+        whoFacesToAdd(whoOpeningFaces(planJoiners: planJoiners, usual: usual, overlap: overlap, contactsOnLore: contactsOnLore, past: past,
                                       blockedIds: SupabaseAPI.shared.blockedIds), people: people)
     }
 

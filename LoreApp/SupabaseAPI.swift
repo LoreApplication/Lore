@@ -8438,6 +8438,60 @@ extension SupabaseAPI {
     }
 }
 
+// MARK: - Nights people can join
+// (supabase/migrations/20261228123000_nights_people_can_join.sql, not applied yet: until it is,
+// `plansOpenToALink` is false and the app shows none of it.)
+
+extension SupabaseAPI {
+    /// Whether the server has `plan_invite`. Asked with no plan, it answers null and changes nothing.
+    func plansOpenToALink() async -> Bool {
+        guard isLoggedIn else { return false }
+        return (try? await call("/rest/v1/rpc/plan_invite", method: "POST", body: [String: Any]())) != nil
+    }
+
+    /// The plan behind a link, or one of Your plans by its id. Nil when it isn't this person's to open.
+    func fetchPlanInvite(token: String? = nil, planId: String? = nil) async throws -> PlanInvite? {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        var body: [String: Any] = [:]
+        if let token { body["p_token"] = token }
+        if let planId { body["p_plan"] = planId }
+        return try PlanInvite.decode(try await call("/rest/v1/rpc/plan_invite", method: "POST", body: body))
+    }
+
+    /// "I'm in": "joined", "full" or "unavailable".
+    func joinOpenPlan(token: String) async throws -> String {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        let data = try await call("/rest/v1/rpc/join_open_plan", method: "POST", body: ["p_token": token])
+        return try decode(String.self, data)
+    }
+
+    /// Saves a plan open to whoever has its link, or changes one of yours (`planId`), and returns it.
+    func savePlan(_ draft: PlanDraft, planId: String? = nil, calendar: Calendar = .current) async throws -> PlanInvite {
+        guard let uid = userId else { throw Err.api("Sign in to send a plan.") }
+        var body: [String: Any] = ["title": draft.title(calendar: calendar), "look": draft.look.rawValue,
+                                   "starts_at": ISO8601DateFormatter().string(from: draft.startsAt),
+                                   "stops": draft.stops.map(\.place.json)]
+        var params = ["select": "id,share_token,title,starts_at,expires_at,stops,look,host_label"]
+        if let planId {
+            guard SupabaseAPI.isUUID(planId) else { throw Err.api("That plan can't be changed.") }
+            params["id"] = "eq.\(planId)"
+            params["user_id"] = "eq.\(uid)"
+        } else {
+            body["user_id"] = uid
+            body["link_joins"] = true
+        }
+        let data = try await call("/rest/v1/night_plans", method: planId == nil ? "POST" : "PATCH", params: params,
+                                  body: body, prefer: "return=representation", timeout: 12)
+        guard let row = (try JSONSerialization.jsonObject(with: data) as? [[String: Any]])?.first,
+              let id = row["id"] as? String, let token = row["share_token"] as? String, PlanJoinRules.isToken(token) else {
+            throw Err.api("The server didn't send the plan back.")
+        }
+        return PlanInvite(id: id, token: token, title: row["title"] as? String ?? draft.title(calendar: calendar),
+                          startsAt: draft.startsAt, stops: draft.stops.map(\.place), look: draft.look,
+                          host: row["host_label"] as? String, isMine: true)
+    }
+}
+
 // MARK: - Takes on a night
 // (clip_takes and clip_add_take: 20261220150001_app_clip.sql. night_takes:
 // 20261224100000_night_takes.sql, not applied yet: until it is, you see only your own take.)

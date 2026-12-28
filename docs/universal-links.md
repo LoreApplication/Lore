@@ -9,7 +9,9 @@ The site file `https://loreapplication.github.io/.well-known/apple-app-site-asso
 | `/Lore/reset-password.html?code=…` | Password reset (`PasswordResetLink`, docs/password-reset.md) |
 | `/Lore/invite.html?code=CODE&t=TOKEN` | Keeps the friend's optional invite code (to credit and follow them at sign-up) and the claim token for the night they were added to (`PendingClaimStore`) |
 | `/Lore/invite.html?night=ID` (with or without `code`) | Opens the night (`NightLink`) |
-| `/Lore/plan.html?t=TOKEN` (also `lore://plan?t=TOKEN`) | Joins the plan a friend sent (`PlanLink`), once signed in. **Not live yet:** the site file (docs/password-reset-site, which has the `/Lore/plan*` component) and the page have to be published |
+| `/Lore/plan.html?t=TOKEN` (also `lore://plan?t=TOKEN`) | Opens the invite to a plan (`PlanLink`), once signed in; where the server has no `plan_invite` yet, and in 1.0 and 1.0.1, it joins the plan. **Not live yet:** the site file (docs/password-reset-site, which has the `/Lore/plan*` component) and the page have to be published |
+
+**The plan page for 1.1** is docs/web/plan.html (test: `node --test docs/web/plan.test.mjs`, no network). It shows the invite without the app and still opens plans made by 1.0 and 1.0.1. It isn't live: it goes on `gh-pages` as `plan.html` after Apple approves 1.0.1, together with the published privacy policy. It can go up before or after the migration: until `plan_invite` answers, it says "You're invited to a night out" and opens Lore, as the page there now does. On `gh-pages`, tests/test_plan_page.py describes the old page and has to be replaced with it.
 
 The component `/Lore/invite*` also covers `/Lore/invite` and `/Lore/invite/`, which Pages serves as the same page.
 

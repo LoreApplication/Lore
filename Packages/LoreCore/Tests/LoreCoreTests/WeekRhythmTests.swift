@@ -437,7 +437,7 @@ final class WeekRhythmTests: XCTestCase {
     }
 
     func testAJoinIsOnlyAPrePickOnWhoWasThere() {
-        XCTAssertEqual(PlanJoinRules.preselected(joinedIds: ["sam", "ava", "SAM", "ben"], alreadyTagged: ["Ben"]), ["sam", "ava"])
+        XCTAssertEqual(PlanJoinRules.preselected(joinedIds: ["sam", "ava", "SAM", "ben", "leo"], followedIds: ["Sam", "ava", "ben"], alreadyTagged: ["Ben"]), ["sam", "ava"])
         XCTAssertTrue(PlanJoinRules.isToken("0123456789abcdef0123456789abcdef"))
         XCTAssertFalse(PlanJoinRules.isToken("0123456789ABCDEF0123456789abcdef"))
         XCTAssertFalse(PlanJoinRules.isToken("short"))

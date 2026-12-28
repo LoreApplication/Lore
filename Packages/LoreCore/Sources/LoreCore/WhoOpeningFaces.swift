@@ -53,6 +53,8 @@ public let whoOpeningFaceLimit = 8
 /// The faces, best first. Who is already on the night doesn't change them, so a face stays where it
 /// is when it's tapped. One face a person; a name that is also an account's name shows once, as the
 /// account. Blocked people never show.
+/// - planJoiners: every one shows, past `limit` too: the ones you don't follow aren't pre-picked, so
+///   this is where you add them.
 /// - usual: `UsualPeople.people`; anyone else on two or more of your nights fills in after them.
 /// - contactsOnLore: already in order (`whoContactsOnLore`).
 public func whoOpeningFaces(planJoiners: [SBFriend] = [], usual: [WhoPastPerson], overlap: [OverlapFriendSuggestion],
@@ -83,7 +85,7 @@ public func whoOpeningFaces(planJoiners: [SBFriend] = [], usual: [WhoPastPerson]
         guard shows(face.person), seen.insert(face.id.lowercased()).inserted else { return false }
         return face.person.friend != nil || !accountNames.contains(whoKey(face.person.name))
     }
-    return Array(faces.prefix(max(0, limit)))
+    return Array(faces.prefix(max(0, limit, planJoiners.count)))
 }
 
 /// The faces with everyone else on the night after them, so each person on it shows, lit, exactly

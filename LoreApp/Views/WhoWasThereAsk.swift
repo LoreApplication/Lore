@@ -100,7 +100,8 @@ struct WhoWasThereSheet: View {
     @State private var askFriends: [String: SBFriend] = [:]
     @State private var tokenMaker: PendingTokenMaker
     @State private var inviting = false
-    /// Who joined your plan for this evening: pre-picked, unless you took them off.
+    /// Who joined your plan for this evening: the ones you follow pre-picked, unless you took them off.
+    @State private var planJoiners: [SBFriend] = []
     @State private var planPicks = PlanJoinPreselection()
     @StateObject private var history = WhoHistory()
     @StateObject private var overlap = WhoOverlapModel()
@@ -132,7 +133,7 @@ struct WhoWasThereSheet: View {
                                 onSkip: { isPresented = false },
                                 nightTitle: title,
                                 tokenMaker: tokenMaker,
-                                past: history.past, usual: history.usual, overlap: overlap.suggestions,
+                                past: history.past, usual: history.usual, overlap: overlap.suggestions, planJoiners: planJoiners,
                                 matching: matching, skipTitle: "Cancel",
                                 nights: model.nightsWithKnownTags,
                                 nightTags: model.allTags,
@@ -163,10 +164,11 @@ struct WhoWasThereSheet: View {
     private func pickPlanJoiners() async {
         guard matching == nil, opened.tagged.isEmpty, opened.pending.isEmpty,
               let date = model.db.evenings[nightId]?.date else { return }
-        let joiners = await PlanJoinersFetch.load(nightDate: date) ?? []
-        guard !Task.isCancelled, !inviting, !joiners.isEmpty else { return }
+        guard let found = await PlanJoinersFetch.load(nightDate: date), !Task.isCancelled, !inviting,
+              !found.joiners.isEmpty else { return }
+        planJoiners = found.joiners
         var people = WhoPeople(person: person, tagged: tagged)
-        for f in planPicks.picks(from: joiners, tagged: tagged) { people.tag(f) }
+        for f in planPicks.picks(from: found.joiners, tagged: tagged, followedIds: found.followedIds) { people.tag(f) }
         tagged = people.tagged
         person = people.person
     }

@@ -376,8 +376,8 @@ struct WhoSuggestionsView: View {
     /// Your contacts, for the ones on Lore.
     @ObservedObject var book: WhoContactBook
     @ObservedObject var overlap: WhoOverlapModel
-    /// Friends who joined the plan you sent for this evening. The add flow pre-picks them; each has
-    /// a face here, so any of them can be taken off before Done.
+    /// Who joined the plan you sent for this evening. The add flow pre-picks the ones you follow; each
+    /// has a face here, so any of them can be added or taken off before Done.
     var planJoiners: [SBFriend] = []
     /// The night's card data, as the reveal had it (photos still on the phone).
     let card: ShareCardData

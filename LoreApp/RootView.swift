@@ -4097,6 +4097,8 @@ struct RootView: View {
     @MainActor
     private func autoDraftNight() async -> String? {
         guard let night = nightToPrompt,
+              // You planned that one: the feed's card opens your log filled in from the plan.
+              AddFlowView.lastNightsPlan(for: night) == nil,
               await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: DeviceNightDraftSources.shared),
               // Logged, or asked about, while that was read: nothing to draft any more.
               nightToPrompt == night else { return nil }

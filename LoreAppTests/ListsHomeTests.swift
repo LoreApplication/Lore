@@ -25,20 +25,29 @@ final class ListsHomeTests: XCTestCase {
         XCTAssertEqual(region?.center.latitude ?? 0, 40.7323, accuracy: 1e-9)
     }
 
-    /// The panel covers the strip's foot past its own corners, and what shows above it is the strip's
-    /// whole height, most of it clear of Apple's marks.
-    func testThePanelLeavesTheStripRoom() {
-        XCTAssertGreaterThanOrEqual(ListsMapStage.overlap, ListsType.cardRadius)
-        let heights: [(DynamicTypeSize, Double)] = [(.large, 132), (.xxxLarge, 132), (.accessibility1, 170), (.accessibility5, 170)]
-        for (size, height) in heights {
-            let area = ListsMapStage.area(width: 363, at: size)
-            XCTAssertEqual(area.height, height, "\(size)")
-            XCTAssertEqual(area.width, 363, "\(size)")
-            XCTAssertGreaterThan(area.height - area.marks, 100, "\(size)")
+    /// The map is the screen's width, and most of it is clear of Apple's marks and the button along its foot.
+    func testTheMapHasRoomForItsPinsFoldedAndOpen() {
+        for size in [DynamicTypeSize.large, .xxxLarge, .accessibility1, .accessibility5] {
+            let folded = ListsMapStage.area(width: 402, visible: 700, isOpen: false, at: size)
+            let open = ListsMapStage.area(width: 402, visible: 700, isOpen: true, at: size)
+            XCTAssertEqual(folded.height, size.isAccessibilitySize ? 240 : 200, "\(size)")
+            XCTAssertEqual(open.height, 490, "\(size)")
+            XCTAssertEqual(folded.width, 402, "\(size)")
+            XCTAssertGreaterThan(folded.height - folded.marks, 100, "\(size)")
         }
-        // The #1 pin as far into the strip's round corner as a pin goes.
-        let toCorner = (ListsType.cardRadius - CGFloat(ListsMapArea.edge)) * CGFloat(2).squareRoot()
-        XCTAssertLessThan(toCorner + CGFloat(ListsMap.pinSide(1)) / 2, ListsType.cardRadius, "the corner doesn't cut it")
+    }
+
+    /// Open map keeps clear of Legal and of the lowest pins, at every text size, and is a tap target tall.
+    func testTheMapButtonFitsTheRowKeptForIt() {
+        for size in [DynamicTypeSize.large, .xxxLarge, .accessibility1, .accessibility5] {
+            for isOpen in [false, true] {
+                let fit = XLLayoutProbe.fittingSize(ListsMapButton(isOpen: isOpen, onTap: {}), width: 300, size: size)
+                XCTAssertGreaterThanOrEqual(fit.height, Theme.minTarget, "\(size)")
+                XCTAssertLessThanOrEqual(fit.width, 300, "\(size)")
+                XCTAssertLessThanOrEqual(fit.height - 6, ListsMapStage.buttonRow(at: size) + CGFloat(ListsMapArea.marksEdge),
+                                         "\(size)")
+            }
+        }
     }
 
     /// Pins were drawn wider than the room made for them.
@@ -50,14 +59,27 @@ final class ListsHomeTests: XCTestCase {
         }
     }
 
-    func testTheStripIsItsOwnHeightAndThePanelsOverlap() throws {
+    func testTheMapIsItsOwnHeightTheStatusBarsAndTheFades() throws {
         let spot = ListShelfSpot(rank: 1, venueId: "a", name: "Bar Pisellino", latitude: 40.7323, longitude: -74.0036)
         let shelf = ListShelf(kind: .bars, spots: [spot])
-        let area = ListsMapStage.area(width: 363, at: .large)
-        let scene = try XCTUnwrap(ListsMap.scene([shelf], selected: .bars, in: area))
-        let stage = ListsMapStage(shelf: shelf, scene: scene, area: area, onOpen: {})
-        XCTAssertEqual(XLLayoutProbe.fittingSize(stage, width: 363, size: .large).height,
-                       132 + ListsMapStage.overlap, accuracy: 0.5)
+        for isOpen in [false, true] {
+            let area = ListsMapStage.area(width: 402, visible: 700, isOpen: isOpen, at: .large)
+            let scene = try XCTUnwrap(ListsMap.scene([shelf], selected: .bars, in: area, above: 62))
+            let stage = ListsMapStage(shelf: shelf, scene: scene, area: area, safeTop: 62, isOpen: isOpen,
+                                      pinnedId: .constant(nil), onToggle: {})
+            XCTAssertEqual(XLLayoutProbe.fittingSize(stage, width: 402, size: .large).height,
+                           62 + CGFloat(area.height) + ListsMapStage.fade, accuracy: 0.5)
+        }
+    }
+
+    /// Tapping a pin fills the line under the map without moving the list.
+    func testTheLineUnderTheMapIsAsTallWithAPlaceAsWithout() {
+        let spot = ListShelfSpot(rank: 2, venueId: "v", name: "Employees Only")
+        func height(_ spot: ListShelfSpot?) -> CGFloat {
+            XLLayoutProbe.fittingSize(ListsPlaceLine(spot: spot, lastLine: spot == nil ? nil : "Last there Dec 12", onOpen: { _ in }),
+                                      width: 358, size: .large).height
+        }
+        XCTAssertEqual(height(nil), height(spot), accuracy: 0.5)
     }
 
     func testARowIsATapTargetTallAndItsNumberOneIsBigger() {
@@ -157,6 +179,10 @@ final class ListsHomeTests: XCTestCase {
                        ["Bar Pisellino", "Employees Only", "Attaboy", "Dante", "Double Chicken Please"])
         XCTAssertTrue(shelves.flatMap(\.spots).allSatisfy { $0.score != nil })
         XCTAssertEqual(ListsMap.pins(for: shelves[0]).map(\.number), [1, 2, 3, 4, 5])
+        // Bar Pisellino is on two of its nights.
+        let index = PlaceIndex(nights: PlaceNight.own(model.db))
+        let visits = index.visits(to: PlaceRef(name: "Bar Pisellino", latitude: 40.7323, longitude: -74.0036))
+        XCTAssertEqual(ListPlaceHistory.make(visits)?.nights, 2)
     }
 
     func testTheLongMenuFixtureFillsTheTopTenAndLeavesTheOtherShelvesAlone() {
@@ -176,7 +202,7 @@ final class ListsHomeTests: XCTestCase {
             XCTAssertFalse(text.localizedCaseInsensitiveContains("tacos and a long walk"), text)
         }
         XCTAssertEqual(ListsShots.screens, ["lists", "lists-dark", "lists-all", "lists-empty", "lists-bars-only", "lists-ten-dark",
-                                            "lists-detail-empty-dark", "lists-detail-dark",
+                                            "lists-map", "lists-map-dark", "lists-detail-empty-dark", "lists-detail-dark",
                                             "lists-add-places-dark", "lists-want-to-try", "lists-want-to-try-dark"])
     }
     #endif
@@ -193,7 +219,8 @@ final class ListsHomeTests: XCTestCase {
         model.db = db
         let shelf = ListsShelves.shelf(.bars, db: db, scores: model.venueScores)
         let width: CGFloat = 342
-        let host = UIHostingController(rootView: ListsMenu(shelf: shelf, model: model, onOpenSpot: { _ in }, onOpenAll: {})
+        let host = UIHostingController(rootView: ListsMenu(shelf: shelf, model: model, histories: [:],
+                                                                 onOpenSpot: { _ in }, onOpenAll: {})
             .environment(\.dynamicTypeSize, .accessibility3))
         let size = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
         XCTAssertLessThanOrEqual(size.width, width + 0.5)

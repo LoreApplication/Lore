@@ -1,7 +1,6 @@
 import XCTest
 import LoreCore
 import SwiftUI
-import LoreCore
 @testable import LoreApp
 
 /// Screenshot audit of #335: log in, password reset and Settings.

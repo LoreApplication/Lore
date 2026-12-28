@@ -130,20 +130,37 @@ final class AuthModel: ObservableObject {
         }
     }
 
+    /// Set while a deleted account is off the phone but its local data may not be yet. Sign-out
+    /// uses `signOutUnfinishedKey` alone: that path keeps stop photos for the next sign-in.
+    static let accountDeleteUnfinishedKey = "lore.accountDeleteUnfinished"
+
     /// A refused session came off the phone (`SupabaseAPI.endRefusedSession`) but this account's
     /// data didn't follow, because the app was killed before log out ran (#298 re-review, N1).
     /// Clears it now. The push-token row was noted for that account's next sign-in.
+    /// A delete account a kill cut short finishes here too: that account's stop photos are erased,
+    /// not set aside.
     @MainActor
     func finishInterruptedSignOut(outbox: NightOutbox = .shared) {
         guard UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey),
               !SupabaseAPI.shared.isLoggedIn else { return }
         // Whose data it is. As log out does, the stop photos of nights not saved yet go to the
-        // outbox before the upload queue is emptied. Nil after a delete account: nothing waits for it.
+        // outbox before the upload queue is emptied. A delete leaves no account to send them to.
         let owner = UserDefaults.standard.string(forKey: SupabaseAPI.signOutUnfinishedUserKey)
-        if let owner { keepStopPhotos(in: outbox, ownerId: owner) }
-        clearThisPhonesAccountData(of: owner, keepsNewInvite: true)
+        // Delete account used to leave the user key unset. Treat that, and the delete flag, as
+        // a delete so a kill mid-delete still erases this account's photos.
+        let deletingAccount = UserDefaults.standard.bool(forKey: Self.accountDeleteUnfinishedKey) || owner == nil
+        if deletingAccount {
+            if let owner {
+                outbox.removeAll(ownerId: owner)
+                OverlapAddOutbox.shared.store?.removeAll(ownerId: owner)
+            }
+        } else if let owner {
+            keepStopPhotos(in: outbox, ownerId: owner)
+        }
+        clearThisPhonesAccountData(of: owner, forGood: deletingAccount, keepsNewInvite: true)
         UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
         UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedUserKey)
+        UserDefaults.standard.removeObject(forKey: Self.accountDeleteUnfinishedKey)
         UserDefaults.standard.synchronize()
     }
 
@@ -855,8 +872,13 @@ final class AuthModel: ObservableObject {
         SupabaseAPI.shared.clearSession()
         SupabaseAPI.shared.resetVerifiers.clear()
         // Closed by iOS or the person while the sheets close: the next launch clears the rest
-        // (`finishInterruptedSignOut`). Goes with every other preference below.
+        // (`finishInterruptedSignOut`). Goes with every other preference below. The user key and
+        // the delete flag tell that finish to erase this account's stop photos, not set them aside.
         UserDefaults.standard.set(true, forKey: SupabaseAPI.signOutUnfinishedKey)
+        if let deletedId {
+            UserDefaults.standard.set(deletedId, forKey: SupabaseAPI.signOutUnfinishedUserKey)
+        }
+        UserDefaults.standard.set(true, forKey: Self.accountDeleteUnfinishedKey)
         UserDefaults.standard.synchronize()
         await closeSheets()
         // Unsent photos, the half-logged night, the pending visit, visit detection, the compare

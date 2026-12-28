@@ -400,6 +400,8 @@ final class FriendProfileModel: ObservableObject {
     /// The signed-in user has blocked this account. `friend_profile` hides a blocked account
     /// (`block_between`), so its load fails; the page says they're blocked instead.
     @Published private(set) var blocked = false
+    /// They carry the ambassador seal.
+    @Published private(set) var isAmbassador = false
     @Published var posts: [FeedPost] = []
     /// The same nights as `posts`, as the server sent them: the map's pins, their spots, and
     /// the Together card read these.
@@ -502,6 +504,7 @@ final class FriendProfileModel: ObservableObject {
             state = loaded.state
             requestedMe = loaded.requestedMe
             loading = false
+            Task { await loadAmbassador() }
             if canSeeNights { await loadNights() }
         } catch {
             // The block may have been made on another device, so this phone's list doesn't
@@ -516,8 +519,15 @@ final class FriendProfileModel: ObservableObject {
         }
     }
 
+    /// On its own, so the page never waits for it. No answer: as it was.
+    private func loadAmbassador() async {
+        guard let answer = try? await SupabaseAPI.shared.fetchAmbassador(userId), !blocked else { return }
+        isAmbassador = answer.ambassador
+    }
+
     private func showBlocked() {
         blocked = true
+        isAmbassador = false
         profile = nil
         state = .none
         requestedMe = false
@@ -818,7 +828,7 @@ struct FriendProfileView: View {
     private func v2Header(_ stats: [ProfileTileStat], onTapRank: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             FaceliftProfileTile(name: model.shownName, username: model.username, stats: stats,
-                                onTapRank: onTapRank) {
+                                ambassador: isAmbassador, onTapRank: onTapRank) {
                 tileAvatar
             } actions: {
                 EmptyView()
@@ -845,10 +855,15 @@ struct FriendProfileView: View {
         .failureHaptic(model.actionError)
     }
 
+    /// Shown to whoever can open the page, following or not and private or not: it's about the account,
+    /// like the name, photo and bio beside it, and says nothing about a night.
+    private var isAmbassador: Bool { v2Fixture?.ambassador ?? model.isAmbassador }
+
     /// Their photo on the tile. With one, a tap opens it full screen, to look at only.
     @ViewBuilder private var tileAvatar: some View {
         let action = avatarTapAction(isOwn: false, avatarURL: model.avatarURL)
         let face = FaceliftTileAvatar(initial: model.initial, photoURL: model.avatarURL)
+            .ambassadorSeal(isAmbassador)
             .frame(width: Facelift.minTarget + 2, height: Facelift.minTarget + 2)
             .contentShape(Circle())
         if action == .nothing {

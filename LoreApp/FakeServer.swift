@@ -1368,6 +1368,16 @@ final class FakeStore {
             if taken { return .json(200, "taken") }
             tables["users"]?[i]["phone"] = number.map { $0 as Any } ?? NSNull()
             return .json(200, "saved")
+        case "ambassador_status":
+            guard let me, let id = str(args["p_user"]), !blocked(by: id, of: me) else { return .json(200, [Any]()) }
+            let row = (tables["ambassadors"] ?? []).first { sameId(str($0["user_id"]), id) }
+            let due: Any = sameId(id, me) ? (row != nil && !bool(row?["welcomed"])) : NSNull()
+            return .json(200, [["ambassador": row != nil, "welcome_due": due] as [String: Any]])
+        case "ambassador_welcomed":
+            if let i = (tables["ambassadors"] ?? []).firstIndex(where: { sameId(str($0["user_id"]), me) }) {
+                tables["ambassadors"]?[i]["welcomed"] = true
+            }
+            return .json(204, NSNull())
         case "set_account_private":
             guard let me else { return .error(401, "42501", "Not signed in") }
             let on = bool(args["p_private"])

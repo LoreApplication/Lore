@@ -83,6 +83,7 @@ struct ProfileView: View {
     @State private var starredStops: [String: [String]] = [:]
     /// The covers you chose. A "Set as cover" redraws the hero and the cards at once.
     @ObservedObject private var covers = NightCoverStore.shared
+    @ObservedObject private var ambassador = AmbassadorStore.shared
     /// Likes and comments by night id (lowercased).
     @State private var social: [String: NightSocialCounts] = [:]
     /// Profile v2: the people you follow, from "Following" under your name.
@@ -95,6 +96,8 @@ struct ProfileView: View {
     /// Profile v2 (`LaunchFlags.profileV2`, or a v2 screenshot fixture): the header, then
     /// People · Nights · Gallery.
     private var usesV2: Bool { LaunchFlags.profileV2 || fixture?.v2 != nil }
+
+    private var isAmbassador: Bool { fixture?.v2?.ambassador ?? ambassador.isMine }
 
     /// Ranked nights, best first.
     private var ranked: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
@@ -312,7 +315,7 @@ struct ProfileView: View {
     /// Following and Edit profile inside it.
     private func v2Tile(_ st: NightStats) -> some View {
         FaceliftProfileTile(name: shownName, username: handle, stats: tileStats(st), bio: bio,
-                                 nameFont: ownNameFont, accent: ownAccent) {
+                                 nameFont: ownNameFont, accent: ownAccent, ambassador: isAmbassador) {
             Button(action: tapAvatar) {
                 Group {
                     if let pending = profile.pendingAvatar {
@@ -322,6 +325,7 @@ struct ProfileView: View {
                         FaceliftTileAvatar(initial: avatarInitial, photoURL: shownAvatarURL)
                     }
                 }
+                .ambassadorSeal(isAmbassador)
                 .frame(width: Facelift.minTarget + 2, height: Facelift.minTarget + 2)
                 .contentShape(Circle())
             }

@@ -8,7 +8,7 @@ import LoreCore
 // MARK: - The copies
 
 enum OfflineCopies {
-    enum Name: String { case library, feed, friends, explore, profile, photos, wantToTry, lists }
+    enum Name: String { case library, feed, friends, explore, profile, photos, wantToTry, lists, ambassador }
 
     /// Off in unit tests unless one sets its own, so no test sees another's nights.
     nonisolated(unsafe) static var store: SavedCopies? =

@@ -40,6 +40,8 @@ struct ProfileV2Fixture {
     /// The friend's Hall of Fame nights (nil: none). HallOfFameViews.swift.
     var friendHallOfFame: [SBHallOfFameNight]? = nil
     var initialTab: ProfileV2Tab = .people
+    /// The account carries the ambassador seal (AmbassadorViews.swift).
+    var ambassador = false
 }
 
 // MARK: - Loading
@@ -346,6 +348,8 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
     var nameFont: Font = Facelift.Fonts.name(CGFloat(ProfileBannerSpec.nameSize), relativeTo: .largeTitle)
     /// Your header color (Make it yours).
     var accent: ProfileAccent = .standard
+    /// "Lore ambassador" under the @handle (the seal itself is on `avatar`).
+    var ambassador = false
     /// A tap on "Top 5% in NYC": what it means, on someone else's profile.
     var onTapRank: (() -> Void)? = nil
     @ViewBuilder let avatar: () -> Avatar
@@ -363,7 +367,7 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 10) {
                 avatar()
-                if handleByPhoto { handle }
+                if handleByPhoto { VStack(alignment: .leading, spacing: 1) { handle } }
                 Spacer(minLength: 0)
                 actions()
             }
@@ -394,6 +398,12 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
                 .foregroundColor(Facelift.Colors.ink.opacity(0.72))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
+        }
+        if ambassador {
+            Text(Ambassador.line)
+                .font(Facelift.Fonts.labelSmall)
+                .foregroundColor(Facelift.Colors.ink.opacity(Spec.labelOpacity))
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

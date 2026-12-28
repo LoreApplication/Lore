@@ -146,6 +146,7 @@
 		5E1F00000000000000000A01 /* ProfileShelfStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B01 /* ProfileShelfStore.swift */; };
 		4F0F00000000000000000A01 /* HallOfFameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F0F00000000000000000B01 /* HallOfFameStore.swift */; };
 		B3A70001000000000000A004 /* HallOfFameMoments.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A70002000000000000A004 /* HallOfFameMoments.swift */; };
+		A3BA5EA1000000000000A001 /* AmbassadorViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3BA5EA2000000000000A001 /* AmbassadorViews.swift */; };
 		B3A70001000000000000A003 /* MapsImportViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A70002000000000000A003 /* MapsImportViews.swift */; };
 		B3A70001000000000000A002 /* OnThisDayPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A70002000000000000A002 /* OnThisDayPush.swift */; };
 		B3A70001000000000000A001 /* MapsImportModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A70002000000000000A001 /* MapsImportModel.swift */; };
@@ -421,6 +422,7 @@
 		5E1F00000000000000000B01 /* ProfileShelfStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelfStore.swift; sourceTree = "<group>"; };
 		4F0F00000000000000000B01 /* HallOfFameStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HallOfFameStore.swift; sourceTree = "<group>"; };
 		B3A70002000000000000A004 /* HallOfFameMoments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HallOfFameMoments.swift; sourceTree = "<group>"; };
+		A3BA5EA2000000000000A001 /* AmbassadorViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmbassadorViews.swift; sourceTree = "<group>"; };
 		B3A70002000000000000A003 /* MapsImportViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapsImportViews.swift; sourceTree = "<group>"; };
 		B3A70002000000000000A002 /* OnThisDayPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnThisDayPush.swift; sourceTree = "<group>"; };
 		B3A70002000000000000A001 /* MapsImportModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapsImportModel.swift; sourceTree = "<group>"; };
@@ -654,6 +656,7 @@
 				4F0F00000000000000000B03 /* HallOfFameScreenshots.swift */,
 				4F0F00000000000000000B02 /* HallOfFameViews.swift */,
 				B3A70002000000000000A004 /* HallOfFameMoments.swift */,
+				A3BA5EA2000000000000A001 /* AmbassadorViews.swift */,
 				B3A70002000000000000A003 /* MapsImportViews.swift */,
 				C42FA46C0745AE1ECC556C06 /* PeopleListScreenshots.swift */,
 				17086D035AAC262F54A7E6C3 /* PeopleListView.swift */,
@@ -1286,6 +1289,7 @@
 				5E1F00000000000000000A01 /* ProfileShelfStore.swift in Sources */,
 				4F0F00000000000000000A01 /* HallOfFameStore.swift in Sources */,
 				B3A70001000000000000A004 /* HallOfFameMoments.swift in Sources */,
+				A3BA5EA1000000000000A001 /* AmbassadorViews.swift in Sources */,
 				B3A70001000000000000A003 /* MapsImportViews.swift in Sources */,
 				B3A70001000000000000A002 /* OnThisDayPush.swift in Sources */,
 				B3A70001000000000000A001 /* MapsImportModel.swift in Sources */,

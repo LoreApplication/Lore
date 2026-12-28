@@ -40,6 +40,9 @@ final class FirstStepsStore: ObservableObject {
     @Published var sheet: Sheet?
 
     private(set) var hasPlace: Bool?
+    /// Whether it may ask about setting up (people, a plan): only on the feed's setup turn, so it's
+    /// never up beside another extra (`FeedExtras`). Real nights are always asked about.
+    private var allowsSetup = true
     private var userId: String?
     private var facts = FirstStepsFacts()
     private let defaults: UserDefaults
@@ -151,8 +154,25 @@ final class FirstStepsStore: ObservableObject {
     }
 
     private func nextQuestion() -> GuideQuestion? {
+        let question = wanted()
+        return question?.isSetup == true && !allowsSetup ? nil : question
+    }
+
+    private func wanted() -> GuideQuestion? {
         facts.askedNight = askedNight()
         return FirstSteps.question(record, facts: facts, now: now(), calendar: calendar)
+    }
+
+    // MARK: The feed's setup turn
+
+    /// It has something to ask about setting up.
+    var wantsSetup: Bool { ready && wanted()?.isSetup == true }
+
+    func setupTurn(_ isOn: Bool) {
+        guard allowsSetup != isOn else { return }
+        allowsSetup = isOn
+        // A line back stays up until they return to the feed (`settle`).
+        if card?.reply == nil { ask() }
     }
 
     private func save() {

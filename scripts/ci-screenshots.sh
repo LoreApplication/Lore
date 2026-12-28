@@ -121,7 +121,7 @@ route-were-you-there route-were-you-there-dark route-added route-added-dark
 week-mon-feed-dark week-mon-feed-quiet-dark week-thu-feed-dark
 week-sat-feed-dark
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
-week-mon-feed week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
+week-mon-feed week-thu-feed week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
 feed-mix feed-mix-dark feed-mix@2 nights-together nights-together-dark
 plan-row plan-make-empty plan-make plan-start plan-stop plan-invite plan-in plan-now plan-owner plan-people plan-hosted plan-code plan-log-card
 plan-row-dark plan-make-empty-dark plan-make-dark plan-start-dark plan-stop-dark plan-invite-dark plan-in-dark plan-now-dark plan-owner-dark plan-people-dark plan-hosted-dark plan-code-dark plan-log-card-dark

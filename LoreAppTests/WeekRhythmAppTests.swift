@@ -36,13 +36,13 @@ final class WeekRhythmAppTests: XCTestCase {
 
     // MARK: - The made-up week reads like the mockup (fixed clock)
 
-    private func feedPlan(_ day: String, quiet: Bool = false) -> WeekFeedPlan {
+    private func feedPlan(_ day: String, quiet: Bool = false, extra: FeedExtra? = FeedExtra(.day)) -> WeekFeedPlan {
         let f = WeekShots.feed(day, quiet: quiet)
         let mine = WeekFeedPlan.ranked(WeekShots.mine(day, quiet: quiet).map { $0.weekNight(me: WeekShots.me) })
         let publics = f.publics.map { WeekPublicNight(night: $0.0.weekNight(me: WeekShots.me), source: $0.1) }
         return WeekFeedPlan.make(nights: f.posts.map { $0.weekNight(me: WeekShots.me) }, mine: mine, saved: WeekShots.saved(day),
                                  seen: Set(WeekShots.history.map { $0.id.lowercased() }), publicNights: publics,
-                                 catalog: WeekShots.catalog, trend: quiet ? WeekShots.trend : nil, finished: true,
+                                 catalog: WeekShots.catalog, trend: quiet ? WeekShots.trend : nil, extra: extra, finished: true,
                                  now: WeekShots.now("week-\(day)"), calendar: WeekShots.ny)
     }
 
@@ -86,8 +86,8 @@ final class WeekRhythmAppTests: XCTestCase {
         XCTAssertEqual(plan.dayRow?.line, "then Ava's favorite, Smalls")
         XCTAssertEqual(plan.onThisDay?.title, "Holiday party at Dante")
         XCTAssertEqual(plan.onThisDay.flatMap(WeekFeed.onThisDayRank), "#6 of your nights")
-        XCTAssertEqual(Array(plan.items.prefix(4)), [.label("latest"), .night(id: WeekShots.thuRecent[0].id, band: .recent),
-                                                      .night(id: WeekShots.thuRecent[1].id, band: .recent),
+        XCTAssertEqual(Array(plan.items.prefix(5)), [.label("latest"), .night(id: WeekShots.thuRecent[0].id, band: .recent),
+                                                      .night(id: WeekShots.thuRecent[1].id, band: .recent), .dayRow,
                                                       .night(id: WeekShots.thuRecent[2].id, band: .recent)])
         XCTAssertTrue(plan.items.contains(.label(WeekCopy.labelUnseen)))
         XCTAssertEqual(plan.sources[WeekShots.publicPosts["nico"]!.0.id], "from people who go to Joe's Pub")

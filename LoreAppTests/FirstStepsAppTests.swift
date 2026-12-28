@@ -43,6 +43,22 @@ final class FirstStepsAppTests: XCTestCase {
         return s
     }
 
+    /// One extra at a time in the feed: off its turn the guide still asks about real nights, but not
+    /// about people or a plan (Noah and Ben, Dec 28).
+    func testSettingUpWaitsForItsTurn() async {
+        let s = await store()
+        s.setupTurn(false)
+        XCTAssertEqual(s.card?.question, .lastNight("2026-11-20"))
+        XCTAssertFalse(s.wantsSetup, "a real night first")
+        s.answer(false)
+        XCTAssertEqual(s.card, FirstStepsStore.Card(question: nil, reply: FirstStepsCopy.closing), "it doesn't move on to people")
+        XCTAssertTrue(s.wantsSetup)
+        s.settle()
+        XCTAssertNil(s.card)
+        s.setupTurn(true)
+        XCTAssertEqual(s.card?.question, .people)
+    }
+
     func testNoMovesOnInPlaceUntilItRests() async {
         let s = await store()
         XCTAssertEqual(s.card?.question, .lastNight("2026-11-20"))

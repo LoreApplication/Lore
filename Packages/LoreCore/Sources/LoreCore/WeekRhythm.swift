@@ -464,24 +464,19 @@ public enum WeekFeedBand: String, Hashable, Sendable {
 public enum WeekFeedItem: Hashable, Sendable {
     case label(String)
     case night(id: String, band: WeekFeedBand)
-    /// The day's row, mixed in once (`WeekDayRow`).
-    case dayRow
-    /// "People you might know", a trending night and a Lore pick, mixed in (`FeedMix`).
+    /// The feed's one extra (`FeedExtra`): "People you might know", a trending night, the day's row
+    /// (`WeekDayRow`) or the Lore picks shelf (its label comes with it).
     case people
     case trending
-    case lorePick
+    case dayRow
+    case picks
     /// One "On this day" night of your own.
     case onThisDay
-    /// The Lore picks shelf (its label comes with it).
-    case picks
     /// "You're all caught up", and a row into Explore. Always last: never a dead end.
     case caughtUp
 }
 
 public enum WeekFeed {
-    /// The day's row lands after this many posts.
-    public static let dayRowAfter = 6
-
     /// Splits the friends' nights into the recent band and the older ones you haven't seen. The
     /// recent band is everything since the lens began: from last Friday on Monday to Wednesday
     /// (without the recap's tiles, unless one still needs your take), from Monday on Thursday and
@@ -519,35 +514,28 @@ public enum WeekFeed {
     }
 
     /// The rows under the lead: each band under its label (the nights you've seen, `seenAgain`,
-    /// always after everything new), the day's row after the 6th post, and once every
-    /// source has run out, one "On this day", the picks and "You're all caught up".
+    /// always after everything new), with the one `extra` after its nights, and once every source has
+    /// run out, one "On this day" and "You're all caught up".
     ///
-    /// What's mixed in (`FeedMix`, the day's row) is never first, never two in a row, never between a
-    /// label and its first night, and keeps `FeedMix.gap` nights apart.
-    public static func items(recent: [String], unseen: [String], publicNights: [String], lens: WeekLens,
-                             seenAgain: [String] = [], hasDayRow: Bool, hasPeople: Bool = false,
-                             extra: WeekFeedItem? = nil, hasOnThisDay: Bool, hasPicks: Bool,
+    /// The extra is never between a label and its first night. A feed too short for it, or with no
+    /// nights at all, has it at the end.
+    public static func items(recent: [String], unseen: [String], publicNights: [String], seenAgain: [String] = [],
+                             extra: (item: WeekFeedItem, after: Int)? = nil, hasOnThisDay: Bool,
                              finished: Bool) -> [WeekFeedItem] {
         var out: [WeekFeedItem] = []
         var posts = 0
-        var waiting: [(item: WeekFeedItem, after: Int)] = []
-        if hasPeople { waiting.append((.people, FeedMix.peopleAfter)) }
-        if let extra { waiting.append((extra, FeedMix.extraAfter)) }
-        if hasDayRow { waiting.append((.dayRow, dayRowAfter)) }
-        var lastMixed: Int?
-        func mixIn() {
-            guard let next = waiting.first, posts >= next.after, lastMixed.map({ posts - $0 >= FeedMix.gap }) ?? true
-            else { return }
+        var waiting = extra
+        func addExtra(evenShort: Bool = false) {
+            guard let next = waiting, evenShort || posts >= next.after else { return }
             out.append(next.item)
-            waiting.removeFirst()
-            lastMixed = posts
+            waiting = nil
         }
         func add(_ ids: [String], band: WeekFeedBand, label: String) {
             guard !ids.isEmpty else { return }
-            mixIn()
+            if posts > 0 { addExtra() }
             out.append(.label(label))
             for (i, id) in ids.enumerated() {
-                if i > 0 { mixIn() }
+                if i > 0 { addExtra() }
                 out.append(.night(id: id, band: band))
                 posts += 1
             }
@@ -557,11 +545,8 @@ public enum WeekFeed {
         add(publicNights, band: .publicNights, label: WeekCopy.labelPublic)
         add(seenAgain, band: .seenAgain, label: SeenAgainCopy.label)
         guard finished else { return out }
-        // A short feed still gets one of them after its last post (never right under the lead). The
-        // trending night waits for a longer one.
-        if posts > 0, lastMixed != posts, let short = waiting.first(where: { $0.item != extra }) { out.append(short.item) }
+        addExtra(evenShort: true)
         if hasOnThisDay { out.append(.onThisDay) }
-        if hasPicks { out.append(.picks) }
         out.append(.caughtUp)
         return out
     }
@@ -1162,8 +1147,8 @@ public struct WeekLead: Equatable, Sendable {
     }
 }
 
-/// What the Feed shows, top to bottom, at one moment: the day's lead, then the bands, the day's
-/// row, On this day, the picks and the end.
+/// What the Feed shows, top to bottom, at one moment: the day's lead, then the bands with the one
+/// extra among them, On this day and the end.
 public struct WeekFeedPlan: Equatable, Sendable {
     public let lens: WeekLens
     /// Monday to Wednesday: last week's recap (nil when nobody posted that week, or you closed it).
@@ -1189,11 +1174,11 @@ public struct WeekFeedPlan: Equatable, Sendable {
     /// `finished`: every source has run out (`WeekFeedPaging.finished`). `seenAgain`: the day's order
     /// of nights you've seen (`SeenAgain.lineup`), once the friends' pages have ended, and
     /// `seenLines` the line over each. Only nights in `nights` that aren't already above show.
-    /// `mix`: what's mixed in among the nights. `recapClosed`: you closed this week's recap, so its tiles
+    /// `extra`: the one extra in the feed. `recapClosed`: you closed this week's recap, so its tiles
     /// are cards again.
     public static func make(nights: [WeekNight], mine: [WeekNight], saved: [WeekPlace], seen: Set<String>,
                             publicNights: [WeekPublicNight], catalog: [WeekPlace], trend: WeekTrendRow?,
-                            seenAgain: [String] = [], seenLines: [String: String] = [:], mix: FeedMix = FeedMix(),
+                            seenAgain: [String] = [], seenLines: [String: String] = [:], extra: FeedExtra? = nil,
                             recapClosed: Bool = false, finished: Bool, now: Date, calendar: Calendar) -> WeekFeedPlan {
         let lens = WeekRhythm.lens(at: now, calendar: calendar)
         let weekend = WeekRhythm.lastWeekend(before: now, calendar: calendar)
@@ -1267,15 +1252,6 @@ public struct WeekFeedPlan: Equatable, Sendable {
         for s in saved { if let a = s.area ?? known[s.key]?.area { myAreas.insert(a) } }
         let near = catalog.filter { $0.area.map(myAreas.contains) ?? false }
         var seenPick = Set<String>()
-        // The pick among the nights isn't on the shelf too.
-        var extra: WeekFeedItem?
-        switch mix.extra {
-        case .crowd?: extra = .trending
-        case .pick(let place)?:
-            extra = .lorePick
-            seenPick.insert(place.key)
-        case nil: break
-        }
         let picks = Array((near.isEmpty ? catalog : near).filter { seenPick.insert($0.key).inserted }.prefix(6))
         var why: [String: String] = [:]
         // A pick says whose favorite it is, else "Lore pick" (as the mockup's cards do, even for a
@@ -1289,15 +1265,19 @@ public struct WeekFeedPlan: Equatable, Sendable {
         let seenIds = Set(seenBefore.map(\.id))
         let again = seenAgain.filter { seenIds.contains($0) }
         for id in again { if let line = seenLines[id] { sources[id] = line } }
-        let recent = FeedMix.raise(mix.popular, in: bands.recent.map(\.id))
-        let unseen = FeedMix.raise(mix.popular, in: bands.unseen.map(\.id))
-        if let popular = mix.popular, recent.contains(popular) || unseen.contains(popular) {
+        var popular: String?
+        if case .popular(let id)? = extra?.content { popular = id }
+        let spot = extra?.after ?? FeedExtras.spot
+        let recent = FeedMix.raise(popular, in: bands.recent.map(\.id), to: spot)
+        let unseen = FeedMix.raise(popular, in: bands.unseen.map(\.id), to: spot - recent.count)
+        if let popular, recent.contains(popular) || unseen.contains(popular) {
             sources[popular] = FeedMixCopy.popular
         }
-        let items = WeekFeed.items(recent: recent, unseen: unseen,
-                                   publicNights: publicNights.map(\.night.id), lens: lens, seenAgain: again,
-                                   hasDayRow: dayRow != nil, hasPeople: !mix.people.isEmpty, extra: extra,
-                                   hasOnThisDay: otd != nil, hasPicks: !picks.isEmpty,
+        // What has gone since it took the spot leaves it empty.
+        var row = extra?.item
+        if (row == .dayRow && dayRow == nil) || (row == .picks && picks.isEmpty) || extra?.content == .people([]) { row = nil }
+        let items = WeekFeed.items(recent: recent, unseen: unseen, publicNights: publicNights.map(\.night.id),
+                                   seenAgain: again, extra: row.map { ($0, spot) }, hasOnThisDay: otd != nil,
                                    finished: finished)
         return WeekFeedPlan(lens: lens, recap: recap, lead: lead, dayRow: dayRow, items: items, onThisDay: otd,
                             picks: picks, pickWhy: why, sources: sources, seenBefore: seenBefore)

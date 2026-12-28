@@ -75,8 +75,11 @@ struct FeedView: View {
     @State private var weekShare: FeedPost? = nil
     /// Today's plan, made again only when something it's made from is different.
     @State private var lastWeekPlan = LastAnswer<WeekFeedInputs, WeekFeedPlan>()
-    /// What's mixed in among the nights (FeedMixViews.swift).
+    /// The feed's one extra, and whose turn it is (FeedMixViews.swift).
     @StateObject private var feedMix = FeedMixStore()
+    /// Whether people you might know, and who reacted to what, have been asked for.
+    @State private var suggestionsKnown = false
+    @State private var reactionsKnown = false
     /// The week whose recap was closed here, and your week in numbers, open from it.
     @State private var closedRecap: String? = nil
     @State private var showWeekNumbers = false
@@ -191,7 +194,7 @@ struct FeedView: View {
             if showsFirstRun {
                 // Your own nights make a recap before you follow anyone.
                 if let today, today.recap?.hasYourNight == true { weekLead(today) }
-                firstRun
+                firstRun(today)
             } else if !isLoading {
                 // All of the page fades in together: Invite used to be there first, then the lead
                 // came in over it and pushed it down.
@@ -290,7 +293,19 @@ struct FeedView: View {
             }
         }
         .loaderFades(isLoading)
-        .onChange(of: tipFits, initial: true) { _, fits in tips.feed(isFree: fits) }
+        .onChange(of: tipFits && feedMix.isSetupTurn, initial: true) { _, fits in tips.feed(isFree: fits) }
+        // One extra at a time: the guide asks about setting up, and the tip shows, on their turn.
+        .onChange(of: feedMix.isSetupTurn, initial: true) { _, isOn in
+            if LaunchFlags.weekRhythm { firstSteps.setupTurn(isOn) }
+        }
+        .onChange(of: setupState) { _, _ in settleMix() }
+        .onChange(of: setupIsUp, initial: true) { _, isUp in if isUp { feedMix.saw(.setup, me: weekMeId) } }
+        // The first in line has had long enough.
+        .task(id: feedMix.choosingSince) {
+            guard feedMix.choosingSince != nil else { return }
+            try? await Task.sleep(nanoseconds: UInt64((FeedExtras.patience + 0.1) * 1_000_000_000))
+            if !Task.isCancelled { settleMix() }
+        }
         .sheet(isPresented: $showWeekNumbers) {
             if let week = weekNumbers() {
                 WeeklyRecapView(recap: week.recap, streak: week.streak, isPresented: $showWeekNumbers, toShare: week.toShare)
@@ -337,6 +352,9 @@ struct FeedView: View {
         // "Were you out?" left up since the morning is put away on coming back at night.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, !isMorningPromptTime(now: Date(), calendar: .current) { wereYouOut = nil }
+            // Back after a while, at the top of the feed: that's opening it again.
+            if phase == .background { feedMix.wentAway() }
+            if phase == .active, LaunchFlags.weekRhythm, feedMix.cameBack(items: weekPlan.items) { settleMix() }
         }
         // Following or unfollowing changes the feed's audience, wherever it happens: the
         // suggested row, Find Friends, or someone's profile page. Every one of them posts
@@ -417,15 +435,28 @@ struct FeedView: View {
     }
 
     /// The one card that may ask for something at the top of the feed now.
-    private var topCard: FeedTopCard? {
+    private var topCard: FeedTopCard? { FeedTopCard.pick(waitingCards.union(firstSteps.card == nil ? [] : [.guide])) }
+
+    /// The ones that go before the guide.
+    private var waitingCards: Set<FeedTopCard> {
         var waiting: Set<FeedTopCard> = []
         if firstSteps.newYearsCard { waiting.insert(.newYears) }
         if !joinedOffers.isEmpty { waiting.insert(.joined) }
         if hasLead { waiting.insert(.lastNight) }
         if showsLogCard { waiting.insert(.logNight) }
-        if firstSteps.card != nil { waiting.insert(.guide) }
-        return FeedTopCard.pick(waiting)
+        return waiting
     }
+
+    /// The setup tips' turn: the feed's first-open tip, or the guide asking who you go out with or
+    /// about a plan. Not while a card above is asking about a real night or person.
+    private var setupState: FeedExtraState {
+        guard firstSteps.ready || firstSteps.record.retired, tips.isKnown else { return .waiting }
+        let above = FeedTopCard.pick(waitingCards)
+        if tips.wantsFeed, FirstTips.feedIsFree(isLoaded: true, topCard: above, logCard: logCard) { return .ready }
+        return above == nil && firstSteps.wantsSetup ? .ready : .nothing
+    }
+
+    private var setupIsUp: Bool { feedMix.isSetupTurn && (tipIsUp || topCard == .guide) }
 
     private var tipIsUp: Bool { tips.showing == .feed }
 
@@ -502,13 +533,13 @@ struct FeedView: View {
     /// Following nobody: two ways to find friends, and "Invite friends" as the screen's one primary
     /// button. While a card above is asking something, that's the one thing to do, and all of this
     /// waits.
-    @ViewBuilder private var firstRun: some View {
+    @ViewBuilder private func firstRun(_ plan: WeekFeedPlan?) -> some View {
         if topCard == nil, !tipIsUp {
             FeedFirstRunCard(
                 onSync: { findFriends = .syncContacts },
                 onSearch: { findFriends = .browse })
-            // Contacts already matched (access granted earlier) are real people to follow.
-            SuggestedRow(suggested: suggested, following: $followingSuggested, reasons: suggestionReasons)
+            // One extra here too: people you might know, a trending night or Lore's picks.
+            if let plan, let item = feedMix.extra?.item, plan.items.contains(item) { extraRow(item, plan) }
         }
         if topCard == nil, !tipIsUp {
             PrimaryButton(title: "Invite friends", disabled: preparingInvite, busy: preparingInvite) { Task { await prepareInviteAndShare() } }
@@ -554,6 +585,11 @@ struct FeedView: View {
     /// (when access was granted earlier). Without the server's suggestions, contacts only, as
     /// before (`EngagementSuggestions`).
     private func loadSuggested() async {
+        // Asked for, with or without an answer.
+        defer {
+            suggestionsKnown = true
+            settleMix()
+        }
         var contacts: [SBProfile] = []
         // Contacts-based suggestions if already permitted (main's canRead: full or limited access).
         if ContactSync.permissionStatus().canRead {
@@ -568,7 +604,6 @@ struct FeedView: View {
         if let following = try? await SupabaseAPI.shared.followingAmong(merged.people.map { $0.id }) {
             followingSuggested = following
         }
-        settleMix()
     }
 
     /// Drops what is already loaded from anyone on the block list. The queries leave the same
@@ -743,6 +778,10 @@ struct FeedView: View {
     /// is newer than the answer, so that card keeps yours.
     @MainActor
     private func loadReactionsAndHallOfFame(_ ids: [String]) async {
+        defer {
+            reactionsKnown = true
+            settleMix()
+        }
         guard !ids.isEmpty else { return }
         let api = SupabaseAPI.shared
         let mineBefore = Dictionary(posts.map { ($0.id, $0.myReaction) }, uniquingKeysWith: { first, _ in first })
@@ -752,7 +791,6 @@ struct FeedView: View {
         async let people = api.fetchHallOfFamePeople(nightIds: ids)
         let (r, f, p) = await (reactions, flags, people)
         posts.apply(reactions: r, flags: f, people: p, asked: ids, mineBefore: mineBefore, stamps: stamps, me: api.userId)
-        settleMix()
     }
 
     @MainActor
@@ -868,12 +906,10 @@ extension FeedView {
     /// What the feed shows today, from what has loaded (`WeekFeedPlan`).
     fileprivate var weekPlan: WeekFeedPlan {
         let me = weekMeId
-        var mix = feedMix.mix
-        mix.people = mixPeople.map(\.id)
         let asked = WeekFeedInputs(nights: posts.map { $0.weekNight(me: me) }, mine: weekMine.map { $0.weekNight(me: me) },
                                    saved: weekSaved.places, index: WeekNightIndex.shared.nights, seen: weekSeen,
                                    catalog: Self.weekCatalog, seenAgain: hasMore ? [] : seenAgain.lineup,
-                                   seenLines: seenAgain.lines, mix: mix, recapClosed: recapIsClosed,
+                                   seenLines: seenAgain.lines, extra: feedMix.extra, recapClosed: recapIsClosed,
                                    finished: weekPaging.finished,
                                    now: Date(), calendar: .current)
         return lastWeekPlan.value(for: asked) { asked.plan() }
@@ -966,8 +1002,10 @@ extension FeedView {
                     WeekSeenStore.shared.markSeen(id)
                     seenAgain.saw(post)
                     feedMix.saw(id, in: week.items)
+                    if feedMix.extra?.content == .popular(id) { feedMix.saw(.popular, me: weekMeId) }
                     if id == posts.last?.id { loadMore() }
                 }
+                .onDisappear { feedMix.left(id) }
                 .onChange(of: post.comments) { _, _ in seenAgain.saw(post) }
                 #if DEBUG
                 .background {
@@ -975,6 +1013,33 @@ extension FeedView {
                 }
                 #endif
             }
+        case .people, .trending, .dayRow, .picks:
+            extraRow(item, week)
+        case .onThisDay:
+            if let n = week.onThisDay {
+                WeekOnThisDayCard(night: n, photoURL: weekCover(n.id)) {
+                    if let post = weekMine.first(where: { $0.id == n.id }) {
+                        FaceliftHaptics.play(.open)
+                        lastNight = LastNightRequest(nightDate: post.nightDate ?? "", posts: [post])
+                    }
+                }
+                .padding(.horizontal, 12 - Theme.pageEdge)
+                .padding(.top, 6)
+            }
+        case .caughtUp:
+            WeekCaughtUp(onExplore: onOpenExplore)
+        }
+    }
+
+    /// The feed's one extra, in its spot.
+    fileprivate func extraRow(_ item: WeekFeedItem, _ week: WeekFeedPlan) -> some View {
+        extraContent(item, week)
+            .onAppear { if let kind = feedMix.extra?.kind { feedMix.saw(kind, me: weekMeId) } }
+            .transition(.opacity)
+    }
+
+    @ViewBuilder private func extraContent(_ item: WeekFeedItem, _ week: WeekFeedPlan) -> some View {
+        switch item {
         case .dayRow:
             if let row = week.dayRow {
                 WeekLeadRow(kicker: row.kicker, title: row.title, line: row.line, photos: weekPhotos(row)) {
@@ -999,26 +1064,11 @@ extension FeedView {
                 withAnimation(.easeOut(duration: 0.2)) { feedMix.putAwayPeople(me: weekMeId) }
             })
         case .trending:
-            if case .crowd(let route)? = feedMix.mix.extra {
+            if case .trending(let route)? = feedMix.extra?.content {
                 FeedTrendingCard(route: route, onOpen: {
                     FaceliftHaptics.play(.logTap)
                     onOpenRoute(route)
                 })
-            }
-        case .lorePick:
-            if case .pick(let place)? = feedMix.mix.extra {
-                FeedPickRow(place: place, onOpen: { openOnMap(place) })
-            }
-        case .onThisDay:
-            if let n = week.onThisDay {
-                WeekOnThisDayCard(night: n, photoURL: weekCover(n.id)) {
-                    if let post = weekMine.first(where: { $0.id == n.id }) {
-                        FaceliftHaptics.play(.open)
-                        lastNight = LastNightRequest(nightDate: post.nightDate ?? "", posts: [post])
-                    }
-                }
-                .padding(.horizontal, 12 - Theme.pageEdge)
-                .padding(.top, 6)
             }
         case .picks:
             VStack(alignment: .leading, spacing: 0) {
@@ -1038,8 +1088,8 @@ extension FeedView {
             }
             .padding(.horizontal, -Theme.pageEdge)
             .padding(.top, 12)
-        case .caughtUp:
-            WeekCaughtUp(onExplore: onOpenExplore)
+        case .label, .night, .onThisDay, .caughtUp:
+            EmptyView()
         }
     }
 
@@ -1061,46 +1111,61 @@ extension FeedView {
         }
     }
 
-    /// The people in the feed's row. The ones you follow from it stay while it's here. Not while the
-    /// guide above is showing the same faces.
+    /// The people in the feed's row. The ones you follow from it stay while it's here.
     fileprivate var mixPeople: [SBProfile] {
-        if topCard == .guide, firstSteps.card?.question == .people { return [] }
-        let shown = Set(feedMix.mix.people)
+        guard case .people(let ids)? = feedMix.extra?.content else { return [] }
+        let shown = Set(ids)
         return suggested.filter { shown.contains($0.id) }
     }
 
-    /// Mixes in what has loaded, below what's been read (`FeedMix.settled`).
+    /// Gives the feed's spot to whoever's turn it is, from what has loaded (`FeedExtras`). Nothing to
+    /// do once this opening of the feed has its one.
     @MainActor
     fileprivate func settleMix() {
-        guard LaunchFlags.weekRhythm, !isLoading, !showsFirstRun else { return }
+        guard LaunchFlags.weekRhythm, !isLoading else { return }
+        #if DEBUG
+        // PR screenshots of the feed: only the nights they were given.
+        if ScreenshotHarness.feed != nil { return }
+        #endif
         let plan = weekPlan
         let me = weekMeId
         let followed = Set(followedIds.map { $0.lowercased() })
-        var new = FeedMix()
-        if !feedMix.isResting(me: me) {
-            let known = followed.union(followingSuggested).union(blocks.ids).union([me ?? ""])
-            new.people = FeedMix.people(suggested.map(\.id), leavingOut: known)
-        }
-        let fresh = FeedMix.newNights(in: plan.items)
-        new.popular = FeedMix.popular(posts.filter { fresh.contains($0.id) }.map { post in
+        let known = followed.union(followingSuggested).union(blocks.ids).union([me ?? ""])
+        let people = feedMix.isResting(me: me) ? [] : FeedMix.people(suggested.map(\.id), leavingOut: known)
+        let popular = FeedMix.popular(posts.filter {
+            FeedMix.canRaise($0.id, in: plan.items, reached: feedMix.reached)
+        }.map { post in
             let owner = post.ownerId?.lowercased()
             let friends = Set(post.reactions.map { $0.userId.lowercased() }).intersection(followed)
             return FeedMix.Buzz(id: post.id, nightDate: post.nightDate ?? "", isMine: owner == me?.lowercased(),
                                 total: post.likes - (post.likedByMe ? 1 : 0) + post.comments,
                                 friends: friends.filter { $0 != owner }.count)
         }, now: Date(), calendar: .current)
-        if let crowd = feedMix.crowd {
-            new.extra = FeedMix.extra(crowd: crowd, picks: plan.picks, nights: FeedMix.nights(in: plan.items).count)
+        let trending = FeedMix.trending(feedMix.crowd ?? [])
+        func state(_ known: Bool, _ has: Bool) -> FeedExtraState { has ? .ready : known ? .nothing : .waiting }
+        feedMix.choose([
+            .setup: setupState,
+            .people: feedMix.isResting(me: me) ? .nothing : state(suggestionsKnown, !people.isEmpty),
+            .popular: showsFirstRun ? .nothing : state(reactionsKnown, popular != nil),
+            .trending: state(feedMix.crowd != nil, trending != nil),
+            .day: state(true, !showsFirstRun && plan.dayRow != nil),
+            .picks: state(true, !plan.picks.isEmpty),
+        ], items: plan.items, finished: weekPaging.finished, me: me) { kind in
+            switch kind {
+            case .setup: return .setup
+            case .people: return .people(people)
+            case .popular: return popular.map { .popular($0) }
+            case .trending: return trending.map { .trending($0) }
+            case .day: return .day
+            case .picks: return .picks
+            }
         }
-        feedMix.settle(new, items: plan.items, me: me)
     }
 
-    /// Asks once what's trending around where you go out (`ExploreHome`, never where you are), only for
-    /// a feed long enough to show it.
+    /// Asks once what's trending around where you go out (`ExploreHome`, never where you are).
     @MainActor
     fileprivate func loadTrending() async {
-        guard LaunchFlags.weekRhythm, !showsFirstRun, weekOwn.loaded,
-              FeedMix.nights(in: weekPlan.items).count >= FeedMix.extraAfter else { return }
+        guard LaunchFlags.weekRhythm, weekOwn.loaded else { return }
         if feedMix.crowd == nil {
             let area = ExploreHome.make(own: weekMine).reach
             feedMix.crowd = await SupabaseAPI.shared.fetchCrowdRoutes(center: area.center).filter { area.includes($0) }

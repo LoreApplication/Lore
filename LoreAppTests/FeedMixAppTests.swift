@@ -2,7 +2,7 @@ import XCTest
 import LoreCore
 @testable import LoreApp
 
-/// What the phone keeps of the feed's mix, and what a trending night's card is made from. Offline.
+/// Whose turn the feed's one extra is on this phone, and what a trending night's card is made from. Offline.
 @MainActor
 final class FeedMixAppTests: XCTestCase {
     private let saturday = WeekShots.at(12, 19, 15, 40)
@@ -15,34 +15,108 @@ final class FeedMixAppTests: XCTestCase {
         return defaults
     }
 
-    private func settle(_ store: FeedMixStore, _ mix: FeedMix, me: String = "me", now: Date? = nil) {
-        store.settle(mix, items: feed, me: me, now: now ?? saturday, calendar: WeekShots.ny)
+    private func choose(_ store: FeedMixStore, _ ready: Set<FeedExtraKind>, waiting: Set<FeedExtraKind> = [], me: String = "me",
+                        now: Date? = nil) {
+        let states = Dictionary(uniqueKeysWithValues: FeedExtraKind.allCases.map { kind in
+            (kind, ready.contains(kind) ? FeedExtraState.ready : waiting.contains(kind) ? .waiting : .nothing)
+        })
+        store.choose(states, items: feed, finished: false, me: me, now: now ?? saturday) { kind in
+            switch kind {
+            case .setup: return .setup
+            case .people: return .people(["p"])
+            case .popular: return .popular("e")
+            case .trending: return .trending(FeedMixShot.route)
+            case .day: return .day
+            case .picks: return .picks
+            }
+        }
     }
 
-    func testTheDaysPopularNightIsTheSameOnTheNextLaunchAndForThisAccountOnly() {
+    /// Opens the feed anew on the same phone, scrolls to the extra, and says which it was.
+    private func open(_ defaults: UserDefaults, _ ready: Set<FeedExtraKind>, me: String = "me", scrolls: Bool = true) -> FeedExtraKind? {
+        let store = FeedMixStore(defaults: defaults)
+        choose(store, ready, me: me)
+        if scrolls, let kind = store.extra?.kind { store.saw(kind, me: me) }
+        return store.extra?.kind
+    }
+
+    func testEachOpeningHasOneAndTheNextComesTheNextTime() {
         let defaults = makeDefaults()
-        settle(FeedMixStore(defaults: defaults), FeedMix(popular: "d"))
-        let next = FeedMixStore(defaults: defaults)
-        settle(next, FeedMix(popular: "e"))
-        XCTAssertEqual(next.mix.popular, "d")
-        let other = FeedMixStore(defaults: defaults)
-        settle(other, FeedMix(), me: "someone else")
-        XCTAssertNil(other.mix.popular)
-        let tomorrow = FeedMixStore(defaults: defaults)
-        settle(tomorrow, FeedMix(popular: "e"), now: saturday.addingTimeInterval(86_400))
-        XCTAssertEqual(tomorrow.mix.popular, "e")
+        let all = Set(FeedExtraKind.allCases)
+        XCTAssertEqual((0..<7).map { _ in open(defaults, all) }, [.setup, .people, .popular, .trending, .day, .picks, .setup])
+        XCTAssertEqual(open(defaults, all, me: "someone else"), .setup, "each account has its own turns")
     }
 
-    func testCountsThatLandAfterYouScrolledWaitForThePull() {
+    func testOneNeverScrolledToKeepsItsTurn() {
+        let defaults = makeDefaults()
+        XCTAssertEqual(open(defaults, [.people, .picks], scrolls: false), .people)
+        XCTAssertEqual(open(defaults, [.people, .picks]), .people)
+        XCTAssertEqual(open(defaults, [.people, .picks]), .picks)
+    }
+
+    /// Nothing changes while the feed is open: not when another gets ready, and not when it's put away.
+    func testItNeverSwapsWhileTheFeedIsOpen() {
+        let store = FeedMixStore(defaults: makeDefaults())
+        choose(store, [.people, .picks])
+        choose(store, Set(FeedExtraKind.allCases))
+        XCTAssertEqual(store.extra?.kind, .people)
+        store.saw(.people, me: "me")
+        store.putAwayPeople(me: "me", now: saturday, calendar: WeekShots.ny)
+        XCTAssertNil(store.extra)
+        choose(store, [.picks])
+        XCTAssertNil(store.extra, "its spot stays empty until the next opening")
+        store.startOver()
+        choose(store, [.picks])
+        XCTAssertEqual(store.extra?.kind, .picks)
+    }
+
+    func testTheFirstInLineIsWaitedForAWhile() {
+        let store = FeedMixStore(defaults: makeDefaults())
+        choose(store, [.picks], waiting: [.people])
+        XCTAssertNil(store.extra)
+        choose(store, [.picks], waiting: [.people], now: saturday.addingTimeInterval(FeedExtras.patience))
+        XCTAssertEqual(store.extra?.kind, .picks)
+    }
+
+    func testItJoinsBelowWhatHasBeenRead() {
         let store = FeedMixStore(defaults: makeDefaults())
         store.saw("d", in: feed)
         store.saw("a", in: feed)
         XCTAssertEqual(store.reached, 4)
-        settle(store, FeedMix(people: ["p"], popular: "e"))
-        XCTAssertEqual(store.mix, FeedMix())
+        choose(store, [.people])
+        XCTAssertEqual(store.extra, FeedExtra(.people(["p"]), after: 4))
+    }
+
+    /// Pulling down opens the feed again; one not seen yet stays where it is.
+    func testAPullMovesOnOnlyFromOneThatWasSeen() {
+        let store = FeedMixStore(defaults: makeDefaults())
+        choose(store, [.people, .picks])
         store.startOver()
-        settle(store, FeedMix(people: ["p"], popular: "e"))
-        XCTAssertEqual(store.mix, FeedMix(people: ["p"], popular: "e"))
+        XCTAssertEqual(store.extra?.kind, .people)
+        store.saw(.people, me: "me")
+        store.startOver()
+        XCTAssertNil(store.extra)
+        choose(store, [.people, .picks])
+        XCTAssertEqual(store.extra?.kind, .picks)
+    }
+
+    func testComingBackAfterAWhileMovesOnOnlyFromTheTop() {
+        let store = FeedMixStore(defaults: makeDefaults())
+        choose(store, [.people, .picks])
+        store.saw("a", in: feed)
+        store.saw(.people, me: "me")
+        store.wentAway(now: saturday)
+        XCTAssertFalse(store.cameBack(items: feed, now: saturday.addingTimeInterval(60)))
+        XCTAssertEqual(store.extra?.kind, .people)
+        // Further down: what you're looking at doesn't move.
+        store.saw("d", in: feed)
+        store.left("a")
+        store.wentAway(now: saturday)
+        XCTAssertFalse(store.cameBack(items: feed, now: saturday.addingTimeInterval(3_600)))
+        store.saw("a", in: feed)
+        store.wentAway(now: saturday)
+        XCTAssertTrue(store.cameBack(items: feed, now: saturday.addingTimeInterval(3_600)))
+        XCTAssertNil(store.extra)
     }
 
     /// Offline, the crowd's answer is empty. Pulling down asks again; a real answer is kept.
@@ -59,9 +133,9 @@ final class FeedMixAppTests: XCTestCase {
     func testTheXPutsTheRowAwayForAWeek() {
         let defaults = makeDefaults()
         let store = FeedMixStore(defaults: defaults)
-        settle(store, FeedMix(people: ["p"]))
+        choose(store, [.people])
         store.putAwayPeople(me: "me", now: saturday, calendar: WeekShots.ny)
-        XCTAssertEqual(store.mix.people, [])
+        XCTAssertNil(store.extra)
         let next = FeedMixStore(defaults: defaults)
         XCTAssertTrue(next.isResting(me: "me", now: saturday.addingTimeInterval(6 * 86_400), calendar: WeekShots.ny))
         XCTAssertFalse(next.isResting(me: "me", now: saturday.addingTimeInterval(7 * 86_400), calendar: WeekShots.ny))

@@ -210,12 +210,12 @@ final class SeenAgainTests: XCTestCase {
     func testThePlentyCaseIsTheSameDownToTheLabel() {
         let ids = (0..<12).map { "n\($0)" }
         func items(_ again: [String]) -> [WeekFeedItem] {
-            WeekFeed.items(recent: ids, unseen: ["u"], publicNights: [], lens: .tonight, seenAgain: again, hasDayRow: true,
-                           hasOnThisDay: false, hasPicks: true, finished: true)
+            WeekFeed.items(recent: ids, unseen: ["u"], publicNights: [], seenAgain: again, extra: (.dayRow, 2),
+                           hasOnThisDay: false, finished: true)
         }
         let before = items([])
         let after = items(["s1", "s2"])
-        XCTAssertEqual(Array(after.prefix(before.count - 2)), Array(before.dropLast(2)))
-        XCTAssertEqual(after.suffix(2), before.suffix(2), "and it still ends in Explore")
+        XCTAssertEqual(Array(after.prefix(before.count - 1)), Array(before.dropLast(1)))
+        XCTAssertEqual(after.last, before.last, "and it still ends in Explore")
     }
 }

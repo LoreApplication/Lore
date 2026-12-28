@@ -251,36 +251,26 @@ final class WeekRhythmTests: XCTestCase {
         XCTAssertEqual(fri.recent.map(\.id), ["fri", "thu", "t"])
     }
 
-    func testTheFeedsOrderLabelsAndTheDayRowAfterTheSixthPost() {
-        let items = WeekFeed.items(recent: ["a", "b", "c"], unseen: ["d", "e"], publicNights: ["p1", "p2"], lens: .yourWeekend,
-                                   hasDayRow: true, hasOnThisDay: true, hasPicks: true, finished: true)
+    func testTheFeedsOrderAndLabels() {
+        let items = WeekFeed.items(recent: ["a", "b", "c"], unseen: ["d", "e"], publicNights: ["p1", "p2"],
+                                   extra: (.dayRow, 2), hasOnThisDay: true, finished: true)
         XCTAssertEqual(items, [
-            .label("latest"), .night(id: "a", band: .recent), .night(id: "b", band: .recent), .night(id: "c", band: .recent),
+            .label("latest"), .night(id: "a", band: .recent), .night(id: "b", band: .recent), .dayRow, .night(id: "c", band: .recent),
             .label("earlier \u{00B7} you haven't seen these"), .night(id: "d", band: .unseen), .night(id: "e", band: .unseen),
-            .label("from public nights near your places"), .night(id: "p1", band: .publicNights), .dayRow,
-            .night(id: "p2", band: .publicNights), .onThisDay, .picks, .caughtUp,
+            .label("from public nights near your places"), .night(id: "p1", band: .publicNights),
+            .night(id: "p2", band: .publicNights), .onThisDay, .caughtUp,
         ])
-        let thursday = WeekFeed.items(recent: ["a"], unseen: [], publicNights: [], lens: .savedPlaces,
-                                      hasDayRow: false, hasOnThisDay: false, hasPicks: false, finished: false)
+        let thursday = WeekFeed.items(recent: ["a"], unseen: [], publicNights: [], hasOnThisDay: false, finished: false)
         XCTAssertEqual(thursday, [.label("latest"), .night(id: "a", band: .recent)])
     }
 
     func testAnEmptyBandHasNoLabelAndAShortFeedStillEndsWarmly() {
-        let items = WeekFeed.items(recent: [], unseen: ["d"], publicNights: [], lens: .tonight,
-                                   hasDayRow: true, hasOnThisDay: false, hasPicks: true, finished: true)
-        XCTAssertEqual(items, [.label("earlier \u{00B7} you haven't seen these"), .night(id: "d", band: .unseen), .dayRow, .picks, .caughtUp])
-        // Nothing at all: never a dead end, and the day row never sits right under the lead.
-        let none = WeekFeed.items(recent: [], unseen: [], publicNights: [], lens: .tonight,
-                                  hasDayRow: true, hasOnThisDay: false, hasPicks: false, finished: true)
-        XCTAssertEqual(none, [.caughtUp])
-    }
-
-    func testTheDayRowIsNeverTwoInARow() {
-        let ids = (1...20).map { "n\($0)" }
-        let items = WeekFeed.items(recent: ids, unseen: [], publicNights: [], lens: .tonight,
-                                   hasDayRow: true, hasOnThisDay: false, hasPicks: false, finished: true)
-        XCTAssertEqual(items.filter { $0 == .dayRow }.count, 1)
-        XCTAssertEqual(items.firstIndex(of: .dayRow), 7)   // the label, six posts, then the row
+        let items = WeekFeed.items(recent: [], unseen: ["d"], publicNights: [], extra: (.dayRow, 2), hasOnThisDay: false, finished: true)
+        XCTAssertEqual(items, [.label("earlier \u{00B7} you haven't seen these"), .night(id: "d", band: .unseen), .dayRow, .caughtUp])
+        // Nothing at all: something to do, then the end.
+        XCTAssertEqual(WeekFeed.items(recent: [], unseen: [], publicNights: [], extra: (.picks, 2), hasOnThisDay: false, finished: true),
+                       [.picks, .caughtUp])
+        XCTAssertEqual(WeekFeed.items(recent: [], unseen: [], publicNights: [], hasOnThisDay: false, finished: true), [.caughtUp])
     }
 
     // MARK: - The feed never runs out
@@ -313,15 +303,15 @@ final class WeekRhythmTests: XCTestCase {
             }
         }
         XCTAssertLessThan(guardCount, 100, "the feed never ended")
-        let items = WeekFeed.items(recent: recent, unseen: [], publicNights: publicIds, lens: .tonight, hasDayRow: true,
-                                   hasOnThisDay: !extrasFail, hasPicks: !extrasFail, finished: paging.finished)
+        let items = WeekFeed.items(recent: recent, unseen: [], publicNights: publicIds, extra: (.picks, 2),
+                                   hasOnThisDay: !extrasFail, finished: paging.finished)
         return (loads, items)
     }
 
     func testDeepScrollingKeepsGoingThroughEverySourceToTheEnd() {
         let run = runFeed(friendPages: [20, 20, 5], publicPages: [10, 3], publicFails: false, extrasFail: false)
         XCTAssertEqual(run.loads, [.friends, .friends, .friends, .publicNights, .publicNights, .extras])
-        XCTAssertEqual(run.end.suffix(3), [.onThisDay, .picks, .caughtUp])
+        XCTAssertEqual(run.end.suffix(2), [.onThisDay, .caughtUp])
         XCTAssertEqual(run.end.filter { if case .night = $0 { return true }; return false }.count, 58)
     }
 
@@ -334,7 +324,7 @@ final class WeekRhythmTests: XCTestCase {
     func testFollowingNobodyStillReachesPlacesAndTheEnd() {
         let run = runFeed(friendPages: [], publicPages: [], publicFails: false, extrasFail: false)
         XCTAssertEqual(run.loads, [.friends, .publicNights, .extras])
-        XCTAssertEqual(run.end, [.onThisDay, .picks, .caughtUp])
+        XCTAssertEqual(run.end, [.picks, .onThisDay, .caughtUp])
     }
 
     func testAFailedFriendsPageWaitsForARetry() {
@@ -662,7 +652,7 @@ final class WeekRhythmTests: XCTestCase {
         XCTAssertFalse(plan.items.contains(.night(id: "ava", band: .recent)), "the recap's tiles aren't repeated")
         XCTAssertTrue(plan.items.contains(.night(id: "o1", band: .unseen)), "last week's, and not a tile")
         XCTAssertEqual(plan.onThisDay?.id, "y1")
-        XCTAssertEqual(plan.items.suffix(3), [.onThisDay, .picks, .caughtUp])
+        XCTAssertEqual(plan.items.suffix(2), [.onThisDay, .caughtUp])
         XCTAssertEqual(plan.picks.map(\.name), ["Dante", "Via Carota"], "picks in the neighbourhoods you go to")
         XCTAssertEqual(plan.pickWhy["dante"], "Lore pick")
     }
@@ -674,7 +664,7 @@ final class WeekRhythmTests: XCTestCase {
                        mine: [night("m", "Noah", "Mine", "2026-12-12", mine: true, stops: [stop("Smalls", "West Village")], score: 7)],
                        saved: [WeekPlace(name: "Joe's Pub"), WeekPlace(name: "Bar Pisellino")], index: routes, seen: ["r1"],
                        catalog: catalog, seenAgain: ["r1"], seenLines: ["r1": "1 new comment"],
-                       mix: FeedMix(people: ["p"]), finished: true, now: now, calendar: calendar)
+                       extra: FeedExtra(.people(["p"])), finished: true, now: now, calendar: calendar)
     }
 
     func testTheFeedsPlanIsMadeOnceForTheSameFeed() {
@@ -723,9 +713,11 @@ final class WeekRhythmTests: XCTestCase {
             ("the catalog", changed { $0.catalog.removeLast() }),
             ("the day's seen order", changed { $0.seenAgain = [] }),
             ("what's new on one", changed { $0.seenLines = [:] }),
-            ("people in the mix", changed { $0.mix.people = [] }),
-            ("the popular night", changed { $0.mix.popular = "j" }),
-            ("the pick", changed { $0.mix.extra = .pick(Self.catalog[0]) }),
+            ("people in the mix", changed { $0.extra = nil }),
+            ("the popular night", changed { $0.extra = FeedExtra(.popular("j")) }),
+            ("the shelf", changed { $0.extra = FeedExtra(.picks) }),
+            ("the extra further down", changed { $0.extra = FeedExtra(.people(["p"]), after: 3) }),
+            ("the recap closed", changed { $0.recapClosed = true }),
             ("the end of the pages", changed { $0.finished = false }),
             ("the next day", Self.inputs(now: Self.thursday.addingTimeInterval(11 * 3600))),
             ("another time zone", Self.inputs(calendar: paris)),

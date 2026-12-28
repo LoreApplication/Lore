@@ -73,6 +73,8 @@ struct FeedView: View {
     @State private var countsLoading = false
     @StateObject private var weekSaved = WeekSavedPlaces()
     @State private var weekShare: FeedPost? = nil
+    /// Today's plan, made again only when something it's made from is different.
+    @State private var lastWeekPlan = LastAnswer<WeekFeedInputs, WeekFeedPlan>()
     /// What's mixed in among the nights (FeedMixViews.swift).
     @StateObject private var feedMix = FeedMixStore()
     /// The guide and the first night's outline (FirstStepsViews.swift).
@@ -834,24 +836,14 @@ extension FeedView {
     /// What the feed shows today, from what has loaded (`WeekFeedPlan`).
     fileprivate var weekPlan: WeekFeedPlan {
         let me = weekMeId
-        let mine = WeekFeedPlan.ranked(weekMine.map { $0.weekNight(me: me) })
-        let index = WeekNightIndex.shared
-        // Written out: as one expression the compiler gives up on it.
-        var knownAreas: [String: String] = [:]
-        for night in index.nights {
-            for stop in night.stops where knownAreas[stop.key] == nil { knownAreas[stop.key] = stop.area }
-        }
-        var saved: [WeekPlace] = []
-        for p in weekSaved.places {
-            let area: String? = p.area ?? knownAreas[p.key]
-            saved.append(WeekPlace(name: p.name, area: area, latitude: p.latitude, longitude: p.longitude))
-        }
         var mix = feedMix.mix
         mix.people = mixPeople.map(\.id)
-        return WeekFeedPlan.make(nights: posts.map { $0.weekNight(me: me) }, mine: mine, saved: saved, seen: weekSeen,
-                                 publicNights: [], catalog: Self.weekCatalog, trend: nil,
-                                 seenAgain: hasMore ? [] : seenAgain.lineup, seenLines: seenAgain.lines, mix: mix,
-                                 finished: weekPaging.finished, now: Date(), calendar: .current)
+        let asked = WeekFeedInputs(nights: posts.map { $0.weekNight(me: me) }, mine: weekMine.map { $0.weekNight(me: me) },
+                                   saved: weekSaved.places, index: WeekNightIndex.shared.nights, seen: weekSeen,
+                                   catalog: Self.weekCatalog, seenAgain: hasMore ? [] : seenAgain.lineup,
+                                   seenLines: seenAgain.lines, mix: mix, finished: weekPaging.finished,
+                                   now: Date(), calendar: .current)
+        return lastWeekPlan.value(for: asked) { asked.plan() }
     }
 
     /// A night's cover, from the loaded cards or your own nights.

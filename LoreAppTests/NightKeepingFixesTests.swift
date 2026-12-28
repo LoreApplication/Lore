@@ -28,6 +28,32 @@ final class NightKeepingFixesTests: XCTestCase {
         XCTAssertFalse(LastNightReminderScheduler.loggedNightDates([night], calendar: newYork, defaults: defaults).contains("2026-12-05"))
     }
 
+    /// `RootView` keeps the answer: anything it depends on makes a different key.
+    func testTheKeptLoggedNightsAreAskedAgain() throws {
+        typealias Key = LastNightReminderScheduler.LoggedNightsKey
+        let name = "reminder-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { UserDefaults().removePersistentDomain(forName: name) }
+        var newYork = Calendar(identifier: .gregorian), tokyo = newYork
+        newYork.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        tokyo.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let model = AppModel()
+        let first = Key(revision: model.dbRevision, calendar: newYork, defaults: defaults)
+        XCTAssertEqual(first, Key(revision: model.dbRevision, calendar: newYork, defaults: defaults))
+        XCTAssertNotEqual(first, Key(revision: model.dbRevision, calendar: tokyo, defaults: defaults))
+        // A night added, its date changed, then deleted.
+        var keys = [first]
+        for change in [{ model.db.evenings["n1"] = Evening(id: "n1", title: "", person: "", date: "2026-12-05", stopIds: []) },
+                       { model.db.evenings["n1"]?.date = "2026-12-04" }, { model.db.evenings["n1"] = nil }] {
+            change()
+            let next = Key(revision: model.dbRevision, calendar: newYork, defaults: defaults)
+            XCTAssertFalse(keys.contains(next))
+            keys.append(next)
+        }
+        LastNightReminderScheduler.nightLogged(date: "2026-12-05", id: "n1", calendar: newYork, defaults: defaults)
+        XCTAssertNotEqual(keys.last, Key(revision: model.dbRevision, calendar: newYork, defaults: defaults))
+    }
+
     // MARK: Edit Night
 
     func testANightAlwaysHasAName() {

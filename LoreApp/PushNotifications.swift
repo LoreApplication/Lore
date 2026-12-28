@@ -516,6 +516,20 @@ enum LastNightReminderScheduler {
         })
     }
 
+    /// What `loggedNightDates` is worked out from, for `LastAnswer`: `revision` goes up with every
+    /// change to the nights (`AppModel.dbRevision`).
+    struct LoggedNightsKey: Equatable {
+        let revision: Int
+        let kept: [String: String]
+        let calendar: Calendar
+
+        init(revision: Int, calendar: Calendar, defaults: UserDefaults = .standard) {
+            self.revision = revision
+            self.calendar = calendar
+            kept = defaults.dictionary(forKey: LastNightReminderScheduler.loggedNightsKey) as? [String: String] ?? [:]
+        }
+    }
+
     private static let loggedNightsKey = "lore.lastNightReminder.loggedNights"
 
     /// The reminder for leaving the app at `now`, or nil when it's not during a night out,

@@ -3095,6 +3095,8 @@ struct RootView: View {
     @State private var tab: AppTab = .feed
     /// Profile v2: Activity is open on top of Feed (from Feed's bell). Never set without it.
     @State private var activityOpen = false
+    /// Asked several times each time this draws.
+    @State private var lastLoggedDates = LastAnswer<LastNightReminderScheduler.LoggedNightsKey, Set<String>>()
     /// Which tabs the bar shows, and the Activity bell (LoreCore's MainNav, from the launch flags).
     private let mainNav = MainNav()
     @State private var showAddFlow = false
@@ -4283,7 +4285,10 @@ struct RootView: View {
 
     /// The nights (evenings) already logged, for the reminder.
     private var loggedNightDates: Set<String> {
-        LastNightReminderScheduler.loggedNightDates(model.db.evenings.values, calendar: .current)
+        let calendar = Calendar.current
+        return lastLoggedDates.value(for: .init(revision: model.dbRevision, calendar: calendar)) {
+            LastNightReminderScheduler.loggedNightDates(model.db.evenings.values, calendar: calendar)
+        }
     }
 
     /// "Rank it too": if you already ranked this night (another device, a reinstall), compare

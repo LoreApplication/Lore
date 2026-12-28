@@ -1,4 +1,5 @@
 import XCTest
+import LoreCore
 import SwiftUI
 @testable import LoreApp
 

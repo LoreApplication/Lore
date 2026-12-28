@@ -82,6 +82,8 @@ stop-search-map stop-search-map-dark
 night-card night-card-dark night-card-plain night-card-plain-dark
 night night-dark night-friend night-friend-dark night-public night-public-dark night-gone night-gone-dark
 night-page night-page-dark night-page-details night-page-details-dark lists-dark
+night-page-favorite night-page-favorite-dark night-page-split night-page-split-dark night-page-draws night-page-draws-dark
+year-awards year-awards-dark year-awards-few year-awards-few-dark year-awards-image year-awards-image-dark
 lists-map lists-map-dark lists-ten-dark lists-ten-dark@2 lists-detail-empty-dark lists-detail-dark lists-add-places-dark lists-want-to-try lists-want-to-try-dark
 place-photos place-photos-dark place-map place-map-dark place-new place-new-dark place-unknown place-unknown-dark place-venue place-venue-dark place-venue@2
 feed-cards feed-cards-dark night-page-scrolled night-page-scrolled-dark profile-v2-nights-dark activity-requests-dark

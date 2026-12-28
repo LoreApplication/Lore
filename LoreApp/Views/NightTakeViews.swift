@@ -198,6 +198,58 @@ struct NightTakesPanel: View {
     }
 }
 
+// MARK: - The night's favorite
+
+/// "Everyone's favorite: Smalls", over the night's map (`NightFavorite`). Nothing is asked for it, and
+/// it takes no room when there's nothing to say.
+struct NightFavoriteLine: View {
+    let favorite: NightFavorite?
+
+    var body: some View {
+        if let favorite {
+            text(favorite)
+                .font(Facelift.Fonts.serif(20, relativeTo: .title3))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel(favorite.line)
+                .accessibilityIdentifier("night.favorite")
+                .transition(.opacity)
+        }
+    }
+
+    private func text(_ favorite: NightFavorite) -> Text {
+        let parts = favorite.parts
+        var out = Text(parts.lead + " ").foregroundColor(Theme.text)
+        for (i, stop) in parts.stops.enumerated() {
+            if i > 0 { out = out + Text(" and ").foregroundColor(Theme.text) }
+            out = out + Text(stop).foregroundStyle(Facelift.Gradients.text)
+        }
+        return out
+    }
+}
+
+/// The favorite on a friend's night: only for the people on it.
+struct NightFavoriteSection: View {
+    let nightId: String
+    let role: NightTakes.Role
+    /// The night's "with" line, for whether everyone on it is on Lore.
+    let withText: String?
+    @State private var favorite: NightFavorite?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NightFavoriteLine(favorite: favorite).padding(.top, favorite == nil ? 0 : Theme.spaceXL)
+        }
+        .task(id: nightId) {
+            guard role != .none else { return }
+            let found = await SupabaseAPI.shared.fetchNightFavorite(nightId: nightId, withText: withText)
+            guard !Task.isCancelled else { return }
+            withAnimation(MotionEnv.still || reduceMotion ? nil : .easeOut(duration: 0.25)) { favorite = found }
+        }
+    }
+}
+
 // MARK: - Screenshots
 
 #if DEBUG

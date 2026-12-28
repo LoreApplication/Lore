@@ -741,6 +741,8 @@ final class AuthModel: ObservableObject {
         WeekSeenStore.shared.clear()
         SeenAgainStore.shared.clear()
         ExploreLeadStore.shared.clear()
+        // The nights that have drawn themselves on their maps.
+        DrawnNightsStore.shared.clear()
         // The plans you sent and joined.
         WeekPlans.shared.clear()
         // The nights and plans the Home Screen widget draws.

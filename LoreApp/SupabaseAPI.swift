@@ -8461,6 +8461,53 @@ extension SupabaseAPI {
         }
     }
 
+    /// The stop the people on a night agree on (`NightFavorite`), from what you can already read: who's
+    /// on it (`compare_night`, which answers only the people on it), the stops they starred on their own
+    /// nights (row security leaves out any you can't open) and the favorites on their takes. Nil when
+    /// there's nothing to say, or any part of it can't be read. `rows`: `compareNight`'s, when the
+    /// screen has them already.
+    func fetchNightFavorite(nightId: String, withText: String?, rows known: [SBCompareRow]? = nil) async -> NightFavorite? {
+        guard isLoggedIn, let me = userId?.lowercased(), SupabaseAPI.isUUID(nightId) else { return nil }
+        var found = known
+        if found == nil { found = try? await compareNight(nightId: nightId) }
+        guard let rows = found, rows.contains(where: { $0.userId?.lowercased() == me }) else { return nil }
+        let ids = Set(rows.compactMap { $0.userId?.lowercased() })
+        let copies = rows.compactMap { row -> (userId: String, nightId: String)? in
+            guard !row.isAnonymous, let user = row.userId, let night = row.nightId, !isBlocked(user) else { return nil }
+            return (user, night)
+        }
+        // Only one person on it: nobody to agree with.
+        guard ids.count > 1 else { return nil }
+        let nights = Set(copies.map { $0.nightId.lowercased() } + [nightId.lowercased()]).sorted()
+        struct Row: Decodable {
+            let night_id: String
+            let name: String
+            let highlight: Bool
+            let place_kind: String?
+        }
+        guard let data = try? await call("/rest/v1/stops", params: [
+            "night_id": "in.(\(nights.joined(separator: ",")))",
+            "select": "night_id,name,highlight,place_kind", "order": "sort_order.asc"
+        ]), let stops = try? decode([Row].self, data) else { return nil }
+        let open = stops.filter { $0.place_kind != "private" }
+        var takes: [NightTake] = []
+        switch try? await fetchNightTakes(nightId: nightId) {
+        case .everyone(let all)?: takes = all
+        case .mineOnly(let mine)?: takes = [mine].compactMap { $0 }
+        default: break
+        }
+        let picks = NightFavorite.picks(
+            copies: copies, stars: open.filter(\.highlight).map { NightFavorite.Star(nightId: $0.night_id, stop: $0.name) },
+            takes: takes.filter { ids.contains($0.userId) && !isBlocked($0.userId) }.compactMap { take in
+                take.favoriteStop.map { NightFavorite.Pick(userId: take.userId, stop: $0) }
+            })
+        // A server that doesn't list who hasn't ranked it (no `status`) can't say it's everyone.
+        let allKnown = rows.allSatisfy { $0.status != nil && !$0.isAnonymous }
+            && NightFavorite.namesOnlyAccounts(withText, others: ids.count - 1)
+        return NightFavorite.of(stops: open.filter { $0.night_id.lowercased() == nightId.lowercased() }.map(\.name),
+                                picks: picks, people: ids.count, allKnown: allKnown)
+    }
+
     /// Adds or changes your take on a night you're tagged on. No link's token goes with it, so the
     /// server refuses anyone who isn't on the night.
     func addNightTake(nightId: String, gut: ClipGut, favoriteStop: String?) async throws -> ClipTakeResult {

@@ -1157,7 +1157,12 @@ struct ScreenshotHarness: View {
                    .init(coordinate: at(0.011, 0.004), strength: 1), .init(coordinate: at(-0.002, -0.012), strength: 1)],
             crowdRoutes: [.init(stops: [ExploreStop(name: "Dumpling House", coordinate: dumplings),
                                         ExploreStop(name: "Corner Bar", coordinate: bar)],
-                                bucket: "10+", title: "Dinner, then a bar")])
+                                bucket: "10+", title: "Dinner, then a bar")],
+            loved: CityPulse(area: "West Village", places: [
+                .init(name: "Dante", coordinate: ExploreCoordinate(latitude: 40.7289, longitude: -74.0016)),
+                .init(name: "Bar Pisellino", coordinate: ExploreCoordinate(latitude: 40.7323, longitude: -74.0036)),
+                .init(name: "Employees Only", coordinate: ExploreCoordinate(latitude: 40.7337, longitude: -74.0060)),
+            ]))
     }
 
     /// The made-up account (`feed-own*`): its id, and its own night from last night.

@@ -736,6 +736,7 @@ final class AuthModel: ObservableObject {
         WeekNightIndex.shared.clear()
         // Friends' nights and photos kept for the place pages and Lists.
         PlaceNightsStore.shared.clear()
+        VenueStore.shared.clear()
         // The friends' nights this account has scrolled past, and what was on them.
         WeekSeenStore.shared.clear()
         SeenAgainStore.shared.clear()

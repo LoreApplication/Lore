@@ -80,6 +80,14 @@ What is rising within 25 km, strongest first. The centre is first rounded to 0.1
 
 Word them without numbers, as in the mockups: "Clubs are up this week", "Greenpoint is new this month". **Areas are cities or boroughs today**, because `stops.area` holds "Brooklyn, NY". Saving `placemark.subLocality` in the app would give real neighborhoods with no change here. There is no rooftop category and no weekday trend ("Thursday is the new Friday").
 
+## `city_pulse(p_lat, p_lng, p_limit = 30)` and `venue_goes_with(p_venue_id)`
+
+Added for 1.1 in `supabase/migrations/20261228121000_venue_pages.sql` (not applied yet), with the same rows as `popular_spots` and everything under "What counts". Their minimums are hard floors: `algo_params` can raise them, never lower them, the 2 dates and 2 outings too.
+
+- **`city_pulse`**: places within 2.5 km that at least 5 other people loved in the last 7 days, on 2 dates and 2 outings, each night 24 hours old, and only while there are 20 people and 40 nights within 25 km that week. The app asks with a neighborhood's middle and keeps the first 3 in that neighborhood.
+- **`venue_goes_with`**: up to 3 places that at least 3 other people went right before, or right after, an active venue in the last month, on 2 dates and 2 outings, with 5 people at each of the two places.
+- **`venue_month_total(p_venue_id, p_month)`** is for Lore only (`service_role`): see docs/venue-pilot.md.
+
 ## What counts
 
 - **Different people, never logs.** You are never one of them, so 3 means 3 others.

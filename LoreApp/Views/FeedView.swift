@@ -673,7 +673,7 @@ struct FeedView: View {
             // Together: the cards' counts, the hints, and your own nights, so Monday's recap can say
             // your night's rank from the start.
             async let hints: Void = loadEngagement()
-            async let mine: Void = loadWeekMine()
+            async let mine: Void = loadWeekMine(always: showsRefresh)
             await loadSocial()
             await hints
             await mine
@@ -1076,11 +1076,12 @@ extension FeedView {
         seenAgain.build(seen: weekPlan.seenBefore, posts: posts, mine: weekMine, me: weekMeId)
     }
 
-    /// Your own nights, again on each load of the feed: a night logged or deleted since counts.
+    /// Your own nights, again on each load of the feed: a night logged or deleted since counts. Not
+    /// when nothing changed and they were just read, unless you pulled to refresh (`always`).
     @MainActor
-    fileprivate func loadWeekMine() async {
+    fileprivate func loadWeekMine(always: Bool = false) async {
         guard LaunchFlags.weekRhythm, SupabaseAPI.shared.isLoggedIn else { return }
-        await weekOwn.refresh()
+        if always { await weekOwn.refresh() } else { await weekOwn.refreshIfNeeded() }
     }
 }
 

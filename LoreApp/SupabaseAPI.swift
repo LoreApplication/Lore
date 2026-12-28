@@ -1987,7 +1987,23 @@ final class SupabaseAPI {
         return outcome
     }
 
+    private let nightWritesLock = NSLock()
+    private var nightWritesDone = 0
+    /// How many requests that may have changed your nights have ended, whichever way: one with no
+    /// answer may still have landed.
+    var nightWrites: Int { nightWritesLock.withLock { nightWritesDone } }
+
+    /// A read of your nights made now, to compare with the last one (`OwnNightsRead`).
+    func ownNightsRead(now: Date = Date(), calendar: Calendar = .current) -> OwnNightsRead {
+        OwnNightsRead(account: userId, writes: nightWrites, now: now, calendar: calendar)
+    }
+
     private func sendOnce(_ rq: URLRequest, upload: Data? = nil, label: String) async throws -> (Data, URLResponse) {
+        defer {
+            if OwnNightsRead.mayChange(method: rq.httpMethod ?? "GET", path: rq.url?.path ?? "") {
+                nightWritesLock.withLock { nightWritesDone += 1 }
+            }
+        }
         let result: (Data, URLResponse)
         do {
             if let body = upload {

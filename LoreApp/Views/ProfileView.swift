@@ -179,7 +179,7 @@ struct ProfileView: View {
             if done && fixture == nil { dismissGetStarted() }
         }
         .task(id: visit) { if fixture == nil { await profile.load() } }
-        .task(id: visit) { if fixture == nil { await history.load() } }
+        .task(id: visit) { if fixture == nil { await history.loadIfNeeded() } }
         .task(id: visit) {
             guard fixture == nil else { return }
             privacy.watchRequests()

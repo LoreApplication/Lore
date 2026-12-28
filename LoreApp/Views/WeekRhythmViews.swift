@@ -817,10 +817,21 @@ final class WeekOwnNights: ObservableObject {
     var fetch: () async throws -> [SBNight] = { try await SupabaseAPI.shared.fetchMyNights() }
     var details: ([SBNight]) async -> [SBNight] = { await SupabaseAPI.shared.withCardDetails($0) }
 
+    /// The read `posts` came from. Nil after one that failed.
+    private var read: OwnNightsRead?
+
+    /// Coming back to the feed: nothing to ask for while the last answer still does.
+    func refreshIfNeeded(now: Date = Date(), calendar: Calendar = .current) async {
+        if loaded, let read, read.stillDoes(for: SupabaseAPI.shared.ownNightsRead(now: now, calendar: calendar)) { return }
+        await refresh(now: now, calendar: calendar)
+    }
+
     /// A failed read keeps what was there.
     func refresh(now: Date = Date(), calendar: Calendar = .current) async {
         latest += 1
         let turn = latest
+        let asking = SupabaseAPI.shared.ownNightsRead(now: now, calendar: calendar)
+        read = nil
         guard let rows = try? await fetch() else { return }
         // Your name and the photos, only for the nights a card can show: `fetchMyNights` has neither,
         // so On this day opened your night as "someone"'s, with no photos.
@@ -829,6 +840,8 @@ final class WeekOwnNights: ObservableObject {
         let byId = Dictionary(full.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         posts = rows.map { (byId[$0.id] ?? $0).toFeedPost(now: now) }
         loaded = true
+        // Missing a name or its photos, it's asked for again next time.
+        if full.allSatisfy({ $0.users != nil && $0.nightPhotos != nil }) { read = asking }
     }
 
     /// The photos' links signed again, for the ones that run out while the feed is open.

@@ -401,8 +401,15 @@ struct NightRouteMapCard: View {
         let points = placed.map(\.at)
         let replay = NightReplay(stops: placed.count)
         let waits = waitsToDraw(replay)
-        TimelineView(.animation(paused: started == nil)) { context in
-            ground(placed, points: points, replay: replay, seconds: seconds(at: context.date, waits: waits))
+        GeometryReader { geo in
+            // Outside the clock: each name's side is settled once and never moves during a replay.
+            let at = Self.screenPoints(points, in: geo.size)
+            let sides = NightMapLabels.sides(pins: at, widths: placed.map { NightMapPin.labelWidth($0.venue.name) },
+                                             width: Double(geo.size.width), height: Double(geo.size.height))
+            TimelineView(.animation(paused: started == nil)) { context in
+                ground(placed, points: points, at: at, sides: sides, replay: replay,
+                       seconds: seconds(at: context.date, waits: waits))
+            }
         }
         .frame(height: Self.height)
         .frame(maxWidth: .infinity)
@@ -424,6 +431,15 @@ struct NightRouteMapCard: View {
             if !Task.isCancelled { started = nil }
         }
         .onDisappear { started = nil }
+    }
+
+    /// Where the stops are on the card, which shows `region` whole.
+    static func screenPoints(_ points: [CLLocationCoordinate2D], in size: CGSize) -> [CirclePoint] {
+        let region = region(points)
+        return NightMapLabels.points(points.map { (latitude: $0.latitude, longitude: $0.longitude) },
+                                     center: (latitude: region.center.latitude, longitude: region.center.longitude),
+                                     latitudeSpan: region.span.latitudeDelta, longitudeSpan: region.span.longitudeDelta,
+                                     width: Double(size.width), height: Double(size.height))
     }
 
     // MARK: The night draws itself
@@ -482,33 +498,30 @@ struct NightRouteMapCard: View {
     }
 
     @ViewBuilder
-    private func ground(_ placed: [PlacedStop], points: [CLLocationCoordinate2D], replay: NightReplay,
-                        seconds: Double) -> some View {
+    private func ground(_ placed: [PlacedStop], points: [CLLocationCoordinate2D], at: [CirclePoint],
+                        sides: [NightMapLabels.Side], replay: NightReplay, seconds: Double) -> some View {
         #if DEBUG
         if drawn {
-            drawnMap(placed, region: Self.region(points), replay: replay, seconds: seconds)
+            drawnMap(placed, at: at, sides: sides, replay: replay, seconds: seconds)
         } else {
-            liveMap(placed, points: points, replay: replay, seconds: seconds)
+            liveMap(placed, points: points, sides: sides, replay: replay, seconds: seconds)
         }
         #else
-        liveMap(placed, points: points, replay: replay, seconds: seconds)
+        liveMap(placed, points: points, sides: sides, replay: replay, seconds: seconds)
         #endif
     }
 
     /// One stop has no route to follow: its pin pops in on its own, as before.
-    private func pin(_ stop: PlacedStop, _ i: Int, replay: NightReplay, seconds: Double) -> some View {
-        NightMapPin(number: stop.number, name: stop.venue.name, photoURL: photos[stop.venue.id],
+    private func pin(_ stop: PlacedStop, _ i: Int, side: NightMapLabels.Side, replay: NightReplay,
+                     seconds: Double) -> some View {
+        NightMapPin(number: stop.number, name: stop.venue.name, photoURL: photos[stop.venue.id], label: side,
                     settled: replay.plays ? replay.settled(i, at: seconds) : nil)
     }
 
     #if DEBUG
-    private func drawnMap(_ placed: [PlacedStop], region: MKCoordinateRegion, replay: NightReplay,
-                          seconds: Double) -> some View {
+    private func drawnMap(_ placed: [PlacedStop], at: [CirclePoint], sides: [NightMapLabels.Side],
+                          replay: NightReplay, seconds: Double) -> some View {
         GeometryReader { geo in
-            let at = placed.map { stop in
-                CGPoint(x: geo.size.width * (0.5 + (stop.at.longitude - region.center.longitude) / region.span.longitudeDelta),
-                        y: geo.size.height * (0.5 - (stop.at.latitude - region.center.latitude) / region.span.latitudeDelta))
-            }
             ZStack {
                 Facelift.Colors.card
                 // Streets.
@@ -524,21 +537,22 @@ struct NightRouteMapCard: View {
                 }
                 .stroke(Facelift.Colors.glassLine, lineWidth: 2)
                 Path { path in
-                    path.addLines(RouteTrim.points(at.map { CirclePoint(x: Double($0.x), y: Double($0.y)) },
+                    path.addLines(RouteTrim.points(at,
                                                    head: replay.head(at: seconds)).map { CGPoint(x: $0.x, y: $0.y) })
                 }
                     .stroke(faceliftRGB(FaceliftPalette.pastel[0].hex),
                             style: StrokeStyle(lineWidth: 3.5, lineCap: .round, dash: [0.5, 8]))
                 ForEach(Array(placed.enumerated()), id: \.element.id) { i, stop in
-                    pin(stop, i, replay: replay, seconds: seconds).position(at[i])
+                    pin(stop, i, side: sides[i], replay: replay, seconds: seconds)
+                        .position(x: CGFloat(at[i].x), y: CGFloat(at[i].y))
                 }
             }
         }
     }
     #endif
 
-    private func liveMap(_ placed: [PlacedStop], points: [CLLocationCoordinate2D], replay: NightReplay,
-                         seconds: Double) -> some View {
+    private func liveMap(_ placed: [PlacedStop], points: [CLLocationCoordinate2D], sides: [NightMapLabels.Side],
+                         replay: NightReplay, seconds: Double) -> some View {
         let line = RouteTrim.points(points.map { CirclePoint(x: $0.longitude, y: $0.latitude) },
                                     head: replay.head(at: seconds))
             .map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }
@@ -550,7 +564,7 @@ struct NightRouteMapCard: View {
             }
             ForEach(Array(placed.enumerated()), id: \.element.id) { i, stop in
                 Annotation("", coordinate: stop.at, anchor: .center) {
-                    pin(stop, i, replay: replay, seconds: seconds)
+                    pin(stop, i, side: sides[i], replay: replay, seconds: seconds)
                 }
                 .annotationTitles(.hidden)
             }
@@ -567,6 +581,8 @@ struct NightMapPin: View {
     let number: Int
     let name: String
     var photoURL: String? = nil
+    /// Where the name goes, clear of the other pins.
+    var label: NightMapLabels.Side = .below
     var settled: Double? = nil
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.faceliftReduceMotion) private var reduceOverride
@@ -590,6 +606,12 @@ struct NightMapPin: View {
     static func settlingScale(_ settled: Double) -> CGFloat { 1.35 - 0.35 * CGFloat(settled) }
 
     private static let photoSide: CGFloat = 34
+
+    /// The name's label, edge to edge.
+    static func labelWidth(_ name: String) -> Double {
+        let font = UIFont.systemFont(ofSize: 11, weight: .semibold)
+        return Double((name as NSString).size(withAttributes: [.font: font]).width.rounded(.up)) + 16
+    }
 
     private var disc: some View {
         Text("\(number)")
@@ -632,17 +654,19 @@ struct NightMapPin: View {
                 disc
             }
         }
-        .overlay(alignment: .bottom) {
-            Text(name)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(Facelift.Colors.text)
-                .lineLimit(1)
-                .padding(.horizontal, 8)
-                .frame(height: 20)
-                .background(.ultraThinMaterial, in: Capsule())
-                .background(Facelift.Colors.glass, in: Capsule())
-                .fixedSize()
-                .offset(y: 18)
+        .overlay {
+            if label != .hidden {
+                Text(name)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(Facelift.Colors.text)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .frame(height: CGFloat(NightMapLabels.height))
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .background(Facelift.Colors.glass, in: Capsule())
+                    .fixedSize()
+                    .offset(y: CGFloat(label == .below ? NightMapLabels.offset : -NightMapLabels.offset))
+            }
         }
     }
 }

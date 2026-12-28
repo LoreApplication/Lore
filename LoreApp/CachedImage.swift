@@ -139,9 +139,11 @@ enum PhotoLoader {
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
               let height = properties[kCGImagePropertyPixelHeight] as? Int,
               let longer = PhotoSize.longerSide(width: width, height: height, step: step) else { return nil }
-        let wanted = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                      kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: longer] as CFDictionary
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, wanted).map { UIImage(cgImage: $0) }
+        let wanted: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: longer,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, wanted as CFDictionary).map { UIImage(cgImage: $0) }
     }
 
     /// Shared by link, not by photo: one that ran out must not answer for one just signed. And never

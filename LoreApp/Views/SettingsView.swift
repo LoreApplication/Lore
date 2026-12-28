@@ -103,7 +103,7 @@ struct SettingsView: View {
             }
             .navigationDestination(isPresented: $showWhoCanSee) {
                 WhoCanSeeView(privacy: privacy, everyone: everyone, trends: AnonymousTrendsModel(),
-                              autoLink: AutoLinkNightsModel())
+                              autoLink: AutoLinkNightsModel(), findable: FindableByNumberModel())
             }
             .navigationDestination(isPresented: $showChangeEmail) {
                 ChangeEmailView(auth: auth, logIn: logIn ?? AccountLogIn(), onSent: { logIn = $0 })

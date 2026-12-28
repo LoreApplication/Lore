@@ -420,7 +420,13 @@ struct PermissionStepsServices {
     var contactsStatus: () -> ContactPermission = ContactSync.permissionStatus
     var requestContacts: () async -> Bool = ContactSync.requestAccess
     var fetchContacts: () async -> [DeviceContact] = ContactSync.fetchContacts
-    var matchHashes: ([[String]]) async throws -> [SBProfile] = { try await SupabaseAPI.shared.matchContactHashes($0) }
+    var matchHashes: ([[String]]) async throws -> [SBProfile] = {
+        let owner = SupabaseAPI.shared.userId
+        let found = try await SupabaseAPI.shared.matchContactHashes($0)
+        // The Feed opens next: it needn't send the same numbers.
+        ContactsOnLore.keepForFeed(found, owner: owner)
+        return found
+    }
     var followingAmong: ([String]) async -> Set<String> = {
         (try? await SupabaseAPI.shared.followingAmong($0)) ?? []
     }
@@ -1959,7 +1965,7 @@ struct PermissionStepsView: View {
     }
 
     private func goToSpoken(_ p: PermPerson, picked: Bool) -> String {
-        p.name + (p.isOnLore ? ", on Lore" : ", not on Lore yet") + (picked ? ", picked" : "")
+        p.name + (p.isOnLore ? ", on Lore, \(p.detail)" : ", not on Lore yet") + (picked ? ", picked" : "")
     }
 
     /// People from your contacts who are already here, one tap each.
@@ -1971,6 +1977,9 @@ struct PermissionStepsView: View {
                         VStack(spacing: 6) {
                             PermFace(initial: p.initial, color: p.color, size: 48)
                             Text(p.firstName).font(nameFont).foregroundColor(PermStyle.text).lineLimit(1)
+                            // Whose account it is: the name is your contact card's.
+                            Text(p.detail).font(PermStyle.mono(10.5)).foregroundColor(PermStyle.text2).lineLimit(1)
+                                .frame(maxWidth: 96)
                         }
                         .frame(minWidth: 66)
                         .contentShape(Rectangle())

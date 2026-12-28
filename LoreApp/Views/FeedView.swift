@@ -535,8 +535,7 @@ struct FeedView: View {
         var contacts: [SBProfile] = []
         // Contacts-based suggestions if already permitted (main's canRead: full or limited access).
         if ContactSync.permissionStatus().canRead {
-            let phones = await ContactSync.fetchNormalizedPhones()
-            contacts = (try? await SupabaseAPI.shared.matchContacts(phones: phones)) ?? []
+            contacts = await ContactsOnLore.forFeed()
         }
         let merged = await EngagementSuggestions.load(service: engagement, contacts: contacts,
                                                       blocked: SupabaseAPI.shared.blockedIds)

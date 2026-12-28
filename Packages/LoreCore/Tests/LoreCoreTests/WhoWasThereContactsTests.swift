@@ -20,9 +20,19 @@ final class WhoWasThereContactsTests: XCTestCase {
                        .tag(sam, following: true))
     }
 
-    func testSomeoneOnLoreYouDontFollowIsTaggedAndOfferedAFollow() {
-        XCTAssertEqual(contactPickOutcome(name: "Jo", account: jo, followedIds: ["sam-id"]),
-                       .tag(jo, following: false))
+    func testAnAccountYouDontFollowIsAskedAboutNeverTagged() {
+        let outcome = contactPickOutcome(name: "Jo", account: jo, followedIds: ["sam-id"])
+        XCTAssertEqual(outcome, .confirm(jo, name: "Jo"))
+        let applied = applyingContactPicks([outcome], person: "Mom", tagged: [])
+        XCTAssertTrue(applied.tagged.isEmpty)
+        XCTAssertEqual(applied.person, "Mom", "nor on by name until you've answered")
+    }
+
+    func testTheQuestionSaysWhoseAccountItIs() {
+        XCTAssertEqual(contactMatchTitle(" Jo "), "Is this Jo?")
+        XCTAssertEqual(contactMatchTitle(""), "Is this them?")
+        XCTAssertEqual(contactMatchDetail(sam), "Sam · @sam.k has this number on Lore.")
+        XCTAssertEqual(contactMatchDetail(jo), "@jo_r has this number on Lore.")
     }
 
     func testIfTaggingNeededAFollowTheyWouldGetAFollowChipInstead() {

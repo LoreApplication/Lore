@@ -89,7 +89,7 @@ struct EditNightPeople: View {
 // MARK: - Screenshots
 
 enum WhoPeopleShots {
-    static let screens = ["who-match", "who-contacts-ask", "who-contacts-limited", "edit-night-people",
+    static let screens = ["who-match", "who-contact-match", "who-contact-match-dark", "who-contacts-ask", "who-contacts-limited", "edit-night-people",
                           "edit-night-people-dark"]
     static let nightId = "shot-people"
     static let sam = SBFriend(id: "0de00000-0000-4000-8000-0000000000b1", username: "samokafor",
@@ -124,6 +124,17 @@ struct WhoPeopleShotScreen: View {
                             friends: [WhoPeopleShots.sam, WhoPeopleShots.theo],
                             contacts: [WhoContact(id: "c1", name: "Theo Park", phone: "(555) 201-0144")])
                 .padding(18)
+        case "who-contact-match", "who-contact-match-dark":
+            // Jo's card has a number that is on an account you don't follow.
+            WhoWasThereView(person: $nobody, tagged: $none, onSave: { _, _, _ in }, onSkip: {},
+                            nightTitle: "WV Holiday Bar Crawl",
+                            contactResults: [ContactPickResult(
+                                contact: PickedContact(id: "c2", givenName: "Jo", phones: ["(555) 201-0145"]),
+                                outcome: .confirm(SBFriend(id: "0de00000-0000-4000-8000-0000000000d4", username: "jo_r",
+                                                           displayName: "Jo Reyes", avatarUrl: nil), name: "Jo"))],
+                            book: WhoContactBook(fixed: []), friends: [WhoPeopleShots.sam])
+                .padding(18)
+                .preferredColorScheme(name.hasSuffix("-dark") ? .dark : .light)
         case "who-contacts-ask", "who-contacts-limited":
             WhoWasThereView(person: $nobody, tagged: $none, onSave: { _, _, _ in }, onSkip: {},
                             nightTitle: "WV Holiday Bar Crawl",

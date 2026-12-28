@@ -84,7 +84,7 @@ struct ContactSync {
                 cont.resume()
             }
         }
-        return Array(phones)
+        return inOrder(phones)
     }
 
     /// Returns every contact that has a phone number, sorted by name, for the
@@ -135,7 +135,12 @@ struct ContactSync {
                 phones.formUnion(normalizeVariants(number))
             }
         }
-        return phones.sorted { a, b in
+        return inOrder(phones)
+    }
+
+    /// The spellings of one number together (see `normalizedPhones(of:)`).
+    static func inOrder(_ phones: Set<String>) -> [String] {
+        phones.sorted { a, b in
             let ka = String(a.filter { $0.isNumber }.suffix(10))
             let kb = String(b.filter { $0.isNumber }.suffix(10))
             return ka != kb ? ka < kb : a < b

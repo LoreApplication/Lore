@@ -45,6 +45,28 @@ enum ContactsOnLore {
         return out
     }
 
+    /// How long the Feed goes on with the last answer. Every number sent counts toward the server's
+    /// limits, and the Feed asked about the whole address book each time Lore opened.
+    static let feedAge: TimeInterval = 2 * 24 * 60 * 60
+
+    /// Contacts on Lore for the Feed's people you may know. Empty when it can't ask.
+    static func forFeed(phones: () async -> [String] = ContactSync.fetchNormalizedPhones,
+                        match: Matcher = { try await SupabaseAPI.shared.matchContacts(phones: $0) }) async -> [SBProfile] {
+        if let kept = OfflineCopies.load([SBProfile].self, .contacts, maxAge: feedAge) { return kept }
+        let owner = SupabaseAPI.shared.userId
+        guard let found = try? await match(await phones()) else { return [] }
+        keepForFeed(found, owner: owner)
+        return found
+    }
+
+    /// Who they are, never a number.
+    static func keepForFeed(_ found: [SBProfile], owner: String?) {
+        OfflineCopies.save(found.map {
+            SBProfile(id: $0.id, username: $0.username, phone: nil, displayName: $0.displayName, bio: nil,
+                      avatarUrl: $0.avatarUrl, tasteTags: nil, inviteCode: nil)
+        }, .contacts, owner: owner)
+    }
+
     /// The cards, ready to search.
     static func index(_ cards: [DeviceContact]) async -> WhoContactIndex {
         WhoContactIndex(cards.map { WhoContact(id: $0.id, name: $0.name, phone: $0.phone, allPhones: $0.allPhones) })

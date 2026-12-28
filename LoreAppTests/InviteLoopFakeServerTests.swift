@@ -68,6 +68,23 @@ final class InviteLoopFakeServerTests: XCTestCase {
 
     // MARK: The loop through the real SupabaseAPI
 
+    /// 20261228200000_invite_private_accounts.sql: a private account's code asks to follow them. The
+    /// sign-up finishes all the same, and the app shows Requested.
+    func testAPrivateAccountsCodeSendsARequestAndSignUpFinishes() async throws {
+        let store = start("noah")
+        let noah = try id(of: "noah", in: store)
+        _ = try await SupabaseAPI.shared.setAccountPrivate(true)
+        session?.end()
+        session = TestSession.begin()
+        try await SupabaseAPI.shared.signUp(email: "sam.okafor@fake.lore", password: FakeSeed.password,
+                                            username: "samokafor", phone: nil, inviteCode: "NOAHFAKE9")
+        XCTAssertTrue(SupabaseAPI.shared.isLoggedIn)
+        let following = try await SupabaseAPI.shared.followingAmong([noah])
+        let requested = try await SupabaseAPI.shared.requestedAmong([noah])
+        XCTAssertTrue(following.isEmpty)
+        XCTAssertEqual(requested.map { $0.lowercased() }, [noah.lowercased()])
+    }
+
     /// Noah adds Sam (not on Lore) to a night and gets a token; Sam signs up with Noah's code
     /// and claims it; Noah then reads Sam as joined, and as tagged on the night with his name.
     func testInvitedFriendSignsUpClaimsAndShowsOnTheInvitersNight() async throws {

@@ -100,7 +100,7 @@ struct ClipAPI: ClipServer {
 
     func makeProfile(_ session: ClipSession, inviteCode: String?, displayName: String?,
                      usernameBase: String) async throws -> String {
-        // The server records the invite and follows the inviter, before the profile insert. A code it
+        // The server records the invite and follows the inviter (or asks to, on a private account), before the profile insert. A code it
         // can't use (an old link) answers false: the account goes on without the credit. A request
         // that failed stops here, so trying again can still redeem it.
         if let inviteCode {

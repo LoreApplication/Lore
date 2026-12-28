@@ -8,7 +8,7 @@ import LoreCore
 // MARK: - The copies
 
 enum OfflineCopies {
-    enum Name: String { case library, feed, friends, explore, profile, photos, wantToTry, lists }
+    enum Name: String { case library, feed, friends, explore, profile, photos, wantToTry, lists, contacts }
 
     /// Off in unit tests unless one sets its own, so no test sees another's nights.
     nonisolated(unsafe) static var store: SavedCopies? =
@@ -69,6 +69,7 @@ enum OfflineCopies {
         let isGone: (String?) -> Bool = { $0.map { gone.contains($0.lowercased()) } ?? false }
         store.change(SavedFeed.self, Name.feed.rawValue, for: owner) { $0.leaveOut(isGone) }
         store.change([PlaceNight].self, Name.friends.rawValue, for: owner) { $0.removeAll { isGone($0.owner?.id) } }
+        store.change([SBProfile].self, Name.contacts.rawValue, for: owner) { $0.removeAll { isGone($0.id) } }
         store.change(SavedExplore.self, Name.explore.rawValue, for: owner) { $0.leaveOut(isGone) }
         for id in people { photos?.removePerson(id, account: owner) }
         // Kept by path, not by person.

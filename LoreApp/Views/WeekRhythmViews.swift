@@ -188,7 +188,7 @@ struct WeekFaceStack: View {
     }
 }
 
-/// The feed's quiet band label (`.lbl2`): "from the weekend", "latest".
+/// The feed's quiet band label (`.lbl2`): "latest".
 struct WeekBandLabel: View {
     let text: String
     /// Under the label: 12 pt, or 0 in a stack that already spaces its rows.
@@ -311,7 +311,7 @@ struct WeekTile {
     let photoURL: String?
 }
 
-/// "Out this weekend? Add it": the one warm row when you logged nothing last weekend.
+/// "Out last week? Add it": the one warm row when you logged nothing last week.
 struct WeekAddRow: View {
     /// Your name, for your face.
     let meName: String
@@ -335,18 +335,26 @@ struct WeekAddRow: View {
     }
 }
 
-/// The Monday spread (`.recap`): a curated look at last weekend on the dark ground.
-struct WeekendRecapCard: View {
-    let recap: WeekendRecap
+/// The one recap of last week (`.recap`): a curated look at your nights and your friends' on the dark
+/// ground, Monday to Wednesday until its X. "See your recap" opens your own numbers and Share
+/// (`WeeklyRecapView`).
+struct WeekRecapCard: View {
+    let recap: WeekRecap
     /// Each tile's cover, by night id.
     let photos: [String: String]
     /// Your name, for your face on your tile.
     var meName: String = "you"
     var onOpen: (WeekNight) -> Void = { _ in }
     var onAll: () -> Void = {}
+    /// Your week in numbers. Nil when none of last week's nights is yours.
+    var onNumbers: (() -> Void)? = nil
+    var onClose: (() -> Void)? = nil
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    static let openWords = "See your recap"
+    static let closeLabel = "Hide last week's recap"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -365,7 +373,23 @@ struct WeekendRecapCard: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(recap.dates).font(WeekType.mono(11.5)).foregroundColor(WeekDark.label)
+            HStack(alignment: .top, spacing: 8) {
+                Text(recap.dates).font(WeekType.mono(11.5)).foregroundColor(WeekDark.label)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let onClose {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundColor(WeekDark.label)
+                            .frame(width: Facelift.minTarget, height: Facelift.minTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    // 44 pt to tap, in the header's own padding, so the line beside it stays put.
+                    .padding(.top, -15).padding(.trailing, -15).padding(.bottom, -15)
+                    .accessibilityLabel(Self.closeLabel)
+                }
+            }
+            .zIndex(1)
             Text(recap.title)
                 .font(WeekType.serif(29, .title))
                 .tracking(-0.018 * 29)
@@ -378,9 +402,24 @@ struct WeekendRecapCard: View {
                 .foregroundColor(WeekDark.body)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
+            if let onNumbers {
+                Button(action: onNumbers) {
+                    // The arrow is in the same Text after a no-break space, so it never wraps alone.
+                    (Text(Self.openWords + "\u{00A0}") + Text(Image(systemName: "arrow.right")))
+                        .scaledFont(size: 13.5, weight: .semibold)
+                        .foregroundColor(WeekDark.text)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: Facelift.minTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Self.openWords)
+                .accessibilityHint("Your nights, new spots and people, and Share")
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 22).padding(.horizontal, 22).padding(.bottom, 18)
+        .padding(.top, 22).padding(.horizontal, 22).padding(.bottom, onNumbers == nil ? 18 : 8)
         .background(alignment: .top) {
             WeekSky(seed: 11).frame(height: 168).accessibilityHidden(true)
         }
@@ -439,7 +478,7 @@ struct WeekendRecapCard: View {
         }
         .buttonStyle(WeekPressStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(WeekendRecap.tileLabel(n))
+        .accessibilityLabel(WeekRecap.tileLabel(n))
         .accessibilityHint("Opens the night")
     }
 
@@ -468,7 +507,7 @@ struct WeekendRecapCard: View {
             HStack(spacing: 6) {
                 WeekFace(name: n.isMine ? meName : n.ownerName, id: n.isMine ? nil : n.ownerId, size: 18,
                          ring: Color.black.opacity(0.25), ringWidth: 1.5)
-                Text(WeekendRecap.tileMeta(n)).font(WeekType.mono(10.5)).foregroundColor(.white.opacity(0.92))
+                Text(WeekRecap.tileMeta(n)).font(WeekType.mono(10.5)).foregroundColor(.white.opacity(0.92))
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
             }
         }
@@ -486,7 +525,7 @@ struct WeekendRecapCard: View {
                 .fixedSize(horizontal: false, vertical: typeSize > .large)
                 .frame(maxWidth: .infinity, alignment: .leading)
             WeekPill(title: recap.allLabel, fill: Color.white.opacity(0.09), ink: WeekDark.text, action: onAll)
-                .accessibilityHint("Opens every night from last weekend")
+                .accessibilityHint("Opens every night from last week")
         }
         .padding(.top, 12).padding(.bottom, 12).padding(.leading, 18).padding(.trailing, 10)
     }
@@ -803,8 +842,8 @@ final class WeekSeenStore {
 
 // MARK: - Your own nights
 
-/// Your own nights as the feed's week cards read them (the weekend recap, On this day). Read again
-/// on every load of the feed: kept from the first one, the recap still said "Out this weekend?" after
+/// Your own nights as the feed's week cards read them (the week's recap, On this day). Read again
+/// on every load of the feed: kept from the first one, the recap still asked if you were out after
 /// you added your night, and On this day offered a night you had deleted.
 @MainActor
 final class WeekOwnNights: ObservableObject {
@@ -848,12 +887,11 @@ final class WeekOwnNights: ObservableObject {
     func replacePhotoURLs(_ links: SignedPhotoLinks) { posts.replacePhotoURLs(links) }
 
     /// Whether a week card can show a night of this date: one from this day in an earlier year, or,
-    /// Monday to Wednesday, last weekend's.
+    /// Monday to Wednesday, last week's.
     static func isShown(_ nightDate: String, now: Date, calendar: Calendar) -> Bool {
         let day = String(nightDate.prefix(10)), today = WeekRhythm.dayString(now, calendar: calendar)
         if day < today, day.dropFirst(5) == today.dropFirst(5) { return true }
-        return WeekRhythm.lens(at: now, calendar: calendar) == .yourWeekend
-            && WeekRhythm.lastWeekend(before: now, calendar: calendar).contains(nightDate: day)
+        return WeekRhythm.recapWeek(at: now, calendar: calendar)?.contains(nightDate: day) ?? false
     }
 }
 

@@ -139,7 +139,7 @@ struct OwnNightsTab: View {
             // The next few in the ranking. NightsView draws them, so each card keeps its share,
             // edit, re-rank and "Who was there?".
             NightsView(model: model, photosByNight: photosByNight, coverControls: coverControls, social: social,
-                       showsWeekRecap: !isPreview, timeline: true,
+                       timeline: true,
                        topRows: NightsTopRows(nightIds: rows.nightIds, total: rankedIds.count,
                                               hasMore: rows.hasMore, onAll: { showsAll = true }))
             OwnHallOfFameShelf(model: model, photosByNight: photosByNight, isPreview: isPreview, visit: visit)
@@ -171,7 +171,7 @@ struct OwnNightsTab: View {
             // NightsView has its own heading ("every night", 42 nights).
             AllNightsSheet(title: "") {
                 NightsView(model: model, photosByNight: photosByNight, coverControls: coverControls, social: social,
-                           showsWeekRecap: false, timeline: true)
+                           timeline: true)
             }
         }
         .failureHaptic(error)

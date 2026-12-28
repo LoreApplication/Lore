@@ -78,7 +78,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - Like counts on profile night cards: Ben hasn't decided yet (Dec 14), so they stay as they are on main for now.
 - Badges celebrate what you did ("Night owl"). They don't compare you with a named friend ("more than Sam").
 - The **friend leaderboard** stays (Ben, Dec 14). It also shows a Beli-style "Top x% in NYC" rank. Keep both warm: lead with what you did, never say how far behind anyone is, and leave out people with nothing to show yet.
-- Streaks show on the profile, the reveal, the weekly recap (the card on Nights, the recap sheet and its share image) and Year in Review (Ben, Dec 17 2026, replacing the Dec 14 profile-only rule). Never on the feed. See Streak below.
+- Streaks show on the profile, the reveal, the weekly recap (its sheet and share image) and Year in Review (Ben, Dec 17 2026, replacing the Dec 14 profile-only rule). Never on the feed. See Streak below.
 - **Someone else's profile** (Noah, Dec 24 2026; `FriendProfile` in LoreCore). A tap on a person you have nights with opens a small sheet with those nights first; pulled up, or with "View full profile", it's their whole profile, shaped like yours. No nights together, large text or VoiceOver: the whole profile straight away. Their people open on the web, as yours do; the small List button lists everyone the server lets you see (large text and VoiceOver open on the list). What isn't known isn't shown.
 - You choose what's on top. Your #1 night leads by default, and you can change the cover and hide people.
 
@@ -103,10 +103,11 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### The week's rhythm
 - **Evoke:** anticipation midweek, nostalgia on Monday. **Avoid:** pressure, homework and FOMO.
-- On the feed, what leads changes by local weekday, switching at 5 AM (Mon to Wed: last weekend; Thu and Fri: your saved places; Sat and Sun: tonight). The layout never moves.
+- On the feed, what leads changes by local weekday, switching at 5 AM (Mon to Wed: last week's recap; Thu and Fri: your saved places; Sat and Sun: tonight). The layout never moves.
 - No new push. The day's one push stays the morning prompt (see Activity / notifications), and nothing in the week's rhythm schedules one (`WeekRhythmTests` checks the sources).
 - Friends appear only through nights they posted and you can already read. The crowd is places and neighbourhoods only, under the Map rules above, with at most one quiet bucket ("10+") on the trending neighbourhood and no numbers on ideas.
-- Monday's recap names a rank only when it flatters the night (#5 or better). With nothing logged, it offers one warm row ("Out this weekend? Add it"), never a count paired with a question about you.
+- **One recap a week** (Noah and Ben, Dec 28 2026): last Monday to Sunday, on the feed from Monday 7 AM to Wednesday, until its X. Your nights and your friends' with their photos; "See your recap" opens your own numbers and Share. There is no second one on the Nights tab, and no push.
+- Monday's recap names a rank only when it flatters the night (#5 or better). With nothing logged, it offers one warm row ("Out last week? Add it"), never a count paired with a question about you.
 - "Send the plan": only friends you send it to (and follow) can join, and a join only suggests them on "Who was there?" (pre-picked while you follow them). You confirm who came. Nobody can add themselves to your night, and leaving or being taken off a plan is silent. "Your plans" on Explore (open plans only) is where you take someone off, cancel a plan or leave one. It names who joined and never counts who hasn't.
 - **Nights people can join** (Noah, Dec 28 2026, for 1.1: "you can create your own night for people to join, like in a couple days"; `PlanInvite` in LoreCore). **Evoke:** a night to look forward to. **Avoid:** a guest list, a head count, being chased.
   - One row on Explore, "Plan a night". No tab, no push, no reminder. A plan is never listed or found: the link is the only way in, and whoever has it can say yes.
@@ -185,7 +186,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - Where it shows (Ben, Dec 17 2026: "I want streaks on the weekly recap and yearly review"; this replaces the Dec 14 profile-only rule):
   - the **profile** (Weeks in a row, Longest weekly streak);
   - the **reveal** after you log a night;
-  - the **weekly recap**: the card on Nights, the recap sheet and its share image, as an "N-week streak" line from 2 weeks on (none below 2);
+  - the **weekly recap**: the sheet the feed's recap opens and its share image, as an "N-week streak" line from 2 weeks on (none below 2);
   - **Year in Review**: the Longest weekly streak tile.
 - Only nights out count, on the reveal and the weekly recap alike. There is no "Stayed in" (Noah, Dec 19 2026: Lore is about nights out), so a week without a night out ends the streak, silently.
 - The flame warms with the streak: grey, gold from 2 weeks, orange from 4, coral from 8, magenta from 12, white-hot from 26 (Ben, Dec 22 2026; `StreakHeatTier`). It's color and a soft glow only. No copy names a tier or says what the next one takes, and a shorter streak simply shows its own color.

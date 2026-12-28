@@ -403,7 +403,7 @@ struct LastNightSheet: View {
         self.now = now
     }
 
-    /// What the sheet says about the nights on it. The weekend recap and On this day open it too: it
+    /// What the sheet says about the nights on it. The week's recap and On this day open it too: it
     /// called your own night from last year "Last night", from "people you follow", and offered to
     /// log that date again.
     struct Words: Equatable {
@@ -428,7 +428,8 @@ struct LastNightSheet: View {
             title = "Last night"
         } else {
             let day = WeekRhythm.weekday(ofNightDate: night)
-            title = dates.count > 1 ? "The weekend" : day.isEmpty ? "Nights" : day
+            let weekend = dates.allSatisfy { ["Friday", "Saturday", "Sunday"].contains(WeekRhythm.weekday(ofNightDate: $0)) }
+            title = dates.count > 1 ? (weekend ? "The weekend" : "The week") : day.isEmpty ? "Nights" : day
         }
         var line = formatNightDate(dates.first ?? night, now: now)
         if let last = dates.last, dates.count > 1 { line += " to " + formatNightDate(last, now: now) }

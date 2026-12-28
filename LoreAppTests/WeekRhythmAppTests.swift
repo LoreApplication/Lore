@@ -46,15 +46,15 @@ final class WeekRhythmAppTests: XCTestCase {
                                  now: WeekShots.now("week-\(day)"), calendar: WeekShots.ny)
     }
 
-    func testMondayIsYourWeekend() throws {
+    func testMondayIsYourWeek() throws {
         let plan = feedPlan("mon")
         let recap = try XCTUnwrap(plan.recap)
-        XCTAssertEqual(recap.title, "Your weekend")
-        XCTAssertEqual(recap.dates, "fri, dec 11 \u{2013} sun, dec 13")
-        XCTAssertEqual(recap.line, "Your crawl with Sam and Ava made #2 of your nights. Your friends posted six more.")
+        XCTAssertEqual(recap.title, "Your week")
+        XCTAssertEqual(recap.dates, "mon, dec 7 \u{2013} sun, dec 13")
+        XCTAssertEqual(recap.line, "Your crawl with Sam and Ava made #2 of your nights. Your friends posted eight more.")
         XCTAssertEqual(recap.tiles.map(\.title), ["WV Holiday Bar Crawl", "Dinner at Dante", "Westlight till close"])
-        XCTAssertEqual(recap.footLead + recap.footRest, "Jake's Sunday and 3 more")
-        XCTAssertEqual(recap.allLabel, "All 7")
+        XCTAssertEqual(recap.footLead + recap.footRest, "Jake's Sunday and 5 more")
+        XCTAssertEqual(recap.allLabel, "All 9")
         XCTAssertEqual(plan.dayRow?.title, "Your crawl, as a card")
         XCTAssertEqual(plan.onThisDay?.title, "Late one at Smalls")
         XCTAssertEqual(plan.onThisDay.flatMap(WeekFeed.onThisDayRank), "#4 of your nights")
@@ -70,8 +70,8 @@ final class WeekRhythmAppTests: XCTestCase {
         let plan = feedPlan("mon", quiet: true)
         let recap = try XCTUnwrap(plan.recap)
         XCTAssertTrue(recap.showsAddRow)
-        XCTAssertEqual(recap.title, "Last weekend")
-        XCTAssertEqual(recap.line, "Ava, Ben, Sam and Jake posted six nights, most of them in the West Village.")
+        XCTAssertEqual(recap.title, "Last week")
+        XCTAssertEqual(recap.line, "Ava, Ben, Sam and Jake posted eight nights.")
         XCTAssertEqual(plan.dayRow?.title, "The Lower East Side was up")
         XCTAssertEqual(plan.dayRow?.line, "Attaboy and Double Chicken Please")
     }
@@ -244,7 +244,7 @@ final class WeekRhythmAppTests: XCTestCase {
         let recap = try XCTUnwrap(feedPlan("mon").recap)
         for size in [DynamicTypeSize.large, .accessibility3] {
             for scheme in [ColorScheme.dark, .light] {
-                let card = WeekendRecapCard(recap: recap, photos: [:]).environment(\.colorScheme, scheme)
+                let card = WeekRecapCard(recap: recap, photos: [:]).environment(\.colorScheme, scheme)
                 let s = fits(card.frame(width: 369), size: size)
                 XCTAssertGreaterThan(s.height, 134 * 2, "the recap fits its two rows of tiles (\(size), \(scheme))")
             }
@@ -253,6 +253,24 @@ final class WeekRhythmAppTests: XCTestCase {
                                                   action: {}).frame(width: 369), size: size).height, 76)
             XCTAssertGreaterThan(fits(WeekCaughtUp(onExplore: {}).frame(width: 345), size: size).height, 46 + 56)
             XCTAssertGreaterThan(fits(WeekAddRow(meName: "you", onAdd: {}).frame(width: 369), size: size).height, 44)
+        }
+    }
+
+    /// The one recap: your friends' nights and photos, your numbers a tap away, and closed until next
+    /// week with its X. Nothing of yours that week: no numbers to open.
+    func testTheRecapOpensYourNumbersAndCloses() throws {
+        let recap = try XCTUnwrap(feedPlan("mon").recap)
+        for size in [DynamicTypeSize.large, .accessibility5] {
+            try ScreenElements.read(WeekRecapCard(recap: recap, photos: [:], onNumbers: {}, onClose: {}), size: size, height: 3_200) { elements in
+                let numbers = try XCTUnwrap(ScreenElements.button("See your recap", in: elements), "\(ScreenElements.labels(elements))")
+                let close = try XCTUnwrap(ScreenElements.button("Hide last week's recap", in: elements))
+                XCTAssertGreaterThanOrEqual(numbers.accessibilityFrame.height, 44)
+                XCTAssertGreaterThanOrEqual(close.accessibilityFrame.height, 44)
+                XCTAssertFalse(close.accessibilityFrame.intersects(numbers.accessibilityFrame), "\(size)")
+            }
+        }
+        try ScreenElements.read(WeekRecapCard(recap: recap, photos: [:])) { elements in
+            XCTAssertNil(ScreenElements.button("See your recap", in: elements))
         }
     }
 

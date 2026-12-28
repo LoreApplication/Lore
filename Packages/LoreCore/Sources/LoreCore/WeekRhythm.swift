@@ -2,8 +2,8 @@ import Foundation
 
 // The week's rhythm (Dec 19 mockup, "week = yes"): the same tabs and layout every day, with the
 // sections that lead changing with the week.
-// - Monday to Wednesday, your weekend: the Feed leads with last weekend (your night beside your
-//   friends'), and Explore shows where you and your friends went, then what's trending.
+// - Monday to Wednesday, your week: the Feed leads with the one recap of last week (your night beside
+//   your friends'), and Explore shows where you and your friends went, then what's trending.
 // - Thursday and Friday, your saved places: "Build your night" starts from a place you saved.
 // - Saturday and Sunday, tonight: one idea from a saved place, then Tonight.
 // One rule, local time, switching at 5 AM. Nothing else moves: no new push, no badge, no streak.
@@ -73,6 +73,25 @@ public enum WeekRhythm {
                              sunday: format("yyyy-MM-dd", sunday, calendar), label: label)
     }
 
+    /// The Monday to Sunday the recap looks back on: the last full week before the night it is now
+    /// (`currentNightDate`, `lastFullWeek`), the same week its sheet counts. Until 7 AM on Monday,
+    /// Sunday's night is still going, so this is the week before.
+    public static func lastWeek(before now: Date, calendar: Calendar) -> WeekWindow? {
+        guard let week = lastFullWeek(before: currentNightDate(now: now, calendar: calendar)),
+              let from = parse(week.start), let to = parse(week.end) else { return nil }
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC") ?? .current
+        let label = (format("EEE, MMM d", from, utc) + " \u{2013} " + format("EEE, MMM d", to, utc)).lowercased()
+        return WeekWindow(start: week.start, end: week.end, label: label)
+    }
+
+    /// The week to recap now: Monday to Wednesday, once Sunday's night is over.
+    public static func recapWeek(at now: Date, calendar: Calendar) -> WeekWindow? {
+        guard lens(at: now, calendar: calendar) == .yourWeekend, let week = lastWeek(before: now, calendar: calendar),
+              week.end >= lastWeekend(before: now, calendar: calendar).sunday else { return nil }
+        return week
+    }
+
     /// "yyyy-MM-dd" of the lens day, `offset` days later (or earlier).
     public static func dayString(_ now: Date, offset: Int = 0, calendar: Calendar) -> String {
         let day = calendar.startOfDay(for: lensDay(now, calendar: calendar))
@@ -136,18 +155,37 @@ public struct WeekendWindow: Equatable, Sendable {
     }
 }
 
+/// One week's nights, Monday to Sunday, by the night's own date.
+public struct WeekWindow: Equatable, Sendable {
+    /// "yyyy-MM-dd".
+    public let start: String
+    public let end: String
+    /// "mon, dec 7 – sun, dec 13".
+    public let label: String
+
+    public init(start: String, end: String, label: String) {
+        self.start = start
+        self.end = end
+        self.label = label
+    }
+
+    public func contains(nightDate: String) -> Bool {
+        let d = String(nightDate.prefix(10))
+        return d >= start && d <= end
+    }
+}
+
 // MARK: - Copy
 
 /// Every line the week's rhythm says. Copy invites: "an idea", "Add to my night", "Send the
-/// plan", "Out this weekend? Add it". No pressure, no countdown, nothing about who stayed in.
+/// plan", "Out last week? Add it". No pressure, no countdown, nothing about who stayed in.
 public enum WeekCopy {
-    public static let recapTitleYours = "Your weekend"
-    public static let recapTitleQuiet = "Last weekend"
-    public static let addRowTitle = "Out this weekend?"
-    public static let addRowLine = "Add it and it joins your weekend."
+    public static let recapTitleYours = "Your week"
+    public static let recapTitleQuiet = "Last week"
+    public static let addRowTitle = "Out last week?"
+    public static let addRowLine = "Add it and it joins your week."
     public static let addRowButton = "Add it"
 
-    public static let labelWeekend = "from the weekend"
     public static let labelLatest = "latest"
     public static let labelUnseen = "earlier \u{00B7} you haven't seen these"
     public static let labelPublic = "from public nights near your places"
@@ -161,7 +199,7 @@ public enum WeekCopy {
     /// "from Ava's night"
     public static func fromNight(_ name: String) -> String { "from \(name)\u{2019}s night" }
 
-    public static let storyKicker = "your weekend"
+    public static let storyKicker = "your week"
     public static let storyTitleCrawl = "Your crawl, as a card"
     public static let storyTitleNight = "Your night, as a card"
     public static let storyLine = "Ready for your Story or the group chat"
@@ -286,15 +324,17 @@ public struct WeekNight: Equatable, Identifiable, Sendable {
     }
 }
 
-// MARK: - Monday: the weekend recap
+// MARK: - Monday: the week's recap
 
-/// The Monday spread: a curated look at last weekend, not a feed.
-public struct WeekendRecap: Equatable, Sendable {
-    /// You logged a night last weekend: it leads, beside your friends' nights.
+/// The one recap of last week (Noah and Ben, Dec 28 2026): your night beside your friends', a curated
+/// look, not a feed. Its sheet has your own numbers (`WeeklyRecap`) and Share. It took the place of two:
+/// this one, of the weekend only, and a card on the Nights tab.
+public struct WeekRecap: Equatable, Sendable {
+    /// You logged a night last week: it leads, beside your friends' nights.
     public let hasYourNight: Bool
-    /// "Your weekend" or "Last weekend".
+    /// "Your week" or "Last week".
     public let title: String
-    /// "fri, dec 11 – sun, dec 13".
+    /// "mon, dec 7 – sun, dec 13".
     public let dates: String
     /// "Your crawl with Sam and Ava made #2 of your nights. Your friends posted six more."
     public let line: String
@@ -308,10 +348,10 @@ public struct WeekendRecap: Equatable, Sendable {
     public let footRest: String
     /// "All 7".
     public let allLabel: String
-    /// Every night of the weekend, yours and your friends'.
+    /// Every night of the week, yours and your friends'.
     public let total: Int
 
-    /// The one warm row over the recap when you logged nothing: "Out this weekend? Add it".
+    /// The one warm row over the recap when you logged nothing: "Out last week? Add it".
     public var showsAddRow: Bool { !hasYourNight }
 
     /// The tile's meta: "you · Sat" or "Ava · Fri".
@@ -331,8 +371,8 @@ public struct WeekendRecap: Equatable, Sendable {
     public static let rankShownUpTo = 5
 
     /// The recap for `window`, from your nights and the friends' nights you can read, in the
-    /// order they came (the feed's own order). Nil when nobody posted a night that weekend.
-    public static func make(nights: [WeekNight], window: WeekendWindow) -> WeekendRecap? {
+    /// order they came (the feed's own order). Nil when nobody posted a night that week.
+    public static func make(nights: [WeekNight], window: WeekWindow) -> WeekRecap? {
         var seen = Set<String>()
         let inWindow = nights.filter { window.contains(nightDate: $0.nightDate) && seen.insert($0.id).inserted }
         guard !inWindow.isEmpty else { return nil }
@@ -398,7 +438,7 @@ public struct WeekendRecap: Equatable, Sendable {
                 footRest = " from " + joinedNames(restNames)
             }
         }
-        return WeekendRecap(hasYourNight: best != nil, title: best != nil ? WeekCopy.recapTitleYours : WeekCopy.recapTitleQuiet,
+        return WeekRecap(hasYourNight: best != nil, title: best != nil ? WeekCopy.recapTitleYours : WeekCopy.recapTitleQuiet,
                             dates: window.label, line: line, tiles: tiles, faces: faces,
                             footLead: footLead, footRest: footRest, allLabel: "All \(inWindow.count)",
                             total: inWindow.count)
@@ -512,7 +552,7 @@ public enum WeekFeed {
                 posts += 1
             }
         }
-        add(recent, band: .recent, label: lens == .yourWeekend ? WeekCopy.labelWeekend : WeekCopy.labelLatest)
+        add(recent, band: .recent, label: WeekCopy.labelLatest)
         add(unseen, band: .unseen, label: WeekCopy.labelUnseen)
         add(publicNights, band: .publicNights, label: WeekCopy.labelPublic)
         add(seenAgain, band: .seenAgain, label: SeenAgainCopy.label)
@@ -1126,8 +1166,8 @@ public struct WeekLead: Equatable, Sendable {
 /// row, On this day, the picks and the end.
 public struct WeekFeedPlan: Equatable, Sendable {
     public let lens: WeekLens
-    /// Monday to Wednesday: the weekend recap (nil when nobody posted that weekend).
-    public let recap: WeekendRecap?
+    /// Monday to Wednesday: last week's recap (nil when nobody posted that week, or you closed it).
+    public let recap: WeekRecap?
     /// Thursday to Sunday: the plan from a saved place ("Build your night", "An idea for tonight").
     public let lead: WeekLead?
     public let dayRow: WeekLead?
@@ -1149,20 +1189,20 @@ public struct WeekFeedPlan: Equatable, Sendable {
     /// `finished`: every source has run out (`WeekFeedPaging.finished`). `seenAgain`: the day's order
     /// of nights you've seen (`SeenAgain.lineup`), once the friends' pages have ended, and
     /// `seenLines` the line over each. Only nights in `nights` that aren't already above show.
-    /// `mix`: what's mixed in among the nights.
+    /// `mix`: what's mixed in among the nights. `recapClosed`: you closed this week's recap, so its tiles
+    /// are cards again.
     public static func make(nights: [WeekNight], mine: [WeekNight], saved: [WeekPlace], seen: Set<String>,
                             publicNights: [WeekPublicNight], catalog: [WeekPlace], trend: WeekTrendRow?,
                             seenAgain: [String] = [], seenLines: [String: String] = [:], mix: FeedMix = FeedMix(),
-                            finished: Bool, now: Date, calendar: Calendar) -> WeekFeedPlan {
+                            recapClosed: Bool = false, finished: Bool, now: Date, calendar: Calendar) -> WeekFeedPlan {
         let lens = WeekRhythm.lens(at: now, calendar: calendar)
         let weekend = WeekRhythm.lastWeekend(before: now, calendar: calendar)
         let allMine = mine.isEmpty ? nights.filter(\.isMine) : mine
         let friends = nights.filter { !$0.isMine }
 
-        var recap: WeekendRecap?
-        if lens == .yourWeekend {
-            recap = WeekendRecap.make(nights: allMine.filter { weekend.contains(nightDate: $0.nightDate) } + friends,
-                                      window: weekend)
+        var recap: WeekRecap?
+        if !recapClosed, let week = WeekRhythm.recapWeek(at: now, calendar: calendar) {
+            recap = WeekRecap.make(nights: allMine.filter { week.contains(nightDate: $0.nightDate) } + friends, window: week)
         }
         let tileIds = Set(recap?.tiles.map(\.id) ?? [])
         let bands = WeekFeed.bands(nights, lens: lens, now: now, calendar: calendar, weekend: weekend,

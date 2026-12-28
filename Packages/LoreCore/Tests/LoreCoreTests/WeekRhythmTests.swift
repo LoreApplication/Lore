@@ -113,58 +113,91 @@ final class WeekRhythmTests: XCTestCase {
 
     // MARK: - Monday's recap
 
+    /// One recap a week (Noah and Ben, Dec 28): Monday to Sunday, the week its sheet counts too.
+    func testTheRecapsWeekIsTheOneItsSheetCounts() throws {
+        for now in [Self.monday, Self.at(2026, 12, 16, 23), Self.at(2027, 1, 4, 10)] {
+            let w = try XCTUnwrap(WeekRhythm.recapWeek(at: now, calendar: Self.ny))
+            let counted = try XCTUnwrap(lastFullWeek(before: currentNightDate(now: now, calendar: Self.ny)))
+            XCTAssertEqual(w.start, counted.start)
+            XCTAssertEqual(w.end, counted.end)
+        }
+        let w = try XCTUnwrap(WeekRhythm.lastWeek(before: Self.monday, calendar: Self.ny))
+        XCTAssertTrue(w.contains(nightDate: "2026-12-07") && w.contains(nightDate: "2026-12-13T00:00:00"))
+        XCTAssertFalse(w.contains(nightDate: "2026-12-06") || w.contains(nightDate: "2026-12-14"))
+    }
+
+    func testTheRecapIsMondayToWednesdayOnceSundaysNightIsOver() {
+        XCTAssertNil(WeekRhythm.recapWeek(at: Self.at(2026, 12, 14, 6, 59), calendar: Self.ny), "Sunday's night is still going")
+        XCTAssertEqual(WeekRhythm.recapWeek(at: Self.at(2026, 12, 14, 7), calendar: Self.ny)?.end, "2026-12-13")
+        XCTAssertEqual(WeekRhythm.recapWeek(at: Self.at(2026, 12, 17, 4), calendar: Self.ny)?.end, "2026-12-13")
+        XCTAssertNil(WeekRhythm.recapWeek(at: Self.thursday, calendar: Self.ny))
+        XCTAssertNil(WeekRhythm.recapWeek(at: Self.saturday, calendar: Self.ny))
+    }
+
+    func testAWednesdayNightCountsAndAClosedRecapGivesItsNightsBack() throws {
+        let nights = [Self.night("wed", "Sam", "Midweek at Dante", "2026-12-09"), Self.night("sat", "Ava", "Smalls", "2026-12-12")]
+        func plan(closed: Bool) -> WeekFeedPlan {
+            WeekFeedPlan.make(nights: nights, mine: [], saved: [], seen: ["wed", "sat"], publicNights: [], catalog: [], trend: nil,
+                              recapClosed: closed, finished: true, now: Self.monday, calendar: Self.ny)
+        }
+        XCTAssertEqual(try XCTUnwrap(plan(closed: false).recap).tiles.map(\.id), ["wed", "sat"])
+        XCTAssertFalse(plan(closed: false).items.contains(.night(id: "sat", band: .recent)))
+        XCTAssertNil(plan(closed: true).recap)
+        XCTAssertTrue(plan(closed: true).items.contains(.night(id: "sat", band: .recent)))
+    }
+
     func testTheRecapLeadsWithYourNightBesideYourFriends() throws {
-        let w = WeekRhythm.lastWeekend(before: Self.monday, calendar: Self.ny)
-        let r = try XCTUnwrap(WeekendRecap.make(nights: Self.weekend, window: w))
+        let w = try XCTUnwrap(WeekRhythm.lastWeek(before: Self.monday, calendar: Self.ny))
+        let r = try XCTUnwrap(WeekRecap.make(nights: Self.weekend, window: w))
         XCTAssertTrue(r.hasYourNight)
         XCTAssertFalse(r.showsAddRow)
-        XCTAssertEqual(r.title, "Your weekend")
-        XCTAssertEqual(r.dates, "fri, dec 11 \u{2013} sun, dec 13")
+        XCTAssertEqual(r.title, "Your week")
+        XCTAssertEqual(r.dates, "mon, dec 7 \u{2013} sun, dec 13")
         XCTAssertEqual(r.line, "Your crawl with Sam and Ava made #2 of your nights. Your friends posted six more.")
         XCTAssertEqual(r.tiles.map(\.id), ["me", "ava", "ben"])
         XCTAssertEqual(r.footLead, "Jake's")
         XCTAssertEqual(r.footRest, " Sunday and 3 more")
         XCTAssertEqual(r.allLabel, "All 7")
         XCTAssertEqual(r.faces, ["Ava", "Ben", "Sam", "Jake"])
-        XCTAssertEqual(WeekendRecap.tileMeta(r.tiles[0]), "you \u{00B7} Sat")
-        XCTAssertEqual(WeekendRecap.tileMeta(r.tiles[1]), "Ava \u{00B7} Fri")
-        XCTAssertEqual(WeekendRecap.tileLabel(r.tiles[0]), "Your night, WV Holiday Bar Crawl, Saturday, with Sam and Ava")
+        XCTAssertEqual(WeekRecap.tileMeta(r.tiles[0]), "you \u{00B7} Sat")
+        XCTAssertEqual(WeekRecap.tileMeta(r.tiles[1]), "Ava \u{00B7} Fri")
+        XCTAssertEqual(WeekRecap.tileLabel(r.tiles[0]), "Your night, WV Holiday Bar Crawl, Saturday, with Sam and Ava")
     }
 
     func testNothingLoggedGetsOneWarmRowAndTheFriendsWeekend() throws {
-        let w = WeekRhythm.lastWeekend(before: Self.monday, calendar: Self.ny)
+        let w = try XCTUnwrap(WeekRhythm.lastWeek(before: Self.monday, calendar: Self.ny))
         let friends = Self.weekend.filter { !$0.isMine }
-        let r = try XCTUnwrap(WeekendRecap.make(nights: friends, window: w))
+        let r = try XCTUnwrap(WeekRecap.make(nights: friends, window: w))
         XCTAssertFalse(r.hasYourNight)
         XCTAssertTrue(r.showsAddRow)
-        XCTAssertEqual(r.title, "Last weekend")
+        XCTAssertEqual(r.title, "Last week")
         XCTAssertEqual(r.line, "Ava, Ben, Sam and Jake posted six nights, most of them in the West Village.")
         XCTAssertEqual(r.tiles.count, 3)
         XCTAssertEqual(r.footLead, "3 more")
         XCTAssertEqual(r.allLabel, "All 6")
-        XCTAssertEqual(WeekCopy.addRowTitle, "Out this weekend?")
+        XCTAssertEqual(WeekCopy.addRowTitle, "Out last week?")
         XCTAssertEqual(WeekCopy.addRowButton, "Add it")
     }
 
     func testALowRankIsNeverSaid() throws {
-        let w = WeekRhythm.lastWeekend(before: Self.monday, calendar: Self.ny)
+        let w = try XCTUnwrap(WeekRhythm.lastWeek(before: Self.monday, calendar: Self.ny))
         let mine = Self.night("m", "Noah", "Tuesday-ish", "2026-12-12", mine: true, rank: 14)
-        let r = try XCTUnwrap(WeekendRecap.make(nights: [mine], window: w))
+        let r = try XCTUnwrap(WeekRecap.make(nights: [mine], window: w))
         XCTAssertFalse(r.line.contains("#"))
         XCTAssertEqual(r.line, "Your night, on Saturday.")
     }
 
-    func testAnEmptyWeekendHasNoRecap() {
-        let w = WeekRhythm.lastWeekend(before: Self.monday, calendar: Self.ny)
-        XCTAssertNil(WeekendRecap.make(nights: [], window: w))
-        XCTAssertNil(WeekendRecap.make(nights: [Self.night("x", "Sam", "Old", "2026-12-01")], window: w))
+    func testAnEmptyWeekHasNoRecap() throws {
+        let w = try XCTUnwrap(WeekRhythm.lastWeek(before: Self.monday, calendar: Self.ny))
+        XCTAssertNil(WeekRecap.make(nights: [], window: w))
+        XCTAssertNil(WeekRecap.make(nights: [Self.night("x", "Sam", "Old", "2026-12-01")], window: w))
     }
 
     func testTheAreaClauseNeedsMostOfTheNights() throws {
-        let w = WeekRhythm.lastWeekend(before: Self.monday, calendar: Self.ny)
+        let w = try XCTUnwrap(WeekRhythm.lastWeek(before: Self.monday, calendar: Self.ny))
         let split = [Self.night("a", "Sam", "A", "2026-12-11", stops: [Self.stop("X", "Williamsburg")]),
                      Self.night("b", "Ava", "B", "2026-12-12", stops: [Self.stop("Y", "West Village")])]
-        XCTAssertEqual(try XCTUnwrap(WeekendRecap.make(nights: split, window: w)).line, "Sam and Ava posted two nights.")
+        XCTAssertEqual(try XCTUnwrap(WeekRecap.make(nights: split, window: w)).line, "Sam and Ava posted two nights.")
         XCTAssertEqual(WeekRhythm.inArea("Williamsburg"), "in Williamsburg")
         XCTAssertEqual(WeekRhythm.inArea("Lower East Side"), "in the Lower East Side")
     }
@@ -222,7 +255,7 @@ final class WeekRhythmTests: XCTestCase {
         let items = WeekFeed.items(recent: ["a", "b", "c"], unseen: ["d", "e"], publicNights: ["p1", "p2"], lens: .yourWeekend,
                                    hasDayRow: true, hasOnThisDay: true, hasPicks: true, finished: true)
         XCTAssertEqual(items, [
-            .label("from the weekend"), .night(id: "a", band: .recent), .night(id: "b", band: .recent), .night(id: "c", band: .recent),
+            .label("latest"), .night(id: "a", band: .recent), .night(id: "b", band: .recent), .night(id: "c", band: .recent),
             .label("earlier \u{00B7} you haven't seen these"), .night(id: "d", band: .unseen), .night(id: "e", band: .unseen),
             .label("from public nights near your places"), .night(id: "p1", band: .publicNights), .dayRow,
             .night(id: "p2", band: .publicNights), .onThisDay, .picks, .caughtUp,
@@ -621,13 +654,13 @@ final class WeekRhythmTests: XCTestCase {
         let plan = WeekFeedPlan.make(nights: feed, mine: mine, saved: [], seen: [], publicNights: [], catalog: Self.catalog,
                                      trend: nil, finished: true, now: Self.monday, calendar: Self.ny)
         XCTAssertEqual(plan.lens, .yourWeekend)
-        XCTAssertEqual(plan.recap?.title, "Your weekend")
+        XCTAssertEqual(plan.recap?.title, "Your week")
         XCTAssertNil(plan.lead)
         XCTAssertEqual(plan.dayRow?.title, "Your crawl, as a card")
         XCTAssertEqual(plan.dayRow?.photosAreNights, true)
-        XCTAssertEqual(plan.items.first, .label("from the weekend"))
+        XCTAssertEqual(plan.items.first, .label("latest"))
         XCTAssertFalse(plan.items.contains(.night(id: "ava", band: .recent)), "the recap's tiles aren't repeated")
-        XCTAssertTrue(plan.items.contains(.night(id: "o1", band: .unseen)))
+        XCTAssertTrue(plan.items.contains(.night(id: "o1", band: .unseen)), "last week's, and not a tile")
         XCTAssertEqual(plan.onThisDay?.id, "y1")
         XCTAssertEqual(plan.items.suffix(3), [.onThisDay, .picks, .caughtUp])
         XCTAssertEqual(plan.picks.map(\.name), ["Dante", "Via Carota"], "picks in the neighbourhoods you go to")

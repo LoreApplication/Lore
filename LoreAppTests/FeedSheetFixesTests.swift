@@ -26,11 +26,11 @@ final class FeedSheetFixesTests: XCTestCase {
     // MARK: The recap's "All"
 
     func testAllOpensYourNightsThatAreNotInTheFeedsPages() {
-        let weekend = WeekendWindow(friday: "2026-12-18", sunday: "2026-12-20", label: "")
+        let week = WeekWindow(start: "2026-12-14", end: "2026-12-20", label: "")
         let inFeed = post(1, owner: friend), mineInFeed = post(2, owner: me), mineOnly = post(3, owner: me)
         let old = post(4, owner: friend, date: "2026-12-10")
-        let all = LastNightRequest.weekendNights(posts: [inFeed, mineInFeed, old], mine: [mineInFeed, mineOnly],
-                                                 weekend: weekend, tiles: [mineOnly.id])
+        let all = LastNightRequest.weekNights(posts: [inFeed, mineInFeed, old], mine: [mineInFeed, mineOnly],
+                                              week: week, tiles: [mineOnly.id])
         XCTAssertEqual(all.map(\.id), [inFeed.id, mineInFeed.id, mineOnly.id], "each once, and yours too")
     }
 

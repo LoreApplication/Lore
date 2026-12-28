@@ -3114,6 +3114,8 @@ struct RootView: View {
     @State private var activityOpen = false
     /// Asked several times each time this draws.
     @State private var lastLoggedDates = LastAnswer<LastNightReminderScheduler.LoggedNightsKey, Set<String>>()
+    /// Your last week in numbers, for the feed's recap: counted again only when a night changes.
+    @State private var lastWeekNumbers = LastAnswer<String, WeekNumbers?>()
     /// Which tabs the bar shows, and the Activity bell (LoreCore's MainNav, from the launch flags).
     private let mainNav = MainNav()
     @State private var showAddFlow = false
@@ -3354,6 +3356,11 @@ struct RootView: View {
                              tapTab(.explore)
                          },
                          onAddWeekend: { openAddFlowForLastNight() },
+                         weekNumbers: {
+                             lastWeekNumbers.value(for: "\(model.dbRevision)|\(currentNightDate(now: Date(), calendar: .current))") {
+                                 model.weekNumbers()
+                             }
+                         },
                          onToast: { showFeedToast($0) },
                          onFollowing: { skyFollowing = $0 })
                     .id(feedIdentity)

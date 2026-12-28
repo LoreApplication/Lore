@@ -77,6 +77,9 @@ struct FeedView: View {
     @State private var lastWeekPlan = LastAnswer<WeekFeedInputs, WeekFeedPlan>()
     /// What's mixed in among the nights (FeedMixViews.swift).
     @StateObject private var feedMix = FeedMixStore()
+    /// The week whose recap was closed here, and your week in numbers, open from it.
+    @State private var closedRecap: String? = nil
+    @State private var showWeekNumbers = false
     /// The guide and the first night's outline (FirstStepsViews.swift).
     @ObservedObject private var firstSteps = FirstStepsStore.shared
     /// While the feed's first-open tip is up, nothing else at the top asks for anything.
@@ -87,8 +90,10 @@ struct FeedView: View {
     var onOpenPlace: (WeekPlace) -> Void = { _ in }
     /// Opens Explore on a whole night (the trending one).
     var onOpenRoute: (ExploreRoute) -> Void = { _ in }
-    /// Monday's "Out this weekend? Add it": opens Log, set to last night.
+    /// The recap's "Out last week? Add it": opens Log, set to last night.
     var onAddWeekend: () -> Void = {}
+    /// Your last week in numbers, for the recap's sheet. Nil when you logged nothing.
+    var weekNumbers: () -> WeekNumbers? = { nil }
     /// One line over the feed for a moment: a pick saved or taken off, or why it wasn't.
     var onToast: (String) -> Void = { _ in }
     /// How many people you follow, each time the feed loads: the star trails behind the tabs.
@@ -111,6 +116,7 @@ struct FeedView: View {
          onOpenExplore: @escaping () -> Void = {}, onOpenPlace: @escaping (WeekPlace) -> Void = { _ in },
          onOpenRoute: @escaping (ExploreRoute) -> Void = { _ in },
          onAddWeekend: @escaping () -> Void = {},
+         weekNumbers: @escaping () -> WeekNumbers? = { nil },
          onToast: @escaping (String) -> Void = { _ in },
          onFollowing: @escaping (Int) -> Void = { _ in }) {
         self.showScores = showScores
@@ -124,6 +130,7 @@ struct FeedView: View {
         self.onOpenPlace = onOpenPlace
         self.onOpenRoute = onOpenRoute
         self.onAddWeekend = onAddWeekend
+        self.weekNumbers = weekNumbers
         self.onToast = onToast
         self.onFollowing = onFollowing
     }
@@ -166,7 +173,8 @@ struct FeedView: View {
             ? feedLayout(nightCount: posts.count, inlineHints: inline.count, hasLead: hasLead)
             : FeedLayout()
         // The week's rhythm: what leads today, and the feed's order to its end.
-        let week: WeekFeedPlan? = LaunchFlags.weekRhythm && !showsFirstRun ? weekPlan : nil
+        let today: WeekFeedPlan? = LaunchFlags.weekRhythm ? weekPlan : nil
+        let week = showsFirstRun ? nil : today
         VStack(spacing: Theme.spaceMD) {
             if showsRefresh {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
@@ -181,6 +189,8 @@ struct FeedView: View {
             FirstStepsFeed(showsGuide: topCard == .guide && !tipIsUp, showsNight: emptyState != .none,
                            suggested: suggested, following: followingSuggested)
             if showsFirstRun {
+                // Your own nights make a recap before you follow anyone.
+                if let today, today.recap?.hasYourNight == true { weekLead(today) }
                 firstRun
             } else if !isLoading {
                 // All of the page fades in together: Invite used to be there first, then the lead
@@ -281,6 +291,11 @@ struct FeedView: View {
         }
         .loaderFades(isLoading)
         .onChange(of: tipFits, initial: true) { _, fits in tips.feed(isFree: fits) }
+        .sheet(isPresented: $showWeekNumbers) {
+            if let week = weekNumbers() {
+                WeeklyRecapView(recap: week.recap, streak: week.streak, isPresented: $showWeekNumbers, toShare: week.toShare)
+            }
+        }
         .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM)
         .padding(.bottom, TabBarClearance.bottom)
         .background(alignment: .top) {
@@ -858,9 +873,22 @@ extension FeedView {
         let asked = WeekFeedInputs(nights: posts.map { $0.weekNight(me: me) }, mine: weekMine.map { $0.weekNight(me: me) },
                                    saved: weekSaved.places, index: WeekNightIndex.shared.nights, seen: weekSeen,
                                    catalog: Self.weekCatalog, seenAgain: hasMore ? [] : seenAgain.lineup,
-                                   seenLines: seenAgain.lines, mix: mix, finished: weekPaging.finished,
+                                   seenLines: seenAgain.lines, mix: mix, recapClosed: recapIsClosed,
+                                   finished: weekPaging.finished,
                                    now: Date(), calendar: .current)
         return lastWeekPlan.value(for: asked) { asked.plan() }
+    }
+
+    /// This week's recap was put away with its X.
+    fileprivate var recapIsClosed: Bool {
+        guard let week = WeekRhythm.recapWeek(at: Date(), calendar: .current) else { return false }
+        return closedRecap == week.start || WeeklyRecapStore.isDismissed(week.start, userId: weekMeId)
+    }
+
+    private func closeRecap() {
+        guard let week = WeekRhythm.recapWeek(at: Date(), calendar: .current) else { return }
+        WeeklyRecapStore.dismiss(week.start, userId: weekMeId)
+        withAnimation(.easeOut(duration: 0.2)) { closedRecap = week.start }
     }
 
     /// A night's cover, from the loaded cards or your own nights.
@@ -881,7 +909,7 @@ extension FeedView {
         onOpenPlace(place)
     }
 
-    /// The lead: Monday's recap (with "Out this weekend? Add it" when you logged nothing), or
+    /// The lead: last week's recap (with "Out last week? Add it" when you logged nothing), or
     /// Thursday's and Saturday's plan from a saved place. 12 pt from the screen's edge.
     @ViewBuilder fileprivate func weekLead(_ week: WeekFeedPlan) -> some View {
         Group {
@@ -889,7 +917,7 @@ extension FeedView {
                 VStack(spacing: 12) {
                     // The guide asks about the weekend itself, and another card's question comes first.
                     if recap.showsAddRow, !firstSteps.isActive, topCard == nil, !tipIsUp { WeekAddRow(meName: "you", onAdd: onAddWeekend) }
-                    WeekendRecapCard(recap: recap,
+                    WeekRecapCard(recap: recap,
                                      photos: Dictionary(recap.tiles.map { ($0.id, weekCover($0.id) ?? "") }.filter { !$0.1.isEmpty },
                                                         uniquingKeysWith: { a, _ in a }),
                                      onOpen: { n in
@@ -902,10 +930,16 @@ extension FeedView {
                                      onAll: {
                                          FaceliftHaptics.play(.open)
                                          let ids = Set(week.recap?.tiles.map(\.id) ?? [])
-                                         let weekend = WeekRhythm.lastWeekend(before: Date(), calendar: .current)
-                                         let all = LastNightRequest.weekendNights(posts: posts, mine: weekMine, weekend: weekend, tiles: ids)
-                                         lastNight = LastNightRequest(nightDate: weekend.friday, posts: all)
-                                     })
+                                         guard let last = WeekRhythm.recapWeek(at: Date(), calendar: .current) else { return }
+                                         let all = LastNightRequest.weekNights(posts: posts, mine: weekMine, week: last, tiles: ids)
+                                         lastNight = LastNightRequest(nightDate: last.start, posts: all)
+                                     },
+                                     // Your phone's own library counts it: nothing to open until it has loaded.
+                                     onNumbers: recap.hasYourNight && weekNumbers() != nil ? {
+                                         FaceliftHaptics.play(.open)
+                                         showWeekNumbers = true
+                                     } : nil,
+                                     onClose: closeRecap)
                 }
             } else if let lead = week.lead {
                 WeekLeadRow(kicker: lead.kicker, title: lead.title, line: lead.line, photos: weekPhotos(lead),
@@ -1228,11 +1262,11 @@ extension FeedView {
 struct LastNightRequest: Identifiable {
     /// The recap's "All": every one of its nights. Yours can be on it without being in the feed's
     /// pages, and "All 3" opened two.
-    static func weekendNights(posts: [FeedPost], mine: [FeedPost], weekend: WeekendWindow,
-                              tiles: Set<String>) -> [FeedPost] {
+    static func weekNights(posts: [FeedPost], mine: [FeedPost], week: WeekWindow,
+                           tiles: Set<String>) -> [FeedPost] {
         let shown = Set(posts.map { $0.id.lowercased() })
         return (posts + mine.filter { !shown.contains($0.id.lowercased()) })
-            .filter { weekend.contains(nightDate: $0.nightDate ?? "") || tiles.contains($0.id) }
+            .filter { week.contains(nightDate: $0.nightDate ?? "") || tiles.contains($0.id) }
     }
 
     let nightDate: String

@@ -1377,7 +1377,8 @@ struct NightsWithPersonSheet: View {
             .sheet(item: Binding(get: { openId.map { IdentifiableStr(value: $0) } },
                                  set: { openId = $0?.value })) { item in
                 NightRecapView(eveningId: item.value, model: model,
-                               isPresented: Binding(get: { openId != nil }, set: { if !$0 { openId = nil } }))
+                               isPresented: Binding(get: { openId != nil }, set: { if !$0 { openId = nil } }),
+                               openingPhoto: photosByNight[item.value]?.first)
             }
         }
     }

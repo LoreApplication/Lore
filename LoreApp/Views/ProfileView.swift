@@ -254,7 +254,8 @@ struct ProfileView: View {
         )) { item in
             NightRecapView(eveningId: item.value, model: model,
                            isPresented: Binding(get: { heroRecapId != nil },
-                                                set: { if !$0 { heroRecapId = nil } }))
+                                                set: { if !$0 { heroRecapId = nil } }),
+                           openingPhoto: photos[item.value]?.first)
         }
         // The Stats tab's year card is the only way in, and it shows only once unlocked.
         .sheet(isPresented: $showYear) {

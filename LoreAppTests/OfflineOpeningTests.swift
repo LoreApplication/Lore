@@ -465,6 +465,19 @@ final class OfflineOpeningTests: XCTestCase {
         }
     }
 
+    /// The night page opens on the tapped card's photo, but never on one the night no longer has.
+    func testTheNightPagesOpeningPhoto() {
+        let card = "\(base)/storage/v1/object/sign/night-photos/\(me)/\(a)/opening.jpg?token=t"
+        XCTAssertEqual(NightRecapView.topPhoto(cover: nil, known: false, opening: card), card)
+        XCTAssertEqual(NightRecapView.topPhoto(cover: "cover", known: true, opening: card), "cover")
+        XCTAssertNil(NightRecapView.topPhoto(cover: nil, known: true, opening: card), "the night has none now")
+        // Deleted here: the card behind has it until its own list loads again.
+        PhotoLoader.delete(nightPhotos: ["\(me)/\(a)/other.jpg", "https://example.com/x.jpg"])
+        XCTAssertEqual(NightRecapView.topPhoto(cover: nil, known: false, opening: card), card)
+        PhotoLoader.delete(nightPhotos: ["\(base)/storage/v1/object/public/night-photos/\(me)/\(a)/opening.jpg"])
+        XCTAssertNil(NightRecapView.topPhoto(cover: nil, known: false, opening: card))
+    }
+
     /// The profile's covers, with the server out of reach.
     func testYourNightsPhotosAreKnownOffline() async throws {
         let db = library([a])

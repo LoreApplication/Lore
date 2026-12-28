@@ -185,6 +185,24 @@ enum PhotoLoader {
         memory.removeAllObjects()
     }
 
+    private static let deletedLock = NSLock()
+    nonisolated(unsafe) private static var deleted: Set<String> = []
+
+    /// Night photos deleted on this phone, by their stored URL or path: gone from every copy, though a
+    /// screen behind may still have them on its list.
+    static func delete(nightPhotos stored: [String]) {
+        let keys = stored.compactMap { url in
+            StorageObjectRef.path(url, bucket: "night-photos").flatMap { PhotoCacheKey(bucket: "night-photos", path: $0) }
+        }
+        deletedLock.withLock { deleted.formUnion(keys.map(\.path)) }
+        forget(keys)
+    }
+
+    static func isDeleted(_ link: String) -> Bool {
+        guard let url = URL(string: link), let key = key(url) else { return false }
+        return deletedLock.withLock { deleted.contains(key.path) }
+    }
+
     /// Storage won't show these to this person any more.
     static func forget(_ keys: [PhotoCacheKey]) {
         let names = Set(keys.map(\.path))

@@ -4546,6 +4546,7 @@ final class SupabaseAPI {
                 message: "Removed stops' photo rows are still on the night (night_photos stop_id cascade not applied); their files were kept.",
                 source: "editNight.removedStopPhotos.rowsKept")
         }
+        PhotoLoader.delete(nightPhotos: gone)
         let paths = removedStopPhotoPaths(urls: gone, uid: uid, nightId: nightId, stopIds: stopIds)
         for names in chunked(paths, size: 100) {
             do {
@@ -4578,6 +4579,7 @@ final class SupabaseAPI {
                                      prefer: "return=representation")
         guard !(try decode([SBPhotoRow].self, deleted)).isEmpty else { throw Err.api(Self.photoNotDeleted) }
 
+        PhotoLoader.delete(nightPhotos: [url])
         guard let path = Self.ownNightPhotoPath(url, uid: uid, nightId: nightId) else { return }
         // A link signed earlier would go on showing it.
         signedCacheLock.withLock {
@@ -5533,6 +5535,8 @@ final class SupabaseAPI {
         var freshStops: [SBStopRef]?
 
         var venueForStop: [String: String] = [:]   // lowercased stops.id -> local venue id
+        // Asked for together: neither needs the other's answer.
+        async let askedRows = try? fetchNightPhotoRows(nightIds: ids, withStops: perStop || covers)
         if perStop || covers { freshStops = try? await fetchStopRefs(nightIds: ids) }
         if perStop || covers, let refs = freshStops ?? (orSaved ? SavedNightPhotos.stops(for: ids) : nil) {
             index.stopsLoaded = true
@@ -5558,7 +5562,7 @@ final class SupabaseAPI {
             }
         }
 
-        let freshRows = try? await fetchNightPhotoRows(nightIds: ids, withStops: perStop || covers)
+        let freshRows = await askedRows
         if let freshRows, perStop || covers, !Task.isCancelled {
             SavedNightPhotos.keep(rows: freshRows, stops: freshStops, for: ids, owner: owner)
         }

@@ -1049,7 +1049,8 @@ struct ProfileV2OwnPage: View {
         }
         .sheet(item: $recap) { item in
             NightRecapView(eveningId: item.value, model: model,
-                           isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } }))
+                           isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } }),
+                           openingPhoto: photosByNight[item.value]?.first)
         }
     }
 }

@@ -1775,7 +1775,8 @@ struct OpenedFeedNight: View {
     var body: some View {
         if let ownId, let model {
             NightRecapView(eveningId: ownId, model: model,
-                           isPresented: Binding(get: { true }, set: { if !$0 { onClose() } }))
+                           isPresented: Binding(get: { true }, set: { if !$0 { onClose() } }),
+                           openingPhoto: post.photosCoverFirst.first)
         } else {
             FeedNightSkyPage(post: $post, showScore: showScore, moment: moment, style: style, onClose: onClose)
         }

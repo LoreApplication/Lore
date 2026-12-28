@@ -49,7 +49,7 @@ The clip shares no app views: only LoreCore and its own few screens, so it stays
 
 ### Hand-off to the full app
 
-The hand-off also carries the night's id when the take is on it (`ClipHandoff.nightId`), so the app's first run ends on that night (`HeldNight`), with the take at the top. An ask carries none: it isn't their night until the owner adds them.
+The hand-off also carries the night's id when the take is on it (`ClipHandoff.nightId`), so the app opens on that night (`HeldNight`), with the take at the top, and first run's steps follow. An ask carries none: it isn't their night until the owner adds them.
 
 The clip writes its session to the App Group container `group.com.noahbutler.LoreApp` (`ClipHandoff`). At launch, with no session of its own, the app reads it once, signs in with it and deletes it (`SupabaseAPI.importClipHandoff`). With no container (the capability isn't on the App IDs) nothing is written or read, and nothing is said.
 

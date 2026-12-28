@@ -56,8 +56,8 @@ new account.
 13. Fill in the new email, a username and a password. Tap **Sign up**.
 14. Answer the **18+** question (Apple's age sheet, or Lore's "I'm 18 or older").
     *Check:* the account is made, with no error.
-15. **The claim.** *Check:* within about 10 seconds you see "You were added to WV Holiday Bar
-    Crawl" (or a "Noah added you to a night" card). If nothing shows, write that down and go on.
+15. **The claim.** *Check:* within about 10 seconds, before any other question, you see "You were
+    added to WV Holiday Bar Crawl" (or a "Noah added you to a night" card). If nothing shows, write that down and go on.
 16. **Add yours.** Tap **Add yours** on the card. With only an OK alert: tap OK, open the
     Feed, find the night and tap **+ Add to my night** (or "You were there. Rank it too →").
     Rank it. *Check:* the ranking works and ends on the reveal.

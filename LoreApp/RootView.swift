@@ -3153,6 +3153,13 @@ struct RootView: View {
     @State private var showOnboarding = false
     /// First run has closed and led where it leads (`firstRunFinished`), or was done before.
     @State private var firstRunOver = false
+    /// Someone a friend's night brought, until first run's steps start: the night opens before them
+    /// (`NightFirst`).
+    @State private var nightGoesFirst = false
+    /// The night they came for: the server has none to show, or couldn't be asked.
+    @State private var firstNightLook: FirstRunNightLook?
+    /// "Rank it too" is finding out whether it's ranked already.
+    @State private var openingRankToo = false
     /// Onboarding's "Log last night" was picked: once that night is logged or skipped, the
     /// past-nights step (connect calendar and photos) comes next, whatever happened (OnboardingPath).
     @State private var pastNightsAfterFirstNight = false
@@ -3199,6 +3206,8 @@ struct RootView: View {
 
     var body: some View {
         lifecycle(moreModifiers(presentations(mainContent)))
+            .task(id: nightGoesFirst) { await startFirstRunAfterTheNight() }
+            .modifier(FollowRuleHost())
     }
 
     // The body is split into parts the type checker takes one at a time: as one expression,
@@ -3293,11 +3302,11 @@ struct RootView: View {
     }
 
     /// Shows a line over the feed for two seconds, as Explore does. A newer one takes its place.
-    private func showFeedToast(_ text: String) {
+    private func showFeedToast(_ text: String, seconds: Double = 2) {
         let turn = feedToastTurn.begin(text)
         withAnimation(.easeOut(duration: 0.3)) { feedToast = text }
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard feedToastTurn.isCurrent(turn) else { return }
             feedToastTurn.finish(turn)
             withAnimation(.easeOut(duration: 0.3)) { feedToast = nil }
@@ -3327,6 +3336,7 @@ struct RootView: View {
                 model.syncMessage = nil
             }
         }
+        if firstRunOver { FollowRuleBanner() }
         OfflineLine(model: model)
         if let held = model.editConflicts.first {
             EditConflictBanner(title: held.title) { model.resolveEditConflict(held.nightId, $0) }
@@ -3502,33 +3512,94 @@ struct RootView: View {
             }
     }
 
-    /// First run is over. Someone who came from a friend's night goes to that night
-    /// (`openPendingNight` opens it once this cover is gone; a claimed one has its own sheet).
-    /// January 1 to 7, straight to building New Year's Eve. Otherwise your own profile, with the name,
-    /// font and color you just picked, and over it the nights added from your photos, to rank.
+    /// First run is over (`FirstRunEnding`). A friend's night that couldn't open before the steps opens now
+    /// (`openPendingNight`, once this cover is gone; a claimed one has its own sheet). January 1 to 7,
+    /// straight to building New Year's Eve. Otherwise your own profile, with the name, font and color you
+    /// just picked, and over it the nights added from your photos, to rank.
     private func firstRunFinished() {
-        let cameForANight = self.cameForANight
+        let ending = firstRunEnding
         firstRunOver = true
+        // An invite's night that couldn't be claimed before: asked for again.
+        if PendingClaimStore().waits(for: SupabaseAPI.shared.userId) { Task { await auth.claimPendingNight() } }
         // A claimed night's sheet comes up now (`AddedNightPresenter`), so it needs no keeping.
         if auth.pendingNightId == nil { HeldNight().keep(nil) }
         if auth.pendingNightId != nil { return }
-        // Read now, not when first run began: it may have crossed midnight.
-        if !cameForANight, let night = NewYearsEveOnboarding.night(now: NewYearsClock.now(), calendar: .current,
-                                                                   loggedNightDates: loggedNightDates) {
-            openNewYearsEve(night)
-        } else {
-            tab = .profile
-            // With nights already on it, the page opens on them by itself.
-            if cameForANight || model.db.evenings.isEmpty { OwnProfileRouter.shared.request = .init() }
-            if !cameForANight, hasNightsToRank { showPastNights = true }
-        }
+        if case .newYearsEve(let night) = ending { return openNewYearsEve(night) }
+        tab = .profile
+        // With nights already on it, the page opens on them by itself.
+        if ending == .friendsNight || model.db.evenings.isEmpty { OwnProfileRouter.shared.request = .init() }
+        if ending == .nightsToRank { showPastNights = true }
+    }
+
+    /// Read when it's needed, not when first run began: it may have crossed midnight.
+    private var firstRunEnding: FirstRunEnding {
+        .at(nightWaits: cameForANight,
+            newYearsEve: NewYearsEveOnboarding.night(now: NewYearsClock.now(), calendar: .current,
+                                                     loggedNightDates: loggedNightDates),
+            seenNight: FirstRunBegan().seenNight, hasNightsToRank: hasNightsToRank)
     }
 
     /// Nights added from the photos, not ranked yet.
     private var hasNightsToRank: Bool { !FoundNightsStore().waiting(logged: loggedNightDates).dates.isEmpty }
 
-    /// A friend's night brought them here, and first run ends on it.
-    private var cameForANight: Bool { auth.pendingNightId != nil || HeldNight().current() != nil }
+    /// A friend's night brought them here and hasn't opened yet: a link's, or an invite's still to be claimed.
+    private var cameForANight: Bool {
+        auth.pendingNightId != nil || HeldNight().current() != nil
+            || PendingClaimStore().waits(for: SupabaseAPI.shared.userId)
+    }
+
+    /// First run opens on the night they came for, once, else on its steps.
+    private func beginFirstRun() {
+        if cameForANight, !FirstRunBegan().hasBegun { nightGoesFirst = true } else { showFirstRunSteps() }
+    }
+
+    private func showFirstRunSteps() {
+        FirstRunBegan().begin()
+        showOnboarding = true
+    }
+
+    /// While the night is up, or on its way, the steps wait. Then they start, with one line first when there
+    /// was no night to show (`NightFirst`).
+    @MainActor
+    private func startFirstRunAfterTheNight() async {
+        guard nightGoesFirst else { return }
+        var first = NightFirst()
+        while true {
+            try? await Task.sleep(nanoseconds: UInt64(NightFirst.beat * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            // In the background nothing opens, and no time passes.
+            guard UIApplication.shared.applicationState == .active else { continue }
+            if let night = addedNight.shown {
+                FirstRunBegan().begin(night: night.date)
+                // Up now, so it needs no keeping.
+                if auth.pendingNightId == nil { HeldNight().keep(nil) }
+            }
+            guard case .start(let line) = first.tick(firstNightNow) else { continue }
+            if let line {
+                showFeedToast(line, seconds: 3)
+                UIAccessibility.post(notification: .announcement, argument: line)
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                while !Task.isCancelled, firstNightNow.isBusy { try? await Task.sleep(nanoseconds: 400_000_000) }
+                guard !Task.isCancelled else { return }
+            }
+            showFirstRunSteps()
+            nightGoesFirst = false
+            return
+        }
+    }
+
+    private var firstNightNow: NightFirst.Now {
+        let claimWaits = PendingClaimStore().waits(for: SupabaseAPI.shared.userId)
+        let isClaiming = auth.claimingNight || auth.claimedNightId != nil || auth.claimedNightNotice != nil
+            || addedNight.isOpening
+        return NightFirst.Now(
+            nightIsUp: openNight != nil || addedNight.shown != nil,
+            isBusy: somethingOnScreen || addFlowOnScreen || rankToo.request != nil || openingRankToo,
+            isOnItsWay: isClaiming || claimWaits || auth.pendingNightId != nil || auth.inviteNotice != nil,
+            isGone: firstNightLook == .gone && !isClaiming && !claimWaits,
+            // A claim that kept its token got no answer.
+            couldNotAsk: !isClaiming && (firstNightLook == .couldNotAsk || (claimWaits && auth.hasAskedForNight && auth.pendingNightId == nil)))
+    }
 
     private func moreModifiers<Content: View>(_ content: Content) -> some View {
         content
@@ -3586,7 +3657,7 @@ struct RootView: View {
                 if !Onboarding.isDone {
                     // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                     markMorningDebriefShown()
-                    showOnboarding = true
+                    beginFirstRun()
                 } else if ImportResumeStore().take() {
                     // iOS closed Lore when calendar or photo access changed in Settings. Pick up there.
                     showPastNights = true
@@ -3975,7 +4046,33 @@ struct RootView: View {
             // First, so that what opens with the app (onboarding, the debrief) is up already.
             try? await Task.sleep(nanoseconds: 400_000_000)
             guard !Task.isCancelled else { return }
+            if nightGoesFirst, addedNight.shown?.nightId.lowercased() == id.lowercased() {
+                // The same night, already up as "Noah added you to a night".
+                auth.pendingNightId = nil
+                return
+            }
             guard canOpenPendingNight else { continue }
+            if nightGoesFirst {
+                // Claimed first, so it opens as someone on it. One that couldn't be looked up waits for the
+                // steps to end.
+                guard !auth.claimingNight, !addedNight.isOpening, firstNightLook == nil else { continue }
+                let look = await FirstRunNightLook.at(id)
+                guard !Task.isCancelled else { return }
+                // The steps started meanwhile: they go first.
+                guard nightGoesFirst else { continue }
+                switch look {
+                case .there(let date):
+                    guard canOpenPendingNight else { continue }
+                    FirstRunBegan().begin(night: date)
+                case .gone:
+                    firstNightLook = .gone
+                    auth.pendingNightId = nil
+                    return
+                case .couldNotAsk:
+                    firstNightLook = .couldNotAsk
+                    continue
+                }
+            }
             if pushedNight == id, model.db.ownNightId(id) == nil {
                 let gone = await PushedNight.isGone(id)
                 guard !Task.isCancelled else { return }
@@ -4008,9 +4105,7 @@ struct RootView: View {
             notifications: PermissionStepsModel.answer(notifications: PushManager.shared.status))
         let steps = PermissionStepsModel(flow: flow)
         // As `firstRunFinished` goes: on a friend's night, New Year's Eve or nights to rank, it isn't the profile.
-        steps.endsOnProfile = !cameForANight && !hasNightsToRank
-            && NewYearsEveOnboarding.night(now: NewYearsClock.now(), calendar: .current,
-                                           loggedNightDates: loggedNightDates) == nil
+        steps.endsOnProfile = firstRunEnding == .profile
         return PermissionStepsView(model: steps, myName: auth.currentUsername,
                                    onBack: onBack,
                                    onFinish: {
@@ -4341,6 +4436,8 @@ struct RootView: View {
     @MainActor
     private func openRankToo(_ post: FeedPost) async {
         guard let source = post.nightId else { return }
+        openingRankToo = true
+        defer { openingRankToo = false }
         let me = SupabaseAPI.shared.userId?.lowercased()
         let lookup: RankTooLookup
         do {

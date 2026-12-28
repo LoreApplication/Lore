@@ -268,7 +268,7 @@ class SimTestCase: XCTestCase {
 
     // MARK: First run
 
-    /// Steps 2 to 6 for a new account: Make it yours, the photo scan, and each permission, however
+    /// Steps 2 to 6 for a new account: Make it yours, the photo scan, who can follow you, and each permission, however
     /// iOS answers. There's no way to close or skip them, so this walks every one to the tabs, or to
     /// `ending` when first run opens something over them (New Year's Eve, January 1 to 7).
     func walkFirstRun(shots: String, ending: XCUIElement? = nil) {

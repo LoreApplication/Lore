@@ -90,42 +90,13 @@ final class FirstStepsAppTests: XCTestCase {
         XCTAssertEqual(s.errand, .log("2026-11-14"))
     }
 
-    // MARK: Last weekend's people
-
-    private let picked = [WeekendPicks.Person(name: "Sam Park", contactId: "c1")]
-
-    /// Yes opens the log and leaves the way back until the night is built. Not now puts it away.
-    func testBuildYourNight() async throws {
-        clock = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 18, hour: 15)))
-        let s = await store()
-        let nights = ["2026-11-13", "2026-11-14", "2026-11-15"]
-        s.update(FirstStepsFacts(hasPerson: false,
-                                 weekendPicks: WeekendPicks(people: picked, now: clock, calendar: calendar)))
-        XCTAssertEqual(s.card?.question, .build(with: "Sam", nights: nights))
-        s.answer(true)
-        XCTAssertEqual(s.errand, .build(nights))
-        s.settle()
-        XCTAssertEqual(s.card?.question, .build(with: "Sam", nights: nights), "closed halfway: still there")
-        s.answer(false)
-        XCTAssertEqual(s.card?.question, .people)
-    }
-
-    func testPicksAreTakenOnceAndForgotten() throws {
-        let picks = WeekendPicksStore(defaults: defaults)
-        let kept = WeekendPicks(people: picked, now: clock, calendar: calendar)
-        picks.save(kept, userId: "u1")
-        XCTAssertNil(picks.load(userId: "u2", now: clock, calendar: calendar), "another account's")
-        XCTAssertNil(picks.take(for: "2026-11-19", userId: "u1", now: clock, calendar: calendar), "a Thursday isn't their night")
-        XCTAssertEqual(picks.take(for: "2026-11-14", userId: "u1", now: clock, calendar: calendar), kept)
-        XCTAssertNil(picks.take(for: "2026-11-14", userId: "u1", now: clock, calendar: calendar), "once")
-
-        picks.save(kept, userId: "u1")
-        XCTAssertNil(picks.load(userId: "u1", now: clock.addingTimeInterval(8 * 86_400), calendar: calendar))
-        XCTAssertNil(defaults.data(forKey: try XCTUnwrap(WeekendPicks.key(userId: "u1"))), "expired: gone")
-
-        picks.save(kept, userId: "u1")
-        picks.forget(userId: "u1")
-        XCTAssertNil(picks.load(userId: "u1", now: clock, calendar: calendar), "log out")
+    /// 1.1 took the question about last weekend out of sign-up: names an older version kept for it go.
+    func testNamesKeptForLastWeekendGo() {
+        for key in ["lore.weekendPicks.u1", "lore.goToPeople.U1", "lore.weekendPicks.u2"] { defaults.set("x", forKey: key) }
+        forgetWeekendNames(userId: "U1", defaults: defaults)
+        XCTAssertNil(defaults.object(forKey: "lore.weekendPicks.u1"))
+        XCTAssertNil(defaults.object(forKey: "lore.goToPeople.U1"))
+        XCTAssertNotNil(defaults.object(forKey: "lore.weekendPicks.u2"), "another account's")
     }
 
     func testAFilledPieceGlowsOnceWhereItIs() async {

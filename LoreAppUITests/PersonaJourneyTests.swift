@@ -778,3 +778,49 @@ final class LargestTextAccessibilityTests: SimTestCase {
         XCTAssertTrue(report.isEmpty, "Buttons VoiceOver can't name:\n" + report.joined(separator: "\n"))
     }
 }
+
+/// Sign-up from a night's link, and "Who can follow you?" (Dec 28 2026).
+final class SignUpChoicesTests: SimTestCase {
+    private func signUp(_ username: String) {
+        type(username.capitalized, into: field("firstRun.name"))
+        wait(text(containing: "@\(username) is yours"), "the username filled in from the name")
+        tap(button("firstRun.next"), "Continue")
+        type("\(username)@fake.lore", into: field("you@email.com"))
+        type(Seed.password, into: field("Password"))
+        tap(button("Sign up"), "Sign up")
+        tap(button("I'm 18 or older"), "I'm 18 or older")
+    }
+
+    /// The night was deleted, set to Only me, or is a private account's: one line, then the usual start.
+    func testANightThatIsGoneGoesOnToTheSteps() throws {
+        launch("new")
+        wait(button("Already on Lore? Log in"), "Sign up as the first screen")
+        app.open(try XCTUnwrap(URL(string: "lore://night/6b1f0000-0000-4000-8000-00000000dead")))
+        handleSystemAlerts(force: true)
+        signUp("riley")
+        wait(text(containing: "isn't available to you right now"), "what happened to the night", timeout: 30)
+        shot("night-gone")
+        walkFirstRun(shots: "steps-after-a-gone-night")
+    }
+
+    /// No connection at "People you approve": it says anyone may still follow you, lets you go on, says it
+    /// again on the feed, and saves by itself once there's a connection.
+    func testPeopleYouApproveWithNoConnection() {
+        launch("new")
+        signUp("casey")
+        tap(button("firstRun.next"), "Looks good")
+        tap(button("firstRun.startFresh"), "Start fresh")
+        wait(button("firstRun.anyone"), "Who can follow you?")
+        XCTAssertTrue(button("firstRun.anyone").isSelected, "Anyone on Lore is picked already")
+        tap(button("firstRun.approved"), "People you approve")
+        shot("people-you-approve")
+        setOffline(true)
+        tap(button("firstRun.next"), "Continue")
+        wait(text(containing: "This isn't saved yet"), "that it isn't saved", timeout: 20)
+        XCTAssertTrue(button("firstRun.approved").exists, "still on the question")
+        shot("not-saved")
+        setOffline(false)
+        tap(button("firstRun.next"), "Try again")
+        XCTAssertTrue(button("firstRun.approved").waitForNonExistence(timeout: 20), "saved: on to the next step")
+    }
+}

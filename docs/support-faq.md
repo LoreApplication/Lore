@@ -10,7 +10,7 @@
 Lore is where you log your nights out, stop by stop, rank them against each other, and see where the people you follow have been.
 
 ### 2. How do I join?
-Anyone can join; you don't need an invite. Open Lore and tap **Sign up**. You'll pick a username (you can change it later in **Edit profile**) and, if you like, add your phone number so friends who have it can find you. If a friend sent you an invite link, open it on your iPhone with Lore installed before you sign up, and you'll follow them from the start (if their account is private, they get a follow request instead).
+Anyone can join; you don't need an invite. Open Lore and tap **Sign up**. You'll pick a username (you can change it later in **Edit profile**) and, if you like, add your phone number so friends who have it can find you. If a friend sent you an invite link, open it on your iPhone with Lore installed before you sign up, and you'll follow them from the start (if their account is private, they get a follow request instead). If the link was for a night, the night opens as soon as your account is made, and the last few questions come after it. One of them is who can follow you: anyone on Lore, or people you approve. You can change that later (see 11).
 
 ### 3. My friend's invite didn't connect us. What now?
 You don't need a code to join, and there's no box to type one in. If you signed up without their invite link, find them in **Find Friends** and tap **Follow**.

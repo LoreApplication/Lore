@@ -1481,7 +1481,7 @@ final class SupabaseAPI {
         // "Link my nights with friends automatically", as this phone kept it for this account.
         // Before `vault.clear()`: `userId` reads the vault.
         AutoLinkNightsModel.forget(userId: userId)
-        WeekendPicksStore().forget(userId: userId)
+        forgetWeekendNames(userId: userId)
         vault.clear()
         [kUsername, kInviteCode, SupabaseAPI.kBlocked, SupabaseAPI.kCommentSendIds]
             .forEach { UserDefaults.standard.removeObject(forKey: $0) }

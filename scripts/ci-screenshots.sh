@@ -97,10 +97,11 @@ hof-profile hof-profile-dark hof-profile-friend hof-card hof-feed hof-feed-dark 
 ambassador-welcome ambassador-welcome-dark ambassador-own ambassador-own-dark ambassador-friend ambassador-friend-dark ambassador-private ambassador-private-dark ambassador-seals ambassador-seals-dark
 intro-stack intro-ranked intro-fold intro-faces intro-end intro-reduced
 intro-stack-dark intro-ranked-dark intro-fold-dark intro-faces-dark intro-end-dark intro-reduced-dark
-perm-people perm-people-later perm-people-found perm-people-all perm-people-limited perm-people-goto
-perm-people-goto-picked perm-people-goto-search perm-places perm-places-later perm-notify perm-notify-on perm-notify-off
+first-run-follow first-run-follow-dark first-run-follow-approved first-run-follow-approved-dark first-run-follow-unsaved first-run-follow-unsaved-dark
+perm-people perm-people-later perm-people-found perm-people-all perm-people-limited
+perm-places perm-places-later perm-notify perm-notify-on perm-notify-off
 perm-people-dark perm-people-later-dark perm-people-found-dark perm-people-all-dark
-perm-people-limited-dark perm-people-goto-dark perm-people-goto-picked-dark perm-people-goto-search-dark perm-places-dark
+perm-people-limited-dark perm-places-dark
 perm-places-later-dark
 perm-notify-dark perm-notify-on-dark perm-notify-off-dark
 nudge-location nudge-location-off nudge-motion nudge-notifications nudge-always nudge-location-dark nudge-location-off-dark nudge-motion-dark nudge-notifications-dark nudge-always-dark
@@ -125,8 +126,8 @@ week-mon-feed week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
 feed-mix feed-mix-dark feed-mix@2 nights-together nights-together-dark
 plan-row plan-make-empty plan-make plan-start plan-stop plan-invite plan-in plan-now plan-owner plan-people plan-hosted plan-code plan-log-card
 plan-row-dark plan-make-empty-dark plan-make-dark plan-start-dark plan-stop-dark plan-invite-dark plan-in-dark plan-now-dark plan-owner-dark plan-people-dark plan-hosted-dark plan-code-dark plan-log-card-dark
-guide-feed guide-nophotos guide-nophotos-dark guide-plan guide-people guide-lit guide-sky guide-sky-new guide-log guide-log-first guide-build
-guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark guide-log-dark guide-log-first-dark guide-build-dark tips tips-dark
+guide-feed guide-nophotos guide-nophotos-dark guide-plan guide-people guide-lit guide-sky guide-sky-new guide-log guide-log-first
+guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark guide-log-dark guide-log-first-dark tips tips-dark
 night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
 share-card-sky share-card-sky-dark
 home-widget home-widget-dark home-widget-plan home-widget-plan-dark home-widget-quiet home-widget-quiet-dark

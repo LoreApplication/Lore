@@ -1,8 +1,8 @@
 import XCTest
 @testable import LoreCore
 
-/// First run's permission steps (4 to 6 of 6): order, skip paths, Follow all, the go-to pick's
-/// limit, normalising for the hashed match, the notification re-ask and the backdrop's contrast.
+/// First run's permission steps (4 to 6 of 6): order, skip paths, Follow all,
+/// normalising for the hashed match, the notification re-ask and the backdrop's contrast.
 final class PermissionStepsTests: XCTestCase {
 
     private let fresh = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, notifications: .notAsked)
@@ -13,7 +13,7 @@ final class PermissionStepsTests: XCTestCase {
         XCTAssertEqual(PermissionStep.allCases.map(\.rawValue), [4, 5, 6])
         XCTAssertEqual(PermissionStep.totalSteps, 6)
         XCTAssertEqual(PermissionStep.people.progressLabel, "Step 4 of 6")
-        XCTAssertEqual(PermissionScreen.peopleGoTo.step, .people)
+        XCTAssertEqual(PermissionScreen.peopleFound.step, .people)
         XCTAssertEqual(PermissionScreen.placesPrime.step, .places)
         XCTAssertEqual(PermissionScreen.notifyDone(on: true).step, .notifications)
         XCTAssertNil(PermissionScreen.finished.step)
@@ -22,11 +22,9 @@ final class PermissionStepsTests: XCTestCase {
     func testHappyPathRunsPeoplePlacesNotifications() {
         var s = fresh.first
         XCTAssertEqual(s, .peoplePrime)
-        s = fresh.next(after: s, .contactsAnswered(.allowed, onLore: 4, contacts: 120))
+        s = fresh.next(after: s, .contactsAnswered(.allowed, onLore: 4))
         XCTAssertEqual(s, .peopleFound)
         s = fresh.next(after: s, .next)
-        XCTAssertEqual(s, .peopleGoTo)
-        s = fresh.next(after: s, .goToDone)
         XCTAssertEqual(s, .placesPrime)
         s = fresh.next(after: s, .locationAnswered(granted: true))
         XCTAssertEqual(s, .notifyPrime)
@@ -44,7 +42,7 @@ final class PermissionStepsTests: XCTestCase {
     /// Lore never requires a permission: a no to every one still ends on the profile.
     func testANoToEverythingStillReachesTheEnd() {
         var s = all.first
-        s = all.next(after: s, .contactsAnswered(.denied, onLore: 0, contacts: 0))
+        s = all.next(after: s, .contactsAnswered(.denied, onLore: 0))
         XCTAssertEqual(s, .peopleLater)
         s = all.next(after: s, .next)
         XCTAssertEqual(s, .placesPrime)
@@ -74,24 +72,19 @@ final class PermissionStepsTests: XCTestCase {
     }
 
     func testChangingYourMindMovesTheStepOn() {
-        XCTAssertEqual(all.next(after: .peopleLater, .contactsAnswered(.allowed, onLore: 2, contacts: 9)), .peopleFound)
+        XCTAssertEqual(all.next(after: .peopleLater, .contactsAnswered(.allowed, onLore: 2)), .peopleFound)
         XCTAssertEqual(all.next(after: .placesLater, .locationAnswered(granted: true)), .notifyPrime)
         XCTAssertEqual(all.next(after: .notifyDone(on: false), .notificationsAnswered(granted: true)), .notifyDone(on: true))
     }
 
     func testLimitedAccessAlwaysShowsResultsWithAddMore() {
-        XCTAssertEqual(fresh.next(after: .peoplePrime, .contactsAnswered(.limited, onLore: 0, contacts: 3)), .peopleFound)
-        XCTAssertEqual(fresh.next(after: .peoplePrime, .contactsAnswered(.limited, onLore: 2, contacts: 3)), .peopleFound)
+        XCTAssertEqual(fresh.next(after: .peoplePrime, .contactsAnswered(.limited, onLore: 0)), .peopleFound)
+        XCTAssertEqual(fresh.next(after: .peoplePrime, .contactsAnswered(.limited, onLore: 2)), .peopleFound)
     }
 
-    func testNobodyOnLoreGoesStraightToTheGoToPick() {
-        XCTAssertEqual(fresh.next(after: .peoplePrime, .contactsAnswered(.allowed, onLore: 0, contacts: 40)), .peopleGoTo)
-        // An empty address book: nothing to pick from, on to places.
-        XCTAssertEqual(fresh.next(after: .peoplePrime, .contactsAnswered(.allowed, onLore: 0, contacts: 0)), .placesPrime)
-    }
-
-    func testSkipOnTheGoToPickMovesOn() {
-        XCTAssertEqual(fresh.next(after: .peopleGoTo, .goToDone), .placesPrime)
+    /// Dec 28 2026: "Who'd you go out with last weekend?" is gone, so nobody on Lore means on to places.
+    func testNobodyOnLoreGoesOnToPlaces() {
+        XCTAssertEqual(fresh.next(after: .peoplePrime, .contactsAnswered(.allowed, onLore: 0)), .placesPrime)
     }
 
     /// Already allowed: skipped. Already refused: what you'd go without, as iOS won't ask again.
@@ -105,7 +98,7 @@ final class PermissionStepsTests: XCTestCase {
         XCTAssertEqual(locationDone.next(after: .peopleLater, .next), .notifyPrime)
 
         let allDone = PermissionStepsFlow(contacts: .allowed, location: .allowed, notifications: .allowed)
-        XCTAssertEqual(allDone.next(after: .peopleGoTo, .goToDone), .finished)
+        XCTAssertEqual(allDone.next(after: .peopleFound, .next), .finished)
     }
 
     func testContactsAlreadyAllowedStillRunsTheStep() {
@@ -116,7 +109,6 @@ final class PermissionStepsTests: XCTestCase {
     func testEventsThatDontBelongLeaveTheScreen() {
         XCTAssertEqual(fresh.next(after: .peopleFound, .notificationsAnswered(granted: true)), .peopleFound)
         XCTAssertEqual(fresh.next(after: .finished, .next), .finished)
-        XCTAssertEqual(fresh.next(after: .peopleGoTo, .next), .peopleGoTo)
     }
 
     // MARK: Follow all
@@ -141,99 +133,6 @@ final class PermissionStepsTests: XCTestCase {
         let empty = FoundOnLore(ids: [])
         XCTAssertFalse(empty.allFollowed)
         XCTAssertEqual(empty.followAllTargets, [])
-    }
-
-    // MARK: The go-to pick: up to five
-
-    func testGoToPickStopsAtFive() {
-        var pick = GoToPick()
-        XCTAssertFalse(pick.canFinish)
-        for (i, key) in ["sam", "ava", "ben", "jake", "nina"].enumerated() {
-            XCTAssertEqual(pick.toggle(key), .added(position: i + 1))
-        }
-        XCTAssertEqual(pick.toggle("dana"), .full)
-        XCTAssertEqual(pick.picked.count, 5)
-        XCTAssertNil(pick.position(of: "dana"))
-
-        // Tap one to swap.
-        XCTAssertEqual(pick.toggle("ben"), .removed)
-        XCTAssertEqual(pick.toggle("dana"), .added(position: 5))
-        XCTAssertEqual(pick.position(of: "jake"), 3)
-    }
-
-    /// One person is enough, and so is none (Skip): no wording asks for more.
-    func testOnePersonIsEnough() {
-        var pick = GoToPick()
-        pick.toggle("sam")
-        XCTAssertTrue(pick.canFinish)
-        XCTAssertEqual(PermissionStepsCopy.goToDone, "Done")
-        XCTAssertEqual(PermissionStepsCopy.goToSkip, "Skip")
-        XCTAssertEqual(PermissionStepsCopy.goToTitle + " " + PermissionStepsCopy.goToTitleEmphasis,
-                       "Who'd you go out with last weekend?")
-    }
-
-    func testGoToPickInitKeepsFiveAtMost() {
-        let pick = GoToPick(picked: ["a", "b", "a", "c", "d", "e", "f", "g"])
-        XCTAssertEqual(pick.picked, ["a", "b", "c", "d", "e"])
-    }
-
-    // MARK: The go-to pick's search
-
-    private func search(_ names: [String], _ query: String) -> [String] {
-        GoToSearch(people: names.map { (key: $0, name: $0) }).matches(query)
-    }
-
-    /// Regression: the pick opened on the first names in the address book.
-    func testNobodyIsListedUntilTwoLettersAreTyped() {
-        let names = ["Sam Park", "Ava Brooks", "Al Reed"]
-        for query in ["", " ", "s", " s ", "-", "'s"] {
-            XCTAssertFalse(GoToSearch.searches(query), query)
-            XCTAssertEqual(search(names, query), [], query)
-        }
-        XCTAssertTrue(GoToSearch.searches("sa"))
-        XCTAssertEqual(search(names, "sa"), ["Sam Park"])
-    }
-
-    func testFirstNamesComeBeforeLastNames() {
-        let names = ["Theo Marsh", "Marcus Webb", "Ana Martin", "Mara Diaz", "Omar Haddad"]
-        XCTAssertEqual(search(names, "mar"), ["Mara Diaz", "Marcus Webb", "Ana Martin", "Theo Marsh"],
-                       "first names, then last names, each in order; Omar only contains it")
-    }
-
-    func testAccentsCaseAndPunctuationDontMatter() {
-        XCTAssertEqual(search(["José Álvarez"], "jose"), ["José Álvarez"])
-        XCTAssertEqual(search(["José Álvarez"], "ALV"), ["José Álvarez"])
-        XCTAssertEqual(search(["Zoe Lane"], "zoë"), ["Zoe Lane"])
-        XCTAssertEqual(search(["Kit O'Brien"], "ob"), ["Kit O'Brien"])
-        XCTAssertEqual(search(["Kit O'Brien"], "o\u{2019}b"), ["Kit O'Brien"], "the keyboard's curly apostrophe")
-        XCTAssertEqual(search(["Ana Smith-Jones"], "jon"), ["Ana Smith-Jones"])
-    }
-
-    func testAFullNameNarrowsItDown() {
-        let names = ["Sam Park", "Samantha Price", "Sam Reed", "Eva Van Buren"]
-        XCTAssertEqual(search(names, "sam p"), ["Sam Park", "Samantha Price"])
-        XCTAssertEqual(search(names, "sam pa"), ["Sam Park"])
-        XCTAssertEqual(search(names, "van bu"), ["Eva Van Buren"])
-        XCTAssertEqual(search(names, "sam "), ["Sam Park", "Sam Reed", "Samantha Price"], "a trailing space changes nothing")
-        XCTAssertEqual(search(names, "park sam"), [])
-    }
-
-    func testTheSearchListsAFewAndKeepsTwoOfTheSameName() {
-        let many = GoToSearch(people: (0..<60).map { (key: "k\($0)", name: "Sam \($0)") })
-        XCTAssertEqual(many.matches("sam").count, GoToSearch.limit)
-        let twins = GoToSearch(people: [(key: "b", name: "Sam Park"), (key: "a", name: "Sam Park")])
-        XCTAssertEqual(twins.matches("sam"), ["a", "b"])
-    }
-
-    /// The canvas is scaled to the phone, so the keyboard's edge is turned into canvas points.
-    func testRoomOverTheKeyboard() {
-        XCTAssertEqual(GoToRoom.visibleBottom(top: 0, height: 852, keyboardTop: nil), 852)
-        XCTAssertEqual(GoToRoom.visibleBottom(top: 0, height: 852, keyboardTop: 516), 516)
-        // iPhone SE: 667 tall, a 260-point keyboard.
-        XCTAssertEqual(GoToRoom.visibleBottom(top: 0, height: 667, keyboardTop: 407), 519.9, accuracy: 0.1)
-        XCTAssertEqual(GoToRoom.visibleBottom(top: 10, height: 852, keyboardTop: 510), 500)
-        XCTAssertEqual(GoToRoom.visibleBottom(top: 0, height: 852, keyboardTop: 900), 852)
-        XCTAssertEqual(GoToRoom.visibleBottom(top: 0, height: 0, keyboardTop: 500), 852, "not laid out yet")
     }
 
     // MARK: Normalising for the hashed match
@@ -325,12 +224,9 @@ final class PermissionStepsTests: XCTestCase {
     /// asks and what doesn't happen in a line or two, and what comes next.
     func testEachStepSaysWhyAndWhatDoesNotHappen() {
         XCTAssertEqual(PermissionStepsCopy.peopleSubtitle, "See which friends are already here. Nobody gets a message.")
-        XCTAssertEqual(PermissionStepsCopy.goToSubtitle, "Nobody gets a message. It's just to build your night.")
-        XCTAssertTrue(PermissionStepsCopy.goToSubtitle.hasPrefix(PermissionStepsCopy.goToSubtitleShort))
         XCTAssertTrue(PermissionStepsCopy.notifySubtitle.hasSuffix("Turn them off any time."))
         XCTAssertEqual(PermissionStepsCopy.asksNext, "Your iPhone asks next. You can say no.")
-        for line in [PermissionStepsCopy.peopleSubtitle, PermissionStepsCopy.goToSubtitle,
-                     PermissionStepsCopy.placesSubtitle, PermissionStepsCopy.notifySubtitle] {
+        for line in [PermissionStepsCopy.peopleSubtitle, PermissionStepsCopy.placesSubtitle, PermissionStepsCopy.notifySubtitle] {
             XCTAssertLessThanOrEqual(line.count, 80, line)
             // Coded numbers do go to the server to find friends, so no step may say nothing leaves.
             for claim in ["nothing is shared", "stays on your phone", "never leaves"] {
@@ -393,7 +289,7 @@ final class PermissionStepsTests: XCTestCase {
     }
 
     func testCopyHasNoEmojiOrBannedWords() {
-        XCTAssertGreaterThan(PermissionStepsCopyStrings.all.count, 30)
+        XCTAssertGreaterThan(PermissionStepsCopyStrings.all.count, 25)
         for line in PermissionStepsCopyStrings.all {
             XCTAssertFalse(line.unicodeScalars.contains { $0.properties.isEmojiPresentation }, line)
             XCTAssertFalse(line.lowercased().contains("crew"), line)
@@ -411,9 +307,7 @@ private enum PermissionStepsCopyStrings {
         PermissionStepsCopy.laterTitle, PermissionStepsCopy.laterSubtitle, PermissionStepsCopy.asksNext,
         PermissionStepsCopy.foundTitle, PermissionStepsCopy.foundSubtitle, PermissionStepsCopy.foundSubtitleLimited,
         PermissionStepsCopy.followAll, PermissionStepsCopy.allFollowed, PermissionStepsCopy.addMoreTitle,
-        PermissionStepsCopy.addMoreDetail, PermissionStepsCopy.goToTitle, PermissionStepsCopy.goToSubtitle,
-        PermissionStepsCopy.goToTitleEmphasis, PermissionStepsCopy.goToOnLore, PermissionStepsCopy.goToNoMatch,
-        PermissionStepsCopy.goToNoMatchLimited, PermissionStepsCopy.goToNobodyYet, PermissionStepsCopy.goToFull, PermissionStepsCopy.goToKept, PermissionStepsCopy.goToSubtitleShort,
+        PermissionStepsCopy.addMoreDetail,
         PermissionStepsCopy.placesTitle, PermissionStepsCopy.placesSubtitle,
         PermissionStepsCopy.notifyTitle, PermissionStepsCopy.notifySubtitle, PermissionStepsCopy.pushTitle,
         PermissionStepsCopy.pushBody, PermissionStepsCopy.pushAlso, PermissionStepsCopy.notifyOnSubtitle,

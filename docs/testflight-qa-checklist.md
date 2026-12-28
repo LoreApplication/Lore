@@ -24,6 +24,8 @@ A manual pass on a real iPhone before each external TestFlight build and before 
     - an empty username ("Choose a username.")
     - a link with a wrong code, or a deleted account's code (sign-up still works; nobody is followed)
     - interrupting signup partway
+    - a friend's link to a night: the night opens right after the 18+ question, and the other steps start when you close it. Again with a night that was deleted or set to Only me: one line, then the steps
+    - "Who can follow you?" → **People you approve** in airplane mode: it says it isn't saved yet, on the page and then over the Feed, and saves by itself once you're back online (Settings → Who can see what shows Private account on)
 - [ ] **02 Profile.**
   - Expected: display name, bio, taste tags and photo save and come back after relaunch. A new username is checked as you type; a friend's says it's taken, and after Save the new one shows on Profile and on nights Lore named after you. Before `20261229110000_change_username.sql` is applied the username only shows.
   - Also try:

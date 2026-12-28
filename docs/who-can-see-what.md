@@ -15,7 +15,7 @@ The rules as the migrations leave them, and as the app says them. `supabase/test
 
 Never across a block, either way.
 
-- **Following.** A new account is one anyone on Lore can follow. With Private account on, people ask first; whoever already follows stays. That goes for someone who signs up with the owner's invite code too (`redeem_invite`).
+- **Following.** A new account is one anyone on Lore can follow. Sign-up asks ("Who can follow you?"), with that picked already; "People you approve" is Private account. With Private account on, people ask first; whoever already follows stays. That goes for someone who signs up with the owner's invite code too (`redeem_invite`).
 - **Being added.** The server lets anyone add any account to a night of their own; the app offers people you follow, have been out with, or have in your contacts. Nobody can add themselves.
 - **Being told.** The next time the app opens it shows the night, and Activity has a row, but only for a night you can open. A push comes only if you follow whoever added you. If someone whose account is private adds you and you don't follow them, Activity says who added you and lets you leave, without the night's name, places or date.
 - **Taking yourself off.** `leave_night`: from the night, or from that list. Their followers stop seeing you there at once, and the owner can't put you back.

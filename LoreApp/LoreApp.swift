@@ -642,6 +642,8 @@ struct ScreenshotHarness: View {
             case "feed-picks", "feed-picks-dark": PicksShelfShot()
             // The week's rhythm (WeekRhythmShots.swift): the mockup's Monday, Thursday and Saturday.
             case let name where name.hasPrefix("week-"): WeekShotScreen(name: name)
+            // Nights people can join (PlanInviteView.swift).
+            case let name where PlanShot.screens.contains(name): PlanShot(name: name)
             // What's mixed in among the feed's nights (FeedMixViews.swift).
             case let name where FeedMixShot.screens.contains(name): FeedMixShot()
             case let name where NightsTogetherShot.screens.contains(name): NightsTogetherShot()

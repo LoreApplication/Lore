@@ -785,13 +785,22 @@ struct WeekPlansSource {
     var remove: (_ planId: String, _ userId: String) async throws -> Void
     var leave: (_ planId: String) async throws -> Void
     var cancel: (_ planId: String) async throws -> Void
+    /// Nights people can join (PlanMakerView.swift): whether the server has them, then the rest.
+    var isLive: () async -> Bool = { false }
+    var save: (_ draft: PlanDraft, _ planId: String?) async throws -> PlanInvite = { _, _ in throw CancellationError() }
+    var invite: (_ token: String?, _ planId: String?) async throws -> PlanInvite? = { _, _ in nil }
+    var join: (_ token: String) async throws -> String = { _ in "unavailable" }
 
     static let live = WeekPlansSource(
         sent: { try await SupabaseAPI.shared.fetchMyPlans() },
         joined: { try await SupabaseAPI.shared.fetchJoinedPlans() },
         remove: { try await SupabaseAPI.shared.removePlanJoiner(planId: $0, userId: $1) },
         leave: { try await SupabaseAPI.shared.leaveNightPlan(planId: $0) },
-        cancel: { try await SupabaseAPI.shared.deleteNightPlan(planId: $0) })
+        cancel: { try await SupabaseAPI.shared.deleteNightPlan(planId: $0) },
+        isLive: { await SupabaseAPI.shared.plansOpenToALink() },
+        save: { try await SupabaseAPI.shared.savePlan($0, planId: $1) },
+        invite: { try await SupabaseAPI.shared.fetchPlanInvite(token: $0, planId: $1) },
+        join: { try await SupabaseAPI.shared.joinOpenPlan(token: $0) })
 }
 
 /// The open plans you sent, with who joined, and the ones you joined. Shared, so a plan joined
@@ -804,6 +813,8 @@ final class WeekPlans: ObservableObject {
     @Published private var lists = PlanLists()
     var sent: [SentPlan] { lists.sent }
     var joined: [JoinedPlan] { lists.joined }
+    /// The server has nights people can join. Until it says so, none of it shows.
+    @Published private(set) var canMake = false
     private let source: WeekPlansSource
 
     init(source: WeekPlansSource = .live) { self.source = source }
@@ -814,6 +825,7 @@ final class WeekPlans: ObservableObject {
         let source = self.source
         async let sentRead = try? await source.sent()
         async let joinedRead = try? await source.joined()
+        if !canMake, await source.isLive() { canMake = true }
         let (freshSent, freshJoined) = await (sentRead, joinedRead)
         lists.finishRead(read, sent: freshSent, joined: freshJoined, now: Date())
     }
@@ -852,6 +864,54 @@ final class WeekPlans: ObservableObject {
         }
     }
 
+    // MARK: Nights people can join
+
+    /// Makes the plan, or changes one (`planId`). One made by a try whose answer never came back is
+    /// found again, so nobody gets two links. Throws a line to show.
+    func save(_ draft: PlanDraft, planId: String? = nil) async throws -> PlanInvite {
+        do {
+            let made = try await source.save(draft, planId)
+            Task { await refresh() }
+            return made
+        } catch {
+            if planId == nil {
+                await refresh()
+                if let made = alreadyMade(draft) { return made }
+            }
+            throw PlanProblem(line: planId == nil ? PlanInviteCopy.sendFailed : PlanInviteCopy.saveFailed)
+        }
+    }
+
+    private func alreadyMade(_ draft: PlanDraft) -> PlanInvite? {
+        let title = draft.title(calendar: .current)
+        guard let plan = sent.first(where: { p in
+            p.title == title && p.places == draft.stops.map(\.place)
+                && p.startsAt.map { abs($0.timeIntervalSince(draft.startsAt)) < 1 } ?? false
+        }) else { return nil }
+        return PlanInvite(id: plan.id, token: plan.shareToken, title: title, startsAt: draft.startsAt, stops: plan.places,
+                          look: draft.look, isMine: true)
+    }
+
+    /// The invite, fresh. Throws when the server can't be asked.
+    func invite(token: String? = nil, planId: String? = nil) async throws -> PlanInvite? {
+        try await source.invite(token, planId)
+    }
+
+    /// "I'm in". Returns the line to show when it didn't work.
+    func join(token: String) async -> String? {
+        do {
+            switch try await source.join(token) {
+            case "joined":
+                Task { await refresh() }
+                return nil
+            case "full": return PlanInviteCopy.full
+            default: return PlanInviteCopy.gone
+            }
+        } catch {
+            return PlanInviteCopy.joinFailed
+        }
+    }
+
     /// Leaves a plan you joined. Returns the line to show when it didn't work.
     func leave(planId: String) async -> String? {
         do {
@@ -864,6 +924,9 @@ final class WeekPlans: ObservableObject {
         }
     }
 }
+
+/// A line to show when a plan couldn't be saved.
+struct PlanProblem: Error { let line: String }
 
 /// The plan open over Explore.
 enum WeekOpenPlan: Identifiable, Equatable {
@@ -882,11 +945,16 @@ enum WeekOpenPlan: Identifiable, Equatable {
 struct WeekPlansSection: View {
     let sent: [SentPlan]
     let joined: [JoinedPlan]
+    /// The row that makes a night people can join (`WeekPlans.canMake`).
+    var canMake = false
     let onOpen: (WeekOpenPlan) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            WeekSectionHeader(kicker: PlanCopy.sectionKicker, title: PlanCopy.sectionTitle)
+            if !sent.isEmpty || !joined.isEmpty {
+                WeekSectionHeader(kicker: canMake ? PlanInviteCopy.sectionKicker : PlanCopy.sectionKicker,
+                                  title: PlanCopy.sectionTitle)
+            }
             VStack(spacing: 10) {
                 ForEach(sent) { p in
                     WeekPlanRow(title: p.title, when: PlanCopy.when(p.startsAt, calendar: .current),
@@ -896,6 +964,7 @@ struct WeekPlansSection: View {
                     WeekPlanRow(title: p.title, when: PlanCopy.when(p.startsAt, calendar: .current),
                                 line: PlanCopy.fromLine(p), faces: p.ownerName.map { [$0] } ?? []) { FaceliftHaptics.play(.open); onOpen(.joined(p.id)) }
                 }
+                if canMake { PlanMakeRow() }
             }
             .padding(.horizontal, 16).padding(.bottom, 8)
         }
@@ -1190,10 +1259,21 @@ struct PlanJoinHost: ViewModifier {
     @State private var notice: PlanJoinNotice?
     /// The plan the alert is about, for Leave plan.
     @State private var planId: String?
+    /// The invite a link opened, where the server has them.
+    @State private var opened: OpenedInvite?
 
     func body(content: Content) -> some View {
         content
             .task(id: auth.pendingPlanToken) { await joinPendingPlan() }
+            // Your plans, for "Try this night" and for the morning after one (`PlanMorning`).
+            .task(id: auth.isLoggedIn) {
+                guard LaunchFlags.weekRhythm, auth.isLoggedIn else { return }
+                await WeekPlans.shared.refresh()
+            }
+            .sheet(item: $opened) { o in
+                PlanInviteView(invite: o.invite, token: o.token, onClose: { opened = nil })
+                    .presentationCornerRadius(34)
+            }
             .alert(notice?.title ?? "", isPresented: Binding(
                 get: { notice != nil },
                 set: { if !$0 { notice = nil } }
@@ -1210,6 +1290,24 @@ struct PlanJoinHost: ViewModifier {
     @MainActor
     private func joinPendingPlan() async {
         guard let token = auth.pendingPlanToken, await screenIsFree() else { return }
+        // The invite asks before anyone is in. Without it on the server, opening the link joins.
+        if let link = PlanLink(token: token) {
+            do {
+                let invite = try await WeekPlans.shared.invite(token: link.token)
+                guard !Task.isCancelled, await screenIsFree() else { return }
+                if let invite { opened = OpenedInvite(invite: invite, token: link.token) }
+                else { notice = PlanJoinNotice(status: "unavailable", planTitle: nil, ownerName: nil) }
+                auth.pendingPlanToken = nil
+                return
+            } catch let error as SupabaseAPI.Err where error.isMissingFunction {
+                // As before, below.
+            } catch {
+                guard !Task.isCancelled, await screenIsFree() else { return }
+                notice = .failed
+                auth.pendingPlanToken = nil
+                return
+            }
+        }
         let result = await Self.join(token)
         // Cancelled: another plan link, or a log out. This answer isn't for what's on screen now.
         // And a sheet opened while the server was answering would swallow the alert.
@@ -1253,6 +1351,13 @@ struct PlanJoinHost: ViewModifier {
     }
 }
 
+/// An invite opened from its link.
+struct OpenedInvite: Identifiable {
+    let invite: PlanInvite
+    let token: String
+    var id: String { invite.id }
+}
+
 // MARK: - Explore's chrome for the week
 
 /// A message to send: through Messages when it can, else the share sheet.
@@ -1271,12 +1376,18 @@ struct WeekExploreChrome: ViewModifier {
     @Binding var openPlan: WeekOpenPlan?
     let onBack: () -> Void
     var backLabel = "Back to Explore"
+    @ObservedObject private var plans = WeekPlans.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
             .overlay {
-                if let d = draft {
+                if let d = draft, plans.canMake {
+                    PlanMakerView(draft: PlanDraft(copying: d.plan, startsAt: PlanDraft.usualStart(now: Date(), calendar: .current)),
+                                  onClose: onBack)
+                        .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+                        .zIndex(2)
+                } else if let d = draft {
                     WeekDraftNightView(draft: d, onBack: onBack, backLabel: backLabel,
                                        onSendInMessages: { message = WeekMessage(text: $0, viaMessages: true) },
                                        onMore: { message = WeekMessage(text: $0, viaMessages: false) },
@@ -1299,9 +1410,13 @@ struct WeekExploreChrome: ViewModifier {
                 }
             }
             .sheet(item: $openPlan) { p in
-                WeekPlanSheet(open: p, plans: .shared, onClose: { openPlan = nil })
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
+                if plans.canMake {
+                    PlanInviteSheet(open: p, onClose: { openPlan = nil })
+                } else {
+                    WeekPlanSheet(open: p, plans: .shared, onClose: { openPlan = nil })
+                        .presentationDetents([.medium, .large])
+                        .presentationDragIndicator(.visible)
+                }
             }
     }
 }

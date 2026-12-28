@@ -100,6 +100,13 @@ struct AddFlowView: View {
             start.date = defaultLogNightDate(loggedNightDates: LastNightReminderScheduler.loggedNightDates(
                 model.db.evenings.values, calendar: .current))
         }
+        let store = draftStore ?? LogDraftStore.shared
+        // The morning after a plan of yours, it opens on that night. A night you'd started typing wins.
+        if prefill == nil, let plan = Self.lastNightsPlan(for: auth.prefillNightDate ?? start.date),
+           store.restorableDraft == nil {
+            start.date = auth.prefillNightDate ?? start.date
+            start.fill(from: plan)
+        }
         if prefill != nil, Self.keepsOnlyMe(start, typed: (draftStore ?? LogDraftStore.shared).restorableDraft) {
             start.onlyMe = true
         }
@@ -108,9 +115,14 @@ struct AddFlowView: View {
         self.sunFolded = sunFolded
         _hiddenUnderSun = State(initialValue: prefill == nil && sunFolded != nil
                                 && !UIAccessibility.isReduceMotionEnabled)
-        let store = draftStore ?? LogDraftStore.shared
         self.draftStore = store
         _draft = StateObject(wrappedValue: LogDraftSession.opening(start, store: store))
+    }
+
+    /// Your plan for that night, now that it's over (`PlanMorning`).
+    static func lastNightsPlan(for nightDate: String, plans: [SentPlan]? = nil,
+                               me: String? = SupabaseAPI.shared.userId, now: Date = Date()) -> SentPlan? {
+        PlanMorning.plan(for: nightDate, in: plans ?? WeekPlans.shared.sent, ownerId: me, now: now, calendar: .current)
     }
 
     var body: some View {

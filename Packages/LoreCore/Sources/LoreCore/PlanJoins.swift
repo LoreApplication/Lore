@@ -37,9 +37,11 @@ public struct SentPlan: Equatable, Identifiable {
     public var joiners: [PlanJoiner]
     /// The code in its link. Only you can read it.
     public let shareToken: String?
+    /// The stops with their times and spots, when the plan has them (Lore 1.1).
+    public let places: [InviteStop]
 
     public init(id: String, ownerId: String, title: String, startsAt: Date?, expiresAt: Date,
-                stops: [String], joiners: [PlanJoiner], shareToken: String? = nil) {
+                stops: [String], joiners: [PlanJoiner], shareToken: String? = nil, places: [InviteStop]? = nil) {
         self.id = id
         self.ownerId = ownerId
         self.title = title
@@ -48,6 +50,7 @@ public struct SentPlan: Equatable, Identifiable {
         self.stops = stops
         self.joiners = joiners
         self.shareToken = shareToken
+        self.places = places ?? stops.map { InviteStop(name: $0) }
     }
 
     /// From its row, with the joiners' profiles found in `profiles`. Joiners stay in the order
@@ -56,7 +59,7 @@ public struct SentPlan: Equatable, Identifiable {
         self.init(id: row.id, ownerId: row.userId, title: row.title, startsAt: row.startsAt, expiresAt: row.expiresAt,
                   stops: row.stops, joiners: row.joinerIds.map { id in
                       PlanJoiner(userId: id, friend: profiles.first { $0.id.lowercased() == id.lowercased() })
-                  }, shareToken: row.shareToken)
+                  }, shareToken: row.shareToken, places: row.places)
     }
 
     public func isActive(at now: Date) -> Bool { now < expiresAt }
@@ -101,6 +104,7 @@ public struct SentPlanRow: Decodable, Equatable {
     /// Who joined, first to join first.
     public let joinerIds: [String]
     public let shareToken: String?
+    public let places: [InviteStop]
 
     private enum CodingKeys: String, CodingKey {
         case id, title, stops
@@ -124,6 +128,7 @@ public struct SentPlanRow: Decodable, Equatable {
         startsAt = try c.decodeIfPresent(String.self, forKey: .startsAt).flatMap(ActivityEvent.parseTimestamp)
         expiresAt = try PlanStop.date(c, .expiresAt)
         stops = try PlanStop.names(c, .stops)
+        places = InviteStop.list(c, .stops)
         let joins = try c.decodeIfPresent([Join].self, forKey: .joins) ?? []
         joinerIds = joins.map { (id: $0.user_id, at: ActivityEvent.parseTimestamp($0.joined_at) ?? .distantFuture) }
             .sorted { $0.at < $1.at }
@@ -138,7 +143,7 @@ public struct SentPlanRow: Decodable, Equatable {
 }
 
 /// A row, or nil when it can't be read.
-private struct ReadableRow<Row: Decodable>: Decodable {
+struct ReadableRow<Row: Decodable>: Decodable {
     let row: Row?
     init(from decoder: Decoder) throws { row = try? Row(from: decoder) }
 }

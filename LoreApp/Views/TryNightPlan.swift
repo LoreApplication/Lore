@@ -38,6 +38,12 @@ extension WeekDraft {
     static func trying(_ plan: NightPlan, now: Date = Date(), calendar: Calendar = .current,
                        store: LogDraftStore = .shared) -> WeekDraft {
         var draft = WeekDraft.tonight(plan, photos: WeekNightIndex.shared.placePhotos, now: now, calendar: calendar)
+        // A plan people can join has a day of its own, and fills your log in the morning after
+        // (`PlanMorning`): no draft for tonight.
+        if WeekPlans.shared.canMake {
+            draft.isKept = false
+            return draft
+        }
         draft.isKept = WeekDraftWriter.save(draft, date: WeekRhythm.dayString(now, calendar: calendar), store: store)
         return draft
     }

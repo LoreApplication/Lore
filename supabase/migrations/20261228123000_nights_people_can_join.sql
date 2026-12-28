@@ -14,7 +14,8 @@
 -- What it does
 --   1. night_plans gets a look (the sky), link_joins, a host (host_label, host_venue_id) and taken_off.
 --      plan_joins gets shown. A link_joins plan may have no stops. A stop may carry more than its name: "at"
---      (its time), "area", "lat", "lng" and "cat"; 1.0 and 1.0.1 read only the name.
+--      (its time), "area", "lat", "lng", "cat" and "home" (someone's place,
+--      which never carries a spot); 1.0 and 1.0.1 read only the name.
 --   2. A plan lives until 2 days after it starts, and at least 3 days, as before. One made on Monday
 --      for Saturday used to be deleted on Thursday.
 --   3. link_joins: whoever holds the link can say yes, up to 12 hours after it starts. Never the owner,
@@ -241,7 +242,8 @@ begin
            jsonb_build_object('name', left(s.stop ->> 'name', 120), 'at', left(s.stop ->> 'at', 40))
            || case when v_uid is null then '{}'::jsonb
                    else jsonb_build_object('area', s.stop -> 'area', 'lat', s.stop -> 'lat',
-                                           'lng', s.stop -> 'lng', 'cat', s.stop -> 'cat') end) order by s.n), '[]'::jsonb)
+                                           'lng', s.stop -> 'lng', 'cat', s.stop -> 'cat',
+                                           'home', s.stop -> 'home') end) order by s.n), '[]'::jsonb)
     into v_stops
   from jsonb_array_elements(v_plan.stops) with ordinality as s(stop, n)
   where jsonb_typeof(s.stop) = 'object' and s.stop ->> 'name' is not null;

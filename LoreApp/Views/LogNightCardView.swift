@@ -8,7 +8,16 @@ struct LogNightCardView: View {
     /// Opens the log. The sun's opening plays the haptics.
     let onLog: () -> Void
     let onClose: () -> Void
+    /// The plan you had for that night: its name is the line, instead of the date. (Set by screenshots.)
+    var planName: String?
+    @ObservedObject private var plans = WeekPlans.shared
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var plan: String? {
+        if let planName { return planName }
+        guard case .lastNight(let night) = card else { return nil }
+        return AddFlowView.lastNightsPlan(for: night, plans: plans.sent)?.title
+    }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 22, style: .continuous) }
 
@@ -53,7 +62,7 @@ struct LogNightCardView: View {
             Text(card.title)
                 .font(Facelift.Fonts.card(17, relativeTo: .headline)).foregroundColor(PermStyle.text)
                 .accessibilityAddTraits(.isHeader)
-            if let line = card.detail ?? card.nightLine {
+            if let line = plan ?? card.detail ?? card.nightLine {
                 Text(line)
                     .font(Facelift.Fonts.mono(12, relativeTo: .caption)).foregroundColor(PermStyle.text2)
             }

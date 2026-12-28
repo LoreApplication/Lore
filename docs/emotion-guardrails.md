@@ -106,6 +106,12 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - Friends appear only through nights they posted and you can already read. The crowd is places and neighbourhoods only, under the Map rules above, with at most one quiet bucket ("10+") on the trending neighbourhood and no numbers on ideas.
 - Monday's recap names a rank only when it flatters the night (#5 or better). With nothing logged, it offers one warm row ("Out this weekend? Add it"), never a count paired with a question about you.
 - "Send the plan": only friends you send it to (and follow) can join, and a join only pre-picks them on "Who was there?". You confirm who came. Nobody can add themselves to your night, and leaving or being taken off a plan is silent. "Your plans" on Explore (open plans only) is where you take someone off, cancel a plan or leave one. It names who joined and never counts who hasn't.
+- **Nights people can join** (Noah, Dec 28 2026, for 1.1: "you can create your own night for people to join, like in a couple days"; `PlanInvite` in LoreCore). **Evoke:** a night to look forward to. **Avoid:** a guest list, a head count, being chased.
+  - One row on Explore, "Plan a night". No tab, no push, no reminder. A plan is never listed or found: the link is the only way in, and whoever has it can say yes.
+  - The stops are stars, and each yes lights another. Who's in is names and faces, "and others" past three, never a number. Nobody is told who hasn't answered. "Can't make it" just closes the invite; leaving and being taken off are silent.
+  - Saying yes is never being on the night. The morning after, the owner's log opens filled in from the plan, and nobody is on it until they save.
+  - On the night the route says "now" and "next" by the plan's own times. It never knows or says where anyone is.
+  - A place can host one. The invite always says so, nobody sees the names but friends, and the place only ever gets a total, from 10 people on. No tickets, payment or drink deals.
 - The feed never ends on a dead end: it finishes with "You're all caught up" and a way into Explore.
 - **Nights you've seen come back** (Noah, Dec 23 2026, replacing "an older night you've seen leaves the feed": a new account with a friend or two ran out too fast, and it's nice to go through people's nights again). `SeenAgain` in LoreCore:
   - Everything new comes first, exactly as before. Then the label "nights you've seen", so a repeat is never passed off as new.

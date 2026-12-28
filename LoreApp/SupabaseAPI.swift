@@ -7530,7 +7530,44 @@ extension SupabaseAPI {
                                                 "p_radius_km": 10, "p_limit": 300], as: HeatCellRow.self)
         async let routes = rpcRows("hot_routes", ["p_lat": c.lat, "p_lng": c.lng, "p_window": w,
                                                   "p_radius_km": 10, "p_limit": 10], as: HotRouteRow.self)
-        return ExploreServerData.modules(spots: await spots, heat: await heat, routes: await routes)
+        async let loved = fetchCityPulse(near: center)
+        var modules = ExploreServerData.modules(spots: await spots, heat: await heat, routes: await routes)
+        modules.loved = await loved
+        return modules
+    }
+
+    /// "Loved this week" (`city_pulse`, supabase/migrations/20261228121000_venue_pages.sql). Asked with
+    /// the middle of a neighborhood, rounded, never with where you are. Nil until there's enough behind
+    /// it, and on any failure (offline, the function not on the server yet).
+    private func fetchCityPulse(near center: ExploreCoordinate) async -> CityPulse? {
+        guard let hood = CityPulse.neighborhood(near: center) else { return nil }
+        let c = ExploreServerRequest.coordinate(hood.center)
+        return CityPulse.make(await rpcRows("city_pulse", ["p_lat": c.lat, "p_lng": c.lng], as: PopularSpotRow.self), in: hood)
+    }
+
+    // MARK: Venue pages (supabase/migrations/20261228121000_venue_pages.sql)
+
+    /// Every active venue. The phone finds the one a place is, so opening a place tells nobody which.
+    /// None while the table isn't on the server.
+    func fetchVenues() async throws -> [VenueInfo] {
+        guard isLoggedIn else { return [] }
+        do {
+            let data = try await call("/rest/v1/venues", params: ["select": VenueInfo.columns, "order": "id", "limit": "500"])
+            return ExploreServerData.rows(VenueInfo.self, from: data)
+        } catch Err.missingTable {
+            return []
+        }
+    }
+
+    /// Where people go right before or after a venue. None until enough different people did.
+    func fetchVenueGoesWith(_ venueId: String) async -> [PopularSpotRow] {
+        guard isLoggedIn else { return [] }
+        return await rpcRows("venue_goes_with", ["p_venue_id": venueId], as: PopularSpotRow.self)
+    }
+
+    /// Links that open a venue's own files, by their stored path.
+    func resolveVenueFiles(_ paths: [String]) async -> [String: String] {
+        await resolveSignedURLs(paths, bucket: VenueInfo.bucket)
     }
 
     /// The crowd's routes alone, for the feed's trending night: the same question, rounded the same way.

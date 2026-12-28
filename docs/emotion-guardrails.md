@@ -96,6 +96,8 @@ Every Lore feature should make people feel the right thing and never the wrong o
   - Crowd routes need **≥ 3 people** and are shown **the next day** at the earliest (Weekend and Month only, never Now).
   - A route's **first and last stops are dropped unless ≥ 5 people** did them.
   - Counts are bucketed (3+, 10+, 20+), with no names and no faces.
+- **"Loved this week in the West Village"** (1.1; `CityPulse` in LoreCore, `city_pulse`): up to 3 names, last under "Popular around here", for the neighborhood Explore is about. A place needs 5 other people who loved it, on 2 dates, a day old, and 20 people and 40 nights around there that week. Short of that there's no row and nothing says so. "Loved", never "most loved": the order is in buckets. No counts, no pictures.
+- **A venue's page** (1.1; `VenuePage` in LoreCore, docs/venue-pilot.md): the place page of a bar that signed Lore's form. Its own logo, photos, hours and links, marked as from the venue, and up to 3 places it goes well with under the route rules above. No guest's photo, no count, no badge, and no mark on Explore's map. Nights there stay yours and your friends'.
 - No homes or private places, ever.
 - Copy invites. It's "an idea" or "Try this night", never "don't miss out", "last chance" or "everyone's going".
 

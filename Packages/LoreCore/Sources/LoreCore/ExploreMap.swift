@@ -481,16 +481,20 @@ public struct ExploreServerModules: Equatable {
     public var hotPlaces: [HotPlace]
     public var heat: [HeatCell]
     public var crowdRoutes: [CrowdRoute]
+    /// "Loved this week in the West Village". Nil until enough people are behind it.
+    public var loved: CityPulse?
 
-    public init(hotPlaces: [HotPlace] = [], heat: [HeatCell] = [], crowdRoutes: [CrowdRoute] = []) {
+    public init(hotPlaces: [HotPlace] = [], heat: [HeatCell] = [], crowdRoutes: [CrowdRoute] = [],
+                loved: CityPulse? = nil) {
         self.hotPlaces = hotPlaces
         self.heat = heat
         self.crowdRoutes = crowdRoutes
+        self.loved = loved
     }
 
     public static let none = ExploreServerModules()
 
-    public var isEmpty: Bool { hotPlaces.isEmpty && heat.isEmpty && crowdRoutes.isEmpty }
+    public var isEmpty: Bool { hotPlaces.isEmpty && heat.isEmpty && crowdRoutes.isEmpty && loved == nil }
 }
 
 /// Where the server modules come from.

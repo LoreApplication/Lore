@@ -100,7 +100,8 @@ public struct ExploreReach: Equatable {
                 return includes(c)
             },
             heat: m.heat.filter { includes($0.coordinate) },
-            crowdRoutes: m.crowdRoutes.filter { route in route.stops.contains { includes($0.coordinate) } })
+            crowdRoutes: m.crowdRoutes.filter { route in route.stops.contains { includes($0.coordinate) } },
+            loved: m.loved.flatMap { includes(hood: $0.area) ? $0 : nil })
     }
 
     /// The curated places in this area; the whole list where Lore has none (away from New York).

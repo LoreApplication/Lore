@@ -1043,7 +1043,8 @@ struct ExploreView: View {
     /// numbers), and the crowd's favorite nights.
     @ViewBuilder private var nearbySection: some View {
         let spots = explore.modules.listedHotPlaces()
-        if !spots.isEmpty || !lists.crowd.isEmpty {
+        let loved = explore.modules.loved
+        if !spots.isEmpty || !lists.crowd.isEmpty || loved != nil {
             section(ExploreSection.nearby.title)
             if !spots.isEmpty {
                 placeTiles(spots, id: \.id) { spot in
@@ -1054,6 +1055,34 @@ struct ExploreView: View {
                 }
             }
             if !lists.crowd.isEmpty { nightTiles(lists.crowd).padding(.top, spots.isEmpty ? 0 : Theme.spaceLG) }
+            if let loved { lovedRow(loved) }
+        }
+    }
+
+    /// "Loved this week in the West Village": up to 3 names, under what's popular. Small on purpose:
+    /// friends come first here.
+    private func lovedRow(_ pulse: CityPulse) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ExploreSubhead(text: pulse.title)
+            WrapHStack(spacing: Theme.spaceSM) {
+                ForEach(pulse.places) { spot in
+                    Button {
+                        FaceliftHaptics.play(.open)
+                        openPlace(WeekPlace(name: spot.name, area: pulse.area, latitude: spot.coordinate?.latitude,
+                                            longitude: spot.coordinate?.longitude))
+                    } label: {
+                        Text(spot.name).font(Theme.body).foregroundColor(Theme.text)
+                            .multilineTextAlignment(.leading)
+                            .padding(.horizontal, 16).padding(.vertical, Theme.spaceSM)
+                            .frame(minHeight: Facelift.minTarget)
+                            .faceliftCard(radius: Facelift.minTarget / 2)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressResponse)
+                    .accessibilityHint("Shows it on the map")
+                }
+            }
+            .padding(.horizontal, Theme.spaceXL)
         }
     }
 

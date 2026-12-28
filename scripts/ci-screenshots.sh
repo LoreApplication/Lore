@@ -83,7 +83,7 @@ night-card night-card-dark night-card-plain night-card-plain-dark
 night night-dark night-friend night-friend-dark night-public night-public-dark night-gone night-gone-dark
 night-page night-page-dark night-page-details night-page-details-dark lists-dark
 lists-map lists-map-dark lists-ten-dark lists-ten-dark@2 lists-detail-empty-dark lists-detail-dark lists-add-places-dark lists-want-to-try lists-want-to-try-dark
-place-photos place-photos-dark place-map place-map-dark place-new place-new-dark place-unknown place-unknown-dark
+place-photos place-photos-dark place-map place-map-dark place-new place-new-dark place-unknown place-unknown-dark place-venue place-venue-dark place-venue@2
 feed-cards feed-cards-dark night-page-scrolled night-page-scrolled-dark profile-v2-nights-dark activity-requests-dark
 hof-reveal-ask hof-reveal-ask-dark hof-reveal-marked hof-reveal-marked-dark hof-reveal-full hof-reveal-full-dark hof-swap hof-swap-dark hof-night hof-night-dark
 hof-profile hof-profile-dark hof-profile-friend hof-card hof-feed hof-feed-dark hof-orbs hof-orbs-dark

@@ -33,7 +33,7 @@ public enum SignedLinkRefresh {
     /// on the phone) isn't.
     public static func isResignable(_ url: String, base: String) -> Bool {
         guard url.hasPrefix(base + "/storage/v1/object/") else { return false }
-        for bucket in ["night-photos", "night-cards"] {
+        for bucket in ["night-photos", "night-cards", VenueInfo.bucket] {
             for kind in ["sign", "public"] where url.hasPrefix("\(base)/storage/v1/object/\(kind)/\(bucket)/") {
                 return true
             }

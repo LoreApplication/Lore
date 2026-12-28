@@ -204,7 +204,7 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 App Store Connect has no caption field: captions have to be drawn above the picture. Plain screens are fine to submit with. Look at all seven before uploading. #5 needs the network for its map.
 
 ## Reviewer notes (paste into App Review → Notes)
-3686/4000 with the App Clip, 3321/4000 without. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [launch-friday.md](launch-friday.md) does that.
+3686/4000 with the App Clip, 3321/4000 without. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [archived launch-friday.md](https://github.com/LoreApplication/Lore/blob/125d373d694b4bd0abec5bf21c7b27213853eb01/docs/launch-friday.md) does that.
 
 ```
 Lore is an iPhone app for logging nights out with friends. One person adds each stop of a night and ranks it; friends tagged on it add their side. Sign-up is open, 18+, no invite code. The demo account in Sign-in Information follows accounts with nights and has nights of its own.
@@ -242,7 +242,7 @@ The demo login goes in App Review → Sign-in information, never in this file.
 
 | # | Risk | Guideline | What the code does | Smallest fix | Before Friday? |
 |---|---|---|---|---|---|
-| 1 | **The App Clip and Sign in with Apple aren't set up in time** | 2.1 | The code is done. It needs Apple's App IDs, group and key, Supabase's Apple provider, `clip-night` and `apple-revoke`. A Continue with Apple button that fails is a rejection | The go/no-go in [launch-friday.md](launch-friday.md), 8 PM December 24. If it's no, leave them out (below) | **Yes** |
+| 1 | **The App Clip and Sign in with Apple aren't set up in time** | 2.1 | The code is done. It needs Apple's App IDs, group and key, Supabase's Apple provider, `clip-night` and `apple-revoke`. A Continue with Apple button that fails is a rejection | The go/no-go in [archived launch-friday.md](https://github.com/LoreApplication/Lore/blob/125d373d694b4bd0abec5bf21c7b27213853eb01/docs/launch-friday.md), 8 PM December 24. If it's no, leave them out (below) | **Yes** |
 | 2 | **Deleting an Apple account** | 5.1.1(v) | Apple is asked for a fresh code, `apple-revoke` revokes, then the account goes. If Apple can't be told, the person can still delete and is told how to finish in iOS Settings | Deploy the function with its three secrets and delete one real Apple account | **Yes** |
 | 3 | **The live support page contradicts the app** | 1.5, 2.1 | It says Lore is invite-only and points to the wrong place for Delete account. Fixed on `claude/pages-launch`, never published | Publish `index.html` from that branch | **Yes** |
 | 4 | **Asks before iOS's prompts** | 5.1.1(iv) | Every button of ours right before an iOS permission prompt says "Continue", with what is asked and why above it. No setup screen that explains a permission can be skipped before the prompt. A test holds the words | Done. Tap through on a build | Done |

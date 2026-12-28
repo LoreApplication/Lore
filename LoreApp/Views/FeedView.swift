@@ -198,7 +198,7 @@ struct FeedView: View {
             } else if !isLoading {
                 // All of the page fades in together: Invite used to be there first, then the lead
                 // came in over it and pushed it down.
-                // The week's lead: last weekend early in the week, a plan from a saved place later.
+                // The week's lead: last week's recap from Monday, a plan from a saved place later.
                 if let week { weekLead(week) }
                 // "Were you out?" or the friends-went-out card, at the very top.
                 if topCard == .lastNight { leadCard }
@@ -924,7 +924,7 @@ extension FeedView {
     private func closeRecap() {
         guard let week = WeekRhythm.recapWeek(at: Date(), calendar: .current) else { return }
         WeeklyRecapStore.dismiss(week.start, userId: weekMeId)
-        withAnimation(.easeOut(duration: 0.2)) { closedRecap = week.start }
+        withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.2)) { closedRecap = week.start }
     }
 
     /// A night's cover, from the loaded cards or your own nights.
@@ -954,28 +954,28 @@ extension FeedView {
                     // The guide asks about the weekend itself, and another card's question comes first.
                     if recap.showsAddRow, !firstSteps.isActive, topCard == nil, !tipIsUp { WeekAddRow(meName: "you", onAdd: onAddWeekend) }
                     WeekRecapCard(recap: recap,
-                                     photos: Dictionary(recap.tiles.map { ($0.id, weekCover($0.id) ?? "") }.filter { !$0.1.isEmpty },
-                                                        uniquingKeysWith: { a, _ in a }),
-                                     onOpen: { n in
-                                         // A tile opens its night, the way the Last night sheet shows one.
-                                         if let post = posts.first(where: { $0.id == n.id }) ?? weekMine.first(where: { $0.id == n.id }) {
-                                             FaceliftHaptics.play(.open)
-                                             lastNight = LastNightRequest(nightDate: post.nightDate ?? n.nightDate, posts: [post])
-                                         }
-                                     },
-                                     onAll: {
-                                         FaceliftHaptics.play(.open)
-                                         let ids = Set(week.recap?.tiles.map(\.id) ?? [])
-                                         guard let last = WeekRhythm.recapWeek(at: Date(), calendar: .current) else { return }
-                                         let all = LastNightRequest.weekNights(posts: posts, mine: weekMine, week: last, tiles: ids)
-                                         lastNight = LastNightRequest(nightDate: last.start, posts: all)
-                                     },
-                                     // Your phone's own library counts it: nothing to open until it has loaded.
-                                     onNumbers: recap.hasYourNight && weekNumbers() != nil ? {
-                                         FaceliftHaptics.play(.open)
-                                         showWeekNumbers = true
-                                     } : nil,
-                                     onClose: closeRecap)
+                                  photos: Dictionary(recap.tiles.map { ($0.id, weekCover($0.id) ?? "") }.filter { !$0.1.isEmpty },
+                                                     uniquingKeysWith: { a, _ in a }),
+                                  onOpen: { n in
+                                      // A tile opens its night, the way the Last night sheet shows one.
+                                      if let post = posts.first(where: { $0.id == n.id }) ?? weekMine.first(where: { $0.id == n.id }) {
+                                          FaceliftHaptics.play(.open)
+                                          lastNight = LastNightRequest(nightDate: post.nightDate ?? n.nightDate, posts: [post])
+                                      }
+                                  },
+                                  onAll: {
+                                      FaceliftHaptics.play(.open)
+                                      let ids = Set(week.recap?.tiles.map(\.id) ?? [])
+                                      guard let last = WeekRhythm.recapWeek(at: Date(), calendar: .current) else { return }
+                                      let all = LastNightRequest.weekNights(posts: posts, mine: weekMine, week: last, tiles: ids)
+                                      lastNight = LastNightRequest(nightDate: last.start, posts: all)
+                                  },
+                                  // Your phone's own library counts it: nothing to open until it has loaded.
+                                  onNumbers: recap.hasYourNight && weekNumbers() != nil ? {
+                                      FaceliftHaptics.play(.open)
+                                      showWeekNumbers = true
+                                  } : nil,
+                                  onClose: closeRecap)
                 }
             } else if let lead = week.lead {
                 WeekLeadRow(kicker: lead.kicker, title: lead.title, line: lead.line, photos: weekPhotos(lead),
@@ -1148,7 +1148,8 @@ extension FeedView {
             .people: feedMix.isResting(me: me) ? .nothing : state(suggestionsKnown, !people.isEmpty),
             .popular: showsFirstRun ? .nothing : state(reactionsKnown, popular != nil),
             .trending: state(feedMix.crowd != nil, trending != nil),
-            .day: state(true, !showsFirstRun && plan.dayRow != nil),
+            // Made from your own nights or saved places: not "nothing" before those are in.
+            .day: showsFirstRun ? .nothing : state(weekOwn.loaded, plan.dayRow != nil),
             .picks: state(true, !plan.picks.isEmpty),
         ], items: plan.items, finished: weekPaging.finished, me: me) { kind in
             switch kind {

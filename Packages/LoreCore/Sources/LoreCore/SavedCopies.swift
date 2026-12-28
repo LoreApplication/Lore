@@ -49,7 +49,10 @@ public final class SavedCopies: @unchecked Sendable {
                                     maxAge: TimeInterval? = nil, now: Date = Date()) -> Body? {
         guard let url = file(name, ownerId) else { return nil }
         flush()
-        guard let found: Envelope<Body> = queue.sync(execute: { read(url, ownerId) }) else { return nil }
+        // Decoded off the queue: a big library being read never holds up the small copies the first
+        // screen reads.
+        let data = queue.sync { try? Data(contentsOf: url) }
+        guard let found: Envelope<Body> = decode(data, ownerId) else { return nil }
         if let maxAge, now.timeIntervalSince(found.savedAt) > maxAge {
             // Too old to show is too old to keep.
             queue.sync { _ = try? FileManager.default.removeItem(at: url) }
@@ -59,8 +62,11 @@ public final class SavedCopies: @unchecked Sendable {
     }
 
     private func read<Body: Codable>(_ url: URL, _ ownerId: String) -> Envelope<Body>? {
-        guard let data = try? Data(contentsOf: url),
-              let found = try? JSONDecoder().decode(Envelope<Body>.self, from: data),
+        decode(try? Data(contentsOf: url), ownerId)
+    }
+
+    private func decode<Body: Codable>(_ data: Data?, _ ownerId: String) -> Envelope<Body>? {
+        guard let data, let found = try? JSONDecoder().decode(Envelope<Body>.self, from: data),
               found.version == Self.version,
               found.ownerId.caseInsensitiveCompare(ownerId) == .orderedSame else { return nil }
         return found

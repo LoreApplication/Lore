@@ -30,9 +30,11 @@ enum WeekType {
     }
 
     /// Side by side, or one under the other at accessibility text sizes, where they no longer fit.
-    static func row(_ typeSize: DynamicTypeSize, spacing: CGFloat) -> AnyLayout {
-        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+    static func row<Content: View>(_ typeSize: DynamicTypeSize, spacing: CGFloat,
+                                   @ViewBuilder content: () -> Content) -> some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: spacing))
+        return layout { content() }
     }
 }
 

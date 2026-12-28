@@ -312,7 +312,12 @@ struct FeedView: View {
         .onChange(of: posts.map(\.id), initial: true) { _, _ in
             if LaunchFlags.weekRhythm { WeekNightIndex.shared.record(posts, me: weekMeId) }
         }
-        .task { await loadInviteCode(); await loadSuggested() }
+        .task {
+            await AfterLaunch.shared.wait()
+            guard !Task.isCancelled else { return }
+            await loadInviteCode()
+            await loadSuggested()
+        }
         .task { await blocks.refresh() }
         // "Were you out?" left up since the morning is put away on coming back at night.
         .onChange(of: scenePhase) { _, phase in
@@ -666,6 +671,7 @@ struct FeedView: View {
                     ? nil : "Couldn't load your feed. Pull down to try again."
             }
         }
+        AfterLaunch.shared.open()
         if gen == generation {
             isLoading = false
             if showsRefresh { feedMix.startOver() }

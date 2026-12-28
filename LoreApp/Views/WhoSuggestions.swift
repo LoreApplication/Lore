@@ -569,9 +569,9 @@ struct WhoSuggestionsView: View {
         WhoOptionCard(selected: false) {
             Button(action: { FaceliftHaptics.play(.open); onSearch() }) {
                 HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold))
+                    Image(systemName: "magnifyingglass").scaledFont(size: 16, weight: .semibold)
                         .accessibilityHidden(true)
-                    Text(WhoSuggestionLayout.searchTitle).font(.system(size: 16, weight: .semibold))
+                    Text(WhoSuggestionLayout.searchTitle).scaledFont(size: 16, weight: .semibold)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
@@ -589,8 +589,11 @@ struct WhoSuggestionsView: View {
     private func shareCard(_ layout: WhoSuggestionLayout) -> some View {
         let big = layout.isFirstTime
         let size = big ? WhoLook.bigMiniCard : WhoLook.miniCard
+        // At accessibility sizes the words go under the card instead of beside it.
+        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         return WhoOptionCard(selected: false) {
-            HStack(alignment: .top, spacing: 12) {
+            row {
                 Button { FaceliftHaptics.play(.open); showingCard = true } label: {
                     NightInviteCard(data: card, withNames: withNames)
                         .scaleEffect(size.width / NightInviteCard.size.width, anchor: .topLeading)
@@ -603,12 +606,13 @@ struct WhoSuggestionsView: View {
                 .accessibilityIdentifier("who.card")
                 VStack(alignment: .leading, spacing: big ? 8 : 5) {
                     Text(layout.shareTitle)
-                        .font(big ? WhoFont.upright(19, relativeTo: .title3) : .system(size: 16, weight: .semibold))
+                        .font(big ? WhoFont.upright(19, relativeTo: .title3)
+                              : .system(size: Theme.scaledSize(16, at: typeSize), weight: .semibold))
                         .foregroundColor(Facelift.Colors.text)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     Text(layout.shareDetail)
-                        .font(.system(size: big ? 14 : 13.5))
+                        .scaledFont(size: big ? 14 : 13.5)
                         .lineSpacing(big ? 4 : 3)
                         .foregroundColor(Facelift.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -695,7 +699,7 @@ struct WhoSuggestionsView: View {
         let first = names.map(inviteFirstName)
         let rest = String(notOnLoreSendLine(names).dropFirst(sharedNightNameList(first).count))
         return (boldNames(names, weight: .semibold, color: Facelift.Colors.text) + Text(rest))
-            .font(.system(size: 13.5)).lineSpacing(2)
+            .scaledFont(size: 13.5).lineSpacing(2)
             .foregroundColor(Facelift.Colors.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -716,7 +720,7 @@ struct WhoSuggestionsView: View {
         VStack(spacing: 10) {
             withLine.frame(minHeight: 16)
             Button(action: onDone) {
-                Text(WhoSuggestionLayout.done).font(.system(size: 17, weight: .bold))
+                Text(WhoSuggestionLayout.done).scaledFont(size: 17, weight: .bold)
                     .foregroundColor(Facelift.Colors.background)
                     .frame(maxWidth: .infinity, minHeight: WhoLook.done)
                     .background(Capsule().fill(Facelift.Colors.text))
@@ -999,6 +1003,7 @@ struct NightCardShareView: View {
     let photo: UIImage?
     let onClose: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1025,7 +1030,8 @@ struct NightCardShareView: View {
                     .accessibilityLabel(NightInviteCard.label(card, withNames: withNames))
             }
             .padding(.horizontal, 40).padding(.vertical, 12)
-            WhoShareRow(spacing: 8) {
+            let buttons = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(WhoShareRow(spacing: 8))
+            buttons {
                 if sharer.storyOffered {
                     WhoShareButton(kind: .story, title: StoryShare.buttonTitle) {
                         FaceliftHaptics.answer()
@@ -1084,7 +1090,7 @@ struct WhoHint: View {
                 .padding(.top, 1)
                 .accessibilityHidden(true)
             (Text("Link copied.").fontWeight(.bold) + Text(String(text.dropFirst("Link copied.".count))))
-                .font(.system(size: 14, weight: .medium)).lineSpacing(2)
+                .scaledFont(size: 14, weight: .medium).lineSpacing(2)
                 .foregroundColor(Facelift.Colors.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -1219,7 +1225,7 @@ struct WhoAddButton: View {
                 } else if done {
                     Image(systemName: "checkmark").font(.system(size: 16, weight: .heavy))
                 } else {
-                    Text(title).font(.system(size: 14.5, weight: .bold))
+                    Text(title).scaledFont(size: 14.5, weight: .bold)
                 }
             }
             .foregroundColor(done ? Facelift.Colors.ink : (quiet ? Facelift.Colors.text : Facelift.Colors.background))
@@ -1254,6 +1260,7 @@ struct WhoShareButton: View {
     let kind: Kind
     let title: String
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: action) {
@@ -1265,17 +1272,17 @@ struct WhoShareButton: View {
                         Image(systemName: "plus").font(.system(size: 10, weight: .heavy))
                     }
                     .frame(width: 22, height: 22)
-                    Text(title).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(title).lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.8)
                 case .messages:
                     Image(systemName: "message.fill").font(.system(size: 11, weight: .bold)).foregroundColor(.white)
                         .frame(width: 22, height: 22)
                         .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(WhoLook.messagesGreen))
-                    Text(title).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(title).lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.8)
                 case .more:
                     Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold))
                 }
             }
-            .font(.system(size: 15, weight: .bold))
+            .scaledFont(size: 15, weight: .bold)
             .foregroundColor(kind == .story ? Facelift.Colors.ink : Facelift.Colors.text)
             .padding(.horizontal, kind == .more ? 0 : 16)
             .frame(minWidth: WhoLook.shareButton, maxWidth: kind == .more ? WhoLook.shareButton : .infinity,

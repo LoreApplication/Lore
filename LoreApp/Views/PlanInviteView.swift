@@ -156,13 +156,13 @@ struct PlanInviteView: View {
                     .padding(.top, 12)
             }
             if let line = PlanInviteCopy.moment(moment, stops: invite.stops, calendar: calendar) {
-                Text(line).font(WeekType.sans(15, .semibold)).foregroundColor(.white)
+                Text(line).scaledFont(size: 15, weight: .semibold).foregroundColor(.white)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
             }
             if typeSize.isAccessibilitySize { PlanStopList(stops: invite.stops, ink: .white).padding(.top, 14) }
             whosIn.padding(.top, 18)
             if let problem {
-                Text(problem).font(WeekType.sans(14, .semibold)).foregroundColor(.white)
+                Text(problem).scaledFont(size: 14, weight: .semibold).foregroundColor(.white)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 14)
             }
             answer.padding(.top, 18)
@@ -182,7 +182,7 @@ struct PlanInviteView: View {
                         }
                     }
                     .accessibilityHidden(true)
-                    Text(line).font(WeekType.sans(15.5)).foregroundColor(WeekDark.text)
+                    Text(line).scaledFont(size: 15.5).foregroundColor(WeekDark.text)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(minHeight: 44)
@@ -196,7 +196,7 @@ struct PlanInviteView: View {
     }
 
     private func quiet(_ text: String) -> some View {
-        Text(text).font(WeekType.sans(13.5)).foregroundColor(WeekDark.kicker)
+        Text(text).scaledFont(size: 13.5).foregroundColor(WeekDark.kicker)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -218,7 +218,7 @@ struct PlanInviteView: View {
                         Image(systemName: "sparkle").accessibilityHidden(true)
                         Text(PlanInviteCopy.youreIn)
                     }
-                    .font(WeekType.sans(16, .bold)).foregroundColor(.white)
+                    .scaledFont(size: 16, weight: .bold).foregroundColor(.white)
                     .frame(maxWidth: .infinity, minHeight: 54)
                     .background(Capsule().fill(Color.white.opacity(0.12)))
                     .accessibilityElement(children: .combine)
@@ -226,7 +226,7 @@ struct PlanInviteView: View {
                     WeekCTA(title: PlanInviteCopy.imIn, action: sayYes).accessibilityIdentifier("plan.in")
                 }
                 Button(action: sayNo) {
-                    Text(PlanInviteCopy.cantMakeIt).font(WeekType.sans(15.5)).foregroundColor(WeekDark.body)
+                    Text(PlanInviteCopy.cantMakeIt).scaledFont(size: 15.5).foregroundColor(WeekDark.body)
                         .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
                 }
                 .buttonStyle(WeekPressStyle(scale: 0.98))
@@ -359,7 +359,7 @@ struct PlanPeopleSheet: View {
                     row {
                         MatteFace(id: p.id, name: whoName(of: p), photoURL: p.avatarUrl.flatMap { URL(string: $0) }, size: 40, ring: false)
                             .accessibilityHidden(true)
-                        Text(whoName(of: p)).font(WeekType.sans(16, .semibold)).foregroundColor(Facelift.Colors.text)
+                        Text(whoName(of: p)).scaledFont(size: 16, weight: .semibold).foregroundColor(Facelift.Colors.text)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if let onRemove {
@@ -370,7 +370,7 @@ struct PlanPeopleSheet: View {
                 }
                 if onRemove != nil && !invite.people.isEmpty {
                     Text(invite.linkJoins ? PlanInviteCopy.removeFine : PlanCopy.removeFine)
-                        .font(WeekType.sans(13)).foregroundColor(Facelift.Colors.textSecondary)
+                        .scaledFont(size: 13).foregroundColor(Facelift.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 10)
                 }
             }
@@ -410,8 +410,8 @@ struct PlanCodeSheet: View {
                         .background(Color.white, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                         .accessibilityLabel(PlanInviteCopy.codeTitle)
                 }
-                Text(PlanInviteCopy.codeTitle).font(WeekType.sans(16, .semibold)).foregroundColor(Facelift.Colors.text)
-                Text(PlanInviteCopy.codeLine).font(WeekType.sans(14)).foregroundColor(Facelift.Colors.textSecondary)
+                Text(PlanInviteCopy.codeTitle).scaledFont(size: 16, weight: .semibold).foregroundColor(Facelift.Colors.text)
+                Text(PlanInviteCopy.codeLine).scaledFont(size: 14).foregroundColor(Facelift.Colors.textSecondary)
             }
             .multilineTextAlignment(.center)
             .padding(.horizontal, 24).padding(.top, 32).padding(.bottom, 20)

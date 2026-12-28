@@ -1195,7 +1195,7 @@ struct LNNameChip: View {
         Button(action: action) {
             Text(title).ln(14, .semibold).foregroundColor(on ? LN.ink : LN.text)
                 .lineLimit(1)
-                .padding(.horizontal, 16).frame(height: 44)
+                .padding(.horizontal, 16).frame(minHeight: 44)
                 .background(Capsule().fill(on ? AnyShapeStyle(LN.gradient) : AnyShapeStyle(LN.card)))
                 .overlay(Capsule().stroke(on ? Color.clear : LN.line, lineWidth: 1))
                 .contentShape(Capsule())

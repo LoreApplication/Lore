@@ -102,7 +102,7 @@ struct PlanMapsButton: View {
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .font(WeekType.sans(14, .semibold))
+                .scaledFont(size: 14, weight: .semibold)
                 .foregroundColor(Facelift.Colors.text)
                 .padding(.horizontal, 20).padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 48)

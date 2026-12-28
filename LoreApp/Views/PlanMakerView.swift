@@ -23,7 +23,7 @@ struct PlanMakeRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(PlanInviteCopy.make).font(WeekType.serif(21)).tracking(-0.015 * 21).foregroundColor(Facelift.Colors.text)
-                    Text(PlanInviteCopy.makeLine).font(WeekType.sans(13)).foregroundColor(Facelift.Colors.textSecondary)
+                    Text(PlanInviteCopy.makeLine).scaledFont(size: 13).foregroundColor(Facelift.Colors.textSecondary)
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -140,7 +140,7 @@ struct PlanMakerView: View {
                 .padding(.top, 20).padding(.bottom, 9)
             looks
             if let problem {
-                Text(problem).font(WeekType.sans(14, .semibold)).foregroundColor(Facelift.Colors.text)
+                Text(problem).scaledFont(size: 14, weight: .semibold).foregroundColor(Facelift.Colors.text)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 16)
             }
             WeekCTA(title: working ? PlanInviteCopy.sending : changing == nil ? PlanInviteCopy.send : PlanInviteCopy.save, action: send)
@@ -155,7 +155,7 @@ struct PlanMakerView: View {
 
     private func pill(_ text: String) -> some View {
         Button { panel = .start } label: {
-            Text(text).font(WeekType.sans(15.5)).foregroundColor(Facelift.Colors.text)
+            Text(text).scaledFont(size: 15.5).foregroundColor(Facelift.Colors.text)
                 .padding(.horizontal, 16).frame(minHeight: 44)
                 .overlay(Capsule().strokeBorder(Facelift.Colors.textSecondary.opacity(0.5), lineWidth: 1))
                 .contentShape(Capsule())
@@ -272,6 +272,7 @@ struct PlanStopTimeSheet: View {
     let onRemove: () -> Void
     let onDone: () -> Void
     @State private var time: Date?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollView {
@@ -281,7 +282,7 @@ struct PlanStopTimeSheet: View {
                            displayedComponents: .hourAndMinute)
                     .datePickerStyle(.wheel).labelsHidden()
                     .frame(maxWidth: .infinity)
-                HStack(spacing: 10) {
+                WeekType.row(typeSize, spacing: 10) {
                     WeekPill(title: PlanInviteCopy.takeOffStop, height: 54, horizontal: 20, action: onRemove)
                     LNButton(title: "Done", disabled: false, glow: false, action: onDone)
                 }
@@ -312,7 +313,7 @@ struct PlanStopSearch: View {
                 LNSheetHeader(kicker: "add a stop", title: near.isEmpty ? "Where first?" : "Where next?")
                 StopSearchField(stops: $found, city: city, wantsFocus: true)
                 if let looking = found.first, looking.pending {
-                    Text("Finding \(looking.name)…").font(WeekType.sans(14)).foregroundColor(LN.text2).padding(.top, 12)
+                    Text("Finding \(looking.name)…").scaledFont(size: 14).foregroundColor(LN.text2).padding(.top, 12)
                 }
             }
             .padding(.horizontal, LN.edge).padding(.top, 24).padding(.bottom, 20)

@@ -1,0 +1,20 @@
+  137.5s start ExplorePanelJourneyTests.testThePanelRaisesScrollsLowersAndItsCardsSwipe cell=smoke-iphone15-light-default
+  163.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  179.7s tap tab explore
+  194.5s slow: 12.5 s found the first night card
+  202.8s probe explore-low: 139 elements, snapshot 0.3 s
+  203.5s screenshot 01-explore-low
+  210.9s swipe the cards
+  234.9s raise the panel
+  241.7s probe explore-whole-screen: 431 elements, snapshot 1.2 s
+  242.1s screenshot 02-explore-whole-screen
+  244.8s scroll the list
+  250.0s pull the panel down
+  260.0s probe explore-low-again: 137 elements, snapshot 0.2 s
+  260.6s screenshot 03-explore-low-again
+  263.4s tap the handle
+  267.8s tap Map
+  281.6s app_errors reported by the app: 17
+  281.6s hangs: 2026-12-28T02:23:09.435Z main thread blocked 6.0 s
+2026-12-28T02:23:30.326Z main thread blocked 17.8 s
+

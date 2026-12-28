@@ -1,0 +1,40 @@
+  288.3s start JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs cell=smoke-iphone15-light-default
+  308.6s launch scenario=new args=-LoreFakeServer new -settings.appearance light -LoreNewYearsNow 2027-12-31T20:00:00
+  319.1s slow: 6.1 s found Sign up as the first screen
+  322.8s tap field 
+  325.4s type "Casey"
+  328.9s tap Continue
+  332.9s tap field you@email.com
+  335.0s type "casey@fake.lore"
+  338.3s tap field Password
+  339.9s type "lorefake1"
+  342.0s tap Sign up
+  343.8s tap I'm 18 or older
+  354.2s slow: 10.4 s found Make it yours
+  354.5s probe first-run: 55 elements, snapshot 0.2 s
+  354.9s screenshot 01-first-run
+  365.8s tap a first-run step
+  373.3s tap a first-run step
+  384.8s system alert "“Lore” would like full access to your Photo Library.": tapped Allow Full Access
+  391.9s tap a first-run step
+  398.6s tap a first-run step
+  400.2s system alert "“Lore” would like to access your Contacts.": tapped Continue
+  409.7s contacts page: tapped Share All 6 Contacts
+  417.5s tap a first-run step
+  426.0s tap a first-run step
+  428.2s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+  438.2s tap a first-run step
+  440.3s system alert "“Lore” Would Like to Send You Notifications": tapped Allow
+  451.1s tap a first-run step
+  456.5s probe after-first-run: 75 elements, snapshot 0.1 s
+  457.0s screenshot 02-after-first-run
+  461.0s probe your-own-page: 75 elements, snapshot 0.1 s
+  461.5s screenshot 03-your-own-page
+  463.7s tap the profile's tip
+  470.1s tap tab feed
+  471.7s probe feed: 63 elements, snapshot 0.1 s
+  472.0s screenshot 04-feed
+  473.9s tap tab profile
+  474.3s app_errors reported by the app: 12
+  474.3s hangs: 2026-12-28T02:25:37.370Z main thread blocked 11.1 s
+

@@ -23,12 +23,53 @@ enum EditNightFocus: Equatable {
     }
 }
 
+/// The night's place in the list, with "Re-rank night" beside it. At accessibility text sizes the button
+/// goes under the rank at full width and at least 44pt tall, so neither is cut off or hard to hit.
+struct NightRankingCard: View {
+    let rankLine: String
+    let bandLine: String
+    var isRanked = true
+    let onRerank: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let large = typeSize.isAccessibilitySize
+        let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
+        row {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(rankLine)
+                    .font(Theme.title)
+                    .foregroundColor(Theme.text)
+                ChoiceCardView.MetaLine(line: bandLine)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+            if !large { Spacer(minLength: 8) }
+            Button(action: onRerank) {
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.up.arrow.down").font(Theme.caption).fontWeight(.semibold)
+                    Text(isRanked ? "Re-rank night" : "Rank night").font(Theme.caption).fontWeight(.semibold)
+                }
+                .foregroundColor(Theme.onAccent)
+                .padding(.horizontal, 13).padding(.vertical, 8)
+                .frame(maxWidth: large ? .infinity : nil, minHeight: large ? 44 : nil)
+                .background(Theme.accent)
+                .clipShape(large ? AnyShape(RoundedRectangle(cornerRadius: Theme.radiusMD)) : AnyShape(Capsule()))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Theme.surface).cornerRadius(Theme.radiusMD)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+    }
+}
+
 struct EditNightView: View {
     let eveningId: String
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
     var focus: EditNightFocus = .details
-    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var title: String = ""
@@ -126,34 +167,11 @@ struct EditNightView: View {
                     if model.rerankEnabled, model.db.evenings[eveningId] != nil {
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Ranking")
-                            // At accessibility sizes the button goes under the rank, so neither is cut off.
-                            let large = typeSize.isAccessibilitySize
-                            let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-                                : AnyLayout(HStackLayout(spacing: 10))
-                            row {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(nightRankLine)
-                                        .font(Theme.title)
-                                        .foregroundColor(Theme.text)
-                                    ChoiceCardView.MetaLine(line: nightBandLine)
-                                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                }
-                                if !large { Spacer(minLength: 8) }
-                                Button(action: { FaceliftHaptics.play(.open); rerank = .night(eveningId) }) {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "arrow.up.arrow.down").font(Theme.caption).fontWeight(.semibold)
-                                        Text(model.db.eveningBucket[eveningId] == nil ? "Rank night" : "Re-rank night").font(Theme.caption).fontWeight(.semibold)
-                                    }
-                                    .foregroundColor(Theme.onAccent)
-                                    .padding(.horizontal, 13).padding(.vertical, 8)
-                                    .background(Theme.accent)
-                                    .clipShape(large ? AnyShape(RoundedRectangle(cornerRadius: Theme.radiusMD)) : AnyShape(Capsule()))
-                                }
+                            NightRankingCard(rankLine: nightRankLine, bandLine: nightBandLine,
+                                             isRanked: model.db.eveningBucket[eveningId] != nil) {
+                                FaceliftHaptics.play(.open)
+                                rerank = .night(eveningId)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
                         }
                     }
 

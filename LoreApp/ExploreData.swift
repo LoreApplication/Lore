@@ -306,7 +306,8 @@ final class ExploreModel: ObservableObject {
         }
     }
 
-    /// Your own nights as faint lines: every night you logged (imported ones too) with a place.
+    /// Your own nights: every one you logged (imported ones too) with a place. They choose the area Explore is
+    /// about, and are drawn only where it has nothing else (`ExploreRouteLists.yours`).
     static func ownRoutes(_ db: AppDatabase, scores: [String: Double]) -> [ExploreRoute] {
         let ranked = Set(db.eveningRank)
         let order = db.eveningRank + db.evenings.keys.filter { !ranked.contains($0) }.sorted()

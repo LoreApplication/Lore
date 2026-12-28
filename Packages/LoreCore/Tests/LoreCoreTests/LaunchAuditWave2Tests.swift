@@ -86,9 +86,10 @@ final class LaunchAuditWave2Tests: XCTestCase {
         XCTAssertEqual(l.latest.window, .month)
         XCTAssertEqual(l.browse.map(\.id), ["f1", "f2"], "friends only: never your own nights")
         XCTAssertEqual(l.places.map(\.name), ["Smalls"])
-        XCTAssertEqual(l.allIds, ["f1", "f2", "m1", "m2"], "every night of yours is on the map")
+        XCTAssertEqual(l.allIds, ["f1", "f2"], "your own nights only choose the area")
         XCTAssertEqual(l.all.map(\.id), l.allIds)
-        XCTAssertEqual(l.highlights.flatMap(\.routeIds), ["f1", "f2", "m1", "m2"])
+        XCTAssertEqual(l.highlights.flatMap(\.routeIds), ["f1", "f2"])
+        XCTAssertEqual(l.own.map(\.id), ["m1", "m2"])
     }
 
     /// The kept lists are thrown away exactly when the day, or the night, moves on.

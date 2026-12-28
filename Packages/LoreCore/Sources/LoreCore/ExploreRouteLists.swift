@@ -8,12 +8,12 @@ import Foundation
 public struct ExploreRouteLists {
     /// The stretch of time the control at the top is on.
     public let time: ExploreTimeFilter
-    /// The control has something to choose between: a night of a friend's or yours, from any time.
+    /// The control has something to choose between: a friend's night, from any time.
     public let hasTime: Bool
     /// The friends' nights the row shows, and what it calls them (`ExploreLatest`).
     public let latest: ExploreLatest
     /// The low sheet's row: those nights, the one that leads first. With too few to swipe through,
-    /// the suggested ones follow; with neither, your own around here.
+    /// the suggested ones follow; with neither, your own around here (`yours`).
     public let browse: [ExploreRoute]
     /// Your friends' nights in the list: the ones before the row's, or the row's when that's all.
     public let people: [ExploreRoute]
@@ -23,26 +23,30 @@ public struct ExploreRouteLists {
     public let picks: [ExploreRoute]
     /// The crowd's favorite nights, nearest first.
     public let crowd: [ExploreRoute]
-    /// Your own nights in the list, newest first.
+    /// Your own nights in the list, newest first. Only where there would be nothing else at all (no friend's
+    /// night, and nothing Lore can suggest there): Explore is everyone else's nights, and yours are on Lists
+    /// and your profile (Noah, Dec 27).
     public let yours: [ExploreRoute]
-    /// All your own nights with a place, from any time.
+    /// All your own nights with a place, from any time. They choose the area Explore is about; they aren't
+    /// on the map or in the list, except as in `yours`.
     public let own: [ExploreRoute]
     /// Every night the map can draw: an open area's nights come in this order.
     public let all: [ExploreRoute]
     public let allIds: [String]
-    /// The glowing areas: brighter where you've logged a night than where only others have.
+    /// The glowing areas: where your friends' and the crowd's nights are.
     public let highlights: [ExploreHighlight]
 
     /// The first card.
     public var lead: ExploreRoute? { browse.first }
 
-    /// The night the map opens on: the first card's. When that's only a suggestion and you've logged
-    /// nights, nil: it opens on where you go out.
+    /// The night the map opens on: the first card's. When that's only a suggestion, you've logged nights and
+    /// something glows around them, nil: it opens on where you go out. With nothing glowing, the suggestion's
+    /// route is better than empty streets.
     public var opening: ExploreRoute? {
         guard let lead else { return nil }
         switch lead.kind {
         case .friend, .mine: return lead
-        case .pick, .crowd: return own.isEmpty ? lead : nil
+        case .pick, .crowd: return own.isEmpty || highlights.isEmpty ? lead : nil
         }
     }
 
@@ -61,13 +65,15 @@ public struct ExploreRouteLists {
     public init(friends: [ExploreRoute], own: [ExploreRoute], picks: [ExploreRoute] = [], modules: ExploreServerModules,
                 now: Date, window: ExploreTimeWindow = .allTime, reach: ExploreReach? = nil, leadId: String? = nil, loaded: Bool = true,
                 calendar: Calendar = .current) {
-        let time = ExploreTimeFilter.make(friends: friends, own: own, asked: window, now: now, calendar: calendar)
-        let latest = time.latest
-        hasTime = !friends.isEmpty || !own.isEmpty
-        self.time = time
-        let lead = latest.nights.filter { $0.id == leadId }
         let crowd = Self.nearestFirst(modules.crowdMapRoutes(), to: reach?.center)
         let picks = Self.nearestFirst(picks, to: reach?.center)
+        // Yours, only when that's all there is.
+        let mine = loaded && friends.isEmpty && crowd.isEmpty && picks.isEmpty ? own : []
+        let time = ExploreTimeFilter.make(friends: friends, own: mine, asked: window, now: now, calendar: calendar)
+        let latest = time.latest
+        hasTime = !friends.isEmpty || !mine.isEmpty
+        self.time = time
+        let lead = latest.nights.filter { $0.id == leadId }
         let ownLatest = ExploreLatest.newestFirst(time.own)
         var row = [lead, latest.nights]
         if loaded, latest.nights.count < ExploreLatest.enough { row += [crowd, picks] }

@@ -19,8 +19,8 @@ final class ListsShelvesTests: XCTestCase {
         return db
     }
 
-    /// The strip of map on an iPhone 16 Pro: 6 pt from each side, 132 pt above the panel.
-    private let area = ListsMapArea(width: 390, height: 132, marks: 30)
+    /// The folded map on an iPhone 16 Pro: edge to edge, with Apple's marks and Open map along its foot.
+    private let area = ListsMapArea(width: 402, height: 200, marks: 68)
 
     private func pin(_ n: Int, _ lat: Double, _ lng: Double) -> ListsMapPin {
         ListsMapPin(number: n, venueId: "v\(n)", name: "Place \(n)", latitude: lat, longitude: lng)
@@ -270,11 +270,61 @@ final class ListsShelvesTests: XCTestCase {
         XCTAssertEqual(ListsMap.accessibilitySummary(shelves[1]), "Map of your top restaurants, none pinned")
     }
 
-    /// It was 40% of the screen; the big map is Explore's (Ben, Dec 27).
-    func testTheMapIsAStrip() {
-        XCTAssertEqual(ListsMap.stripHeight(accessibilityText: false), 132)
-        XCTAssertEqual(ListsMap.stripHeight(accessibilityText: true), 170)
-        XCTAssertLessThan(ListsMap.stripHeight(accessibilityText: false) / 667, 0.2, "under a fifth of the smallest phone")
+    /// The map felt hidden behind the list (Noah, Dec 27): it's a taller strip, and folds out over most of the
+    /// page with the list's start still under it.
+    func testTheMapFoldsOut() {
+        XCTAssertEqual(ListsMap.stripHeight(accessibilityText: false), 200)
+        XCTAssertEqual(ListsMap.stripHeight(accessibilityText: true), 240)
+        XCTAssertLessThan(ListsMap.stripHeight(accessibilityText: false) / 667, 0.31, "the list has most of the smallest phone")
+        for visible in [560.0, 700, 760] {
+            let open = ListsMap.openHeight(visible: visible, accessibilityText: false)
+            XCTAssertEqual(open, visible * 0.7, accuracy: 0.5)
+            XCTAssertGreaterThan(visible - open - 32 - 56, 70, "the chips are still on screen at \(visible)")
+        }
+        XCTAssertEqual(ListsMap.openHeight(visible: 0, accessibilityText: false), 200, "never shorter than folded")
+        XCTAssertEqual(ListsMap.openHeight(visible: .nan, accessibilityText: true), 240)
+    }
+
+    /// The map goes on behind the status bar: more of it to the north, at the same scale, so no pin moves.
+    func testTheMapBehindTheStatusBarIsMoreMapNotAnotherScale() throws {
+        let one = shelf([pin(1, 40.7323, -74.0036), pin(2, 40.7193, -73.9897)])
+        let plain = try XCTUnwrap(ListsMap.scene([one], selected: .bars, in: area)).region
+        let tall = try XCTUnwrap(ListsMap.scene([one], selected: .bars, in: area, above: 60)).region
+        XCTAssertEqual(tall.longitudeDelta, plain.longitudeDelta, accuracy: 1e-9)
+        XCTAssertEqual(tall.centerLongitude, plain.centerLongitude, accuracy: 1e-9)
+        XCTAssertEqual(tall.centerLatitude - tall.latitudeDelta / 2, plain.centerLatitude - plain.latitudeDelta / 2, accuracy: 1e-9)
+        XCTAssertEqual(tall.latitudeDelta / plain.latitudeDelta, 260.0 / 200, accuracy: 1e-3)
+    }
+
+    /// Where a pin is drawn is a place on the map, so it can be tapped there and stays with the map as it moves.
+    func testPinsAreDrawnApartHoweverTheMapIsZoomed() throws {
+        let pins = [pin(1, 40.7323, -74.0036), pin(2, 40.7193, -73.9897), pin(3, 40.7197, -73.9888), pin(4, 40.7197, -73.9888)]
+        let framed = try XCTUnwrap(ListsMap.scene([shelf(pins)], selected: .bars, in: area)).region
+        func least(_ drawn: [ListsMapPin], _ r: ListsMapRegion) -> Double {
+            let scale = area.width / r.longitudeDelta
+            func y(_ lat: Double) -> Double { asinh(tan(lat * .pi / 180)) * 180 / .pi * scale }
+            var least = Double.infinity
+            for a in drawn { for b in drawn where b.number > a.number {
+                let dx = (a.longitude - b.longitude) * scale, dy = y(a.latitude) - y(b.latitude)
+                least = min(least, (dx * dx + dy * dy).squareRoot() - ListsMap.pinGap(a.number, b.number))
+            } }
+            return least
+        }
+        XCTAssertGreaterThan(least(ListsMap.drawnPins(pins, in: area), framed), -0.5)
+        var moved: [Double] = []
+        for zoom in [0.5, 1, 4, 20] {
+            let r = ListsMapRegion(centerLatitude: 40.72, centerLongitude: -73.99,
+                                   latitudeDelta: framed.latitudeDelta / zoom, longitudeDelta: framed.longitudeDelta / zoom)
+            let drawn = ListsMap.drawnPins(pins, in: area, shown: r)
+            XCTAssertEqual(drawn.map(\.number), pins.map(\.number))
+            XCTAssertGreaterThan(least(drawn, r), -0.5, "\(zoom)")
+            moved.append(abs(drawn[1].longitude - pins[1].longitude) + abs(drawn[1].latitude - pins[1].latitude))
+        }
+        XCTAssertLessThan(moved[3], moved[0], "closer in, closer to where it is")
+        XCTAssertEqual(ListsMap.drawnPins([pins[0]], in: area), [pins[0]])
+        XCTAssertEqual(ListsMap.drawnPins([], in: area), [])
+        let broken = ListsMapRegion(centerLatitude: 0, centerLongitude: 0, latitudeDelta: 0, longitudeDelta: 0)
+        XCTAssertEqual(ListsMap.drawnPins(pins, in: area, shown: broken), pins)
     }
 
     func testRegionFitsEveryPinWithRoom() throws {
@@ -317,8 +367,8 @@ final class ListsShelvesTests: XCTestCase {
                     pin(4, 40.7305, -74.0021), pin(5, 40.7197, -73.9888), pin(6, 40.7259, -73.9846),
                     pin(7, 40.7271, -73.9837), pin(8, 40.7326, -73.9985), pin(9, 40.7033, -74.0110),
                     pin(10, 40.7255, -73.9846)]
-        for height in [132.0, 170] {
-            let map = ListsMapArea(width: 390, height: height, marks: 30)
+        for (height, marks) in [(200.0, 68.0), (240, 82), (500, 68)] {
+            let map = ListsMapArea(width: 402, height: height, marks: marks)
             XCTAssertGreaterThan(try leastSpace(pins, in: map), 1, "map shows between every two pins")
             for n in ListsMap.nudges(for: pins, in: map).values {
                 XCTAssertLessThan((n.dx * n.dx + n.dy * n.dy).squareRoot(), 40, "still about where the place is")
@@ -345,9 +395,11 @@ final class ListsShelvesTests: XCTestCase {
     /// On the smallest phones a pin sat 22 pt above the panel, by Apple's logo and Legal link, and
     /// one pushed off another could land on them.
     func testEveryPinKeepsClearOfApplesMarksOnEveryPhone() throws {
-        // SE and 13 mini, 16, 16 Pro, 16 Plus, 16 Pro Max, less 6 pt at each side, at both the strip's heights.
-        let phones: [(width: Double, height: Double)] = [375.0, 393, 402, 430, 440].flatMap { width in
-            [false, true].map { (width: width - 12, height: ListsMap.stripHeight(accessibilityText: $0)) }
+        // SE and 13 mini, 16, 16 Pro, 16 Plus, 16 Pro Max, at both the folded map's heights and the open one's.
+        let phones: [(width: Double, height: Double, marks: Double)] = [375.0, 393, 402, 430, 440].flatMap { width in
+            [(width: width, height: ListsMap.stripHeight(accessibilityText: false), marks: 68.0),
+             (width: width, height: ListsMap.stripHeight(accessibilityText: true), marks: 82),
+             (width: width, height: ListsMap.openHeight(visible: 700, accessibilityText: false), marks: 68)]
         }
         let layouts: [(name: String, pins: [ListsMapPin])] = [
             ("one", [pin(1, 40.73, -74.0)]),
@@ -359,7 +411,7 @@ final class ListsShelvesTests: XCTestCase {
             ("New York and London", [pin(1, 40.73, -74.0), pin(2, 51.51, -0.13), pin(3, 51.51, -0.131)]),
         ]
         for phone in phones {
-            let map = ListsMapArea(width: phone.width, height: phone.height, marks: 30)
+            let map = ListsMapArea(width: phone.width, height: phone.height, marks: phone.marks)
             for (name, pins) in layouts {
                 let spots = try drawn(pins, in: map)
                 for (pin, spot) in zip(pins, spots) {
@@ -398,7 +450,10 @@ final class ListsShelvesTests: XCTestCase {
         XCTAssertEqual(ListsPage.statusBarBacking(offset: 12), 1)
         XCTAssertEqual(ListsPage.statusBarBacking(offset: 900), 1)
         XCTAssertEqual(ListsPage.statusBarBacking(offset: .nan), 0)
-        XCTAssertLessThanOrEqual(ListsPage.backingDistance, ListsMapArea.edge, "solid before the top pin's number is there")
+        XCTAssertLessThanOrEqual(ListsPage.backingDistance, 12, "solid before the first chip is there")
+        XCTAssertEqual(ListsPage.statusBarBacking(offset: 20, overMap: true), 0.5, accuracy: 1e-9)
+        XCTAssertEqual(ListsPage.statusBarBacking(offset: 40, overMap: true), 1)
+        XCTAssertLessThan(ListsPage.mapBackingDistance, ListsMap.stripHeight(accessibilityText: false), "solid before the list is there")
     }
 
     /// Going from ten bars to two clubs, far down, pulled the page out from under the finger.
@@ -419,6 +474,35 @@ final class ListsShelvesTests: XCTestCase {
         // With 800 pt showing, the page scrolls as far as its height less that.
         XCTAssertEqual(ListsPage.minimumHeight(menuTop: 240, visibleHeight: 800, categories: 3) - 800, 240)
         XCTAssertEqual(ListsPage.minimumHeight(menuTop: 240, visibleHeight: 800, categories: 1), 0, "nothing to switch to")
+    }
+
+    // MARK: Your nights at a place
+
+    private func visit(_ id: String, _ date: String, title: String = "WV Holiday Bar Crawl", friend: Bool = false) -> PlaceVisit {
+        PlaceVisit(night: PlaceNight(id: id, owner: friend ? .init(id: "u-sam", name: "Sam") : nil, title: title, date: date,
+                                     stops: []), stops: [])
+    }
+
+    func testARowSaysYourNightsThereAndNeverAFriends() throws {
+        var nyc = Calendar(identifier: .gregorian)
+        nyc.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let now = try XCTUnwrap(nyc.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 20)))
+        let three = try XCTUnwrap(ListPlaceHistory.make([visit("sam", "2026-12-24", friend: true), visit("a", "2026-12-18"),
+                                                         visit("b", "2026-11-02"), visit("c", "2025-07-04")]))
+        XCTAssertEqual(three.nights, 3)
+        XCTAssertEqual(three.line(now: now, calendar: nyc), "3 nights, last Dec 18")
+        XCTAssertEqual(three.lastLine(now: now, calendar: nyc), "Last there Dec 18 \u{00B7} WV Holiday Bar Crawl")
+        let old = try XCTUnwrap(ListPlaceHistory.make([visit("c", "2025-07-04", title: " ")]))
+        XCTAssertEqual(old.line(now: now, calendar: nyc), "1 night, Jul 4, 2025", "another year says so")
+        XCTAssertEqual(old.lastLine(now: now, calendar: nyc), "Last there Jul 4, 2025")
+        let undated = try XCTUnwrap(ListPlaceHistory.make([visit("d", "")]))
+        XCTAssertEqual(undated.line(now: now, calendar: nyc), "1 night")
+        XCTAssertEqual(undated.lastLine(now: now, calendar: nyc), "WV Holiday Bar Crawl")
+        XCTAssertNil(ListPlaceHistory.make([visit("sam", "2026-12-24", friend: true)]))
+        XCTAssertNil(ListPlaceHistory.make([]))
+        let spot = ListShelfSpot(rank: 2, venueId: "v", name: "Dante", area: "Greenwich Village")
+        XCTAssertEqual(ListsShelves.spokenRow(spot, history: "3 nights, last Dec 18", scoreText: "9.1"),
+                       "2, Dante, Greenwich Village, 3 nights, last Dec 18, 9.1")
     }
 
     func testMapCopy() {

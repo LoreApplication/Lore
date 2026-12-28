@@ -13,7 +13,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(66);
+select plan(80);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('00000000-0000-4000-a000-000000f8' || lpad(n::text, 4, '0'))::uuid;
@@ -174,6 +174,38 @@ select is(pg_temp.inv(1, 'host', 'people'), '[]', '7: and gets no names');
 select is(jsonb_array_length(pg_temp.inv(5, 'host', 'people')::jsonb), 2, '7: Ava sees herself and Finn, her friend');
 select is(pg_temp.ask(null, format('select public.set_plan_host(%L, null)', pg_temp.tok('hostid')), 'service_role'),
           'false', '7: the host can''t be taken off, or changed, once people are in');
+
+-- 8. Someone's place -----------------------------------------------------------------------
+insert into t select 'home', pg_temp.ask(1, $$insert into public.night_plans (user_id, title, starts_at, stops, link_joins)
+  values (auth.uid(), 'Pregame', now() + interval '1 day',
+          '[{"name":"Olive''s place","at":"8","area":"SECRET AREA","lat":40.71,"lng":-73.95,"home":true},
+            {"name":"Smalls","at":"10","area":"West Village","lat":40.7,"lng":-74.0,"home":false}]', true) returning share_token$$);
+select is(pg_temp.inv(3, 'home', 'stops')::jsonb -> 0, '{"at": "8", "home": true, "name": "Olive''s place"}'::jsonb, '8: someone''s place: its name and time only');
+select is(pg_temp.inv(3, 'home', 'stops')::jsonb #>> '{1,area}', 'West Village', '8: a bar keeps its spot');
+select ok(pg_temp.inv(null, 'home', 'stops') !~ 'SECRET|40\.71', '8: nor signed out');
+select ok(pg_temp.inv(1, 'home', 'stops') !~ 'SECRET|40\.71', '8: nor to Olive, from the invite');
+select ok(pg_temp.ask(3, format('select stops from public.plan_by_token(%L)', pg_temp.tok('home'))) ~ 'Smalls', '8: 1.0.1''s plan_by_token still opens it');
+select ok(pg_temp.ask(3, format('select stops from public.plan_by_token(%L)', pg_temp.tok('home'))) !~ 'SECRET|40\.71', '8: without the home''s spot');
+select is(pg_temp.ask(3, format('select public.join_open_plan(%L)', pg_temp.tok('home'))), 'joined', '8: Sol is in');
+select ok(pg_temp.ask(3, 'select stops from public.my_joined_plans()') !~ 'SECRET|40\.71', '8: nor from the plans they joined');
+
+-- 9. A block -------------------------------------------------------------------------------
+insert into t select 'ava', pg_temp.ask(5, $$insert into public.night_plans (user_id, title, starts_at, stops, link_joins)
+  values (auth.uid(), 'Ava''s', now() + interval '1 day', '[]', true) returning share_token$$);
+select pg_temp.ask(n, format('select public.join_open_plan(%L)', pg_temp.tok('ava'))) from (values (1), (3)) v(n);
+select pg_temp.ask(2, format('select public.join_open_plan(%L)', pg_temp.tok('home')));
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.u(3), pg_temp.u(1));
+create function pg_temp.who(plan text) returns text language sql as $$
+  select string_agg(right(j.user_id::text, 1), ',' order by j.user_id) from public.plan_joins j
+  join public.night_plans p on p.id = j.plan_id where p.share_token = pg_temp.tok(plan) $$;
+select is(pg_temp.who('home'), '2', '9: Sol blocks Olive: off her plan, and Finn stays');
+select is(pg_temp.who('ava'), '1,3', '9: both stay on Ava''s');
+select is(jsonb_array_length(pg_temp.inv(1, 'ava', 'people')::jsonb), 1, '9: where neither sees the other');
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.u(5), pg_temp.u(1));
+select is(pg_temp.who('ava'), '3', '9: the owner blocking works the same');
+delete from public.blocks where blocker_id = pg_temp.u(3);
+select is(pg_temp.who('home'), '2', '9: undoing a block puts nobody back');
+select is(pg_temp.ask(3, format('select public.join_open_plan(%L)', pg_temp.tok('home'))), 'joined', '9: but Sol can say yes again');
 
 select * from finish();
 rollback;

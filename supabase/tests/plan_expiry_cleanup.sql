@@ -20,7 +20,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(34);
+select plan(35);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-a000-000000000e71', 'planexp-o@test.local'),
@@ -140,6 +140,10 @@ reset role;
 -- 5. Across a block: no details, but it can be left -------------------------------------------------
 insert into public.blocks (blocker_id, blocked_id) values
   ('00000000-0000-4000-a000-000000000e71', '00000000-0000-4000-a000-000000000e72');
+select is(pg_temp.joins_left(0), 0, '5: the block took f off the plan (20261228123000_nights_people_can_join.sql)');
+-- A join that is there across a block all the same still tells f nothing, and can be left.
+insert into public.plan_joins (plan_id, user_id)
+select p.id, '00000000-0000-4000-a000-000000000e72' from public.night_plans p where p.user_id = '00000000-0000-4000-a000-000000000e71' and p.expires_at > now();
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-000000000e72","role":"authenticated"}', true);
 set local role authenticated;
 select is((select title from public.my_joined_plans()), 'A plan', '5: the title is hidden across a block');

@@ -634,6 +634,78 @@ final class WeekRhythmTests: XCTestCase {
         XCTAssertEqual(plan.pickWhy["dante"], "Lore pick")
     }
 
+    // MARK: Made once (`WeekFeedInputs`)
+
+    private static func inputs(now: Date = thursday, calendar: Calendar = ny) -> WeekFeedInputs {
+        WeekFeedInputs(nights: routes + [night("j", "Jake", "G", "2026-12-16", stops: [stop("Amor y Amargo")], score: 9)],
+                       mine: [night("m", "Noah", "Mine", "2026-12-12", mine: true, stops: [stop("Smalls", "West Village")], score: 7)],
+                       saved: [WeekPlace(name: "Joe's Pub"), WeekPlace(name: "Bar Pisellino")], index: routes, seen: ["r1"],
+                       catalog: catalog, seenAgain: ["r1"], seenLines: ["r1": "1 new comment"],
+                       mix: FeedMix(people: ["p"]), finished: true, now: now, calendar: calendar)
+    }
+
+    func testTheFeedsPlanIsMadeOnceForTheSameFeed() {
+        let kept = LastAnswer<WeekFeedInputs, WeekFeedPlan>()
+        let first = Self.inputs()
+        _ = kept.value(for: first) { first.plan() }
+        // Redrawn a few hours later, still Thursday (a day of the feed ends at 5 in the morning).
+        for hours in [0.0, 1, 5, 10] {
+            let again = Self.inputs(now: Self.thursday.addingTimeInterval(hours * 3600))
+            XCTAssertEqual(kept.value(for: again) { again.plan() }, again.plan())
+        }
+        XCTAssertEqual(kept.builds, 1)
+    }
+
+    /// A stale feed is worse than a slow one: every part of the key, changed on its own.
+    func testAnythingDifferentMakesThePlanAgain() {
+        let start = Self.inputs()
+        func changed(_ change: (inout WeekFeedInputs) -> Void) -> WeekFeedInputs {
+            var next = Self.inputs()
+            change(&next)
+            return next
+        }
+        func swapped(_ n: WeekNight, title: String? = nil, date: String? = nil, owner: String? = nil) -> WeekNight {
+            WeekNight(id: n.id, ownerId: n.ownerId, ownerName: owner ?? n.ownerName, isMine: n.isMine, title: title ?? n.title,
+                      nightDate: date ?? n.nightDate, withNames: n.withNames, stops: n.stops, ownRank: n.ownRank, score: n.score)
+        }
+        var paris = Self.ny
+        paris.timeZone = TimeZone(identifier: "Europe/Paris")!
+        let cases: [(String, WeekFeedInputs)] = [
+            ("a night gone", changed { $0.nights.removeLast() }),
+            ("a night added", changed { $0.nights.insert(Self.night("n", "Ava", "New", "2026-12-17"), at: 0) }),
+            ("another order", changed { $0.nights.reverse() }),
+            ("a night renamed", changed { $0.nights[0] = swapped($0.nights[0], title: "Other") }),
+            ("a night on another day", changed { $0.nights[0] = swapped($0.nights[0], date: "2026-12-01") }),
+            ("a person renamed", changed { $0.nights[0] = swapped($0.nights[0], owner: "Jo") }),
+            ("a score", changed { $0.nights[0].score = 1.5 }),
+            ("a stop", changed { $0.nights[0].stops.append(Self.stop("Dante")) }),
+            ("a stop made private", changed { $0.nights[0].stops[0].isPrivate.toggle() }),
+            ("someone taken off", changed { $0.nights[0].withNames.append("Jo") }),
+            ("waiting for your take", changed { $0.nights[0].needsMyTake = true }),
+            ("your night's score", changed { $0.mine[0].score = 2 }),
+            ("your night deleted", changed { $0.mine = [] }),
+            ("a place saved", changed { $0.saved.append(WeekPlace(name: "Dante")) }),
+            ("a place's area known", changed { $0.index = [] }),
+            ("nights seen", changed { $0.seen = [] }),
+            ("the catalog", changed { $0.catalog.removeLast() }),
+            ("the day's seen order", changed { $0.seenAgain = [] }),
+            ("what's new on one", changed { $0.seenLines = [:] }),
+            ("people in the mix", changed { $0.mix.people = [] }),
+            ("the popular night", changed { $0.mix.popular = "j" }),
+            ("the pick", changed { $0.mix.extra = .pick(Self.catalog[0]) }),
+            ("the end of the pages", changed { $0.finished = false }),
+            ("the next day", Self.inputs(now: Self.thursday.addingTimeInterval(11 * 3600))),
+            ("another time zone", Self.inputs(calendar: paris)),
+        ]
+        for (name, next) in cases {
+            XCTAssertNotEqual(start, next, name)
+            let kept = LastAnswer<WeekFeedInputs, WeekFeedPlan>()
+            _ = kept.value(for: start) { start.plan() }
+            XCTAssertEqual(kept.value(for: next) { next.plan() }, next.plan(), name)
+            XCTAssertEqual(kept.builds, 2, name)
+        }
+    }
+
     func testAQuietMondayOffersTheTrendInstead() {
         let plan = WeekFeedPlan.make(nights: Self.weekend.filter { !$0.isMine }, mine: [], saved: [], seen: [], publicNights: [],
                                      catalog: [], trend: WeekTrendRow(area: "Lower East Side", places: ["Attaboy", "Double Chicken Please"]),

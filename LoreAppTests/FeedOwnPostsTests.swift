@@ -42,6 +42,48 @@ final class FeedOwnPostsTests: XCTestCase {
         XCTAssertEqual(nights.map(\.userId), ["a", "me"])
     }
 
+    // MARK: The first page asked for ahead of the follows
+
+    func testTheFirstRankedPageIsUsedOnceAndNotAskedForAgain() async throws {
+        let fake = FakeEngagementService()
+        fake.ranked = .success([])
+        var cursor = EngagementFeedLoader.Cursor()
+        let size = SupabaseAPI.feedPageSize
+        var given = 0
+        let early: () async throws -> RankedFeedBatch = {
+            given += 1
+            return RankedFeedBatch(nights: [RankedFeedNight(night: self.night("1", by: "a"), score: nil)], serverCount: size)
+        }
+        let first = try await EngagementFeedLoader.next(&cursor, followedIds: ["a"], service: fake, newest: { _, _ in [] },
+                                                        firstRanked: early, isBlocked: { _ in false })
+        XCTAssertEqual(first.map(\.id), ["1"])
+        XCTAssertEqual(fake.rankedOffsets, [])
+        _ = try await EngagementFeedLoader.next(&cursor, followedIds: ["a"], service: fake, newest: { _, _ in [] },
+                                                firstRanked: early, isBlocked: { _ in false })
+        XCTAssertEqual(given, 1)
+        XCTAssertEqual(fake.rankedOffsets, [size], "the next page carries on after it")
+    }
+
+    func testWithoutTheRelevanceFeedTheEarlyPageStillFallsBack() async throws {
+        let fake = FakeEngagementService()
+        var cursor = EngagementFeedLoader.Cursor()
+        let nights = try await EngagementFeedLoader.next(
+            &cursor, followedIds: ["a", "me"], service: fake, newest: { _, _ in [self.night("1", by: "me")] },
+            firstRanked: { throw EngagementError.missingFunction }, isBlocked: { _ in false })
+        XCTAssertEqual(nights.map(\.id), ["1"])
+        XCTAssertEqual(cursor.source, .newest)
+    }
+
+    func testAFailedEarlyPageIsAFailedLoad() async {
+        var cursor = EngagementFeedLoader.Cursor()
+        do {
+            _ = try await EngagementFeedLoader.next(
+                &cursor, followedIds: ["a"], service: FakeEngagementService(), newest: { _, _ in [self.night("1", by: "a")] },
+                firstRanked: { throw URLError(.notConnectedToInternet) }, isBlocked: { _ in false })
+            XCTFail("the feed says it couldn't load")
+        } catch { XCTAssertEqual(cursor.source, .ranked) }
+    }
+
     /// Following nobody, the relevance feed (follows only) comes back empty; your own nights still
     /// load newest first after it instead of the feed ending there.
     func testFollowingNobodyYourNightsLoadAfterAnEmptyRelevanceFeed() async throws {

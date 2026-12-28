@@ -398,6 +398,7 @@ struct NightCommentsView: View {
     /// would come back as a failure even though the first one worked.
     @State private var deleting: Set<String> = []
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Not while the thread is loading: the answer could land after the send and
     /// replace the list with one that doesn't have the new comment in it yet.
@@ -439,7 +440,7 @@ struct NightCommentsView: View {
                 // Keep the newest comment in view: on first load, and after sending one.
                 .onChange(of: comments.last?.id) { _, newest in
                     guard let newest = newest else { return }
-                    withAnimation { proxy.scrollTo(newest, anchor: .bottom) }
+                    withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(newest, anchor: .bottom) }
                 }
             }
             .background(Theme.background.ignoresSafeArea())

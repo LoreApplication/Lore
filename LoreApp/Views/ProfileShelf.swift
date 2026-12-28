@@ -158,12 +158,13 @@ struct OwnNightsTab: View {
         }
         .sheet(item: $recap) { item in
             NightRecapView(eveningId: item.value, model: model,
-                           isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } }))
+                           isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } }),
+                           openingPhoto: photosByNight[item.value]?.first)
         }
         .sheet(item: $share) { item in
             NightRecapView(eveningId: item.value, model: model,
                            isPresented: Binding(get: { share != nil }, set: { if !$0 { share = nil } }),
-                           opensShareCard: true)
+                           opensShareCard: true, openingPhoto: photosByNight[item.value]?.first)
         }
         .onlyMeSwitch($onlyMe, model: model)
         .sheet(isPresented: $showsAll) {

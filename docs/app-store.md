@@ -135,6 +135,8 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 - `clip_takes` (a gut, Loved / Fine / Meh, and a favorite stop, per person per night) is Other User Content, already declared. Sign in with Apple gives the name and email Apple shares: Name and Email Address, already declared. The App Clip shares the app's App Privacy answers. `LoreClip/PrivacyInfo.xcprivacy` declares the four types the clip collects and its one required-reason API (`UserDefaults`, `CA92.1`). `docs/privacy-policy.md` changed, so update the published page before the clip ships.
 **Checked Dec 28 for the Home Screen widget (LoreWidget, 1.1). Nothing new is collected:**
 - The app writes `home-widget.json` into the App Group on the phone (up to ten Loved nights' names, dates, places' names and a drawing of their shape, and open plans); the widget only reads it. Nothing leaves the phone, so the label doesn't change. `LoreWidget/PrivacyInfo.xcprivacy` declares no collected data and `UserDefaults` (`CA92.1`), because LoreCore is linked into it. `docs/privacy-policy.md` changed, so update the published page before 1.1 ships.
+**Checked Dec 28 for opening Lore offline (1.1). Nothing new is collected:**
+- The app keeps its last library, feed page, friends' nights, lists, profile and viewed photos on the phone (`Application Support/SavedCopies`, `Caches/LorePhotos`), per account, protected until first unlock and out of backups. Nothing new leaves the phone, so the label doesn't change, and no new required-reason API is used (the photo cache keeps its own list of when each was seen, not file dates). `docs/privacy-policy.md` changed, so update the published page before 1.1 ships.
 
 **Privacy manifest:** `LoreApp/PrivacyInfo.xcprivacy` declares no tracking, the collected types above, and the two required-reason APIs the app uses: `UserDefaults` (reason `CA92.1`) and system boot time (`ProcessInfo.systemUptime`, reason `35F9.1`: time between two events in the app). Apple rejects uploads that use required-reason APIs without it; `PrivacyManifestTests` (LoreCore) checks each target's code against its manifest.
 
@@ -202,7 +204,7 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 App Store Connect has no caption field: captions have to be drawn above the picture. Plain screens are fine to submit with. Look at all seven before uploading. #5 needs the network for its map.
 
 ## Reviewer notes (paste into App Review → Notes)
-3686/4000 with the App Clip, 3321/4000 without. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [launch-friday.md](launch-friday.md) does that.
+3686/4000 with the App Clip, 3321/4000 without. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [archived launch-friday.md](https://github.com/LoreApplication/Lore/blob/125d373d694b4bd0abec5bf21c7b27213853eb01/docs/launch-friday.md) does that.
 
 ```
 Lore is an iPhone app for logging nights out with friends. One person adds each stop of a night and ranks it; friends tagged on it add their side. Sign-up is open, 18+, no invite code. The demo account in Sign-in Information follows accounts with nights and has nights of its own.
@@ -240,7 +242,7 @@ The demo login goes in App Review → Sign-in information, never in this file.
 
 | # | Risk | Guideline | What the code does | Smallest fix | Before Friday? |
 |---|---|---|---|---|---|
-| 1 | **The App Clip and Sign in with Apple aren't set up in time** | 2.1 | The code is done. It needs Apple's App IDs, group and key, Supabase's Apple provider, `clip-night` and `apple-revoke`. A Continue with Apple button that fails is a rejection | The go/no-go in [launch-friday.md](launch-friday.md), 8 PM December 24. If it's no, leave them out (below) | **Yes** |
+| 1 | **The App Clip and Sign in with Apple aren't set up in time** | 2.1 | The code is done. It needs Apple's App IDs, group and key, Supabase's Apple provider, `clip-night` and `apple-revoke`. A Continue with Apple button that fails is a rejection | The go/no-go in [archived launch-friday.md](https://github.com/LoreApplication/Lore/blob/125d373d694b4bd0abec5bf21c7b27213853eb01/docs/launch-friday.md), 8 PM December 24. If it's no, leave them out (below) | **Yes** |
 | 2 | **Deleting an Apple account** | 5.1.1(v) | Apple is asked for a fresh code, `apple-revoke` revokes, then the account goes. If Apple can't be told, the person can still delete and is told how to finish in iOS Settings | Deploy the function with its three secrets and delete one real Apple account | **Yes** |
 | 3 | **The live support page contradicts the app** | 1.5, 2.1 | It says Lore is invite-only and points to the wrong place for Delete account. Fixed on `claude/pages-launch`, never published | Publish `index.html` from that branch | **Yes** |
 | 4 | **Asks before iOS's prompts** | 5.1.1(iv) | Every button of ours right before an iOS permission prompt says "Continue", with what is asked and why above it. No setup screen that explains a permission can be skipped before the prompt. A test holds the words | Done. Tap through on a build | Done |

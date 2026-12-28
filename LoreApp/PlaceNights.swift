@@ -135,14 +135,24 @@ final class PlaceNightsStore: ObservableObject {
             return
         }
         let started = generation
-        if loadedAt == nil { friendsLoad = .loading }
+        let owner = me()
+        if loadedAt == nil {
+            friendsLoad = .loading
+        }
         let task = Task { @MainActor in
+            // Last time's, until the server's are in.
+            if self.loadedAt == nil, self.friendNights.isEmpty, OfflineCopies.store != nil {
+                let saved = await Task.detached(priority: .userInitiated) { Self.savedNights() }.value
+                guard started == self.generation else { return }
+                self.friendNights = saved
+            }
             do {
                 let fresh = try await self.fetchFriends()
                 guard started == self.generation else { return }
                 self.friendNights = fresh
                 self.friendsLoad = .loaded
                 self.loadedAt = Date()
+                OfflineCopies.save(fresh.filter { !OfflineCopies.isGone($0.owner?.id) }, .friends, owner: owner)
             } catch {
                 guard started == self.generation else { return }
                 if self.loadedAt == nil { self.friendsLoad = .failed }
@@ -151,6 +161,16 @@ final class PlaceNightsStore: ObservableObject {
         inFlight = task
         await task.value
         if started == generation { inFlight = nil }
+    }
+
+    /// Friends' nights this phone has without asking: loaded, or kept from the last week.
+    var nightsOnPhone: [PlaceNight] {
+        friendNights.isEmpty ? Self.savedNights() : friendNights
+    }
+
+    private nonisolated static func savedNights() -> [PlaceNight] {
+        (OfflineCopies.load([PlaceNight].self, .friends, maxAge: OfflineCopy.friendsMaxAge) ?? [])
+            .filter { !OfflineCopies.isGone($0.owner?.id) }
     }
 
     private struct IndexKey: Equatable {
@@ -269,6 +289,8 @@ struct PlaceThumb: View {
     var looksAround = false
     /// Too small for the usual tag: "Apple Maps" goes across the picture's foot. 64 pt at least.
     var isSmall = false
+    /// The longer side of a small frame (`CachedImage`).
+    var tile: CGFloat? = nil
     /// A link that ran out: falls back until the list signs its photos again.
     @State private var failedURL: String? = nil
 
@@ -278,7 +300,7 @@ struct PlaceThumb: View {
                 if let link = face.url, link != failedURL, let url = URL(string: link) {
                     ZStack {
                         placeholder
-                        AsyncImage(url: url) { phase in
+                        CachedImage(url: url, tile: tile) { phase in
                             switch phase {
                             case .success(let image):
                                 Color.clear.overlay { image.resizable().scaledToFill() }.clipped()

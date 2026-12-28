@@ -72,6 +72,39 @@ final class BugSweep3Tests: XCTestCase {
         XCTAssertTrue(own.posts.isEmpty, "a deleted night goes")
     }
 
+    /// Coming back to the feed asks again only when something may be different.
+    func testComingBackReadsYourNightsAgainOnlyWhenNeeded() async throws {
+        StubNetwork.start { _ in (200, "[]") }
+        let own = WeekOwnNights()
+        let asked = Cell(0), fails = Cell(false)
+        own.fetch = {
+            asked.value += 1
+            if fails.value { throw URLError(.notConnectedToInternet) }
+            return []
+        }
+        own.details = { $0 }
+        let monday = at(2026, 12, 14, 12)
+        func comeBack(after minutes: Double) async {
+            await own.refreshIfNeeded(now: monday.addingTimeInterval(minutes * 60), calendar: calendar)
+        }
+        await comeBack(after: 0)
+        await comeBack(after: 9)
+        XCTAssertEqual(asked.value, 1)
+        await own.refresh(now: monday.addingTimeInterval(9 * 60), calendar: calendar)
+        XCTAssertEqual(asked.value, 2, "pulled to refresh")
+        // A night changed on this phone.
+        let id = "5eed0000-0000-4000-8000-0000000000a1"
+        try await SupabaseAPI.shared.updateNight(id: id, title: "New", person: "", date: "2026-12-12")
+        await comeBack(after: 9.5)
+        XCTAssertEqual(asked.value, 3)
+        await comeBack(after: 20)
+        XCTAssertEqual(asked.value, 4, "ten minutes old")
+        fails.value = true
+        await comeBack(after: 31)
+        await comeBack(after: 32)
+        XCTAssertEqual(asked.value, 6, "one that failed is asked for again")
+    }
+
     func testOnlyNightsAWeekCardCanShowAskForDetails() async {
         let own = WeekOwnNights()
         let rows = [night("yearAgo", date: "2025-12-14"), night("weekend", date: "2026-12-12"),

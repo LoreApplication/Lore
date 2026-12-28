@@ -120,11 +120,12 @@ struct FeedTrendingCard: View {
 struct FeedPickRow: View {
     let place: WeekPlace
     let onOpen: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let line = FeedMixCopy.pickLine(place)
         Button(action: onOpen) {
-            HStack(spacing: 14) {
+            WeekType.row(typeSize, spacing: 14) {
                 PlacePicture(name: place.name, area: place.area, coordinate: place.coordinate,
                              photoURL: WeekNightIndex.shared.placePhotos[place.key])
                     .frame(width: 76, height: 76)
@@ -133,15 +134,17 @@ struct FeedPickRow: View {
                     Text(WeekCopy.pickLine).font(WeekType.mono(11.5)).foregroundColor(Facelift.Colors.textSecondary)
                     Text(place.name).font(WeekType.serif(21)).foregroundColor(Facelift.Colors.text)
                     if !line.isEmpty {
-                        Text(line).font(WeekType.sans(13)).foregroundColor(Facelift.Colors.textSecondary)
+                        Text(line).scaledFont(size: 13).foregroundColor(Facelift.Colors.textSecondary)
                     }
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(Facelift.Colors.textSecondary)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Facelift.Colors.textSecondary)
+                }
             }
             .padding(14)
             .weekCard(30)

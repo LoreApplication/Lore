@@ -51,6 +51,15 @@ final class ProfileModel: ObservableObject {
             return
         }
         #endif
+        let owner = SupabaseAPI.shared.userId
+        // Last time's, until the server's is in. `loaded` stays false, so Save still waits for that.
+        if editStart == nil, currentEditFields == EditFields(displayName: "", bio: "", tasteTags: [], avatarUrl: nil),
+           let saved = OfflineCopies.load(SavedProfile.self, .profile) {
+            displayName = saved.displayName
+            bio = saved.bio
+            tasteTags = saved.tasteTags
+            avatarUrl = saved.avatarUrl
+        }
         let photoBefore = avatarUrl
         do {
             let row = try await SupabaseAPI.shared.fetchMyProfile()
@@ -70,6 +79,7 @@ final class ProfileModel: ObservableObject {
                 if avatarUrl == photoBefore, editUploadedAvatar == nil, editRemovedAvatar == nil { avatarUrl = server.avatarUrl }
                 // Cancel goes back to the loaded profile, not the blanks the sheet opened with.
                 if start != nil { editStart = server }
+                keep(server, owner: owner)
             }
             loaded = true
         } catch {
@@ -102,8 +112,15 @@ final class ProfileModel: ObservableObject {
             }
             displayName = name
             bio = about
+            keep(currentEditFields, owner: SupabaseAPI.shared.userId)
             return nil
         } catch { return Self.saveErrorMessage(error) }
+    }
+
+    /// For the next time Lore opens without a connection.
+    private func keep(_ f: EditFields, owner: String?) {
+        OfflineCopies.save(SavedProfile(displayName: f.displayName, bio: f.bio, avatarUrl: f.avatarUrl, tasteTags: f.tasteTags),
+                           .profile, owner: owner)
     }
 
     func uploadAvatar(_ image: UIImage) async -> String? {

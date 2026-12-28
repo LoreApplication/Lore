@@ -20,6 +20,8 @@ struct FeedView: View {
     @State private var isLoadingMore = false
     @State private var loadMoreFailed = false
     @State private var loadError: String? = nil
+    /// What's on screen is the feed this phone kept (`SavedFeed`), until the server answers.
+    @State private var showsSaved = false
     /// Who the loaded pages were filtered to. Later pages reuse it, so one pass through
     /// the feed pages over a single, fixed set of people.
     @State private var followedIds: [String] = []
@@ -71,6 +73,8 @@ struct FeedView: View {
     @State private var countsLoading = false
     @StateObject private var weekSaved = WeekSavedPlaces()
     @State private var weekShare: FeedPost? = nil
+    /// Today's plan, made again only when something it's made from is different.
+    @State private var lastWeekPlan = LastAnswer<WeekFeedInputs, WeekFeedPlan>()
     /// What's mixed in among the nights (FeedMixViews.swift).
     @StateObject private var feedMix = FeedMixStore()
     /// The guide and the first night's outline (FirstStepsViews.swift).
@@ -294,6 +298,10 @@ struct FeedView: View {
         }
         .signedPhotoReload(id: 0) { await resignPhotos() }
         .onChange(of: visit) { _, _ in Task { await refresh() } }
+        // Back online: what couldn't load does now, in place.
+        .onReceive(NotificationCenter.default.publisher(for: ConnectionWatch.cameBack)) { _ in
+            if showsSaved || loadError != nil { Task { await refresh() } }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .ownNightClosed)) { note in
             guard let id = note.object as? String else { return }
             Task { await reloadOwnNight(id) }
@@ -304,7 +312,12 @@ struct FeedView: View {
         .onChange(of: posts.map(\.id), initial: true) { _, _ in
             if LaunchFlags.weekRhythm { WeekNightIndex.shared.record(posts, me: weekMeId) }
         }
-        .task { await loadInviteCode(); await loadSuggested() }
+        .task {
+            await AfterLaunch.shared.wait()
+            guard !Task.isCancelled else { return }
+            await loadInviteCode()
+            await loadSuggested()
+        }
         .task { await blocks.refresh() }
         // "Were you out?" left up since the morning is put away on coming back at night.
         .onChange(of: scenePhase) { _, phase in
@@ -415,8 +428,13 @@ struct FeedView: View {
                              now: Date(), calendar: .current)
     }
 
-    /// The invite button and Find Friends, once the user follows someone.
+    /// Not over last time's feed: inviting needs a connection, and what the refresh brings would push it down.
     @ViewBuilder private var inviteAndFindFriends: some View {
+        if !showsSaved { inviteButtons }
+    }
+
+    /// The invite button and Find Friends, once the user follows someone.
+    @ViewBuilder private var inviteButtons: some View {
         // No friend's night yet: one warm line over the invite button, and your own nights
         // (if any) under it.
         if emptyState == .invite {
@@ -590,6 +608,15 @@ struct FeedView: View {
             isLoading = false
             return
         }
+        // Last time's feed at once. The page that comes back takes its place, card for card.
+        if posts.isEmpty, isLoading, let saved = SavedFeed.load() {
+            posts = saved.nights.map { $0.night(base: api.base).toFeedPost() }
+            followedIds = saved.followedIds
+            onFollowing(saved.followedIds.count)
+            showsSaved = true
+            isLoading = false
+        }
+        let owner = api.userId
         // Follows, page 0 and the like/comment counts: until the feed is fully filled in.
         let perf = PerfSignpost.begin("feed.firstPage")
         defer { PerfSignpost.end(perf) }
@@ -603,6 +630,10 @@ struct FeedView: View {
         let gen = generation
         loadMoreTask?.cancel()
         isLoadingMore = false
+        // The relevance feed doesn't need the follows, so both are asked for at once.
+        let service = engagement
+        let ranked = Task { try await service.fetchRankedFeedBatch(offset: 0) }
+        defer { ranked.cancel() }
         do {
             let ids = try await api.fetchFollowedIds()
             // The relevance feed while it lasts (#198), then main's newest-first pager. The
@@ -611,8 +642,11 @@ struct FeedView: View {
             // too. Following nobody, your nights still load once the relevance feed runs out.
             var fresh = EngagementFeedLoader.Cursor()
             let nights = try await EngagementFeedLoader.next(
-                &fresh, followedIds: FeedView.feedAuthors(ids, me: api.userId), service: engagement,
-                newest: { try await api.fetchFeed(followedIds: $0, offset: $1) })
+                &fresh, followedIds: FeedView.feedAuthors(ids, me: api.userId), service: service,
+                newest: { try await api.fetchFeed(followedIds: $0, offset: $1) },
+                firstRanked: {
+                    try await withTaskCancellationHandler { try await ranked.value } onCancel: { ranked.cancel() }
+                })
             guard gen == generation else { return }
             let previous = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             posts = nights.map { night in
@@ -622,6 +656,8 @@ struct FeedView: View {
             }
             followedIds = ids
             onFollowing(ids.count)
+            showsSaved = false
+            Task.detached(priority: .utility) { SavedFeed.save(nights, followedIds: ids, owner: owner) }
             cursor = fresh
             hasMore = fresh.hasMore
             loadError = nil
@@ -630,17 +666,25 @@ struct FeedView: View {
             // Whatever was already on screen stays. With nothing loaded that is the empty
             // state.
             if gen == generation && !isCancellation(error) {
-                loadError = "Couldn't load your feed. Pull down to try again."
+                // With nights on screen and no connection, the quiet line at the top says it.
+                loadError = !posts.isEmpty && ConnectionWatch.isConnectionError(error)
+                    ? nil : "Couldn't load your feed. Pull down to try again."
             }
         }
+        AfterLaunch.shared.open()
         if gen == generation {
             isLoading = false
             if showsRefresh { feedMix.startOver() }
             settleMix()
+            // Together: the cards' counts, the hints, and your own nights, so Monday's recap can say
+            // your night's rank from the start.
+            async let hints: Void = loadEngagement()
+            async let mine: Void = loadWeekMine(always: showsRefresh)
             await loadSocial()
-            await loadEngagement()
-            // Your own nights, so Monday's recap can say your night's rank from the start.
-            await loadWeekMine()
+            await hints
+            await mine
+            // A newer load finishes on its own.
+            guard gen == generation else { return }
             syncWeekPaging()
             await loadTrending()
         }
@@ -810,24 +854,14 @@ extension FeedView {
     /// What the feed shows today, from what has loaded (`WeekFeedPlan`).
     fileprivate var weekPlan: WeekFeedPlan {
         let me = weekMeId
-        let mine = WeekFeedPlan.ranked(weekMine.map { $0.weekNight(me: me) })
-        let index = WeekNightIndex.shared
-        // Written out: as one expression the compiler gives up on it.
-        var knownAreas: [String: String] = [:]
-        for night in index.nights {
-            for stop in night.stops where knownAreas[stop.key] == nil { knownAreas[stop.key] = stop.area }
-        }
-        var saved: [WeekPlace] = []
-        for p in weekSaved.places {
-            let area: String? = p.area ?? knownAreas[p.key]
-            saved.append(WeekPlace(name: p.name, area: area, latitude: p.latitude, longitude: p.longitude))
-        }
         var mix = feedMix.mix
         mix.people = mixPeople.map(\.id)
-        return WeekFeedPlan.make(nights: posts.map { $0.weekNight(me: me) }, mine: mine, saved: saved, seen: weekSeen,
-                                 publicNights: [], catalog: Self.weekCatalog, trend: nil,
-                                 seenAgain: hasMore ? [] : seenAgain.lineup, seenLines: seenAgain.lines, mix: mix,
-                                 finished: weekPaging.finished, now: Date(), calendar: .current)
+        let asked = WeekFeedInputs(nights: posts.map { $0.weekNight(me: me) }, mine: weekMine.map { $0.weekNight(me: me) },
+                                   saved: weekSaved.places, index: WeekNightIndex.shared.nights, seen: weekSeen,
+                                   catalog: Self.weekCatalog, seenAgain: hasMore ? [] : seenAgain.lineup,
+                                   seenLines: seenAgain.lines, mix: mix, finished: weekPaging.finished,
+                                   now: Date(), calendar: .current)
+        return lastWeekPlan.value(for: asked) { asked.plan() }
     }
 
     /// A night's cover, from the loaded cards or your own nights.
@@ -1048,11 +1082,12 @@ extension FeedView {
         seenAgain.build(seen: weekPlan.seenBefore, posts: posts, mine: weekMine, me: weekMeId)
     }
 
-    /// Your own nights, again on each load of the feed: a night logged or deleted since counts.
+    /// Your own nights, again on each load of the feed: a night logged or deleted since counts. Not
+    /// when nothing changed and they were just read, unless you pulled to refresh (`always`).
     @MainActor
-    fileprivate func loadWeekMine() async {
+    fileprivate func loadWeekMine(always: Bool = false) async {
         guard LaunchFlags.weekRhythm, SupabaseAPI.shared.isLoggedIn else { return }
-        await weekOwn.refresh()
+        if always { await weekOwn.refresh() } else { await weekOwn.refreshIfNeeded() }
     }
 }
 
@@ -1751,7 +1786,8 @@ struct OpenedFeedNight: View {
     var body: some View {
         if let ownId, let model {
             NightRecapView(eveningId: ownId, model: model,
-                           isPresented: Binding(get: { true }, set: { if !$0 { onClose() } }))
+                           isPresented: Binding(get: { true }, set: { if !$0 { onClose() } }),
+                           openingPhoto: post.photosCoverFirst.first)
         } else {
             FeedNightSkyPage(post: $post, showScore: showScore, moment: moment, style: style, onClose: onClose)
         }
@@ -2313,39 +2349,6 @@ struct FeedByline: View {
             }
         }
         .font(Theme.body)
-    }
-}
-
-/// Friends tagged on a night: small avatars and usernames. Takes its colour from the
-/// caller's foreground style.
-struct FeedTaggedRow: View {
-    let friends: [FeedTaggedFriend]
-    private static let shown = 3
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "person.2.fill").imageScale(.small)
-            ForEach(friends.prefix(Self.shown)) { friend in
-                // Each tagged friend opens their profile.
-                ProfileLink(ref: FriendRef(id: friend.id, username: friend.username,
-                                           avatarURL: friend.avatarURL)) {
-                    HStack(spacing: 3) {
-                        AvatarView(url: friend.avatarURL,
-                                   initial: String(friend.username.prefix(1)).uppercased(),
-                                   size: 16, bg: personFaceColor(friend.id))
-                        Text(friend.username).lineLimit(1)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(friend.username)
-                }
-            }
-            if friends.count > Self.shown {
-                Text("+\(friends.count - Self.shown)")
-            }
-        }
-        .font(.caption)
-        // The names stay reachable one by one, now that each is a button.
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Tagged: " + friends.map { $0.username }.joined(separator: ", "))
     }
 }
 

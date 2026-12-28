@@ -467,7 +467,7 @@ struct PhotoStrip: View {
             HStack(spacing: 6) {
                 ForEach(Array(urls.enumerated()), id: \.offset) { i, url in
                     Button { FaceliftHaptics.play(.open); opened = PhotoPage(index: i) } label: {
-                        AsyncImage(url: URL(string: url)) { phase in
+                        CachedImage(url: URL(string: url), tile: size) { phase in
                             switch phase {
                             case .success(let image):
                                 image.resizable().scaledToFill()
@@ -520,7 +520,7 @@ struct PhotoPagerView: View {
 
     init(urls: [String], startIndex: Int, cover: NightCoverControl? = nil) {
         self.init(count: urls.count, startIndex: startIndex, urls: urls, cover: cover) { i in
-            AnyView(AsyncImage(url: URL(string: urls[i])) { phase in
+            AnyView(CachedImage(url: URL(string: urls[i])) { phase in
                 switch phase {
                 case .success(let image):
                     image.resizable().scaledToFit()
@@ -676,7 +676,7 @@ struct PhotoScrubStrip: View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         return Color.white.opacity(0.12)
             .overlay {
-                AsyncImage(url: URL(string: url)) { phase in
+                CachedImage(url: URL(string: url), tile: max(Self.height, Self.maxThumb)) { phase in
                     if let image = phase.image { image.resizable().scaledToFill() }
                 }
             }

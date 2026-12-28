@@ -394,6 +394,7 @@ struct ReportSheet: View {
     @StateObject private var model: ReportSheetModel
     @FocusState private var noteFocused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // Where the page scrolls when the state changes, so the answer is on screen at XL too.
     private static let sendID = "report.send"
@@ -637,7 +638,7 @@ struct ReportSheet: View {
             target = nil
         }
         guard let target else { return }
-        if animated {
+        if animated, !reduceMotion {
             withAnimation { proxy.scrollTo(target.id, anchor: target.anchor) }
         } else {
             proxy.scrollTo(target.id, anchor: target.anchor)

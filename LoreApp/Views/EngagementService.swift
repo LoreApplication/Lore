@@ -364,9 +364,12 @@ enum EngagementFeedLoader {
     /// with `previousAuthors`); a short page ends it. When the function is missing, or once it
     /// has ended, main's pager carries on newest first from the top, and the feed drops nights
     /// it already shows.
+    ///
+    /// `firstRanked`: the first ranked page, when it was asked for already.
     static func next(_ cursor: inout Cursor, followedIds: [String], service: any EngagementService,
                      newest: ([String], Int) async throws -> [SBNight],
                      previousAuthors: [String] = [],
+                     firstRanked: (() async throws -> RankedFeedBatch)? = nil,
                      isBlocked: (String?) -> Bool = { SupabaseAPI.shared.isBlocked($0) }) async throws -> [SBNight] {
         // A ranked page with nothing to show (no nights in the server's 30 days, or only blocked
         // people's) would leave an empty feed with nothing on screen to ask for the next page, so
@@ -380,7 +383,12 @@ enum EngagementFeedLoader {
             do {
                 // Paging goes by what the server sent, so a page with a blocked person's night
                 // in it doesn't look like the last one or shift the next offset.
-                let batch = try await service.fetchRankedFeedBatch(offset: cursor.rankedOffset)
+                let batch: RankedFeedBatch
+                if rankedPages == 1, cursor.rankedOffset == 0, let firstRanked {
+                    batch = try await firstRanked()
+                } else {
+                    batch = try await service.fetchRankedFeedBatch(offset: cursor.rankedOffset)
+                }
                 cursor.rankedOffset += batch.serverCount
                 if batch.serverCount < SupabaseAPI.feedPageSize {
                     cursor.source = .newest

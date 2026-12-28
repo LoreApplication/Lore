@@ -356,6 +356,16 @@ final class ProfileStatsModel: ObservableObject {
     /// Counts calls to `load()`, so only the newest one reports back.
     private var loadCount = 0
 
+    /// The read `serverNights` came from. Nil after one that failed.
+    private var read: OwnNightsRead?
+
+    /// Coming back to Profile: nothing to ask for while the last answer still does.
+    func loadIfNeeded() async {
+        if phase == .loaded, let read, read.stillDoes(for: SupabaseAPI.shared.ownNightsRead()) { return }
+        await load()
+    }
+
+    /// Always asks (Try again).
     func load() async {
         // A newer call replaces an older one rather than waiting behind it. Skipping while
         // `phase == .loading` would strand the model: when the screen leaves and comes straight
@@ -364,10 +374,13 @@ final class ProfileStatsModel: ObservableObject {
         loadCount += 1
         let call = loadCount
         phase = .loading
+        let asking = SupabaseAPI.shared.ownNightsRead()
+        read = nil
         do {
             let nights = try await SupabaseAPI.shared.fetchMyNights().map { StatNight(server: $0) }
             guard call == loadCount else { return }
             serverNights = nights
+            read = asking
             phase = .loaded
             isFirstLoad = false
         } catch {

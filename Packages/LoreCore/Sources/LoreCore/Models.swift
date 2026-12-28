@@ -126,6 +126,10 @@ public struct AppDatabase {
     public var eveningBucket: [String: Bucket] = [:]
     /// Friend tags by evening id. The only copy for nights whose id isn't a uuid.
     public var nightTags: [String: [NightTag]] = [:]
+    /// Which load of the server's library this came from. A ranking works on a copy, which keeps the
+    /// number: when it no longer matches the app's, the library landed meanwhile, and only what was
+    /// ranked may be taken from the copy (`SavedCopyRanks`).
+    public var libraryStamp = 0
 
     public init(items: [String: Venue] = [:], evenings: [String: Evening] = [:],
                 catRanks: [Category: [String]] = [:], highlights: Set<String> = [],

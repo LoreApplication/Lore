@@ -17,6 +17,10 @@ struct NightRecapView: View {
     @Binding var isPresented: Bool
     /// DEBUG screenshots only: made-up photos, people, ranks and comments. Nothing loads.
     let fixture: NightPageFixture?
+    /// The photo on the card that was tapped, shown until the server says which photos the night has.
+    private let openingPhoto: String?
+    /// It has: `openingPhoto` is done with, even when the night has none.
+    @State private var photosKnown = false
 
     /// The share card's photos: each stop's in timeline order, then the night's others.
     @State private var sharePhotoURLs: [String] = []
@@ -110,8 +114,9 @@ struct NightRecapView: View {
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
          sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false,
-         wereThere: RouteWereYouThereModel? = nil) {
+         wereThere: RouteWereYouThereModel? = nil, openingPhoto: String? = nil) {
         self.eveningId = eveningId
+        self.openingPhoto = openingPhoto
         self.opensShareCard = opensShareCard
         self._model = ObservedObject(wrappedValue: model)
         self._isPresented = isPresented
@@ -182,6 +187,26 @@ struct NightRecapView: View {
     private var photoURLs: [String] {
         NightCover.coverFirst(photoRefs, chosen: covers.chosen(for: eveningId), starredStopIds: starredStopIds)
             .map(\.url)
+    }
+
+    /// The photo at the top: the night's cover, or until that's known, the tapped card's.
+    private var topPhoto: String? {
+        Self.topPhoto(cover: photoURLs.first, known: photosKnown, opening: openingPhoto)
+    }
+
+    /// Never one the night no longer has: not once the server has answered, nor one deleted here
+    /// that the card behind still shows.
+    static func topPhoto(cover: String?, known: Bool, opening: String?) -> String? {
+        if let cover { return cover }
+        guard !known, let opening, !PhotoLoader.isDeleted(opening) else { return nil }
+        return opening
+    }
+
+    /// Opens the photos on the cover, once they are in.
+    private func openCover() {
+        guard !photoURLs.isEmpty else { return }
+        FaceliftHaptics.play(.open)
+        pager = PhotoPage(index: 0)
     }
 
     /// "Set as cover" in the pager. Your own night only, once its photos have ids.
@@ -380,7 +405,7 @@ struct NightRecapView: View {
 
     private func page(_ ev: Evening, barBottom: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            let cover = photoURLs.first
+            let cover = topPhoto
             if let moment = skyMoment {
                 // The sky over the night (#367), behind its name (never on its photo). The
                 // facelift's top bar (#365) floats over it with back, Share and •••.
@@ -562,7 +587,7 @@ struct NightRecapView: View {
     /// The cover, full bleed and 420 pt tall (`#nCover`), fading into the page. A tap opens the
     /// photos on it.
     private func coverPhoto(_ url: String) -> some View {
-        Button { FaceliftHaptics.play(.open); pager = PhotoPage(index: 0) } label: {
+        Button(action: openCover) {
             Color.clear
                 .frame(height: CGFloat(NightHeaderChrome.coverHeight))
                 .overlay(NightPagePhoto(url: url))
@@ -749,7 +774,7 @@ struct NightRecapView: View {
                     Button { FaceliftHaptics.play(.open); pager = PhotoPage(index: i) } label: {
                         Color.clear
                             .aspectRatio(1, contentMode: .fit)
-                            .overlay(NightPagePhoto(url: url))
+                            .overlay(NightPagePhoto(url: url, tile: 150))
                             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     }
@@ -975,7 +1000,9 @@ struct NightRecapView: View {
         // `photoIndex` signs every photo, so each ref's url is already a signed link (or the
         // public URL for one that couldn't be signed). `fetchNightPhotos` signs too. Per stop,
         // so the share card (#216) can spread its photos across the stops.
-        let index = await api.photoIndex(for: [ev], db: model.db, perStop: true, covers: true)
+        // The chosen cover is asked for at the same time, so the photo on top is right the first time.
+        async let choice: Void = NightCoverStore.shared.load(nightIds: [eveningId])
+        let index = await api.photoIndex(for: [ev], db: model.db, perStop: true, covers: true, orSaved: true)
         guard !Task.isCancelled else { return }
         var refs = index.refsByNight[eveningId] ?? []
         var loaded = index.photosLoaded
@@ -983,16 +1010,19 @@ struct NightRecapView: View {
             refs = urls.map { NightPhotoRef(id: nil, url: $0) }
             loaded = true
         }
+        await choice
         // Cancelled partway, the rows can arrive but not their signed links, leaving public URLs.
         guard !Task.isCancelled else { return }
         // A failed reload (offline) keeps the photos, and the stops they're tied to, already showing.
-        if loaded { photoRefs = refs }
+        if loaded {
+            photoRefs = refs
+            photosKnown = true
+        }
         if index.stopsLoaded {
             starredStopIds = index.starredStopIds[eveningId] ?? []
             venueForStop = Dictionary(index.serverStopIds.map { ($0.value.lowercased(), $0.key) },
                                       uniquingKeysWith: { first, _ in first })
         }
-        await NightCoverStore.shared.load(nightIds: [eveningId])
         // The share card's photos come straight from the index (already signed), and only when
         // its photo rows loaded, so a failed reload keeps the card's photos already set.
         guard index.photosLoaded else { return }
@@ -1091,7 +1121,7 @@ extension NightRecapView {
 
     @ViewBuilder
     func skyHeader(_ ev: Evening, moment: NightSkyMoment) -> some View {
-        let sky = moment.sky
+        let sky = NightSkyCache.sky(moment)
         switch fixture?.skyVariant ?? NightSkyVariant.current {
         case .print: skyPrint(ev, sky: sky, moment: moment)
         case .skyHeader: skyBigHeader(ev, sky: sky, moment: moment)
@@ -1120,7 +1150,7 @@ extension NightRecapView {
             VStack(alignment: .leading, spacing: 0) {
                 skyButtons(glass: true)
                     .padding(.top, skyTop)
-                if let cover = photoURLs.first {
+                if let cover = topPhoto {
                     skyPhoto(cover, aspect: 361.0 / 276.0, radius: 22)
                         .padding(.top, 8)
                 }
@@ -1168,7 +1198,7 @@ extension NightRecapView {
             }
             .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
             .shadow(color: skyShadow, radius: 17, x: 0, y: 14)
-            if let cover = photoURLs.first {
+            if let cover = topPhoto {
                 skyPhoto(cover, aspect: 361.0 / 212.0, radius: 26)
                     .padding(.horizontal, 16)
                     .padding(.top, 14)
@@ -1207,7 +1237,7 @@ extension NightRecapView {
 
     private func skyCardHeader(_ ev: Evening, sky: NightSkySnapshot, moment: NightSkyMoment) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let cover = photoURLs.first {
+            if let cover = topPhoto {
                 skyPhoto(cover, aspect: 393.0 / 350.0, radius: 0)
                     .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
                     .overlay(alignment: .top) {
@@ -1268,7 +1298,7 @@ extension NightRecapView {
 
     /// The cover as a print on the sky. A tap opens the photos on it.
     private func skyPhoto(_ url: String, aspect: CGFloat, radius: CGFloat) -> some View {
-        Button { FaceliftHaptics.play(.open); pager = PhotoPage(index: 0) } label: {
+        Button(action: openCover) {
             Color.clear
                 .aspectRatio(aspect, contentMode: .fit)
                 .overlay(NightPagePhoto(url: url))
@@ -1278,6 +1308,7 @@ extension NightRecapView {
                 .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         }
         .buttonStyle(.plain)
+        .allowsHitTesting(!photoURLs.isEmpty)
         .shadow(color: .black.opacity(radius > 0 ? 0.45 : 0), radius: 20, x: 0, y: 18)
         .accessibilityLabel("Cover photo")
         .accessibilityHint("Opens the photos")
@@ -1463,9 +1494,11 @@ struct NightDetailsBlock: View {
 /// A photo filling its frame, or the soft empty square while it loads.
 private struct NightPagePhoto: View {
     let url: String
+    /// The longer side of a small frame (`CachedImage`).
+    var tile: CGFloat? = nil
 
     var body: some View {
-        AsyncImage(url: URL(string: url)) { phase in
+        CachedImage(url: URL(string: url), tile: tile) { phase in
             switch phase {
             case .success(let image):
                 image.resizable().scaledToFill()
@@ -1514,7 +1547,7 @@ struct NightPageStopRow: View {
             if let photoURL {
                 Color.clear
                     .frame(width: 58, height: 62)
-                    .overlay(NightPagePhoto(url: photoURL))
+                    .overlay(NightPagePhoto(url: photoURL, tile: 62))
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .accessibilityHidden(true)
             }

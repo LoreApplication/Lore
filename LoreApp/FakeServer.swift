@@ -195,10 +195,13 @@ enum FakeServer {
     }
 
     private static func clearLocalFiles() {
+        // The same phone opened again: what Lore keeps for opening offline stays (OfflineOpenTests).
+        let keepsPhone = ProcessInfo.processInfo.environment["LORE_FAKE_KEEP_PHONE"] == "1"
         let fm = FileManager.default
         for dir in [fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
                     fm.urls(for: .cachesDirectory, in: .userDomainMask).first].compactMap({ $0 }) {
-            for item in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] {
+            for item in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+            where !(keepsPhone && ["SavedCopies", "LorePhotos", "NightOutbox"].contains(item.lastPathComponent)) {
                 try? fm.removeItem(at: item)
             }
         }

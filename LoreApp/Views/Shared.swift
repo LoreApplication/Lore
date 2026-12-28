@@ -1031,6 +1031,7 @@ struct QuestionSheet: View {
     let onCancel: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var contentHeight: CGFloat = 300
     /// The bottom of the buttons, from the top of the sheet's area.
     @State private var contentEnd: CGFloat = 0
@@ -1062,7 +1063,7 @@ struct QuestionSheet: View {
                 .coordinateSpace(.named(Self.space))
                 .scrollBounceBehavior(.basedOnSize)
                 if Self.hasMore(contentEnd: contentEnd, areaHeight: areaHeight) {
-                    moreBar { withAnimation { proxy.scrollTo(Self.endID, anchor: .bottom) } }
+                    moreBar { withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(Self.endID, anchor: .bottom) } }
                 }
             }
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { areaHeight = $0 }

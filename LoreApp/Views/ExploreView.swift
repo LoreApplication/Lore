@@ -148,7 +148,7 @@ struct ExploreView: View {
     /// The neighborhoods you go out in, Manhattan until you've logged a night (`ExploreHome`). Your
     /// friends' nights count only once yours are known.
     private var home: ExploreHome {
-        cache.home(model: model, friends: model.libraryLoaded ? explore.friendRoutes : [], now: explore.now())
+        cache.home(model: model, friends: model.libraryLoaded || model.isShowingSavedLibrary ? explore.friendRoutes : [], now: explore.now())
     }
     /// Whose nights show, on the map and in the list.
     private var reach: ExploreReach { scope.reach(home: home, you: userCoordinate) }
@@ -270,6 +270,9 @@ struct ExploreView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
                 followChanged(note)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: ConnectionWatch.cameBack)) { _ in
+                if explore.loadFailed, !skipsLoad { Task { await explore.load() } }
             }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active, !skipsLoad else { return }

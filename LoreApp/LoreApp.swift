@@ -41,11 +41,10 @@ struct LoreApp: App {
         // Someone who added their take in the App Clip and then installed Lore: already signed in
         // (docs/app-clip.md). Before AuthModel first reads the session.
         SupabaseAPI.shared.importClipHandoff()
-        // AsyncImage loads through URLSession.shared, whose default cache (about 512 KB in memory)
-        // is too small to hold a screen of photos, so feeds and profiles re-downloaded them on
-        // every scroll. 50 MB in memory and 200 MB on disk keeps recent photos and avatars.
-        URLCache.shared = URLCache(memoryCapacity: 50 * 1024 * 1024,
-                                   diskCapacity: 200 * 1024 * 1024)
+        // Photos and avatars have their own cache, by photo and not by link (`PhotoLoader`). This one
+        // is for what little else the server lets a phone keep.
+        URLCache.shared = URLCache(memoryCapacity: 10 * 1024 * 1024,
+                                   diskCapacity: 20 * 1024 * 1024)
     }
 
     var body: some Scene {
@@ -135,6 +134,7 @@ struct LoreApp: App {
             } else {
                 // A log out cut short can have left this phone's push-token row on the server.
                 HomeWidget.clearIfSignedOut()
+                OfflineCopies.clearIfSignedOut()
                 await PushManager.shared.finishPendingTokenDeleteAtLaunch()
             }
         }

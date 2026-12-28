@@ -42,6 +42,10 @@ A night can be switched to **Only me**. Then only its owner can see it, and ever
 
 Taking someone off a private night waits until it is shared again: Edit night shows its people, but doesn't open them.
 
+Making a night Only me never waits: it works while Lore is still showing the nights kept on the phone
+from last time (every other change to a night waits for the server's library first). It writes only
+that night's `visibility`, so nothing older on the phone can go over what the server has.
+
 ## What each person sees for a private night
 
 | Who | Sees |

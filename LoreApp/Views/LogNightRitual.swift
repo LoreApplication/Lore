@@ -929,7 +929,7 @@ struct LNFaceOffCard: View {
         if let image = card.image {
             Image(uiImage: image).resizable().scaledToFill()
         } else if let url = card.url.flatMap(URL.init(string:)) {
-            AsyncImage(url: url) { phase in
+            CachedImage(url: url) { phase in
                 if let image = phase.image { image.resizable().scaledToFill() } else { fallback }
             }
         } else {
@@ -1195,7 +1195,7 @@ struct LNNameChip: View {
         Button(action: action) {
             Text(title).ln(14, .semibold).foregroundColor(on ? LN.ink : LN.text)
                 .lineLimit(1)
-                .padding(.horizontal, 16).frame(height: 44)
+                .padding(.horizontal, 16).frame(minHeight: 44)
                 .background(Capsule().fill(on ? AnyShapeStyle(LN.gradient) : AnyShapeStyle(LN.card)))
                 .overlay(Capsule().stroke(on ? Color.clear : LN.line, lineWidth: 1))
                 .contentShape(Capsule())

@@ -166,7 +166,7 @@ struct NightCoverArt: View {
         LNSkyArt(seed: seed, category: nil, showsIcon: false)
             .overlay {
                 if let url, let link = URL(string: url) {
-                    AsyncImage(url: link) { phase in
+                    CachedImage(url: link) { phase in
                         switch phase {
                         case .success(let image):
                             image.resizable().scaledToFill()

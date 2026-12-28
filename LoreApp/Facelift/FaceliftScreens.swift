@@ -282,7 +282,7 @@ struct PastelFaceView: View {
                 .foregroundColor(Facelift.Colors.ink)
                 .lineLimit(1).minimumScaleFactor(0.5)
             if let photoURL, let url = URL(string: photoURL) {
-                AsyncImage(url: url) { phase in
+                CachedImage(url: url, tile: size) { phase in
                     if case .success(let image) = phase { image.resizable().scaledToFill() } else { Color.clear }
                 }
             }
@@ -647,7 +647,7 @@ struct NightMapPin: View {
                 .frame(width: 64, height: 64)
             if let photoURL {
                 // The number until the photo is there, and if it can't be.
-                AsyncImage(url: URL(string: photoURL)) { phase in
+                CachedImage(url: URL(string: photoURL), tile: Self.photoSide) { phase in
                     if let image = phase.image { photo(image) } else { disc }
                 }
             } else {

@@ -27,6 +27,8 @@ struct RerankView: View {
     /// Set only for a stop Edit Night just added.
     let newStop: NewStopRanking?
     @StateObject private var session: RankSession
+    /// Opened over the nights kept from last time: their order may be old, so it isn't changed from here.
+    @State private var openedOnSaved: Bool
     /// Drops the second half of a double tap, which would answer the next question.
     @State private var tapGate = AnswerTapGate()
 
@@ -36,6 +38,7 @@ struct RerankView: View {
         self.model = model
         _isPresented = isPresented
         self.newStop = newStop
+        _openedOnSaved = State(initialValue: model.isShowingSavedLibrary)
         _session = StateObject(wrappedValue: RankSession(rerank: target, db: newStop?.db ?? model.db))
     }
 
@@ -57,8 +60,16 @@ struct RerankView: View {
     }
 
     var body: some View {
+        if openedOnSaved {
+            NeedsConnection(title: copy.title, onClose: close)
+        } else {
+            ranking
+        }
+    }
+
+    private var ranking: some View {
         let copy = self.copy
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             StepHeader(title: copy.title,
                        sub: copy.subtitle,
                        onClose: mustRank ? nil : { close() })
@@ -132,7 +143,7 @@ struct RerankView: View {
             if let newStop = newStop {
                 newStop.onRanked(session.work)
             } else {
-                model.applyRerank(session.work)
+                model.applyRerank(session.work, target: target)
             }
             isPresented = false
         }

@@ -73,6 +73,9 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
    accepted), goes private again.
 5. **Offline mid-log**: the connection drops while logging; ranking still works, the banner says
    the night didn't save and why, the night stays on the phone; back online, the feed and likes work.
+   **Opened offline** (`OfflineOpenTests`, with the personas): Lore is used once, closed, and opened with no
+   connection. Your nights and the feed are there under "No connection. Showing your last update.",
+   a night is logged and ranked, and it is sent once the connection is back.
 6. **Permissions denied**: location and contacts denied; the feed loads, Find Friends says contact
    access is off, and a night with a photo still logs (Lore uses the out-of-process photo picker,
    which needs no library permission, so there is no photos prompt to deny). iOS keeps its answers

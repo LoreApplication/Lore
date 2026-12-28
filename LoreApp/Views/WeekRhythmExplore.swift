@@ -149,7 +149,7 @@ struct WeekSectionHeader: View {
                 .padding(.top, 5)
                 .accessibilityAddTraits(.isHeader)
             if let line {
-                Text(line).font(WeekType.sans(14)).lineSpacing(3).foregroundColor(Facelift.Colors.textSecondary)
+                Text(line).scaledFont(size: 14).lineSpacing(3).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
             }
@@ -188,12 +188,12 @@ struct WeekStartChips: View {
                     let on = p.key == selected
                     Button { FaceliftHaptics.selection(); onSelect(p) } label: {
                         HStack(spacing: 10) {
-                            WeekPhoto(url: photos[p.key]).frame(width: 38, height: 38).clipShape(Circle())
-                            Text(p.name).font(WeekType.sans(14, .semibold)).lineLimit(1)
+                            WeekPhoto(url: photos[p.key], tile: 38).frame(width: 38, height: 38).clipShape(Circle())
+                            Text(p.name).scaledFont(size: 14, weight: .semibold).lineLimit(1)
                         }
                         .foregroundColor(on ? Facelift.Colors.background : Facelift.Colors.text)
                         .padding(.leading, 6).padding(.trailing, 18)
-                        .frame(height: 50)
+                        .frame(minHeight: 50)
                         .background(Capsule().fill(on ? Facelift.Colors.text : Facelift.Colors.card))
                         .overlay(Capsule().strokeBorder(on ? Facelift.Colors.text : Facelift.Colors.line, lineWidth: 1))
                         .contentShape(Capsule())
@@ -227,7 +227,7 @@ struct WeekPlanBox: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(plan.stops.enumerated()), id: \.offset) { i, s in
                     HStack(spacing: 14) {
-                        WeekPhoto(url: photos[s.key]).frame(width: 56, height: 56)
+                        WeekPhoto(url: photos[s.key], tile: 56).frame(width: 56, height: 56)
                             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         VStack(alignment: .leading, spacing: 3) {
                             Text(s.name).font(WeekType.serif(18)).tracking(-0.18).foregroundColor(Facelift.Colors.text)
@@ -404,6 +404,7 @@ struct WeekDraftNightView: View {
 
     @State private var sending = false
     @StateObject private var sender = WeekPlanSender()
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -483,32 +484,36 @@ struct WeekDraftNightView: View {
     }
 
     private var header: some View {
-        ZStack(alignment: .bottomLeading) {
-            WeekDark.ground
-            WeekSky(seed: 31, stars: 70, moon: CGPoint(x: 0.6, y: 0.37), fadesIn: true)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 7) {
-                    Circle().fill(Facelift.Gradients.pastel).frame(width: 6, height: 6)
-                    Text(draft.isKept ? WeekCopy.draftTag : WeekCopy.planTag).font(WeekType.mono(11, medium: true))
-                        .foregroundColor(Color(red: 0xED / 255, green: 0xE5 / 255, blue: 0xDD / 255))
-                }
-                .padding(.horizontal, 11).frame(height: 26)
-                .background(Capsule().fill(Color.white.opacity(0.09)))
-                Text(draft.title)
-                    .font(WeekType.serif(34, .largeTitle)).tracking(-0.02 * 34)
-                    .foregroundColor(WeekDark.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 12)
-                    .accessibilityAddTraits(.isHeader)
-                Text(draft.plan.subtitle(dateLabel: draft.dateLabel, hour: draft.hour))
-                    .font(WeekType.sans(14))
-                    .foregroundColor(Color(red: 0xD2 / 255, green: 0xC9 / 255, blue: 0xC1 / 255))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 8)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 7) {
+                Circle().fill(Facelift.Gradients.pastel).frame(width: 6, height: 6)
+                Text(draft.isKept ? WeekCopy.draftTag : WeekCopy.planTag).font(WeekType.mono(11, medium: true))
+                    .foregroundColor(Color(red: 0xED / 255, green: 0xE5 / 255, blue: 0xDD / 255))
             }
-            .padding(.horizontal, 24).padding(.bottom, 24)
+            .padding(.horizontal, 11).frame(minHeight: 26)
+            .background(Capsule().fill(Color.white.opacity(0.09)))
+            Text(draft.title)
+                .font(WeekType.serif(34, .largeTitle)).tracking(-0.02 * 34)
+                .foregroundColor(WeekDark.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 12)
+                .accessibilityAddTraits(.isHeader)
+            Text(draft.plan.subtitle(dateLabel: draft.dateLabel, hour: draft.hour))
+                .scaledFont(size: 14)
+                .foregroundColor(Color(red: 0xD2 / 255, green: 0xC9 / 255, blue: 0xC1 / 255))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
         }
-        .frame(height: 330)
+        .padding(.horizontal, 24).padding(.bottom, 24)
+        // Clear of Back, which ends 100 pt down.
+        .padding(.top, 112)
+        .frame(maxWidth: .infinity, minHeight: 330, alignment: .bottomLeading)
+        .background {
+            ZStack {
+                WeekDark.ground
+                WeekSky(seed: 31, stars: 70, moon: CGPoint(x: 0.6, y: 0.37), fadesIn: true)
+            }
+        }
         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
         .overlay(alignment: .topLeading) {
             Button(action: onBack) {
@@ -524,7 +529,7 @@ struct WeekDraftNightView: View {
     }
 
     private var sendRow: some View {
-        HStack(spacing: 12) {
+        WeekType.row(typeSize, spacing: 12) {
             Image(systemName: "paperplane")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundColor(Facelift.Colors.ink)
@@ -532,8 +537,8 @@ struct WeekDraftNightView: View {
                 .background(Circle().fill(Facelift.Gradients.pastel))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(WeekCopy.sendTitle).font(WeekType.sans(15, .semibold)).foregroundColor(Facelift.Colors.text)
-                Text(WeekCopy.sendLine).font(WeekType.sans(12.5)).foregroundColor(Facelift.Colors.textSecondary)
+                Text(WeekCopy.sendTitle).scaledFont(size: 15, weight: .semibold).foregroundColor(Facelift.Colors.text)
+                Text(WeekCopy.sendLine).scaledFont(size: 12.5).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -555,7 +560,7 @@ struct WeekDraftNightView: View {
                     Text("\(i + 1)").font(WeekType.mono(12, medium: true)).foregroundColor(Facelift.Colors.text)
                         .frame(width: 28, height: 28).background(Circle().fill(Facelift.Colors.fill))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(s.name).font(WeekType.sans(16, .semibold)).foregroundColor(Facelift.Colors.text)
+                        Text(s.name).scaledFont(size: 16, weight: .semibold).foregroundColor(Facelift.Colors.text)
                         let meta = draft.plan.draftMeta(i, favorites: draft.favorites)
                         if !meta.isEmpty {
                             Text(meta).font(WeekType.mono(11.5)).foregroundColor(Facelift.Colors.textSecondary)
@@ -582,7 +587,7 @@ struct WeekDraftNightView: View {
                 .padding(.top, 1).accessibilityHidden(true)
             (Text(WeekCopy.readyTitle).fontWeight(.semibold).foregroundColor(Facelift.Colors.text)
              + Text(WeekCopy.readyLine).foregroundColor(Facelift.Colors.textSecondary))
-                .font(WeekType.sans(13.5)).lineSpacing(2.5)
+                .scaledFont(size: 13.5).lineSpacing(2.5)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 14).padding(.horizontal, 16)
@@ -621,7 +626,7 @@ struct WeekPlanShareCard: View {
                         HStack(spacing: 10) {
                             Text("\(i + 1)").font(WeekType.mono(10.5, medium: true)).foregroundColor(WeekDark.text)
                                 .frame(width: 20, height: 20).background(Circle().fill(Color.white.opacity(0.1)))
-                            Text(s.name).font(WeekType.sans(14, .semibold))
+                            Text(s.name).font(.system(size: 14, weight: .semibold))
                                 .foregroundColor(Color(red: 0xEF / 255, green: 0xE7 / 255, blue: 0xDF / 255))
                         }
                         .frame(minHeight: 28)
@@ -661,8 +666,23 @@ struct WeekSendPlanSheet: View {
     let onClose: () -> Void
     let onSendInMessages: () -> Void
     let onMore: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // It scrolls when large text makes it taller than the screen.
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }
+        }
+        .background(Facelift.Colors.card, in: RoundedRectangle(cornerRadius: 38, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 38, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 38, style: .continuous).strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.45), radius: 15, y: 10)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+    }
+
+    private var content: some View {
         VStack(spacing: 0) {
             Capsule().fill(Facelift.Colors.line).frame(width: 38, height: 5).accessibilityHidden(true)
             HStack {
@@ -678,7 +698,7 @@ struct WeekSendPlanSheet: View {
             }
             .padding(.top, 6).padding(.leading, 8).padding(.bottom, 10)
             WeekPlanShareCard(draft: draft)
-            HStack(spacing: 8) {
+            WeekType.row(typeSize, spacing: 8) {
                 WeekCTA(title: WeekCopy.sendInMessages, systemImage: "paperplane", action: onSendInMessages)
                 WeekPill(title: WeekCopy.sendMore, height: 54, horizontal: 22, action: onMore)
             }
@@ -690,11 +710,6 @@ struct WeekSendPlanSheet: View {
                 .padding(.top, 12)
         }
         .padding(.top, 10).padding(.horizontal, 16).padding(.bottom, 18)
-        .background(Facelift.Colors.card, in: RoundedRectangle(cornerRadius: 38, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 38, style: .continuous).strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.45), radius: 15, y: 10)
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
     }
 }
 
@@ -1007,7 +1022,7 @@ struct WeekPlanRow: View {
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
-                    Text(line).font(WeekType.sans(13)).foregroundColor(Facelift.Colors.textSecondary)
+                    Text(line).scaledFont(size: 13).foregroundColor(Facelift.Colors.textSecondary)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 4)
@@ -1119,7 +1134,7 @@ struct WeekPlanSheet: View {
                     .padding(.top, 5)
                     .accessibilityAddTraits(.isHeader)
                 if let line {
-                    Text(line).font(WeekType.sans(14)).foregroundColor(Facelift.Colors.textSecondary)
+                    Text(line).scaledFont(size: 14).foregroundColor(Facelift.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 6)
                 }
@@ -1149,7 +1164,7 @@ struct WeekPlanSheet: View {
                     HStack(spacing: 12) {
                         Text("\(i + 1)").font(WeekType.mono(12, medium: true)).foregroundColor(Facelift.Colors.text)
                             .frame(width: 28, height: 28).background(Circle().fill(Facelift.Colors.fill))
-                        Text(name).font(WeekType.sans(16, .semibold)).foregroundColor(Facelift.Colors.text)
+                        Text(name).scaledFont(size: 16, weight: .semibold).foregroundColor(Facelift.Colors.text)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -1166,7 +1181,7 @@ struct WeekPlanSheet: View {
     @ViewBuilder private func joiners(_ plan: SentPlan) -> some View {
         label(PlanCopy.joinedLabel)
         if plan.joiners.isEmpty {
-            Text(PlanCopy.nobodyJoined).font(WeekType.sans(14)).foregroundColor(Facelift.Colors.textSecondary)
+            Text(PlanCopy.nobodyJoined).scaledFont(size: 14).foregroundColor(Facelift.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 8)
         } else {
@@ -1180,7 +1195,7 @@ struct WeekPlanSheet: View {
                                   size: 36, ring: false)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(j.name).font(WeekType.sans(16, .semibold)).foregroundColor(Facelift.Colors.text)
+                            Text(j.name).scaledFont(size: 16, weight: .semibold).foregroundColor(Facelift.Colors.text)
                             if let handle = j.handle {
                                 Text(handle).font(WeekType.mono(11.5)).foregroundColor(Facelift.Colors.textSecondary)
                             }
@@ -1202,7 +1217,7 @@ struct WeekPlanSheet: View {
 
     @ViewBuilder private var problemLine: some View {
         if let problem {
-            Text(problem).font(WeekType.sans(14, .semibold)).foregroundColor(Facelift.Colors.text)
+            Text(problem).scaledFont(size: 14, weight: .semibold).foregroundColor(Facelift.Colors.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 12).padding(.horizontal, 16)
@@ -1449,7 +1464,7 @@ struct WeekExploreChrome: ViewModifier {
 struct WeekToast: View {
     let text: String
     var body: some View {
-        Text(text).font(WeekType.sans(14, .semibold)).foregroundColor(Facelift.Colors.text)
+        Text(text).scaledFont(size: 14, weight: .semibold).foregroundColor(Facelift.Colors.text)
             .multilineTextAlignment(.center)
             .lineLimit(3)
             .padding(.horizontal, 16).padding(.vertical, 10)

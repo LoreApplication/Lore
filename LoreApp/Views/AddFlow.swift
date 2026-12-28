@@ -2416,8 +2416,10 @@ struct StopSearchField: View {
     private var isSearching: Bool { VenueSearcher.searches(name) }
 
     private var showsMap: Bool {
-        camera.showsMap(mapModel, isSearching: isSearching, accessibilitySize: typeSize.isAccessibilitySize,
-                        voiceOver: voiceOver)
+        // Without Apple Maps there's no map to draw either.
+        !searcher.showsPhonePlaces
+            && camera.showsMap(mapModel, isSearching: isSearching, accessibilitySize: typeSize.isAccessibilitySize,
+                               voiceOver: voiceOver)
     }
 
     /// The night's city, else around you.
@@ -2502,6 +2504,11 @@ struct StopSearchField: View {
                 }
                 .background(Theme.surface).cornerRadius(Theme.radiusMD)
                 .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+                if searcher.showsPhonePlaces {
+                    Text("Couldn't reach search. These are places Lore already has. Or type the name and tap +.")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             } else if searcher.hasError {
                 Text("Couldn't reach search. Type the name and tap +.")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)

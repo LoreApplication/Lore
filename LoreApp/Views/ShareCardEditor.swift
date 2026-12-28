@@ -1091,7 +1091,7 @@ private let cardPhotoMaxPixels: CGFloat = 1600
 /// photo, so a big original shouldn't sit in memory at full size. Nil if it didn't come.
 func downloadCardPhoto(_ url: String) async -> UIImage? {
     guard let u = URL(string: url),
-          let (d, _) = try? await URLSession.shared.data(from: u) else { return nil }
+          let d = try? await PhotoLoader.data(u) else { return nil }
     return downsampledImage(d, maxPixels: cardPhotoMaxPixels)
 }
 

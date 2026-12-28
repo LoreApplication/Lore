@@ -100,6 +100,14 @@ struct EditNightView: View {
     @State private var confirmDiscard = false
 
     var body: some View {
+        if model.isShowingSavedLibrary {
+            NeedsConnection(title: "Edit night", onClose: { isPresented = false })
+        } else {
+            editor
+        }
+    }
+
+    private var editor: some View {
         NavigationStack {
             ScrollViewReader { proxy in
             ScrollView {
@@ -293,7 +301,7 @@ struct EditNightView: View {
     private func openOnFocus(_ proxy: ScrollViewProxy) {
         guard let anchor = focus.anchor else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            withAnimation { proxy.scrollTo(anchor, anchor: .top) }
+            withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(anchor, anchor: .top) }
             if focus == .addStop { focusesSearch = true }
         }
     }

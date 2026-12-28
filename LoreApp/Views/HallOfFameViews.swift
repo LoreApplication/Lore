@@ -108,7 +108,7 @@ struct HallOfFameFace: View {
             Text(String(name.prefix(1)).uppercased())
                 .font(.system(size: (size * 0.4).rounded(), weight: .bold)).foregroundColor(HallOfFameInk.ink)
             if let photoURL, let url = URL(string: photoURL) {
-                AsyncImage(url: url) { phase in
+                CachedImage(url: url) { phase in
                     if case .success(let image) = phase { image.resizable().scaledToFill() } else { Color.clear }
                 }
             }

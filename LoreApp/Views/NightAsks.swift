@@ -199,7 +199,7 @@ struct NightAskRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
             }
-            HStack(spacing: 8) {
+            ChipFlow(spacing: 8) {
                 WhoAddButton(title: "Add", done: false, busy: busy, minWidth: 88,
                              label: "Add \(ask.askerName) to \(parts.title)", action: onAdd)
                     .accessibilityIdentifier("ask.add")

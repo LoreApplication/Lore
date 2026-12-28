@@ -558,6 +558,11 @@ struct ProfileTileGround: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.faceliftReduceMotion) private var reduceOverride
     @Environment(\.tabPageHidden) private var tabPageHidden
+    @Environment(\.tabSky) private var sky
+    @Environment(\.isPresented) private var isPresented
+
+    /// Something is over the tabs. A header inside it inherits their resting sky, and goes on.
+    private var covered: Bool { sky?.resting == true && !isPresented }
 
     private var live: Bool {
         ProfileHeaderDrift.isLive(reduceMotion: reduceOverride ?? systemReduceMotion, still: MotionEnv.still)
@@ -575,10 +580,11 @@ struct ProfileTileGround: View {
         .accessibilityHidden(true)
     }
 
-    /// The clock runs only while the lights may move, and stops while another tab is shown.
+    /// The clock runs only while the lights may move, and stops while another tab is shown or
+    /// something covers them.
     @ViewBuilder private func lights(in size: CGSize) -> some View {
         if live {
-            TimelineView(.animation(minimumInterval: ProfileHeaderDrift.frameInterval, paused: tabPageHidden)) { context in
+            TimelineView(.animation(minimumInterval: ProfileHeaderDrift.frameInterval, paused: tabPageHidden || covered)) { context in
                 ProfileTileLights(size: size, time: context.date.timeIntervalSinceReferenceDate, live: true)
             }
         } else {
@@ -680,7 +686,7 @@ struct FaceliftTileAvatar: View {
                 .font(Facelift.Fonts.serif(22, relativeTo: .title3))
                 .foregroundColor(Color(red: 0xFF / 255, green: 0xF3 / 255, blue: 0xEC / 255))
             if let photoURL, let url = URL(string: photoURL) {
-                AsyncImage(url: url) { phase in
+                CachedImage(url: url, tile: 46) { phase in
                     switch phase {
                     case .success(let image): image.resizable().scaledToFill()
                     default: Color.clear
@@ -1049,7 +1055,8 @@ struct ProfileV2OwnPage: View {
         }
         .sheet(item: $recap) { item in
             NightRecapView(eveningId: item.value, model: model,
-                           isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } }))
+                           isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } }),
+                           openingPhoto: photosByNight[item.value]?.first)
         }
     }
 }
@@ -1624,7 +1631,7 @@ struct FriendOneNightCard: View {
         Button(action: { FaceliftHaptics.play(.open); onOpen() }) {
             HStack(spacing: 12) {
                 ZStack {
-                    if let url = row.coverURL { ProfilePhoto(url: url) } else { LNSkyArt(seed: row.title, category: nil) }
+                    if let url = row.coverURL { ProfilePhoto(url: url, tile: 72) } else { LNSkyArt(seed: row.title, category: nil) }
                 }
                 .frame(width: 72, height: 72)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

@@ -594,7 +594,7 @@ struct RankMomentPage: View {
                         if let photo = n.photo {
                             Image(uiImage: photo).resizable().scaledToFill()
                         } else if let url = n.photoURL {
-                            ProfilePhoto(url: url)
+                            ProfilePhoto(url: url, tile: 46)
                         } else {
                             WebLook.fill.overlay {
                                 Image(systemName: "moon.stars").font(.system(size: 16)).foregroundColor(WebLook.text2)

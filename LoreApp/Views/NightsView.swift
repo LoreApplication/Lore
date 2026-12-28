@@ -229,7 +229,8 @@ struct NightsView: View {
                            isPresented: Binding(
                              get: { recapId != nil },
                              set: { if !$0 { recapId = nil } }
-                           ))
+                           ),
+                           openingPhoto: photosByNight[item.value]?.first)
         }
         .sheet(item: Binding(
             get: { rerankId.map { IdentifiableString(value: $0) } },

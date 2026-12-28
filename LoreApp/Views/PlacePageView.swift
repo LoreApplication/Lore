@@ -136,7 +136,7 @@ struct PlacePageView: View {
     private func logo(_ venue: VenueInfo?) -> some View {
         if let path = venue?.logoPath, let url = venueFiles?[path] {
             let shape = RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
-            AsyncImage(url: URL(string: url)) { phase in
+            CachedImage(url: URL(string: url)) { phase in
                 if let image = phase.image {
                     image.resizable().scaledToFill()
                 } else {

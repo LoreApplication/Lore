@@ -179,7 +179,7 @@ struct ProfileView: View {
             if done && fixture == nil { dismissGetStarted() }
         }
         .task(id: visit) { if fixture == nil { await profile.load() } }
-        .task(id: visit) { if fixture == nil { await history.load() } }
+        .task(id: visit) { if fixture == nil { await history.loadIfNeeded() } }
         .task(id: visit) {
             guard fixture == nil else { return }
             privacy.watchRequests()
@@ -254,7 +254,8 @@ struct ProfileView: View {
         )) { item in
             NightRecapView(eveningId: item.value, model: model,
                            isPresented: Binding(get: { heroRecapId != nil },
-                                                set: { if !$0 { heroRecapId = nil } }))
+                                                set: { if !$0 { heroRecapId = nil } }),
+                           openingPhoto: photos[item.value]?.first)
         }
         // The Stats tab's year card is the only way in, and it shows only once unlocked.
         .sheet(isPresented: $showYear) {
@@ -832,7 +833,7 @@ struct ProfileView: View {
 
     @MainActor
     private func loadPhotos() async {
-        let index = await SupabaseAPI.shared.photoIndex(for: ranked, db: model.db, perStop: false, covers: true)
+        let index = await SupabaseAPI.shared.photoIndex(for: ranked, db: model.db, perStop: false, covers: true, orSaved: true)
         // A newer load replaced this one; its half-finished index would blank the strips. A failed
         // reload (offline) keeps the photos already showing.
         guard !Task.isCancelled, index.photosLoaded else { return }

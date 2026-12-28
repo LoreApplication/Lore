@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 public final class AfterLaunch {
     public static let shared = AfterLaunch()
-    public static let longest: TimeInterval = 3
+    public nonisolated static let longest: TimeInterval = 3
 
     public private(set) var isOpen = false
     private var waiting: [CheckedContinuation<Void, Never>] = []

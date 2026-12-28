@@ -2,7 +2,8 @@
 --
 -- pgTAP tests for supabase/migrations/20261228201000_numbers_and_homes.sql: someone's place in the App
 -- Clip, "People with my number can find me", the daily and weekly limits on contact matching, one
--- account per number at sign-up, the floor under min_outings, and invites nobody claimed.
+-- account per number at sign-up, the floor under min_outings, invites nobody claimed, being told you were
+-- added to a night you can't open, and how many people without a connection one account can add.
 --
 -- How to run: local stack or branch DB only, after every migration:
 --     supabase test db
@@ -15,7 +16,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(46);
+select plan(61);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('00000000-0000-4000-a000-000000f9' || lpad(n::text, 4, '0'))::uuid $$;
@@ -156,6 +157,78 @@ select is((select string_agg(display_name, ',' order by display_name) from publi
   'Expired,Finn,Jo', '6: not an open one, one that just ran out, or one that was claimed');
 select is(lore_private.cleanup_expired_pending_tags(), 0, '6: nothing left to delete');
 select ok(not has_function_privilege('authenticated', 'lore_private.cleanup_expired_pending_tags()', 'EXECUTE'), '6: only the job runs it');
+
+-- 7. Added to a night you can't open --------------------------------------------------------------------------
+-- Finn is private. Sol doesn't follow him; Olive does.
+update public.users set is_private = true where id = pg_temp.u(2);
+insert into public.follows (follower_id, following_id) values (pg_temp.u(1), pg_temp.u(2));
+insert into public.nights (id, user_id, title, person, date, visibility) values
+  ('00000000-0000-4000-b000-00000000f911', pg_temp.u(2), 'SECRET NIGHT', '', '2026-12-18', 'public'),
+  ('00000000-0000-4000-b000-00000000f912', pg_temp.u(2), 'SECRET ONLY ME', '', '2026-12-17', 'private');
+select pg_temp.be(2);
+set local role authenticated;
+insert into public.night_tags (night_id, tagged_user_id, tagged_by)
+select n.id, pg_temp.u(p), pg_temp.u(2) from public.nights n, (values (1), (3)) v(p) where n.title like 'SECRET%';
+select pg_temp.be(3);
+select results_eq(
+  $$select id, actor_username, night_id, night_owner_id, night_title, detail from public.my_activity() where kind = 'tag'$$,
+  $$values ('tag:00000000-0000-4000-b000-00000000f911'::text, 'test_nah_2'::text, null::uuid, null::uuid, null::text, null::text)$$,
+  '7: Sol is told who, and nothing about the night; the Only me one is never told');
+select ok((select string_agg(a::text, '') from public.my_activity() a) !~ 'SECRET|2026-12-1', '7: not its name or date anywhere');
+select is((select count(*)::int from public.nights where title like 'SECRET%'), 0, '7: and the night still can''t be opened');
+select pg_temp.be(1);
+select is((select night_title || ' ' || night_id from public.my_activity() where kind = 'tag'),
+  'SECRET NIGHT 00000000-0000-4000-b000-00000000f911', '7: a follower gets the row as before');
+select pg_temp.be(3);
+select lives_ok($$select public.leave_night('00000000-0000-4000-b000-00000000f911')$$, '7: Sol takes themselves off');
+select is((select count(*)::int from public.my_activity() where kind = 'tag'), 0, '7: and the row goes');
+select pg_temp.be(2);
+insert into public.night_tags (night_id, tagged_user_id, tagged_by) values ('00000000-0000-4000-b000-00000000f911', pg_temp.u(3), pg_temp.u(2));
+reset role;
+select is((select count(*)::int from public.night_tags where night_id = '00000000-0000-4000-b000-00000000f911' and tagged_user_id = pg_temp.u(3)),
+  0, '7: Finn can''t put Sol back');
+
+-- A block, either way round, still stops the tag.
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.u(4), pg_temp.u(2)), (pg_temp.u(2), pg_temp.u(5));
+select pg_temp.be(2);
+set local role authenticated;
+insert into public.night_tags (night_id, tagged_user_id, tagged_by)
+select '00000000-0000-4000-b000-00000000f911', pg_temp.u(p), pg_temp.u(2) from (values (4), (5), (6)) v(p);
+reset role;
+select is((select string_agg(right(tagged_user_id::text, 1), ',' order by tagged_user_id) from public.night_tags where night_id = '00000000-0000-4000-b000-00000000f911'),
+  '1,6', '7: blocked by them or by him: not on it');
+
+-- 8. People with no connection ----------------------------------------------------------------------------------
+select is(lore_private.param('strangers_tagged_per_day', 0), 50::numeric, '8: 50 a day');
+update public.algo_params set value = 2 where key = 'strangers_tagged_per_day';
+delete from public.night_tags;
+insert into public.follows (follower_id, following_id) values (pg_temp.u(8), pg_temp.u(1));
+create function pg_temp.on_it() returns text language sql as $$
+  select string_agg(right(tagged_user_id::text, 1), ',' order by tagged_user_id) from public.night_tags where night_id = '00000000-0000-4000-b000-00000000f901' $$;
+select pg_temp.be(1);
+set local role authenticated;
+select lives_ok($$insert into public.night_tags (night_id, tagged_user_id, tagged_by)
+  select '00000000-0000-4000-b000-00000000f901', pg_temp.u(p), pg_temp.u(1) from (values (3), (4), (5), (6)) v(p)$$, '8: past the limit is no error');
+reset role;
+select is(pg_temp.on_it(), '3,4', '8: and two of the four are on');
+set local role authenticated;
+insert into public.night_tags (night_id, tagged_user_id, tagged_by) values
+  ('00000000-0000-4000-b000-00000000f901', pg_temp.u(2), pg_temp.u(1)), ('00000000-0000-4000-b000-00000000f901', pg_temp.u(8), pg_temp.u(1));
+reset role;
+select is(pg_temp.on_it(), '2,3,4,8', '8: someone you follow, or who follows you, always goes on');
+insert into public.night_asks (night_id, owner_id, asker_id) values ('00000000-0000-4000-b000-00000000f901', pg_temp.u(1), pg_temp.u(5));
+set local role authenticated;
+insert into public.night_tags (night_id, tagged_user_id, tagged_by) values ('00000000-0000-4000-b000-00000000f901', pg_temp.u(5), pg_temp.u(1));
+select pg_temp.be(6);
+select is((select status from public.claim_pending_night_tag('abcd0000abcd0000abcd0000abcdf901')), 'claimed', '8: a link they open themselves still works');
+reset role;
+select is(pg_temp.on_it(), '2,3,4,5,6,8', '8: and so does someone who asked');
+update public.night_tags set created_at = now() - interval '25 hours';
+select pg_temp.be(1);
+set local role authenticated;
+insert into public.night_tags (night_id, tagged_user_id, tagged_by) values ('00000000-0000-4000-b000-00000000f901', pg_temp.u(7), pg_temp.u(1));
+reset role;
+select is(pg_temp.on_it(), '2,3,4,5,6,7,8', '8: a day later there is room again');
 
 select * from finish();
 rollback;

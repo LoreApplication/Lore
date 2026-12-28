@@ -26,6 +26,8 @@ struct ActivityView: View {
     @State private var recapId: String?
     /// Someone else's night you were added to.
     @State private var openNight: IdentifiableStr?
+    @State private var leaving = ""
+    @State private var confirmLeave = false
     /// Goes up on a pull to refresh: requests, asks and invites load again too.
     @State private var reloads = 0
     @State private var comments: FeedPost?
@@ -161,6 +163,8 @@ struct ActivityView: View {
             NightRecapView(eveningId: item.value, model: model,
                            isPresented: Binding(get: { recapId != nil }, set: { if !$0 { recapId = nil } }))
         }
+        // Off a night you can't open: this row is the only place that says you're on it.
+        .leaveNight(leaving, isPresented: $confirmLeave) { Task { await activity.refresh() } }
         .sheet(item: $openNight) { OpenedNightPage(nightId: $0.value, model: model) }
         .sheet(item: $comments) { post in
             NightCommentsView(post: Self.openPost($comments, post),
@@ -282,6 +286,21 @@ struct ActivityView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                if let night = row.unseenNightId {
+                    Button {
+                        leaving = night
+                        confirmLeave = true
+                    } label: {
+                        Text("Leave")
+                            .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .background(Theme.accentWash).clipShape(Capsule())
+                            .fixedSize()
+                            .minTapTarget()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Leave the night \(row.lead.actorShortName) added you to")
+                }
                 if row.offersFollowBack && requested.contains(row.lead.actorId) {
                     FollowPill(state: .requested, busy: followBusy.contains(row.lead.actorId)) { cancelRequest(row.lead) }
                 } else if row.offersFollowBack && !following.contains(row.lead.actorId) {

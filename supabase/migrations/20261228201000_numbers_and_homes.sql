@@ -24,10 +24,18 @@
 --   6. An invite for someone not on Lore that nobody claimed is deleted 30 days after it ran out (it
 --      lasts 30 days), by the hourly night-plans-cleanup job. The name typed on the night stays.
 --      invite_activation_stats stops counting those invites as sent.
+--   7. my_activity: someone added to a night they can't open (its owner's account is private and they
+--      don't follow them) is told "Sam added you to a night". No title, place, date or night id: 1.0 and
+--      1.0.1 open Sam's profile from it. The next app update offers Leave on it.
+--   8. One account can put 50 different people it has no connection to on its nights in 24 hours
+--      ('strangers_tagged_per_day' in algo_params). No connection: neither follows the other and they
+--      didn't ask to be on that night. Past that the tag is dropped without an error, as across a block,
+--      so a night still saves. People who claim their own link or say yes themselves never count.
 --
 -- Undo: 1, 3 and 5 by running each function's previous definition again (20261220150001_app_clip.sql,
 -- 20261217233000 and 20261220050100, 20261214045056 and 20261219140000) and setting the daily cap
--- back to 10000; 4 with: drop trigger users_phone_taken on public.users; 6 by scheduling the job as in
+-- back to 10000; 4 with: drop trigger users_phone_taken on public.users; 7 with
+-- 20261227210000_activity_replies.sql; 8 with: drop trigger night_tags_strangers on public.night_tags; 6 by scheduling the job as in
 -- 20261222120000_plan_expiry_cleanup.sql. Keep the column in 2: a build may be reading it.
 --
 -- Test: supabase/tests/numbers_and_homes.sql.
@@ -49,6 +57,11 @@ begin
      or to_regclass('public.pending_night_tags') is null
      or to_regprocedure('lore_private.cleanup_expired_night_plans()') is null then
     raise exception 'Apply every earlier migration first (all but the ones marked for a later update). Nothing was changed.';
+  end if;
+  if to_regclass('public.night_asks') is null
+     or not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.my_activity(integer, timestamptz)')
+                    and p.prosrc like '%talking%') then
+    raise exception 'Apply 20261227210000_activity_replies.sql first. Nothing was changed.';
   end if;
   -- The column grant below is only safe while a person can update no row but their own.
   if not (select c.relrowsecurity from pg_class c where c.oid = 'public.users'::regclass)
@@ -609,6 +622,246 @@ begin
 end $$;
 
 revoke all on function lore_private.cleanup_expired_pending_tags() from public, anon, authenticated;
+
+
+-- 7. Being added to a night you can't open ----------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.my_activity(p_limit integer DEFAULT 50, p_before timestamp with time zone DEFAULT NULL::timestamp with time zone)
+ RETURNS TABLE(id text, kind text, created_at timestamp with time zone, actor_id uuid, actor_username text, actor_display_name text, actor_avatar_url text, night_id uuid, night_owner_id uuid, night_title text, detail text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with me as (
+    select auth.uid() as uid
+  ),
+  -- Nights the caller owns or is tagged on, for shared-night contributions. Someone else's
+  -- night only while the caller can read it.
+  shared as (
+    select n.id, n.user_id, n.title
+    from me
+    join public.nights n on n.user_id = me.uid
+    union
+    select n.id, n.user_id, n.title
+    from me
+    join public.night_tags t on t.tagged_user_id = me.uid
+    join public.nights n on n.id = t.night_id
+    where n.user_id <> me.uid
+      and lore_private.caller_can_read_night(n.id)
+  ),
+  -- Someone else's nights the caller commented on or is tagged on, while the caller can read them
+  -- and their comments, and since when. Comments follow the night_comments SELECT policies:
+  -- night_comments_select (the comment's author, the night's owner, or the owner's followers),
+  -- blocks_hide_night_comments and private_nights_hide_night_comments. Reading the night
+  -- (caller_can_read_night) is wider, because a tagged person can read a night whose owner they
+  -- don't follow.
+  talking as (
+    select n.id, n.user_id, n.title, x.since
+    from (
+      select j.night_id, min(j.at) as since
+      from (
+        select mc.night_id, mc.created_at as at
+        from me join public.night_comments mc on mc.user_id = me.uid
+        union all
+        select mt.night_id, mt.created_at
+        from me join public.night_tags mt on mt.tagged_user_id = me.uid
+      ) j
+      group by j.night_id
+    ) x
+    join public.nights n on n.id = x.night_id
+    where n.user_id <> (select me.uid from me)
+      and lore_private.caller_can_read_night(n.id)
+      and public.night_social_can_see_night(n.id)
+      and not lore_private.night_hidden_from_caller(n.id)
+      and not lore_private.night_blocked_for(n.id, (select me.uid from me))
+  ),
+  events as (
+    -- Likes on the caller's nights.
+    select 'like:' || l.id::text as id, 'like'::text as kind, l.created_at, l.user_id as actor_id,
+           n.id as night_id, n.user_id as night_owner_id, n.title as night_title, null::text as detail
+    from me
+    join public.nights n on n.user_id = me.uid
+    join public.night_likes l on l.night_id = n.id
+    where l.user_id <> me.uid
+
+    union all
+    -- Comments on the caller's nights.
+    select 'comment:' || c.id::text, 'comment', c.created_at, c.user_id,
+           n.id, n.user_id, n.title, left(c.body, 140)
+    from me
+    join public.nights n on n.user_id = me.uid
+    join public.night_comments c on c.night_id = n.id
+    where c.user_id <> me.uid
+
+    union all
+    -- Comments on someone else's night the caller commented on or is tagged on, from then on. As on
+    -- the night page, nothing by someone the night's owner blocked, or who blocked them; people the
+    -- caller blocked, or who blocked the caller, go at the end with every other row. Only while the
+    -- caller may read the night's comments (see talking).
+    select 'comment:' || c.id::text, 'comment', c.created_at, c.user_id,
+           k.id, k.user_id, k.title, left(c.body, 140)
+    from me
+    join talking k on true
+    join public.night_comments c on c.night_id = k.id
+    where c.user_id <> me.uid
+      and c.created_at > k.since
+      and not lore_private.night_blocked_for(k.id, c.user_id)
+
+    union all
+    -- Tags on someone else's night: one row per night, the first tag. A shared night by a private
+    -- account the caller doesn't follow has no id, owner or title here: only who added them, and when.
+    -- The row's own id carries the night's, which leave_night takes. An Only me night has no row.
+    select x.id, x.kind, x.created_at, x.actor_id, x.night_id, x.night_owner_id, x.night_title, x.detail
+    from (
+      select distinct on (t.night_id)
+             'tag:' || t.night_id::text as id, 'tag'::text as kind, t.created_at,
+             coalesce(t.tagged_by, n.user_id) as actor_id,
+             case when r.ok then n.id end as night_id, case when r.ok then n.user_id end as night_owner_id,
+             case when r.ok then n.title end as night_title, null::text as detail
+      from me
+      join public.night_tags t on t.tagged_user_id = me.uid
+      join public.nights n on n.id = t.night_id
+      cross join lateral (select lore_private.caller_can_read_night(n.id) as ok) r
+      where n.user_id <> me.uid
+        and coalesce(t.tagged_by, n.user_id) <> me.uid
+        and (r.ok or (n.visibility = 'public' and not lore_private.block_between(me.uid, n.user_id)))
+      order by t.night_id, t.created_at, t.id
+    ) x
+
+    union all
+    -- Photos someone else added to a shared night, per person, night and (UTC) day.
+    select 'photos:' || p.night_id::text || ':' || p.user_id::text || ':'
+             || to_char(date_trunc('day', p.created_at at time zone 'UTC'), 'YYYY-MM-DD'),
+           'photos', max(p.created_at), p.user_id, s.id, s.user_id, s.title, count(*)::text
+    from me
+    join shared s on true
+    join public.night_photos p on p.night_id = s.id
+    where p.user_id <> me.uid
+      and p.user_id <> s.user_id
+      -- Only people still on the night, as the night page: untagged or blocked contributors are hidden.
+      and lore_private.shared_night_role(s.id, p.user_id) is not null
+      and (p_before is null or p.created_at < p_before)
+    group by p.night_id, p.user_id, s.id, s.user_id, s.title,
+             date_trunc('day', p.created_at at time zone 'UTC')
+
+    union all
+    -- Someone's line on a shared night.
+    select 'line:' || nl.id::text, 'line', nl.created_at, nl.user_id, s.id, s.user_id, s.title, nl.body
+    from me
+    join shared s on true
+    join public.night_lines nl on nl.night_id = s.id
+    where nl.user_id <> me.uid
+      and nl.user_id <> s.user_id
+      and lore_private.shared_night_role(s.id, nl.user_id) = 'tagged'
+
+    union all
+    -- A missing stop someone added to a shared night.
+    select 'stop:' || a.id::text, 'stop', a.created_at, a.user_id, s.id, s.user_id, s.title, a.name
+    from me
+    join shared s on true
+    join public.night_stop_additions a on a.night_id = s.id
+    where a.user_id <> me.uid
+      and a.user_id <> s.user_id
+      and lore_private.shared_night_role(s.id, a.user_id) = 'tagged'
+
+    union all
+    -- A verdict nudge to the caller, unless muted for that night or for every night.
+    select 'nudge:' || v.id::text, 'nudge', v.created_at, v.from_user, n.id, n.user_id, n.title, null
+    from me
+    join public.verdict_nudges v on v.to_user = me.uid
+    join public.nights n on n.id = v.night_id
+    join public.users su on su.id = v.from_user
+    where v.from_user <> me.uid
+      and lore_private.caller_can_read_night(n.id)
+      -- As the nudge push: never a private account the caller doesn't follow.
+      and (not coalesce(su.is_private, false)
+           or exists (select 1 from public.follows sf
+                      where sf.follower_id = me.uid and sf.following_id = v.from_user))
+      and not exists (select 1
+                      from public.verdict_nudge_mutes m
+                      where m.user_id = me.uid
+                        and (m.night_id is null or m.night_id = v.night_id))
+
+    union all
+    -- New followers.
+    select 'follower:' || f.follower_id::text, 'follower', f.created_at, f.follower_id,
+           null::uuid, null::uuid, null::text, null::text
+    from me
+    join public.follows f on f.following_id = me.uid
+    where f.follower_id <> me.uid
+
+    union all
+    -- Follow requests waiting for the caller.
+    select 'follow_request:' || r.requester_id::text, 'follow_request', r.created_at,
+           r.requester_id, null::uuid, null::uuid, null::text, null::text
+    from me
+    join public.follow_requests r on r.target_id = me.uid
+    where r.requester_id <> me.uid
+  )
+  select p.*
+  from (
+  select e.id, e.kind, e.created_at, e.actor_id,
+         u.username, u.display_name, u.avatar_url,
+         e.night_id, e.night_owner_id, e.night_title, e.detail
+  from me
+  join events e on true
+  join public.users u on u.id = e.actor_id
+  where me.uid is not null
+    and e.actor_id <> me.uid
+    and not lore_private.block_between(me.uid, e.actor_id)
+    and (p_before is null or e.created_at < p_before)
+  -- With ties, by the millisecond, which is all the app keeps of p_before: a page never stops
+  -- between two rows its cursor can't tell apart.
+  order by date_trunc('milliseconds', e.created_at) desc
+  fetch first (least(greatest(coalesce(p_limit, 50), 1), 100)) rows with ties
+  ) p
+  order by p.created_at desc, p.id desc;
+$function$;
+
+
+-- 8. Adding people you have no connection to --------------------------------------------------------------------
+insert into public.algo_params (key, value, later_value, note) values
+  ('strangers_tagged_per_day', 50, 50, 'Different people with no follow either way one account can put on its nights in 24 hours')
+on conflict (key) do nothing;
+
+create or replace function lore_private.night_tags_strangers()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  -- Only an owner adding someone: not a claim, a yes of their own, or the server.
+  if v_uid is null or new.tagged_by is distinct from v_uid or new.tagged_user_id = v_uid
+     or exists (select 1 from public.follows f
+                where (f.follower_id = v_uid and f.following_id = new.tagged_user_id)
+                   or (f.follower_id = new.tagged_user_id and f.following_id = v_uid))
+     or exists (select 1 from public.night_asks a
+                where a.night_id = new.night_id and a.asker_id = new.tagged_user_id) then
+    return new;
+  end if;
+  -- night_tags_hourly_cap, just before this, holds a lock per person: calls at once are counted in turn.
+  if (select count(distinct t.tagged_user_id)
+      from public.night_tags t
+      where t.tagged_by = v_uid and t.created_at > pg_catalog.now() - interval '24 hours'
+        and t.tagged_user_id not in (v_uid, new.tagged_user_id)
+        and not exists (select 1 from public.follows f
+                        where (f.follower_id = v_uid and f.following_id = t.tagged_user_id)
+                           or (f.follower_id = t.tagged_user_id and f.following_id = v_uid)))
+     >= lore_private.param('strangers_tagged_per_day', 50) then
+    return null;
+  end if;
+  return new;
+end $$;
+
+revoke all on function lore_private.night_tags_strangers() from public, anon, authenticated;
+
+-- By name after blocks_no_tag and night_tags_hourly_cap.
+drop trigger if exists night_tags_strangers on public.night_tags;
+create trigger night_tags_strangers
+  before insert on public.night_tags
+  for each row execute function lore_private.night_tags_strangers();
 
 
 -- Self-test (a failure undoes the whole file) -------------------------------------------------------------------

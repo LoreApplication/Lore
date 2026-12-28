@@ -161,6 +161,13 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - **The card**: January 1 to 7, until that night is logged or the card is closed, which ends it for good. On January 1 it's the morning's one prompt; from January 2 the morning draft has its mornings back.
 - **Opening on the night**: on January 1 from 7 AM Lore opens once on New Year's Eve, ready to build. Never over a friend's night, and the X always works. First run ends there too, January 1 to 7. No new push.
 
+### Home Screen widget (Dec 28 2026; `WidgetContent` in LoreCore)
+- **Evoke:** a smile at a night you had. **Avoid:** a nag, and anything private on show.
+- One night you Loved over its own sky, the next one each day at 5 AM. The name, the date and the stops as a constellation: no score, rank, count, streak or "log a night".
+- A plan you sent or joined takes its place the day before and the day of, and never says who's coming. Its stars are open rings: nobody has been yet.
+- Anyone who sees the phone sees it. Never an Only me night, never someone's place or a night named after one, never another person's name.
+- Signed out, or nothing to show: a quiet sky and "Your best nights will show here."
+
 ### Streak
 - **Evoke:** gentle momentum. **Avoid:** shame.
 - Weeks, not days: nobody goes out every night (already true).

@@ -11,6 +11,12 @@ For Noah, once the paid Apple Developer membership is active. About 20 minutes t
    - Push Notifications: already in the entitlements file (`LoreApp/LoreApp.entitlements`, `aps-environment`). If Xcode shows a "Push Notifications" warning, click **+ Capability → Push Notifications** once and it will register the App ID.
 3. **App Store Connect → My Apps → +**: New App, iOS, name **Lore**, language English (U.S.), bundle ID `com.noahbutler.LoreApp`, SKU `lore-ios`, Full Access. (Claude can do this in Chrome.)
 
+4. **The Home Screen widget (LoreWidget, new in 1.1).** Once, before the first 1.1 archive. It uses the App Group the app and the App Clip already have.
+   1. Xcode → project **LoreApp** → target **LoreWidget** → **Signing & Capabilities**. "Automatically manage signing" is on and the Team is the paid one. Xcode registers `com.noahbutler.LoreApp.Widget` by itself.
+   2. Under **App Groups** there, `group.com.noahbutler.LoreApp` is ticked and not red. If it's red, click the refresh arrow under the list, or tick the group.
+   3. Only if it stays red: [Identifiers](https://developer.apple.com/account/resources/identifiers/list) → `com.noahbutler.LoreApp.Widget` (**+** → App IDs → App if it isn't there, explicit bundle ID) → tick **App Groups** → **Configure** → tick `group.com.noahbutler.LoreApp` → Continue → Save. Then **Try Again** in Xcode.
+   4. Archive the **LoreApp** scheme as usual: the widget is inside it. Bump Version and Build on every target together.
+
 ## Every build
 1. Bump the build number: target → General → **Build** (`CURRENT_PROJECT_VERSION`). Increase it by 1 for every upload (1, 2, 3…). Change **Version** (`MARKETING_VERSION`, 1.0) only for a new App Store release.
    - **A big update?** Add its What's New popup in the same PR as the Version bump: see [whats-new.md](whats-new.md). Patches and small updates need nothing.

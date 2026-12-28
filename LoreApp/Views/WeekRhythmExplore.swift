@@ -804,6 +804,8 @@ final class WeekPlans: ObservableObject {
     @Published private var lists = PlanLists()
     var sent: [SentPlan] { lists.sent }
     var joined: [JoinedPlan] { lists.joined }
+    /// Both lists have come back since sign-in, so an empty one means no plans.
+    @Published private var hasRead = false
     private let source: WeekPlansSource
 
     init(source: WeekPlansSource = .live) { self.source = source }
@@ -815,10 +817,25 @@ final class WeekPlans: ObservableObject {
         async let sentRead = try? await source.sent()
         async let joinedRead = try? await source.joined()
         let (freshSent, freshJoined) = await (sentRead, joinedRead)
-        lists.finishRead(read, sent: freshSent, joined: freshJoined, now: Date())
+        let kept = lists.finishRead(read, sent: freshSent, joined: freshJoined, now: Date())
+        if kept, freshSent != nil, freshJoined != nil { hasRead = true }
     }
 
-    func clear() { lists.clear() }
+    func clear() {
+        lists.clear()
+        hasRead = false
+    }
+
+    /// For the Home Screen widget. Nil until they've been read.
+    var forWidget: [WidgetSnapshot.Plan]? {
+        hasRead ? WidgetSnapshot.plans(sent: sent, joined: joined, now: Date()) : nil
+    }
+
+    /// The page of a plan of yours, or nil when it isn't one, or is over.
+    func open(_ planId: String) -> WeekOpenPlan? {
+        if let plan = sent.first(where: { $0.id.lowercased() == planId }) { return .sent(plan.id) }
+        return joined.first { $0.id.lowercased() == planId }.map { .joined($0.id) }
+    }
 
     /// A change dropped a read that was under way: read again, so what it would have shown isn't lost.
     private func readAgainIfMissed() {

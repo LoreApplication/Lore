@@ -232,9 +232,11 @@ public struct PlanLists: Equatable {
         return turn
     }
 
-    /// A list that couldn't be read (nil) stays as it was. Expired plans go either way.
-    public mutating func finishRead(_ read: Int, sent freshSent: [SentPlan]?, joined freshJoined: [JoinedPlan]?, now: Date) {
-        guard read == turn else { return }
+    /// A list that couldn't be read (nil) stays as it was. Expired plans go either way. False when
+    /// the read came too late and was dropped.
+    @discardableResult
+    public mutating func finishRead(_ read: Int, sent freshSent: [SentPlan]?, joined freshJoined: [JoinedPlan]?, now: Date) -> Bool {
+        guard read == turn else { return false }
         reading = false
         sent = (freshSent ?? sent).filter { $0.isActive(at: now) }.map { plan in
             var plan = plan
@@ -242,6 +244,7 @@ public struct PlanLists: Equatable {
             return plan
         }
         joined = (freshJoined ?? joined).filter { $0.isActive(at: now) }
+        return true
     }
 
     /// Signed out: nothing here is the next account's.

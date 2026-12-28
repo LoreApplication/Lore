@@ -309,6 +309,27 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertEqual(rec.followed, [])
     }
 
+    /// Regression (#412 review): Done, Back, then Skip left the first picks on the phone, and they were
+    /// still put on last weekend's night.
+    func testSkipAfterDoneLetsThePicksGo() async throws {
+        let suite = "weekend-picks-skip"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
+        model.userId = { "u1" }
+        model.weekendPicks = WeekendPicksStore(defaults: defaults)
+        await model.findMyPeople()
+        model.send(.next)
+        model.togglePick(try XCTUnwrap(model.goToOnLore.first))
+        await model.finishGoTo(reduceMotion: true)
+        XCTAssertNotNil(WeekendPicksStore(defaults: defaults).load(userId: "u1"))
+        XCTAssertTrue(model.back())
+        XCTAssertEqual(model.screen, .peopleGoTo)
+        model.skipGoTo()
+        XCTAssertEqual(model.screen, .placesPrime)
+        XCTAssertNil(WeekendPicksStore(defaults: defaults).load(userId: "u1"))
+    }
+
     func testThePickOpensReadyToTypeOnlyWithNoFacesToTap() {
         XCTAssertTrue(PermissionStepsView.opensTyping(onLore: 0, picked: 0, voiceOver: false))
         XCTAssertFalse(PermissionStepsView.opensTyping(onLore: 1, picked: 0, voiceOver: false))

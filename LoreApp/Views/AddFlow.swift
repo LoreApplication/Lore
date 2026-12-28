@@ -277,8 +277,7 @@ struct AddFlowView: View {
             if phase == "who", sharer.nightId != flow.result?.nightId {
                 startWhoSuggestions()
             }
-            // An Only me night has no "Who was there?", but it's still that weekend's night.
-            if phase == "who" || (phase == "reveal" && !asksWhoWasThere) { addWeekendPicks() }
+            if phase == "who" { addWeekendPicks() }
             if phase == "share" { loadRewards() }
         }
         // Someone taken off here is never pre-picked again.
@@ -326,10 +325,10 @@ struct AddFlowView: View {
     /// Who you said you went out with last weekend (sign-up) is on that weekend's night already, once.
     /// Nothing goes to anyone: each can be tapped off, and Done saves whoever is left.
     private func addWeekendPicks() {
-        guard !flow.isImport, flow.taggedFromNightId == nil, let result = flow.result,
-              let picks = WeekendPicksStore().take(for: result.date.isEmpty ? flow.date : result.date,
-                                                   userId: SupabaseAPI.shared.userId),
-              asksWhoWasThere else { return }
+        guard let result = flow.result,
+              let picks = Self.takeWeekendPicks(for: flow, on: result.date.isEmpty ? flow.date : result.date,
+                                                from: WeekendPicksStore(), userId: SupabaseAPI.shared.userId)
+        else { return }
         let people = picks.adding(to: WhoPeople(person: flow.person, tagged: tagged),
                                   blockedIds: SupabaseAPI.shared.blockedIds)
         tagged = people.tagged
@@ -344,6 +343,14 @@ struct AddFlowView: View {
                 whoPicked.append(PendingPerson(name: person.name, phone: card.phone))
             }
         }
+    }
+
+    /// The picks for a night dated `night`, forgotten once taken. A night nobody can be added to (Only
+    /// me, a friend's, an imported one) leaves them for another night of that weekend.
+    static func takeWeekendPicks(for flow: FlowState, on night: String, from store: WeekendPicksStore,
+                                 userId: String?, now: Date = Date(), calendar: Calendar = .current) -> WeekendPicks? {
+        guard !flow.isImport, asksWhoWasThere(flow) else { return nil }
+        return store.take(for: night, userId: userId, now: now, calendar: calendar)
     }
 
     /// The people picked who aren't on Lore, for "Search for someone": those still on the night, with

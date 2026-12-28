@@ -122,6 +122,25 @@ final class FirstStepsAppTests: XCTestCase {
         XCTAssertNil(picks.load(userId: "u1", now: clock, calendar: calendar), "log out")
     }
 
+    /// Regression (#412 review): an Only me night used the picks up without adding anyone, so the
+    /// weekend's next night had nobody on it.
+    func testAnOnlyMeNightLeavesThePicksForTheNextOne() {
+        let picks = WeekendPicksStore(defaults: defaults)
+        let kept = WeekendPicks(people: picked, now: clock, calendar: calendar)
+        picks.save(kept, userId: "u1")
+        func take(_ flow: FlowState, on night: String) -> WeekendPicks? {
+            AddFlowView.takeWeekendPicks(for: flow, on: night, from: picks, userId: "u1", now: clock, calendar: calendar)
+        }
+        var onlyMe = FlowState()
+        onlyMe.onlyMe = true
+        XCTAssertNil(take(onlyMe, on: "2026-11-13"))
+        var friends = FlowState()
+        friends.taggedFromNightId = "night-1"
+        XCTAssertNil(take(friends, on: "2026-11-13"))
+        XCTAssertEqual(take(FlowState(), on: "2026-11-14"), kept, "still there for Saturday")
+        XCTAssertNil(take(FlowState(), on: "2026-11-14"), "once")
+    }
+
     func testAFilledPieceGlowsOnceWhereItIs() async {
         let s = await store()
         XCTAssertTrue(s.isDrawn(.night))

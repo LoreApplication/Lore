@@ -474,9 +474,16 @@ struct HallOfFameAskCard: View {
 
     private var motion: Bool { animates && !reduceMotion && !MotionEnv.still }
 
+    /// At the accessibility sizes the seal, the words and the pill are stacked: in one row the words
+    /// had about a third of the card.
+    private var layout: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 14))
+    }
+
     private func card(marked: Bool) -> some View {
         Button { toggle(marked) } label: {
-            HStack(spacing: 14) {
+            layout {
                 ZStack {
                     HallOfFameOrb(size: 62, filled: false).opacity(marked ? 0 : 1)
                     HallOfFameOrb(size: 62)
@@ -499,13 +506,14 @@ struct HallOfFameAskCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Group {
                     if marked {
-                        Image(systemName: "checkmark").font(.system(size: 18, weight: .bold))
+                        Image(systemName: "checkmark").scaledFont(size: 18, weight: .bold)
                             .foregroundColor(HallOfFameInk.text2)
                     } else {
                         Text(HallOfFame.askYes)
-                            .font(.system(size: 15, weight: .bold)).foregroundColor(HallOfFameInk.text)
+                            .scaledFont(size: 15, weight: .bold).foregroundColor(HallOfFameInk.text)
                             .padding(.horizontal, 16)
-                            .background(Capsule().fill(HallOfFameInk.fill).frame(height: 38))
+                            .frame(minHeight: 38)
+                            .background(Capsule().fill(HallOfFameInk.fill))
                     }
                 }
                 .frame(minWidth: 38, minHeight: 44)
@@ -537,7 +545,7 @@ struct HallOfFameAskCard: View {
 
     private func full(year: Int, nights: [HallOfFameMark]) -> some View {
         Button { swapping = true } label: {
-            HStack(spacing: 14) {
+            layout {
                 HallOfFameOrb(size: 62, breathes: false)
                 // The pill goes under the words: beside them it left the title about 110 pt, and
                 // it wrapped onto four lines.
@@ -550,11 +558,12 @@ struct HallOfFameAskCard: View {
                         .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(HallOfFame.swapAction)
-                        .font(.system(size: 15, weight: .bold)).foregroundColor(HallOfFameInk.text)
+                        .scaledFont(size: 15, weight: .bold).foregroundColor(HallOfFameInk.text)
                         .padding(.horizontal, 16)
-                        .background(Capsule().fill(HallOfFameInk.fill).frame(height: 38))
+                        .frame(minHeight: 38)
+                        .background(Capsule().fill(HallOfFameInk.fill))
                         .frame(minHeight: 44)
-                        .fixedSize()
+                        .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
                         .padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -606,7 +615,7 @@ struct SecondaryPill: View {
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .font(.system(size: 15, weight: .bold)).foregroundColor(HallOfFameInk.text)
+                .scaledFont(size: 15, weight: .bold).foregroundColor(HallOfFameInk.text)
                 .padding(.horizontal, Theme.spaceLG)
                 .frame(maxWidth: .infinity, minHeight: Theme.minTarget)
                 .background(Capsule().fill(HallOfFameInk.fill))
@@ -623,6 +632,13 @@ struct HallOfFameSwapSheet: View {
     let titleFor: (String) -> String?
     let onSwap: (String) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Take out goes under the night's name at the accessibility sizes.
+    private var row: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
+    }
 
     var body: some View {
         NavigationStack {
@@ -633,7 +649,7 @@ struct HallOfFameSwapSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 6)
                     ForEach(nights, id: \.nightId) { night in
-                        HStack(spacing: 12) {
+                        row {
                             HallOfFameOrb(size: CGFloat(HallOfFameSeal.row), breathes: false)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(titleFor(night.nightId) ?? "A night")
@@ -641,16 +657,18 @@ struct HallOfFameSwapSheet: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                 Text(formatDateLabel(night.day)).font(HallOfFameFont.mono(12)).foregroundColor(HallOfFameInk.text2)
                             }
-                            Spacer(minLength: 8)
+                            if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                             Button(HallOfFame.swapOut) { onSwap(night.nightId) }
-                                .font(.system(size: 15, weight: .bold)).foregroundColor(HallOfFameInk.text)
+                                .scaledFont(size: 15, weight: .bold).foregroundColor(HallOfFameInk.text)
                                 .padding(.horizontal, 16)
-                                .background(Capsule().fill(HallOfFameInk.fill).frame(height: 38))
+                                .frame(minHeight: 38)
+                                .background(Capsule().fill(HallOfFameInk.fill))
                                 .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
                                 .accessibilityLabel("\(HallOfFame.swapOut): \(titleFor(night.nightId) ?? "this night")")
                         }
                         .padding(.horizontal, 12)
-                        .frame(minHeight: 84)
+                        .padding(.vertical, typeSize.isAccessibilitySize ? 14 : 0)
+                        .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(HallOfFameInk.card))
                         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(HallOfFameInk.glassLine, lineWidth: 1))
                     }
@@ -724,7 +742,7 @@ struct HallOfFameFriendsLine: View {
                     (Text(parts.bold).fontWeight(.bold) + Text(parts.rest.replacingOccurrences(of: HallOfFame.title, with: ""))
                      + Text(parts.rest.contains(HallOfFame.title) ? HallOfFame.title : "")
                         .font(HallOfFameFont.italic(16, relativeTo: .callout, semibold: true)))
-                        .font(.system(size: 16)).foregroundColor(HallOfFameInk.text)
+                        .scaledFont(size: 16).foregroundColor(HallOfFameInk.text)
                         .lineSpacing(5)
                         .fixedSize(horizontal: false, vertical: true)
                     if youToo {

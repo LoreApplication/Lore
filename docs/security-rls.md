@@ -22,7 +22,7 @@ Invite codes were a name prefix plus four digits. That is only 10,000 possibilit
 - Anonymous visitors (no login) can't read or write anything.
 - You can read only your own row. Your phone and invite code are still visible to you.
 - You can create only your own row, and only with `id`, `username`, `phone` and `invite_code`. The server replaces the invite code (see "Invite codes" below).
-- You can edit only `display_name`, `bio`, `taste_tags` and `avatar_url` on your own row. You can't change your phone, username or invite code from the app.
+- You can edit only `display_name`, `bio`, `taste_tags` and `avatar_url` on your own row. You can't write your phone, username or invite code: the phone goes through `set_my_phone` and the username through `change_username` (20261229110000, once applied), which hold the rules, and the invite code never changes.
 
 **public_profiles** (new view)
 - Logged-in users can see `id`, `username`, `display_name` and `avatar_url` for every user, and nothing else. Search and feed author names use this view. Anonymous visitors can't read it.

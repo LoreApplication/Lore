@@ -18,6 +18,7 @@ struct EditProfileView: View {
     @AppStorage(NameFontPicker.storageKey) private var nameFontRaw = NameFontChoice.standard.rawValue
     @State private var showNameFont = false
     @StateObject private var phone = MyPhoneModel()
+    @StateObject private var username = MyUsernameModel()
     @State private var asksToRemovePhoto = false
 
     private var status: EditProfileStatus {
@@ -95,15 +96,8 @@ struct EditProfileView: View {
                     }
                         .disabled(status.fieldsDisabled)
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        FieldLabel(label: "Username")
-                        Text("@\(auth.currentUsername)")
-                            .font(Theme.body).foregroundColor(Theme.textSecondary)
-                            .padding(Theme.spaceMD).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Theme.border.opacity(0.4)).cornerRadius(Theme.radiusMD)
-                        Text("Username can't be changed.")
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    }
+                    UsernameField(model: username, shown: auth.currentUsername)
+                        .disabled(status.fieldsDisabled)
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Bio")
@@ -170,7 +164,13 @@ struct EditProfileView: View {
                         Task {
                             // The number first: a refused one leaves the rest unsaved, so Cancel
                             // still puts it all back.
-                            if let problem = await phone.save() {
+                            // What's plainly wrong with the username stops all of it: a change counts
+                            // toward a limit, so it isn't sent until the number is in.
+                            if let problem = username.problem {
+                                error = problem
+                            } else if let problem = await phone.save() {
+                                error = problem
+                            } else if let problem = await username.save() {
                                 error = problem
                             } else {
                                 error = await profile.save()
@@ -228,6 +228,7 @@ struct EditProfileView: View {
             // Profile's own load may have failed (offline). Try again here before anything is saved.
             .task { await profile.load() }
             .task { await phone.load() }
+            .task { await username.load() }
             .question(EditProfileStatus.removePhotoQuestion, message: EditProfileStatus.removePhotoMessage,
                       action: EditProfileStatus.removePhoto, isPresented: $asksToRemovePhoto) { profile.removeAvatar() }
             .onChange(of: photoItem) { _, item in
@@ -261,6 +262,134 @@ extension EditProfileView {
         NameFontRow(choice: NameFontChoice.decode(nameFontRaw), name: previewName) {
             showNameFont = true
         }
+    }
+}
+
+#if DEBUG
+extension EditProfileView {
+    /// ScreenshotHarness only (`account-username…`): with a username model that asks nobody.
+    init(profile: ProfileModel, auth: AuthModel, isPresented: Binding<Bool>, username: MyUsernameModel) {
+        self.profile = profile
+        self.auth = auth
+        _isPresented = isPresented
+        _username = StateObject(wrappedValue: username)
+    }
+}
+#endif
+
+// MARK: - Username
+
+/// Your username in Edit profile, checked as it's typed. `field` stays nil until the server can change
+/// it: then the page shows it as it always has, with nothing to tap.
+@MainActor
+final class MyUsernameModel: ObservableObject {
+    @Published private(set) var status: UsernameChange.Status?
+    @Published private(set) var field: FirstRunHandleModel?
+    private let pause: UInt64
+    private let fetch: () async throws -> UsernameChange.Status?
+    private let isFree: (String) async -> Bool?
+    private let change: (String) async throws -> Void
+
+    init(pause: UInt64 = 380_000_000,
+         fetch: @escaping () async throws -> UsernameChange.Status? = { try await SupabaseAPI.shared.fetchMyUsername() },
+         isFree: @escaping (String) async -> Bool? = { await SupabaseAPI.shared.usernameIsFree($0, asMe: true) },
+         change: @escaping (String) async throws -> Void = { try await SupabaseAPI.shared.changeUsername(to: $0) }) {
+        self.pause = pause
+        self.fetch = fetch
+        self.isFree = isFree
+        self.change = change
+    }
+
+    func load() async {
+        guard field == nil, let answer = try? await fetch() else { return }
+        field = FirstRunHandleModel(handle: answer.username, pause: pause, suggests: false, isFree: isFree)
+        status = answer
+    }
+
+    /// What's wrong with what's typed, before anything is saved.
+    var problem: String? {
+        guard let status, let field else { return nil }
+        return UsernameChange.problem(status, typed: field.handle, state: field.state)
+    }
+
+    /// Nil when it's saved, or there was nothing to change. Otherwise the line to show.
+    func save() async -> String? {
+        guard let status, let field, field.handle != status.username else { return nil }
+        if let problem { return problem }
+        let name = field.handle
+        do {
+            try await change(name)
+            // The rest of the page may still fail to save: this part is done.
+            self.status = UsernameChange.Status(username: name, changesLeft: max(0, status.changesLeft - 1))
+            return nil
+        } catch {
+            // Someone took it since, or the last change was on another phone: the line under it agrees.
+            field.recheck()
+            return plainMessage(error, fallback: UsernameChange.failed)
+        }
+    }
+}
+
+struct UsernameField: View {
+    @ObservedObject var model: MyUsernameModel
+    /// The username the phone has, for when there's no change to offer.
+    let shown: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            FieldLabel(label: "Username")
+            if let status = model.status, let field = model.field {
+                UsernameEntry(status: status, field: field)
+            } else {
+                ReadOnlyUsername(name: shown)
+            }
+        }
+    }
+}
+
+private struct ReadOnlyUsername: View {
+    let name: String
+
+    var body: some View {
+        WrappingText("@\(name)")
+            .font(Theme.body).foregroundColor(Theme.textSecondary)
+            .padding(Theme.spaceMD).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.border.opacity(0.4)).cornerRadius(Theme.radiusMD)
+    }
+}
+
+private struct UsernameEntry: View {
+    let status: UsernameChange.Status
+    @ObservedObject var field: FirstRunHandleModel
+
+    private var note: String { UsernameChange.note(status, typed: field.handle, state: field.state) }
+    private var isWrong: Bool {
+        guard field.handle != status.username, field.state != .checking else { return false }
+        return UsernameChange.problem(status, typed: field.handle, state: field.state) != nil
+    }
+
+    var body: some View {
+        if status.changesLeft > 0 {
+            AppTextField(placeholder: "yourname", text: Binding(get: { field.handle }, set: { field.typed($0) }),
+                         singleLine: true, label: "Username", input: LoginView.usernameInput)
+                .accessibilityIdentifier("editProfile.username")
+                .accessibilityHint(UsernameChange.note(status, typed: status.username, state: .empty))
+        } else {
+            ReadOnlyUsername(name: status.username)
+        }
+        Text(note)
+            .font(Theme.caption)
+            .foregroundColor(isWrong ? Theme.accent : Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("editProfile.usernameNote")
+            // Free or taken, heard without leaving the field.
+            .onChange(of: field.state) { _, state in
+                guard field.handle != status.username else { return }
+                switch state {
+                case .free, .taken: UIAccessibility.post(notification: .announcement, argument: note)
+                default: break
+                }
+            }
     }
 }
 

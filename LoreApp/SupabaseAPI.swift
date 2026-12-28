@@ -1182,6 +1182,8 @@ private struct SBOAuthDescription: Codable { let error_description: String? }
 extension Notification.Name {
     /// The server refused this phone's refresh token. `AuthModel` signs out and shows sign-in.
     static let loreSessionRejected = Notification.Name("lore.sessionRejected")
+    /// The signed-in account's username is a new one: changed here, or on another phone.
+    static let loreUsernameChanged = Notification.Name("lore.usernameChanged")
 }
 
 // MARK: - Helpers
@@ -1867,12 +1869,14 @@ final class SupabaseAPI {
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
-    /// Whether this session's account signs in with Apple (on its own, or besides an email and
-    /// password): Supabase lists an account's providers in its access token.
-    static func usesApple(_ jwt: String) -> Bool {
+    /// How this session's account signs in: Supabase lists an account's providers in its access token.
+    static func providers(_ jwt: String) -> [String] {
         let account = tokenClaims(jwt)?["app_metadata"] as? [String: Any]
-        return (account?["providers"] as? [String])?.contains("apple") ?? false
+        return account?["providers"] as? [String] ?? []
     }
+
+    /// Whether it signs in with Apple (on its own, or besides an email and password).
+    static func usesApple(_ jwt: String) -> Bool { providers(jwt).contains("apple") }
 
     var usesApple: Bool { accessToken.map(Self.usesApple) ?? false }
 
@@ -2062,12 +2066,48 @@ final class SupabaseAPI {
     /// Open sign-up (20261220050000_open_signup.sql): anyone can make an account. `inviteCode` is
     /// the code a friend's invite link brought, or "" for someone who came on their own. It only
     /// credits that friend (`redeem_invite`); it is never a gate.
+    /// Your username and whether you can change it. Nil when the server has no such function yet
+    /// (20261229110000_change_username.sql): then Edit profile only shows it.
+    func fetchMyUsername() async throws -> UsernameChange.Status? {
+        guard let uid = userId else { return nil }
+        do {
+            let data = try await call("/rest/v1/rpc/my_username", method: "POST", body: [String: Any]())
+            let status = try decode(UsernameChange.Status?.self, data)
+            if let status { keepUsername(status.username, of: uid) }
+            return status
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+    }
+
+    /// Changes your own username. Throws a line to show when the server says no. Sending the same one
+    /// again after a lost reply is a success.
+    func changeUsername(to name: String) async throws {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        guard PostFilter.allows(name) else { throw Err.api(PostFilter.refusal) }
+        let data = try await call("/rest/v1/rpc/change_username", method: "POST", body: ["p_username": name])
+        guard let answer = UsernameChange.Answer(rawValue: try decode(String.self, data)) else {
+            throw Err.api(UsernameChange.failed)
+        }
+        if let problem = answer.problem { throw Err.api(problem) }
+        keepUsername(name, of: uid)
+    }
+
+    /// The one copy of your username this phone keeps for itself (your invite links, "you" on a night,
+    /// a new night's name).
+    private func keepUsername(_ name: String, of uid: String) {
+        guard userId == uid, !name.isEmpty, name != storedUsername else { return }
+        UserDefaults.standard.set(name, forKey: kUsername)
+        NotificationCenter.default.post(name: .loreUsernameChanged, object: nil)
+    }
+
     /// Whether `name` is free, for the username that fills itself in. Nil when it couldn't ask;
-    /// `signUp` asks again before anything is made.
-    func usernameIsFree(_ name: String) async -> Bool? {
+    /// `signUp` asks again before anything is made. `asMe`: signed in, so a username you had before
+    /// is free to you.
+    func usernameIsFree(_ name: String, asMe: Bool = false) async -> Bool? {
         // Continue waits for this: on a dead connection it gives up in seconds, not a minute.
         guard let data = try? await call("/rest/v1/rpc/username_is_available", method: "POST",
-                                         body: ["name": name], authd: false, timeout: 6) else { return nil }
+                                         body: ["name": name], authd: asMe, timeout: 6) else { return nil }
         switch usernameAvailability(fromRPCBody: data) {
         case .available: return true
         case .taken: return false
@@ -2458,14 +2498,98 @@ final class SupabaseAPI {
         passwordSetByReset = false
     }
 
-    /// The signed-in account's email, for Settings to show. Read-only: it reads Supabase Auth's
-    /// user record and stores nothing. Nil when there is no session or the account has no email.
-    func fetchSignedInEmail() async throws -> String? {
+    /// How the signed-in account logs in, for Settings to show. Read-only: it reads Supabase Auth's
+    /// user record and stores nothing. Nil when there is no session.
+    func fetchAccountLogIn() async throws -> AccountLogIn? {
         guard isLoggedIn else { return nil }
-        let data = try await call("/auth/v1/user")
-        struct AuthUser: Decodable { let email: String? }
-        let email = try decode(AuthUser.self, data).email?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return email?.isEmpty == false ? email : nil
+        return try accountLogIn(try await call("/auth/v1/user"))
+    }
+
+    private func accountLogIn(_ data: Data) throws -> AccountLogIn {
+        struct AuthUser: Decodable {
+            let email: String?
+            /// Asked for, and its link not opened yet.
+            let new_email: String?
+            let email_change_sent_at: String?
+        }
+        func filled(_ s: String?) -> String? {
+            let t = s?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return t.isEmpty ? nil : t
+        }
+        let user = try decode(AuthUser.self, data)
+        return AccountLogIn(email: filled(user.email), pendingEmail: AccountLogIn.pending(newEmail: filled(user.new_email),
+                                                              sentAt: user.email_change_sent_at),
+                            onlyApple: AccountLogIn.onlyApple(providers: accessToken.map(Self.providers) ?? []))
+    }
+
+    // MARK: Changing the email and password (docs/password-reset.md)
+
+    /// Where the email's link goes: the reset page, with a word that says what it's for. Its own entry
+    /// under Supabase's Redirect URLs.
+    static let emailChangeRedirect = PasswordResetLink.webLink + "?for=email"
+
+    /// Asks Supabase Auth to move the account to `email`. It sends the link; the email stays as it is
+    /// until that's opened. The password first: an unlocked phone alone mustn't be enough to take an
+    /// account. Returns how the account logs in now.
+    ///
+    /// The link comes back with a one-time code that could be swapped for a session. Nobody needs it
+    /// (this phone is signed in already), so its verifier is thrown away here and the code is worth nothing.
+    func changeEmail(to email: String, password: String) async throws -> AccountLogIn {
+        try await signInAgain(password: password)
+        do {
+            let data = try await call("/auth/v1/user", method: "PUT", params: ["redirect_to": Self.emailChangeRedirect],
+                                      body: ["email": Self.cleanEmail(email),
+                                             "code_challenge": PKCE.challenge(for: PKCE.makeVerifier()),
+                                             "code_challenge_method": "s256"])
+            return try accountLogIn(data)
+        } catch let error as Err where error.isUserAlreadyRegistered {
+            throw Err.api(EmailChange.taken)
+        }
+    }
+
+    /// Sets a new password for the signed-in account, once the current one is right. Supabase ends the
+    /// account's other sessions; this phone stays signed in.
+    func changePassword(from current: String, to new: String) async throws {
+        do {
+            try await signInAgain(password: current)
+        } catch Err.api(PasswordChange.wrongCurrent) where unansweredPassword == new {
+            // The last try did set it; only its reply was lost.
+            try await signInAgain(password: new)
+            unansweredPassword = nil
+            return
+        }
+        do {
+            _ = try await call("/auth/v1/user", method: "PUT", body: ["password": new, "current_password": current])
+        } catch let error as Err where error.isSamePassword {
+            throw Err.api(PasswordChange.same)
+        } catch {
+            if error is URLError { unansweredPassword = new }
+            throw error
+        }
+        unansweredPassword = nil
+    }
+
+    /// Checks the password by signing in with it, and goes on with that session. Works whatever the
+    /// project's settings are: Supabase only checks a current password itself with one switch on, and
+    /// with another it wants a session less than a day old. Nothing changes when the password is wrong.
+    private func signInAgain(password: String) async throws {
+        guard let uid = userId, let email = try await fetchAccountLogIn()?.email else { throw Err.api("Not signed in.") }
+        let auth: SBAuthResponse
+        do {
+            let data = try await call("/auth/v1/token?grant_type=password", method: "POST",
+                                      body: ["email": email, "password": password], authd: false)
+            auth = try decode(SBAuthResponse.self, data)
+        } catch Err.http(_, let code, _) where code == "invalid_credentials" || code == "invalid_grant" {
+            throw Err.api(PasswordChange.wrongCurrent)
+        }
+        // Only over this account's own session: a log out meanwhile stays a log out.
+        let before = vault.tokens
+        guard auth.user.id.caseInsensitiveCompare(uid) == .orderedSame, let before,
+              vault.replace(refreshToken: before.refresh, with: Self.tokens(auth)) else {
+            await revokeSession(auth.accessToken)
+            throw CancellationError()
+        }
+        await revokeSession(before.access)
     }
 
     /// A new password sent with no answer back, so the server may have it already. In memory only.
@@ -4914,7 +5038,10 @@ final class SupabaseAPI {
             "id": "eq.\(uid)",
             "select": "id,username,phone,display_name,bio,avatar_url,taste_tags"
         ])
-        return try decode([SBProfile].self, data).first
+        let mine = try decode([SBProfile].self, data).first
+        // Changed on another phone, or since the App Clip handed this one its session.
+        if let mine { keepUsername(mine.username, of: uid) }
+        return mine
     }
 
     /// `avatarUrl` nil leaves the photo as it is; `removesAvatar` takes it off.
@@ -5854,16 +5981,22 @@ final class SupabaseAPI {
                                            blocked: blockedIds, id: { $0.id })
     }
 
-    /// The person with exactly this username, for an invite link that says who sent it. Nil for
-    /// nobody, and for someone you blocked.
+    /// The person with exactly this username, for an invite link that says who sent it, or who had it
+    /// before they changed it. Nil for nobody, and for someone you blocked.
     func fetchProfile(username: String) async throws -> SBProfile? {
         let data = try await call("/rest/v1/public_profiles", params: [
             "username": "eq.\(username)",
             "select": "id,username,display_name,avatar_url",
             "limit": "1"
         ])
-        return SupabaseAPI.removingBlocked(try decode([SBProfile].self, data),
-                                           blocked: blockedIds, id: { $0.id }).first
+        var found = try decode([SBProfile].self, data)
+        if found.isEmpty {
+            do {
+                found = try decode([SBProfile].self, try await call("/rest/v1/rpc/profile_for_old_username", method: "POST",
+                                                                    body: ["p_username": username]))
+            } catch let error as Err where error.isMissingFunction {}
+        }
+        return SupabaseAPI.removingBlocked(found, blocked: blockedIds, id: { $0.id }).first
     }
 }
 

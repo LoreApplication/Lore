@@ -10,7 +10,7 @@
 Lore is where you log your nights out, stop by stop, rank them against each other, and see where the people you follow have been.
 
 ### 2. How do I join?
-Anyone can join; you don't need an invite. Open Lore and tap **Sign up**. You'll pick a username (it can't be changed later) and, if you like, add your phone number so friends who have it can find you. If a friend sent you an invite link, open it on your iPhone with Lore installed before you sign up, and you'll follow them from the start.
+Anyone can join; you don't need an invite. Open Lore and tap **Sign up**. You'll pick a username (you can change it later in **Edit profile**) and, if you like, add your phone number so friends who have it can find you. If a friend sent you an invite link, open it on your iPhone with Lore installed before you sign up, and you'll follow them from the start.
 
 ### 3. My friend's invite didn't connect us. What now?
 You don't need a code to join, and there's no box to type one in. If you signed up without their invite link, find them in **Find Friends** and tap **Follow**.
@@ -63,6 +63,12 @@ On the login screen, tap **Forgot password?**, enter your email and tap **Send r
 ### 19. Do I have to share my location?
 No. Lore works with location off. If you allow it, Lore can notice a place you spent a while and, the next time you open the app, ask whether you want to log that night. The place it noticed is kept on your phone. To name it, Apple's map service looks it up, and Lore checks where it was (rounded to about 11 m) against the places people on Lore and your friends have logged right there, without saving it.
 
+### 20. Can I change my username?
+Yes, twice in 30 days. Go to **Profile → gear (Settings) → Edit profile**, type a new one under **Username** (Lore checks it's free as you type) and tap **Save**. Your friends, nights and tags stay as they are, and nights Lore named after you ("Sam's Friday night") get the new name. Nobody else can take your old one, and you can go back to it. Invite links you already sent still open your profile for friends with the newest version of Lore.
+
+### 21. Can I change my email or password?
+Yes, in **Profile → gear (Settings)**, under **Account**. For a new email, tap **Email**, enter it with your password, then open the link we send to the new address. Until then you log in with the old one. For a new password, tap **Change password**; anywhere else you use Lore, you'll need to log in again. If you log in with Apple, there's no Lore password, and your email is the one Apple gave us.
+
 ### Still stuck?
 Email nbutler070@gmail.com, or use **Settings → Send feedback** in the app.
 
@@ -70,6 +76,7 @@ Email nbutler070@gmail.com, or use **Settings → Send feedback** in the app.
 
 ## Notes for whoever publishes this
 
+- **Answers 2, 20 and 21** are true from the update that has them. Until it's out, answer 2 has to say the username can't be changed later. Answer 20 also needs `20261229110000_change_username.sql` applied, and answer 21 the settings in [password-reset.md](password-reset.md).
 - **Delete night and Leave this night** (answers 9 and 16) need `20261215171341_leave_delete_night.sql` on the server. Confirm it is applied before publishing. On the published privacy page, change "Edit your nights" to "Edit or delete your nights".
 - **The live support page** (gh-pages `index.html`) gives the delete path as "open Profile and tap Delete account under Log out". Use 15's path instead.
 - **Answer 17** depends on the push triggers being live (`docs/push-notifications.md`, Status).

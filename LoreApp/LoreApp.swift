@@ -119,6 +119,12 @@ struct LoreApp: App {
         .sheet(isPresented: $auth.passwordRecoveryPending) {
             SetNewPasswordView(auth: auth)
         }
+        // A new email's link opened Lore: one line, over a sheet too (Settings may be up).
+        .onChange(of: auth.emailNotice) { _, line in
+            guard let line else { return }
+            NoticeAlert.show(line)
+            auth.emailNotice = nil
+        }
         .task {
             // Before anything else can ask for a night: the one a link brought last time.
             auth.restoreHeldNight()
@@ -352,6 +358,8 @@ struct LoreApp: App {
 ///   `new-password-link-expired` (a used link: the reason, no Try again).
 /// - `settings`: Settings, signed out (no email, nothing loaded). Privacy has Blocked people and
 ///   Data and privacy.
+/// - `account-…` (each `-dark`): your username in Edit profile, and Settings, Account with your email
+///   and password (`AccountShots.screens`, AccountChangeViews.swift).
 /// - `settings-privacy`: the same, scrolled down to the Privacy section so its Data and privacy row
 ///   shows at every text size (at the accessibility sizes it's below the first screen).
 /// - `settings-data-privacy`: the same, with Data and privacy pushed: Privacy Policy, then the
@@ -761,6 +769,8 @@ struct ScreenshotHarness: View {
                              scrollsToPrivacy: screen == "settings-privacy")
                     // Signed out there's no email, so Account shows this made-up username.
                     .onAppear { if !auth.isLoggedIn { auth.currentUsername = "mayaf" } }
+            case let name where AccountShots.screens.contains(name):
+                AccountShotScreen(name: name, model: model, auth: auth, privacy: accountPrivacy)
             case "settings-trends", "settings-trends-off":
                 let on = screen == "settings-trends"
                 NavigationStack {

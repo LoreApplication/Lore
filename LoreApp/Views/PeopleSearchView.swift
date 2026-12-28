@@ -912,12 +912,15 @@ struct InviterHost: ViewModifier {
 
     static func answer(_ invite: PlainInvite, myCode: String? = SupabaseAPI.shared.myInviteCode,
                        myUsername: String? = SupabaseAPI.shared.storedUsername,
+                       myId: String? = SupabaseAPI.shared.userId,
                        find: (String) async throws -> SBProfile? = { try await SupabaseAPI.shared.fetchProfile(username: $0) })
         async -> Answer {
         if invite.isFrom(code: myCode, username: myUsername) { return .say(InviteNotice.ownLink) }
         guard let username = invite.username else { return .say(InviteNotice.alreadyOnLore) }
         do {
             guard let person = try await find(username) else { return .say(InviteNotice.notFound(username)) }
+            // Your own, from before you changed your username.
+            if person.id.lowercased() == myId?.lowercased() { return .say(InviteNotice.ownLink) }
             return .open(FriendRef(person))
         } catch {
             return .failed(InviteNotice.failed(username))

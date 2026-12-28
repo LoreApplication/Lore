@@ -37,8 +37,16 @@ struct SettingsView: View {
     /// squeezing it, and nothing is cut to one line.
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    @State private var email: String?
+    /// Screenshots: how the account logs in, without asking the server.
+    var demoLogIn: AccountLogIn? = nil
+
+    /// How the account logs in. Nil until it's known, and when it couldn't be read.
+    @State private var logIn: AccountLogIn?
     @State private var emailLoaded = false
+    @State private var showChangeEmail = false
+    @State private var showChangePassword = false
+    @Environment(\.scenePhase) private var scenePhase
+    private var email: String? { logIn?.email }
     @State private var showEdit = false
     @State private var showPastNights = false
     /// Maps import: Google Maps saves into Want to try (MapsImportViews.swift).
@@ -101,9 +109,20 @@ struct SettingsView: View {
                 }
             }
             .navigationDestination(isPresented: $showDataPrivacy) { DataPrivacyView() }
+            .navigationDestination(isPresented: $showChangeEmail) {
+                ChangeEmailView(auth: auth, logIn: logIn ?? AccountLogIn(), onSent: { logIn = $0 })
+            }
+            .navigationDestination(isPresented: $showChangePassword) {
+                ChangePasswordView(auth: auth, email: email)
+            }
         }
         .onAppear { if opensDataPrivacy { showDataPrivacy = true } }
         .task { await loadEmail() }
+        .onChange(of: auth.emailLinksOpened) { _, _ in Task { await loadEmail() } }
+        // The link may have been opened in a browser or on another phone.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, logIn?.pendingEmail != nil { Task { await loadEmail() } }
+        }
         .task {
             // Profile loads this too. Only try again here if that load didn't get an answer.
             if !privacy.available { await privacy.load() }
@@ -163,17 +182,36 @@ struct SettingsView: View {
         Section {
             navRow("Edit profile", icon: "person.crop.circle") { showEdit = true }
             if !emailLoaded || SettingsInfo.hasAccountLine(email: email, username: auth.currentUsername) {
-                identityRow
+                // Continue with Apple only: the email is Apple's to change, so the row only shows it.
+                if email != nil, logIn?.onlyApple == false {
+                    Button(action: { showChangeEmail = true }) { identityRow(opens: true) }
+                        .accessibilityHint(EmailChange.title)
+                } else {
+                    identityRow(opens: false)
+                }
+            }
+            if let logIn {
+                if logIn.onlyApple {
+                    valueRow("Log in with", icon: "apple.logo") {
+                        Text("Apple").foregroundColor(Theme.textSecondary)
+                    }
+                } else {
+                    navRow(PasswordChange.title, icon: "key") { showChangePassword = true }
+                }
             }
         } header: {
             header("Account")
+        } footer: {
+            if let line = logIn?.footer {
+                WrappingText(line).font(.footnote).foregroundColor(Theme.textSecondary)
+            }
         }
         .listRowBackground(Theme.surface)
     }
 
     /// Who is logged in. Left out when neither the email nor the username is known.
-    private var identityRow: some View {
-        valueRow(email == nil && emailLoaded ? "Logged in as" : "Email", icon: "envelope") {
+    private func identityRow(opens: Bool) -> some View {
+        valueRow(email == nil && emailLoaded ? "Logged in as" : "Email", icon: "envelope", opens: opens) {
             if emailLoaded {
                 let line = SettingsInfo.accountLine(email: email, username: auth.currentUsername)
                 // The whole address at every size: it wraps at "@" and "." when it doesn't
@@ -470,14 +508,17 @@ struct SettingsView: View {
 
     /// A label with a read-only value: on the trailing edge, or under the label at the
     /// accessibility sizes.
-    private func valueRow<Value: View>(_ title: String, icon: String,
+    private func valueRow<Value: View>(_ title: String, icon: String, opens: Bool = false,
                                        @ViewBuilder value: () -> Value) -> some View {
-        stackedIfLarge {
-            rowLabel(title, icon: icon)
-            if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
-            value()
+        HStack {
+            stackedIfLarge {
+                rowLabel(title, icon: icon)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
+                value()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if opens { chevron }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 
@@ -521,8 +562,12 @@ struct SettingsView: View {
 
     @MainActor
     private func loadEmail() async {
-        // Any failure falls back to the @username; never an error here.
-        email = try? await SupabaseAPI.shared.fetchSignedInEmail()
+        if let demoLogIn {
+            logIn = demoLogIn
+        } else if let now = try? await SupabaseAPI.shared.fetchAccountLogIn() {
+            logIn = now
+        }
+        // Any failure keeps what was shown, or falls back to the @username; never an error here.
         emailLoaded = true
     }
 

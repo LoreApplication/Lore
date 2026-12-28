@@ -372,8 +372,8 @@ struct LoreApp: App {
 ///   Add `-end` to start scrolled to the bottom, `-mid` for the middle, and `-dark` for dark
 ///   appearance (`feed-card-end-dark`).
 /// - `whats-new`, `whats-new-dark`, `whats-new-end` (scrolled to Continue): the What's New sheet after a big update (`WhatsNewShot`), on
-///   `WhatsNewCatalog.preview`: the newest registered release, or the unshipped 1.1 draft while
-///   there is none (docs/whats-new.md).
+///   `WhatsNewCatalog.preview`: the newest registered release (1.0.1 now), or the unshipped 1.1
+///   draft while there is none (docs/whats-new.md).
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
 /// - `report-…`: the Report sheet: the form, sending, a failed send, "Report sent", the "Block

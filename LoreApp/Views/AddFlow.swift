@@ -75,6 +75,8 @@ struct AddFlowView: View {
     @State private var endSeen = false
     /// Your own past places, for the stops screen when the photos have nothing to offer. Read once.
     @State private var pastPlaces: [LogPastPlace] = []
+    /// The log form's, kept through ranking and back.
+    @State private var logMemory = LogNightMemory()
 
     /// The space around every step of the flow.
     static let edgePadding: CGFloat = 18
@@ -135,7 +137,8 @@ struct AddFlowView: View {
                              makeDraft: { AutoDraftModel.onThisPhone($0, model: model) },
                              pastPlaces: pastPlaces,
                              // Only once your nights are known (`rankGate`).
-                             firstNight: model.rankGate == .rank && model.db.evenings.isEmpty)
+                             firstNight: model.rankGate == .rank && model.db.evenings.isEmpty,
+                             memory: $logMemory)
             case "rank":
                 if let session = rankSession {
                     // "Rank it too" and a suggested past night open straight on ranking, so they
@@ -291,8 +294,7 @@ struct AddFlowView: View {
             if phase == "who", sharer.nightId != flow.result?.nightId {
                 startWhoSuggestions()
             }
-            // An Only me night has no "Who was there?", but it's still that weekend's night.
-            if phase == "who" || (phase == "reveal" && !asksWhoWasThere) { addWeekendPicks() }
+            if phase == "who" { addWeekendPicks() }
             if phase == "share" { loadRewards() }
         }
         // Someone taken off here is never pre-picked again.
@@ -340,10 +342,10 @@ struct AddFlowView: View {
     /// Who you said you went out with last weekend (sign-up) is on that weekend's night already, once.
     /// Nothing goes to anyone: each can be tapped off, and Done saves whoever is left.
     private func addWeekendPicks() {
-        guard !flow.isImport, flow.taggedFromNightId == nil, let result = flow.result,
-              let picks = WeekendPicksStore().take(for: result.date.isEmpty ? flow.date : result.date,
-                                                   userId: SupabaseAPI.shared.userId),
-              asksWhoWasThere else { return }
+        guard let result = flow.result,
+              let picks = Self.takeWeekendPicks(for: flow, on: result.date.isEmpty ? flow.date : result.date,
+                                                from: WeekendPicksStore(), userId: SupabaseAPI.shared.userId)
+        else { return }
         let people = picks.adding(to: WhoPeople(person: flow.person, tagged: tagged),
                                   blockedIds: SupabaseAPI.shared.blockedIds)
         tagged = people.tagged
@@ -358,6 +360,14 @@ struct AddFlowView: View {
                 whoPicked.append(PendingPerson(name: person.name, phone: card.phone))
             }
         }
+    }
+
+    /// The picks for a night dated `night`, forgotten once taken. A night nobody can be added to (Only
+    /// me, a friend's, an imported one) leaves them for another night of that weekend.
+    static func takeWeekendPicks(for flow: FlowState, on night: String, from store: WeekendPicksStore,
+                                 userId: String?, now: Date = Date(), calendar: Calendar = .current) -> WeekendPicks? {
+        guard !flow.isImport, asksWhoWasThere(flow) else { return nil }
+        return store.take(for: night, userId: userId, now: now, calendar: calendar)
     }
 
     /// The people picked who aren't on Lore, for "Search for someone": those still on the night, with
@@ -632,6 +642,23 @@ struct AddFlowView: View {
 
 // MARK: - A · the map fills in: the stops
 
+/// What the log form remembers about each night, by its date, while a night is being logged.
+struct LogNightMemory {
+    /// What a night was filled in from: how many photos ("from 14 photos"), and the calendar event that
+    /// named a stop, for the name chips.
+    struct FilledFrom { var photoCount = 0; var eventTitle: String? = nil }
+
+    /// The nights that have had their chance to fill themselves in.
+    var tried: Set<String> = []
+    /// Best guesses you said weren't a stop, or changed to another place: not offered again from the
+    /// same photos. Another night's photos of that place still are.
+    var notStops: [String: [PhotoSuggestStop]] = [:]
+    var filledFrom: [String: FilledFrom] = [:]
+    /// What Lore had filled in on a night the date has since left: it comes back with it.
+    var awayStops: [String: [StopDraft]] = [:]
+    var awayFills: [String: LogNightFill] = [:]
+}
+
 /// Log a night, top to bottom: which night (`LNNightChoices`), where you went, the night's name and who
 /// sees it. The night's photos become stops with nothing to type: the pins drop in time order on a muted
 /// map, the route draws, and the ribbon over it fills in from the real times. A best guess ("Smalls?")
@@ -672,8 +699,10 @@ struct LogNightView: View {
     /// a new date doesn't wait for the last one's.
     @State private var draftingNight: String? = nil
     private var drafting: Bool { draftingNight == flow.date }
-    /// The nights that have had their chance to fill themselves in here.
-    @State private var tried: Set<String> = []
+    /// What the form remembers about each night. The add flow holds it, as this screen is made again on
+    /// the way back from ranking. Nil (tests, screenshots): held here.
+    var memory: Binding<LogNightMemory>? = nil
+    @State private var ownMemory = LogNightMemory()
     /// Each night's draft, made once: going back to a date while it's still being read waits for the
     /// same one instead of looking everything up again.
     @State private var builds: [String: Task<AutoDraftModel, Never>] = [:]
@@ -685,16 +714,6 @@ struct LogNightView: View {
     @State private var photosLimited = false
     /// The places in the photos of the night's date.
     @StateObject private var photoSuggest = PhotoSuggestModel()
-    /// Best guesses you said weren't a stop, or changed to another place, by night: not offered again
-    /// from the same photos. Another night's photos of that place still are.
-    @State private var notStops: [String: [PhotoSuggestStop]] = [:]
-    /// What a night was filled in from, by night: how many photos ("from 14 photos"), and the calendar
-    /// event that named a stop, for the name chips.
-    private struct FilledFrom { var photoCount = 0; var eventTitle: String? = nil }
-    @State private var filledFrom: [String: FilledFrom] = [:]
-    /// What Lore had filled in on a night the date has since left, by that night: it comes back with it.
-    @State private var awayStops: [String: [StopDraft]] = [:]
-    @State private var awayFills: [String: LogNightFill] = [:]
     /// The stop just taken off, while Undo shows, and what `notStops` was told about it.
     private struct Removed { let undo: LogStopUndo<StopDraft>; let night: String; let said: PhotoSuggestStop? }
     @State private var removed: Removed? = nil
@@ -710,6 +729,29 @@ struct LogNightView: View {
     @State private var pageHeight: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    // `LogNightMemory`, wherever it's held.
+    private var held: Binding<LogNightMemory> { memory ?? $ownMemory }
+    private var tried: Set<String> {
+        get { held.wrappedValue.tried }
+        nonmutating set { held.wrappedValue.tried = newValue }
+    }
+    private var notStops: [String: [PhotoSuggestStop]] {
+        get { held.wrappedValue.notStops }
+        nonmutating set { held.wrappedValue.notStops = newValue }
+    }
+    private var filledFrom: [String: LogNightMemory.FilledFrom] {
+        get { held.wrappedValue.filledFrom }
+        nonmutating set { held.wrappedValue.filledFrom = newValue }
+    }
+    private var awayStops: [String: [StopDraft]] {
+        get { held.wrappedValue.awayStops }
+        nonmutating set { held.wrappedValue.awayStops = newValue }
+    }
+    private var awayFills: [String: LogNightFill] {
+        get { held.wrappedValue.awayFills }
+        nonmutating set { held.wrappedValue.awayFills = newValue }
+    }
 
     enum LogStopsSheet: Identifiable {
         case guess(String), add, replace(String), edit(String)
@@ -1328,7 +1370,7 @@ struct LogNightView: View {
                               photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count) + unread)
             d.bestGuess = s.asking
             d.guessAlternatives = s.alternatives
-            d.fill = s.isAdded ? nil : LogStopFill(night: night)
+            d.fill = s.fill(night: night)
             drafts.append(d)
         }
         // The date was changed while the photos were read: those stops are another night's.
@@ -1336,19 +1378,12 @@ struct LogNightView: View {
         tried.insert(night)
         draftingNight = nil
         guard flow.stops.isEmpty, !drafts.isEmpty else { return }
-        // What was already typed or chosen on the morning's draft.
-        var filled = LogNightFill(night: night)
-        if flow.title.isEmpty, !model.title.isEmpty {
-            flow.title = model.title
-            filled.title = model.title
-        }
-        if model.onlyMe, !flow.onlyMe {
-            flow.onlyMe = true
-            filled.onlyMe = true
-        }
-        if filled.title != nil || filled.onlyMe { flow.filled = filled }
-        filledFrom[night] = FilledFrom(photoCount: model.stops.reduce(0) { $0 + $1.photoIds.count },
-                                       eventTitle: model.stops.compactMap(\.eventTitle).first)
+        // What was already typed or chosen on the morning's draft. It's the person's, not Lore's, so it
+        // isn't in `filled`: another date keeps it.
+        if flow.title.isEmpty, !model.title.isEmpty { flow.title = model.title }
+        if model.onlyMe { flow.onlyMe = true }
+        filledFrom[night] = LogNightMemory.FilledFrom(photoCount: model.stops.reduce(0) { $0 + $1.photoIds.count },
+                                                      eventTitle: model.stops.compactMap(\.eventTitle).first)
         dropPins(drafts)
     }
 

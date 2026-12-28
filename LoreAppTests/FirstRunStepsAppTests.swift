@@ -124,6 +124,22 @@ final class FirstRunStepsAppTests: XCTestCase {
         XCTAssertFalse(again.nights.contains { $0.date == gone }, "taken off stays off")
     }
 
+    /// Regression (#412 review): a night taken off came back after Back to step 2 and another look.
+    func testANightTakenOffStaysOffAfterBack() async throws {
+        let store = try newStore()
+        let m = nights(5, store)
+        await m.find()
+        let gone = m.nights[1].date
+        m.remove(gone)
+        m.wentBack()
+        XCTAssertEqual(store.waiting(logged: []).dates, [], "none are added")
+        XCTAssertEqual(store.offer(logged: []), PastNightsOffer.none, "nor set aside")
+
+        let again = nights(5, store)
+        await again.find()
+        XCTAssertEqual(again.nights.map(\.date), m.nights.map(\.date).filter { $0 != gone })
+    }
+
     func testStartFreshBeforeALookThenTakingOneFromTheProfile() async throws {
         let store = try newStore()
         let m = nights(4, store, access: .notAsked)

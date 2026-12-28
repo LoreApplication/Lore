@@ -199,7 +199,7 @@ final class DynamicTypeLayoutTests: XCTestCase {
             ("Follow requests", AnyView(FollowRequestsView(isPresented: .constant(true)))),
             ("Who can see what", AnyView(NavigationStack {
                 WhoCanSeeView(privacy: AccountPrivacyModel(), trends: AnonymousTrendsModel(),
-                              autoLink: AutoLinkNightsModel())
+                              autoLink: AutoLinkNightsModel(), findable: FindableByNumberModel())
             })),
             ("Friend profile", AnyView(NavigationStack { FriendProfileView(ref: profile) })),
             ("Friend leaderboard", AnyView(FriendLeaderboardView(isPresented: .constant(true),

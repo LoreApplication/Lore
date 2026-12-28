@@ -162,7 +162,7 @@ public enum WhatsNewCatalog {
             features: [
                 // Lists redesign (#414).
                 WhatsNewFeature(symbol: "list.number", headline: "Your top 10, ranked",
-                                detail: "Your top bars, restaurants and clubs, ranked right on your Lists tab."),
+                                detail: "Your top bars, restaurants and clubs on your Lists tab, with a map you can open up."),
                 // #418.
                 WhatsNewFeature(symbol: "message", headline: "Text a night's link",
                                 detail: "Share a saved night: under Share, Text the link opens Messages with it."),
@@ -198,7 +198,7 @@ public enum WhatsNewCatalog {
             // The first two are the Lists redesign (PR #414): ship this only with it. It needs a
             // third highlight for everyone, something new in 1.1, before it can be registered.
             WhatsNewFeature(symbol: "list.number", headline: "Your top 10, ranked",
-                            detail: "Your top bars, restaurants and clubs, ranked right on your Lists tab."),
+                            detail: "Your top bars, restaurants and clubs on your Lists tab, with a map you can open up."),
             WhatsNewFeature(symbol: "hand.tap", headline: "Straight to the place",
                             detail: "On your Lists tab, tap any spot in your top 10 to open it."),
             // Due in 1.0.1 (PR #412), so only for people who go from 1.0 straight to 1.1.

@@ -25,7 +25,7 @@ For Noah, once the paid Apple Developer membership is active. About 20 minutes t
 - **External testers** (friends, up to 10,000): needs a short Beta App Review (usually under a day). Add a group under External Testing and paste the reviewer notes from `docs/app-store.md`.
 
 ## Before "Submit for Review"
-For 1.0, follow [launch-friday.md](launch-friday.md) step by step. The text and answers it uses are in [app-store.md](app-store.md).
+For 1.0, follow [archived launch-friday.md](https://github.com/LoreApplication/Lore/blob/125d373d694b4bd0abec5bf21c7b27213853eb01/docs/launch-friday.md) step by step. The text and answers it uses are in [app-store.md](app-store.md).
 
 ## Already configured in the project (no action)
 | Setting | Value |

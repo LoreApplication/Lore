@@ -388,6 +388,11 @@ public struct PlanMoment: Equatable, Sendable {
     public let now: Int?
     public let next: Int?
 
+    public init(now: Int?, next: Int?) {
+        self.now = now
+        self.next = next
+    }
+
     public static func at(_ date: Date, startsAt: Date?, stops: [InviteStop]) -> PlanMoment {
         guard let startsAt, date >= startsAt, date < startsAt.addingTimeInterval(12 * 3600), stops.count > 1,
               stops.allSatisfy({ $0.at != nil }) else { return PlanMoment(now: nil, next: nil) }

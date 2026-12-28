@@ -931,11 +931,12 @@ public struct NightPlan: Equatable, Sendable {
     }
 }
 
-/// Who can join a plan, the same rules as `join_plan` on the server
-/// (supabase/migrations/20261220120100_plan_joins.sql): only friends the plan was sent to (someone
-/// its owner follows, holding the link), never the owner, never across a block, never once it has
-/// expired. A join is only a suggestion: it pre-picks the person on "Who was there?" when you log
-/// the night, and you confirm who came. Nobody can add themselves to your night.
+/// Who can join a plan from 1.0 or 1.0.1, the same rules as `join_plan` on the server
+/// (supabase/migrations/20261220120100_plan_joins.sql): only someone its owner follows who holds the
+/// link, never the owner, never across a block, never once it has expired. From 1.1 whoever holds a
+/// plan's link can join (`PlanInvite`), so a join is only ever a suggestion: on "Who was there?" the
+/// people you follow are pre-picked (`preselected`), anyone else is there to tap, and you confirm who
+/// came. Nobody can add themselves to your night.
 public enum PlanJoinRules {
     public static func canJoin(joinerId: String, ownerId: String, ownerFollowsJoiner: Bool,
                                blockedEitherWay: Bool, expiresAt: Date, now: Date) -> Bool {
@@ -945,11 +946,14 @@ public enum PlanJoinRules {
     /// A plan link lasts this long (3 days), long enough for the night and the morning after.
     public static let lifetime: TimeInterval = 3 * 24 * 3600
 
-    /// The people to pre-pick on "Who was there?": the ones who joined, each once, minus anyone
-    /// already tagged. Still just a suggestion until you save.
-    public static func preselected(joinedIds: [String], alreadyTagged: Set<String>) -> [String] {
+    /// The people to pre-pick on "Who was there?": the ones who joined whom the plan's owner follows,
+    /// each once, minus anyone already tagged. A link can be passed on, so a stranger is never picked.
+    /// `followedIds` nil: it isn't known who the owner follows, so nobody is. Still just a suggestion
+    /// until you save.
+    public static func preselected(joinedIds: [String], followedIds: Set<String>?, alreadyTagged: Set<String>) -> [String] {
+        let followed = Set((followedIds ?? []).map { $0.lowercased() })
         var seen = Set(alreadyTagged.map { $0.lowercased() })
-        return joinedIds.filter { seen.insert($0.lowercased()).inserted }
+        return joinedIds.filter { followed.contains($0.lowercased()) && seen.insert($0.lowercased()).inserted }
     }
 
     /// A plan's title as `night_plans` takes it: 1 to 80 characters. Postgres counts code points, and

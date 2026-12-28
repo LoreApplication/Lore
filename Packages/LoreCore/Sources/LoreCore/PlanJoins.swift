@@ -378,7 +378,7 @@ public struct PlanSend: Equatable {
 
 // MARK: - Who was there
 
-/// Pre-picks the friends who joined your plan on "Who was there?" when you log that evening. Only
+/// Pre-picks the people you follow who joined your plan on "Who was there?" when you log that evening. Only
 /// a suggestion: nothing is on the night until you tap Done or Save, each person is offered once,
 /// and someone you took off is never picked again, however late the plan's joiners arrive.
 public struct PlanJoinPreselection: Equatable {
@@ -415,10 +415,10 @@ public struct PlanJoinPreselection: Equatable {
         unpicked.formUnion(Set(old.map { $0.lowercased() }).subtracting(new.map { $0.lowercased() }))
     }
 
-    /// Who to pick now: the joiners not offered before, not taken off, and not on the night
-    /// already. They count as offered from here on.
-    public mutating func picks(from joiners: [SBFriend], tagged: [SBFriend]) -> [SBFriend] {
-        let fresh = PlanJoinRules.preselected(joinedIds: joiners.map(\.id),
+    /// Who to pick now: the joiners you follow (`PlanJoinRules.preselected`) not offered before, not
+    /// taken off, and not on the night already. All of them count as offered from here on.
+    public mutating func picks(from joiners: [SBFriend], tagged: [SBFriend], followedIds: Set<String>?) -> [SBFriend] {
+        let fresh = PlanJoinRules.preselected(joinedIds: joiners.map(\.id), followedIds: followedIds,
                                               alreadyTagged: Set(tagged.map(\.id)).union(offered).union(unpicked))
         offered.formUnion(joiners.map { $0.id.lowercased() })
         return fresh.compactMap { id in joiners.first { $0.id == id } }

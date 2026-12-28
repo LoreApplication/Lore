@@ -339,8 +339,8 @@ extension InviteStop {
 
 extension FlowState {
     /// Your plan as last night's log: its name and stops, there to change. Lore filled them in, so they
-    /// go with the night's date like anything else it fills in (`LogDateChange`). Who was in is picked on
-    /// "Who was there?" (`PlanJoinPreselection`), and nobody is on the night until you save it.
+    /// go with the night's date like anything else it fills in (`LogDateChange`). Who was in is
+    /// on "Who was there?", the ones you follow picked (`PlanJoinPreselection`), and nobody is on the night until you save it.
     mutating func fill(from plan: SentPlan, calendar: Calendar = .current) {
         title = plan.title
         filled = LogNightFill(night: date, title: plan.title)

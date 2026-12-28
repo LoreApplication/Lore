@@ -1241,13 +1241,20 @@ struct WeekPlanSheet: View {
 
 /// Who joined the plans you sent for an evening, for "Who was there?" (`PlanJoinPreselection`).
 enum PlanJoinersFetch {
-    /// Empty signed out, or with no open plan for that evening: nobody is pre-picked. Nil when the
-    /// plans couldn't be read.
-    static func load(nightDate: String) async -> [SBFriend]? {
-        guard LaunchFlags.weekRhythm, let me = SupabaseAPI.shared.userId else { return [] }
+    struct Found {
+        var joiners: [SBFriend] = []
+        /// Who you follow: only they are pre-picked. Nil when it couldn't be read, so nobody is.
+        var followedIds: Set<String>?
+    }
+
+    /// Nobody signed out, or with no open plan for that evening. Nil when the plans couldn't be read.
+    static func load(nightDate: String) async -> Found? {
+        guard LaunchFlags.weekRhythm, let me = SupabaseAPI.shared.userId else { return Found() }
         guard let plans = try? await SupabaseAPI.shared.fetchMyPlans() else { return nil }
-        return PlanJoinPreselection.joiners(of: plans, nightDate: nightDate, ownerId: me,
-                                            blockedIds: SupabaseAPI.shared.blockedIds, now: Date())
+        let joiners = PlanJoinPreselection.joiners(of: plans, nightDate: nightDate, ownerId: me,
+                                                   blockedIds: SupabaseAPI.shared.blockedIds, now: Date())
+        guard !joiners.isEmpty else { return Found() }
+        return Found(joiners: joiners, followedIds: (try? await SupabaseAPI.shared.fetchFollowedIds()).map(Set.init))
     }
 }
 

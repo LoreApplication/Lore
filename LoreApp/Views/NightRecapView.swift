@@ -1091,7 +1091,7 @@ extension NightRecapView {
 
     @ViewBuilder
     func skyHeader(_ ev: Evening, moment: NightSkyMoment) -> some View {
-        let sky = moment.sky
+        let sky = NightSkyCache.sky(moment)
         switch fixture?.skyVariant ?? NightSkyVariant.current {
         case .print: skyPrint(ev, sky: sky, moment: moment)
         case .skyHeader: skyBigHeader(ev, sky: sky, moment: moment)

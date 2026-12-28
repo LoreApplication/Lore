@@ -813,7 +813,7 @@ struct NightInviteCard: View {
     /// has no sky to work out: plain stars on the dark ground.
     @ViewBuilder private var onSky: some View {
         if let moment = data.skyMoment {
-            NightSkyPanel(sky: moment.sky, slot: NightSkyCardVariant.c1Slot) { layers }
+            NightSkyPanel(sky: NightSkyCache.sky(moment), slot: NightSkyCardVariant.c1Slot) { layers }
         } else {
             layers.background(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {

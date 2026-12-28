@@ -593,7 +593,7 @@ struct NightSkyCardView: View {
     static var scale: CGFloat { ShareCardView.size.width / design.width }
 
     var body: some View {
-        let sky = moment.sky
+        let sky = NightSkyCache.sky(moment)
         NightSkyPanel(sky: sky, slot: NightSkyCardVariant.c1Slot) {
             ZStack(alignment: .topLeading) {
                 Color.clear.frame(width: Self.design.width, height: Self.design.height)

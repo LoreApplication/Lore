@@ -1,4 +1,5 @@
 import XCTest
+import LoreCore
 @testable import LoreApp
 
 /// A password-reset link opened while signed in. Cancel, or a link that doesn't work, must
@@ -13,7 +14,12 @@ final class PasswordResetSessionTests: XCTestCase {
     private let resetUid = "44444444-4444-4444-8444-444444444444"
     private let link = URL(string: PasswordResetLink.webLink + "?code=reset-code")!
 
+    /// The Home Screen widget's file, in a folder of this test's.
+    private var realWidget: WidgetSnapshotStore!
+
     override func setUp() async throws {
+        realWidget = HomeWidget.store
+        HomeWidget.store = try HomeWidgetAppTests.temporaryStore()
         session = .signedIn(uid, access: "old-access", refresh: "refresh-1",
                             also: ["push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"])
         // A reset was asked for on this phone.
@@ -32,6 +38,8 @@ final class PasswordResetSessionTests: XCTestCase {
         LocationManager.shared.visits = realVisits
         LocationManager.shared.clearPending()
         LogDraftStore.shared.clear()
+        HomeWidget.clear()
+        HomeWidget.store = realWidget
         session.end()
     }
 
@@ -64,6 +72,8 @@ final class PasswordResetSessionTests: XCTestCase {
         RankedCopies.record(source: "source-1", copy: "copy-1")
         LocationManager.shared.savePending(PendingVisit(placeName: "Signed-in account's bar", area: nil,
                                                         arrivalISO: "2026-12-10", arrivedAt: Date()))
+        HomeWidget.store.update { $0 = .example }
+        XCTAssertNotNil(HomeWidget.store.read())
         XCTAssertFalse(RankedCopies.all.isEmpty)
         XCTAssertNotNil(LocationManager.shared.pendingVisit)
     }
@@ -73,6 +83,7 @@ final class PasswordResetSessionTests: XCTestCase {
         XCTAssertNil(LocationManager.shared.pendingVisit, "the last account's pending visit", file: file, line: line)
         XCTAssertNil(UserDefaults.standard.data(forKey: "lore.pendingVisit"), file: file, line: line)
         XCTAssertFalse(LogDraftStore.shared.hasDraft, "the last account's half-logged night", file: file, line: line)
+        XCTAssertNil(HomeWidget.store.read(), "the last account's nights on the Home Screen", file: file, line: line)
     }
 
     /// A stub server: the reset link's user is `resetUser`, and the username lookup after the
@@ -259,6 +270,7 @@ final class PasswordResetSessionTests: XCTestCase {
         XCTAssertEqual(RankedCopies.copy(of: "source-1"), "copy-1")
         XCTAssertEqual(LocationManager.shared.pendingVisit?.placeName, "Signed-in account's bar")
         XCTAssertEqual(LogDraftStore.shared.savedDraft()?.title, "Signed-in account's half-logged night")
+        XCTAssertEqual(HomeWidget.store.read(), .example)
         XCTAssertEqual(auth.accountSwitches, 0)
         XCTAssertEqual(UserDefaults.standard.string(forKey: "push.deviceToken"), "device-token")
         XCTAssertTrue(requests("/rest/v1/device_tokens").isEmpty)

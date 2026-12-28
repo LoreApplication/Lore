@@ -205,6 +205,13 @@
 		CAFE0B12000000000000B106 /* CaveatBrush-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = CAFE0B12000000000000A106 /* CaveatBrush-OFL.txt */; };
 		5A4E00000000000000000008 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E00000000000000000007 /* LoreCore */; };
 		5A4E0000000000000000000E /* LoreShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5A4E0000000000000000000C /* LoreShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		31D6E7000000000000000008 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 31D6E7000000000000000007 /* LoreCore */; };
+		31D6E700000000000000000E /* LoreWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 31D6E700000000000000000C /* LoreWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		31D6E70000000000000000A1 /* HomeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31D6E70000000000000000B1 /* HomeWidget.swift */; };
+		31D6E70000000000000000A2 /* HomeWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31D6E70000000000000000B2 /* HomeWidgetView.swift */; };
+		31D6E70000000000000000A3 /* NightSkyPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31D6E70000000000000000B3 /* NightSkyPainter.swift */; };
+		31D6E70000000000000000C2 /* HomeWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31D6E70000000000000000B2 /* HomeWidgetView.swift */; };
+		31D6E70000000000000000C3 /* NightSkyPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31D6E70000000000000000B3 /* NightSkyPainter.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -236,6 +243,13 @@
 			remoteGlobalIDString = 5A4E00000000000000000003;
 			remoteInfo = LoreShare;
 		};
+		31D6E7000000000000000010 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5FC968301A2B41678751E23C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 31D6E7000000000000000003;
+			remoteInfo = LoreWidget;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -257,6 +271,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				5A4E0000000000000000000E /* LoreShare.appex in Embed Foundation Extensions */,
+				31D6E700000000000000000E /* LoreWidget.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -460,6 +475,10 @@
 		FACEA771000000000000A106 /* PlayfairDisplay-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = PlayfairDisplay-OFL.txt; sourceTree = "<group>"; };
 		CAFE0B12000000000000A106 /* CaveatBrush-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = CaveatBrush-OFL.txt; sourceTree = "<group>"; };
 		5A4E0000000000000000000C /* LoreShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LoreShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		31D6E700000000000000000C /* LoreWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LoreWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		31D6E70000000000000000B1 /* HomeWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWidget.swift; sourceTree = "<group>"; };
+		31D6E70000000000000000B2 /* HomeWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWidgetView.swift; sourceTree = "<group>"; };
+		31D6E70000000000000000B3 /* NightSkyPainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightSkyPainter.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -477,6 +496,14 @@
 				Info.plist,
 			);
 			target = 5A4E00000000000000000003 /* LoreShare */;
+		};
+		31D6E7000000000000000002 /* Exceptions for "LoreWidget" folder in "LoreWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				LoreWidget.entitlements,
+			);
+			target = 31D6E7000000000000000003 /* LoreWidget */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -505,6 +532,14 @@
 				5A4E00000000000000000002 /* Exceptions for "LoreShare" folder in "LoreShare" target */,
 			);
 			path = LoreShare;
+			sourceTree = "<group>";
+		};
+		31D6E7000000000000000001 /* LoreWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				31D6E7000000000000000002 /* Exceptions for "LoreWidget" folder in "LoreWidget" target */,
+			);
+			path = LoreWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -550,6 +585,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		31D6E7000000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				31D6E7000000000000000008 /* LoreCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -561,6 +604,7 @@
 				SIMUI0022FF7600100395BE1 /* LoreAppUITests.xctest */,
 				C11C00000000000000000003 /* LoreClip.app */,
 				5A4E0000000000000000000C /* LoreShare.appex */,
+				31D6E700000000000000000C /* LoreWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -670,6 +714,8 @@
 				5E0A1E000000000000000004 /* WhoWasThereAsk.swift */,
 				CDAA00020000000000000001 /* ShareCard.swift */,
 				5C7A0E5B1D0000000000A002 /* NightSkyView.swift */,
+				31D6E70000000000000000B3 /* NightSkyPainter.swift */,
+				31D6E70000000000000000B2 /* HomeWidgetView.swift */,
 				CD448A0C2FF7504400395BE1 /* SpotsView.swift */,
 				CB2500020000000000000002 /* YearInReviewView.swift */,
 				CDC240020000000000000001 /* NightSocial.swift */,
@@ -710,6 +756,7 @@
 				SIMUI00C2FF7600100395BE1 /* LoreAppUITests */,
 				C11C00000000000000000001 /* LoreClip */,
 				5A4E00000000000000000001 /* LoreShare */,
+				31D6E7000000000000000001 /* LoreWidget */,
 				CD2E67E32FF1DA47004A59CE /* Frameworks */,
 				021987877650470B91343AE3 /* Products */,
 			);
@@ -753,6 +800,7 @@
 				5E1F00000000000000000B01 /* ProfileShelfStore.swift */,
 				4F0F00000000000000000B01 /* HallOfFameStore.swift */,
 				B3A70002000000000000A002 /* OnThisDayPush.swift */,
+				31D6E70000000000000000B1 /* HomeWidget.swift */,
 				B3A70002000000000000A001 /* MapsImportModel.swift */,
 				CB3700020000000000000001 /* Leaderboard.swift */,
 				336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */,
@@ -845,6 +893,7 @@
 			dependencies = (
 				C11C00000000000000000032 /* PBXTargetDependency */,
 				5A4E0000000000000000000F /* PBXTargetDependency */,
+				31D6E700000000000000000F /* PBXTargetDependency */,
 			);
 			name = LoreApp;
 			packageProductDependencies = (
@@ -923,6 +972,29 @@
 			productReference = 5A4E0000000000000000000C /* LoreShare.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		31D6E7000000000000000003 /* LoreWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 31D6E7000000000000000009 /* Build configuration list for PBXNativeTarget "LoreWidget" */;
+			buildPhases = (
+				31D6E7000000000000000004 /* Sources */,
+				31D6E7000000000000000005 /* Frameworks */,
+				31D6E7000000000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				31D6E7000000000000000001 /* LoreWidget */,
+			);
+			name = LoreWidget;
+			packageProductDependencies = (
+				31D6E7000000000000000007 /* LoreCore */,
+			);
+			productName = LoreWidget;
+			productReference = 31D6E700000000000000000C /* LoreWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -944,6 +1016,9 @@
 						CreatedOnToolsVersion = 26.0;
 					};
 					5A4E00000000000000000003 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					31D6E7000000000000000003 = {
 						CreatedOnToolsVersion = 26.0;
 					};
 					SIMUI0012FF7600100395BE1 = {
@@ -973,6 +1048,7 @@
 				SIMUI0012FF7600100395BE1 /* LoreAppUITests */,
 				C11C00000000000000000010 /* LoreClip */,
 				5A4E00000000000000000003 /* LoreShare */,
+				31D6E7000000000000000003 /* LoreWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -1009,6 +1085,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		5A4E00000000000000000006 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		31D6E7000000000000000006 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -1149,6 +1232,9 @@
 				5E0A1E000000000000000003 /* WhoWasThereAsk.swift in Sources */,
 				CDAA00010000000000000001 /* ShareCard.swift in Sources */,
 				5C7A0E5B1D0000000000A001 /* NightSkyView.swift in Sources */,
+				31D6E70000000000000000A3 /* NightSkyPainter.swift in Sources */,
+				31D6E70000000000000000A2 /* HomeWidgetView.swift in Sources */,
+				31D6E70000000000000000A1 /* HomeWidget.swift in Sources */,
 				CD448A132FF7504400395BE1 /* AddFlow.swift in Sources */,
 				CD448A142FF7504400395BE1 /* EditProfileView.swift in Sources */,
 				CD448A152FF7504400395BE1 /* MorningDebriefView.swift in Sources */,
@@ -1228,6 +1314,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		31D6E7000000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				31D6E70000000000000000C2 /* HomeWidgetView.swift in Sources */,
+				31D6E70000000000000000C3 /* NightSkyPainter.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -1250,6 +1345,11 @@
 			isa = PBXTargetDependency;
 			target = 5A4E00000000000000000003 /* LoreShare */;
 			targetProxy = 5A4E00000000000000000010 /* PBXContainerItemProxy */;
+		};
+		31D6E700000000000000000F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 31D6E7000000000000000003 /* LoreWidget */;
+			targetProxy = 31D6E7000000000000000010 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1585,6 +1685,32 @@
 			};
 			name = Debug;
 		};
+		31D6E700000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = LoreWidget/LoreWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LoreWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Lore;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp.Widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
 		5A4E0000000000000000000B /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1602,6 +1728,32 @@
 				);
 				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp.Share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		31D6E700000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = LoreWidget/LoreWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LoreWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Lore;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1667,6 +1819,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		31D6E7000000000000000009 /* Build configuration list for PBXNativeTarget "LoreWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				31D6E700000000000000000A /* Debug */,
+				31D6E700000000000000000B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -1690,6 +1851,10 @@
 			productName = LoreCore;
 		};
 		5A4E00000000000000000007 /* LoreCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LoreCore;
+		};
+		31D6E7000000000000000007 /* LoreCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LoreCore;
 		};

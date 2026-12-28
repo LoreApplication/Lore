@@ -134,6 +134,7 @@ struct LoreApp: App {
                 await auth.claimPendingNight()
             } else {
                 // A log out cut short can have left this phone's push-token row on the server.
+                HomeWidget.clearIfSignedOut()
                 await PushManager.shared.finishPendingTokenDeleteAtLaunch()
             }
         }
@@ -187,6 +188,9 @@ struct LoreApp: App {
             // A plan a friend sent: joined once signed in (`PlanJoinHost`). A link cut short on the
             // way has no token, and is answered as a plan that isn't open.
             auth.pendingPlanToken = PlanLink.parse(url)?.token ?? ""
+        } else if let plan = PlanPageLink.planId(from: url) {
+            // A plan of yours, from the Home Screen widget.
+            if auth.isLoggedIn { PlanPageRouter.shared.planId = plan }
         } else if let place = IncomingLinks.mapsPlace(url) {
             // A place shared from Maps (lore://save…): "Save to Want to try" once signed in.
             Task { @MainActor in MapsSaveRouter.shared.open(place) }
@@ -292,6 +296,8 @@ struct LoreApp: App {
 ///   the real sky over Smalls at 1:20 AM (V4, `-dark`, then `-v2` and `-v3`), and `-moonless`
 ///   (Dinner at Dante, the moon not up yet). All on a sheet, as the app opens the night.
 /// - `story-card…` (`StoryCardShotScreen.screens`): the share card, full size.
+/// - `home-widget`, `home-widget-plan`, `home-widget-quiet` (and `-dark`): the Home Screen widget's
+///   picture, small and medium (`HomeWidgetShot`).
 /// - `share-card-sky` (and `-dark`): the older share card C1, the crawl's photo then its name on the sky.
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
@@ -796,6 +802,7 @@ struct ScreenshotHarness: View {
             case let name where StoryCardShotScreen.screens.contains(name):
                 // The share card itself (StoryCardView.swift).
                 StoryCardShotScreen(name: name)
+            case let name where HomeWidgetShot.screens.contains(name): HomeWidgetShot(name: name)
             case let name where WebTierShots.screens.contains(name):
                 // Your web grows with you: the page after logging and the import (WebMomentViews.swift).
                 WebTierShotScreen(name: name)

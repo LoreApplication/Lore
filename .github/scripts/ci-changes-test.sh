@@ -52,9 +52,11 @@ expect "true false true" Packages/LoreCore/Sources/LoreCore/Leaderboard.swift
 expect "true false true" Packages/LoreCore/Tests/LoreCoreTests/LeaderboardTests.swift
 expect "true false true" LoreApp.xcodeproj/project.pbxproj
 expect "true false true" LoreApp.xcodeproj/xcshareddata/xcschemes/LoreApp.xcscheme
+# The Home Screen widget: built with the app. Its picture is in LoreApp/Views, with the screenshots.
+expect "true false true" LoreWidget/LoreWidget.swift
 # Unknown new paths count as code.
 expect "true false true" Package.swift
-expect "true false true" LoreWidget/Widget.swift
+expect "true false true" LoreWatch/Watch.swift
 
 # Each pipeline's own files.
 expect "true false false" .github/workflows/swift.yml

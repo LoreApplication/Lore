@@ -742,6 +742,8 @@ final class AuthModel: ObservableObject {
         ExploreLeadStore.shared.clear()
         // The plans you sent and joined.
         WeekPlans.shared.clear()
+        // The nights and plans the Home Screen widget draws.
+        HomeWidget.clear()
         // A place shared from Maps that was still waiting to be shown.
         MapsSaveRouter.shared.request = nil
         // An invite link's unclaimed night: it was for whoever opened the link, not the next
@@ -767,6 +769,7 @@ final class AuthModel: ObservableObject {
         OwnProfileRouter.shared.request = nil
         EngagementRouter.shared.logNight = nil
         OnThisDayRouter.shared.nightId = nil
+        PlanPageRouter.shared.planId = nil
     }
 
     /// After delete account wiped every preference: what a new install gets once isn't due again.

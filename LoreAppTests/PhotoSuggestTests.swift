@@ -440,6 +440,51 @@ final class PhotoSuggestTests: XCTestCase {
         }
     }
 
+    private final class Steps: ObservableObject { @Published var ranking = false }
+    /// The form, gone while ranking and made again after it, as in the add flow.
+    private struct RankAndBack: View {
+        @ObservedObject var box: LiveBox
+        @ObservedObject var steps: Steps
+        let from: NightDraftSources
+        @State private var memory = LogNightMemory()
+        var body: some View {
+            VStack {
+                if steps.ranking {
+                    Text("Ranking")
+                } else {
+                    LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, photoSource: from, animatesIn: false,
+                                 memory: $memory)
+                }
+            }
+        }
+    }
+
+    /// Regression (#412 review): the form forgot which stops you took off once you'd been to ranking
+    /// and back, and a look at another date put them on the night again.
+    func testAStopTakenOffStaysOffAfterRankingAndBack() throws {
+        let box = saturdayBox()
+        let steps = Steps()
+        try ScreenElements.onScreen(XLLayoutProbe.flowPage(RankAndBack(box: box, steps: steps, from: try fillsSaturday()))) { root in
+            spin { !box.flow.stops.isEmpty }
+            spin(0.5) { false }
+            let on = ScreenElements.elements(in: root)
+            let x = try XCTUnwrap(ScreenElements.button("Remove Employees Only", in: on), "\(ScreenElements.labels(on))")
+            XCTAssertTrue(x.accessibilityActivate())
+            spin(0.5) { false }
+            XCTAssertEqual(box.flow.stops.count, 0)
+
+            steps.ranking = true
+            spin(0.5) { false }
+            steps.ranking = false
+            spin(0.5) { false }
+            box.flow.date = earlier
+            spin(1) { false }
+            box.flow.date = saturday
+            spin(2) { false }
+            XCTAssertEqual(box.flow.stops.count, 0, "taken off, and it came back after ranking")
+        }
+    }
+
     /// A stop stays Lore's until something about it is the person's.
     func testChangingAFilledInStopMakesItYours() {
         func changed(_ change: (inout StopDraft) -> Void) -> Bool? {

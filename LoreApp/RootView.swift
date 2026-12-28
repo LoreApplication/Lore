@@ -797,7 +797,8 @@ final class AppModel: ObservableObject {
     /// Nights whose first save is still on its way, and nights that have reached the server.
     /// "Who was there?" runs after the reveal, so its writes wait for the night to exist.
     private var syncingNights: Set<String> = []
-    private var syncedNights: Set<String> = []
+    /// Published: "Your followers can see this once it saves" changes when it has.
+    @Published private var syncedNights: Set<String> = []
     /// New nights whose insert hasn't run yet (it waits its turn in `rankWrites`). Their rows,
     /// and their stops' rows, are left out of rank writes that run before it: they'd match
     /// nothing on the server, and the night's own save sends them once it is there.
@@ -2287,6 +2288,22 @@ final class AppModel: ObservableObject {
 
     /// Who can see your nights, as the screens read it. Tests pass their own.
     var visibility = OwnNightVisibility.shared
+
+    /// Where one of your nights stands, for the line that says who can see it. Nil for a night that isn't
+    /// yours, or that has no id the server could know.
+    @MainActor
+    func nightStanding(_ id: String) -> NightStanding? {
+        guard let night = db.evenings[id] else { return nil }
+        switch visibility.mark(id) {
+        case .switching: return .switching
+        case .waiting: return .onlyMeWaiting
+        case .onlyMe: return .onlyMe
+        case .none:
+            // Before the screens have been told.
+            if let privacy = night.privacy { return privacy == .onlyMe ? .onlyMe : .onlyMeWaiting }
+            return isServerUUID(id) ? .shared(saved: !nightsNotYetSaved.contains(id)) : nil
+        }
+    }
 
     /// Why this night can't be switched right now, or nil.
     @MainActor

@@ -101,12 +101,16 @@ struct OnlyMeMenuItem: View {
     }
 }
 
-/// The switch with its one line: on Edit night, and on a night being logged.
+/// The switch, and who can see the night as it is now: on Edit night, and on a night being logged.
 struct OnlyMeRow: View {
     @Binding var isOn: Bool
-    var line = OnlyMeCopy.line
+    /// Nil on a night being logged: who will see it, for the way the switch is.
+    var line: String? = nil
     var isBusy = false
+    @ObservedObject private var account = MyAccountPrivacy.shared
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var words: String { line ?? NightAudience.logLine(onlyMe: isOn, isPrivateAccount: account.isPrivate) }
 
     var body: some View {
         // At the accessibility sizes the switch goes under the words, so they keep the width.
@@ -117,7 +121,7 @@ struct OnlyMeRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(OnlyMeCopy.title)
                     .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                Text(line)
+                Text(words)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -127,10 +131,11 @@ struct OnlyMeRow: View {
                 .labelsHidden()
                 .tint(Theme.accent)
                 .disabled(isBusy)
-                .accessibilityHint(line)
+                .accessibilityHint(words)
                 .accessibilityIdentifier("night.onlyMe.switch")
         }
         .frame(minHeight: Theme.minTarget)
+        .task { await account.refresh() }
     }
 }
 
@@ -138,24 +143,25 @@ struct OnlyMeRow: View {
 struct EditNightOnlyMe: View {
     @ObservedObject var model: AppModel
     let nightId: String
+    /// First names of the friends the server has on it; nil when that isn't known.
+    let tagged: [String]?
     @State private var request: OnlyMeRequest?
     @ObservedObject private var visibility = OwnNightVisibility.shared
+    @ObservedObject private var account = MyAccountPrivacy.shared
 
     var body: some View {
         let mark = visibility.mark(nightId)
         OnlyMeRow(isOn: Binding(get: { request?.on ?? (mark == .onlyMe || mark == .waiting) }, set: { on in
             // The switch taps by itself.
             request = OnlyMeRequest(nightId: nightId, on: on)
-        }), line: line(mark), isBusy: request != nil || mark == .switching || mark == .waiting)
+        }), line: line, isBusy: request != nil || mark == .switching || mark == .waiting)
             .onlyMeSwitch($request, model: model)
     }
 
-    private func line(_ mark: OwnNightVisibility.Mark) -> String {
-        switch mark {
-        case .none, .onlyMe: return OnlyMeCopy.line
-        case .switching: return OnlyMeCopy.switching
-        case .waiting: return OnlyMeCopy.waiting
-        }
+    private var line: String {
+        guard let standing = model.nightStanding(nightId) else { return OnlyMeCopy.notSaved }
+        return standing == .onlyMe ? OnlyMeCopy.line
+            : NightAudience.line(standing, isPrivateAccount: account.isPrivate, tagged: tagged)
     }
 }
 
@@ -252,15 +258,13 @@ enum OnlyMeFactsReader {
         async let tagAnswer = NightTagFetch.load(nightIds: [nightId])
         async let takeAnswer = friendsTakes(nightId)
         async let photoAnswer = SupabaseAPI.shared.friendsAddedPhotos(nightId: nightId)
+        await MyAccountPrivacy.shared.refresh()
         let (tags, takes, photos) = await (tagAnswer, takeAnswer, photoAnswer)
-        var facts = OnlyMeFacts(friendsAddedTakes: takes, friendsAddedPhotos: photos)
+        var facts = OnlyMeFacts(friendsAddedTakes: takes, friendsAddedPhotos: photos,
+                                isPrivateAccount: MyAccountPrivacy.shared.isPrivate)
         // Only the server knows everyone on it.
-        if case .loaded = tags { facts.tagged = model.friendsOn(nightId, fetch: tags).map(firstName) }
+        if case .loaded = tags { facts.tagged = model.friendsOn(nightId, fetch: tags).map(firstNameOrUsername) }
         return facts
-    }
-
-    private static func firstName(_ friend: SBFriend) -> String {
-        friend.shownName.split(separator: " ").first.map(String.init) ?? friend.username
     }
 
     private static func friendsTakes(_ nightId: String) async -> Bool {

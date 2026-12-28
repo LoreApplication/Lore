@@ -122,10 +122,10 @@ final class Audit335AuthTests: XCTestCase {
 
     /// With the switch off it still said "Turn this off and your nights won't count toward it."
     func testTheTrendsTextFollowsTheSwitch() {
-        XCTAssertTrue(AnonymousTrendsView.explanation(isOn: true).contains("Turn this off"))
-        let off = AnonymousTrendsView.explanation(isOn: false)
+        XCTAssertTrue(WhoCanSeeCopy.explore(isPrivateAccount: false, counts: true).contains("Turn this off"))
+        let off = WhoCanSeeCopy.explore(isPrivateAccount: false, counts: false)
         XCTAssertFalse(off.contains("Turn this off"))
-        XCTAssertTrue(off.contains("never names anyone"))
+        XCTAssertTrue(off.contains("never name anyone"))
         XCTAssertLessThanOrEqual(off.count, 200)
     }
 

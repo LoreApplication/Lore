@@ -805,7 +805,7 @@ struct LogNightView: View {
                     }
                     stopsSection
                     nameBlock
-                    if !flow.stops.isEmpty { onlyMeRow }
+                    onlyMeRow
                 }
                 .padding(.horizontal, LN.edge)
                 .padding(.bottom, Theme.spaceLG)
@@ -962,7 +962,7 @@ struct LogNightView: View {
         LNAddStopButton { sheet = .add }.padding(.vertical, 3)
     }
 
-    /// The one quiet choice about who sees it. Off is shared, as ever.
+    /// Who will see it, there from the start, and the one quiet choice about it. Off is shared, as ever.
     private var onlyMeRow: some View {
         OnlyMeRow(isOn: Binding(get: { flow.onlyMe }, set: { on in
             // The switch taps by itself. It's the person's choice from here on, on any date.

@@ -77,9 +77,11 @@ final class FirstTipsTests: XCTestCase {
         XCTAssertEqual(back, record)
     }
 
-    /// Who sees a night is said while logging one, with the switch's own name.
+    /// Who sees a night is said while logging one, with the switch's own name. Not "friends you tag": on
+    /// a private account they only see it if they follow you.
     func testTheLogTipSaysWhoSeesIt() {
-        for word in ["Followers", "tag", OnlyMeCopy.title] {
+        XCTAssertFalse(FirstTip.log.line.contains("tag"))
+        for word in ["Your followers", OnlyMeCopy.title] {
             XCTAssertTrue(FirstTip.log.line.contains(word), word)
         }
     }

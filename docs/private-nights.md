@@ -21,7 +21,7 @@ A night can be switched to **Only me**. Then only its owner can see it, and ever
 
 ## What the app does
 
-**Where it is.** One toggle, "Only me": in the ••• on your own night (feed card and page, night page, your nights) and on Edit night. While logging, one switch under the stops. Off, and shared, by default. It comes with a line saying nobody else sees the night, not even friends tagged on it.
+**Where it is.** One toggle, "Only me": in the ••• on your own night (feed card and page, night page, your nights) and on Edit night. While logging, one switch under the stops, there from the start. Off, and shared, by default. The line beside it says who can see the night the way the switch is now. Your night's page has the same line, and a tap on it asks to switch. The rules behind the words: [who-can-see-what.md](who-can-see-what.md).
 
 **Before it switches** it asks once. Going private names the friends tagged, and says when friends' takes or photos are on it. Going shared says who will see it. Offline, it says the same without names.
 

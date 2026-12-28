@@ -298,6 +298,34 @@ final class OnlyMeTests: XCTestCase {
         XCTAssertEqual(m.visibility.mark(new), .onlyMe)
     }
 
+    // MARK: The line that says who can see it
+
+    func testTheLineFollowsTheNight() async {
+        let server = Server()
+        server.nights = [old: false]
+        let m = launch(server)
+        XCTAssertEqual(m.nightStanding(old), .shared(saved: true))
+        XCTAssertNil(m.nightStanding("someone-elses"), "not one of yours: nothing to say")
+        m.visibility.beginSwitch(old)
+        XCTAssertEqual(m.nightStanding(old), .switching)
+        m.visibility.endSwitch(old)
+        _ = await m.setOnlyMe(old, true)
+        XCTAssertEqual(m.nightStanding(old), .onlyMe)
+    }
+
+    /// Offline, a new night isn't said to be on anyone's screen yet.
+    func testTheLineOnANightWaitingToSave() async {
+        let server = Server()
+        server.offline = true
+        let m = launch(server)
+        log(m, onlyMe: false)
+        await m.serverWritesDone()
+        await waitUntil { m.unsavedNights.contains(new) }
+        XCTAssertEqual(m.nightStanding(new), .shared(saved: false))
+        _ = await m.setOnlyMe(new, true)
+        XCTAssertEqual(m.nightStanding(new), .onlyMeWaiting, "it may have landed shared: never said to be private")
+    }
+
     // MARK: Switching a saved night
 
     func testSwitchingThereAndBack() async {

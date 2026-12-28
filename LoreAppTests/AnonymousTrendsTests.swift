@@ -3,8 +3,8 @@ import SwiftUI
 import LoreCore
 @testable import LoreApp
 
-/// Settings → Privacy → Data and privacy → Anonymous trends: `SupabaseAPI`'s read and write of
-/// `users.share_in_trends`, the screen's model, where the row sits, and the screens at XL text.
+/// Settings → Privacy → Who can see what → Anonymous trends: `SupabaseAPI`'s read and write of
+/// `users.share_in_trends`, the switch's model, where it sits, and the page at XL text.
 /// Offline: every request is answered from memory by this stub, never by Supabase.
 final class TrendsStub: URLProtocol {
     struct Seen {
@@ -305,82 +305,45 @@ final class AnonymousTrendsTests: XCTestCase {
     // MARK: Where it is, and what it says
 
     /// Launch (Dec 17): the switch is in the App Store build. Release runs with
-    /// `FeatureFlags.shipped`, which shows the Anonymous trends row; the flag can still pull it.
-    func testTheTrendsRowShipsInRelease() {
-        XCTAssertTrue(DataPrivacyView.showsTrends(.shipped))
-        XCTAssertTrue(DataPrivacyView.showsTrends(.allOn))
-        XCTAssertTrue(DataPrivacyView.showsTrends(), "tests run with the shipped flags")
+    /// `FeatureFlags.shipped`, which shows Anonymous trends; the flag can still pull it.
+    func testTheTrendsSwitchShipsInRelease() {
+        XCTAssertTrue(WhoCanSeeView.showsTrends(.shipped))
+        XCTAssertTrue(WhoCanSeeView.showsTrends(.allOn))
+        XCTAssertTrue(WhoCanSeeView.showsTrends(), "tests run with the shipped flags")
         var pulled = FeatureFlags.shipped
         pulled.anonymousTrends = false
-        XCTAssertFalse(DataPrivacyView.showsTrends(pulled))
+        XCTAssertFalse(WhoCanSeeView.showsTrends(pulled))
     }
 
-    func testAnonymousTrendsIsTheLastRowOfDataAndPrivacy() {
-        XCTAssertEqual(DataPrivacyView.rows.last, "Anonymous trends")
-        XCTAssertEqual(DataPrivacyView.rows.first, "Privacy Policy")
-    }
-
-    /// Ben (Dec 16): the rows look like every other Settings row. Each has an icon, and Anonymous
-    /// trends uses the same one as its switch.
-    func testEveryDataAndPrivacyRowHasAnIcon() {
-        XCTAssertEqual(DataPrivacyView.rowIcons.count, DataPrivacyView.rows.count)
-        for (title, icon) in zip(DataPrivacyView.rows, DataPrivacyView.rowIcons) {
-            XCTAssertFalse(icon.isEmpty, "\(title) has no icon")
-            XCTAssertNotNil(UIImage(systemName: icon), "\(title): \(icon) isn't an SF Symbol")
-        }
-        XCTAssertEqual(DataPrivacyView.rowIcons.last, AnonymousTrendsView.icon)
-    }
-
-    /// Each Data and privacy row is sized like a one-line sibling row on Settings ("Blocked
-    /// people") with the same icon: same font, same icon, nothing smaller or quieter. At standard
-    /// text both are one line, so they're the same height. At XL the icon sits above the title and a
-    /// longer title wraps (as "Anonymous trends" does), so the row is at least the sibling's height,
-    /// never less. (The sibling has the row's own icon because at XL each SF Symbol has its own
-    /// height.) And it fits the phone's width, so nothing is cut short.
-    func testDataAndPrivacyRowsMatchSettingsRows() {
-        let rowWidth = XLLayoutProbe.phone.width - 2 * 36
-        for size in [DynamicTypeSize.large, .accessibility3] {
-            for index in DataPrivacyView.rows.indices {
-                let title = DataPrivacyView.rows[index]
-                let sibling = XLLayoutProbe.fittingSize(
-                    SettingsNavLabel(title: "Blocked people", icon: DataPrivacyView.rowIcons[index]),
-                    width: rowWidth, size: size)
-                let row = XLLayoutProbe.fittingSize(DataPrivacyView.rowLabel(index), width: rowWidth, size: size)
-                if size.isAccessibilitySize {
-                    XCTAssertGreaterThanOrEqual(row.height, sibling.height - 1, "\(title) at \(size)")
-                } else {
-                    XCTAssertEqual(row.height, sibling.height, accuracy: 1, "\(title) at \(size)")
-                }
-                XCTAssertLessThanOrEqual(row.width, rowWidth + 1, "\(title) at \(size)")
-            }
-        }
-    }
-
-    func testCopyIsShortAndPlain() {
-        XCTAssertEqual(AnonymousTrendsView.rowTitle, "Anonymous trends")
-        XCTAssertEqual(AnonymousTrendsView.toggleTitle, "Include my nights")
-        XCTAssertTrue(AnonymousTrendsView.explanation.contains("never names anyone"))
-        XCTAssertLessThanOrEqual(AnonymousTrendsView.explanation.count, 200, "a short explanation, not a page")
+    /// The profile's Top % sheet says where the switch is by this name.
+    func testItsNameAndIcon() {
+        XCTAssertEqual(AnonymousTrendsModel.title, "Anonymous trends")
+        XCTAssertTrue(FriendCityRankCopy.explainer.contains(AnonymousTrendsModel.title))
+        XCTAssertNotNil(UIImage(systemName: AnonymousTrendsModel.icon))
     }
 
     // MARK: XL text
 
-    /// At AX3 the switch goes under its title, so nothing sits beside "Include my nights".
+    /// At AX3 the switch goes under its title, so nothing sits beside "Anonymous trends".
     func testSwitchTitleHasTheWholeWidthAtXL() {
-        let title = AnonymousTrendsView.toggleTitle
-        let label = XLLayoutProbe.fittingSize(SettingsRowLabel(title: title, icon: "chart.line.uptrend.xyaxis"),
+        let title = AnonymousTrendsModel.title
+        let label = XLLayoutProbe.fittingSize(SettingsRowLabel(title: title, icon: AnonymousTrendsModel.icon),
                                               width: .greatestFiniteMagnitude, size: .accessibility3)
         let text = XLLayoutProbe.fittingSize(Text(title), width: .greatestFiniteMagnitude, size: .accessibility3)
         XCTAssertEqual(label.width, text.width, accuracy: 1)
         XCTAssertTrue(SettingsView.toggleStacks(at: .accessibility3))
     }
 
-    /// Both screens scroll up and down only at XL: nothing runs off the side of the phone.
+    /// The pages scroll up and down only at XL: nothing runs off the side of the phone.
     func testScreensFitThePhoneWidthAtXL() {
         let fixed = model(true)
         let screens: [(String, AnyView)] = [
-            ("Data and privacy", AnyView(NavigationStack { DataPrivacyView() })),
-            ("Anonymous trends", AnyView(NavigationStack { AnonymousTrendsView(model: fixed) })),
+            ("Who can see what", AnyView(NavigationStack {
+                WhoCanSeeView(privacy: AccountPrivacyModel(), trends: fixed, autoLink: AutoLinkNightsModel())
+            })),
+            ("Nights you're on", AnyView(NavigationStack {
+                NightsYoureOnView(fetch: { [NightYoureOn(id: "a", title: nil, date: nil, owner: "Sam")] })
+            })),
         ]
         for (name, screen) in screens {
             for size in [DynamicTypeSize.large, .accessibility3] {

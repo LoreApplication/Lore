@@ -38,11 +38,16 @@ public struct OnlyMeFacts: Equatable, Sendable {
     public var tagged: [String]?
     public var friendsAddedTakes: Bool
     public var friendsAddedPhotos: Bool
+    /// Your account is private: a friend tagged on your night only sees it if they follow you. Nil
+    /// when it isn't known.
+    public var isPrivateAccount: Bool?
 
-    public init(tagged: [String]? = nil, friendsAddedTakes: Bool = false, friendsAddedPhotos: Bool = false) {
+    public init(tagged: [String]? = nil, friendsAddedTakes: Bool = false, friendsAddedPhotos: Bool = false,
+                isPrivateAccount: Bool? = nil) {
         self.tagged = tagged
         self.friendsAddedTakes = friendsAddedTakes
         self.friendsAddedPhotos = friendsAddedPhotos
+        self.isPrivateAccount = isPrivateAccount
     }
 }
 
@@ -77,11 +82,20 @@ public enum OnlyMeCopy {
         if let added = added(facts) {
             parts.append("The \(added) friends added stay on it, and come back if you share it again.")
         }
+        parts.append(sentLinks)
         return parts.joined(separator: " ")
     }
 
+    /// A link is a copy (docs/night-link.md): one already sent keeps what it carries.
+    static let sentLinks = "A link you've already sent may still show its name and places."
+
     private static func goingShared(_ facts: OnlyMeFacts) -> String {
         let followers = "The people who follow you will see it"
+        guard facts.isPrivateAccount == false else {
+            // A private account's night is only for its followers, tagged on it or not.
+            return facts.tagged?.isEmpty == true ? followers + "."
+                : followers + ". Friends tagged on it will too, if they follow you."
+        }
         guard let tagged = facts.tagged else { return followers + ", and anyone tagged on it." }
         guard let names = names(tagged) else { return followers + "." }
         return followers + ", and so will \(names), tagged on it."

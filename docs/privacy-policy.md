@@ -49,7 +49,7 @@ To operate core features (logging, ranking, feed, sharing, follows), to find and
 
 ## How it's shared
 - **With other users:**
-  - Your nights, with their stops, photos, rankings, tags, reactions, comments and whether they're in your Hall of Fame, are shown to people who follow you and people tagged on them. If your account is private, new followers need your OK first. A night set to Only me is shown only to you.
+  - Your nights, with their stops, photos, rankings, tags, reactions, comments and whether they're in your Hall of Fame, are shown to people who follow you and people tagged on them (if your account is private, only tagged people who follow you). When someone else adds you to a night they share, their followers can see you were there, whatever your own account is; you can take yourself off. If your account is private, new followers need your OK first. A night set to Only me is shown only to you.
   - If you share a night's link, anyone who has it can see a short version of the night: its title and date, its stops with their times and map spots, and the first names (or usernames) of people who were there. People with private accounts are never named. A friend's home shows only as "A private place". In the App Clip, the link can also show the night's cover photo. Rankings and your other photos aren't in it.
   - Any signed-in Lore user can see your name, @username, profile photo, bio and taste tags, and whether your account is private.
   - When you block someone, each of you stops seeing the other's nights, tags, reactions, comments and Hall of Fame.

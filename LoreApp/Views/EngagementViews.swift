@@ -540,5 +540,5 @@ struct SuggestedFollowsListView: View {
 }
 
 // Settings → Anonymous trends: #198's screen here (preview card, impact line, "Turn off?" sheet)
-// gave way to the plain switch in SettingsView.swift (`DataPrivacyView`, `AnonymousTrendsView`).
-// Ben (Dec 15): buried under Privacy → Data and privacy, no prompts.
+// gave way to the plain switch on Who can see what (`WhoCanSeeView`).
+// Still no prompts (Ben, Dec 15).

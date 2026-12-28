@@ -342,6 +342,8 @@ struct AddedNightSheet: View {
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.spaceXS)
+                OnFriendsNightLine(owner: night.ownerName) { confirmLeave = true }
+                    .padding(.top, Theme.spaceMD)
                 // One tap and your take is on the night. "Add your side" below is still your own copy.
                 NightTakesPanel(nightId: night.nightId, role: .onNight,
                                 hasRanked: RankedCopies.copy(of: night.nightId) != nil, topPadding: Theme.spaceLG,

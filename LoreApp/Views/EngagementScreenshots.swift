@@ -67,7 +67,7 @@ final class FakeEngagementService: EngagementService {
 ///   People you might know after the second, and a second place card further down.
 /// - `engage-were-you-out`: "Were you out?" at the top of the feed.
 /// - `engage-suggested`, `engage-suggested-all`: the People-you-might-know row and full list.
-/// - Anonymous trends is shot as `settings-trends`, `settings-trends-off` (#267's switch).
+/// - Anonymous trends is shot on `who-can-see` (#267's switch).
 /// - `engage-last-night`: what the friends-went-out card opens.
 enum EngagementShots {
     static let screens = ["engage-feed-core", "engage-feed", "engage-were-you-out",

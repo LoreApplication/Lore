@@ -383,7 +383,7 @@ struct ImportSourcesView: View {
     /// the phone only with a night you keep ("9 photos will be added" on its card).
     static let photosDetail = "When and where you took photos from the afternoon on, and any signs in them. They stay on your phone until you keep a night."
     static let subtitle = "Lore can suggest nights out from \(lookbackLabel(months: NightImportConfig.standard.lookbackStepMonths)), and further back if it finds only a few. You pick which ones to keep."
-    static let privacyNote = "Lore looks through these on your phone. It asks Apple Maps which evening spots were bars or restaurants, and to name the places on the night you're looking at and the next two. Nothing is saved to Lore until you keep a night and rank it. Then your followers can see it, like any night you log."
+    static let privacyNote = "Lore looks through these on your phone. It asks Apple Maps which evening spots were bars or restaurants, and to name the places on the night you're looking at and the next two. Nothing is saved to Lore until you keep a night and rank it. Then your followers can see it, unless you turn on Only me."
 
     let calendar: ImportAccess
     let photos: ImportAccess
@@ -535,7 +535,7 @@ struct ImportCardView: View {
     static let chooseAction = "Choose"
     static let preparingAction = "Getting your photos…"
     static let sameTake = "Same take as the night"
-    static let calendarNameNote = "This is the name in your calendar. Your followers will see it, so change it if you like."
+    static let calendarNameNote = "This is the name in your calendar. It becomes the night's name, so change it if you like."
     /// The map's height, and at accessibility text sizes, where the list needs the room. Any
     /// shorter and the pins of stops a block apart cover each other.
     static let mapHeight: CGFloat = 236

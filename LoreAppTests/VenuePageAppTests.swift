@@ -98,13 +98,16 @@ final class VenuePageAppTests: XCTestCase {
         return store
     }
 
-    private func labels(_ venues: VenueStore) throws -> [String] {
+    private func labels(_ venues: VenueStore) async throws -> [String] {
+        // Read first, as the page's own task does: the elements are read before it could answer.
+        let placeNights = nights()
+        await placeNights.refresh()
         let wantToTry = WantToTryModel()
         wantToTry.fetch = { [] }
         let lists = UserListsModel()
         lists.live = false
         let page = PlaceSheet(place: place, model: AppModel(), isPresented: .constant(true), wantToTry: wantToTry,
-                              lists: lists, placeNights: nights(), venues: venues)
+                              lists: lists, placeNights: placeNights, venues: venues)
         var found: [String] = []
         try ScreenElements.read(page) { found = ScreenElements.labels($0) }
         return found
@@ -113,7 +116,7 @@ final class VenuePageAppTests: XCTestCase {
     func testAVenuesPageHasItsDetailsAndYourFriendsNightStays() async throws {
         let store = store([juniper])
         await store.refresh()
-        let found = try labels(store)
+        let found = try await labels(store)
         XCTAssertTrue(found.contains("Book a table"), "\(found)")
         XCTAssertTrue(found.contains("Every day, 5 PM to 2 AM"), "\(found)")
         XCTAssertTrue(found.contains(VenuePage.sourceLine(juniper)), "\(found)")
@@ -132,7 +135,7 @@ final class VenuePageAppTests: XCTestCase {
     func testAnyOtherPlaceIsAsItWas() async throws {
         let store = store([])
         await store.refresh()
-        let found = try labels(store)
+        let found = try await labels(store)
         XCTAssertTrue(found.contains(PlacePage.mapsTitle), "\(found)")
         for title in [VenuePage.hoursTitle, VenuePage.goesWithTitle, "Book a table"] {
             XCTAssertFalse(found.contains(title), "\(title): \(found)")

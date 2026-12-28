@@ -3,7 +3,7 @@
 -- Joining with the invite code of someone whose account is private sends them a follow request, as
 -- following them in the app does. Before, it made the follow straight away. Their OK decides now.
 --
--- NOT APPLIED. Apply it by hand, as postgres. It replaces one function, public.redeem_invite, and
+-- Applied to live Dec 28, 2026 (version 20261228211152). It replaces one function, public.redeem_invite, and
 -- touches no table, row, policy, trigger or grant. Safe for 1.0 and 1.0.1: same name, argument and
 -- true/false answer. Safe to run again. Starts from its definition in
 -- 20261222130000_supabase_security_perf_audit.sql (the guard checks that it is the one here).

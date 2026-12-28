@@ -514,8 +514,8 @@ final class WhatsNewCatalogTests: XCTestCase {
 
 // MARK: - 1.1
 
-/// 1.0 is out and 1.0.1 is a patch: neither shows a popup. The 1.1 popup is a draft until the
-/// Version is bumped to 1.1.
+/// The 1.1 popup is a draft until the Version is bumped to 1.1. 1.0.1 has its own popup
+/// (`WhatsNewLore101Tests`).
 final class WhatsNewLore11Tests: XCTestCase {
     private var defaults: UserDefaults!
     private var suite: String!
@@ -586,24 +586,19 @@ final class WhatsNewLore11Tests: XCTestCase {
                         "On your Lists tab, tap any spot in your top 10 to open it."])
     }
 
-    func testNothingInTheCatalogIsDueBefore11() {
-        XCTAssertTrue(WhatsNewCatalog.releases.allSatisfy { ($0.appVersion ?? AppVersion(0)) >= AppVersion(1, 1) })
+    func testNothingInTheCatalogIsDueBefore101() {
+        // 1.0 is the first App Store version. 1.0.1 is the first with a popup.
+        XCTAssertTrue(WhatsNewCatalog.releases.allSatisfy { ($0.appVersion ?? AppVersion(0)) >= AppVersion(1, 0, 1) })
     }
 
-    func testNothingShowsOn10Or101() {
+    func testNothingShowsOn10() {
         for releases in [nil, [registered]] as [[WhatsNewRelease]?] {
             defaults.removePersistentDomain(forName: suite)
-            // An account that already had Lore.
             store.save(WhatsNewState(lastSeenVersion: "1.0"), userId: existing)
             assertNothing("1.0", releases, existing)
-            assertNothing("1.0.1", releases, existing)
-            XCTAssertEqual(store.state(userId: existing), WhatsNewState(lastSeenVersion: "1.0.1"))
-            // Fresh installs, on either version.
-            for version in ["1.0", "1.0.1"] {
-                defaults.removePersistentDomain(forName: suite)
-                assertNothing(version, releases, fresh)
-                assertNothing(version, releases, fresh)
-            }
+            defaults.removePersistentDomain(forName: suite)
+            assertNothing("1.0", releases, fresh)
+            assertNothing("1.0", releases, fresh)
         }
     }
 
@@ -649,5 +644,93 @@ final class WhatsNewLore11Tests: XCTestCase {
     func testFreshInstallOn11SeesNothing() {
         assertNothing("1.1", [registered], fresh)
         assertNothing("1.1.1", [registered], fresh)
+    }
+}
+
+// MARK: - 1.0.1
+
+/// 1.0.1 is the first update after 1.0, and the first with a What's New popup. People who had 1.0
+/// see it once. A fresh install of 1.0.1, or a new account, sees nothing.
+final class WhatsNewLore101Tests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suite: String!
+    private let existing = "0de00000-0000-4000-8000-0000000000c1"
+    private let fresh = "0de00000-0000-4000-8000-0000000000c2"
+    private let open = WhatsNewDecisionTests.open
+    private static let headlines = [
+        "Your top 10, ranked", "Text a night's link", "Change a stop's place",
+        "Delete a saved photo", "Take a stop off",
+    ]
+
+    override func setUp() {
+        super.setUp()
+        suite = "whats-new-101-tests-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        super.tearDown()
+    }
+
+    private var store: WhatsNewStore { WhatsNewStore(defaults: defaults) }
+
+    /// The shipped catalog, as the app builds its evaluator.
+    private func app(_ version: String) -> WhatsNewEvaluator {
+        WhatsNewEvaluator(store: store, currentVersion: version)
+    }
+
+    private func assertNothing(_ version: String, _ userId: String,
+                               file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(app(version).hasPending(userId: userId), version, file: file, line: line)
+        XCTAssertNil(app(version).check(userId: userId, gate: open), version, file: file, line: line)
+    }
+
+    func testCatalogRegisters101() {
+        XCTAssertEqual(WhatsNewCatalog.problems(in: WhatsNewCatalog.releases), [])
+        let r = WhatsNewCatalog.releases.first { $0.id == "lore-1.0.1" }
+        XCTAssertEqual(r?.appVersion, AppVersion(1, 0, 1))
+        XCTAssertEqual(r?.features.map(\.headline), Self.headlines)
+        XCTAssertTrue(r?.features.allSatisfy { $0.onlyIfLastSeenBelow == nil } ?? false,
+                      "everyone coming from 1.0 sees all five")
+        XCTAssertEqual(WhatsNewCatalog.preview.id, "lore-1.0.1")
+    }
+
+    func testUpgradeFrom10ShowsItOnce() {
+        // 1.0 saved this account's version when it opened (1.0 shipped the What's New tracking).
+        store.save(WhatsNewState(lastSeenVersion: "1.0"), userId: existing)
+        app("1.0.1").recordVersion(userId: existing)
+        XCTAssertTrue(app("1.0.1").hasPending(userId: existing))
+        guard let shown = app("1.0.1").check(userId: existing, gate: open) else {
+            return XCTFail("1.0 to 1.0.1 should show the popup")
+        }
+        XCTAssertEqual(shown.release.id, "lore-1.0.1")
+        XCTAssertEqual(shown.release.features.map(\.headline), Self.headlines)
+        XCTAssertEqual(shown.release.appVersion?.description, "1.0.1")
+        app("1.0.1").dismissed(shown, userId: existing)
+        assertNothing("1.0.1", existing)
+        // Opening again, and a later patch, don't show it again.
+        assertNothing("1.0.1", existing)
+        assertNothing("1.0.2", existing)
+    }
+
+    func testUpgradeWaitsForACalmMomentAndStaysDue() {
+        store.save(WhatsNewState(lastSeenVersion: "1.0"), userId: existing)
+        let busy = WhatsNewGate(signedIn: true, onboardingDone: true, appActive: true, somethingPresented: true)
+        XCTAssertNil(app("1.0.1").check(userId: existing, gate: busy))
+        XCTAssertNotNil(app("1.0.1").check(userId: existing, gate: open), "still due at the next calm moment")
+    }
+
+    func testFreshInstallOn101SeesNothing() {
+        app("1.0.1").recordVersion(userId: fresh)
+        assertNothing("1.0.1", fresh)
+        assertNothing("1.0.1", fresh)
+        XCTAssertEqual(store.state(userId: fresh)?.seenReleaseIds, ["lore-1.0.1"])
+    }
+
+    func testAccountThatAlreadyOpened101SeesNothing() {
+        // A tester who opened a 1.0.1 build before this popup was added.
+        store.save(WhatsNewState(lastSeenVersion: "1.0.1"), userId: existing)
+        assertNothing("1.0.1", existing)
     }
 }

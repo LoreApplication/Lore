@@ -152,11 +152,39 @@ public enum WhatsNewCatalog {
     /// `swift test --package-path Packages/LoreCore` then checks it (`WhatsNewCatalogTests`): a
     /// unique id, a version that parses and is newer than the entry before it, and short copy.
     /// Preview it with the `whats-new` screenshot screen (it shows the newest entry here).
-    public static let releases: [WhatsNewRelease] = []
+    public static let releases: [WhatsNewRelease] = [
+        // Lore 1.0.1, the first update after 1.0. Everyone updating from 1.0 sees these five.
+        WhatsNewRelease(
+            id: "lore-1.0.1",
+            version: "1.0.1",
+            title: "What's new in Lore",
+            subtitle: "A few things we built for your next night out.",
+            features: [
+                // Lists redesign (#414).
+                WhatsNewFeature(symbol: "list.number", headline: "Your top 10, ranked",
+                                detail: "Your top bars, restaurants and clubs, ranked right on your Lists tab."),
+                // #418.
+                WhatsNewFeature(symbol: "message", headline: "Text a night's link",
+                                detail: "Share a saved night: under Share, Text the link opens Messages with it."),
+                // #418: on a stop's sheet while logging. Changing a saved stop's place needs the server.
+                WhatsNewFeature(symbol: "mappin.and.ellipse", headline: "Change a stop's place",
+                                detail: "Logging a night, open a stop and tap Change place. It keeps its time and photos."),
+                // #418.
+                WhatsNewFeature(symbol: "trash", headline: "Delete a saved photo",
+                                detail: "Open a photo on your own night and tap Delete photo to take it off."),
+                // #412.
+                WhatsNewFeature(symbol: "xmark.circle", headline: "Take a stop off",
+                                detail: "Logging a night, each stop has its own X, with Undo if you slip."),
+            ]),
+    ]
 
     /// The 1.1 popup, still being written. NOT in `releases`, so no one can be shown it: the live
-    /// rules read only `releases`. It's here so the sheet can be reviewed on the `whats-new`
-    /// screenshot screen.
+    /// rules read only `releases`. Since 1.0.1 is registered, the `whats-new` screenshot screen
+    /// shows 1.0.1, not this draft.
+    ///
+    /// Its Lists highlights ("Your top 10, ranked", "Straight to the place") and its two 1.0.1
+    /// highlights shipped in 1.0.1, and 1.0.1 now has its own popup. Before 1.1 ships, rewrite this
+    /// draft around what's new in 1.1.
     ///
     /// To ship it, in the PR that bumps the Version to 1.1 (docs/whats-new.md, "1.1"): check that
     /// every highlight is in that build and that the last two shipped in 1.0.1, then move it into
@@ -199,8 +227,8 @@ public enum WhatsNewCatalog {
                             detail: "A new #1 night gets the moment it deserves."),
         ])
 
-    /// What the screenshot screen and a Debug preview show: the newest registered release, or
-    /// `lore11Draft` while there is none. Every highlight shows there, conditional ones too.
+    /// What the screenshot screen and a Debug preview show: the newest registered release (1.0.1
+    /// now), or `lore11Draft` if none is registered. Every highlight shows there, conditional ones too.
     public static var preview: WhatsNewRelease { releases.last ?? lore11Draft }
 
     /// Copy limits, so the sheet stays short and fits at large text sizes.

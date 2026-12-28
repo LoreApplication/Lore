@@ -1,6 +1,6 @@
 # What's New: the popup after a big update
 
-When Lore ships a **big update** (a new App Store version with features worth telling people about), people who already had Lore see one clean "What's new" sheet the first time they open the updated app. **Patches and small fixes show nothing.** Lore 1.0 ships with no popups at all.
+When Lore ships a **big update** (a new App Store version with features worth telling people about), people who already had Lore see one clean "What's new" sheet the first time they open the updated app. **Patches and small fixes show nothing.** Lore 1.0 shipped with no popups at all.
 
 - **To ship a big update with a popup:** follow the [release checklist](#release-checklist-a-big-update-with-a-whats-new-popup) below. It's one entry in one file.
 - **To ship a patch or a small update:** do nothing. No entry means no popup.
@@ -15,30 +15,27 @@ When Lore ships a **big update** (a new App Store version with features worth te
 
 ---
 
+## 1.0.1: registered
+
+1.0.1 is the first update after 1.0, and the first with a What's New popup: `lore-1.0.1`, version `1.0.1`, in `WhatsNewCatalog.releases`. Xcode's Version is already 1.0.1 (build 2), and 1.0.1 hasn't been uploaded to Apple, so everyone updating comes from 1.0.
+
+1.0 shipped the What's New tracking with an empty catalog, and saved each signed-in account's version (`recordVersion` in `RootView`). So an account that used 1.0 has `lastSeenVersion` "1.0", and opening 1.0.1 shows this popup once, at a calm moment. A fresh install of 1.0.1, or a new account, has nothing saved and gets the baseline instead: no popup. An account that already opened a 1.0.1 build has "1.0.1" saved and sees nothing.
+
+| Highlight | From |
+|---|---|
+| **Your top 10, ranked** | Lists redesign, [#414](https://github.com/LoreApplication/Lore/pull/414) |
+| **Text a night's link** | [#418](https://github.com/LoreApplication/Lore/pull/418): "Text the link" under Share on a saved night |
+| **Change a stop's place** | #418: "Change place" on a stop's sheet while logging, which keeps its time and photos. Changing a stop on an already saved night needs the `change_stop_place` migration, so the copy only talks about logging. |
+| **Delete a saved photo** | #418: "Delete photo" in the photo viewer on your own night |
+| **Take a stop off** | [#412](https://github.com/LoreApplication/Lore/pull/412): each stop's X and Undo while logging |
+
+All five are for everyone. The `whats-new` screenshot screens show this release now.
+
 ## 1.1: drafted, not registered
 
-As of Dec 27, 2026 the catalog is still empty. 1.0 is out, and 1.0.1 is a patch with no popup. The 1.1 copy is `WhatsNewCatalog.lore11Draft` in `WhatsNew.swift`. The live rules never read it, and the `whats-new` screenshot screens show it.
+The 1.1 copy is still `WhatsNewCatalog.lore11Draft`, not in `releases`. Its highlights were written before the 1.1 work moved into 1.0.1: the two Lists ones and the two 1.0.1 ones ("Take a stop off", "Your bio, on your card") all ship in 1.0.1, which now has its own popup. **Rewrite the draft around what's new in 1.1 before registering it**, and don't repeat 1.0.1's highlights. The earlier notes about a third highlight for everyone still apply: at least three must be for everyone.
 
-It has four highlights: two real 1.1 Lists ones for everyone, then two only for people who skipped 1.0.1. **It can't be registered yet:** it needs a third highlight for everyone, about something genuinely new in 1.1. Until then `problems(in:)` reports it as short. It also stays unregistered until the Version is bumped to 1.1.
-
-| Highlight | Who sees it | Needs |
-|---|---|---|
-| **Your top 10, ranked** | everyone | [#414](https://github.com/LoreApplication/Lore/pull/414), the Lists redesign, not merged when this was written |
-| **Straight to the place** | everyone | #414 |
-| **Take a stop off** | last seen below 1.0.1 | [#412](https://github.com/LoreApplication/Lore/pull/412), due in 1.0.1 |
-| **Your bio, on your card** | last seen below 1.0.1 | [#407](https://github.com/LoreApplication/Lore/pull/407), which ships with #412 in 1.0.1 |
-
-As drafted, someone going from 1.0 straight to 1.1 would see all four, and someone who opened 1.0.1 only the two Lists ones. The screenshot screens show all four.
-
-A third line, "Neighborhoods at a glance", was dropped because it was false. The ranked row prints the venue's saved `area`, which `placeAreaLabel` builds from the city and region or country ("New York, NY"), not a neighborhood. The full list already showed that line before #414. Don't replace it with anything the build doesn't do.
-
-Register it **in the same PR that bumps the Version to 1.1**:
-
-1. Add the third highlight for everyone, something new in 1.1. Check that #414 is in the build, and check all the copy against what the app really does.
-2. Check that 1.0.1 shipped with that Version number and with both the stop X and the bio move. If it didn't, change or drop the two conditions.
-3. Move the entry into `releases` and change its id from `lore-1.1-draft` to `lore-1.1`.
-4. Delete `lore11Draft`, point `preview` back at `releases.last ?? sample`, and remove the draft's check in `problems(in:)`. In the tests, drop `testDraftNeverShips` and `testDraftCopyFitsTheSheet`, and have the others use the registered entry.
-5. Follow the [release checklist](#release-checklist-a-big-update-with-a-whats-new-popup).
+Register it **in the same PR that bumps the Version to 1.1**, after that rewrite: move it into `releases` with the id `lore-1.1`, delete `lore11Draft`, and update the draft checks in `problems(in:)` and the tests (`testDraftNeverShips`, `testDraftCopyFitsTheSheet`).
 
 ---
 
@@ -56,7 +53,7 @@ Register it **in the same PR that bumps the Version to 1.1**:
 | `subtitle` | `"A few things we built for your next night out."` | One sentence under the title. |
 | `features` | 3 to 5 `WhatsNewFeature`s | Each one: `symbol` (an SF Symbol name), `headline` (a few words), `detail` (one sentence), and optionally `onlyIfLastSeenBelow` (a version). At least 3 have no condition. |
 
-Only big releases get an entry. A version with no entry (1.0.1, 1.2, 2.0.3) never shows anything.
+Only releases worth telling people about get an entry. A version with no entry (1.2, 2.0.3) never shows anything. 1.0.1 has one, because the changes planned for 1.1 moved into it.
 
 **Highlights for some people only.** When a patch already gave people a feature, it's news only to those who skipped the patch. `onlyIfLastSeenBelow: "1.0.1"` shows that line only to an account whose last seen version is older than 1.0.1. The filter runs when the popup is presented; the entry itself doesn't change. At least 3 highlights must have no condition, so everyone gets a full popup, and there are at most 5 in all.
 

@@ -39,4 +39,22 @@ final class ListsPlaceJourneyTests: SimTestCase {
         tap(app.navigationBars["Place"].buttons["Done"].firstMatch, "Done")
         wait(button("lists.wantToTry"), "Lists again")
     }
+
+    /// The map folds out, a tapped pin says when you were last there, its line opens the place, and the
+    /// map folds back.
+    func testTheMapFoldsOutAndAPinOpensItsPlace() {
+        launch("regular")
+        waitForFeed()
+        goToTab("lists")
+        tap(button("lists.map.toggle"), "Open map")
+        let pin = button("lists.map.pin.1")
+        wait(pin, "the #1 pin on the open map")
+        shot("lists-map-open")
+        tap(pin, "the #1 pin")
+        tap(button("lists.map.place"), "the line under the map")
+        wait(app.navigationBars["Place"], "the pin's place")
+        tap(app.navigationBars["Place"].buttons["Done"].firstMatch, "Done")
+        tap(button("lists.map.toggle"), "Close map")
+        wait(app.buttons["Open map"].firstMatch, "the map folded again")
+    }
 }

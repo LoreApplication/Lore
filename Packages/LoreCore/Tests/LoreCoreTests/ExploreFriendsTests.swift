@@ -275,8 +275,9 @@ final class ExploreFriendsTests: XCTestCase {
         XCTAssertFalse(last.allIds.contains("old"))
         XCTAssertEqual(last.own.map(\.id), ["me"], "home is still where you go out")
         XCTAssertEqual(Set(all.places.map(\.name)), ["Smalls", "Dante"])
-        XCTAssertEqual(all.yours.map(\.id), ["me"])
-        XCTAssertTrue(all.highlights.contains { $0.name == "Williamsburg" && $0.isYours })
+        XCTAssertTrue(all.yours.isEmpty, "yours are on Lists and your profile")
+        XCTAssertFalse(all.allIds.contains("me"))
+        XCTAssertFalse(all.highlights.contains { $0.isYours })
         XCTAssertTrue(all.hasTime)
         XCTAssertFalse(lists([], picks: [pick]).hasTime, "nothing to choose between")
     }
@@ -314,7 +315,8 @@ final class ExploreFriendsTests: XCTestCase {
         XCTAssertEqual(l.pager(for: "older").map(\.id), ["old", "older"])
         XCTAssertEqual(l.pager(for: "pick").map(\.id), ["pick"])
         XCTAssertEqual(l.pager(for: nil).map(\.id), ["a", "b", "c"])
-        for id in ["old", "pick", "me"] { XCTAssertTrue(l.allIds.contains(id), "\(id) opens on the map") }
+        for id in ["old", "pick"] { XCTAssertTrue(l.allIds.contains(id), "\(id) opens on the map") }
+        XCTAssertFalse(l.allIds.contains("me"), "your own nights aren't on Explore")
     }
 
     func testAFewFriendsNightsLeadAndSuggestedOnesFollow() {
@@ -336,15 +338,26 @@ final class ExploreFriendsTests: XCTestCase {
         XCTAssertTrue(nothing.pager(for: "gone").isEmpty)
     }
 
-    /// The map opens on where you log nights, not on a suggestion.
+    /// Explore is everyone else's nights (Noah, Dec 27). Yours choose the area, and show only where there would
+    /// be nothing else.
     func testWithYourOwnNightsTheMapOpensOnYourArea() {
         let mine = [night("trip", "2026-12-21", kind: .mine, ExploreStop(name: "Broken Shaker", coordinate: ExploreCoordinate(latitude: 25.79, longitude: -80.13))),
                     night("me", "2026-12-20", kind: .mine), night("old", "2026-10-01", kind: .mine)]
         let l = lists([], own: mine, picks: [pick])
-        XCTAssertNil(l.opening)
-        XCTAssertEqual(l.yours.map(\.id), ["trip", "me", "old"])
+        XCTAssertEqual(l.opening?.id, "pick", "nothing glows: a suggested route, not empty streets")
+        XCTAssertEqual(l.browse.map(\.id), ["pick"])
+        XCTAssertEqual(l.allIds, ["pick"])
+        XCTAssertTrue(l.yours.isEmpty && l.highlights.isEmpty)
+        XCTAssertFalse(l.hasTime, "nothing of a friend's to choose between")
+        XCTAssertEqual(l.own.count, 3, "still known, for the area")
+        let lit = ExploreRouteLists(friends: [], own: mine, picks: [pick],
+                                    modules: ExploreServerModules(heat: [.init(coordinate: dante.coordinate, strength: 3)]),
+                                    now: wednesday, reach: ExploreHome.manhattan.reach, calendar: nyc)
+        XCTAssertNil(lit.opening, "with a glow to look at, it opens on where you go out")
+        XCTAssertTrue(lists([], own: mine, loaded: false).allIds.isEmpty, "not before others' nights can have come")
         // Where Lore has nothing to suggest, the row is your own nights around here.
         let away = lists([], own: mine)
+        XCTAssertEqual(away.yours.map(\.id), ["trip", "me", "old"])
         XCTAssertEqual(away.browse.map(\.id), ["me", "old"])
         XCTAssertEqual(away.opening?.id, "me")
     }

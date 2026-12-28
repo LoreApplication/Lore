@@ -176,6 +176,8 @@ struct WhoCanSeeView: View {
     @ObservedObject var privacy: AccountPrivacyModel
     /// Everyone on your nights, hidden or not, so Hidden from your people can name them.
     var everyone: [ProfilePerson] = []
+    /// "People you approve" from sign-up, not saved yet.
+    @ObservedObject private var followRule = FollowRuleSaver.shared
     @StateObject private var trends: AnonymousTrendsModel
     @StateObject private var autoLink: AutoLinkNightsModel
     @StateObject private var findable: FindableByNumberModel
@@ -205,7 +207,8 @@ struct WhoCanSeeView: View {
     var body: some View {
         List {
             section(WhoCanSeeCopy.nightsTitle, WhoCanSeeCopy.nights(isPrivateAccount: isPrivate),
-                    notes: [privacy.note], failure: privacy.failure) {
+                    notes: [privacy.note, followRule.isWaiting ? FollowRuleCopy.notPrivateYetElsewhere : nil],
+                    failure: privacy.failure) {
                 // Not while saving: a flip then is queued (`AccountPrivacyModel.set`), not dropped.
                 SettingsToggle(title: "Private account", icon: "lock",
                                isOn: Binding(get: { privacy.isPrivate }, set: { on in Task { await privacy.set(on) } }))
@@ -242,6 +245,8 @@ struct WhoCanSeeView: View {
         .task {
             if !privacy.available { await privacy.load() }
         }
+        // It landed just now: the switch says so.
+        .onChange(of: followRule.isWaiting) { _, waiting in if !waiting { Task { await privacy.load() } } }
         .task { await findable.load() }
         .task { if Self.showsTrends() { await trends.load() } }
         .task { if OverlapUI.showsAutoLinkSetting() { await autoLink.load() } }

@@ -152,10 +152,6 @@ struct GuideCard: View {
                         .font(Facelift.Fonts.card(21, relativeTo: .title3)).foregroundColor(PermStyle.text)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
-                    if let detail = FirstStepsCopy.detail(question) {
-                        Text(detail).font(.system(.subheadline)).foregroundColor(PermStyle.text2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                 }
             }
             if let question = card.question {
@@ -390,11 +386,10 @@ struct PeopleStarRing: View {
 /// `guide-feed`: the first question over the unlit night. `guide-people`: after a no, with faces.
 /// `guide-plan`: after another. `guide-lit`: the night filled in.
 /// `guide-sky`: People with one star lit. `guide-sky-new`: nobody yet.
-/// `guide-build`: last weekend's night, with the people picked at sign-up.
 /// `guide-log`: "Out last night?" over a friend's night. `guide-log-first`: the same with no night yet.
 struct FirstStepsShot: View {
     static let bases = ["guide-feed", "guide-nophotos", "guide-plan", "guide-people", "guide-lit", "guide-sky", "guide-sky-new",
-                        "guide-log", "guide-log-first", "guide-build"]
+                        "guide-log", "guide-log-first"]
     static let screens = bases + bases.map { $0 + "-dark" }
 
     let name: String
@@ -429,10 +424,6 @@ struct FirstStepsShot: View {
             FirstNightSpot(lit: false, title: "", breathes: true, action: {})
         case "guide-nophotos":
             FirstNightSpot(lit: false, title: "", breathes: true, detail: FirstStepsCopy.nightDetailWithoutPhotos, action: {})
-        case "guide-build":
-            GuideCard(card: .init(question: .build(with: "Sam and Ava", nights: ["2026-12-18", "2026-12-19"]), reply: nil),
-                      onAnswer: { _ in })
-            FirstNightSpot(lit: false, title: "", breathes: true, action: {})
         case "guide-plan":
             GuideCard(card: .init(question: .plan(.weekend), reply: FirstStepsCopy.replyToNo(.people)),
                       onAnswer: { _ in })

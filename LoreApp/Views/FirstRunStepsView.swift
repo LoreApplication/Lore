@@ -11,7 +11,8 @@ import LoreCore
 /// How far this account's first run got on this phone. iOS closes an app whose photo or contacts
 /// access changes in Settings, so "I changed my mind" has to come back to the same step.
 enum FirstRunStage: String {
-    case style, nights, permissions
+    /// `follow`: "Who can follow you?" (FirstRunFollowView.swift).
+    case style, nights, follow, permissions
 
     private static var key: String { "lore.firstRunStage.\(SupabaseAPI.shared.userId ?? "")" }
     static var saved: FirstRunStage {
@@ -135,7 +136,7 @@ private struct FirstRunTopBar: View {
 }
 
 /// The gradient button, as wide as the page, with type that grows.
-private struct FirstRunButton: View {
+struct FirstRunButton: View {
     let title: String
     var disabled = false
     var identifier = "firstRun.next"
@@ -164,7 +165,7 @@ private struct FirstRunButton: View {
     }
 }
 
-private struct FirstRunQuietButton: View {
+struct FirstRunQuietButton: View {
     let title: String
     var identifier = "firstRun.quiet"
     let action: () -> Void
@@ -179,7 +180,7 @@ private struct FirstRunQuietButton: View {
     }
 }
 
-private struct FirstRunHeader: View {
+struct FirstRunHeader: View {
     var overline: String? = nil
     let title: String
     /// One line under the title, over `detail`.
@@ -209,7 +210,7 @@ private struct FirstRunHeader: View {
 
 /// A step's page: the dots, the content, and its buttons under it (after it, scrolling, at the
 /// accessibility sizes, so a button never covers a word).
-private struct FirstRunPage<Content: View, Actions: View>: View {
+struct FirstRunPage<Content: View, Actions: View>: View {
     let step: Int?
     var onBack: (() -> Void)? = nil
     var onClose: (() -> Void)? = nil
@@ -1148,6 +1149,9 @@ struct FirstRunFlowView<Permissions: View>: View {
     /// Steps 4 to 6, given what Back on the first of them does.
     @ViewBuilder let permissions: (_ onBack: @escaping () -> Void) -> Permissions
     @State private var stage = FirstRunStage.saved
+    /// Here, not on its page: the setting is read by the time that page is up, and Back finds what was picked.
+    /// A name is kept only for an account made on this phone.
+    @StateObject private var follow = FirstRunFollowModel(isNewAccount: !FirstRunName.kept.isEmpty)
     /// The account's own name, for someone who logged in on a new phone and so typed none.
     @State private var savedName = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1158,13 +1162,16 @@ struct FirstRunFlowView<Permissions: View>: View {
             case .style:
                 FirstRunStyleView(name: name.isEmpty ? savedName : name, handle: handle) { go(.nights) }
             case .nights:
-                FirstRunNightsView(model: nightsModel(), onBack: { go(.style) }, onDone: { go(.permissions) })
+                FirstRunNightsView(model: nightsModel(), onBack: { go(.style) }, onDone: { go(.follow) })
+            case .follow:
+                FirstRunFollowView(model: follow, onBack: { go(.nights) }, onDone: { go(.permissions) })
             case .permissions:
-                permissions { go(.nights) }
+                permissions { go(.follow) }
             }
         }
         .transition(.opacity)
         .interactiveDismissDisabled()
+        .task { await follow.page.load() }
         .task {
             guard name.isEmpty, let row = try? await SupabaseAPI.shared.fetchMyProfile() else { return }
             savedName = row.displayName ?? ""
@@ -1180,7 +1187,10 @@ struct FirstRunFlowView<Permissions: View>: View {
 
     private func go(_ next: FirstRunStage) {
         next.save()
-        Task { await FirstRunName.send() }
+        Task {
+            await FirstRunName.send()
+            await FollowRuleSaver.shared.retry()
+        }
         withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .easeInOut(duration: 0.35)) { stage = next }
     }
 }

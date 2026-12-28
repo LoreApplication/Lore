@@ -236,6 +236,8 @@ final class AddedNightPresenter: ObservableObject {
     @Published private(set) var lastNightId: String?
 
     private var working = false
+    /// A claimed night is loading, or waits for its turn on screen.
+    private(set) var isOpening = false
 
     /// The morning after: a friend already built last night with you on it, so theirs opens in place
     /// of the draft of your own. False: nobody did, and the morning goes on as usual. `asked` runs
@@ -279,6 +281,8 @@ final class AddedNightPresenter: ObservableObject {
 
     /// An invite link's night was just claimed.
     func claimed(nightId: String?, notice: String?) async {
+        isOpening = true
+        defer { isOpening = false }
         let night: AddedNight?
         if let nightId { night = await load(nightId) } else { night = nil }
         guard let night else {

@@ -252,6 +252,7 @@ struct LoreApp: App {
 /// - `night-friend`: the same night, as someone tagged on it sees it.
 /// - `night-public`: the same night, as someone signed in who isn't tagged and doesn't follow
 ///   its owner sees it: the public version, with a Follow button.
+/// - `first-run-follow` (`-approved`, `-unsaved`, and `-dark`): "Who can follow you?" at sign-up.
 /// - `night-gone`: a night link to a night that can't be shown.
 /// - `night-held`: the login screen while it holds a night link.
 /// - `added-night`, `added-night-dark`, `added-night-noshots`: "Noah added you to a night".
@@ -825,6 +826,7 @@ struct ScreenshotHarness: View {
                 NightBriefShot(name: name)
             case let name where FirstRunIntroShot.screens.contains(name):
                 FirstRunIntroShot(name: name)
+            case let name where FirstRunFollowShot.screens.contains(name): FirstRunFollowShot(name: name)
             case let name where FirstStepsShot.screens.contains(name):
                 // The guide and the unlit pieces (FirstStepsViews.swift).
                 FirstStepsShot(name: name)

@@ -22,7 +22,11 @@ final class AccountPrivacyModel: ObservableObject {
 
     /// Where the setting and the waiting requests are read and written. Tests swap these.
     var fetch: () async throws -> Bool? = { try await SupabaseAPI.shared.fetchAccountPrivate() }
-    var save: (Bool) async throws -> Bool = { try await SupabaseAPI.shared.setAccountPrivate($0) }
+    var save: (Bool) async throws -> Bool = {
+        // Newer than an answer from sign-up that still waits to be sent.
+        await FollowRuleSaver.shared.letGo()
+        return try await SupabaseAPI.shared.setAccountPrivate($0)
+    }
     var fetchIncomingCount: () async throws -> Int = {
         try await SupabaseAPI.shared.fetchFollowRequests().incoming.count
     }

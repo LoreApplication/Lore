@@ -5,7 +5,7 @@ import LoreCore
 @testable import LoreApp
 
 /// First run's steps 4 to 6 in the app: the real SHA-256 test vectors, the people step on fake
-/// contacts and a fake server (only hashes are sent), Follow all, the five-pick limit, step 5's
+/// contacts and a fake server (only hashes are sent), Follow all, step 5's
 /// While Using only, no location ask at a first run's sign-up, and Not now on
 /// notifications. All offline.
 @MainActor
@@ -224,7 +224,7 @@ final class PermissionStepsAppTests: XCTestCase {
         var s = services(Recorder())
         s.locationStatus = { allowed ? .allowed : .denied }
         let model = PermissionStepsModel(flow: fresh, services: s)
-        model.send(.contactsAnswered(.denied, onLore: 0, contacts: 0)); model.send(.next)
+        model.send(.contactsAnswered(.denied, onLore: 0)); model.send(.next)
         model.turnOnLocation(asked: false)
         XCTAssertEqual(model.screen, .placesLater)
 
@@ -250,121 +250,20 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertTrue(model.limited)
     }
 
-    func testGoToPickStopsAtFiveAndSkipMovesOn() async {
-        let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
+    /// Nobody from the contacts is on Lore: on to places, with no page in between.
+    func testNobodyOnLoreMovesOn() async {
+        var fakes = services(Recorder())
+        fakes.matchHashes = { _ in [] }
+        let model = PermissionStepsModel(flow: fresh, services: fakes)
         model.userId = { nil }
         await model.findMyPeople()
-        model.send(.next)
-        XCTAssertEqual(model.screen, .peopleGoTo)
-        let people = (0..<6).map { PermPerson(key: "k\($0)", name: "Person \($0)", detail: "", userId: nil) }
-        for p in people { model.togglePick(p) }
-        XCTAssertEqual(model.pick.picked, ["k0", "k1", "k2", "k3", "k4"])
-        XCTAssertEqual(model.toast, PermissionStepsCopy.goToFull)
-        model.skipGoTo()
         XCTAssertEqual(model.screen, .placesPrime)
-    }
-
-    /// The pick used to open on the first people in the address book. Now only people already on Lore
-    /// show without a search.
-    func testContactsShowOnlyWhenSearchedFor() async {
-        let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
-        model.userId = { nil }
-        await model.findMyPeople()
-        model.send(.next)
-        XCTAssertEqual(model.goToOnLore.map(\.name), ["Sam Park", "Ava Brooks"], "Dana isn't on Lore: never offered")
-        XCTAssertEqual(model.goToMatches, [])
-        model.goToQuery = "d"
-        XCTAssertEqual(model.goToMatches, [])
-        model.goToQuery = "co"
-        XCTAssertEqual(model.goToMatches.map(\.name), ["Dana Cole"])
-    }
-
-    func testPickingFromTheSearchClearsItForTheNextName() async throws {
-        let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
-        model.userId = { nil }
-        await model.findMyPeople()
-        model.send(.next)
-        model.goToQuery = "dana"
-        model.pickFromSearch(try XCTUnwrap(model.goToMatches.first))
-        XCTAssertEqual(model.goToQuery, "")
-        XCTAssertEqual(model.pickedPeople.map(\.name), ["Dana Cole"])
-        // Return picks the only match.
-        model.goToQuery = "sam"
-        model.submitGoToSearch()
-        XCTAssertEqual(model.pickedPeople.map(\.name), ["Dana Cole", "Sam Park"])
-        XCTAssertEqual(model.goToOnLore.map(\.name), ["Ava Brooks"], "picked: with the picks instead")
-        // A tap on a picked face takes them off.
-        model.togglePick(model.pickedPeople[0])
-        XCTAssertEqual(model.pickedPeople.map(\.name), ["Sam Park"])
-    }
-
-    /// Done keeps them on the phone for last weekend's night, with no number, and sends nothing.
-    func testDoneKeepsThemForTheNightAndSendsNothing() async throws {
-        let suite = "weekend-picks-steps"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let rec = Recorder()
-        let model = PermissionStepsModel(flow: fresh, services: services(rec))
-        model.userId = { "u1" }
-        model.weekendPicks = WeekendPicksStore(defaults: defaults)
-        await model.findMyPeople()
-        let sentToMatch = rec.sent
-        model.send(.next)
-        await model.finishGoTo(reduceMotion: true)
-        XCTAssertEqual(model.screen, .peopleGoTo, "nobody picked yet")
-        XCTAssertEqual(model.toast, PermissionStepsCopy.goToNobodyYet)
-        model.goToQuery = "dana"
-        model.pickFromSearch(try XCTUnwrap(model.goToMatches.first))
-        model.togglePick(try XCTUnwrap(model.goToOnLore.first))
-        await model.finishGoTo(reduceMotion: true)
-        XCTAssertEqual(model.screen, .placesPrime)
-        let kept = try XCTUnwrap(WeekendPicksStore(defaults: defaults).load(userId: "u1"))
-        XCTAssertEqual(kept.people, [
-            WeekendPicks.Person(name: "Dana Cole", contactId: "card-dana"),
-            WeekendPicks.Person(name: "Sam Park", userId: sam, username: "sam.k", displayName: "Sam"),
-        ])
-        XCTAssertEqual(rec.sent, sentToMatch, "nothing more goes out")
-        XCTAssertEqual(rec.followed, [])
-    }
-
-    /// Regression (#412 review): Done, Back, then Skip left the first picks on the phone, and they were
-    /// still put on last weekend's night.
-    func testSkipAfterDoneLetsThePicksGo() async throws {
-        let suite = "weekend-picks-skip"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
-        model.userId = { "u1" }
-        model.weekendPicks = WeekendPicksStore(defaults: defaults)
-        await model.findMyPeople()
-        model.send(.next)
-        model.togglePick(try XCTUnwrap(model.goToOnLore.first))
-        await model.finishGoTo(reduceMotion: true)
-        XCTAssertNotNil(WeekendPicksStore(defaults: defaults).load(userId: "u1"))
-        XCTAssertTrue(model.back())
-        XCTAssertEqual(model.screen, .peopleGoTo)
-        model.skipGoTo()
-        XCTAssertEqual(model.screen, .placesPrime)
-        XCTAssertNil(WeekendPicksStore(defaults: defaults).load(userId: "u1"))
-    }
-
-    func testThePickOpensReadyToTypeOnlyWithNoFacesToTap() {
-        XCTAssertTrue(PermissionStepsView.opensTyping(onLore: 0, picked: 0, voiceOver: false))
-        XCTAssertFalse(PermissionStepsView.opensTyping(onLore: 1, picked: 0, voiceOver: false))
-        XCTAssertFalse(PermissionStepsView.opensTyping(onLore: 0, picked: 2, voiceOver: false), "back on it, with people picked")
-        XCTAssertFalse(PermissionStepsView.opensTyping(onLore: 0, picked: 0, voiceOver: true))
-    }
-
-    func testTheKeyboardsTopEdge() {
-        XCTAssertEqual(PermissionStepsView.keyboardTop(endFrame: CGRect(x: 0, y: 516, width: 393, height: 336), screenHeight: 852), 516)
-        XCTAssertNil(PermissionStepsView.keyboardTop(endFrame: CGRect(x: 0, y: 852, width: 393, height: 336), screenHeight: 852))
-        XCTAssertNil(PermissionStepsView.keyboardTop(endFrame: .zero, screenHeight: 852))
     }
 
     func testBackStepsThroughHistory() {
         let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
         XCTAssertFalse(model.back(), "the first screen hands back to step 3")
-        model.send(.contactsAnswered(.denied, onLore: 0, contacts: 0))
+        model.send(.contactsAnswered(.denied, onLore: 0))
         XCTAssertEqual(model.screen, .peopleLater)
         XCTAssertTrue(model.back())
         XCTAssertEqual(model.screen, .peoplePrime)
@@ -410,7 +309,7 @@ final class PermissionStepsAppTests: XCTestCase {
 
     func testRefusingNotificationsSaysWhatYouGoWithout() {
         let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
-        model.send(.contactsAnswered(.denied, onLore: 0, contacts: 0)); model.send(.next)
+        model.send(.contactsAnswered(.denied, onLore: 0)); model.send(.next)
         model.send(.locationAnswered(granted: true))
         XCTAssertEqual(model.screen, .notifyPrime)
         model.notificationsAnswered(granted: false)

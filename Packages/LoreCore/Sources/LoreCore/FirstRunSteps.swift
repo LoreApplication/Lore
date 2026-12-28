@@ -223,6 +223,12 @@ public struct FoundNightsShelf: Equatable, Sendable {
         later = list.kept.isEmpty ? nil : list.kept
     }
 
+    /// Back from the found page, with nothing chosen: only the ones taken off count.
+    public mutating func takeOff(_ list: FoundNightsList) {
+        removed.formUnion(list.removed)
+        added = added.filter { !list.removed.contains($0) }
+    }
+
     /// "Start fresh" before looking. Nights from an earlier look (Back, then this) wait too.
     public mutating func startFresh() {
         later = FoundNights(dates: (later ?? []) + added).dates

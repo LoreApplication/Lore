@@ -184,6 +184,14 @@ final class FirstRunStepsTests: XCTestCase {
         XCTAssertEqual(shelf.offer(logged: []), .waiting(FoundNights(dates: Array(five.dropLast()))))
     }
 
+    func testGoingBackKeepsOnlyWhatWasTakenOff() {
+        var list = FoundNightsList(found: five)
+        list.remove(five[1])
+        var shelf = FoundNightsShelf(added: [five[0], five[1]], later: [five[2]])
+        shelf.takeOff(list)
+        XCTAssertEqual(shelf, FoundNightsShelf(added: [five[0]], later: [five[2]], removed: [five[1]]))
+    }
+
     /// Found by a looser rule, and not suggested any more: they'd be "to rank" for good.
     func testANightThatIsNoLongerSuggestedIsForgotten() {
         var shelf = FoundNightsShelf(added: five, later: [five[4]], removed: ["2026-01-01"])

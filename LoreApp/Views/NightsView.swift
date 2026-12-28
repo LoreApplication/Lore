@@ -23,9 +23,6 @@ struct NightsView: View {
     var coverControls: [String: NightCoverControl] = [:]
     /// Likes and comments by night id (lowercased).
     var social: [String: NightSocialCounts] = [:]
-    /// Does nothing now: last week's recap is on the feed (`WeekRecapCard`). Only the old Profile
-    /// (ProfileView.swift) still passes it, and it goes with that.
-    var showsWeekRecap: Bool = true
     /// The simplified Profile (round 3): "Your nights" with "Best first ▾", then one row per
     /// night (rank, cover, title, one meta line, score). Share, Edit and Re-rank are on a long
     /// press; a tap opens the night.

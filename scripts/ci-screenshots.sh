@@ -48,6 +48,7 @@ share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage
 engage-suggested engage-suggested-all engage-last-night
 nav-feed nav-activity nav-orbit-feed nav-orbit-feed-dark nav-orbit-you nav-orbit-you-dark nav-orbit-flip-dark lists lists-all lists-empty lists-bars-only
 profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend profile-v2-friend-dark profile-v2-friend-one profile-v2-friend-zero
+profile-v2-leaderboard-dark profile-v2-city-rank-dark
 profile-v2-friend-people profile-v2-friend-popup profile-v2-friend-popup-dark profile-v2-friend-popup-one
 shelf-own shelf-own-dark shelf-own-hidden shelf-own-card shelf-own-plain shelf-own-plain-dark shelf-friend shelf-friend-dark
 people-web-8 people-web-40 people-list people-list-empty people-web-friend people-web-xl
@@ -108,7 +109,7 @@ nudge-location nudge-location-off nudge-motion nudge-notifications nudge-always 
 lognight-first-dark lognight-first lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-evening-dark lognight-earlier-dark lognight-drag-dark lognight-time-dark lognight-time-drag-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-photos-dark lognight-photos-added-dark lognight-photos-empty-dark lognight-photos-off-dark lognight-gut-dark lognight-gut-guess-dark
 lognight-showdown-dark lognight-faceoff-dark lognight-faceoff-plain-dark lognight-climb-dark lognight-night-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-drag lognight-time lognight-time-drag lognight-photos lognight-gut lognight-reveal lognight-end
 rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
-rank-profile-top10 rank-board-top10 rank-reveal rank-reveal-dark
+rank-profile-top10 rank-board-top10 rank-board-top10-dark rank-reveal rank-reveal-dark
 rank-gut rank-showdown rank-compare rank-night rank-night-dark
 profile-v2-people@2 profile-v2-nights@2 profile-v2-nights@3 profile-v2-nights@4 shelf-own-plain@2 profile-v2-nights-untagged@2
 profile-v2-nights-untagged@3 profile-v2-gallery@2 people-web-8@2 people-web-40@2 people-web-follows@2

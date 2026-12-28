@@ -7,20 +7,23 @@ import Foundation
 // so it needs no SQL. Who is on it, and how it sorts, is written up in docs/leaderboards.md.
 // Loading the rows (`LeaderboardModel`) stays in the app, in LoreApp/Leaderboard.swift.
 
-/// The parts of a `nights` row the leaderboard counts: whose night it is, and its score.
+/// The parts of a `nights` row the leaderboard counts: whose night it is, its score, and its date.
 public struct SBLeaderboardNight: Decodable {
     public let id: String
     public let userId: String
     public let score: Double?
+    /// Stored as `yyyy-MM-dd`. Nil when a caller built the row without one.
+    public let date: String?
     enum CodingKeys: String, CodingKey {
-        case id, score
+        case id, score, date
         case userId = "user_id"
     }
 
-    public init(id: String, userId: String, score: Double?) {
+    public init(id: String, userId: String, score: Double?, date: String? = nil) {
         self.id = id
         self.userId = userId
         self.score = score
+        self.date = date
     }
 }
 
@@ -102,6 +105,33 @@ public enum Leaderboard {
     /// Loved night is a 10.0), so an average of them would put a single good night on top.
     public static func scoredNightsToPlace(config: RankingConfig = .standard) -> Int {
         max(1, config.minRankedBeforeScores)
+    }
+
+    /// `yyyy-MM` for the month `now` falls in, on a Gregorian calendar in `calendar`'s time zone.
+    public static func monthKey(for now: Date, calendar: Calendar = gregorianCalendar()) -> String {
+        let parts = calendar.dateComponents([.year, .month], from: now)
+        return String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 0)
+    }
+
+    /// The month's name as people read it: "December".
+    public static func monthName(for now: Date, calendar: Calendar = gregorianCalendar()) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = calendar.locale ?? Locale.current
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "MMMM"
+        return formatter.string(from: now)
+    }
+
+    /// Nights whose stored date falls in the same month as `now`. A night with no date is left
+    /// out: the board is this month only.
+    public static func nights(_ nights: [SBLeaderboardNight], inMonthOf now: Date,
+                              calendar: Calendar = gregorianCalendar()) -> [SBLeaderboardNight] {
+        let key = monthKey(for: now, calendar: calendar)
+        return nights.filter { night in
+            guard let date = night.date, date.count >= 7 else { return false }
+            return String(date.prefix(7)) == key
+        }
     }
 
     /// Adds up nights per owner. Keys are lowercased user ids.

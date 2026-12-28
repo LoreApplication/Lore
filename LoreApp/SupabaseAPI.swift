@@ -3026,6 +3026,9 @@ final class SupabaseAPI {
         let uid = userId
         clearSession()
         UserDefaults.standard.set(true, forKey: Self.signOutUnfinishedKey)
+        // Whose data is still on the phone: a kill before log out must not cost that account the
+        // stop photos of its unsaved nights.
+        if let uid { UserDefaults.standard.set(uid, forKey: Self.signOutUnfinishedUserKey) }
         if let uid, let device = UserDefaults.standard.string(forKey: "push.deviceToken") {
             PendingPushTokenDelete(token: device, userId: uid).save()   // writes through
         }
@@ -3050,6 +3053,8 @@ final class SupabaseAPI {
 
     /// Set while a refused session is off the phone but its account's data may not be yet.
     static let signOutUnfinishedKey = "lore.signOutUnfinished"
+    /// The account that sign-out is for. Cleared with `signOutUnfinishedKey`.
+    static let signOutUnfinishedUserKey = "lore.signOutUnfinishedUser"
 
     /// How long the refresh's background hold may wait for the sign-out after a refusal, at most,
     /// and how long the refused session is held for it. Under iOS's ~30 s. Tests shorten it.

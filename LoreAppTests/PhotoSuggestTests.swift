@@ -372,6 +372,42 @@ final class PhotoSuggestTests: XCTestCase {
         }
     }
 
+    private struct DraftedScreen: View {
+        @ObservedObject var box: LiveBox
+        let from: NightDraftSources
+        let makeDraft: (String) -> AutoDraftModel
+        var body: some View {
+            LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, photoSource: from, makeDraft: makeDraft,
+                         animatesIn: false)
+        }
+    }
+
+    /// Regression (#412 review): the name typed and Only me turned on earlier on the morning's draft
+    /// fill the log in too, and counted as Lore's: a new date cleared both.
+    func testWhatYouSetOnTheMorningsDraftStaysWhenTheDateChanges() throws {
+        let box = saturdayBox()
+        let from = try fillsSaturday()
+        let night = saturday
+        let screen = DraftedScreen(box: box, from: from) { date in
+            let model = AutoDraftModel(nightDate: date, sources: from)
+            if date == night {
+                model.title = "Maya's birthday"
+                model.onlyMe = true
+            }
+            return model
+        }
+        try ScreenElements.onScreen(XLLayoutProbe.flowPage(screen)) { _ in
+            spin { !box.flow.stops.isEmpty }
+            XCTAssertEqual(box.flow.title, "Maya's birthday")
+            XCTAssertTrue(box.flow.onlyMe)
+            box.flow.date = earlier
+            spin(1) { box.flow.stops.isEmpty }
+            XCTAssertEqual(box.flow.stops.count, 0, "Lore's stop leaves")
+            XCTAssertEqual(box.flow.title, "Maya's birthday")
+            XCTAssertTrue(box.flow.onlyMe, "a night kept to yourself would be shared")
+        }
+    }
+
     // MARK: Taking a stop off
 
     /// The x on a stop's row takes it off, Undo puts it back, and one Lore found doesn't come back by
@@ -401,6 +437,51 @@ final class PhotoSuggestTests: XCTestCase {
             box.flow.date = saturday
             spin(1) { false }
             XCTAssertEqual(box.flow.stops.count, 0, "taken off, and it came straight back")
+        }
+    }
+
+    private final class Steps: ObservableObject { @Published var ranking = false }
+    /// The form, gone while ranking and made again after it, as in the add flow.
+    private struct RankAndBack: View {
+        @ObservedObject var box: LiveBox
+        @ObservedObject var steps: Steps
+        let from: NightDraftSources
+        @State private var memory = LogNightMemory()
+        var body: some View {
+            VStack {
+                if steps.ranking {
+                    Text("Ranking")
+                } else {
+                    LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, photoSource: from, animatesIn: false,
+                                 memory: $memory)
+                }
+            }
+        }
+    }
+
+    /// Regression (#412 review): the form forgot which stops you took off once you'd been to ranking
+    /// and back, and a look at another date put them on the night again.
+    func testAStopTakenOffStaysOffAfterRankingAndBack() throws {
+        let box = saturdayBox()
+        let steps = Steps()
+        try ScreenElements.onScreen(XLLayoutProbe.flowPage(RankAndBack(box: box, steps: steps, from: try fillsSaturday()))) { root in
+            spin { !box.flow.stops.isEmpty }
+            spin(0.5) { false }
+            let on = ScreenElements.elements(in: root)
+            let x = try XCTUnwrap(ScreenElements.button("Remove Employees Only", in: on), "\(ScreenElements.labels(on))")
+            XCTAssertTrue(x.accessibilityActivate())
+            spin(0.5) { false }
+            XCTAssertEqual(box.flow.stops.count, 0)
+
+            steps.ranking = true
+            spin(0.5) { false }
+            steps.ranking = false
+            spin(0.5) { false }
+            box.flow.date = earlier
+            spin(1) { false }
+            box.flow.date = saturday
+            spin(2) { false }
+            XCTAssertEqual(box.flow.stops.count, 0, "taken off, and it came back after ranking")
         }
     }
 

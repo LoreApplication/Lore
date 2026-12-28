@@ -740,6 +740,12 @@ final class FirstRunNightsModel: ObservableObject {
         }
     }
 
+    /// Back to step 2: the ones taken off stay off when the photos are looked at again.
+    func wentBack() {
+        guard canGoBack, phase == .found else { return }
+        store.change { $0.takeOff(list) }
+    }
+
     /// The profile's sheet closed, by its x or a swipe: the ones left wait there, the ones taken
     /// off don't come back. Closed before a look, nothing changes.
     func closed() {
@@ -775,7 +781,7 @@ struct FirstRunNightsView: View {
     }
 
     var body: some View {
-        FirstRunPage(step: model.fromProfile ? nil : 3, onBack: model.canGoBack ? onBack : nil,
+        FirstRunPage(step: model.fromProfile ? nil : 3, onBack: model.canGoBack ? goBack : nil,
                      onClose: model.fromProfile ? onDone : nil) {
             switch model.phase {
             case .ask: ask
@@ -826,6 +832,11 @@ struct FirstRunNightsView: View {
                 FirstRunQuietButton(title: PermissionStepsCopy.goOnWithout, action: startFresh)
             }
         }
+    }
+
+    private func goBack() {
+        model.wentBack()
+        onBack()
     }
 
     private func startFresh() {

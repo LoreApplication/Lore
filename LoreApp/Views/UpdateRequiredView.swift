@@ -5,7 +5,11 @@ import LoreCore
 /// 5 minutes. Fails open: offline, a missing table or an odd value never blocks (AppVersionGate).
 @MainActor
 final class UpdateGate: ObservableObject {
-    @Published private(set) var mustUpdate = false
+    @Published private(set) var mustUpdate = false {
+        didSet { Self.isUpdateRequired = mustUpdate }
+    }
+    /// The please-update screen is up, for RootView, which doesn't own the gate: What's New waits.
+    private(set) static var isUpdateRequired = false
     private var lastCheck: Date?
 
     func check(now: Date = Date()) async {

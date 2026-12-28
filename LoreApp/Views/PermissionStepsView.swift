@@ -795,8 +795,10 @@ final class PermissionStepsModel: ObservableObject {
         send(.goToDone)
     }
 
+    /// Nobody, then: anyone kept by an earlier Done (Back, then this) is let go too.
     func skipGoTo() {
         goToQuery = ""
+        weekendPicks.save(nil, userId: userId())
         send(.goToDone)
     }
 

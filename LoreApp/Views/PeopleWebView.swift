@@ -85,7 +85,7 @@ struct PeopleTabView<ListContent: View>: View {
     /// Your own web with nobody on it: "Your people show up here" and "Log a night" under it.
     var onLogNight: (() -> Void)? = nil
     /// Your own profile, as the web tiers mockup draws it (PeopleWebTiers.swift): "Your people"
-    /// with See all, the web at its tier, and one line under it. Nil: the web as before.
+    /// with the List button, the web at its tier, and one line under it. Nil: the web as before.
     var tier: WebTier? = nil
     /// "View full profile": their profile, or yours for "You".
     let onOpen: (PeopleRow) -> Void
@@ -130,7 +130,7 @@ struct PeopleTabView<ListContent: View>: View {
     var body: some View {
         Group {
             if let tier {
-                tieredBody(tier)
+                tieredBody(PeopleWeb.ownTier(tier, people: people))
             } else if !isOwn {
                 // Someone else's grows with their people as yours does.
                 tieredBody(friendTier)
@@ -161,12 +161,16 @@ struct PeopleTabView<ListContent: View>: View {
         }
     }
 
-    /// The web tiers look (your own profile): "Your people  See all", the web at its tier (on a
-    /// card for a table), and one line under it.
+    /// The web tiers look: "Your people" with the small List button, the web at its tier (on a card
+    /// for a table), and one line under it. It opens on the web every time; on the list at the
+    /// accessibility text sizes and with VoiceOver, where names on a turning web can't be read.
     private func tieredBody(_ tier: WebTier) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             WebSectionHeading(title: PeopleListCopy.heading(isOwn: isOwn, firstName: owner.firstName),
-                              action: (title: shownMode == .web ? PeopleWebCopy.seeAll : PeopleWebCopy.webTitle, run: {
+                              action: (title: PeopleWebCopy.switchTitle(showsList: shownMode == .list),
+                                       symbol: shownMode == .list ? "circle.dotted.circle" : "list.bullet",
+                                       hint: PeopleWebCopy.switchHint(showsList: shownMode == .list), run: {
+                                  FaceliftHaptics.selection()
                                   withAnimation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)) {
                                       mode = shownMode == .web ? .list : .web
                                   }
@@ -184,14 +188,17 @@ struct PeopleTabView<ListContent: View>: View {
                     // Its own thin lines and small names: the star trails go quiet behind it.
                     web.padding(.horizontal, PeopleWebStyle.edge).tabSkyScrim(soft: 18).zIndex(-1)
                 }
-                Text(PeopleWebCopy.tierCaption(tier, privateCount: tier == .sky ? 0 : privateCount))
-                    .font(Facelift.Fonts.mono(12, relativeTo: .caption))
-                    .foregroundColor(Facelift.Colors.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .tabSkyScrim()
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 24).padding(.top, 8)
-                    .accessibilityHidden(true)
+                let caption = PeopleWebCopy.tierCaption(tier, privateCount: tier == .sky ? 0 : privateCount)
+                if !caption.isEmpty {
+                    Text(caption)
+                        .font(Facelift.Fonts.mono(12, relativeTo: .caption))
+                        .foregroundColor(Facelift.Colors.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .tabSkyScrim()
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 24).padding(.top, 8)
+                        .accessibilityHidden(true)
+                }
             case .list:
                 list()
                     .padding(.horizontal, 10).padding(.top, 14)
@@ -301,7 +308,7 @@ struct PeopleTabView<ListContent: View>: View {
     private var friendTier: WebTier { PeopleWeb.friendTier(people: people, thresholds: tierStore.thresholds) }
 
     @ViewBuilder private var web: some View {
-        if let tier = isOwn ? tier : friendTier, tier != .sky {
+        if let tier = isOwn ? tier.map({ PeopleWeb.ownTier($0, people: people) }) : friendTier, tier != .sky {
             tierWeb(tier)
         } else {
             skyWeb

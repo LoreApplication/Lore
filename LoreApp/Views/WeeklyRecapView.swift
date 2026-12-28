@@ -1,10 +1,12 @@
 import SwiftUI
 import LoreCore
 
-// The weekly recap: a card on Nights for last Monday-to-Sunday week, a sheet with the
-// shareable recap card, and Share. Approved mockup "Weekly recap card" (Dec 9).
+// Your last Monday-to-Sunday week in numbers: a sheet with the shareable recap card, and Share. The
+// feed's recap card opens it (`WeekRecapCard`, WeekRhythmViews.swift): the one recap a week (Noah and
+// Ben, Dec 28 2026). It had a card of its own on Nights before.
 
-/// Weeks whose recap card was closed, by week start, so each week shows until closed once.
+/// Weeks whose recap was closed, by week start (its Monday, "yyyy-MM-dd"), so each week shows until
+/// closed once. The key is the old Nights card's: a week closed there stays closed.
 /// Kept per signed-in user, like the other per-account flags: logging out doesn't clear
 /// UserDefaults, so a shared key would let one account hide the card for another.
 enum WeeklyRecapStore {
@@ -58,100 +60,25 @@ extension AppModel {
     }
 }
 
+extension AppModel {
+    /// Last week in numbers, for the feed's recap. Nil when you logged nothing that week.
+    func weekNumbers() -> WeekNumbers? {
+        // One streak for the sheet and its share image (nights out only, as on the reveal).
+        lastWeekRecap().map { WeekNumbers(recap: $0, streak: recapStreak(for: $0), toShare: recapToShare()) }
+    }
+}
+
 /// What the recap's Share sends.
 struct WeeklyRecapShared: Equatable {
     let recap: WeeklyRecap
     let streak: Int
 }
 
-/// The card at the top of Nights.
-struct WeeklyRecapBanner: View {
+/// Your week as the feed's recap opens it: what the sheet shows, and what Share sends (nil: nothing).
+struct WeekNumbers: Equatable {
     let recap: WeeklyRecap
-    /// Weeks in a row as of the recap's week (`AppModel.recapStreak(for:)`). From 2 weeks on the
-    /// card shows the same "N-week streak" line as the recap (Ben, Dec 17 2026).
-    var streak: Int? = nil
-    let onOpen: () -> Void
-    let onDismiss: () -> Void
-
-    /// The link's words. The arrow is not a separate view: it is an SF Symbol concatenated into the
-    /// same Text after a no-break space, so it wraps with "recap" instead of dropping onto a line of
-    /// its own at large text.
-    static let openWords = "See your recap"
-    static let arrowSymbol = "arrow.right"
-    static var openLabel: Text {
-        Text(openWords + "\u{00A0}") + Text(Image(systemName: arrowSymbol))
-    }
-
-    /// The close button's tap area: Apple's 44pt minimum.
-    static let closeHitSize: CGFloat = 44
-    /// The room the close button takes in the header row: the old 32pt button's width, so the
-    /// x sits where it did. The extra 6pt each side of its tap area spills into the card's padding.
-    static let closeLayoutWidth: CGFloat = 32
-    /// The header row is at least as tall as the close button's tap area, so that area never
-    /// reaches the headline or "See your recap" below it (a tap there would hide the card).
-    static let headerMinHeight: CGFloat = closeHitSize
-    /// How far the header row moves up into the card's top padding, to keep the card compact.
-    /// Less than the padding, so the tap area stays inside the card.
-    static let headerLift: CGFloat = Theme.spaceSM
-
-    /// What VoiceOver reads for the open button: the eyebrow, the headline, then the link, as
-    /// when "YOUR WEEK" was inside the button.
-    /// With a streak line, it's read after the headline.
-    static func openAccessibilityLabel(headline: String, streakLine: String? = nil) -> String {
-        "Your week. \(headline). " + (streakLine.map { "\($0). " } ?? "") + openWords
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceXS) {
-            // The close button sits in the header row, beside "YOUR WEEK", so the headline and
-            // the link get the card's full width. In a column of its own it squeezed them, and at
-            // XL "See your recap" broke onto two lines.
-            HStack(alignment: .center, spacing: Theme.spaceSM) {
-                Text("YOUR WEEK").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onOpen)
-                    // Read as part of the open button.
-                    .accessibilityHidden(true)
-                Button(action: onDismiss) {
-                    Image(systemName: "xmark").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .frame(width: Self.closeHitSize, height: Self.closeHitSize)
-                        .contentShape(Rectangle())
-                }
-                // 44pt to tap, laid out 32pt wide; the extra width spills into the card's padding.
-                .padding(.horizontal, -(Self.closeHitSize - Self.closeLayoutWidth) / 2)
-                .accessibilityLabel("Hide last week's recap")
-            }
-            // Tall enough for the whole 44pt tap area, so it never overlaps the open button
-            // below, at any text size. Lifted into the card's top padding to stay compact.
-            .frame(minHeight: Self.headerMinHeight)
-            .padding(.top, -Self.headerLift)
-
-            Button(action: onOpen) {
-                VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                    Text(recap.headline).font(Theme.title).foregroundColor(Theme.text)
-                        .multilineTextAlignment(.leading)
-                    if let streak, let line = WeeklyRecapCard.streakLine(streak) {
-                        StreakLine(line: line, weeks: streak)
-                    }
-                    WeeklyRecapBanner.openLabel
-                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .accessibilityLabel(WeeklyRecapBanner.openAccessibilityLabel(
-                headline: recap.headline, streakLine: WeeklyRecapCard.streakLine(streak)))
-            .accessibilityHint("Opens last week's recap")
-            // Read before the close button, as when the close button came after it.
-            .accessibilitySortPriority(1)
-        }
-        .accessibilityElement(children: .contain)
-        .padding(Theme.spaceLG)
-        .background(Theme.surface)
-        .cornerRadius(Theme.radiusLG)
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
-    }
+    let streak: Int
+    let toShare: WeeklyRecapShared?
 }
 
 /// The recap itself. Shown in the sheet and rendered as the shared image. Its footer carries the

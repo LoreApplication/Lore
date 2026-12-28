@@ -38,7 +38,7 @@ final class LaunchAuditWave2Tests: XCTestCase {
     }
 
     private func recapLine(mine: Int, friends: Int) -> String? {
-        let weekend = WeekendWindow(friday: "2026-12-11", sunday: "2026-12-13", label: "")
+        let week = WeekWindow(start: "2026-12-07", end: "2026-12-13", label: "")
         let yours = (0..<mine).map {
             WeekNight(id: "m\($0)", ownerId: "me", ownerName: "Noah", isMine: true, title: "Mine \($0)",
                       nightDate: "2026-12-1\(1 + $0)", ownRank: $0 + 1)
@@ -47,7 +47,7 @@ final class LaunchAuditWave2Tests: XCTestCase {
             WeekNight(id: "f\($0)", ownerId: "sam", ownerName: "Sam", isMine: false, title: "Theirs \($0)",
                       nightDate: "2026-12-12")
         }
-        return WeekendRecap.make(nights: yours + theirs, window: weekend)?.line
+        return WeekRecap.make(nights: yours + theirs, window: week)?.line
     }
 
     /// Your own Friday and Saturday read as "Your friends posted one more."

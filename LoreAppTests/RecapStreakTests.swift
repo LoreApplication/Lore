@@ -3,7 +3,7 @@ import SwiftUI
 import LoreCore
 @testable import LoreApp
 
-/// Streaks are back on the weekly recap (Ben, Dec 17 2026): the card on Nights, the recap sheet
+/// Streaks are back on the weekly recap (Ben, Dec 17 2026): the recap sheet
 /// and its share image show "N-week streak" from 2 weeks on. The streak counts the recap's own
 /// Monday-to-Sunday weeks (BB-37) and, as on the reveal, only nights out: "Stayed in" is gone
 /// (Noah, Dec 19 2026). Each view test renders the real view and reads its labels.
@@ -157,25 +157,6 @@ final class RecapStreakTests: XCTestCase {
         // One week: no line on the image either.
         try ScreenElements.read(WeeklyRecapView.shareContent(recap: recap, streak: 1, colorScheme: .light)) { elements in
             XCTAssertEqual(streakLabels(elements), [])
-        }
-    }
-
-    /// The card on Nights shows the streak under the headline, and VoiceOver reads it there.
-    func testNightsCardShowsTheStreak() throws {
-        let (_, recap) = try fiveWeeks()
-        for size in [DynamicTypeSize.large, .accessibility5] {
-            let card = WeeklyRecapBanner(recap: recap, streak: 5, onOpen: {}, onDismiss: {}).padding(18)
-            try ScreenElements.read(card, size: size) { elements in
-                let labels = ScreenElements.labels(elements)
-                XCTAssertTrue(labels.contains { $0.contains("5-week streak") }, "\(size): \(labels)")
-            }
-        }
-        XCTAssertEqual(WeeklyRecapBanner.openAccessibilityLabel(headline: "5 nights out", streakLine: "5-week streak"),
-                       "Your week. 5 nights out. 5-week streak. See your recap")
-        XCTAssertEqual(WeeklyRecapBanner.openAccessibilityLabel(headline: "5 nights out"),
-                       "Your week. 5 nights out. See your recap")
-        try ScreenElements.read(WeeklyRecapBanner(recap: recap, streak: 1, onOpen: {}, onDismiss: {}).padding(18)) { elements in
-            XCTAssertFalse(ScreenElements.labels(elements).contains { $0.lowercased().contains("streak") })
         }
     }
 }

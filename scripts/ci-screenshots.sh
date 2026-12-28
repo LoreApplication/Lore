@@ -107,7 +107,7 @@ perm-notify-dark perm-notify-on-dark perm-notify-off-dark
 nudge-location nudge-location-off nudge-motion nudge-notifications nudge-always nudge-location-dark nudge-location-off-dark nudge-motion-dark nudge-notifications-dark nudge-always-dark
 lognight-first-dark lognight-first lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-evening-dark lognight-earlier-dark lognight-drag-dark lognight-time-dark lognight-time-drag-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-photos-dark lognight-photos-added-dark lognight-photos-empty-dark lognight-photos-off-dark lognight-gut-dark lognight-gut-guess-dark
 lognight-showdown-dark lognight-faceoff-dark lognight-faceoff-plain-dark lognight-climb-dark lognight-night-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-drag lognight-time lognight-time-drag lognight-photos lognight-gut lognight-reveal lognight-end
-rank-recapcard rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
+rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
 rank-profile-top10 rank-board-top10 rank-reveal rank-reveal-dark
 rank-gut rank-showdown rank-compare rank-night rank-night-dark
 profile-v2-people@2 profile-v2-nights@2 profile-v2-nights@3 profile-v2-nights@4 shelf-own-plain@2 profile-v2-nights-untagged@2
@@ -122,7 +122,7 @@ route-were-you-there route-were-you-there-dark route-added route-added-dark
 week-mon-feed-dark week-mon-feed-quiet-dark week-thu-feed-dark
 week-sat-feed-dark
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
-week-mon-feed week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
+week-mon-feed week-thu-feed week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
 feed-mix feed-mix-dark feed-mix@2 nights-together nights-together-dark
 plan-row plan-make-empty plan-make plan-start plan-stop plan-invite plan-in plan-now plan-owner plan-people plan-hosted plan-code plan-log-card
 plan-row-dark plan-make-empty-dark plan-make-dark plan-start-dark plan-stop-dark plan-invite-dark plan-in-dark plan-now-dark plan-owner-dark plan-people-dark plan-hosted-dark plan-code-dark plan-log-card-dark

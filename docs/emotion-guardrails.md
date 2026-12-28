@@ -44,10 +44,15 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - Trend and hot-place hints name places and neighborhoods, never people, and never an exact stranger count below the thresholds in "Map / Tonight / explore".
 - **"Out last night?"** (Noah, Dec 24 2026; `LogNightCard` in LoreCore): one card at the top while last night isn't logged, 7 AM to 5 PM, with "Log it" and an X. The X is an answer ("not a night out"): nothing asks about that night again. It never shows beside another card that asks, about a night a friend already built with you on it, or on New Year's Eve's morning, and no push comes from it. With no nights yet it's an invitation instead ("Been out lately?"), at any hour, unless the guide or the first night's outline already says so; closed, it rests 3 days.
 - **"+" always opens the log** (same day), with nothing before it. No full screen asks whether you went out: the morning's cover only comes up with a night that's drafted, or one that's logged.
-- **Mixed in among the nights** (Noah, Dec 23 2026: "we need to have trending nights and friend recommendations mixed in the feed"; `FeedMix` in LoreCore). Never first, never two in a row, never between a label and its first night, and never above a night you've already reached:
-  - **"People you might know"**, one row after the 2nd night: who and why, Follow, and an X that puts it away for a week on this phone. Never someone you follow or blocked, and not while the guide shows the same faces.
-  - **"Popular with your friends"**: the friend's night of the last 7 days with the most reactions and comments (at least 3, and two of your friends reacted) comes up to 3rd and stays all day. Never your own, never a count.
-  - **"Trending in the West Village"**, after the 5th night: a crowd route under the Map rules below, places only. A stranger's night, name or photo is never in the feed. When the server has none, one Lore pick takes the spot and says "Lore pick": nothing is called trending when it isn't.
+- **One extra at a time** (Noah and Ben, Dec 28 2026; `FeedExtras` in LoreCore, over Noah's Dec 23 "we need to have trending nights and friend recommendations mixed in the feed"). Friends' nights first: the one extra comes after the 2nd night, or below what you've already read, and at the end of a shorter feed. It never changes while the feed is open: the next one comes the next time you open Lore, pull to refresh, or come back to the top after half an hour. Put away with its X, its spot stays empty until then. The one shown longest ago is next; on a tie, in this order. One you never scrolled to keeps its turn.
+  - **Setup tips**: the guide asking who you go out with or about a plan, or the feed's first-open tip. At the top, where the guide always is.
+  - **"People you might know"**: who and why, Follow, and an X that puts it away for a week on this phone. Never someone you follow or blocked.
+  - **"Popular with your friends"**: the friend's night of the last 7 days with the most reactions and comments (at least 3, and two of your friends reacted) comes up to the spot. Never your own, never a count.
+  - **"Trending in the West Village"**: a crowd route under the Map rules below, places only. A stranger's night, name or photo is never in the feed.
+  - **The day's row**: your night as a card early in the week, another saved place to start from later on.
+  - **"Lore picks in your neighborhoods"**: never called trending.
+  - Not extras, so never held back: the week's recap, the idea at the top from Thursday to Sunday, "Out last night?" and the guide's other questions about real nights, New Year's, offline and error lines, a night waiting to send, the first night's outline, On this day.
+  - Someone new, following nobody, gets one too (people you might know, else a trending night or Lore's picks), under the ways to find friends.
 
 ### First steps (the guide and the unlit pieces)
 - **Evoke:** company ("it talks back"). **Avoid:** homework, and an empty room.
@@ -84,8 +89,8 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - Like counts on profile night cards: Ben hasn't decided yet (Dec 14), so they stay as they are on main for now.
 - Badges celebrate what you did ("Night owl"). They don't compare you with a named friend ("more than Sam").
 - The **friend leaderboard** stays (Ben, Dec 14). It also shows a Beli-style "Top x% in NYC" rank. Keep both warm: lead with what you did, never say how far behind anyone is, and leave out people with nothing to show yet.
-- Streaks show on the profile, the reveal, the weekly recap (the card on Nights, the recap sheet and its share image) and Year in Review (Ben, Dec 17 2026, replacing the Dec 14 profile-only rule). Never on the feed. See Streak below.
-- **Someone else's profile** (Noah, Dec 24 2026; `FriendProfile` in LoreCore). A tap on a person you have nights with opens a small sheet with those nights first; pulled up, or with "View full profile", it's their whole profile, shaped like yours. No nights together, large text or VoiceOver: the whole profile straight away. "See all" on their people lists everyone the server lets you see. What isn't known isn't shown.
+- Streaks show on the profile, the reveal, the weekly recap (its sheet and share image) and Year in Review (Ben, Dec 17 2026, replacing the Dec 14 profile-only rule). Never on the feed. See Streak below.
+- **Someone else's profile** (Noah, Dec 24 2026; `FriendProfile` in LoreCore). A tap on a person you have nights with opens a small sheet with those nights first; pulled up, or with "View full profile", it's their whole profile, shaped like yours. No nights together, large text or VoiceOver: the whole profile straight away. Their people open on the web, as yours do; the small List button lists everyone the server lets you see (large text and VoiceOver open on the list). What isn't known isn't shown.
 - You choose what's on top. Your #1 night leads by default, and you can change the cover and hide people.
 
 ### Map / Tonight / explore
@@ -109,10 +114,11 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### The week's rhythm
 - **Evoke:** anticipation midweek, nostalgia on Monday. **Avoid:** pressure, homework and FOMO.
-- On the feed, what leads changes by local weekday, switching at 5 AM (Mon to Wed: last weekend; Thu and Fri: your saved places; Sat and Sun: tonight). The layout never moves.
+- On the feed, what leads changes by local weekday, switching at 5 AM (Mon to Wed: last week's recap; Thu and Fri: your saved places; Sat and Sun: tonight). The layout never moves.
 - No new push. The day's one push stays the morning prompt (see Activity / notifications), and nothing in the week's rhythm schedules one (`WeekRhythmTests` checks the sources).
 - Friends appear only through nights they posted and you can already read. The crowd is places and neighbourhoods only, under the Map rules above, with at most one quiet bucket ("10+") on the trending neighbourhood and no numbers on ideas.
-- Monday's recap names a rank only when it flatters the night (#5 or better). With nothing logged, it offers one warm row ("Out this weekend? Add it"), never a count paired with a question about you.
+- **One recap a week** (Noah and Ben, Dec 28 2026): last Monday to Sunday, on the feed from Monday 7 AM to Wednesday, until its X. Your nights and your friends' with their photos; "See your recap" opens your own numbers and Share. There is no second one on the Nights tab, and no push.
+- Monday's recap names a rank only when it flatters the night (#5 or better). With nothing logged, it offers one warm row ("Out last week? Add it"), never a count paired with a question about you.
 - "Send the plan": only friends you send it to (and follow) can join, and a join only suggests them on "Who was there?" (pre-picked while you follow them). You confirm who came. Nobody can add themselves to your night, and leaving or being taken off a plan is silent. "Your plans" on Explore (open plans only) is where you take someone off, cancel a plan or leave one. It names who joined and never counts who hasn't.
 - **Nights people can join** (Noah, Dec 28 2026, for 1.1: "you can create your own night for people to join, like in a couple days"; `PlanInvite` in LoreCore). **Evoke:** a night to look forward to. **Avoid:** a guest list, a head count, being chased.
   - One row on Explore, "Plan a night". No tab, no push, no reminder. A plan is never listed or found: the link is the only way in, and whoever has it can say yes.
@@ -191,7 +197,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - Where it shows (Ben, Dec 17 2026: "I want streaks on the weekly recap and yearly review"; this replaces the Dec 14 profile-only rule):
   - the **profile** (Weeks in a row, Longest weekly streak);
   - the **reveal** after you log a night;
-  - the **weekly recap**: the card on Nights, the recap sheet and its share image, as an "N-week streak" line from 2 weeks on (none below 2);
+  - the **weekly recap**: the sheet the feed's recap opens and its share image, as an "N-week streak" line from 2 weeks on (none below 2);
   - **Year in Review**: the Longest weekly streak tile.
 - Only nights out count, on the reveal and the weekly recap alike. There is no "Stayed in" (Noah, Dec 19 2026: Lore is about nights out), so a week without a night out ends the streak, silently.
 - The flame warms with the streak: grey, gold from 2 weeks, orange from 4, coral from 8, magenta from 12, white-hot from 26 (Ben, Dec 22 2026; `StreakHeatTier`). It's color and a soft glow only. No copy names a tier or says what the next one takes, and a shorter streak simply shows its own color.

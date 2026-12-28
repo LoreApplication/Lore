@@ -1,45 +1,17 @@
 import Foundation
 
-// What's mixed in among the feed's nights (Noah, Dec 23 2026: "we need to have trending nights and
-// friend recommendations mixed in the feed").
+// What can take the feed's one spot (`FeedExtras`), and what each says (Noah, Dec 23 2026: "we need to
+// have trending nights and friend recommendations mixed in the feed").
 //
-// - "People you might know", one row after the 2nd night.
-// - "Popular with your friends": one friend's night, already in the feed, moved up to 3rd.
-// - After the 5th night, a night many people did, as places only ("Trending in the West Village").
-//   Until enough people use Lore the server has none, and one Lore pick takes the spot, called that.
+// - "People you might know".
+// - "Popular with your friends": one friend's night, already in the feed, moved up to the spot.
+// - A night many people did, as places only ("Trending in the West Village"). Until enough people use
+//   Lore the server has none.
 //
 // Lore shows nights only to followers and the people tagged on them: nothing here is a stranger's
-// night. Nothing lands above a night you've already reached, so the feed never moves as you read.
-// Rules and words only; the app's side is LoreApp/Views/FeedMixViews.swift.
+// night. Rules and words only; the app's side is LoreApp/Views/FeedMixViews.swift.
 
-public struct FeedMix: Equatable {
-    /// The one thing after the 5th night.
-    public enum Extra: Equatable {
-        /// An unnamed route from the server (`hot_routes`): places, never people.
-        case crowd(ExploreRoute)
-        case pick(WeekPlace)
-    }
-
-    /// Who the row shows, by id. Empty for no row.
-    public var people: [String]
-    /// The friend's night labelled "Popular with your friends".
-    public var popular: String?
-    public var extra: Extra?
-
-    public init(people: [String] = [], popular: String? = nil, extra: Extra? = nil) {
-        self.people = people
-        self.popular = popular
-        self.extra = extra
-    }
-
-    /// The row of people comes after this many nights.
-    public static let peopleAfter = 2
-    /// The trending night, or the pick, after this many.
-    public static let extraAfter = 5
-    /// At least this many nights between two things mixed in.
-    public static let gap = 3
-    /// The popular night is 3rd in its band, or higher if it already was.
-    static let popularSpot = 2
+public enum FeedMix {
     public static let mostPeople = 12
 
     // MARK: Popular with your friends
@@ -79,11 +51,11 @@ public struct FeedMix: Equatable {
         return enough.first { $0.total == most }?.id
     }
 
-    /// `ids` with the popular night up at 3rd. One already higher stays where it is.
-    static func raise(_ popular: String?, in ids: [String]) -> [String] {
-        guard let popular, let at = ids.firstIndex(of: popular), at > popularSpot else { return ids }
+    /// `ids` with the popular night up at `spot`, counted from 0. One already higher stays where it is.
+    static func raise(_ popular: String?, in ids: [String], to spot: Int = FeedExtras.spot) -> [String] {
+        guard let popular, let at = ids.firstIndex(of: popular), at > max(spot, 0) else { return ids }
         var out = ids
-        out.insert(out.remove(at: at), at: popularSpot)
+        out.insert(out.remove(at: at), at: max(spot, 0))
         return out
     }
 
@@ -104,18 +76,14 @@ public struct FeedMix: Equatable {
         return (0..<restDays).contains(days)
     }
 
-    // MARK: Trending, or a Lore pick
+    // MARK: Trending
 
-    /// What goes after the 5th night: the crowd's busiest route around where you go out, else a Lore
-    /// pick. No pick in a feed that soon ends on the shelf of them.
-    public static func extra(crowd: [ExploreRoute], picks: [WeekPlace], nights: Int) -> Extra? {
-        guard nights >= extraAfter else { return nil }
-        if let route = crowd.first(where: { $0.kind == .crowd && $0.stops.count >= 2 }) { return .crowd(route) }
-        guard nights >= extraAfter * 2 else { return nil }
-        return picks.first.map(Extra.pick)
+    /// The crowd's busiest route around where you go out.
+    public static func trending(_ crowd: [ExploreRoute]) -> ExploreRoute? {
+        crowd.first { $0.kind == .crowd && $0.stops.count >= 2 }
     }
 
-    // MARK: Holding still
+    // MARK: The feed's nights
 
     /// The feed's nights, top to bottom.
     public static func nights(in items: [WeekFeedItem]) -> [(id: String, band: WeekFeedBand)] {
@@ -130,20 +98,11 @@ public struct FeedMix: Equatable {
         Set(nights(in: items).filter { $0.band == .recent || $0.band == .unseen }.map(\.id))
     }
 
-    /// What was already there stays. Something new joins only below what's been on screen: `reached` is
-    /// how many nights down the feed has got, and `items` is the feed as it is now.
-    public func settled(with new: FeedMix, items: [WeekFeedItem], reached: Int) -> FeedMix {
-        var out = self
-        if out.people.isEmpty, reached <= Self.peopleAfter { out.people = new.people }
-        if out.extra == nil, reached <= Self.extraAfter { out.extra = new.extra }
-        let nights = Self.nights(in: items)
-        if !nights.contains(where: { $0.id == out.popular }) { out.popular = nil }
-        if out.popular == nil, let id = new.popular, let at = nights.firstIndex(where: { $0.id == id }),
-           let first = nights.firstIndex(where: { $0.band == nights[at].band }),
-           reached <= min(at, first + Self.popularSpot) {
-            out.popular = id
-        }
-        return out
+    /// Whether this night can still be moved up and labelled: a new one that hasn't been on screen.
+    public static func canRaise(_ nightId: String, in items: [WeekFeedItem], reached: Int) -> Bool {
+        guard newNights(in: items).contains(nightId),
+              let at = nights(in: items).firstIndex(where: { $0.id == nightId }) else { return false }
+        return at >= reached
     }
 }
 
@@ -162,12 +121,5 @@ public enum FeedMixCopy {
     /// crowd's label.
     public static func trendingTitle(_ route: ExploreRoute) -> String {
         route.title == route.stopsLine ? ExplorePeekCopy.crowdLabel : route.title
-    }
-
-    /// Under a pick's name: "In the West Village".
-    public static func pickLine(_ place: WeekPlace) -> String {
-        guard let area = place.area, !area.isEmpty else { return "" }
-        let line = WeekRhythm.inArea(area)
-        return line.prefix(1).uppercased() + line.dropFirst()
     }
 }

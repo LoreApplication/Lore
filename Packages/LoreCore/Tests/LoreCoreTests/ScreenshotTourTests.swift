@@ -37,12 +37,12 @@ final class ScreenshotTourTests: XCTestCase {
     }
 
     /// The #335 audit found no picture of the weekly recap, Year in Review or ranking, so nobody
-    /// could see that streaks show on the recap card, its sheet, the image it shares and Year in
+    /// could see that streaks show on the recap's sheet, the image it shares and Year in
     /// Review (Ben, Dec 17 2026). They're shot on every PR, at standard and XL text.
     func testTheRecapYearAndRankingAreInTheTour() throws {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/LoreApp.swift")
-        for name in ["rank-recapcard", "rank-recap", "rank-recapimage", "rank-year", "rank-reveal",
+        for name in ["rank-recap", "rank-recapimage", "rank-year", "rank-reveal",
                      "rank-board-top10", "rank-profile-top10", "rank-gut", "rank-showdown", "rank-compare",
                      "rank-night"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")

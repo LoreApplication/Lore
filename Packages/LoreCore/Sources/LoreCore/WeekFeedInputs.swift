@@ -14,16 +14,20 @@ public struct WeekFeedInputs: Equatable {
     public var catalog: [WeekPlace]
     public var seenAgain: [String]
     public var seenLines: [String: String]
-    public var mix: FeedMix
+    public var extra: FeedExtra?
+    /// This week's recap was closed.
+    public var recapClosed: Bool
     public var finished: Bool
     public let calendar: Calendar
     /// The plan reads the time only as its day, which starts at 5 in the morning (`WeekRhythm.lensDay`).
     public let day: String
+    /// Sunday's night ends at 7 on Monday morning, and the recap starts then.
+    private let recapWeek: WeekWindow?
     private let now: Date
 
     public init(nights: [WeekNight], mine: [WeekNight], saved: [WeekPlace], index: [WeekNight], seen: Set<String>,
-                catalog: [WeekPlace], seenAgain: [String], seenLines: [String: String], mix: FeedMix, finished: Bool,
-                now: Date, calendar: Calendar) {
+                catalog: [WeekPlace], seenAgain: [String], seenLines: [String: String], extra: FeedExtra?, recapClosed: Bool = false,
+                finished: Bool, now: Date, calendar: Calendar) {
         self.nights = nights
         self.mine = mine
         self.saved = saved
@@ -32,16 +36,19 @@ public struct WeekFeedInputs: Equatable {
         self.catalog = catalog
         self.seenAgain = seenAgain
         self.seenLines = seenLines
-        self.mix = mix
+        self.extra = extra
+        self.recapClosed = recapClosed
         self.finished = finished
         self.calendar = calendar
         self.now = now
         day = WeekRhythm.dayString(now, calendar: calendar)
+        recapWeek = WeekRhythm.recapWeek(at: now, calendar: calendar)
     }
 
     /// `now` is left out: two moments of one day have one plan.
     public static func == (a: WeekFeedInputs, b: WeekFeedInputs) -> Bool {
-        a.day == b.day && a.calendar == b.calendar && a.finished == b.finished && a.mix == b.mix
+        a.day == b.day && a.calendar == b.calendar && a.finished == b.finished && a.extra == b.extra
+            && a.recapWeek == b.recapWeek && a.recapClosed == b.recapClosed
             && a.seenAgain == b.seenAgain && a.seenLines == b.seenLines && a.seen == b.seen
             && a.saved == b.saved && a.catalog == b.catalog
             && a.mine == b.mine && a.nights == b.nights && a.index == b.index
@@ -57,6 +64,7 @@ public struct WeekFeedInputs: Equatable {
         }
         return WeekFeedPlan.make(nights: nights, mine: WeekFeedPlan.ranked(mine), saved: places, seen: seen,
                                  publicNights: [], catalog: catalog, trend: nil, seenAgain: seenAgain,
-                                 seenLines: seenLines, mix: mix, finished: finished, now: now, calendar: calendar)
+                                 seenLines: seenLines, extra: extra, recapClosed: recapClosed, finished: finished,
+                                 now: now, calendar: calendar)
     }
 }

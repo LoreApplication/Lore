@@ -380,6 +380,28 @@ final class PeopleWebTiersTests: XCTestCase {
         XCTAssertTrue(PeopleWeb.layout(people: [you], tier: .twoOfYou, width: 390).nodes.isEmpty, "never on your own")
     }
 
+    // MARK: People opens on the web (Noah and Ben, Dec 28)
+
+    /// Your own web always has someone on it: with only follows, they go round the sky's outer ring.
+    func testYourWebNeverDrawsYouAlone() {
+        let follows = [row("Dana", 0), row("Omar", 0)]
+        for tier in [WebTier.twoOfYou, .table, .orbit, .sky] {
+            let drawn = PeopleWeb.ownTier(tier, people: follows)
+            XCTAssertEqual(drawn, .sky)
+            XCTAssertEqual(PeopleWeb.layout(people: follows, tier: drawn, width: 377).nodes.count, 2)
+            XCTAssertEqual(PeopleWeb.ownTier(tier, people: follows + [row("Sam", 1)]), tier)
+            XCTAssertFalse(PeopleWeb.layout(people: follows + [row("Sam", 1)], tier: tier, width: 377).nodes.isEmpty)
+        }
+    }
+
+    func testTheSmallButtonSaysWhatItShows() {
+        XCTAssertEqual(PeopleWebCopy.switchTitle(showsList: false), "List")
+        XCTAssertEqual(PeopleWebCopy.switchTitle(showsList: true), "Web")
+        XCTAssertEqual(PeopleWebCopy.tierCaption(.twoOfYou), "", "one face has nothing to compare with")
+        XCTAssertEqual(PeopleWebCopy.tierCaption(.twoOfYou, privateCount: 2), "and 2 private")
+        XCTAssertEqual(PeopleWebCopy.tierCaption(.table, privateCount: 3), "bigger faces, more nights together\nand 3 private")
+    }
+
     func testARingShowsOnlyWithSomeoneOnIt() {
         func rings(_ people: [PeopleRow], privateCount: Int = 0) -> [Int] {
             PeopleWeb.layout(people: people, privateCount: privateCount, width: 390).visibleRings

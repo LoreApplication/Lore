@@ -42,7 +42,7 @@ public enum LaunchFlags {
     public static let exploreV2 = true
 
     /// The week's rhythm (Dec 19 mockup, "week = yes"): the Feed and Explore lead with last
-    /// weekend early in the week, your saved places on Thursday and Friday and tonight at the
+    /// week early in the week, your saved places on Thursday and Friday and tonight at the
     /// weekend; the feed keeps going to "You're all caught up"; saved places are dots on the map;
     /// "Send the plan". On in every build, Debug and Release. No new push. "Send the plan" stores
     /// plans and joins (a new data type), so before a build with it ships: apply

@@ -2178,8 +2178,8 @@ struct ProfileShotData {
 ///
 /// Name: `rank-<screen>[-<rank>][-dark][@<page>]`.
 /// - screen: `profile` (Profile as the tabs show it), `board` (the friend leaderboard sheet),
-///   `reveal` (the reveal for the newest night, inside the add flow's padding), `recapcard` (last
-///   week's recap card on your nights), `recap` (the sheet it opens), `recapimage` (the picture its
+///   `reveal` (the reveal for the newest night, inside the add flow's padding), `recap` (the sheet
+///   the feed's recap opens), `recapimage` (the picture its
 ///   Share sends), `year` (Year in review), or ranking a new night: `gut` (a stop's take),
 ///   `showdown` (two of tonight's stops), `compare` (a stop against your history) and `night` (the
 ///   night against another night).
@@ -2284,11 +2284,6 @@ struct RankShotScreen: View {
             if let recap = model.lastWeekRecap() {
                 // The streak counts nights out only, as everywhere.
                 WeeklyRecapView(recap: recap, streak: model.recapStreak(for: recap), isPresented: .constant(true))
-            }
-        case "recapcard":
-            // The card at the top of your nights, over the same nights.
-            ScrollView {
-                NightsView(model: model).padding(18)
             }
         case "recapimage":
             if let recap = model.lastWeekRecap(),
@@ -2767,7 +2762,7 @@ struct PhotoShotsScreen: View {
             NavigationStack {
                 // The list as Profile's Nights tab draws it: every night, the #1 included.
                 ScrollView {
-                    NightsView(model: model, photosByNight: photosByNight, showsWeekRecap: false, timeline: true)
+                    NightsView(model: model, photosByNight: photosByNight, timeline: true)
                 }
                     .navigationTitle("Nights")
                     .background(Theme.background.ignoresSafeArea())

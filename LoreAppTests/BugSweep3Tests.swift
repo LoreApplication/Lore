@@ -162,6 +162,7 @@ final class BugSweep3Tests: XCTestCase {
         XCTAssertEqual(weekend.title, "The weekend")
         XCTAssertFalse(weekend.line.contains("people you follow"), "one of them is yours")
         XCTAssertFalse(weekend.offersLog)
+        XCTAssertEqual(words("2026-12-07", [(date: "2026-12-09", mine: false), (date: "2026-12-12", mine: true)]).title, "The week")
     }
 
     // MARK: Hall of Fame offline

@@ -14,7 +14,7 @@ import LoreCore
 // - `profile-v2-friend`(-dark): Sam's whole profile opened from your circle: "Riley › Sam", his header
 //   tile, the card for the two of you, then his people with you among them.
 // - `profile-v2-friend-one`, `-zero`: the same with one night together, and with none.
-// - `profile-v2-friend-people`: See all on his People tab: everyone, then "+2 private".
+// - `profile-v2-friend-people`: the List button on his People tab: everyone, then "+2 private".
 // - `profile-v2-friend-popup`(-dark), `-popup-one`: a tap on his name: the small sheet with your
 //   nights together and "View full profile".
 //

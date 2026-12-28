@@ -130,6 +130,13 @@ extension PeopleWeb {
         return count == 0 ? .sky : thresholds.tier(count: count)
     }
 
+    /// How your own web is drawn: at your tier. With nobody on a night yet, the people you follow go
+    /// round the outer ring of the sky; the smaller webs only hold people with nights, so they'd draw
+    /// you alone.
+    public static func ownTier(_ tier: WebTier, people rows: [PeopleRow]) -> WebTier {
+        tierPeople(rows).isEmpty && !rows.isEmpty ? .sky : tier
+    }
+
     /// `thresholds.tier(count:)`.
     public static func tier(count: Int, thresholds: WebTierThresholds = .standard) -> WebTier {
         thresholds.tier(count: count)
@@ -543,12 +550,18 @@ extension PeopleWebCopy {
     /// Under your own web on the profile: what the size of a face or the rings mean.
     /// `privateCount`: the private ones, which a smaller web has no bubble for.
     public static func tierCaption(_ tier: WebTier, privateCount: Int = 0) -> String {
-        let line = tier == .sky ? "closer means more nights together" : "bigger faces, more nights together"
-        return privateCount > 0 ? line + "\nand \(privateCount) private" : line
+        // Two of you: one face, nothing to compare.
+        let line = tier == .twoOfYou ? nil
+            : tier == .sky ? "closer means more nights together" : "bigger faces, more nights together"
+        return [line, privateCount > 0 ? "and \(privateCount) private" : nil].compactMap { $0 }.joined(separator: "\n")
     }
 
-    /// "See all": the list, A to Z.
-    public static let seeAll = "See all"
+    /// The small button beside the heading: the other way to see the same people. Yours and everyone
+    /// else's profile say the same.
+    public static func switchTitle(showsList: Bool) -> String { showsList ? webTitle : listTitle }
+    public static func switchHint(showsList: Bool) -> String {
+        showsList ? "Shows the same people as a web" : "Shows the same people as a list"
+    }
 }
 
 public enum WebMomentCopy {

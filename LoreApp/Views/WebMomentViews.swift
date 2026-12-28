@@ -14,7 +14,7 @@ import LoreCore
 //   (matchedGeometryEffect), about 2 seconds in all. Reduce Motion: a crossfade. A solo night
 //   has no web, just where it sits in your nights.
 // - `ImportWebMomentView`: one skippable "Your web, from 40 nights" after an import.
-// - `WebBands`, `PeoplePairCard`, `OwnTopTenSection`, `OwnTopNightCard`, `OwnNightsGrid`: the
+// - `WebBands`, `OwnTopTenSection`, `OwnTopNightCard`, `OwnNightsGrid`: the
 //   pieces the profile and the webs share.
 //
 // Never a count of your web, a level or a progress bar.
@@ -859,7 +859,7 @@ struct ImportWebMomentView: View {
 /// The profile's section heading: "Your top 10" with "All 10" on the right.
 struct WebSectionHeading: View {
     let title: String
-    var action: (title: String, run: () -> Void)? = nil
+    var action: (title: String, symbol: String, hint: String, run: () -> Void)? = nil
     /// Less right under a row of tabs.
     var top: CGFloat = 30
 
@@ -871,74 +871,22 @@ struct WebSectionHeading: View {
             Spacer(minLength: 8)
             if let action {
                 Button(action: action.run) {
-                    Text(action.title)
-                        .font(WebLook.mono(12.5, weight: .medium)).foregroundColor(WebLook.text)
-                        .padding(.horizontal, 12).frame(minHeight: 32)
-                        .background(Capsule().fill(WebLook.fill))
-                        .frame(minHeight: Theme.minTarget)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 6) {
+                        Image(systemName: action.symbol).font(.system(size: 12, weight: .semibold))
+                            .accessibilityHidden(true)
+                        Text(action.title).font(WebLook.mono(12.5, weight: .medium))
+                    }
+                    .foregroundColor(WebLook.text)
+                    .padding(.horizontal, 12).frame(minHeight: 32)
+                    .background(Capsule().fill(WebLook.fill))
+                    .frame(minHeight: Theme.minTarget)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint(action.hint)
             }
         }
         .padding(.leading, 24).padding(.trailing, 14).padding(.top, top).padding(.bottom, 12)
-    }
-}
-
-/// Two of you, on your profile: the pair drawn small, "You and Sam / 9 nights together / last on
-/// Dec 19". A tap lists your nights together.
-struct PeoplePairCard: View {
-    let row: PeopleRow
-    let owner: CircleOwner
-    let onTap: () -> Void
-
-    private var lastLine: String? {
-        PeopleWebCopy.shortDate(row.lastNightAt).map { "last on \($0)" }
-    }
-
-    var body: some View {
-        let layout = PeopleWeb.layout(people: [row], tier: .twoOfYou, width: 170, scale: 0.78, height: 92)
-        Button(action: { FaceliftHaptics.play(.open); onTap() }) {
-            HStack(spacing: 4) {
-                ZStack(alignment: .topLeading) {
-                    WebGlow(layout: layout)
-                    WebBands(layout: layout)
-                    if let node = layout.nodes.first {
-                        PeopleFaceImage(row: row, face: row.avatarUrl.map { PeopleFace.avatar($0) } ?? PeopleFace.initial,
-                                        size: CGFloat(node.diameter))
-                            .position(x: CGFloat(node.center.x), y: CGFloat(node.center.y))
-                    }
-                    WebCenterFace(owner: owner, diameter: CGFloat(layout.centerDiameter))
-                        .position(x: CGFloat(layout.center.x), y: CGFloat(layout.center.y))
-                }
-                .frame(width: 170, height: 92, alignment: .topLeading)
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("You and \(row.firstName)")
-                        .font(WebLook.serif(19)).foregroundColor(WebLook.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(PeopleListCopy.nightsTogether(row.nightsTogether))
-                        .font(WebLook.mono(11.5)).foregroundColor(WebLook.text2)
-                    if let lastLine {
-                        Text(lastLine).font(WebLook.mono(11.5)).foregroundColor(WebLook.text2)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(WebLook.text2)
-                    .accessibilityHidden(true)
-            }
-            .padding(.vertical, 4).padding(.trailing, 16)
-            .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(WebLook.card))
-            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(WebLook.glassLine, lineWidth: 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 16)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(["You and \(row.firstName)", PeopleListCopy.nightsTogether(row.nightsTogether), lastLine]
-            .compactMap { $0 }.joined(separator: ", "))
-        .accessibilityAddTraits(.isButton)
     }
 }
 

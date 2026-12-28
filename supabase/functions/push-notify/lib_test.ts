@@ -25,6 +25,8 @@ import {
   pemToDer,
   ProviderTokenCache,
   readApnsError,
+  reportAlert,
+  sendReportAlert,
   type SendResult,
   type Summary,
   tagAlert,
@@ -135,6 +137,7 @@ type Calls = {
   tag: string[];
   nudge: string[];
   digest: string[];
+  report: number;
   background: Promise<unknown>[];
   logs: string[];
   errors: string[];
@@ -142,7 +145,7 @@ type Calls = {
 
 function handlers(over: Partial<Handlers> = {}): { h: Handlers; calls: Calls } {
   const calls: Calls = {
-    test: [], night: [], tag: [], nudge: [], digest: [], background: [], logs: [], errors: [],
+    test: [], night: [], tag: [], nudge: [], digest: [], report: 0, background: [], logs: [], errors: [],
   };
   const h: Handlers = {
     secret: () => SECRET,
@@ -165,6 +168,10 @@ function handlers(over: Partial<Handlers> = {}): { h: Handlers; calls: Calls } {
     notifyDigest: (since, until) => {
       calls.digest.push(`${since}..${until}`);
       return Promise.resolve({ ...EMPTY, devices: 3, sent: 3 });
+    },
+    notifyReport: () => {
+      calls.report += 1;
+      return Promise.resolve({ ...EMPTY, devices: 2, sent: 2 });
     },
     background: (w) => calls.background.push(w),
     log: (l) => calls.logs.push(l),
@@ -874,4 +881,58 @@ Deno.test("deliver: a token that turns out dead on the retry is removed", async 
   const s = await deliver([target()], "friend_night", nightAlert, f.deps);
   assert.equal(s.removed, 1);
   assert.equal(f.removed.length, 1);
+});
+
+// --- Report alerts ---
+
+const REPORT_ID = "77777777-8888-4999-8aaa-bbbbbbbbbbbb";
+const reportInsert = { type: "INSERT", schema: "public", table: "reports", record: { id: REPORT_ID } };
+
+Deno.test("parsePayload: a new report and the half-hourly look are the same question", () => {
+  assert.deepEqual(parsePayload(reportInsert), { kind: "report" });
+  assert.deepEqual(parsePayload({ type: "REPORTS" }), { kind: "report" });
+});
+
+Deno.test("handleRequest: a report goes to notifyReport, and its id isn't logged", async () => {
+  const { h, calls } = handlers();
+  assert.equal((await handleRequest(post(reportInsert), h)).status, 202);
+  assert.equal((await handleRequest(post({ type: "REPORTS" }), h)).status, 202);
+  await Promise.all(calls.background);
+  assert.equal(calls.report, 2);
+  assert.equal(calls.logs.length, 2);
+  assert.ok(!calls.logs.join().includes(REPORT_ID));
+  const locked = handlers();
+  assert.equal((await handleRequest(post(reportInsert, "wrong"), locked.h)).status, 401);
+  assert.equal(locked.calls.report, 0);
+});
+
+Deno.test("reportAlert: that one is waiting, and nothing about it", () => {
+  // Even if the database ever sent more than it does.
+  const t = target({ alert: "new" });
+  assert.deepEqual(reportAlert(t), { title: "Lore", body: "A report is waiting." });
+  assert.deepEqual(reportAlert({ ...t, alert: "reminder" }),
+    { title: "Lore", body: "A report has been waiting for more than 20 hours." });
+});
+
+Deno.test("buildApnsRequest: a report alert carries no night, no person and replaces the last one", () => {
+  const t = target({ actor: "", night_id: "", night_title: "", alert: "new", read_at: "2027-01-01T00:00:00Z" });
+  const req = buildApnsRequest(t, "report_alert", reportAlert(t), "JWT", { bundleId: "com.example", nowSeconds: 1000 });
+  assert.equal(req?.headers["apns-collapse-id"], "report-alert");
+  assert.deepEqual(JSON.parse(req!.body),
+    { aps: { alert: { title: "Lore", body: "A report is waiting." }, sound: "default" }, type: "report_alert" });
+});
+
+Deno.test("sendReportAlert: written down only once Apple took it for a phone", async () => {
+  const marked: string[][] = [];
+  const mark = (a: string, at: string) => {
+    marked.push([a, at]);
+    return Promise.resolve();
+  };
+  const at = "2027-01-01T00:00:00Z";
+  const due = [target({ alert: "new", read_at: at }), target({ token: TOKEN_B, alert: "new", read_at: at })];
+  await sendReportAlert([], () => Promise.resolve(EMPTY), mark);
+  await sendReportAlert(due, () => Promise.resolve({ ...EMPTY, devices: 2, failed: { "503 ": 2 } }), mark);
+  assert.deepEqual(marked, [], "nothing due, or nothing sent: the next look tries again");
+  await sendReportAlert(due, () => Promise.resolve({ ...EMPTY, devices: 2, sent: 1, failed: { "410 ": 1 } }), mark);
+  assert.deepEqual(marked, [["new", at]]);
 });

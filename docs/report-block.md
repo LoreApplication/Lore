@@ -11,6 +11,7 @@ People can report a night, a comment or an account, and block another account.
 - [What people see](#what-people-see)
 - [What a block does](#what-a-block-does)
 - [Noah: switch it on](#noah-switch-it-on)
+- [Get told when a report arrives](#get-told-when-a-report-arrives)
 - [Noah: review reports](#noah-review-reports)
 - [Noah: test with two accounts](#noah-test-with-two-accounts)
 - [Things to know](#things-to-know)
@@ -168,6 +169,52 @@ order by x.ord;
 
 The file creates a schema called `lore_private` for its yes/no helpers. In the dashboard under **Settings → API → Exposed schemas**, never add `lore_private`. While it is not on that list, nobody can call those helpers to ask "has X blocked Y?".
 
+## Get told when a report arrives
+
+The Terms and App Review were told reports are handled within 24 hours. This sends a push to the accounts you choose when a report is filed, and one reminder if it's still open after 20 hours. The push says "A report is waiting." or "A report has been waiting for more than 20 hours.", never who, what or how many. It isn't on until you do these steps, in this order.
+
+1. **Check that pushes work for you.** Each account that will be told needs notifications on in Lore on its phone. `docs/push-notifications.md`, step 6, sends a test push.
+2. **Apply the migration.** SQL Editor → New query → paste all of `supabase/migrations/20261229111000_report_alerts.sql` → Run. "Success. No rows returned" is what you want. A red error means nothing was changed.
+3. **Redeploy the function**, from the repo folder on a computer with the Supabase CLI:
+
+   ```sh
+   supabase functions deploy push-notify --no-verify-jwt --project-ref uuvmkntzriiwnrqbjdtg
+   ```
+4. **Choose the accounts.** SQL Editor, with your real Lore usernames:
+
+   ```sql
+   insert into lore_private.report_alert_accounts (user_id)
+   select id from public.users where username in ('NOAH_USERNAME', 'BEN_USERNAME')
+   on conflict do nothing;
+
+   -- Who is told, and on how many phones. 0 phones means that account hears nothing.
+   select u.username, count(t.token) as phones
+   from lore_private.report_alert_accounts a
+   join public.users u on u.id = a.user_id
+   left join public.device_tokens t on t.user_id = a.user_id
+   group by u.username;
+   ```
+5. **Check it.** A report older than 20 hours is due for its reminder right away, so with one open:
+
+   ```sql
+   select lore_private.send_report_alerts();  -- true: something is due and push-notify was asked
+   ```
+
+   `false` the first time means nothing is due, no chosen account has a phone, or the `push_webhook_secret` in Vault is missing. After `true`, the push arrives in a few seconds. Run it again a minute later: `false` means it was sent and written down. Still `true` means Apple didn't take it for any phone; the reason is in Edge Functions → push-notify → Logs.
+6. **Check the clock.** `select schedule, active from cron.job where jobname = 'report-alerts';` should answer one active row. Without it a new report still sends its push, but there is no second try and no reminder.
+
+**What is waiting, oldest first, with its age:**
+
+```sql
+select * from lore_private.open_reports;
+```
+
+`late` is true past 24 hours. A report leaves the list when you change its `status` ("When you've dealt with one", below), and then it never sends anything.
+
+**Stop telling someone:** `delete from lore_private.report_alert_accounts where user_id = (select id from public.users where username = 'NAME');`. Deleting an account takes it off too. **Stop all of it:** empty that table.
+
+Good to know: at most one "A report is waiting." every 10 minutes, so a second report right after the first is told up to half an hour later. An account's five most recent phones are told. Only the SQL Editor and the service role can read or change who is told; the app can't.
+
 ## Noah: review reports
 
 The app can send a report but can never read one, not even the sender's own. Reports are read in the dashboard.
@@ -190,7 +237,7 @@ The app can send a report but can never read one, not even the sender's own. Rep
 
 ### With names instead of ids
 
-Paste this into the SQL Editor. It lists open reports with usernames, and how many reports each reported account has in total.
+Once the alerts above are applied, `select * from lore_private.open_reports;` does this. Before that, paste this into the SQL Editor. It lists open reports with usernames, and how many reports each reported account has in total.
 
 ```sql
 select r.created_at,
@@ -341,6 +388,10 @@ comments = comments.filter { !SupabaseAPI.shared.isBlocked($0.userId) }
 This removes the feature from the database: **every block and every report is deleted.** Export `reports` first if you want to keep them (Table Editor → `reports` → Export). The app goes back to answering "… isn't switched on yet."
 
 ```sql
+-- The half-hourly look at open reports, if it was turned on.
+select cron.unschedule(jobid) from cron.job where jobname = 'report-alerts';
+drop function if exists public.push_targets_for_report_alert(), public.report_alert_sent(text, timestamptz);
+
 begin;
 
 -- If a table is busy, give up after five seconds instead of making the app wait.

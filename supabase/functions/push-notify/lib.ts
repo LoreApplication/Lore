@@ -6,7 +6,7 @@
 
 import { secretMatches } from "../_shared/secret.ts";
 
-export type Kind = "friend_night" | "night_tag" | "verdict_nudge" | "night_digest" | "test";
+export type Kind = "friend_night" | "night_tag" | "verdict_nudge" | "night_digest" | "report_alert" | "test";
 export type Alert = { title: string; body?: string };
 
 /** One device to notify, as the push_targets functions return it. */
@@ -27,6 +27,9 @@ export type Target = {
   others?: number;
   /** Other nights with something new, not named in this push. */
   more_nights?: number;
+  /** Report alert (push_targets_for_report_alert): which of the two it is, and when it was read. */
+  alert?: string;
+  read_at?: string;
 };
 
 export type Summary = {
@@ -54,6 +57,7 @@ export type Parsed =
   | { kind: "tag"; id: string }
   | { kind: "nudge"; id: string }
   | { kind: "digest"; since: string; until: string }
+  | { kind: "report" }
   | { kind: "ignore"; reason: string }
   | { kind: "invalid"; reason: string };
 
@@ -92,9 +96,14 @@ export function parsePayload(payload: unknown): Parsed {
     };
   }
 
+  // The half-hourly look at open reports (lore_private.send_report_alerts, pg_cron).
+  if (p.type === "REPORTS") return { kind: "report" };
+
   if (p.type !== "INSERT" || p.schema !== "public") {
     return { kind: "ignore", reason: "not an insert into public" };
   }
+  // A new report. Its id isn't read: nothing about it leaves the database.
+  if (p.table === "reports") return { kind: "report" };
   if (p.table !== "nights" && p.table !== "night_tags" && p.table !== "verdict_nudges") {
     return { kind: "ignore", reason: "table not handled" };
   }
@@ -117,6 +126,7 @@ export type Handlers = {
   notifyTag: (id: string) => Promise<Summary>;
   notifyNudge: (id: string) => Promise<Summary>;
   notifyDigest: (since: string, until: string) => Promise<Summary>;
+  notifyReport: () => Promise<Summary>;
   /** Keeps background work alive after the response (EdgeRuntime.waitUntil). */
   background: (work: Promise<unknown>) => void;
   log?: (line: string) => void;
@@ -159,13 +169,18 @@ export async function handleRequest(req: Request, h: Handlers): Promise<Response
         return json({ accepted: true }, 202);
       }
       case "nudge":
-      case "digest": {
+      case "digest":
+      case "report": {
         const work = parsed.kind === "nudge"
           ? h.notifyNudge(parsed.id)
-          : h.notifyDigest(parsed.since, parsed.until);
+          : parsed.kind === "digest"
+          ? h.notifyDigest(parsed.since, parsed.until)
+          : h.notifyReport();
         const what = parsed.kind === "nudge"
           ? { table: "verdict_nudges", id: parsed.id }
-          : { digest: { since: parsed.since, until: parsed.until } };
+          : parsed.kind === "digest"
+          ? { digest: { since: parsed.since, until: parsed.until } }
+          : { table: "reports" };
         const log = h.log ?? console.log;
         h.background(
           work
@@ -246,6 +261,29 @@ export function digestAlert(t: Target): Alert {
   return { title: `${people} added to ${title}`, body: body || undefined };
 }
 
+/** To the accounts that look after reports: that one is waiting, never who, what or how many. */
+export function reportAlert(t: Target): Alert {
+  return {
+    title: "Lore",
+    body: t.alert === "reminder" ? "A report has been waiting for more than 20 hours." : "A report is waiting.",
+  };
+}
+
+/**
+ * Sends the report alert and, once Apple has taken it for at least one phone, says so. Until then
+ * nothing is written down, so the next look tries again.
+ */
+export async function sendReportAlert(
+  targets: Target[],
+  send: (targets: Target[]) => Promise<Summary>,
+  markSent: (alert: string, readAt: string) => Promise<void>,
+): Promise<Summary> {
+  const summary = await send(targets);
+  const { alert, read_at } = targets[0] ?? {};
+  if (summary.sent > 0 && alert && read_at) await markSent(alert, read_at);
+  return summary;
+}
+
 export function testAlert(): Alert {
   return { title: "Lore", body: "Notifications are working." };
 }
@@ -289,6 +327,8 @@ export function buildApnsRequest(
     headers["apns-collapse-id"] = `night-${t.night_id}`;
     body.night_id = t.night_id;
   }
+  // Two reports close together, or the reminder after the first push: one on the phone at a time.
+  if (kind === "report_alert") headers["apns-collapse-id"] = "report-alert";
   return { url: `https://${host}/3/device/${t.token}`, headers, body: JSON.stringify(body) };
 }
 

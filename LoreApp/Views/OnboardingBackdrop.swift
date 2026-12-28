@@ -13,7 +13,7 @@ import LoreCore
 /// What the backdrop is told about the steps. A design reads only this.
 struct OnboardingBackdropState: Equatable {
     var step: PermissionStep = .people
-    /// Faces that have landed in your web so far (follows, go-to picks).
+    /// Faces that have landed in your web so far (follows).
     var landedFaces = 0
     /// Goes up on each success moment: Follow all done, the inner ring set, You're set.
     var pulses = 0
@@ -592,7 +592,7 @@ enum OnboardingHapticMoment {
     case faceLanded
     /// A save or send that worked: success.
     case saved
-    /// A chip that flips or stamps (a go-to pick, a pin landing).
+    /// A chip that flips or stamps (a pin landing).
     case chip
     /// Opening a card (the push sliding in): light.
     case open

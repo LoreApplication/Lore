@@ -209,12 +209,12 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 App Store Connect has no caption field: captions have to be drawn above the picture. Plain screens are fine to submit with. Look at all seven before uploading. #5 needs the network for its map.
 
 ## Reviewer notes (paste into App Review → Notes)
-3686/4000 with the App Clip, 3321/4000 without. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [archived launch-friday.md](https://github.com/LoreApplication/Lore/blob/125d373d694b4bd0abec5bf21c7b27213853eb01/docs/launch-friday.md) does that.
+3870/4000 with the App Clip, 3562/4000 without. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [archived launch-friday.md](https://github.com/LoreApplication/Lore/blob/125d373d694b4bd0abec5bf21c7b27213853eb01/docs/launch-friday.md) does that.
 
 ```
 Lore is an iPhone app for logging nights out with friends. One person adds each stop of a night and ranks it; friends tagged on it add their side. Sign-up is open, 18+, no invite code. The demo account in Sign-in Information follows accounts with nights and has nights of its own.
 
-FIRST SIGN-IN: tap "Already on Lore? Log in". The first time on a phone, a short setup follows: profile look, photos, contacts, location (While Using), notifications. Each explains itself, then iOS asks. Everything works after Don't Allow. A new account's first profile, and its feed while empty, open for a few seconds on a made-up page marked Example. From January 1 to 7 it ends on logging New Year's Eve; X closes that.
+FIRST SIGN-IN: tap "Already on Lore? Log in". The first time on a phone, a short setup follows: profile look, photos, who can follow you, contacts, location (While Using), notifications. Each explains itself, then iOS asks. Everything works after Don't Allow. A new account gets one small tip card the first time it opens Feed, Explore, Lists, its profile or the log; a tap closes it. From January 1 to 7 it ends on logging New Year's Eve; X closes that.
 
 SUGGESTED PATH: 1) Tap + > Add a stop, search a bar, add a second. 2) Rank this night: a gut take per stop, then "Which was better?", tapping to continue. 3) After the reveal, Who was there? > Done, then Done. 4) Feed: open a friend's night. 5) Explore: open a night > Try this night makes a plan to send. Scores and Year in review show from 10 nights.
 

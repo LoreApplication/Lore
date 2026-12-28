@@ -190,7 +190,7 @@ struct WhoCanSeeView: View {
     init(privacy: AccountPrivacyModel, everyone: [ProfilePerson] = [],
          trends: @autoclosure @escaping () -> AnonymousTrendsModel,
          autoLink: @autoclosure @escaping () -> AutoLinkNightsModel,
-         findable: @autoclosure @escaping () -> FindableByNumberModel = FindableByNumberModel()) {
+         findable: @autoclosure @escaping () -> FindableByNumberModel) {
         _privacy = ObservedObject(wrappedValue: privacy)
         self.everyone = everyone
         _trends = StateObject(wrappedValue: trends())

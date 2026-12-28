@@ -803,8 +803,8 @@ final class SignUpChoicesTests: SimTestCase {
         walkFirstRun(shots: "steps-after-a-gone-night")
     }
 
-    /// No connection at "People you approve": it says anyone may still follow you, lets you go on, says it
-    /// again on the feed, and saves by itself once there's a connection.
+    /// No connection at "People you approve": it says so and stays on the question, and goes on once it's
+    /// saved.
     func testPeopleYouApproveWithNoConnection() {
         launch("new")
         signUp("casey")

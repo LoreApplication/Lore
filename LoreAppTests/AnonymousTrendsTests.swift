@@ -339,7 +339,7 @@ final class AnonymousTrendsTests: XCTestCase {
         let fixed = model(true)
         let screens: [(String, AnyView)] = [
             ("Who can see what", AnyView(NavigationStack {
-                WhoCanSeeView(privacy: AccountPrivacyModel(), trends: fixed, autoLink: AutoLinkNightsModel())
+                WhoCanSeeView(privacy: AccountPrivacyModel(), trends: fixed, autoLink: AutoLinkNightsModel(), findable: FindableByNumberModel())
             })),
             ("Nights you're on", AnyView(NavigationStack {
                 NightsYoureOnView(fetch: { [NightYoureOn(id: "a", title: nil, date: nil, owner: "Sam")] })

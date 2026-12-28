@@ -99,7 +99,11 @@ struct FirstRunFollowView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: model.page.phase)
-        .task { await model.page.load() }
+        .task {
+            // Saved while another step was up: Back doesn't say it isn't.
+            model.page.saverChanged(isWaiting: saver.isWaiting)
+            await model.page.load()
+        }
         .onChange(of: saver.isWaiting) { _, waiting in model.page.saverChanged(isWaiting: waiting) }
         .onChange(of: note) { _, line in
             if let line { UIAccessibility.post(notification: .announcement, argument: line) }

@@ -21,7 +21,8 @@ final class PasswordResetSessionTests: XCTestCase {
         realWidget = HomeWidget.store
         HomeWidget.store = try HomeWidgetAppTests.temporaryStore()
         session = .signedIn(uid, access: "old-access", refresh: "refresh-1",
-                            also: ["push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"])
+                            also: ["push.deviceToken", "lore.rankedCopies", "lore.pendingVisit",
+                                   NightDraftEditStore.key])
         // A reset was asked for on this phone.
         _ = SupabaseAPI.shared.resetVerifiers.begin()
         RankedCopies.removeAll()
@@ -215,6 +216,17 @@ final class PasswordResetSessionTests: XCTestCase {
         UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
         let auth = AuthModel()
         seedThisPhonesAccountData()
+        // A photo waiting to upload leaves the queue, as at log out: it waits for its own account.
+        let queuedNight = "55555555-5555-4555-8555-555555555555"
+        defer {
+            StopPhotoUploads.shared.discard(nightId: queuedNight)
+            StopPhotoUploads.shared.forgetKept(ownerId: uid)
+        }
+        StopPhotoUploads.shared.stage([StopPhotoGroup(localStopId: "local-1", stopName: "Bar", sortOrder: 0,
+                                                      stopId: "66666666-6666-4666-8666-666666666666",
+                                                      jpegs: [Data([0xFF, 0xD8, 0xFF, 0xD9])])],
+                                      nightId: queuedNight)
+        XCTAssertFalse(StopPhotoUploads.shared.pending(for: queuedNight).isEmpty)
         await auth.handlePasswordResetLink(link)
 
         let message = await auth.setNewPassword("new-password")
@@ -222,11 +234,38 @@ final class PasswordResetSessionTests: XCTestCase {
         XCTAssertNotNil(message)
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
         XCTAssertFalse(auth.isLoggedIn)
-        assertThisPhonesAccountDataCleared()
+        // Everything goes except what this same account was logging (#233).
+        XCTAssertTrue(StopPhotoUploads.shared.pending(for: queuedNight).isEmpty, "the upload queue still goes")
+        XCTAssertTrue(RankedCopies.all.isEmpty)
+        XCTAssertNil(LocationManager.shared.pendingVisit)
+        XCTAssertNil(UserDefaults.standard.data(forKey: "lore.pendingVisit"))
+        XCTAssertEqual(LogDraftStore.shared.savedDraft()?.title, "Signed-in account's half-logged night")
         XCTAssertNil(UserDefaults.standard.string(forKey: "push.deviceToken"))
         await waitUntil { !self.requests("/rest/v1/device_tokens").isEmpty }
         XCTAssertEqual(requests("/rest/v1/device_tokens").map(\.auth), ["Bearer old-access"],
                        "This phone's push token is removed for the account that was signed in.")
+    }
+
+    /// Regression (#233): a failed username lookup after a same-account password change wiped the
+    /// half-logged night. The one that's kept only ever opens for its own account.
+    func testKeptDraftOnlyReopensForItsOwnAccount() async throws {
+        stubReset(resetUser: uid, usersStatus: 500)
+        let auth = AuthModel()
+        seedThisPhonesAccountData()
+        NightDraftEditStore().save(NightDraftEdits(ownerId: uid, date: "2026-12-12", title: "Friday"))
+        await auth.handlePasswordResetLink(link)
+
+        _ = await auth.setNewPassword("new-password")
+
+        XCTAssertFalse(auth.isLoggedIn)
+        let draft = try XCTUnwrap(LogDraftStore.shared.savedDraft(), "the draft was wiped")
+        XCTAssertEqual(draft.ownerId, uid)
+        XCTAssertTrue(LogDraftRules.canRestore(draft, ownerId: uid))
+        XCTAssertFalse(LogDraftRules.canRestore(draft, ownerId: resetUid))
+        XCTAssertFalse(LogDraftRules.canRestore(draft, ownerId: nil))
+        // What was changed on the morning draft, the same way.
+        XCTAssertEqual(NightDraftEditStore(userId: { self.uid }).load("2026-12-12")?.title, "Friday")
+        XCTAssertNil(NightDraftEditStore(userId: { self.resetUid }).load("2026-12-12"))
     }
 
     /// BB-11: signed in as one account, a reset link for another account and a new password

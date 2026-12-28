@@ -163,7 +163,8 @@ select ok(has_function_privilege('authenticated', 'public.join_plan(text)', 'EXE
           and not has_function_privilege('anon', 'public.join_plan(text)', 'EXECUTE'),
           '6: join_plan is still for signed-in people only');
 
--- 7. The hourly sweep, where the server has pg_cron -------------------------------------------------
+-- 7. The hourly sweep, where the server has pg_cron: ended plans, and unclaimed invites 30 days after
+-- they expire (20261228201000_numbers_and_homes.sql) -------------------------------------------------
 create function pg_temp.sweep_scheduled() returns boolean language plpgsql as $$
 declare
   v_found boolean;
@@ -173,7 +174,7 @@ begin
   end if;
   execute $q$select exists (select 1 from cron.job j
                             where j.jobname = 'night-plans-cleanup' and j.schedule = '37 * * * *'
-                              and j.command = 'select lore_private.cleanup_expired_night_plans()')$q$
+                              and j.command = 'select lore_private.cleanup_expired_night_plans(); select lore_private.cleanup_expired_pending_tags()')$q$
     into v_found;
   return v_found;
 end $$;

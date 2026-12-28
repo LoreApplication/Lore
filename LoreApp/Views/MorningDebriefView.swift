@@ -630,6 +630,12 @@ final class AutoDraftModel: ObservableObject {
         /// Still asking "Were you here?".
         var asking: Bool { !isSure && !confirmed }
 
+        /// The stop's `StopDraft.fill` in the log. One the person added isn't Lore's; one they said Yes
+        /// to, changed or moved is theirs by now, so it stays when the night's date changes.
+        func fill(night: String) -> LogStopFill? {
+            isAdded ? nil : LogStopFill(night: night, checked: confirmed)
+        }
+
         /// The map spot the stop keeps on a night. Someone's place, and a street with no place on it
         /// (often a friend's home), keep none.
         var savedSpot: (latitude: Double?, longitude: Double?) {
@@ -1399,7 +1405,9 @@ final class AutoDraftModel: ObservableObject {
         let typed = singleLineText(title)
         flow.title = typed.isEmpty ? suggestedTitle : typed
         flow.onlyMe = onlyMe
-        flow.filled = LogNightFill(night: nightDate, title: flow.title, onlyMe: onlyMe)
+        // Only the name Lore made up goes if the date is changed. A typed one, and Only me, are the
+        // person's: they stay on any date.
+        flow.filled = typed.isEmpty ? LogNightFill(night: nightDate, title: flow.title) : nil
         for stop in kept {
             let subtype = stop.isPrivatePlace ? PrivatePlace.subtype : nil
             let spot = stop.savedSpot
@@ -1412,7 +1420,7 @@ final class AutoDraftModel: ObservableObject {
                                   timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),
                                   latitude: spot.latitude, longitude: spot.longitude, photos: photos,
                                   photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count) + unread)
-            draft.fill = stop.isAdded ? nil : LogStopFill(night: nightDate)
+            draft.fill = stop.fill(night: nightDate)
             flow.stops.append(draft)
         }
         return flow

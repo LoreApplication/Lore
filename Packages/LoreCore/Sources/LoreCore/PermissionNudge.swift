@@ -213,11 +213,13 @@ public enum PermissionNudgeRule {
             return true
         }
         // Always is explained once, on its own page after the first night (`offersAlways`). A row before
-        // that was a second location ask minutes after sign-up's.
-        if permission == .location, answers.location == .whileUsing(canAskAlways: true), log.alwaysOfferedAt == nil {
+        // that was a second location ask minutes after sign-up's. Someone who has answered about
+        // location before never gets that page, so their row keeps to the usual 30 days.
+        let acts = log.acts.filter { $0.permission == permission }
+        if permission == .location, answers.location == .whileUsing(canAskAlways: true),
+           log.alwaysOfferedAt == nil, acts.isEmpty {
             return true
         }
-        let acts = log.acts.filter { $0.permission == permission }
         guard let last = acts.map(\.at).max() else { return false }
         return acts.count >= maxAnswers || now.timeIntervalSince(last) < quietFor
     }

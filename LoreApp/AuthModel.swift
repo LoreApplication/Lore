@@ -146,11 +146,16 @@ final class AuthModel: ObservableObject {
     /// data didn't follow, because the app was killed before log out ran (#298 re-review, N1).
     /// Clears it now. The push-token row was noted for that account's next sign-in.
     @MainActor
-    func finishInterruptedSignOut() {
+    func finishInterruptedSignOut(outbox: NightOutbox = .shared) {
         guard UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey),
               !SupabaseAPI.shared.isLoggedIn else { return }
-        clearThisPhonesAccountData(keepsNewInvite: true)
+        // Whose data it is. As log out does, the stop photos of nights not saved yet go to the
+        // outbox before the upload queue is emptied. Nil after a delete account: nothing waits for it.
+        let owner = UserDefaults.standard.string(forKey: SupabaseAPI.signOutUnfinishedUserKey)
+        if let owner { keepStopPhotos(in: outbox, ownerId: owner) }
+        clearThisPhonesAccountData(of: owner, keepsNewInvite: true)
         UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
+        UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedUserKey)
         UserDefaults.standard.synchronize()
     }
 
@@ -554,12 +559,15 @@ final class AuthModel: ObservableObject {
         let previousUserId = api.userId
         // For the failure path below, where the stored session is already gone.
         let previousToken = api.accessToken
+        // The link was for another account, so the signed-in one's data is already cleared.
+        var switchedAccount = false
         do {
             try await api.setNewPassword(password) { resetUserId in
                 // A link for another account: end the signed-in one first, as log out does,
                 // while its session is still stored. The same account keeps everything.
                 guard Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
                                            newUserId: resetUserId) else { return }
+                switchedAccount = true
                 await PushManager.shared.sessionWillEnd()
                 if let uid = previousUserId { NightOutbox.shared.removeHeldEdits(ownerId: uid) }
                 self.clearThisPhonesAccountData(of: previousUserId)
@@ -600,7 +608,10 @@ final class AuthModel: ObservableObject {
                 // gone. Clean up as log out does and go back to the login screen rather than stay
                 // half signed in. Push gets the old token, since the stored one is gone.
                 await PushManager.shared.sessionWillEnd(bearer: previousToken)
-                clearThisPhonesAccountData(of: previousUserId)
+                // The new password was set; only the sign-in after it failed. What this same account
+                // was logging stays for its next sign-in: it's saved with the account's id and only
+                // ever opens for it.
+                clearThisPhonesAccountData(of: previousUserId, keepsDrafts: !switchedAccount)
                 nightShareTokens = [:]
                 forgetOpenRequests()
                 forgetInviteState(includingNightLink: true)
@@ -696,6 +707,7 @@ final class AuthModel: ObservableObject {
         forgetOpenRequests()
         // A refused session's sign-out is no longer unfinished (`finishInterruptedSignOut`).
         UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
+        UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedUserKey)
         // Written through too (finding 11): a force-quit next must not bring this data back.
         UserDefaults.standard.synchronize()
         // Signed out on screen now, before the network steps below (finding 9): no signed-in
@@ -717,10 +729,11 @@ final class AuthModel: ObservableObject {
     /// not get. Log out and delete account both run it, after the session is cleared, so the two
     /// can't drift apart again. `owner` is the account that is leaving; `forGood`: it was deleted, so
     /// nothing waits for it. `keepsNewInvite`: it clears what an earlier account left, so an invite
-    /// link opened since, signed out, stays for the person signing in.
+    /// link opened since, signed out, stays for the person signing in. `keepsDrafts`: the same person is
+    /// about to sign in again, so what they were logging stays (each draft names its account).
     @MainActor
     private func clearThisPhonesAccountData(of owner: String? = nil, forGood: Bool = false,
-                                            keepsNewInvite: Bool = false) {
+                                            keepsNewInvite: Bool = false, keepsDrafts: Bool = false) {
         // Photos still waiting to upload leave the queue. An upload pass that is still running
         // checks the queue before each request, so it sends nothing more.
         if forGood {
@@ -729,10 +742,12 @@ final class AuthModel: ObservableObject {
         } else {
             StopPhotoUploads.shared.setAside(fallbackOwner: owner)
         }
-        // A half-logged night on New night out, and its photos.
-        LogDraftStore.shared.clear()
-        // What was changed on last night's morning draft.
-        NightDraftEditStore().clear()
+        if !keepsDrafts {
+            // A half-logged night on New night out, and its photos.
+            LogDraftStore.shared.clear()
+            // What was changed on last night's morning draft.
+            NightDraftEditStore().clear()
+        }
         // Visit detection, and a detected visit waiting for the morning debrief (it names this
         // account's place).
         LocationManager.shared.stopMonitoring()

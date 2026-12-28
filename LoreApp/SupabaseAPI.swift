@@ -3703,23 +3703,57 @@ final class SupabaseAPI {
         return false
     }
 
-    /// Fills author and tagged-friend names from `public_profiles`, then signs photo URLs.
+    /// Author and tagged-friend names, chosen covers and signed photo links: asked for together, as
+    /// none needs another's answer, then filled in (`fillFeed`). One that fails is left out.
     private func enrichFeed(_ nights: inout [SBNight]) async {
+        guard !nights.isEmpty else { return }
+        let asked = nights
+        async let profiles = feedProfiles(asked)
+        async let covers = chosenCovers(asked)
+        async let links = resolveNightPhotoURLs(asked.flatMap { $0.nightPhotos?.map(\.url) ?? [] })
+        Self.fillFeed(&nights, profiles: await profiles, covers: await covers, links: await links)
+    }
+
+    /// By lowercased id.
+    private func feedProfiles(_ nights: [SBNight]) async -> [String: SBProfile] {
         var ids = Set(nights.map { $0.userId })
         for night in nights {
             for tag in night.nightTags ?? [] where tag.tagged == nil {
                 if let id = tag.taggedUserId { ids.insert(id) }
             }
         }
-        var profiles: [String: SBProfile] = [:]
-        if !ids.isEmpty,
-           let data = try? await call("/rest/v1/public_profiles", params: [
-               "id": "in.(\(ids.joined(separator: ",")))",
-               "select": "id,username,display_name,avatar_url"
-           ]),
-           let rows = try? decode([SBProfile].self, data) {
-            for row in rows { profiles[row.id.lowercased()] = row }
+        guard let data = try? await call("/rest/v1/public_profiles", params: [
+            "id": "in.(\(ids.joined(separator: ",")))",
+            "select": "id,username,display_name,avatar_url"
+        ]), let rows = try? decode([SBProfile].self, data) else { return [:] }
+        return Dictionary(rows.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { _, last in last })
+    }
+
+    /// The covers people chose, by lowercased night id, and those photos' stored URLs by photo id. Asked
+    /// for on their own so a database without the column still serves the feed. `chosen` is nil when
+    /// it couldn't tell.
+    struct ChosenCovers {
+        var chosen: [String: String]?
+        var urlById: [String: String] = [:]
+    }
+
+    private func chosenCovers(_ nights: [SBNight]) async -> ChosenCovers {
+        // Nights with no photos can't have one.
+        let withPhotos = nights.filter { !($0.nightPhotos ?? []).isEmpty }
+        guard !withPhotos.isEmpty, let chosen = await fetchCoverPhotoIds(nightIds: withPhotos.map(\.id)) else {
+            return ChosenCovers()
         }
+        let marked = withPhotos.map { night in
+            var night = night
+            night.coverPhotoId = chosen[night.id.lowercased()]
+            return night
+        }
+        return ChosenCovers(chosen: chosen, urlById: await coverPhotoURLs(for: marked))
+    }
+
+    /// Covers are matched on the stored URLs, so before the signed links take their place. Pure, for tests.
+    static func fillFeed(_ nights: inout [SBNight], profiles: [String: SBProfile], covers: ChosenCovers,
+                         links: [String: String]) {
         for i in nights.indices {
             if let profile = profiles[nights[i].userId.lowercased()] {
                 nights[i].users = SBProfileSlim(username: profile.username, avatarUrl: profile.avatarUrl)
@@ -3732,22 +3766,13 @@ final class SupabaseAPI {
                 }
                 nights[i].nightTags = tags
             }
+            if let chosen = covers.chosen { nights[i].coverPhotoId = chosen[nights[i].id.lowercased()] }
         }
-        // Chosen covers, asked for on their own so a database without the column still serves
-        // the feed. Nights with no photos can't have one.
-        let withPhotos = nights.filter { !($0.nightPhotos ?? []).isEmpty }.map(\.id)
-        if !withPhotos.isEmpty, let covers = await fetchCoverPhotoIds(nightIds: withPhotos) {
-            for i in nights.indices { nights[i].coverPhotoId = covers[nights[i].id.lowercased()] }
-        }
-        await fillCoverPhotoIds(&nights)
-        let stored = nights.flatMap { $0.nightPhotos?.map { $0.url } ?? [] }
-        if !stored.isEmpty {
-            let resolved = await resolveNightPhotoURLs(stored)
-            for i in nights.indices {
-                // A row that doesn't point into our own bucket (security audit L4) isn't shown.
-                nights[i].nightPhotos = nights[i].nightPhotos?.compactMap { row in
-                    resolved[row.url].map { SBPhotoRow(url: $0, stopId: row.stopId, id: row.id) }
-                }
+        applyCoverPhotoIds(&nights, urlById: covers.urlById)
+        for i in nights.indices {
+            // A row that doesn't point into our own bucket (security audit L4) isn't shown.
+            nights[i].nightPhotos = nights[i].nightPhotos?.compactMap { row in
+                links[row.url].map { SBPhotoRow(url: $0, stopId: row.stopId, id: row.id) }
             }
         }
     }
@@ -5378,9 +5403,9 @@ final class SupabaseAPI {
     /// `ranked_feed` returns photos without `night_photos.id`, so a chosen cover can't be matched
     /// and the card falls back to the default cover. For each night with a chosen cover whose
     /// photos have no ids, look the cover photo up by id and give the matching photo (same stored
-    /// url) its id. Runs before urls are resolved. One request, only when needed; on failure the
-    /// card keeps the default cover, as before.
-    func fillCoverPhotoIds(_ nights: inout [SBNight]) async {
+    /// url) its id (`applyCoverPhotoIds`). One request, only when needed; on failure the
+    /// card keeps the default cover, as before. Stored URLs by lowercased photo id.
+    private func coverPhotoURLs(for nights: [SBNight]) async -> [String: String] {
         var wanted: [String] = []
         for night in nights {
             guard let cover = night.coverPhotoId, isServerUUID(cover),
@@ -5388,17 +5413,17 @@ final class SupabaseAPI {
                   !photos.contains(where: { $0.id?.lowercased() == cover }) else { continue }
             wanted.append(cover)
         }
-        guard !wanted.isEmpty else { return }
+        guard !wanted.isEmpty else { return [:] }
         struct Row: Decodable { let id: String; let url: String }
         var urlById: [String: String] = [:]
         for chunk in chunked(Array(Set(wanted)).sorted()) {
             guard let data = try? await call("/rest/v1/night_photos", params: [
                 "id": "in.(\(chunk.joined(separator: ",")))",
                 "select": "id,url",
-            ]), let rows = try? decode([Row].self, data) else { return }
+            ]), let rows = try? decode([Row].self, data) else { return [:] }
             for row in rows { urlById[row.id.lowercased()] = row.url }
         }
-        Self.applyCoverPhotoIds(&nights, urlById: urlById)
+        return urlById
     }
 
     /// Gives each night's chosen cover photo its id, matching by stored url. Pure, for tests.

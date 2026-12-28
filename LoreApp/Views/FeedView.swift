@@ -625,6 +625,10 @@ struct FeedView: View {
         let gen = generation
         loadMoreTask?.cancel()
         isLoadingMore = false
+        // The relevance feed doesn't need the follows, so both are asked for at once.
+        let service = engagement
+        let ranked = Task { try await service.fetchRankedFeedBatch(offset: 0) }
+        defer { ranked.cancel() }
         do {
             let ids = try await api.fetchFollowedIds()
             // The relevance feed while it lasts (#198), then main's newest-first pager. The
@@ -633,8 +637,11 @@ struct FeedView: View {
             // too. Following nobody, your nights still load once the relevance feed runs out.
             var fresh = EngagementFeedLoader.Cursor()
             let nights = try await EngagementFeedLoader.next(
-                &fresh, followedIds: FeedView.feedAuthors(ids, me: api.userId), service: engagement,
-                newest: { try await api.fetchFeed(followedIds: $0, offset: $1) })
+                &fresh, followedIds: FeedView.feedAuthors(ids, me: api.userId), service: service,
+                newest: { try await api.fetchFeed(followedIds: $0, offset: $1) },
+                firstRanked: {
+                    try await withTaskCancellationHandler { try await ranked.value } onCancel: { ranked.cancel() }
+                })
             guard gen == generation else { return }
             let previous = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             posts = nights.map { night in
@@ -663,10 +670,15 @@ struct FeedView: View {
             isLoading = false
             if showsRefresh { feedMix.startOver() }
             settleMix()
+            // Together: the cards' counts, the hints, and your own nights, so Monday's recap can say
+            // your night's rank from the start.
+            async let hints: Void = loadEngagement()
+            async let mine: Void = loadWeekMine()
             await loadSocial()
-            await loadEngagement()
-            // Your own nights, so Monday's recap can say your night's rank from the start.
-            await loadWeekMine()
+            await hints
+            await mine
+            // A newer load finishes on its own.
+            guard gen == generation else { return }
             syncWeekPaging()
             await loadTrending()
         }

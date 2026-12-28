@@ -42,4 +42,23 @@ final class RankedFeedCoverTests: XCTestCase {
         SupabaseAPI.applyCoverPhotoIds(&nights, urlById: [coverId: "c.jpg"])
         XCTAssertEqual(nights[0].nightPhotos?.compactMap(\.id), [])
     }
+
+    /// The links are signed while the covers are asked for: the cover is still matched by stored url,
+    /// and a photo with no link isn't shown.
+    func testTheAnswersAreFilledInTogether() throws {
+        var nights = [try rankedNight()]
+        SupabaseAPI.fillFeed(&nights, profiles: [:],
+                             covers: .init(chosen: [nightId: coverId], urlById: [coverId: "c.jpg"]),
+                             links: ["a.jpg": "https://signed/a", "c.jpg": "https://signed/c"])
+        XCTAssertEqual(nights[0].nightPhotos?.map(\.url), ["https://signed/a", "https://signed/c"])
+        XCTAssertEqual(nights[0].toFeedPost().coverURL, "https://signed/c")
+    }
+
+    func testAPartThatFailedLeavesTheRest() throws {
+        var nights = [try rankedNight()]
+        SupabaseAPI.fillFeed(&nights, profiles: [:], covers: .init(chosen: nil), links: ["b.jpg": "https://signed/b"])
+        XCTAssertEqual(nights[0].nightPhotos?.map(\.url), ["https://signed/b"])
+        XCTAssertNil(nights[0].coverPhotoId)
+        XCTAssertEqual(nights[0].toFeedPost().coverURL, "https://signed/b", "the usual cover")
+    }
 }

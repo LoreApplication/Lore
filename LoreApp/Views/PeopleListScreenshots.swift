@@ -14,7 +14,7 @@ import LoreCore
 // - `people-web-sam-card`: Sam's card: no profile photo, so the photo from your latest night
 //   together (WV Holiday Bar Crawl) is his face and the card's photo.
 // - `people-list`: the same 8 as the list ("Web-List").
-// - `people-list-empty`: a brand-new account: the web with just you, "Your people show up here"
+// - `people-list-empty`: a brand-new account: "Your people show up here"
 //   and "Log a night".
 // - `people-web-friend`: Sam's web ("Web-Friend"): You, Lore users only, and "+3 private".
 // - `people-web-xl`: your 8 at an accessibility text size: it opens on the list ("Web-XL").

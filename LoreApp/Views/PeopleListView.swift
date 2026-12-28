@@ -12,7 +12,7 @@ import LoreCore
 //   "Log a night".
 // - Then the people you follow you haven't logged a night with: "Dana · No nights yet", on the
 //   web's outer ring at the smallest size. Their card says "No nights together yet" and the name
-//   opens their profile. Nobody at all: the web with just you, and "Your people show up here".
+//   opens their profile. Nobody at all: "Your people show up here".
 // - A friend's list: `circle` as it is, Lore users only, you as "You", and the private ones as
 //   one locked "+3 private" row.
 
@@ -133,8 +133,8 @@ struct PeopleInvite: Identifiable {
 
 // MARK: - Your profile
 
-/// Your People tab: the web (or the list), "Not on Lore yet" with Invite, and, with nobody yet,
-/// the web with just you and "Your people show up here".
+/// Your People tab: the web, or the list from its small button, "Not on Lore yet" with Invite, and,
+/// with nobody yet, "Your people show up here".
 struct OwnPeopleSection: View {
     @ObservedObject var model: OwnPeopleModel
     let me: CircleOwner
@@ -163,11 +163,11 @@ struct OwnPeopleSection: View {
                 // Nobody on a night yet: the stars to light (FirstStepsViews.swift).
                 FirstPeopleSky(owner: me, people: model.shown.followed, onOpen: { open($0) },
                                onLogNight: onLogNight, onReturn: { Task { await model.load() } })
-            } else if tier == .twoOfYou, let closest = PeopleList.ranked(PeopleWeb.tierPeople(model.shown.all)).first {
-                // Two of you: one small card, "You and Sam, 9 nights together".
+            } else if tier != nil, model.shown.isEmpty {
+                // Nobody at all: what to do, not a web of one.
                 VStack(alignment: .leading, spacing: 0) {
                     WebSectionHeading(title: PeopleListCopy.heading(isOwn: true, firstName: me.firstName), top: 6)
-                    PeoplePairCard(row: closest, owner: me) { seeNights(closest) }
+                    PeopleEmptyState(onLogNight: onLogNight).padding(.horizontal, Theme.pageEdge)
                 }
             } else {
                 PeopleTabView(isOwn: true, owner: me, people: model.shown.all,
@@ -504,7 +504,7 @@ struct PeopleInviteSheet: View {
 
 // MARK: - Someone else's profile
 
-/// Their People tab: "Sam's people" with See all, as yours. The web has the closest; See all lists
+/// Their People tab: "Sam's people" with the List button, as yours. The web has the closest; the list has
 /// everyone (`profile_people`, or `circle` until that's on the server). Lore users only, you as
 /// "You", and the private ones as one locked "+3 private".
 struct FriendPeopleSection: View {

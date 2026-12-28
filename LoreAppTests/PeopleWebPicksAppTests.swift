@@ -98,6 +98,53 @@ final class PeopleWebPicksAppTests: XCTestCase {
         XCTAssertEqual(people.first?.name, "Jordan R.", "the circle's name")
     }
 
+    // MARK: - Opens on the web, the list a small button away (Noah and Ben, Dec 28)
+
+    @MainActor private func own(_ people: OwnPeople, follows: [OwnLorePerson] = [], tier: WebTier) -> some View {
+        OwnPeopleSection(model: OwnPeopleModel(userId: ProfileShots.rileyId, fixture: people, fixtureFollows: follows),
+                         me: CircleOwner(id: ProfileShots.rileyId, firstName: "Riley", initial: "R", avatarURL: nil),
+                         nights: [], tier: tier, onOpenProfile: { _ in }, onLogNight: {})
+    }
+
+    @MainActor private func friends(_ circle: CirclePayload) -> some View {
+        FriendPeopleSection(circle: circle, loaded: true,
+                            owner: CircleOwner(id: ProfileShots.samId, firstName: "Sam", initial: "S", avatarURL: nil),
+                            myId: ProfileShots.rileyId, isPreview: true, onOpenProfile: { _ in }, onOpenOwnProfile: {})
+    }
+
+    @MainActor func testYoursAndTheirsOpenOnTheWebWithTheListButton() throws {
+        for screen in [AnyView(own(PeopleListShots.one, tier: .twoOfYou)), AnyView(own(PeopleListShots.three, tier: .table)),
+                       AnyView(own(PeopleListShots.eight, tier: .orbit)), AnyView(friends(PeopleListShots.samCircle))] {
+            try ScreenElements.read(screen) { elements in
+                XCTAssertNotNil(ScreenElements.button("List", in: elements), "\(ScreenElements.labels(elements))")
+                XCTAssertNil(ScreenElements.button("Web", in: elements))
+            }
+        }
+    }
+
+    /// The names on the web stop growing at XXL, so the largest sizes open on the list instead.
+    @MainActor func testAccessibilityTextOpensOnTheListWithTheWebAButtonAway() throws {
+        for screen in [AnyView(own(PeopleListShots.eight, tier: .orbit)), AnyView(friends(PeopleListShots.samCircle))] {
+            try ScreenElements.read(screen, size: .accessibility2) { elements in
+                XCTAssertNotNil(ScreenElements.button("Web", in: elements), "\(ScreenElements.labels(elements))")
+            }
+        }
+    }
+
+    @MainActor func testWithNobodyThereIsALineNeverABlank() throws {
+        let nobody = OwnPeople(userId: ProfileShots.rileyId, lore: [], notOnLore: [])
+        try ScreenElements.read(own(nobody, tier: .twoOfYou)) { elements in
+            XCTAssertTrue(ScreenElements.labels(elements).contains(PeopleListCopy.emptyTitle))
+            XCTAssertNil(ScreenElements.button("List", in: elements), "nothing to list")
+        }
+        try ScreenElements.read(own(nobody, follows: PeopleListShots.threeFollows, tier: .twoOfYou)) { elements in
+            XCTAssertTrue(ScreenElements.labels(elements).contains { $0.hasPrefix("Dana") }, "\(ScreenElements.labels(elements))")
+        }
+        try ScreenElements.read(friends(CirclePayload(userId: ProfileShots.samId, members: [], edges: [], privateCount: 0))) { elements in
+            XCTAssertTrue(ScreenElements.labels(elements).contains(FriendProfileCopy.noPeople))
+        }
+    }
+
     // MARK: - Fonts
 
     /// The upright Gelasio the mockups use for numbers and names is bundled and loads.

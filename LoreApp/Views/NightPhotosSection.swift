@@ -467,7 +467,7 @@ struct PhotoStrip: View {
             HStack(spacing: 6) {
                 ForEach(Array(urls.enumerated()), id: \.offset) { i, url in
                     Button { FaceliftHaptics.play(.open); opened = PhotoPage(index: i) } label: {
-                        CachedImage(url: URL(string: url)) { phase in
+                        CachedImage(url: URL(string: url), tile: size) { phase in
                             switch phase {
                             case .success(let image):
                                 image.resizable().scaledToFill()
@@ -676,7 +676,7 @@ struct PhotoScrubStrip: View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         return Color.white.opacity(0.12)
             .overlay {
-                CachedImage(url: URL(string: url)) { phase in
+                CachedImage(url: URL(string: url), tile: max(Self.height, Self.maxThumb)) { phase in
                     if let image = phase.image { image.resizable().scaledToFill() }
                 }
             }

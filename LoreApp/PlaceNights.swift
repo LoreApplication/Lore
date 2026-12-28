@@ -289,6 +289,8 @@ struct PlaceThumb: View {
     var looksAround = false
     /// Too small for the usual tag: "Apple Maps" goes across the picture's foot. 64 pt at least.
     var isSmall = false
+    /// The longer side of a small frame (`CachedImage`).
+    var tile: CGFloat? = nil
     /// A link that ran out: falls back until the list signs its photos again.
     @State private var failedURL: String? = nil
 
@@ -298,7 +300,7 @@ struct PlaceThumb: View {
                 if let link = face.url, link != failedURL, let url = URL(string: link) {
                     ZStack {
                         placeholder
-                        CachedImage(url: url) { phase in
+                        CachedImage(url: url, tile: tile) { phase in
                             switch phase {
                             case .success(let image):
                                 Color.clear.overlay { image.resizable().scaledToFill() }.clipped()

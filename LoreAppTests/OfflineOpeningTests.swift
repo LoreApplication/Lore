@@ -433,6 +433,38 @@ final class OfflineOpeningTests: XCTestCase {
         XCTAssertEqual(StubNetwork.requests.count, asked, "never downloaded")
     }
 
+    /// A face, a tile and the full screen each have a copy: a photo that goes, goes at all of them.
+    func testADroppedPhotoIsGoneAtEverySize() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let jpeg = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 600), format: format)
+            .jpegData(withCompressionQuality: 0.5) { _ in }
+        let url = try XCTUnwrap(URL(string: "\(base)/storage/v1/object/sign/night-photos/\(sam)/n/one.jpg?token=t"))
+        let key = try XCTUnwrap(PhotoLoader.key(url))
+        let photos = try XCTUnwrap(OfflineCopies.photos)
+        let drops: [(String, () -> Void)] = [("taken back", { PhotoLoader.forget([key]) }),
+                                             ("unfollowed", { OfflineCopies.drop([self.sam]) }),
+                                             ("signed out", { OfflineCopies.clear() })]
+        for (name, drop) in drops {
+            photos.store(jpeg, for: key, account: me, turn: photos.turn)
+            for pixels in [100, 200, 500] as [CGFloat] {
+                let small = try await PhotoLoader.image(url, maxPixels: pixels)
+                XCTAssertGreaterThanOrEqual(small.size.height, pixels, "sharp enough to fill it")
+                XCTAssertLessThan(small.size.height, 600)
+                XCTAssertNotNil(PhotoLoader.inMemory(url, maxPixels: pixels))
+            }
+            XCTAssertNil(PhotoLoader.inMemory(url), "a tile's copy never stands for the whole photo")
+            let whole = try await PhotoLoader.image(url)
+            XCTAssertEqual(whole.size.height * whole.scale, 600)
+            drop()
+            for pixels in [nil, 100, 200, 500] as [CGFloat?] {
+                XCTAssertNil(PhotoLoader.inMemory(url, maxPixels: pixels), name)
+            }
+            XCTAssertNil(PhotoLoader.anySize(url), name)
+            XCTAssertNil(photos.data(for: key, account: me), name)
+        }
+    }
+
     /// The profile's covers, with the server out of reach.
     func testYourNightsPhotosAreKnownOffline() async throws {
         let db = library([a])

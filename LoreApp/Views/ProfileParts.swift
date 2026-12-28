@@ -514,7 +514,7 @@ struct NightThumbsRow: View {
             HStack(spacing: 7) {
                 ForEach(0..<thumbs.shown, id: \.self) { i in
                     Button { opened = PhotoPage(index: i) } label: {
-                        ProfilePhoto(url: urls[i])
+                        ProfilePhoto(url: urls[i], tile: size)
                             .frame(width: size, height: size)
                             .overlay {
                                 if i == thumbs.shown - 1 && thumbs.more > 0 {
@@ -545,12 +545,14 @@ struct NightThumbsRow: View {
 /// A photo from a URL, filling its frame; a quiet fill while it loads or if it can't.
 struct ProfilePhoto: View {
     let url: String?
+    /// The longer side of a small frame it fills (`CachedImage`).
+    var tile: CGFloat? = nil
 
     var body: some View {
         Color.clear
             .overlay {
                 if let url, let u = URL(string: url) {
-                    CachedImage(url: u) { phase in
+                    CachedImage(url: u, tile: tile) { phase in
                         switch phase {
                         case .success(let image):
                             image.resizable().scaledToFill()

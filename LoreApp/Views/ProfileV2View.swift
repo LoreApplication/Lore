@@ -680,7 +680,7 @@ struct FaceliftTileAvatar: View {
                 .font(Facelift.Fonts.serif(22, relativeTo: .title3))
                 .foregroundColor(Color(red: 0xFF / 255, green: 0xF3 / 255, blue: 0xEC / 255))
             if let photoURL, let url = URL(string: photoURL) {
-                CachedImage(url: url) { phase in
+                CachedImage(url: url, tile: 46) { phase in
                     switch phase {
                     case .success(let image): image.resizable().scaledToFill()
                     default: Color.clear
@@ -1624,7 +1624,7 @@ struct FriendOneNightCard: View {
         Button(action: { FaceliftHaptics.play(.open); onOpen() }) {
             HStack(spacing: 12) {
                 ZStack {
-                    if let url = row.coverURL { ProfilePhoto(url: url) } else { LNSkyArt(seed: row.title, category: nil) }
+                    if let url = row.coverURL { ProfilePhoto(url: url, tile: 72) } else { LNSkyArt(seed: row.title, category: nil) }
                 }
                 .frame(width: 72, height: 72)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

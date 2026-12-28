@@ -550,7 +550,7 @@ struct ListsCardRow: View {
     @ViewBuilder
     private var leading: some View {
         if let picture {
-            PlaceThumb(face: picture.face, isNight: picture.isNight)
+            PlaceThumb(face: picture.face, isNight: picture.isNight, tile: 44)
                 .frame(width: 44, height: 44)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
         } else {
@@ -760,7 +760,7 @@ struct ListsSavedCard: View {
     }
 
     private func picture(_ tile: ListsSavedTile, side: CGFloat) -> some View {
-        PlaceThumb(face: tile.face, isNight: tile.isNight, looksAround: true, isSmall: true)
+        PlaceThumb(face: tile.face, isNight: tile.isNight, looksAround: true, isSmall: true, tile: side)
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
             .contentShape(Rectangle())
@@ -1775,7 +1775,7 @@ struct UserListDetailView: View {
         } label: {
             HStack(spacing: Theme.spaceMD) {
                 PlaceThumb(face: placeNights.face(of: item.placeRef, sourceNightId: item.sourceNightId, index: index,
-                                                  blocked: blocks.ids), isNight: kind == .night)
+                                                  blocked: blocks.ids), isNight: kind == .night, tile: 56)
                     .frame(width: 56, height: 56)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
                 itemWords(item, caption: kind.caption ?? index.filled(item.placeRef).area)

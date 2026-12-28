@@ -70,8 +70,10 @@ enum OfflineCopies {
         store.change(SavedFeed.self, Name.feed.rawValue, for: owner) { $0.leaveOut(isGone) }
         store.change([PlaceNight].self, Name.friends.rawValue, for: owner) { $0.removeAll { isGone($0.owner?.id) } }
         store.change(SavedExplore.self, Name.explore.rawValue, for: owner) { $0.leaveOut(isGone) }
+        // Before, so a download on its way keeps nothing; and after, for one read from here meanwhile.
+        // Everything: these are kept by path, not by person.
+        PhotoLoader.forgetAll()
         for id in people { photos?.removePerson(id, account: owner) }
-        // Kept by path, not by person.
         PhotoLoader.forgetAll()
     }
 

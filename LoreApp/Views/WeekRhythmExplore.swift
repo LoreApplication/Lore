@@ -188,7 +188,7 @@ struct WeekStartChips: View {
                     let on = p.key == selected
                     Button { FaceliftHaptics.selection(); onSelect(p) } label: {
                         HStack(spacing: 10) {
-                            WeekPhoto(url: photos[p.key]).frame(width: 38, height: 38).clipShape(Circle())
+                            WeekPhoto(url: photos[p.key], tile: 38).frame(width: 38, height: 38).clipShape(Circle())
                             Text(p.name).font(WeekType.sans(14, .semibold)).lineLimit(1)
                         }
                         .foregroundColor(on ? Facelift.Colors.background : Facelift.Colors.text)
@@ -227,7 +227,7 @@ struct WeekPlanBox: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(plan.stops.enumerated()), id: \.offset) { i, s in
                     HStack(spacing: 14) {
-                        WeekPhoto(url: photos[s.key]).frame(width: 56, height: 56)
+                        WeekPhoto(url: photos[s.key], tile: 56).frame(width: 56, height: 56)
                             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         VStack(alignment: .leading, spacing: 3) {
                             Text(s.name).font(WeekType.serif(18)).tracking(-0.18).foregroundColor(Facelift.Colors.text)

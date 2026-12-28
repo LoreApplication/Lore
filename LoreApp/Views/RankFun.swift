@@ -469,7 +469,7 @@ struct RankThumb: View {
             if let image = image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else if let url = url.flatMap(URL.init(string:)) {
-                CachedImage(url: url) { phase in
+                CachedImage(url: url, tile: size) { phase in
                     if let image = phase.image { image.resizable().scaledToFill() } else { LNSkyArt(seed: name, category: category) }
                 }
             } else {

@@ -749,7 +749,7 @@ struct NightRecapView: View {
                     Button { FaceliftHaptics.play(.open); pager = PhotoPage(index: i) } label: {
                         Color.clear
                             .aspectRatio(1, contentMode: .fit)
-                            .overlay(NightPagePhoto(url: url))
+                            .overlay(NightPagePhoto(url: url, tile: 150))
                             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     }
@@ -1463,9 +1463,11 @@ struct NightDetailsBlock: View {
 /// A photo filling its frame, or the soft empty square while it loads.
 private struct NightPagePhoto: View {
     let url: String
+    /// The longer side of a small frame (`CachedImage`).
+    var tile: CGFloat? = nil
 
     var body: some View {
-        CachedImage(url: URL(string: url)) { phase in
+        CachedImage(url: URL(string: url), tile: tile) { phase in
             switch phase {
             case .success(let image):
                 image.resizable().scaledToFill()
@@ -1514,7 +1516,7 @@ struct NightPageStopRow: View {
             if let photoURL {
                 Color.clear
                     .frame(width: 58, height: 62)
-                    .overlay(NightPagePhoto(url: photoURL))
+                    .overlay(NightPagePhoto(url: photoURL, tile: 62))
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .accessibilityHidden(true)
             }

@@ -163,7 +163,7 @@ private struct NightBriefTiles: View {
 
     @ViewBuilder private func side(_ tile: NightBrief.Tile) -> some View {
         if case .photo(let url) = tile {
-            NightBriefPhoto(url: url)
+            NightBriefPhoto(url: url, tile: CGFloat(max(NightBriefLayout.sideWidth, NightBriefLayout.photoHeight)))
                 .modifier(NightBriefTileShape())
                 .accessibilityHidden(true)
         } else {
@@ -207,11 +207,13 @@ private struct NightBriefPhotosAction: ViewModifier {
 /// A photo filling its tile, over dusk while it loads or if it can't: never a grey box.
 private struct NightBriefPhoto: View {
     let url: String
+    /// Its longer side, beside the lead photo.
+    var tile: CGFloat? = nil
 
     var body: some View {
         NightBriefInk.photoGround
             .overlay {
-                CachedImage(url: URL(string: url)) { phase in
+                CachedImage(url: URL(string: url), tile: tile) { phase in
                     switch phase {
                     case .success(let image):
                         image.resizable().scaledToFill()

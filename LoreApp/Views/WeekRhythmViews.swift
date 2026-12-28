@@ -144,8 +144,9 @@ struct WeekSeeded {
 /// A photo by link (a night's photo, or a place's), or the fill while there is none.
 struct WeekPhoto: View {
     let url: String?
+    var tile: CGFloat? = nil
     var body: some View {
-        if let url { ProfilePhoto(url: url) } else { Facelift.Colors.fill }
+        if let url { ProfilePhoto(url: url, tile: tile) } else { Facelift.Colors.fill }
     }
 }
 
@@ -498,7 +499,7 @@ struct WeekLeadRow: View {
     }
 
     private func thumb(_ url: String?) -> some View {
-        WeekPhoto(url: url)
+        WeekPhoto(url: url, tile: 52)
             .frame(width: 52, height: 52)
             .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
             .background(RoundedRectangle(cornerRadius: 17 + 2.5, style: .continuous).fill(Facelift.Colors.card).padding(-2.5))

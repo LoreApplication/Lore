@@ -996,7 +996,6 @@ final class ExploreFaceView: MKAnnotationView {
     private let photo = UIImageView()
     private let initialLabel = UILabel()
     private var loadingURL: String?
-    private static let cache = NSCache<NSString, UIImage>()
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
@@ -1048,10 +1047,11 @@ final class ExploreFaceView: MKAnnotationView {
         photo.image = nil
         loadingURL = pin.avatarURL
         guard let s = pin.avatarURL, let url = URL(string: s) else { return }
-        if let hit = Self.cache.object(forKey: s as NSString) { photo.image = hit; return }
+        // Only `PhotoLoader` keeps it, so a photo that is dropped is gone here too.
+        let pixels = Self.diameter * max(traitCollection.displayScale, 1)
+        if let hit = PhotoLoader.inMemory(url, maxPixels: pixels) { photo.image = hit; return }
         Task { [weak self] in
-            guard let image = try? await PhotoLoader.image(url) else { return }
-            Self.cache.setObject(image, forKey: s as NSString)
+            guard let image = try? await PhotoLoader.image(url, maxPixels: pixels) else { return }
             await MainActor.run {
                 guard let self, self.loadingURL == s else { return }
                 self.photo.image = image

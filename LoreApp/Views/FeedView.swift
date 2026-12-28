@@ -1591,6 +1591,12 @@ struct FeedNightFooter: View {
         VStack(alignment: .leading, spacing: 0) {
             hallOfFameLine
             taggedLine
+            // The full page. The short card has Leave in its •••.
+            if !compact, taggedSourceId != nil {
+                OnFriendsNightLine(owner: post.who == "someone" ? nil : post.who) { confirmLeave = true }
+                    .padding(.horizontal, CGFloat(SpruceCard.textInset))
+                    .padding(.top, Theme.spaceSM)
+            }
             socialRow
         }
         .frame(maxWidth: .infinity, alignment: .leading)

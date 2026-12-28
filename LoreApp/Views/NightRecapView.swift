@@ -421,6 +421,13 @@ struct NightRecapView: View {
                     .faceliftCard(radius: 24)
                     .padding(.top, 22)
             }
+            // Who can see it, right under who was there.
+            NightAudienceLine(model: model, nightId: eveningId,
+                              tagged: fixture.map { $0.tagged.map(firstNameOrUsername) }
+                                  ?? tagFetch.savedFirstNames(on: eveningId, model: model),
+                              ask: { onlyMe = $0 })
+                .padding(.horizontal, Self.textEdge - Self.cardEdge)
+                .padding(.top, Theme.spaceSM)
             // Your friends' takes, when they've added some.
             if fixture == nil, onServer, RankedCopies.source(of: eveningId) == nil {
                 NightTakesPanel(nightId: eveningId, role: .owner, topPadding: Theme.spaceLG)

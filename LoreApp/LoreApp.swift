@@ -350,14 +350,11 @@ struct LoreApp: App {
 ///   same after the link went out), `new-password` (a link that worked: the two password fields),
 ///   `new-password-link-retry` (a link checked with no connection: the reason and Try again) and
 ///   `new-password-link-expired` (a used link: the reason, no Try again).
-/// - `settings`: Settings, signed out (no email, nothing loaded). Privacy has Blocked people and
-///   Data and privacy.
-/// - `settings-privacy`: the same, scrolled down to the Privacy section so its Data and privacy row
-///   shows at every text size (at the accessibility sizes it's below the first screen).
-/// - `settings-data-privacy`: the same, with Data and privacy pushed: Privacy Policy, then the
-///   Anonymous trends row last.
-/// - `settings-trends`, `settings-trends-off`: Data and privacy with Anonymous trends pushed, the
-///   switch on (the default) or off. A fixed setting, never the server.
+/// - `settings`: Settings, signed out (no email, nothing loaded).
+/// - `settings-privacy`: the same, scrolled down to the Privacy section so its one row shows at every
+///   text size (at the accessibility sizes it's below the first screen).
+/// - `who-can-see`, `who-can-see-private`, `nights-youre-on`, `night-audience` (each `-dark`): Who can see
+///   what, the nights you're on, and the line on your own night (WhoCanSeeViews.swift).
 /// - `import-one-page`: "Was this a night out?" (Add past nights) on a made-up night of three stops,
 ///   with drawn placeholder photos on the map's pins. Lore isn't sure of Bar Pisellino, so it shows
 ///   its three likeliest places; the other two are sure, with only Change. `import-card-open`: the
@@ -754,18 +751,13 @@ struct ScreenshotHarness: View {
                           error: "That email and password don't match.")
             case let name where PasswordResetShot(rawValue: name) != nil:
                 PasswordResetShotScreen(shot: PasswordResetShot(rawValue: name) ?? .forgot, auth: auth)
-            case "settings", "settings-privacy", "settings-data-privacy":
+            case let name where WhoCanSeeShotScreen.screens.contains(name): WhoCanSeeShotScreen(name: name)
+            case "settings", "settings-privacy":
                 SettingsView(model: model, auth: auth, profile: profile, privacy: accountPrivacy,
                              isPresented: .constant(true),
-                             opensDataPrivacy: screen == "settings-data-privacy",
                              scrollsToPrivacy: screen == "settings-privacy")
                     // Signed out there's no email, so Account shows this made-up username.
                     .onAppear { if !auth.isLoggedIn { auth.currentUsername = "mayaf" } }
-            case "settings-trends", "settings-trends-off":
-                let on = screen == "settings-trends"
-                NavigationStack {
-                    DataPrivacyView(opensTrends: true, makeTrendsModel: { Self.fixedTrends(on: on) })
-                }
             case let name where Self.exploreScreens.contains(name):
                 // Over the tab bar, as RootView draws it: the sheet ends there, not at the screen's edge.
                 let base = name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
@@ -1013,14 +1005,6 @@ struct ScreenshotHarness: View {
         privacy.save = { $0 }
         privacy.fetchIncomingCount = { 0 }
         return privacy
-    }
-
-    /// Anonymous trends with a fixed setting: read and saved on the phone only.
-    private static func fixedTrends(on: Bool) -> AnonymousTrendsModel {
-        let trends = AnonymousTrendsModel()
-        trends.fetch = { on }
-        trends.save = { $0 }
-        return trends
     }
 
     /// Explore, on made-up people and places. `explore-friends` (as it opens on many friends' nights: the

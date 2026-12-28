@@ -452,6 +452,11 @@ struct NightView: View {
                                                       taggedIds: night.tagged.map(\.id)),
                                 hasRanked: RankedCopies.copy(of: night.id) != nil, topPadding: Theme.spaceLG)
                     .padding(.horizontal, FeedNightSkyPage.cardEdge)
+                if night.canLeave(viewerId: viewerId) {
+                    OnFriendsNightLine(owner: NightLink.shownName(night.owner)) { confirmLeave = true }
+                        .padding(.horizontal, FeedNightSkyPage.textEdge)
+                        .padding(.top, Theme.spaceLG)
+                }
                 tryButton(night)
                     .padding(.horizontal, FeedNightSkyPage.cardEdge)
                     .padding(.top, Theme.spaceLG)

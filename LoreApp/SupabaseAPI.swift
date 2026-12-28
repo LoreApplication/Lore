@@ -4292,6 +4292,31 @@ final class SupabaseAPI {
         return try decode([AddedNightTag].self, data)
     }
 
+    /// Every night someone else has you on, newest tag first, for Settings' "Nights you're on". One you
+    /// can't open (a private account you don't follow) comes with no title: only your tag is yours to
+    /// read, and its owner made it.
+    func fetchNightsYoureOn() async throws -> [NightYoureOn] {
+        guard isLoggedIn, let me = userId, SupabaseAPI.isUUID(me) else { return [] }
+        struct Row: Decodable {
+            struct Night: Decodable { let title: String?; let date: String? }
+            let night_id: String
+            let tagged_by: String
+            let nights: Night?
+        }
+        let rows = try await callForAllRows(Row.self, "/rest/v1/night_tags", params: [
+            "tagged_user_id": "eq.\(me)", "tagged_by": "neq.\(me)", "select": "night_id,tagged_by,nights(title,date)"
+        ], order: "created_at.desc,id.asc")
+        // One row a night, however many stops you're on. No names is no reason to hide the way off.
+        var seen = Set<String>()
+        let nights = rows.filter { seen.insert($0.night_id).inserted }
+        let owners = (try? await fetchPlanJoiners(ids: nights.map(\.tagged_by))) ?? []
+        let names = Dictionary(owners.map { ($0.id.lowercased(), firstNameOrUsername($0)) }, uniquingKeysWith: { a, _ in a })
+        return nights.map {
+            NightYoureOn(id: $0.night_id, title: $0.nights?.title, date: $0.nights?.date,
+                         owner: names[$0.tagged_by.lowercased()])
+        }
+    }
+
     /// The photos the night's owner added (not friends' contributions), oldest first, signed.
     func fetchOwnerNightPhotos(nightId: String, ownerId: String) async throws -> [String] {
         guard SupabaseAPI.isUUID(nightId), SupabaseAPI.isUUID(ownerId) else { return [] }
@@ -6390,11 +6415,15 @@ extension SupabaseAPI {
     /// `is_private` column (the live one does): the switch then says the setting couldn't load.
     func fetchAccountPrivate() async throws -> Bool? {
         guard let uid = userId else { return nil }
+        let asked = await MyAccountPrivacy.shared.changes
         do {
             let data = try await call("/rest/v1/users",
                                       params: ["id": "eq.\(uid)", "select": "is_private"])
             struct Row: Decodable { let is_private: Bool? }
-            return try decode([Row].self, data).first?.is_private ?? false
+            let row = try decode([Row].self, data).first
+            // The words about who can see your nights go by it too.
+            if let row { await MyAccountPrivacy.shared.read(row.is_private ?? false, for: uid, asked: asked) }
+            return row?.is_private ?? false
         } catch let error as Err where error.isMissingColumn {
             return nil
         }
@@ -6404,10 +6433,14 @@ extension SupabaseAPI {
     /// the server ended on. Going public accepts every request still waiting. A refusal is an
     /// `Err.http`, which the switch shows as `AccountPrivacyModel.saveFailed`.
     func setAccountPrivate(_ isPrivate: Bool) async throws -> Bool {
+        let uid = userId
+        await MyAccountPrivacy.shared.changing()
         let data = try await call("/rest/v1/rpc/set_account_private", method: "POST",
                                   body: ["p_private": isPrivate])
         await announceRequestsChanged()
-        return (try? decode(Bool.self, data)) ?? isPrivate
+        let ended = (try? decode(Bool.self, data)) ?? isPrivate
+        if let uid { await MyAccountPrivacy.shared.changed(to: ended, for: uid) }
+        return ended
     }
 
     // MARK: Anonymous trends (`users.share_in_trends`)

@@ -69,6 +69,13 @@ final class CopyLintTests: XCTestCase {
         Exception(file: "LoreApp/Views/OverlapViews.swift", phrase: "only you",
                   literal: "Only you see its name",
                   reason: "Privacy reassurance about a private place, not a comparison with others."),
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/WhoCanSee.swift", phrase: "only you",
+                  literal: "Only you can see this.",
+                  reason: "Who can see your own Only me night (Noah, Dec 28), said to its owner. It keeps the "
+                      + "night private; it doesn't leave anyone out."),
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/WhoCanSee.swift", phrase: "only you",
+                  literal: "Only you can make a link to your night",
+                  reason: "Settings > Who can see what: nobody else can make a link to your night."),
         Exception(file: "Packages/LoreCore/Sources/LoreCore/PeopleList.swift", phrase: "only you",
                   literal: "Only you see this",
                   reason: "Privacy reassurance on the People tab's \"Not on Lore yet\" names (typed or "

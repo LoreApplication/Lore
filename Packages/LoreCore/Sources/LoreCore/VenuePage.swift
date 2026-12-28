@@ -153,6 +153,11 @@ public struct CityPulse: Equatable {
 
     public static let mostPlaces = 3
 
+    public init(area: String, places: [ExploreServerModules.HotPlace]) {
+        self.area = area
+        self.places = places
+    }
+
     /// "Loved", not "most loved": the server sorts in buckets, so it never says which was loved most.
     public var title: String { "Loved this week " + WeekRhythm.inArea(area) }
 

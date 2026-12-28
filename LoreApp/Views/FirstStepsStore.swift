@@ -164,10 +164,10 @@ final class FirstStepsStore: ObservableObject {
 
     func answer(_ yes: Bool) {
         guard let question = card?.question else { return }
-        if yes, case .build(_, let nights) = question {
-            // Not answered until the night is built: closing the log halfway leaves the way back.
+        if yes, let night = question.nightToLog {
+            // Not answered until the night is logged: closing the log halfway leaves the way back.
             card = Card(question: nil, reply: FirstStepsCopy.replyToYes(question))
-            errand = .build(nights)
+            if case .build(_, let nights) = question { errand = .build(nights) } else { errand = .log(night) }
             return
         }
         record.answer(question, now: now(), calendar: calendar)
@@ -185,9 +185,9 @@ final class FirstStepsStore: ObservableObject {
         }
         card = Card(question: nil, reply: FirstStepsCopy.replyToYes(question))
         switch question {
-        case .build(_, let nights): errand = .build(nights)
         case .foundNights: errand = .pastNights
-        case .lastNight, .weekend: errand = question.nightToLog.map { Errand.log($0) }
+        // Above: they open the log.
+        case .build, .lastNight, .weekend: break
         case .plan: errand = .explore
         case .people: sheet = .people
         }

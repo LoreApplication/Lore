@@ -111,6 +111,27 @@ final class ImportOnePageTests: XCTestCase {
         XCTAssertFalse(flow.onlyMe)
     }
 
+    /// Sign-up ends here with the nights it found: how many, that none is logged, and who sees one.
+    func testTheFirstOfTheFoundNightsSaysNothingIsLoggedYet() async throws {
+        let shown = try card(try await saturday())
+        func labels(_ left: Int?) throws -> String {
+            var found: [String] = []
+            let page = ImportCardView(card: shown, defaultTitle: "", title: .constant(""), onChangeStop: { _, _ in },
+                                      onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {}, onSkip: {}, onClose: {},
+                                      photos: NoImages(), toRank: left)
+            try ScreenElements.read(page, height: 667) {
+                found = ScreenElements.labels($0)
+                XCTAssertNotNil(ScreenElements.button(ImportCardView.keepAction, in: $0))
+            }
+            return found.joined(separator: " | ")
+        }
+        let first = try labels(11)
+        for words in ["11 nights to rank", FirstRunCopy.waitingLine, ImportCardView.title] {
+            XCTAssertTrue(first.contains(words), first)
+        }
+        XCTAssertFalse(try labels(nil).contains("to rank"))
+    }
+
     func testEverythingToEditIsOnThePage() async throws {
         let m = try await saturday()
         for size in [DynamicTypeSize.large, .accessibility3] {

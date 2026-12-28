@@ -262,7 +262,7 @@ final class CopyLintTests: XCTestCase {
         XCTAssertGreaterThan(paths.filter { $0.hasPrefix("Packages/LoreCore/Sources/") }.count, 10)
         XCTAssertTrue(paths.contains("supabase/functions/push-notify/lib.ts"))
         XCTAssertFalse(paths.contains { $0.hasSuffix("_test.ts") })
-        XCTAssertTrue(Self.literals(in: "LoreApp/PushNotifications.swift").contains { $0.text == "Out last night?" },
+        XCTAssertTrue(Self.literals(in: "Packages/LoreCore/Sources/LoreCore/LastNightReminder.swift").contains { $0.text == "Out last night?" },
                       "the morning prompt's title wasn't found")
         XCTAssertTrue(Self.literals(in: "supabase/functions/push-notify/lib.ts")
                         .contains { $0.text.contains("tagged you in a night") },

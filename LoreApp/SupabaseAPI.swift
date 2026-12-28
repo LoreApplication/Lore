@@ -2062,12 +2062,14 @@ final class SupabaseAPI {
     /// Open sign-up (20261220050000_open_signup.sql): anyone can make an account. `inviteCode` is
     /// the code a friend's invite link brought, or "" for someone who came on their own. It only
     /// credits that friend (`redeem_invite`); it is never a gate.
+    /// Someone waits for the username check: on a dead connection it gives up in seconds, not a minute.
+    static let usernameCheckTimeout: TimeInterval = 6
+
     /// Whether `name` is free, for the username that fills itself in. Nil when it couldn't ask;
     /// `signUp` asks again before anything is made.
     func usernameIsFree(_ name: String) async -> Bool? {
-        // Continue waits for this: on a dead connection it gives up in seconds, not a minute.
         guard let data = try? await call("/rest/v1/rpc/username_is_available", method: "POST",
-                                         body: ["name": name], authd: false, timeout: 6) else { return nil }
+                                         body: ["name": name], authd: false, timeout: Self.usernameCheckTimeout) else { return nil }
         switch usernameAvailability(fromRPCBody: data) {
         case .available: return true
         case .taken: return false
@@ -2081,13 +2083,14 @@ final class SupabaseAPI {
         let codeUsed = inviteCode.trimmingCharacters(in: .whitespaces).uppercased()
 
         // The users table is closed to anonymous reads; ask the server instead.
+        // No answer in time stops here, before anything is made: trying again starts clean.
         // Argument name is `name` and the body is a JSON boolean. A missing function
         // used to surface as a raw server error, and a non-boolean body was reported
         // as "already taken", so no username could get through.
         let availData: Data
         do {
             availData = try await call("/rest/v1/rpc/username_is_available", method: "POST",
-                                       body: ["name": username], authd: false)
+                                       body: ["name": username], authd: false, timeout: Self.usernameCheckTimeout)
         } catch let error as Err {
             if error.isMissingUsernameCheck {
                 throw Err.api(usernameCheckUnavailableMessage)
@@ -2165,6 +2168,7 @@ final class SupabaseAPI {
         }
 
         save(auth, username: username)
+        OfflineCopies.startEmptyLibrary(owner: auth.user.id)
         struct CodeOnly: Codable { let invite_code: String? }
         if let code = (try? decode([CodeOnly].self, created))?.first?.invite_code {
             UserDefaults.standard.set(code, forKey: kInviteCode)

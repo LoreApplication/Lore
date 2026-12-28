@@ -782,7 +782,7 @@ final class LogDraftAutosaveTests: XCTestCase {
 
         var dated = empty
         dated.date = "2026-12-06"
-        XCTAssertEqual(session.closeAction(for: dated), .confirmDiscard)
+        XCTAssertEqual(session.closeAction(for: dated), .closeNow, "a date alone is nothing to lose")
 
         var stopped = empty
         stopped.stops = [stop("Taco Spot")]

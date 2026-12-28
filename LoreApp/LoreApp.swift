@@ -366,6 +366,7 @@ struct LoreApp: App {
 /// - `import-card-photos`: the same night with "Tap a photo" done: the pager on Dante's first
 ///   photo, "Added to the night". `import-card-photos-off`: that photo unchecked ("Not added").
 /// - `import-card-search`: "Search" on Bar Pisellino: "Where were you?", with "Via Carota" typed.
+/// - `import-card-first`: the first of the nights sign-up found, with none logged: "11 nights to rank".
 /// - `import-card-end`: the card scrolled to its end: the last stop, "Add a place", Only me and
 ///   the buttons (which scroll with the card at accessibility sizes). `import-card-open-end`: the same
 ///   with Employees Only open.
@@ -1536,7 +1537,8 @@ private struct ShotImportCard: View {
     var body: some View {
         ImportCardView(card: shownCard, defaultTitle: "WV Holiday Bar Crawl", title: $title,
                        onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
-                       onSkip: {}, onClose: {}, photos: Photos(), expandedStop: openStop,
+                       onSkip: {}, onClose: {}, photos: Photos(), toRank: screen.contains("-first") ? 11 : nil,
+                       expandedStop: openStop,
                        photosOpenAt: screen.contains("-photos") ? "1" : nil,
                        searchingStop: screen.contains("-search") ? "2" : nil,
                        searchField: { Self.searchField($0) })

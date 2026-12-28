@@ -134,6 +134,8 @@ public enum RankFunCopy {
 
     /// The first log's reveal: nothing to compare against yet, so it celebrates the start.
     public static let firstLogTitle = "Your first #1!"
+    /// In place of the scores card, on the first reveal only.
+    public static let firstLogNext = "Your next night gets ranked against this one."
     public static let firstLogSub = "Your lists start tonight. Every night you log climbs from here."
 
     /// A climb screen is worth showing only when there's something to climb past: not on the

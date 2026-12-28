@@ -32,6 +32,13 @@ final class LogDraftTests: XCTestCase {
                                                startDate: "2026-12-10"))
     }
 
+    /// It's kept as a draft, but closing doesn't ask about it.
+    func testOnlyANameOrAStopIsWorthAskingAbout() {
+        XCTAssertFalse(LogDraftRules.losesSomething(title: " \n", stopCount: 0))
+        XCTAssertTrue(LogDraftRules.losesSomething(title: "Smalls", stopCount: 0))
+        XCTAssertTrue(LogDraftRules.losesSomething(title: "", stopCount: 1))
+    }
+
     /// Morning debrief opens the screen on yesterday: that date wasn't entered by the user.
     func testThePrefilledDateIsNotContent() {
         XCTAssertFalse(LogDraftRules.hasContent(title: "", stopCount: 0, date: "2026-12-09",

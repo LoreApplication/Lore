@@ -297,13 +297,15 @@ public enum OfflineCopy {
     public static let friendsMaxAge: TimeInterval = 7 * 24 * 60 * 60
 
     /// The one quiet line while what's on screen may be old. Nil when there's nothing to say, which
-    /// includes a refresh that is only on its way.
-    public static func line(offline: Bool, refreshFailed: Bool, hasSaved: Bool, nightsWaiting: Int) -> String? {
+    /// includes a refresh that is only on its way. `isEmpty`: the copy has no nights (a new account's),
+    /// so there is no last update to speak of.
+    public static func line(offline: Bool, refreshFailed: Bool, hasSaved: Bool, nightsWaiting: Int,
+                            isEmpty: Bool = false) -> String? {
         guard offline || (refreshFailed && hasSaved) else { return nil }
         let lead = offline ? "No connection." : "Couldn't refresh."
         if nightsWaiting == 1 { return "\(lead) Your new night is saved on this phone." }
         if nightsWaiting > 1 { return "\(lead) Your \(nightsWaiting) new nights are saved on this phone." }
-        return hasSaved ? "\(lead) Showing your last update." : lead
+        return hasSaved && !isEmpty ? "\(lead) Showing your last update." : lead
     }
 
     /// Over Edit night and Re-rank while your nights are only a copy.

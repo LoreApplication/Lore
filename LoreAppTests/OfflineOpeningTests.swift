@@ -151,6 +151,27 @@ final class OfflineOpeningTests: XCTestCase {
         XCTAssertEqual(m.rankGate, .failed)
     }
 
+    /// Bad signal right after signing up: the first night can be ranked, and nothing goes out before the
+    /// server's library is in.
+    func testANewAccountRanksItsFirstNightOffline() async {
+        OfflineCopies.startEmptyLibrary(owner: me)
+        let server = Server()
+        let m = await openOffline(server)
+        XCTAssertEqual(m.rankGate, .rank)
+        XCTAssertNil(m.syncMessage)
+        logNew(m, at: 0)
+        await m.serverWritesDone()
+        XCTAssertTrue(server.nights.isEmpty)
+        XCTAssertTrue(server.orders.isEmpty)
+        // Even if nights got there some other way since: it goes under them, never over.
+        m.fetchLibrary = { MyLibrary(db: self.library([self.a, self.b]), rankingColumnsAvailable: true) }
+        m.loadLibraryForRanking()
+        await settle(m)
+        await m.serverWritesDone()
+        XCTAssertEqual(m.db.eveningRank, [a, b, new])
+        XCTAssertEqual(server.nights, [new])
+    }
+
     func testTheServersNightsReplaceTheCopyAndNothingIsSent() async {
         useOnline([a, b, c])
         let server = Server()

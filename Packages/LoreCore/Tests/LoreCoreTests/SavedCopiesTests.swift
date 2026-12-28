@@ -262,6 +262,8 @@ final class SavedCopiesTests: XCTestCase {
         XCTAssertNil(line(false, true, false))
         XCTAssertEqual(line(true, false, true), "No connection. Showing your last update.")
         XCTAssertEqual(line(true, false, false), "No connection.")
+        XCTAssertEqual(OfflineCopy.line(offline: true, refreshFailed: true, hasSaved: true, nightsWaiting: 0, isEmpty: true),
+                       "No connection.", "a new account has no last update")
         XCTAssertEqual(line(false, true, true), "Couldn't refresh. Showing your last update.")
         XCTAssertEqual(line(true, true, true, 1), "No connection. Your new night is saved on this phone.")
         XCTAssertEqual(line(true, true, true, 2), "No connection. Your 2 new nights are saved on this phone.")

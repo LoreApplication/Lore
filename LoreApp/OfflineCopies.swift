@@ -34,6 +34,12 @@ enum OfflineCopies {
         store.save(body, name.rawValue, for: owner, turn: turn)
     }
 
+    /// An account whose profile was just made here has no nights, so its kept library starts as an empty
+    /// one: a first night can be ranked before the server's library has ever loaded. It is sent only
+    /// once that is in, and placed in it, like any night ranked in a kept library
+    /// (`AppModel.isShowingSavedLibrary`).
+    static func startEmptyLibrary(owner: String) { save(SavedLibrary(emptyDatabase()), .library, owner: owner) }
+
     /// Log out, account switch, delete account.
     static func clear() {
         lock.withLock { left = [] }
@@ -289,7 +295,8 @@ struct OfflineLine: View {
     private var line: String? {
         OfflineCopy.line(offline: status.isOffline, refreshFailed: model.libraryLoadFailed && model.isShowingSavedLibrary,
                          hasSaved: model.serverLibraryApplied || model.isShowingSavedLibrary,
-                         nightsWaiting: model.nightsWaitingForLibrary.count)
+                         nightsWaiting: model.nightsWaitingForLibrary.count,
+                         isEmpty: !model.serverLibraryApplied && model.db.evenings.isEmpty)
     }
 
     var body: some View {

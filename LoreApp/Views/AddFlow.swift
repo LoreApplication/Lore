@@ -133,7 +133,9 @@ struct AddFlowView: View {
                              onClose: { isPresented = false },
                              photoSource: flow.isImport || flow.taggedFromNightId != nil ? nil : DeviceNightDraftSources.shared,
                              makeDraft: { AutoDraftModel.onThisPhone($0, model: model) },
-                             pastPlaces: pastPlaces)
+                             pastPlaces: pastPlaces,
+                             // Only once your nights are known (`rankGate`).
+                             firstNight: model.rankGate == .rank && model.db.evenings.isEmpty)
             case "rank":
                 if let session = rankSession {
                     // "Rank it too" and a suggested past night open straight on ranking, so they
@@ -655,6 +657,8 @@ struct LogNightView: View {
     var makeDraft: ((String) -> AutoDraftModel)? = nil
     /// Your own past places, for when there's nothing from the photos.
     var pastPlaces: [LogPastPlace] = []
+    /// No night is logged yet, so any night will do.
+    var firstNight = false
     /// Screenshots: the pins already down.
     var animatesIn: Bool = true
     /// What the quick dates count from. Nil: now (New Year's own clock on its prompt).
@@ -790,7 +794,7 @@ struct LogNightView: View {
                 VStack(alignment: .leading, spacing: 9) {
                     // The first time someone new adds a night, until it's tapped away.
                     FirstTipSlot(.log)
-                    LNNightChoices(date: $flow.date, now: now, openedOn: openedOn)
+                    LNNightChoices(date: $flow.date, now: now, openedOn: openedOn, firstNight: firstNight && !newYearsEve)
                     if let note { Text(note).lnMono(11.5).foregroundColor(LN.text2) }
                     if !flow.stops.isEmpty {
                         LogNightRibbon(stops: $flow.stops, shown: shownPins)
@@ -975,6 +979,7 @@ struct LogNightView: View {
     /// An empty night's question.
     private var headline: some View {
         Text(isNYE ? NewYearsEvePromptCard.title
+             : firstNight && flow.date == (openedOn ?? flow.date) ? LogNightDates.firstHeadline
              : PhotoSuggestText.headline(date: flow.date, now: now, calendar: .current))
             .lnSerif(28).tracking(-0.56).foregroundColor(LN.text)
             .fixedSize(horizontal: false, vertical: true)
@@ -2345,7 +2350,7 @@ struct StopSearchField: View {
     var replacing: String? = nil
     /// Called once a place is on the night (its details can still be on their way).
     var onAdded: () -> Void = {}
-    /// Goes true: the keyboard comes up on the field.
+    /// The keyboard comes up on the field: when it goes true, or as the field appears.
     var wantsFocus = false
     /// Told what's in the field, so Edit night's Save can say a place isn't added yet.
     var onTyped: (String) -> Void = { _ in }
@@ -2527,6 +2532,12 @@ struct StopSearchField: View {
             resultsChanged()
         }
         .onChange(of: wantsFocus) { _, wants in if wants { searchFocused = true } }
+        .task {
+            // Wanted from the start, on a sheet still sliding up. VoiceOver reads the question first.
+            guard wantsFocus, !voiceOver else { return }
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            if !Task.isCancelled { searchFocused = true }
+        }
         .onChange(of: searcher.results.map(\.mapSpot)) { _, _ in
             resultsChanged()
             if !searcher.results.isEmpty { onSearchActive() }
@@ -3176,7 +3187,7 @@ final class LogDraftSession: ObservableObject {
     }
 
     func closeAction(for flow: FlowState) -> LogCloseAction {
-        LogDraftRules.closeAction(hasContent: hasContent(flow))
+        LogDraftRules.closeAction(hasContent: LogDraftRules.losesSomething(title: flow.title, stopCount: flow.stops.count))
     }
 
     /// The X closed the screen (empty form, or Discard): the draft goes for good.

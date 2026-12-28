@@ -80,6 +80,22 @@ final class LogNightFormTests: XCTestCase {
         XCTAssertEqual(first.day, "dec 18")
     }
 
+    /// With nothing logged, last Friday and last Saturday are there on any day of the week, once each.
+    func testAFirstNightAlsoOffersLastFridayAndSaturday() {
+        func first(_ now: Date) -> [String] {
+            LogNightDates.quick(now: now, calendar: newYork, firstNight: true).map { "\($0.label) \($0.date)" }
+        }
+        XCTAssertEqual(first(at(20, 11)), quick(at(20, 11)), "a Sunday has them already")
+        XCTAssertEqual(first(at(23, 11)), ["Last night 2026-12-22", "Mon 2026-12-21", "Sun 2026-12-20",
+                                           "Sat 2026-12-19", "Fri 2026-12-18"])
+        XCTAssertEqual(first(at(19, 20)), ["Tonight 2026-12-19", "Last night 2026-12-18", "Thu 2026-12-17",
+                                           "Wed 2026-12-16", "Sat 2026-12-12"], "tonight is the Saturday")
+        for day in 14...27 {
+            let dates = LogNightDates.quick(now: at(day, 11), calendar: newYork, firstNight: true).map(\.date)
+            XCTAssertEqual(dates, Array(Set(dates)).sorted(by: >), "\(day)")
+        }
+    }
+
     /// A night runs to 7 AM, as everywhere in Lore: at midnight and at 4 AM it's still the evening's.
     func testPastMidnightTheNightIsStillTonight() {
         let sunday = ["Tonight 2026-12-19", "Last night 2026-12-18", "Thu 2026-12-17", "Wed 2026-12-16"]

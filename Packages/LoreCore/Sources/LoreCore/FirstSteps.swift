@@ -360,6 +360,8 @@ public enum FirstStepsCopy {
     // The unlit pieces.
     public static let nightTitle = "Your first night goes here"
     public static let nightDetail = "Add one from your photos"
+    /// Photos are off for Lore, so it opens the log.
+    public static let nightDetailWithoutPhotos = "Add one from memory"
     public static let nightLit = "Your first night's in."
     /// Over the stars: what goes there, and the one button. Your first night comes first, with who
     /// was there (Noah, Dec 23 2026); then, with nobody yet, finding friends.

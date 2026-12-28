@@ -1028,11 +1028,13 @@ struct LNNightChoices: View {
     let now: Date
     /// The date the form opened on (`LogNightDates.quick`).
     var openedOn: String? = nil
+    /// Nothing is logged yet: last Friday and last Saturday too.
+    var firstNight = false
     @State private var picking = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let quick = LogNightDates.quick(now: now, calendar: .current, openedOn: openedOn)
+        let quick = LogNightDates.quick(now: now, calendar: .current, openedOn: openedOn, firstNight: firstNight)
         let large = typeSize.isAccessibilitySize
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) { choices(quick, fills: true) }
@@ -1838,7 +1840,7 @@ struct AddStopSheet: View {
                     LNSheetHeader(kicker: stops.isEmpty ? "add a stop" : "add a stop · optional",
                                   title: stops.isEmpty ? "Where did you go?" : "Anywhere else?")
                 }
-                StopSearchField(stops: $stops, city: searchCity, replacing: replacing, onAdded: onDone)
+                StopSearchField(stops: $stops, city: searchCity, replacing: replacing, onAdded: onDone, wantsFocus: true)
                 if replacing == nil {
                     if let first = ordered.first, !before.isEmpty {
                         group("before \(first.name.lowercased()) · \(NightRibbonText.clockLabelLower(steppedTime(first.timeMinutes, by: -60)))",
@@ -1968,16 +1970,17 @@ struct LogNightShotScreen: View {
     /// and photos off.
     /// `drag` holds a dot on the ribbon mid-drag; `time` is a stop's sheet, and `time-drag` its time
     /// mid-drag.
+    /// `first` is an empty form with no night logged yet.
     /// `evening` is that same night at 11 PM (Tonight leads), `earlier` a date from the calendar with one
     /// of your own stops still on it.
-    static let steps = ["sun", "stars", "stops", "evening", "earlier", "drag", "time", "time-drag", "named", "guess", "add", "nophotos", "photos", "photos-added",
+    static let steps = ["sun", "stars", "first", "stops", "evening", "earlier", "drag", "time", "time-drag", "named", "guess", "add", "nophotos", "photos", "photos-added",
                         "photos-empty", "photos-off", "gut", "gut-guess",
                         "showdown", "faceoff", "faceoff-plain", "climb", "night", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
                         "end"]
     /// Dark (the mockup's default) for every step, and light for the four the mockup shows light,
     /// the photo places and a stop's time.
     static let screens: [String] = steps.map { "lognight-\($0)-dark" }
-        + ["stops", "drag", "time", "time-drag", "photos", "gut", "reveal", "end"].map { "lognight-\($0)" }
+        + ["first", "stops", "drag", "time", "time-drag", "photos", "gut", "reveal", "end"].map { "lognight-\($0)" }
 
     let name: String
     @State private var person = ""
@@ -2007,6 +2010,9 @@ struct LogNightShotScreen: View {
                 LogNightView(flow: $flow, auth: AuthModel(), onClose: {}, animatesIn: false, clock: Self.clock)
                 SunOpeningOverlay(stillAt: step == "sun" ? 0.5 : 1, onDone: {})
             }
+        case "first":
+            LogNightView(flow: .constant(Self.first), auth: Self.auth, onClose: {}, firstNight: true, animatesIn: false,
+                         clock: { Self.at(23, 11) })
         case "stops", "named":
             LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false, clock: Self.clock)
         case "evening":
@@ -2059,6 +2065,13 @@ struct LogNightShotScreen: View {
         default:
             EmptyView()
         }
+    }
+
+    /// Nothing logged yet, on a Wednesday: last Friday and last Saturday are there too.
+    private static var first: FlowState {
+        var f = FlowState()
+        f.date = "2026-12-22"
+        return f
     }
 
     /// Log a night on Sat, Dec 19, reading made-up photos.

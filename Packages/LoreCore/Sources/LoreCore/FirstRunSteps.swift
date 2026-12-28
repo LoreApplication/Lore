@@ -297,13 +297,15 @@ public enum FirstRunCopy {
     /// Counts the ones left on the list.
     public static func foundTitle(_ list: FoundNightsList) -> String {
         let count = list.kept.count
-        if list.isAdded { return "\(count) in" }
+        // Added isn't logged: they still have to be ranked.
+        if list.isAdded { return waitingTitle(count) }
+        if list.found.isEmpty { return "No nights in your photos" }
         if count == 0 { return "No nights yet" }
         return list.removed.isEmpty ? "We found \(nights(count))" : "\(nights(count)) to add"
     }
     /// `later`: they were found a while ago, and open again from the profile.
     public static func foundSubtitle(_ list: FoundNightsList, later: Bool = false) -> String {
-        if list.kept.isEmpty { return "Your next one will be the first." }
+        if list.kept.isEmpty { return "Add one from memory. Any night counts." }
         return later ? "from your photos" : "from the last \(monthsBack) months"
     }
     public static let monthsBack = 3
@@ -338,6 +340,8 @@ public enum FirstRunCopy {
     public static func waitingTitle(_ count: Int) -> String {
         count == 1 ? "1 night to rank" : "\(count) nights to rank"
     }
+    /// Over the first of them, while no night is logged.
+    public static let waitingLine = "Nothing is logged yet. Your followers can see a night once you rank it, unless you turn on Only me."
     public static let waitingDetail = "a few taps each"
     public static let waitingAction = "Rank a few"
 }

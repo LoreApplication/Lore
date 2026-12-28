@@ -364,6 +364,19 @@ final class PermissionStepsTests: XCTestCase {
         XCTAssertTrue(page.contains("friends' nights"))
     }
 
+    /// The preview showed a score and a push Lore never sends.
+    func testThePreviewIsWhatLoreSends() throws {
+        XCTAssertEqual(PermissionStepsCopy.pushTitle, LastNightReminderCopy.title)
+        XCTAssertEqual(PermissionStepsCopy.pushBody, LastNightReminderCopy.body)
+        XCTAssertEqual(PermissionStepsCopy.pushAlso, "sam logged a night")
+        var root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let push = try String(contentsOf: root.appendingPathComponent("supabase/functions/push-notify/lib.ts"), encoding: .utf8)
+        XCTAssertTrue(push.contains("${who(t)} logged a night"))
+        // The preview is right under it on the page: one line of 44 letters.
+        XCTAssertLessThanOrEqual(PermissionStepsCopy.notifyOnSubtitle.count, 44)
+    }
+
     /// App Review 5.1.1(ii): the text on iOS's prompt says what the data is for. Always says it works
     /// while Lore is closed; Photos says videos and what's in the picture are read too.
     func testTheAlwaysAndPhotosTextsSayWhatIsRead() throws {
@@ -403,7 +416,8 @@ private enum PermissionStepsCopyStrings {
         PermissionStepsCopy.goToNoMatchLimited, PermissionStepsCopy.goToNobodyYet, PermissionStepsCopy.goToFull, PermissionStepsCopy.goToKept, PermissionStepsCopy.goToSubtitleShort,
         PermissionStepsCopy.placesTitle, PermissionStepsCopy.placesSubtitle,
         PermissionStepsCopy.notifyTitle, PermissionStepsCopy.notifySubtitle, PermissionStepsCopy.pushTitle,
-        PermissionStepsCopy.pushBody,
+        PermissionStepsCopy.pushBody, PermissionStepsCopy.pushAlso, PermissionStepsCopy.notifyOnSubtitle,
+        PermissionStepsCopy.peopleChecking,
         PermissionStepsCopy.notifyOnTitle, PermissionStepsCopy.notifyOffTitle, PermissionStepsCopy.notifyOffSubtitle,
         PermissionStepsCopy.openProfile, PermissionStepsCopy.goOnWithout,
     ]

@@ -184,6 +184,24 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertFalse(model.found.isFollowed(person.key))
     }
 
+    /// On a slow connection the button sat there grey with nothing said.
+    func testTheButtonSaysItIsCheckingYourContacts() async {
+        var during = ""
+        var fakes = services(Recorder())
+        let match = fakes.matchHashes
+        weak var seen: PermissionStepsModel?
+        fakes.matchHashes = { batches in
+            during = await MainActor.run { seen?.peopleAction ?? "" }
+            return try await match(batches)
+        }
+        let model = PermissionStepsModel(flow: fresh, services: fakes)
+        seen = model
+        XCTAssertEqual(model.peopleAction, "Continue")
+        await model.findMyPeople()
+        XCTAssertEqual(during, "Checking your contacts…")
+        XCTAssertEqual(model.peopleAction, "Continue")
+    }
+
     /// Regression: on New Year's Day the last button said "Open my profile" and opened a new night.
     func testTheLastButtonOnlyNamesTheProfileWhenItGoesThere() {
         let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))

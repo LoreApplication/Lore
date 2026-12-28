@@ -467,6 +467,8 @@ final class PermissionStepsModel: ObservableObject {
     @Published var backdrop = OnboardingBackdropState()
     @Published var toast: String? = nil
     @Published private(set) var busy = false
+    /// iOS said yes, and Lore is looking for them.
+    @Published private(set) var checkingContacts = false
     /// The contact check failed (offline, say): the step offers a way on, so nobody is stuck here.
     @Published private(set) var matchFailed = false
     /// Step 5 asked iOS and waits for its answer.
@@ -480,6 +482,7 @@ final class PermissionStepsModel: ObservableObject {
     var userId: () -> String? = { SupabaseAPI.shared.userId }
     /// First run ends on your profile, so its last button says so. Else it's just "Next".
     var endsOnProfile = true
+    var peopleAction: String { checkingContacts ? PermissionStepsCopy.peopleChecking : PermissionStepsCopy.peopleAction }
     var lastAction: String { endsOnProfile ? PermissionStepsCopy.openProfile : PermissionStepsCopy.next }
     private var toastTask: Task<Void, Never>?
     /// People with a follow or unfollow on its way: two at once could land in either order.
@@ -565,6 +568,8 @@ final class PermissionStepsModel: ObservableObject {
             return
         }
         limited = answer == .limited
+        checkingContacts = true
+        defer { checkingContacts = false }
         // Couldn't check: stay here, where the button tries again (and, after one try, goes on).
         guard await loadMatches() else { return }
         send(.contactsAnswered(answer, onLore: foundPeople.count, contacts: everyone.count))
@@ -1557,7 +1562,7 @@ struct PermissionStepsView: View {
             PermSub(text: PermissionStepsCopy.peopleSubtitle).permAt(24, 192)
             primeOrbit.permAt(0, 246)
             PermPrivacyLink(font: PermStyle.sans(13)).permAt(24, 646)
-            PermCTA(title: PermissionStepsCopy.peopleAction, look: model.busy ? .disabled : .gradient) {
+            PermCTA(title: model.peopleAction, look: model.busy ? .disabled : .gradient) {
                 Task { await model.findMyPeople() }
             }
             .permAt(24, 716)
@@ -2167,7 +2172,7 @@ extension PermissionStepsView {
     @ViewBuilder private var largeMainButtons: some View {
         switch model.screen {
         case .peoplePrime:
-            PermLargeButton(title: PermissionStepsCopy.peopleAction, disabled: model.busy) {
+            PermLargeButton(title: model.peopleAction, disabled: model.busy) {
                 Task { await model.findMyPeople() }
             }
             if model.matchFailed {

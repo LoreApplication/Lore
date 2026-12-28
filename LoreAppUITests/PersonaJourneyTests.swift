@@ -373,6 +373,7 @@ final class NewUserFirstNightTests: SimTestCase {
         tap(button("tab.add"), "+")
 
         wait(text(containing: "New night out"), "New night out")
+        wait(text(containing: "Which night comes to mind?"), "a first night can be any night")
         addStop("Taco Spot")
         type("First night out", into: field("night.name"))
         dismissKeyboard()
@@ -381,6 +382,7 @@ final class NewUserFirstNightTests: SimTestCase {
 
         let rank = rankAndReveal()
         XCTAssertTrue(rank.contains("#1"), "A first night is #1, got \"\(rank)\"")
+        XCTAssertTrue(text(containing: "Your next night gets ranked against this one.").exists, "what comes next, not a count")
         shot(credited ? "reveal-from-link" : "reveal")
 
         tap(button("reveal.done"), "Done")

@@ -37,6 +37,9 @@ struct NightRecapView: View {
     @ObservedObject private var uploads = StopPhotoUploads.shared
     /// Every saved photo of the night with its id and stop, oldest first (urls ready to show).
     @State private var photoRefs: [NightPhotoRef] = []
+    /// The others' photos of the same shared night, signed. Kept apart from `photoRefs`: nothing on this
+    /// page can set one as the cover, delete it or put it on your share card.
+    @State private var friendPhotos: [String] = []
     /// `stops.id` of the starred stops, for the default cover.
     @State private var starredStopIds: [String] = []
     /// Lowercased `stops.id` → this phone's venue id, so the share card knows each photo's stop.
@@ -175,7 +178,15 @@ struct NightRecapView: View {
         return venues.sorted { nightTimelineKey($0.timeMinutes ?? 20 * 60) < nightTimelineKey($1.timeMinutes ?? 20 * 60) }
     }
 
-    /// The photos, cover first (the chosen one, else the starred stop's, else the first).
+    /// What the page shows: yours, then the others', which wait until yours have been asked for, so
+    /// one of theirs never leads the page and then moves.
+    private var shownPhotos: [String] {
+        let own = photoURLs
+        guard photosTried || !own.isEmpty else { return own }
+        return own + friendPhotos.filter { !own.contains($0) }
+    }
+
+    /// Your photos, cover first (the chosen one, else the starred stop's, else the first).
     private var photoURLs: [String] {
         NightCover.coverFirst(photoRefs, chosen: covers.chosen(for: eveningId), starredStopIds: starredStopIds)
             .map(\.url)
@@ -289,6 +300,9 @@ struct NightRecapView: View {
             }
             // Signed photo links: reloads before they expire, and when an upload lands.
             .signedPhotoReload(id: uploads.landed) { await loadPhotos() }
+            // On its own, so yours and the share card never wait for it. Again when the copies cache
+            // changes: it says which night yours was made from.
+            .signedPhotoReload(id: rankedCopies.version) { await loadFriendPhotos() }
             // Again when the copies cache changes: on a new device it fills in after your nights load.
             .task(id: rankedCopies.version) {
                 guard fixture == nil else { return }
@@ -357,7 +371,7 @@ struct NightRecapView: View {
                 NightCommentsView(post: $commentsPost, isPresented: $showComments)
             }
             .fullScreenCover(item: $pager) { page in
-                PhotoPagerView(urls: photoURLs, startIndex: page.index, cover: coverControl)
+                PhotoPagerView(urls: shownPhotos, startIndex: page.index, cover: coverControl)
             }
         }
     }
@@ -377,7 +391,7 @@ struct NightRecapView: View {
 
     private func page(_ ev: Evening, barBottom: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            let cover = photoURLs.first
+            let cover = shownPhotos.first
             if let moment = skyMoment {
                 // The sky over the night (#367), behind its name (never on its photo). The
                 // facelift's top bar (#365) floats over it with back, Share and •••.
@@ -472,7 +486,7 @@ struct NightRecapView: View {
                     .background(alignment: .top) { scrollMarker(NightPageAnchor.details, barBottom: barBottom) }
             }
             // One photo is the cover itself; the grid starts at two.
-            if photoURLs.count > 1 {
+            if shownPhotos.count > 1 || !friendPhotos.isEmpty {
                 photos
                     .padding(.top, Theme.spaceXL)
                     .background(alignment: .top) { scrollMarker(NightPageAnchor.photos, barBottom: barBottom) }
@@ -560,7 +574,7 @@ struct NightRecapView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Cover photo")
+        .accessibilityLabel(photoRefs.isEmpty ? "Photo" : "Cover photo")
         .accessibilityHint("Opens the photos")
     }
 
@@ -723,7 +737,7 @@ struct NightRecapView: View {
 
     /// The photos, three across, cover first. A tap opens the pager on that photo.
     private var photos: some View {
-        let urls = photoURLs
+        let urls = shownPhotos
         return VStack(alignment: .leading, spacing: Theme.spaceLG) {
             FaceliftSectionLabel(title: "Photos", trailing: "\(urls.count)")
                 .padding(.horizontal, Self.textEdge - Self.cardEdge)
@@ -740,6 +754,10 @@ struct NightRecapView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Photo \(i + 1) of \(urls.count)")
                 }
+            }
+            if !friendPhotos.isEmpty {
+                OthersPhotosNote()
+                    .padding(.horizontal, Self.textEdge - Self.cardEdge)
             }
         }
     }
@@ -988,6 +1006,14 @@ struct NightRecapView: View {
         cardPhotoStops = card.stops
     }
 
+    /// The others' photos of this shared night. A failed read keeps the ones showing.
+    @MainActor
+    private func loadFriendPhotos() async {
+        guard fixture == nil, onServer, let found = await SupabaseAPI.shared.fetchFriendPhotos(
+            nightId: eveningId, originalId: RankedCopies.source(of: eveningId)), !Task.isCancelled else { return }
+        friendPhotos = found
+    }
+
     /// How everyone who was there ranked it, for the verdict line. Nothing on any failure.
     @MainActor
     private func loadSides() async {
@@ -1099,7 +1125,7 @@ extension NightRecapView {
             VStack(alignment: .leading, spacing: 0) {
                 skyButtons(glass: true)
                     .padding(.top, skyTop)
-                if let cover = photoURLs.first {
+                if let cover = shownPhotos.first {
                     skyPhoto(cover, aspect: 361.0 / 276.0, radius: 22)
                         .padding(.top, 8)
                 }
@@ -1147,7 +1173,7 @@ extension NightRecapView {
             }
             .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
             .shadow(color: skyShadow, radius: 17, x: 0, y: 14)
-            if let cover = photoURLs.first {
+            if let cover = shownPhotos.first {
                 skyPhoto(cover, aspect: 361.0 / 212.0, radius: 26)
                     .padding(.horizontal, 16)
                     .padding(.top, 14)
@@ -1186,7 +1212,7 @@ extension NightRecapView {
 
     private func skyCardHeader(_ ev: Evening, sky: NightSkySnapshot, moment: NightSkyMoment) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let cover = photoURLs.first {
+            if let cover = shownPhotos.first {
                 skyPhoto(cover, aspect: 393.0 / 350.0, radius: 0)
                     .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
                     .overlay(alignment: .top) {
@@ -1258,7 +1284,7 @@ extension NightRecapView {
         }
         .buttonStyle(.plain)
         .shadow(color: .black.opacity(radius > 0 ? 0.45 : 0), radius: 20, x: 0, y: 18)
-        .accessibilityLabel("Cover photo")
+        .accessibilityLabel(photoRefs.isEmpty ? "Photo" : "Cover photo")
         .accessibilityHint("Opens the photos")
         .overlay {
             HallOfFamePhotoSeal(marked: hallOfFame.isMarked(eveningId), markedHere: hallOfFameMarkedHere)

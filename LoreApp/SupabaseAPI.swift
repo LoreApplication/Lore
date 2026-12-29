@@ -285,6 +285,9 @@ struct SBNight: Codable, Identifiable {
     var coverPhotoId: String? = nil
     /// "public" or "private" ("Only me"). Nil when the select didn't ask for it.
     var visibility: String? = nil
+    /// The others' photos of the same shared night, signed (`SharedNightPhotos`). Never in
+    /// `nightPhotos`: they aren't this night's to change.
+    var friendPhotoURLs: [String] = []
     enum CodingKeys: String, CodingKey {
         case id, title, person, date, score, stops, users, bucket, visibility
         case userId = "user_id"
@@ -3619,11 +3622,11 @@ final class SupabaseAPI {
     /// shows. Nil when you can't read it (the public version is `fetchLinkedNight`'s) or its owner is
     /// blocked.
     func fetchFeedNight(id: String) async throws -> SBNight? {
-        try await fetchFeedNights(ids: [id]).first
+        try await fetchFeedNights(ids: [id], asksForEverySide: true).first
     }
 
-    /// Several of them at once, in no set order.
-    func fetchFeedNights(ids: [String]) async throws -> [SBNight] {
+    /// Several of them at once, in no set order. `asksForEverySide` is `enrichFeed`'s.
+    func fetchFeedNights(ids: [String], asksForEverySide: Bool = false) async throws -> [SBNight] {
         let wanted = ids.filter(SupabaseAPI.isUUID)
         guard isLoggedIn, !wanted.isEmpty else { return [] }
         var params = ["id": wanted.count == 1 ? "eq.\(wanted[0])" : "in.(\(wanted.joined(separator: ",")))",
@@ -3637,7 +3640,7 @@ final class SupabaseAPI {
                 for i in nights.indices {
                     nights[i].nightTags = nights[i].nightTags?.filter { !isBlocked($0.taggedUserId) }
                 }
-                await enrichFeed(&nights)
+                await enrichFeed(&nights, asksForEverySide: asksForEverySide)
                 return nights
             } catch let error where isFeedSchemaError(error) && index + 1 < SupabaseAPI.feedSelects.count {
                 index += 1
@@ -3696,8 +3699,72 @@ final class SupabaseAPI {
         return false
     }
 
-    /// Fills author and tagged-friend names from `public_profiles`, then signs photo URLs.
-    private func enrichFeed(_ nights: inout [SBNight]) async {
+    /// A night and its copies, as far as you can read them: the feed's own read of `nights` with their
+    /// photos, so row level security decides (Only me, blocks, private accounts). `originals` are the
+    /// ids of the nights the copies were made from. Empty when it couldn't be read: the nights then
+    /// show their own photos, as before.
+    private func fetchSharedSides(originals: [String]) async -> [SharedNight] {
+        let ids = originals.filter(SupabaseAPI.isUUID)
+        guard isLoggedIn, !ids.isEmpty else { return [] }
+        struct Row: Decodable {
+            struct Photo: Decodable { let url: String }
+            let id: String
+            let user_id: String
+            let visibility: String?
+            let tagged_from_night_id: String?
+            let night_photos: [Photo]?
+        }
+        let list = ids.joined(separator: ",")
+        guard let data = try? await call("/rest/v1/nights", params: [
+            "or": "(id.in.(\(list)),tagged_from_night_id.in.(\(list)))",
+            "select": "id,user_id,visibility,tagged_from_night_id,night_photos(url)",
+            "order": "created_at.asc,id.asc",
+            "night_photos.order": "created_at.asc",
+        ]), let rows = try? decode([Row].self, data) else { return [] }
+        return rows.filter { !isBlocked($0.user_id) }.map {
+            SharedNight(id: $0.id, sourceId: $0.tagged_from_night_id, isPrivate: $0.visibility == "private",
+                        photos: ($0.night_photos ?? []).map(\.url))
+        }
+    }
+
+    /// The others' photos for your own night's page, signed, or nil when they couldn't be read (the
+    /// page keeps what it shows). `originalId` is the night yours was made from, nil when it's yours.
+    func fetchFriendPhotos(nightId: String, originalId: String?) async -> [String]? {
+        let sides = await fetchSharedSides(originals: [originalId ?? nightId])
+        guard let mine = sides.first(where: { $0.id.lowercased() == nightId.lowercased() }) else { return nil }
+        let stored = storedFriendPhotos(for: [mine], known: sides)[nightId.lowercased()] ?? []
+        guard !stored.isEmpty else { return [] }
+        let resolved = await resolveNightPhotoURLs(stored)
+        return stored.compactMap { resolved[$0] }
+    }
+
+    /// `SharedNightPhotos.others`, on each photo's path in our bucket (an older row holds the whole
+    /// address), without photos added by someone you've blocked (a path starts with who added it).
+    private func storedFriendPhotos(for nights: [SharedNight], known: [SharedNight]) -> [String: [String]] {
+        func byPath(_ night: SharedNight) -> SharedNight {
+            SharedNight(id: night.id, sourceId: night.sourceId, isPrivate: night.isPrivate,
+                        photos: night.photos.compactMap {
+                            StorageObjectRef.ownedPath($0, bucket: nightPhotoBucket, base: base)
+                        })
+        }
+        return SharedNightPhotos.others(for: nights.map(byPath), known: known.map(byPath)).mapValues { paths in
+            paths.filter { !isBlocked($0.split(separator: "/").first.map(String.init)) }
+        }
+    }
+
+    /// Fills author and tagged-friend names from `public_profiles`, adds the others' photos of a
+    /// shared night, then signs photo URLs. The others' photos come from the nights on the page, and
+    /// from one more request when a copy on it has none of its own. `asksForEverySide`: also when it
+    /// has some, or is the original (a night opened on its own page).
+    private func enrichFeed(_ nights: inout [SBNight], asksForEverySide: Bool = false) async {
+        let sides = nights.map {
+            SharedNight(id: $0.id, sourceId: $0.taggedFromNightId, isPrivate: $0.visibility == "private",
+                        photos: ($0.nightPhotos ?? []).map(\.url))
+        }
+        let originals = asksForEverySide ? sides.map { $0.sourceId ?? $0.id }
+                                         : SharedNightPhotos.originalsToLoad(for: sides)
+        // Asked beside the names, so the page waits no longer for it than it has to.
+        async let more = fetchSharedSides(originals: originals)
         var ids = Set(nights.map { $0.userId })
         for night in nights {
             for tag in night.nightTags ?? [] where tag.tagged == nil {
@@ -3733,7 +3800,9 @@ final class SupabaseAPI {
             for i in nights.indices { nights[i].coverPhotoId = covers[nights[i].id.lowercased()] }
         }
         await fillCoverPhotoIds(&nights)
-        let stored = nights.flatMap { $0.nightPhotos?.map { $0.url } ?? [] }
+        let friendPhotos = storedFriendPhotos(for: sides, known: await more + sides)
+        for i in nights.indices { nights[i].friendPhotoURLs = friendPhotos[nights[i].id.lowercased()] ?? [] }
+        let stored = nights.flatMap { ($0.nightPhotos?.map { $0.url } ?? []) + $0.friendPhotoURLs }
         if !stored.isEmpty {
             let resolved = await resolveNightPhotoURLs(stored)
             for i in nights.indices {
@@ -3741,6 +3810,7 @@ final class SupabaseAPI {
                 nights[i].nightPhotos = nights[i].nightPhotos?.compactMap { row in
                     resolved[row.url].map { SBPhotoRow(url: $0, stopId: row.stopId, id: row.id) }
                 }
+                nights[i].friendPhotoURLs = nights[i].friendPhotoURLs.compactMap { resolved[$0] }
             }
         }
     }

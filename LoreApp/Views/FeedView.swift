@@ -1891,7 +1891,7 @@ struct FeedNightSkyPage: View {
                 NightLinkAsk(model: link, viewerId: SupabaseAPI.shared.userId)
                     .padding(.horizontal, Self.textEdge)
             }
-            FeedNightSkyPhotos(urls: photos)
+            FeedNightSkyPhotos(urls: photos, includesOthers: !post.friendPhotoURLs.isEmpty)
                 .padding(.horizontal, Self.textEdge)
                 .padding(.top, Theme.spaceXL)
         }
@@ -2226,14 +2226,28 @@ private struct FeedNightSkyStopRow: View {
 /// screen (`NightThumbsRow`).
 private struct FeedNightSkyPhotos: View {
     let urls: [String]
+    /// Some are from someone else's side of the night (`FeedPost.friendPhotoURLs`), and it says so.
+    let includesOthers: Bool
 
     var body: some View {
-        if urls.count > 1 {
+        if urls.count > 1 || includesOthers {
             VStack(alignment: .leading, spacing: Theme.spaceMD) {
                 FaceliftSectionLabel(title: "Photos", trailing: "\(urls.count)")
                 NightThumbsRow(urls: urls)
+                if includesOthers { OthersPhotosNote() }
             }
         }
+    }
+}
+
+/// Under a night's photos when some are from someone else's side of it.
+struct OthersPhotosNote: View {
+    static let text = "Includes photos from others on this night."
+
+    var body: some View {
+        Text(Self.text)
+            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

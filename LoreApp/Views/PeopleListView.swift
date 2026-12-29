@@ -528,7 +528,7 @@ struct FriendPeopleSection: View {
     private var faceNights: [String: [PeopleNightPhoto]] {
         PeopleFacePhoto.nightsByPerson(posts.map { post in
             (id: post.nightId ?? post.id, date: post.nightDate ?? "", title: post.title, tagged: post.tagged.map(\.id))
-        }, photos: Dictionary(posts.map { ($0.nightId ?? $0.id, $0.photosCoverFirst) }, uniquingKeysWith: { a, _ in a }))
+        }, photos: Dictionary(posts.map { ($0.nightId ?? $0.id, $0.ownPhotosCoverFirst) }, uniquingKeysWith: { a, _ in a }))
     }
 
     var body: some View {

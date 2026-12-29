@@ -160,34 +160,9 @@ struct NightPhotosSection: View {
             for item in items {
                 // Checked on every photo, so a second picker session can't go past the cap.
                 guard room > 0 else { break }
-                // A photo that won't load (e.g. iCloud original not downloaded) is skipped, and
-                // counted for the line under the picker.
-                let data: Data
-                do {
-                    guard let d = try await item.loadTransferable(type: Data.self) else {
-                        ErrorReporter.shared.report(message: "picked photo loaded as nil",
-                                                    source: "NightPhotosSection.loadTransferable")
-                        failed += 1
-                        continue
-                    }
-                    data = d
-                } catch {
-                    ErrorReporter.shared.report(error, source: "NightPhotosSection.loadTransferable")
-                    failed += 1
-                    continue
-                }
-                // Decode and shrink off the main thread; picker data can be full resolution.
-                let shrunk = await Task.detached(priority: .userInitiated) {
-                    // With its upload bytes, so Save has nothing left to encode.
-                    PickedImage(image: UIImage(data: data).map { UploadJPEGs.screenCopy(of: $0) })
-                }.value
-                if let img = shrunk.image, room > 0 {
-                    images.append(img)
-                } else if shrunk.image == nil {
-                    ErrorReporter.shared.report(message: "picked photo couldn't be decoded",
-                                                source: "NightPhotosSection.decode")
-                    failed += 1
-                }
+                // One that won't load is skipped, and counted for the line under the picker.
+                let image = await PickedPhoto.load(item)
+                if let image, room > 0 { images.append(image) } else if image == nil { failed += 1 }
             }
             missed = failed
             pickerItems = []
@@ -214,6 +189,35 @@ extension EnvironmentValues {
     var photosLoadingSink: ((Bool) -> Void)? {
         get { self[PhotosLoadingSinkKey.self] }
         set { self[PhotosLoadingSinkKey.self] = newValue }
+    }
+}
+
+/// One photo from the system's picker, shrunk, with its upload bytes. Drawn again, so nothing the file
+/// said about where it was taken goes with it. Nil when it won't load (an iCloud original with no
+/// connection).
+enum PickedPhoto {
+    static func load(_ item: PhotosPickerItem) async -> UIImage? {
+        let data: Data
+        do {
+            guard let found = try await item.loadTransferable(type: Data.self) else {
+                ErrorReporter.shared.report(message: "picked photo loaded as nil",
+                                            source: "NightPhotosSection.loadTransferable")
+                return nil
+            }
+            data = found
+        } catch {
+            ErrorReporter.shared.report(error, source: "NightPhotosSection.loadTransferable")
+            return nil
+        }
+        // Decode and shrink off the main thread; picker data can be full resolution.
+        let shrunk = await Task.detached(priority: .userInitiated) {
+            // With its upload bytes, so Save has nothing left to encode.
+            PickedImage(image: UIImage(data: data).map { UploadJPEGs.screenCopy(of: $0) })
+        }.value
+        if shrunk.image == nil {
+            ErrorReporter.shared.report(message: "picked photo couldn't be decoded", source: "NightPhotosSection.decode")
+        }
+        return shrunk.image
     }
 }
 
@@ -723,8 +727,10 @@ struct NightPhotosGrid: View {
     let includesOthers: Bool
     /// Everyone the page can name.
     var known: [NightPhotoPerson] = []
-    /// "Add yours", on your own night.
+    /// "Add yours", on your own night and on a friend's you're tagged on.
     var onAdd: (() -> Void)?
+    /// Yours on their way to a friend's night.
+    var adding: [FriendNightPhotos.Item] = []
     let onOpen: (String) -> Void
     @State private var showsAll = false
     @ScaledMetric(relativeTo: .footnote) private var face: CGFloat = 26
@@ -737,20 +743,40 @@ struct NightPhotosGrid: View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
                 FaceliftSectionLabel(title: Self.title(includesOthers: includesOthers),
-                                     trailing: onAdd == nil ? "\(urls.count)" : nil)
-                if let onAdd { TextLinkButton(title: "Add yours", action: onAdd) }
+                                     trailing: onAdd == nil && !urls.isEmpty ? "\(urls.count)" : nil)
+                if let onAdd { TextLinkButton(title: NightAddPhotos.addYours, action: onAdd) }
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.spaceSM), count: 2),
                       spacing: Theme.spaceSM) {
                 ForEach(Array(urls.prefix(showsAll ? urls.count : Self.first).enumerated()), id: \.offset) { i, url in
                     tile(i, url)
                 }
+                ForEach(adding) { addingTile($0) }
             }
             if urls.count > Self.first, !showsAll {
                 TextLinkButton(title: "See all \(urls.count)") { showsAll = true }
             }
             if includesOthers { addedBy }
         }
+        // Yours come last, so they stay in sight once they're in.
+        .onChange(of: adding.isEmpty, initial: true) { _, none in if !none { showsAll = true } }
+    }
+
+    private func addingTile(_ item: FriendNightPhotos.Item) -> some View {
+        Color.clear
+            .aspectRatio(5.0 / 6.0, contentMode: .fit)
+            .overlay { Image(uiImage: item.image).resizable().scaledToFill() }
+            .overlay { Color.black.opacity(0.35) }
+            .overlay {
+                if item.problem == nil {
+                    LineLoader()
+                } else {
+                    Image(systemName: "exclamationmark.circle").font(.title2).foregroundColor(.white)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(item.problem == nil ? "Your photo, being added" : "Your photo, not added")
     }
 
     private func tile(_ i: Int, _ url: String) -> some View {
@@ -802,6 +828,8 @@ struct PhotoPagerView: View {
     /// The pages' URLs when they are uploaded photos; empty for other pages (no cover controls).
     private let urls: [String]
     private let cover: NightCoverControl?
+    /// On a friend's night: the ones you added to it have "Delete photo".
+    private let friendsNightId: String?
     @State private var index: Int
     /// Photos deleted here, gone at once: the screen behind takes a moment to load its list again.
     @State private var deleted: Set<String> = []
@@ -809,8 +837,8 @@ struct PhotoPagerView: View {
     /// The close circle grows with its glyph so the xmark never spills out of it.
     @ScaledMetric(relativeTo: .body) private var closeSize: CGFloat = 36
 
-    init(urls: [String], startIndex: Int, cover: NightCoverControl? = nil) {
-        self.init(count: urls.count, startIndex: startIndex, urls: urls, cover: cover) { i in
+    init(urls: [String], startIndex: Int, cover: NightCoverControl? = nil, friendsNightId: String? = nil) {
+        self.init(count: urls.count, startIndex: startIndex, urls: urls, cover: cover, friendsNightId: friendsNightId) { i in
             AnyView(CachedImage(url: URL(string: urls[i])) { phase in
                 switch phase {
                 case .success(let image):
@@ -826,12 +854,13 @@ struct PhotoPagerView: View {
         }
     }
 
-    init(count: Int, startIndex: Int, urls: [String] = [], cover: NightCoverControl? = nil,
+    init(count: Int, startIndex: Int, urls: [String] = [], cover: NightCoverControl? = nil, friendsNightId: String? = nil,
          page: @escaping (Int) -> AnyView) {
         self.count = count
         self.page = page
         self.urls = urls
         self.cover = cover
+        self.friendsNightId = friendsNightId
         _index = State(initialValue: min(max(startIndex, 0), max(count - 1, 0)))
     }
 
@@ -908,6 +937,13 @@ struct PhotoPagerView: View {
                 }
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, Theme.spaceLG)
+            } else if let friendsNightId, urls.indices.contains(index),
+                      let me = SupabaseAPI.shared.userId,
+                      SupabaseAPI.ownNightPhotoPath(urls[index], uid: me, nightId: friendsNightId) != nil {
+                AddedPhotoBar(url: urls[index], nightId: friendsNightId, onDeleted: photoDeleted)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    // Above the page dots.
+                    .padding(.bottom, Theme.spaceXL * 2)
             }
         }
         .foregroundStyle(.white)
@@ -1283,9 +1319,9 @@ private struct CoverPagerBar: View {
             let isCover = cover.isCover(url, chosen: store.chosen(for: cover.nightId))
             VStack(spacing: Theme.spaceSM) {
                 if deletion.failed == photoId {
-                    noticeText(SupabaseAPI.photoNotDeleted)
+                    pagerNotice(SupabaseAPI.photoNotDeleted)
                 } else if let notice = store.notice, notice.nightId == cover.nightId.lowercased() {
-                    noticeText(notice.text)
+                    pagerNotice(notice.text)
                         .task(id: notice.id) {
                             try? await Task.sleep(nanoseconds: 2_500_000_000)
                             store.dismiss(notice)
@@ -1313,16 +1349,6 @@ private struct CoverPagerBar: View {
         Task { if await deletion.delete(photoId: photoId, nightId: cover.nightId) { onDeleted(gone) } }
     }
 
-    private func noticeText(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.caption)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
-            .background(.ultraThinMaterial, in: Capsule())
-            .accessibilityAddTraits(.isStaticText)
-    }
-
     @ViewBuilder
     private func buttons(_ photoId: String, isCover: Bool) -> some View {
         if store.available {
@@ -1338,28 +1364,71 @@ private struct CoverPagerBar: View {
                     FaceliftHaptics.play(RevealHaptic.light)
                     Task { await store.setCover(nightId: cover.nightId, photoId: photoId) }
                 } label: {
-                    capsule("Set as cover")
+                    pagerCapsule("Set as cover")
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Shows this photo first on your profile and night card")
             }
         }
         Button { confirming = true } label: {
-            capsule(deletion.deleting == nil ? DeletePhotoCopy.action : DeletePhotoCopy.deleting)
+            pagerCapsule(deletion.deleting == nil ? DeletePhotoCopy.action : DeletePhotoCopy.deleting)
         }
         .buttonStyle(.plain)
         .disabled(deletion.deleting != nil)
         .accessibilityIdentifier("photo.delete")
     }
+}
 
-    private func capsule(_ title: String) -> some View {
-        Text(title)
-            .font(Theme.body).fontWeight(.semibold)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, Theme.spaceLG)
-            .minTapTarget()
-            .background(.ultraThinMaterial, in: Capsule())
+/// The pager's bar on a photo you added to a friend's night.
+private struct AddedPhotoBar: View {
+    let url: String
+    let nightId: String
+    let onDeleted: (String) -> Void
+    @StateObject private var deletion = NightPhotoDeletion(send: {
+        try await SupabaseAPI.shared.removePhotoFromFriendsNight($1, nightId: $0)
+    })
+    @State private var confirming = false
+
+    var body: some View {
+        VStack(spacing: Theme.spaceSM) {
+            if deletion.failed == url { pagerNotice(SupabaseAPI.photoNotDeleted) }
+            Button { confirming = true } label: {
+                pagerCapsule(deletion.deleting == nil ? DeletePhotoCopy.action : DeletePhotoCopy.deleting)
+            }
+            .buttonStyle(.plain)
+            .disabled(deletion.deleting != nil)
+            .accessibilityIdentifier("photo.delete")
+        }
+        .padding(.horizontal, Theme.spaceLG)
+        .confirmationDialog(DeletePhotoCopy.title, isPresented: $confirming, titleVisibility: .visible) {
+            Button(DeletePhotoCopy.action, role: .destructive) {
+                let gone = url
+                FaceliftHaptics.answer(adds: false)
+                Task { if await deletion.delete(photoId: gone, nightId: nightId) { onDeleted(gone) } }
+            }
+        } message: {
+            Text(DeletePhotoCopy.message)
+        }
     }
+}
+
+private func pagerNotice(_ text: String) -> some View {
+    Text(text)
+        .font(Theme.caption)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+        .background(.ultraThinMaterial, in: Capsule())
+        .accessibilityAddTraits(.isStaticText)
+}
+
+private func pagerCapsule(_ title: String) -> some View {
+    Text(title)
+        .font(Theme.body).fontWeight(.semibold)
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, Theme.spaceLG)
+        .minTapTarget()
+        .background(.ultraThinMaterial, in: Capsule())
 }
 
 /// Long press on a thumb of your own night: "Set as cover" (or a dimmed "Cover ★" on the cover).

@@ -181,6 +181,13 @@ enum PhotoLoader {
         return data
     }
 
+    /// A photo that was on this phone before its link was.
+    static func keep(_ image: UIImage, for link: String) {
+        guard let url = URL(string: link) else { return }
+        let pixels = Int(image.size.width * image.scale * image.size.height * image.scale)
+        memory.setObject(image, forKey: name(of: url) as NSString, cost: pixels * 4)
+    }
+
     static func forgetAll() {
         downloads.dropAll()
         decodes.dropAll()

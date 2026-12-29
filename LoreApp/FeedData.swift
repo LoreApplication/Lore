@@ -51,7 +51,8 @@ struct FeedPost: Identifiable {
     let score: Double
     var stops: [FeedStop]
     var photoURLs: [String] = []
-    /// The others' photos of the same shared night (`SharedNightPhotos`). Shown after the night's own,
+    /// The others' photos of the same night (`SharedNightPhotos`), the ones friends added to it among
+    /// them. Shown after the night's own,
     /// and never its cover, on its share card or counted as its owner's.
     var friendPhotoURLs: [String] = []
     var tagged: [FeedTaggedFriend] = []
@@ -62,6 +63,8 @@ struct FeedPost: Identifiable {
     var ownerId: String? = nil
     /// The night's stored date ("yyyy-MM-dd"), for "Rank it too".
     var nightDate: String? = nil
+    /// When it was posted: a night logged after midnight is the evening before (`nightOfDate`).
+    var postedAt: Date? = nil
     /// The Supabase night id. `SBNight.toFeedPost()` sets it.
     var nightId: String? = nil
     /// The server said this night of yours is Only me. Never set on anyone else's: nobody else gets one.
@@ -113,6 +116,13 @@ struct FeedPost: Identifiable {
         return NightCover.leading(coverURL, in: all)
     }
 
+    /// Its photos with ones just added to it (`fresh`), each once however its link is signed.
+    func photos(with fresh: [String]) -> [String] {
+        let shown = photosCoverFirst
+        let known = Set(shown.compactMap { StorageObjectRef.path($0, bucket: "night-photos") })
+        return shown + fresh.filter { !known.contains(StorageObjectRef.path($0, bucket: "night-photos") ?? "") }
+    }
+
     /// "Dec 5 · 2h": the night's date, then how long ago it was posted.
     var dateLine: String {
         [dateLabel ?? "", when].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -129,8 +139,7 @@ extension Array where Element == String {
     /// Who added these night photos (lowercased ids), each once, in the photos' order.
     var nightPhotoAdders: [String] {
         var seen = Set<String>()
-        return compactMap { StorageObjectRef.path($0, bucket: "night-photos")?.split(separator: "/").first?.lowercased() }
-            .filter { seen.insert($0).inserted }
+        return compactMap(StorageObjectRef.nightPhotoAdder).filter { seen.insert($0).inserted }
     }
 
     func hasNightPhotos(addedBy people: Set<String>) -> Bool {
@@ -219,6 +228,7 @@ extension SBNight {
         post.coverURL = cover?.url
         post.topPicks = NightCover.picked(in: refs, chosen: coverPhotoId, picks: topPhotoIds).map(\.url)
         post.friendPhotoURLs = friendPhotoURLs
+        post.postedAt = ActivityEvent.parseTimestamp(createdAt)
         post.rankPosition = FriendRank.position(rankIndex: rankIndex)
         post.onlyMe = visibility == "private"
         return post

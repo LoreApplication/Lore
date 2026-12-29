@@ -5,6 +5,9 @@ import Foundation
 // so it showed none though the original had them. Every night of the same shared night now shows the
 // others' photos after its own.
 //
+// Someone tagged on a night can also add theirs straight to it (`add_shared_night_photo`): the row is on
+// that night, in their name (`guests`).
+//
 // Only photos of nights the viewer was already sent. They stay the others': a night's own photos are
 // kept apart from them everywhere something is changed (cover, delete, share).
 
@@ -15,14 +18,24 @@ public struct SharedNight: Equatable, Sendable {
     public let sourceId: String?
     /// Only me. Its photos never leave it, not even onto a friend's card on its owner's own phone.
     public let isPrivate: Bool
-    /// Its own photos, oldest first, as they're stored.
+    /// Its owner's photos, oldest first, as they're stored.
     public let photos: [String]
+    /// The ones people tagged on it added, oldest first.
+    public let guests: [String]
 
-    public init(id: String, sourceId: String?, isPrivate: Bool, photos: [String]) {
+    public init(id: String, sourceId: String?, isPrivate: Bool, photos: [String], guests: [String] = []) {
         self.id = id
         self.sourceId = sourceId
         self.isPrivate = isPrivate
         self.photos = photos
+        self.guests = guests
+    }
+
+    /// `stored`: every photo on the night, whoever added it.
+    public init(id: String, ownerId: String, sourceId: String?, isPrivate: Bool, stored: [String]) {
+        self.init(id: id, sourceId: sourceId, isPrivate: isPrivate,
+                  photos: stored.filter { StorageObjectRef.isNightPhoto($0, of: ownerId) },
+                  guests: stored.filter { !StorageObjectRef.isNightPhoto($0, of: ownerId) })
     }
 
     /// The original's id, for the original and every copy.
@@ -38,11 +51,12 @@ public enum SharedNightPhotos {
             .map(\.key).filter { seen.insert($0).inserted }
     }
 
-    /// The others' photos for each of `nights`, by lowercased night id: the original's first, then its
-    /// copies' in the order given, without any the night has itself. A night with none has no entry.
+    /// The others' photos for each of `nights`, by lowercased night id: the ones added to it, then the
+    /// original's, then its copies' in the order given, without any the night has itself. A night with
+    /// none has no entry.
     ///
     /// `known` is every night the server let the viewer read. With the original not among them, or
-    /// Only me, a copy shows just its own.
+    /// Only me, a copy shows just what is on it.
     public static func others(for nights: [SharedNight], known: [SharedNight]) -> [String: [String]] {
         var groups: [String: [SharedNight]] = [:]
         var added = Set<String>()
@@ -51,14 +65,14 @@ public enum SharedNightPhotos {
         }
         var out: [String: [String]] = [:]
         for night in nights {
-            guard let group = groups[night.key],
-                  let original = group.first(where: { $0.id.lowercased() == night.key }), !original.isPrivate
-            else { continue }
             var seen = Set(night.photos)
-            var photos: [String] = []
-            for other in [original] + group.filter({ $0.id != original.id }) {
-                guard !other.isPrivate, other.id.lowercased() != night.id.lowercased() else { continue }
-                photos += other.photos.filter { seen.insert($0).inserted }
+            var photos = night.guests.filter { seen.insert($0).inserted }
+            if let group = groups[night.key],
+               let original = group.first(where: { $0.id.lowercased() == night.key }), !original.isPrivate {
+                for other in [original] + group.filter({ $0.id != original.id }) {
+                    guard !other.isPrivate, other.id.lowercased() != night.id.lowercased() else { continue }
+                    photos += (other.photos + other.guests).filter { seen.insert($0).inserted }
+                }
             }
             if !photos.isEmpty { out[night.id.lowercased()] = photos }
         }

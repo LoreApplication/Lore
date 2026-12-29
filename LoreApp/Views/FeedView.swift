@@ -1986,6 +1986,15 @@ struct FeedNightSkyPage: View {
     @State private var showShareCard = false
     /// The night as a plan of yours, over the page.
     @State private var trying: WeekDraft?
+    @StateObject private var addYours = NightAddModel()
+    @ObservedObject private var myPhotos = FriendNightPhotos.shared
+    @State private var pickingPhotos = false
+    /// You gave your take here with none of your photos on the night: the way to add them is under the
+    /// takes until the page closes, and not by the photos too.
+    @State private var addsUnderTakes = false
+    /// It opened with no photo at the top. The first one added waits for the next time: a print coming in
+    /// there would push the page down from under your finger.
+    @State private var openedWithoutPrint: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// False only while the page waits to fade in (Reduce Motion).
     @State private var shown: Bool
@@ -2005,9 +2014,44 @@ struct FeedNightSkyPage: View {
         self.link = link
         self.onClose = onClose
         _shown = State(initialValue: NightSkyV4Expand.startsVisible(style))
+        _openedWithoutPrint = State(initialValue: post.wrappedValue.topPhotos.isEmpty)
     }
 
-    private var photos: [String] { post.photosCoverFirst }
+    /// The night's, with yours that just made it.
+    private var photos: [String] { post.photos(with: myPhotos.landed[(post.nightId ?? "").lowercased()] ?? []) }
+
+    private var role: NightTakes.Role {
+        NightTakes.role(viewerId: SupabaseAPI.shared.userId, ownerId: post.ownerId, taggedIds: post.tagged.map(\.id))
+    }
+
+    /// The night yours can go on: a friend's you're tagged on.
+    private var addsTo: String? {
+        guard let nightId = post.nightId, post.isServerNight, role == .onNight else { return nil }
+        return nightId
+    }
+
+    /// How many more of yours fit on it.
+    private func room(_ nightId: String) -> Int {
+        guard let me = SupabaseAPI.shared.userId else { return 0 }
+        let mine = photos.filter { SupabaseAPI.ownNightPhotoPath($0, uid: me, nightId: nightId) != nil }.count
+        return max(0, NightAddPhotos.limit - mine - myPhotos.items(on: nightId).count)
+    }
+
+    /// None on this page are yours, from the night itself or your own side of it.
+    private var noneAreMine: Bool {
+        !photos.nightPhotoAdders.contains((SupabaseAPI.shared.userId ?? "").lowercased())
+    }
+
+    /// The ones you deleted in the viewer.
+    private func leaveOutDeleted() {
+        guard post.friendPhotoURLs.contains(where: PhotoLoader.isDeleted) else { return }
+        post.friendPhotoURLs.removeAll(where: PhotoLoader.isDeleted)
+    }
+
+    private func addView(_ nightId: String, underTakes: Bool, showsRow: Bool) -> some View {
+        NightAddYours(nightId: nightId, room: room(nightId), underTakes: underTakes, offers: noneAreMine,
+                      showsRow: showsRow, model: addYours, uploads: myPhotos, onPick: { pickingPhotos = true })
+    }
 
     private func open(photo url: String) {
         guard let index = photos.firstIndex(of: url) else { return }
@@ -2061,8 +2105,17 @@ struct FeedNightSkyPage: View {
         .opacity(shown ? 1 : 0)
         .background(Theme.background.ignoresSafeArea())
         .onAppear(perform: fadeIn)
-        .fullScreenCover(item: $pager) { page in
-            PhotoPagerView(urls: photos, startIndex: page.index)
+        .fullScreenCover(item: $pager, onDismiss: leaveOutDeleted) { page in
+            // Yours stay yours to delete, off the night or on it.
+            PhotoPagerView(urls: photos, startIndex: page.index, friendsNightId: role == .owner ? nil : post.nightId)
+        }
+        .modifier(NightAddPicker(isPresented: $pickingPhotos, nightId: addsTo, room: addsTo.map(room) ?? 0, model: addYours))
+        .task(id: addsTo) { if addsTo != nil, noneAreMine { await addYours.look(for: post) } }
+        .onChange(of: addsTo.flatMap { myPhotos.landed[$0.lowercased()] } ?? [], initial: true) { _, fresh in
+            guard let addsTo, !fresh.isEmpty else { return }
+            post.friendPhotoURLs = Array(post.photos(with: fresh).dropFirst(post.ownPhotosCoverFirst.count))
+            addYours.added += fresh.count
+            myPhotos.taken(addsTo)
         }
         .sheet(isPresented: $showShareCard) {
             ShareCardEditor(data: FeedPostCard.shareData(for: post, showScore: showScore),
@@ -2099,16 +2152,21 @@ struct FeedNightSkyPage: View {
     private func column(safeTop: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             FeedNightSkyHeader(post: post, showScore: showScore, moment: moment,
-                               safeTop: safeTop,
+                               safeTop: safeTop, showsPrint: !openedWithoutPrint,
                                paused: pager != nil, onPhoto: open(photo:))
             // Tagged on it: your take in one tap, before any scrolling. Your own: your friends' takes.
             if let nightId = post.nightId, post.isServerNight {
-                NightTakesPanel(nightId: nightId,
-                                role: NightTakes.role(viewerId: SupabaseAPI.shared.userId, ownerId: post.ownerId,
-                                                      taggedIds: post.tagged.map(\.id)),
+                NightTakesPanel(nightId: nightId, role: role,
                                 hasRanked: YourSide.isRanked(copy: RankedCopies.copy(of: nightId), in: MyNightsSnapshot.shared.db),
-                                topPadding: Theme.spaceLG, onOpen: { takesOpen = $0 })
+                                topPadding: Theme.spaceLG,
+                                onTake: { if noneAreMine, myPhotos.items(on: nightId).isEmpty { addsUnderTakes = true } },
+                                onOpen: { takesOpen = $0 })
                     .padding(.horizontal, Self.cardEdge)
+                if addsUnderTakes, takesOpen, let addsTo {
+                    addView(addsTo, underTakes: true, showsRow: noneAreMine)
+                        .padding(.horizontal, Self.cardEdge)
+                        .padding(.top, Theme.spaceMD)
+                }
             }
             if let plan = tryPlan {
                 TryNightButton { open(plan) }
@@ -2120,9 +2178,7 @@ struct FeedNightSkyPage: View {
                 .padding(.top, Theme.spaceXS)
             // The route on its map, as your own night's page has it.
             if takesOpen, let nightId = post.nightId, post.isServerNight {
-                NightFavoriteSection(nightId: nightId,
-                                     role: NightTakes.role(viewerId: SupabaseAPI.shared.userId, ownerId: post.ownerId,
-                                                           taggedIds: post.tagged.map(\.id)),
+                NightFavoriteSection(nightId: nightId, role: role,
                                      withText: post.person)
                     .padding(.horizontal, Self.textEdge)
             }
@@ -2141,14 +2197,32 @@ struct FeedNightSkyPage: View {
                 NightLinkAsk(model: link, viewerId: SupabaseAPI.shared.userId)
                     .padding(.horizontal, Self.textEdge)
             }
-            if photos.count > 1 || !post.friendPhotoURLs.isEmpty {
-                NightPhotosGrid(urls: photos, includesOthers: !post.friendPhotoURLs.isEmpty, known: knownPeople,
-                                onOpen: open(photo:))
-                    .padding(.horizontal, Self.textEdge)
-                    .padding(.top, Theme.spaceXL)
-            }
+            photosSection
         }
         .padding(.bottom, Theme.spaceXL * 2)
+    }
+
+    /// Everyone's photos, and the way to add yours. One photo is the print at the top already.
+    @ViewBuilder private var photosSection: some View {
+        let adding = addsTo.map { myPhotos.items(on: $0) } ?? []
+        let others = photos.count > post.ownPhotosCoverFirst.count
+        let shown = photos.count > 1 || others || openedWithoutPrint || !adding.isEmpty ? photos : []
+        // Not while it's under the takes.
+        let isAbove = addsUnderTakes && takesOpen
+            && (noneAreMine || !adding.isEmpty || addYours.getting || addYours.missed > 0)
+        let addsHere = isAbove ? nil : addsTo
+        // The row says it when there's nothing else here.
+        let rowOnly = shown.isEmpty && adding.isEmpty && addYours.found.isEmpty
+        let hasLink = !rowOnly && !addYours.getting && (addsHere.map { room($0) > 0 } ?? false)
+        if !shown.isEmpty || !adding.isEmpty || addsHere != nil {
+            VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                NightPhotosGrid(urls: shown, includesOthers: others, known: knownPeople,
+                                onAdd: hasLink ? { pickingPhotos = true } : nil, adding: adding, onOpen: open(photo:))
+                if let addsHere { addView(addsHere, underTakes: false, showsRow: shown.isEmpty) }
+            }
+            .padding(.horizontal, Self.textEdge)
+            .padding(.top, Theme.spaceXL)
+        }
     }
 
     /// Not on your own Only me night.
@@ -2276,6 +2350,7 @@ private struct FeedNightSkyHeader: View {
     let showScore: Bool
     let moment: NightSkyMoment
     let safeTop: CGFloat
+    let showsPrint: Bool
     let paused: Bool
     let onPhoto: (String) -> Void
 
@@ -2290,7 +2365,7 @@ private struct FeedNightSkyHeader: View {
     }
 
     @ViewBuilder private var printBlock: some View {
-        if !post.topPhotos.isEmpty {
+        if showsPrint, !post.topPhotos.isEmpty {
             NightTopPhotos(urls: post.topPhotos, paused: paused, onOpen: onPhoto)
                 .padding(.top, 8)
         }

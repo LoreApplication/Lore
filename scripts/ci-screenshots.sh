@@ -122,6 +122,7 @@ share-card-sky share-card-sky-dark
 story-card story-card-bright story-card-none story-card-many story-card-long story-card-solo
 nye-feed nye-midnight nye-day nye-later nye-photos-eve nye-photos-after
 nye-feed-dark nye-midnight-dark nye-day-dark nye-later-dark nye-photos-eve-dark nye-photos-after-dark
+nye-pack-card nye-pack-card-dark nye-pack-dark nye-pack-open-dark nye-pack-open-plain-dark
 loading-feed loading-explore loading-launch loading-feed-dark loading-explore-dark loading-launch-dark"
 # Only at the accessibility sizes, after the list above: the next page down (`@2`) of screens whose
 # content or buttons are below the fold there.

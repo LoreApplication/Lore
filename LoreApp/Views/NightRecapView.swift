@@ -59,6 +59,8 @@ struct NightRecapView: View {
     @State private var editing: EditNightOpen? = nil
     @State private var pager: PhotoPage? = nil
     @State private var pickingTop = false
+    /// The stop picked in the route and shown on the map.
+    @State private var pickedStop: String?
     /// How you and the friends who were there ranked it (`compare_night`). Empty until loaded,
     /// and when nobody else was tagged.
     @State private var sides: [CompareSide] = []
@@ -174,8 +176,15 @@ struct NightRecapView: View {
                 guard let id = stop.myStopId else { return }
                 editing = EditNightOpen(focus: .stop(id))
             },
-            undo: { wereThere.undo($0, nightId: eveningId, app: model) })
+            undo: { wereThere.undo($0, nightId: eveningId, app: model) },
+            onMap: { row in
+                guard let stop = mine.first(where: { $0.id == row.myStopId }), NightRouteMapCard.shows(stop) else { return nil }
+                return (isOn: pickedStop == stop.id, toggle: { pick(stop) })
+            })
     }
+
+    /// A tap on a stop: on the map, or back to the whole route.
+    private func pick(_ stop: Venue) { pickedStop = pickedStop == stop.id ? nil : stop.id }
 
     /// The evening this night is about, so a New Year's Eve logged at 2 AM (dated Jan 1) still
     /// compares as "Our NYE, ranked".
@@ -332,6 +341,7 @@ struct NightRecapView: View {
                                                            barBottom: Double(barBottom))
                         if next != headerChrome { headerChrome = next }
                     }
+                    .bringsMapIntoView(pickedStop, with: proxy)
                     .onAppear {
                         guard let anchor = fixture?.scrollTo else { return }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { proxy.scrollTo(anchor, anchor: .top) }
@@ -536,9 +546,10 @@ struct NightRecapView: View {
             // `#nMap`: the route on a map card, when the stops have places.
             if NightRouteMapCard.hasPlaces(orderedStops) {
                 NightRouteMapCard(stops: orderedStops, drawn: fixture?.drawsMap == true, nightId: eveningId,
-                                  photos: mapPhotos, heldAt: fixture?.mapHeldAt)
+                                  photos: mapPhotos, heldAt: fixture?.mapHeldAt, selected: $pickedStop)
                     // Drawn again around the stops when one is added or taken off.
                     .id(orderedStops.map(\.id))
+                    .nightMapAnchor(barBottom: barBottom)
                     .padding(.top, Theme.spaceMD)
             }
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
@@ -556,7 +567,10 @@ struct NightRecapView: View {
             }
             .onAppear { wereThere.note(orderedStops) }
             .onReceive(uploads.$items) { wereThere.notePhotos($0.map(\.localStopId)) }
-            .onChange(of: orderedStops.map(\.id)) { _, _ in wereThere.note(orderedStops) }
+            .onChange(of: orderedStops.map(\.id)) { _, _ in
+                pickedStop = nil
+                wereThere.note(orderedStops)
+            }
             .padding(.top, Theme.spaceXL)
             .background(alignment: .top) { scrollMarker(NightPageAnchor.route, barBottom: barBottom) }
             // Layout spruce-up 3's "the details", kept, after the stops.
@@ -788,7 +802,7 @@ struct NightRecapView: View {
         }
     }
 
-    /// "The route": each stop with one grey line, the star on the highlight. A tap opens Maps.
+    /// "The route": each stop with one grey line, the star on the highlight. A tap shows it on the map.
     private var route: some View {
         VStack(alignment: .leading, spacing: 10) {
             // `.sec`: the mono label and the count, 24 pt from the edges.
@@ -802,7 +816,9 @@ struct NightRecapView: View {
             } else {
                 ForEach(Array(orderedStops.enumerated()), id: \.element.id) { i, v in
                     NightPageStopRow(venue: v, highlight: model.db.highlights.contains(v.id),
-                                     number: i + 1, endsNight: i == orderedStops.count - 1, photoURL: stopPhoto(v.id))
+                                     number: i + 1, endsNight: i == orderedStops.count - 1, photoURL: stopPhoto(v.id),
+                                     isPicked: pickedStop == v.id,
+                                     onPick: NightRouteMapCard.shows(v) ? { pick(v) } : nil)
                 }
             }
         }
@@ -1128,6 +1144,7 @@ struct EditNightOpen: Identifiable {
 enum NightPageAnchor {
     static let details = "night-page-details"
     static let route = "night-page-route"
+    static let map = "night-page-map"
     static let favorite = "night-page-favorite"
     static let photos = "night-page-photos"
     static let comments = "night-page-comments"
@@ -1556,7 +1573,8 @@ private struct NightPagePhoto: View {
     }
 }
 
-/// One stop: its name (the star on the highlight) and one grey line. A tap opens it in Maps.
+/// One stop: its name (the star on the highlight) and one grey line. A tap shows it on the page's map, or
+/// opens Maps when it has no place on it.
 /// Internal, not private, so tests can measure it.
 struct NightPageStopRow: View {
     let venue: Venue
@@ -1567,6 +1585,9 @@ struct NightPageStopRow: View {
     var endsNight: Bool = false
     /// A photo from the stop, for the thumbnail. No photo, no thumbnail.
     var photoURL: String? = nil
+    /// It's the one the map shows.
+    var isPicked = false
+    var onPick: (() -> Void)? = nil
     /// `.srow`: 11 pt above and below, growing with the text.
     @ScaledMetric(relativeTo: .body) private var vertical: CGFloat = 11
     @ScaledMetric(relativeTo: .caption) private var numberSide: CGFloat = 22
@@ -1574,10 +1595,31 @@ struct NightPageStopRow: View {
     static let nameFont = Facelift.Fonts.card(17, relativeTo: .body)
     static let metaFont = Facelift.Fonts.mono(12, relativeTo: .caption)
 
+    private var meta: String {
+        nightStopMeta(timeMinutes: venue.timeMinutes, leftMinutes: endsNight ? venue.leftMinutes : nil,
+                      category: venue.category, subtype: venue.subtype, area: venue.area)
+    }
+
     var body: some View {
+        content
+            .faceliftCard(radius: 24)
+            .overlay {
+                if isPicked {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .strokeBorder(Facelift.Gradients.pastel, lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
         if PrivatePlace.isPrivate(subtype: venue.subtype) {
             // Someone's place isn't in Maps: looking it up found some other place with that name.
             line.accessibilityElement(children: .combine)
+        } else if let onPick {
+            line.modifier(NightStopTap(isOn: isPicked,
+                                       spoken: [venue.name, highlight ? "the highlight" : nil, meta].compactMap { $0 }.joined(separator: ", "),
+                                       maps: mapsURL(venue.name, area: venue.area), inset: photoURL == nil ? 12 : 82, toggle: onPick))
         } else {
             Link(destination: mapsURL(venue.name, area: venue.area)) { line }
                 .buttonStyle(.plain)
@@ -1617,15 +1659,13 @@ struct NightPageStopRow: View {
                             .accessibilityLabel("the highlight")
                     }
                 }
-                Text(nightStopMeta(timeMinutes: venue.timeMinutes, leftMinutes: endsNight ? venue.leftMinutes : nil,
-                                   category: venue.category, subtype: venue.subtype, area: venue.area))
+                Text(meta)
                     .font(Self.metaFont).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 12).padding(.vertical, vertical)
-        .faceliftCard(radius: 24)
         .contentShape(Rectangle())
     }
 }

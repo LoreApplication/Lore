@@ -55,7 +55,7 @@ Go to **Profile → gear (Settings) → Delete account** (the last row, under Lo
 Yes. Open your night, tap **•••**, then **Delete night**. It's permanent. Friends who ranked it keep their own night.
 
 ### 17. What notifications does Lore send?
-When someone you follow logs a night or tags you in one, and, from your own iPhone, a reminder the morning after a night out, a photo nudge on an evening you're likely out, and a note a year after a Hall of Fame night. Photo nudges and On this day have their own switches in Settings. Turn everything off in the iPhone Settings app.
+When someone follows you, when someone you follow logs a night or tags you in one, and, from your own iPhone, a reminder the morning after a night out, a photo nudge on an evening you're likely out, and a note a year after a Hall of Fame night. Photo nudges and On this day have their own switches in Settings. Turn everything off in the iPhone Settings app.
 
 ### 18. I forgot my password.
 On the login screen, tap **Forgot password?**, enter your email and tap **Send reset link**. Open the link on your iPhone to choose a new password.

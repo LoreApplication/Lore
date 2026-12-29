@@ -345,7 +345,7 @@ public enum PermissionStepsCopy {
     // "One a day, at most", which friends' nights break.
     public static let notifyTitle = "The morning"
     public static let notifyTitleEmphasis = "after."
-    public static let notifySubtitle = "A reminder or two, and your friends' nights. Turn them off any time."
+    public static let notifySubtitle = "Follows, tags and friends' nights. Turn them off any time."
     public static let notifyTime = "11:00"
     /// The preview shows what Lore really sends: the morning reminder, and a friend's night as
     /// `push-notify` words it (their username).

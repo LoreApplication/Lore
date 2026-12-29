@@ -17,6 +17,16 @@ final class PushRouteTests: XCTestCase {
         XCTAssertEqual(route, .feedNight(nightId: nightId.lowercased()))
     }
 
+    func testFollowOpensThatPerson() {
+        let actor = "0B7E3C2A-1D4F-4A9B-8C6E-2F1A3B4C5D6E"
+        XCTAssertEqual(PushRoute(userInfo: ["type": "follow", "actor_id": actor]),
+                       .person(userId: actor.lowercased()))
+        XCTAssertEqual(PushRoute(userInfo: ["type": "follow_request", "actor_id": actor.lowercased()]),
+                       .person(userId: actor.lowercased()))
+        XCTAssertNil(PushRoute(userInfo: ["type": "follow"]))
+        XCTAssertNil(PushRoute(userInfo: ["type": "follow", "actor_id": "maya"]))
+    }
+
     /// The nightly "Maya and 1 other added to Dante" had no route: tapping it only opened Lore.
     func testTheNightlyDigestOpensThatNight() {
         XCTAssertEqual(PushRoute(userInfo: ["type": "night_digest", "night_id": nightId]),

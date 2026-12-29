@@ -1,4 +1,4 @@
-// push-notify: turns a new night, a new friend tag or a verdict nudge into push notifications,
+// push-notify: turns a new night, a new friend tag, a follow, or a verdict nudge into push notifications,
 // sends the daily shared-night digest, and tells the accounts that look after reports that one is
 // waiting (docs/report-block.md, "Get told when a report arrives").
 //
@@ -38,6 +38,8 @@ import {
   deliver,
   type DeliverDeps,
   digestAlert,
+  followAlert,
+  followRequestAlert,
   handleRequest,
   type Kind,
   mintProviderToken,
@@ -77,6 +79,8 @@ Deno.serve((req) =>
     sendTest,
     notifyNight,
     notifyTag,
+    notifyFollow,
+    notifyFollowRequest,
     notifyNudge,
     notifyDigest,
     notifyReport,
@@ -99,6 +103,22 @@ async function notifyNight(nightId: string): Promise<Summary> {
 async function notifyTag(tagId: string): Promise<Summary> {
   const targets = await targetsFrom("push_targets_for_tag", { p_tag_id: tagId });
   return send(targets, "night_tag", tagAlert);
+}
+
+async function notifyFollow(followerId: string, followingId: string): Promise<Summary> {
+  const targets = await targetsFrom("push_targets_for_follow", {
+    p_follower_id: followerId,
+    p_following_id: followingId,
+  });
+  return send(targets, "follow", followAlert);
+}
+
+async function notifyFollowRequest(requesterId: string, targetId: string): Promise<Summary> {
+  const targets = await targetsFrom("push_targets_for_follow_request", {
+    p_requester_id: requesterId,
+    p_target_id: targetId,
+  });
+  return send(targets, "follow_request", followRequestAlert);
 }
 
 async function notifyNudge(nudgeId: string): Promise<Summary> {

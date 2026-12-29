@@ -14,6 +14,8 @@ import {
   deliver,
   type DeliverDeps,
   digestAlert,
+  followAlert,
+  followRequestAlert,
   handleRequest,
   type Handlers,
   mintProviderToken,
@@ -91,6 +93,31 @@ Deno.test("parsePayload: night and tag inserts", () => {
   );
 });
 
+Deno.test("parsePayload: follow and follow request inserts", () => {
+  assert.deepEqual(
+    parsePayload({
+      type: "INSERT",
+      schema: "public",
+      table: "follows",
+      record: { follower_id: USER_ID, following_id: NIGHT_ID },
+    }),
+    { kind: "follow", followerId: USER_ID, followingId: NIGHT_ID },
+  );
+  assert.deepEqual(
+    parsePayload({
+      type: "INSERT",
+      schema: "public",
+      table: "follow_requests",
+      record: { requester_id: USER_ID, target_id: TAG_ID },
+    }),
+    { kind: "follow_request", requesterId: USER_ID, targetId: TAG_ID },
+  );
+  assert.equal(
+    parsePayload({ type: "INSERT", schema: "public", table: "follows", record: { follower_id: USER_ID } }).kind,
+    "invalid",
+  );
+});
+
 Deno.test("parsePayload: TEST needs a uuid", () => {
   assert.deepEqual(parsePayload({ type: "TEST", user_id: USER_ID }), {
     kind: "test",
@@ -135,6 +162,8 @@ type Calls = {
   test: string[];
   night: string[];
   tag: string[];
+  follow: string[];
+  followRequest: string[];
   nudge: string[];
   digest: string[];
   report: number;
@@ -145,7 +174,7 @@ type Calls = {
 
 function handlers(over: Partial<Handlers> = {}): { h: Handlers; calls: Calls } {
   const calls: Calls = {
-    test: [], night: [], tag: [], nudge: [], digest: [], report: 0, background: [], logs: [], errors: [],
+    test: [], night: [], tag: [], follow: [], followRequest: [], nudge: [], digest: [], report: 0, background: [], logs: [], errors: [],
   };
   const h: Handlers = {
     secret: () => SECRET,
@@ -159,6 +188,14 @@ function handlers(over: Partial<Handlers> = {}): { h: Handlers; calls: Calls } {
     },
     notifyTag: (id) => {
       calls.tag.push(id);
+      return Promise.resolve({ ...EMPTY, devices: 1, sent: 1 });
+    },
+    notifyFollow: (followerId, followingId) => {
+      calls.follow.push(`${followerId}->${followingId}`);
+      return Promise.resolve({ ...EMPTY, devices: 1, sent: 1 });
+    },
+    notifyFollowRequest: (requesterId, targetId) => {
+      calls.followRequest.push(`${requesterId}->${targetId}`);
       return Promise.resolve({ ...EMPTY, devices: 1, sent: 1 });
     },
     notifyNudge: (id) => {
@@ -254,6 +291,35 @@ Deno.test("handleRequest: a night insert is 202 and runs in the background", asy
     ...EMPTY,
     devices: 2,
     sent: 2,
+  });
+});
+
+Deno.test("handleRequest: a follow insert goes to notifyFollow", async () => {
+  const { h, calls } = handlers();
+  const res = await handleRequest(
+    post({
+      type: "INSERT",
+      schema: "public",
+      table: "follows",
+      record: { follower_id: USER_ID, following_id: NIGHT_ID },
+    }),
+    h,
+  );
+  assert.equal(res.status, 202);
+  assert.deepEqual(calls.follow, [`${USER_ID}->${NIGHT_ID}`]);
+  assert.equal(calls.night.length, 0);
+});
+
+Deno.test("follow alerts name the person and a tap can open them", () => {
+  const t = target({ actor: "maya", actor_id: USER_ID, night_id: "", night_title: "" });
+  assert.deepEqual(followAlert(t), { title: "maya followed you" });
+  assert.deepEqual(followRequestAlert(t), { title: "maya asked to follow you" });
+  const req = buildApnsRequest(t, "follow", followAlert(t), "jwt", { bundleId: "b", nowSeconds: 0 })!;
+  assert.equal(req.headers["apns-collapse-id"], `follow-${USER_ID}`);
+  assert.deepEqual(JSON.parse(req.body), {
+    aps: { alert: { title: "maya followed you" }, sound: "default" },
+    type: "follow",
+    actor_id: USER_ID,
   });
 });
 

@@ -3194,6 +3194,8 @@ struct RootView: View {
     @State private var openNight: IdentifiableStr? = nil
     /// The night of a tapped notification, until it opens: one that's gone says so over the feed.
     @State private var pushedNight: String? = nil
+    /// The person a follow notification opened.
+    @State private var pushedPerson: FriendRef? = nil
     /// What's New after a big update (docs/whats-new.md): asked for, and actually on screen. Only
     /// one that was on screen is marked seen when it closes.
     @State private var whatsNew: WhatsNewPresentation? = nil
@@ -3400,6 +3402,9 @@ struct RootView: View {
                 CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                             dateLabel: post.dateLabel ?? "", nightDate: post.nightDate,
                             isPresented: Binding(get: { compareSource != nil }, set: { if !$0 { compareSource = nil } }))
+            }
+            .sheet(item: $pushedPerson) { person in
+                FriendProfileSheet(root: person)
             }
             .sheet(item: $openNight, onDismiss: {
                 // The debrief waited for the night to close.
@@ -3802,6 +3807,8 @@ struct RootView: View {
             feedVisits += 1
             pushedNight = nightId
             auth.pendingNightId = nightId
+        case .person(let userId):
+            pushedPerson = FriendRef(id: userId)
         // "A year ago tonight": the memory screen for that Hall of Fame night (HallOfFameMoments.swift).
         case .onThisDay(let nightId):
             OnThisDayRouter.shared.open(nightId)

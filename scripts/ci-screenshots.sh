@@ -58,7 +58,7 @@ people-web-follows people-web-private-card people-web-sam-card
 web-tier-you-1 web-tier-you-2 web-tier-you-3 web-tier-you-4 web-tier-you-1-light
 web-moment-table web-moment-orbit web-moment-sky web-moment-one web-moment-one-light web-moment-same
 web-moment-new web-moment-solo web-import
-settings settings-privacy who-can-see who-can-see-dark who-can-see@2 who-can-see-private who-can-see-private-dark
+settings settings-dark settings-privacy who-can-see who-can-see-dark who-can-see@2 who-can-see-private who-can-see-private-dark
 nights-youre-on nights-youre-on-dark night-audience night-audience-dark
 account-settings account-settings-dark account-settings-waiting account-settings-waiting-dark account-settings-apple account-settings-apple-dark
 account-email account-email-dark account-email-sent account-email-sent-dark account-password account-password-dark

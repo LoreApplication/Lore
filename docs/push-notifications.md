@@ -1,6 +1,6 @@
 # Push notifications
 
-Lore notifies you when someone you follow logs a night, and when someone you follow tags you in one.
+Lore notifies you when someone follows you, when someone you follow logs a night, and when someone you follow tags you in one.
 
 **Status (Dec 9, 2026):** everything is built and on `main`, except the two things that need Noah: the Apple key and the secrets. Specifically:
 - `device_tokens`, `register_device_token`, `push_targets_for_night` and `push_targets_for_tag` are applied.
@@ -14,14 +14,16 @@ Lore notifies you when someone you follow logs a night, and when someone you fol
 2. **The app registers.** Once allowed, iOS gives the app a device token, and the app stores it with `register_device_token` along with the Apple environment it belongs to:
    - `sandbox`: Xcode builds and the Simulator.
    - `production`: TestFlight, App Store and ad hoc builds. It's read from the build's provisioning profile in `PushManager.apnsEnvironment`.
-3. **The database calls the function.** Triggers on `INSERT` into `nights` and `night_tags` call `push-notify` through `pg_net`. They send only the new row's id, plus the `x-push-secret` header, which they read from Vault.
-4. **The function asks the database who to notify** (`push_targets_for_night` / `push_targets_for_tag`), then sends through APNs to the right host for each token's environment.
-5. **Tapping a notification** opens that night over the Feed tab, once anything already on screen is closed. A night that's gone or private says so and stays on the Feed (`PushedNight`). The payload carries `type` (`friend_night` / `night_tag` / `night_digest`) and `night_id`, which `PushRoute` reads.
+3. **The database calls the function.** Triggers on `INSERT` into `nights`, `night_tags`, `follows` and `follow_requests` call `push-notify` through `pg_net`. They send only the new row's id (or the follow pair), plus the `x-push-secret` header, which they read from Vault.
+4. **The function asks the database who to notify** (`push_targets_for_night` / `push_targets_for_tag` / `push_targets_for_follow` / `push_targets_for_follow_request`), then sends through APNs to the right host for each token's environment.
+5. **Tapping a notification** opens that night over the Feed tab, or the person who followed you. A night that's gone or private says so and stays on the Feed (`PushedNight`). The payload carries `type` (`friend_night` / `night_tag` / `night_digest`) and `night_id`, or `type` (`follow` / `follow_request`) and `actor_id`, which `PushRoute` reads.
 
 | Event | Who is notified | What they see |
 |---|---|---|
 | A night is logged | Everyone who follows the person who logged it | **maya logged a night** / WV Holiday Bar Crawl |
-| Someone is tagged | The tagged person, if they follow the person who tagged them | **maya tagged you in a night** / WV Holiday Bar Crawl |
+| Someone is tagged | The tagged person, if they follow the person who tagged them, and only if they were not already on that night | **maya tagged you in a night** / WV Holiday Bar Crawl |
+| Someone follows you | The person who was followed | **maya followed you** |
+| Someone asks to follow a private account | The private account | **maya asked to follow you** |
 | A report is filed (once turned on) | Only the accounts you choose, never anyone else | **Lore** / A report is waiting. [How to turn it on](report-block.md#get-told-when-a-report-arrives) |
 
 Rules (they live in the SQL functions, so a forged call can't invent a notification):

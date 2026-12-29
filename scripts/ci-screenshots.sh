@@ -87,7 +87,7 @@ signup-apple signup-apple-dark signup-apple-form signup-apple-form-dark
 stop-search-map stop-search-map-dark
 night-card night-card-dark night-card-plain night-card-plain-dark
 night night-dark night-friend night-friend-dark night-public night-public-dark night-gone night-gone-dark
-night-page night-page-dark night-page-details night-page-details-dark lists-dark lists-rerank-dark
+night-page night-page-dark night-page-details night-page-details-dark lists-dark lists-rerank-dark lists-rerank-pick-dark
 night-page-favorite night-page-favorite-dark night-page-split night-page-split-dark night-page-draws night-page-draws-dark
 year-awards year-awards-dark year-awards-few year-awards-few-dark year-awards-image year-awards-image-dark
 lists-map lists-map-dark lists-ten-dark lists-ten-dark@2 lists-detail-empty-dark lists-detail-dark lists-add-places-dark lists-want-to-try lists-want-to-try-dark

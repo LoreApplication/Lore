@@ -120,6 +120,11 @@ final class ListsShelvesTests: XCTestCase {
                      "re-rank off: no stop to open")
         let gone = ListShelfSpot(rank: 1, venueId: "missing", name: "Gone")
         XCTAssertNil(ListsShelves.rerankStopId(for: gone, db: d, rerankEnabled: true))
+        XCTAssertTrue(ListsShelves.offersRerank(on: shelf, db: d, rerankEnabled: true))
+        XCTAssertFalse(ListsShelves.offersRerank(on: shelf, db: d, rerankEnabled: false),
+                       "re-rank off: Lists hides the option")
+        XCTAssertFalse(ListsShelves.offersRerank(on: ListShelf(kind: .bars, spots: []), db: d, rerankEnabled: true),
+                       "an empty shelf has nothing to re-rank")
     }
 
     func testTheMenuIsTheTopTenInOrder() {

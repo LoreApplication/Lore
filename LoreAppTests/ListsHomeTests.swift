@@ -202,7 +202,8 @@ final class ListsHomeTests: XCTestCase {
             XCTAssertFalse(text.localizedCaseInsensitiveContains("tacos and a long walk"), text)
         }
         XCTAssertEqual(ListsShots.screens, ["lists", "lists-dark", "lists-all", "lists-empty", "lists-bars-only", "lists-ten-dark",
-                                            "lists-map", "lists-map-dark", "lists-rerank-dark", "lists-detail-empty-dark", "lists-detail-dark",
+                                            "lists-map", "lists-map-dark", "lists-rerank-dark", "lists-rerank-pick-dark",
+                                            "lists-detail-empty-dark", "lists-detail-dark",
                                             "lists-add-places-dark", "lists-want-to-try", "lists-want-to-try-dark"])
     }
     #endif

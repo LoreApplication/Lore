@@ -1,9 +1,10 @@
 import XCTest
+import SwiftUI
 import LoreCore
 @testable import LoreApp
 
-/// Re-ranking a place from Lists: the same stop re-rank Edit Night uses, opened on the visit
-/// the shelf shows. Closing mid-way must leave the ranking as it was.
+/// Re-ranking a place from Lists: a visible Re-rank at the top of the list, then a pick, then the
+/// same stop re-rank Edit Night uses. Cancel and closing mid-way must leave the ranking as it was.
 final class ListsRerankTests: XCTestCase {
 
     private func rerankConfig() -> RankingConfig {
@@ -25,7 +26,14 @@ final class ListsRerankTests: XCTestCase {
         return db
     }
 
-    func testTheShelfRowOpensAStopRerankOnThatVisit() {
+    func testListsOffersAVisibleRerankWhenItIsOn() {
+        let db = barsDB()
+        let shelf = ListsShelves.shelf(.bars, db: db, scores: [:])
+        XCTAssertTrue(ListsShelves.offersRerank(on: shelf, db: db, rerankEnabled: true))
+        XCTAssertFalse(ListsShelves.offersRerank(on: shelf, db: db, rerankEnabled: false))
+    }
+
+    func testPickingAPlaceOpensAStopRerankOnThatVisit() {
         let db = barsDB()
         let shelf = ListsShelves.shelf(.bars, db: db, scores: [:])
         let employees = shelf.spots[1]
@@ -56,6 +64,17 @@ final class ListsRerankTests: XCTestCase {
         XCTAssertEqual(db.catRanks[.drinks], ["a", "b", "c"])
     }
 
+    /// Cancel on the pick step never opens a session, so the ranking stays as it was.
+    func testCancelingThePickLeavesTheRankingUnchanged() {
+        let model = AppModel()
+        model.db = barsDB()
+        let before = model.db
+        XCTAssertEqual(ListsShelves.shelf(.bars, db: model.db, scores: model.venueScores).spots.map(\.venueId),
+                       ["a", "b", "c"])
+        XCTAssertEqual(model.db.catRanks[.drinks], before.catRanks[.drinks])
+        XCTAssertEqual(model.db.items["a"]?.bucket, .loved)
+    }
+
     /// Closing the sheet never calls `applyRerank`. The session's copy can change while comparing;
     /// the app's database stays as it was.
     func testClosingAListsRerankLeavesTheRankingUnchanged() {
@@ -80,5 +99,17 @@ final class ListsRerankTests: XCTestCase {
         let spot = ListsShelves.shelf(.bars, db: db, scores: [:]).spots[0]
         XCTAssertNil(ListsShelves.rerankStopId(for: spot, db: db, rerankEnabled: false))
         XCTAssertEqual(ListsShelves.rerankStopId(for: spot, db: db, rerankEnabled: true), "a")
+    }
+
+    @MainActor
+    func testTheRerankBarIsATapTargetAndFitsTheMenu() {
+        for picking in [false, true] {
+            let bar = ListsRerankBar(picking: picking, onStart: {}, onCancel: {})
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let fit = XLLayoutProbe.fittingSize(bar, width: 342, size: size)
+                XCTAssertGreaterThanOrEqual(fit.height, Theme.minTarget, "\(picking) \(size)")
+                XCTAssertLessThanOrEqual(fit.width, 342.5, "\(picking) \(size)")
+            }
+        }
     }
 }

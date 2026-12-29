@@ -29,13 +29,23 @@ When Lore ships a **big update** (a new App Store version with features worth te
 | **Delete a saved photo** | #418: "Delete photo" in the photo viewer on your own night |
 | **Take a stop off** | [#412](https://github.com/LoreApplication/Lore/pull/412): each stop's X and Undo while logging |
 
-All five are for everyone. The `whats-new` screenshot screens show this release now.
+All five are for everyone.
 
-## 1.1: drafted, not registered
+## 1.1: registered
 
-The 1.1 copy is still `WhatsNewCatalog.lore11Draft`, not in `releases`. Its highlights were written before the 1.1 work moved into 1.0.1: the two Lists ones and the two 1.0.1 ones ("Take a stop off", "Your bio, on your card") all ship in 1.0.1, which now has its own popup. **Rewrite the draft around what's new in 1.1 before registering it**, and don't repeat 1.0.1's highlights. The earlier notes about a third highlight for everyone still apply: at least three must be for everyone.
+`lore-1.1`, in `WhatsNewCatalog.releases`, with Xcode's Version at 1.1 (build 3). Four highlights, all for everyone, none waiting on a database file: rankings (up to five face-offs), past nights (swipe, photos, somewhere else), the Home Screen widget and opening Lore with no signal.
 
-Register it **in the same PR that bumps the Version to 1.1**, after that rewrite: move it into `releases` with the id `lore-1.1`, delete `lore11Draft`, and update the draft checks in `problems(in:)` and the tests (`testDraftNeverShips`, `testDraftCopyFitsTheSheet`).
+**App Store, "What's New in This Version":**
+
+> Better at finding your nights, and at ranking them.
+>
+> • Rankings feel right: up to five face-offs, so your favorite night and bar land where they belong.
+> • Past nights are easier: swipe off a place, tap a photo to leave it out, and name the night yourself.
+> • Photos from a game show the stadium, not a stand inside it.
+> • Lore on your Home Screen, with one of your best nights and what's coming up.
+> • Works with no signal: log a night in a basement bar and it saves when you're back.
+> • Clearer choices about who can follow you and who sees your nights.
+> • The feed stays put when you follow someone, and lots of small fixes.
 
 ---
 

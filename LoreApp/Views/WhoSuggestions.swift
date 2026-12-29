@@ -1221,7 +1221,8 @@ struct WhoAddButton: View {
         Button(action: action) {
             Group {
                 if busy {
-                    ProgressView().tint(quiet ? Facelift.Colors.text : Facelift.Colors.background)
+                    ProgressView().progressViewStyle(RouteProgressStyle(inTint: true))
+                        .tint(quiet ? Facelift.Colors.text : Facelift.Colors.background)
                 } else if done {
                     Image(systemName: "checkmark").font(.system(size: 16, weight: .heavy))
                 } else {

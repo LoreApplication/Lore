@@ -538,7 +538,7 @@ struct SaveToListButton: View {
         Button(action: save) {
             HStack(spacing: 4) {
                 if saving {
-                    ProgressView().scaleEffect(0.6).tint(foreground)
+                    ProgressView().progressViewStyle(RouteProgressStyle(inTint: true)).scaleEffect(0.6).tint(foreground)
                         .frame(width: 14, height: 14)
                 } else {
                     Image(systemName: saved ? "bookmark.fill" : "bookmark")
@@ -649,7 +649,7 @@ struct SaveStopsMenu: View {
         } label: {
             Group {
                 if !saving.isEmpty {
-                    ProgressView().scaleEffect(0.6).tint(foreground)
+                    ProgressView().progressViewStyle(RouteProgressStyle(inTint: true)).scaleEffect(0.6).tint(foreground)
                 } else {
                     Image(systemName: saved.isEmpty ? "bookmark" : "bookmark.fill")
                         .font(Theme.caption.weight(.semibold))

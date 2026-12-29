@@ -33,7 +33,7 @@ struct LoreClipApp: App {
 
     private var root: some View {
         ClipRoot(model: model, presentsOverlay: true)
-            .progressViewStyle(ClipStarsStyle())
+            .progressViewStyle(ClipRouteStyle())
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                 guard let url = activity.webpageURL else { return }
                 Task { await model.open(url) }
@@ -88,7 +88,7 @@ struct ClipRoot: View {
         case .waiting:
             ClipMessageScreen(title: "Lore", detail: "Open a night a friend shared with you to add your take.")
         case .loading:
-            ProgressView().tint(ClipStyle.text2)
+            ProgressView().progressViewStyle(ClipRouteStyle(size: .page, inTint: false))
         case .unavailable:
             ClipMessageScreen(title: "Lore", detail: ClipCopy.unavailable, onGetApp: { ClipOverlay.present() })
         case let .invite(invite):

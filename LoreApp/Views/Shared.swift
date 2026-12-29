@@ -185,7 +185,8 @@ struct PrimaryButton: View {
         Button(action: action) {
             HStack(spacing: Theme.spaceSM) {
                 if busy {
-                    ProgressView().tint(disabled ? Theme.textSecondary : Facelift.Colors.ink)
+                    ProgressView().progressViewStyle(RouteProgressStyle(inTint: true))
+                        .tint(disabled ? Theme.textSecondary : Facelift.Colors.ink)
                 }
                 Text(title)
             }

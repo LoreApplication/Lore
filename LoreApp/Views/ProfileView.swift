@@ -1190,7 +1190,7 @@ struct YearCardLabel: View {
             Text(summary).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             if showsSpinner {
-                ProgressView().scaleEffect(0.6).frame(width: 12, height: 12)
+                ProgressView().scaleEffect(0.7).frame(width: 28, height: 14)
             }
         }
     }

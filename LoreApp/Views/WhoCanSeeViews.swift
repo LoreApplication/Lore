@@ -369,7 +369,7 @@ struct NightsYoureOnView: View {
                         Text(OnFriendsNight.failed).foregroundColor(Theme.textSecondary)
                         TextLinkButton(title: "Try again") { Task { await load() } }
                     } else {
-                        ProgressView().frame(maxWidth: .infinity)
+                        LineLoader().frame(maxWidth: .infinity)
                     }
                 }
                 .font(Theme.body)

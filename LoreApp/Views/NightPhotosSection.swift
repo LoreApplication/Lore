@@ -529,7 +529,7 @@ struct PhotoPagerView: View {
                         // A link that ran out: the screen behind signs its photos again.
                         .onAppear { SignedPhotoFailure.report(urls[i]) }
                 default:
-                    ProgressView()
+                    LineLoader()
                 }
             })
         }

@@ -44,6 +44,11 @@ struct FeedView: View {
     @State private var preparingInvite = false
     @State private var suggested: [SBProfile] = []
     @State private var followingSuggested: Set<String> = []
+    /// Someone was followed, unfollowed or blocked, and the nights here are still the ones from before.
+    @State private var followsChanged = false
+    /// The app was in the background.
+    @State private var wasAway = false
+    @Environment(\.tabPageHidden) private var tabPageHidden
     /// Each suggestion's reason line, by user id.
     @State private var suggestionReasons: [String: String] = [:]
     @State private var showAllSuggested = false
@@ -180,7 +185,7 @@ struct FeedView: View {
         let week = showsFirstRun ? nil : today
         VStack(spacing: Theme.spaceMD) {
             if showsRefresh {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
+                LineLoader().frame(maxWidth: .infinity).padding(.vertical, 4)
             }
             FirstTipSlot(.feed)
             // Only you see this, about your own nights, and only you decide.
@@ -225,7 +230,7 @@ struct FeedView: View {
                     if let week {
                         ForEach(week.items, id: \.self) { item in weekRow(item, week) }
                         if isLoadingMore {
-                            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+                            LineLoader().frame(maxWidth: .infinity).padding(.vertical, 8)
                         } else if loadMoreFailed {
                             Button("Couldn't load more nights. Tap to retry.") { loadMore() }
                                 .font(Theme.caption)
@@ -235,7 +240,7 @@ struct FeedView: View {
                             // Past the friends' pages: the extras load, then the feed ends warmly.
                             // Built again after a refresh, which turns a page away: appearing is
                             // what asks for the next one.
-                            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+                            LineLoader().frame(maxWidth: .infinity).padding(.vertical, 8)
                                 .id(isRefreshing)
                                 .onAppear {
                                     loadMore()
@@ -266,7 +271,7 @@ struct FeedView: View {
                     }
 
                     if isLoadingMore {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+                        LineLoader().frame(maxWidth: .infinity).padding(.vertical, 8)
                     } else if loadMoreFailed {
                         Button("Couldn't load more nights. Tap to retry.") { loadMore() }
                             .font(Theme.caption)
@@ -353,21 +358,33 @@ struct FeedView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, !isMorningPromptTime(now: Date(), calendar: .current) { wereYouOut = nil }
             // Back after a while, at the top of the feed: that's opening it again.
-            if phase == .background { feedMix.wentAway() }
+            if phase == .background {
+                feedMix.wentAway()
+                wasAway = true
+            }
+            if phase == .active, wasAway {
+                wasAway = false
+                if followsChanged { Task { await reloadIfFollowsChanged() } }
+            }
             if phase == .active, LaunchFlags.weekRhythm, feedMix.cameBack(items: weekPlan.items) { settleMix() }
         }
         // Following or unfollowing changes the feed's audience, wherever it happens: the
         // suggested row, Find Friends, or someone's profile page. Every one of them posts
         // this, so it is the only trigger. (Watching `followingSuggested` as well loaded
-        // the feed twice for each follow made from the suggested row.)
+        // the feed twice for each follow made from the suggested row.) The nights wait until you
+        // leave the feed or load it again: changing at once, the page jumped under the finger that
+        // had just tapped Follow (Noah, Dec 29 2026).
         .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { _ in
-            Task { await reloadIfFollowsChanged() }
+            followsChanged = true
+            catchUpIfAway()
         }
-        // A block takes that person's nights and tags off the screen straight away, then
-        // reloads: the server has dropped the follow, so the pages are counted differently.
+        .onChange(of: tabPageHidden) { _, _ in catchUpIfAway() }
+        // A block takes that person's nights and tags off the screen straight away. The rest waits
+        // as a follow does: the server has dropped the follow, so the pages are counted differently.
         .onChange(of: blocks.ids) { _, _ in
             hideBlocked()
-            Task { await reloadIfFollowsChanged() }
+            followsChanged = true
+            catchUpIfAway()
         }
         .sheet(item: $inviteShare) { share in
             ShareSheet(items: [share.text])
@@ -493,7 +510,7 @@ struct FeedView: View {
         Button(action: { Task { await prepareInviteAndShare() } }) {
             HStack(spacing: Theme.spaceSM) {
                 if preparingInvite {
-                    ProgressView().tint(Facelift.Colors.ink)
+                    ProgressView().progressViewStyle(RouteProgressStyle(inTint: true)).tint(Facelift.Colors.ink)
                 } else {
                     Image(systemName: "envelope.fill").font(Theme.body)
                 }
@@ -534,6 +551,10 @@ struct FeedView: View {
     /// button. While a card above is asking something, that's the one thing to do, and all of this
     /// waits.
     @ViewBuilder private func firstRun(_ plan: WeekFeedPlan?) -> some View {
+        // Your first follows, made right here: the page waits for you, not the other way round.
+        if followsChanged {
+            PrimaryButton(title: "See their nights") { Task { await refresh() } }
+        }
         if topCard == nil, !tipIsUp {
             FeedFirstRunCard(
                 onSync: { findFriends = .syncContacts },
@@ -683,6 +704,9 @@ struct FeedView: View {
         let service = engagement
         let ranked = Task { try await service.fetchRankedFeedBatch(offset: 0) }
         defer { ranked.cancel() }
+        // Before the follows are read: one made meanwhile still waits for the next load.
+        let waited = followsChanged
+        followsChanged = false
         do {
             let ids = try await api.fetchFollowedIds()
             // The relevance feed while it lasts (#198), then main's newest-first pager. The
@@ -712,6 +736,7 @@ struct FeedView: View {
             loadError = nil
             loadMoreFailed = false
         } catch {
+            if waited { followsChanged = true }
             // Whatever was already on screen stays. With nothing loaded that is the empty
             // state.
             if gen == generation && !isCancellation(error) {
@@ -826,7 +851,13 @@ struct FeedView: View {
         if weekOwn.loaded { await weekOwn.refresh() }
     }
 
-    /// Following or unfollowing in Find Friends changes whose nights belong here.
+    /// On another tab, where nobody sees the page change.
+    private func catchUpIfAway() {
+        guard followsChanged, tabPageHidden else { return }
+        Task { await reloadIfFollowsChanged() }
+    }
+
+    /// Following or unfollowing changes whose nights belong here.
     @MainActor
     private func reloadIfFollowsChanged() async {
         guard !isLoading,

@@ -166,10 +166,9 @@ public enum RouteLoader {
                      head: head, opacity: ease(t / fade) * (1 - ease((t - leaves) / fade)))
     }
 
-    /// A unit point in a drawing `width` by `height`, inside the margin.
+    /// A unit point in a page's drawing `width` by `height`, inside the margin.
     public static func place(_ point: CGPoint, width: Double, height: Double) -> CGPoint {
-        CGPoint(x: margin + Double(point.x) * max(0, width - margin * 2),
-                y: margin + Double(point.y) * max(0, height - margin * 2))
+        RouteLoaderSize.page.place(point, width: width, height: height)
     }
 
     /// 0 to 1, starting and stopping gently.
@@ -179,53 +178,38 @@ public enum RouteLoader {
     }
 }
 
-// MARK: - The small one
+// MARK: - Its sizes
 
-/// The same drawing the size of a word, for a wait in a row, a button or a search box (Noah, Dec 28
-/// 2026: every loading animation is the feed's stars). Three stars light one after another as the line
-/// reaches them. The waiting stars never go out, so it's never blank.
-public enum SmallLoader {
-    /// Points a side: the system spinner's, so it sits where one did.
-    public static let side = 20.0
-    /// The stars in a unit square, left to right.
-    public static let stars: [CGPoint] = [CGPoint(x: 0.14, y: 0.7), CGPoint(x: 0.48, y: 0.24), CGPoint(x: 0.86, y: 0.62)]
-    public static let dot = 2.2
-    public static let glow = 4.6
-    public static let lineWidth = 1.5
-    /// A star the line hasn't reached.
-    public static let waiting = 0.3
+/// The feed's drawing at the size of the wait: the same routes, colors, glow and travelling dot
+/// (Noah, Dec 29 2026: every loading animation is the one in the feed). Only its size changes.
+public struct RouteLoaderSize: Equatable, Sendable {
+    public let width, height, margin: Double
+    public let lineWidth, waitingDot, litDot, stopGlow, headDot, headGlow: Double
+    /// How fast it goes against the page's: a small wait is a short one.
+    public let speed: Double
+    /// How far in it starts, so a short wait isn't over before anything shows.
+    public let headStart: Double
 
-    /// Seconds along one leg, a star lighting, the whole of it resting, and fading back.
-    static let leg = 0.5
-    static let lighting = 0.35
-    static let rest = 0.45
-    static let fade = 0.45
-    static var loop: Double { Double(stars.count - 1) * leg + rest + fade }
+    /// A page's.
+    public static let page = RouteLoaderSize(
+        width: RouteLoader.width, height: RouteLoader.height, margin: RouteLoader.margin, lineWidth: RouteLoader.lineWidth,
+        waitingDot: RouteLoader.waitingDot, litDot: RouteLoader.litDot, stopGlow: RouteLoader.stopGlow,
+        headDot: RouteLoader.headDot, headGlow: RouteLoader.headGlow, speed: 1, headStart: 0)
+    /// On a line of its own: more of a list, a photo, a card.
+    public static let line = RouteLoaderSize(
+        width: 116, height: 46, margin: 8, lineWidth: 1.5, waitingDot: 1.9, litDot: 2.7, stopGlow: 7.5,
+        headDot: 2.4, headGlow: 9, speed: 1.3, headStart: 0.5)
+    /// Beside words, in a button or a search box: as tall as the system's spinner.
+    public static let inline = RouteLoaderSize(
+        width: 40, height: 20, margin: 3.5, lineWidth: 1.3, waitingDot: 1.3, litDot: 1.9, stopGlow: 4.5,
+        headDot: 1.8, headGlow: 5.5, speed: 1.6, headStart: 0.5)
 
-    public struct Frame: Equatable, Sendable {
-        /// Legs drawn, in legs: 1.5 is one and a half.
-        public let drawn: Double
-        /// How lit each star is, 0 to 1.
-        public let lit: [Double]
-        /// The line's and the lit stars'. The waiting stars stay as they are.
-        public let opacity: Double
-    }
+    /// The moment of the drawing `seconds` after the wait began.
+    public func time(_ seconds: Double) -> Double { headStart + max(0, seconds) * speed }
 
-    /// `time` seconds in. Nil is the still picture: every star lit.
-    public static func frame(at time: Double?) -> Frame {
-        let legs = Double(stars.count - 1)
-        guard let time, time.isFinite else { return Frame(drawn: legs, lit: stars.map { _ in 1 }, opacity: 1) }
-        let t = max(0, time).truncatingRemainder(dividingBy: loop)
-        let travelled = min(legs, t / leg)
-        let whole = travelled.rounded(.down)
-        let lit = stars.indices.map { RouteLoader.ease((t - Double($0) * leg) / lighting) }
-        return Frame(drawn: whole + RouteLoader.ease(travelled - whole), lit: lit,
-                     opacity: 1 - RouteLoader.ease((t - (loop - fade)) / fade))
-    }
-
-    /// Reduce Motion: nothing travels, the lit stars only breathe.
-    public static func breath(at time: Double) -> Double {
-        guard time.isFinite else { return 1 }
-        return 0.7 + 0.3 * cos(max(0, time) * .pi)
+    /// A unit point in this size, or in less room.
+    public func place(_ point: CGPoint, width: Double, height: Double) -> CGPoint {
+        CGPoint(x: margin + Double(point.x) * max(0, width - margin * 2),
+                y: margin + Double(point.y) * max(0, height - margin * 2))
     }
 }

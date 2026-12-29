@@ -281,6 +281,11 @@ public enum FirstRunCopy {
     public static let namePromptOptional = "What do your friends call you? (optional)"
     public static let namePlaceholder = "Your name"
     public static let continueAction = "Continue"
+    /// Under the question, beside your face. The photo is optional, so nothing says so twice.
+    public static func photoAction(hasPhoto: Bool, failed: Bool) -> String {
+        if failed { return "Couldn't load that photo. Try again" }
+        return hasPhoto ? "Change photo" : "Add a photo"
+    }
     public static let styleTitle = "Make it yours"
     /// The font and color are kept on this phone: friends see the usual ones, so this doesn't say they see yours.
     public static let styleLine = "The font and color you see on your profile. Change them anytime."

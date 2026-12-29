@@ -37,7 +37,7 @@ struct EditProfileView: View {
                             ZStack(alignment: .bottomTrailing) {
                                 // A photo picked from the photo viewer that is still saving shows
                                 // here, with the spinner, until it's done; Save waits for it.
-                                if let pending = profile.pendingAvatar {
+                                if let pending = profile.photoOnPhone {
                                     Image(uiImage: pending).resizable().scaledToFill()
                                         .frame(width: 92, height: 92)
                                         .clipShape(Circle())
@@ -73,7 +73,7 @@ struct EditProfileView: View {
                                 .multilineTextAlignment(.center)
                                 // The camera button already says it.
                                 .accessibilityHidden(true)
-                            if avatarHasPhoto(profile.avatarUrl), !status.pickerDisabled {
+                            if avatarHasPhoto(profile.avatarUrl) || profile.photoOnPhone != nil, !status.pickerDisabled {
                                 TextLinkButton(title: EditProfileStatus.removePhoto) { asksToRemovePhoto = true }
                                     .accessibilityIdentifier("editProfile.removePhoto")
                             }

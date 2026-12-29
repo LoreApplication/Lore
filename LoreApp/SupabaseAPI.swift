@@ -5384,6 +5384,16 @@ final class SupabaseAPI {
                            params: ["id": "eq.\(uid)"], body: ["avatar_url": url], prefer: "return=minimal")
     }
 
+    /// The photo picked at sign-up, only when the profile has none: one added another way meanwhile
+    /// stays. Returns the one the profile has now.
+    func setAvatarUrlIfNone(_ url: String) async throws -> String {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        _ = try await call("/rest/v1/users", method: "PATCH",
+                           params: ["id": "eq.\(uid)", "avatar_url": "is.null"],
+                           body: ["avatar_url": url], prefer: "return=minimal")
+        return (try? await fetchMyProfile())?.avatarUrl ?? url
+    }
+
     /// Uploads JPEG data to the public `avatars` bucket, returns the public URL.
     /// Longest side, in pixels, of an uploaded avatar.
     static let avatarMaxPixels: CGFloat = 1024

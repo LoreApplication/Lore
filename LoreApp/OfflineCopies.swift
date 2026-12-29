@@ -3,12 +3,13 @@ import LoreCore
 
 // Lore with no connection, or a bad one: the last library, feed and friends' nights the server sent
 // are kept on the phone (`SavedCopies`, LoreCore), shown at once, and replaced when it answers.
-// Copies are only ever shown. What still has to be sent is in `NightOutbox`.
+// Copies are only ever shown. What still has to be sent is in `NightOutbox`, except a profile photo
+// that hasn't uploaded (`ownPhoto`, OwnPhoto.swift).
 
 // MARK: - The copies
 
 enum OfflineCopies {
-    enum Name: String { case library, feed, friends, explore, profile, photos, wantToTry, lists, ambassador, contacts }
+    enum Name: String { case library, feed, friends, explore, profile, photos, wantToTry, lists, ambassador, contacts, ownPhoto }
 
     /// Off in unit tests unless one sets its own, so no test sees another's nights.
     nonisolated(unsafe) static var store: SavedCopies? =

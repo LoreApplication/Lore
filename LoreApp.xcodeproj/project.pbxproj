@@ -126,6 +126,7 @@
 		C0A7AC7800000000000000B1 /* OverlapService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC7700000000000000B1 /* OverlapService.swift */; };
 		C0A7AC7800000000000000A1 /* UnsentNights.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC7700000000000000A1 /* UnsentNights.swift */; };
 		0FF11E0000000000000000A2 /* CachedImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FF11E0000000000000000B2 /* CachedImage.swift */; };
+		0FACE10000000000000000A1 /* OwnPhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FACE10000000000000000B1 /* OwnPhoto.swift */; };
 		0FF11E0000000000000000A1 /* OfflineCopies.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FF11E0000000000000000B1 /* OfflineCopies.swift */; };
 		UNVLNK0200000000000000A1 /* IncomingLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = UNVLNK0100000000000000A1 /* IncomingLinks.swift */; };
 		CDAA00010000000000000005 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000005 /* SearchView.swift */; };
@@ -408,6 +409,7 @@
 		C0A7AC7700000000000000B1 /* OverlapService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlapService.swift; sourceTree = "<group>"; };
 		C0A7AC7700000000000000A1 /* UnsentNights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnsentNights.swift; sourceTree = "<group>"; };
 		0FF11E0000000000000000B2 /* CachedImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CachedImage.swift; sourceTree = "<group>"; };
+		0FACE10000000000000000B1 /* OwnPhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OwnPhoto.swift; sourceTree = "<group>"; };
 		0FF11E0000000000000000B1 /* OfflineCopies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineCopies.swift; sourceTree = "<group>"; };
 		UNVLNK0100000000000000A1 /* IncomingLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingLinks.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000005 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
@@ -820,6 +822,7 @@
 				C0A7AC7700000000000000A1 /* UnsentNights.swift */,
 				0FF11E0000000000000000B2 /* CachedImage.swift */,
 				0FF11E0000000000000000B1 /* OfflineCopies.swift */,
+				0FACE10000000000000000B1 /* OwnPhoto.swift */,
 				UNVLNK0100000000000000A1 /* IncomingLinks.swift */,
 				CB2600022FF7600100395BE1 /* ErrorReporter.swift */,
 				SIMF00022FF7600100395BE1 /* FakeServer.swift */,
@@ -1262,6 +1265,7 @@
 				C0A7AC7800000000000000A1 /* UnsentNights.swift in Sources */,
 				0FF11E0000000000000000A2 /* CachedImage.swift in Sources */,
 				0FF11E0000000000000000A1 /* OfflineCopies.swift in Sources */,
+				0FACE10000000000000000A1 /* OwnPhoto.swift in Sources */,
 				UNVLNK0200000000000000A1 /* IncomingLinks.swift in Sources */,
 				CDAA00010000000000000005 /* SearchView.swift in Sources */,
 				CDAA00010000000000000004 /* PlacePageView.swift in Sources */,

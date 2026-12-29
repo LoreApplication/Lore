@@ -30,6 +30,7 @@ struct LoginView: View {
     var asksName = false
     @State private var firstName = ""
     @State private var nameDone = false
+    @StateObject private var signUpPhoto = SignUpPhoto()
     @StateObject private var handleModel = FirstRunHandleModel { await SupabaseAPI.shared.usernameIsFree($0) }
     /// An invite link has switched to Sign up already (`AccountForm.inviteOpensSignUp`).
     @State private var inviteOpened = false
@@ -111,7 +112,7 @@ struct LoginView: View {
 
     @ViewBuilder private var screen: some View {
         if showsName {
-            FirstRunNameView(name: $firstName, model: handleModel,
+            FirstRunNameView(name: $firstName, model: handleModel, photo: signUpPhoto,
                              invited: holdsNight ? auth.pendingInviteNight : nil,
                              asksAboutAccount: appleSignUp != nil,
                              onContinue: { username = handleModel.handle; nameDone = true },
@@ -438,13 +439,15 @@ struct LoginView: View {
                     error = await auth.signUp(email: email, password: password, username: u,
                                               phone: phone.isEmpty ? nil : phone, inviteCode: code)
                 }
-                // The name typed first is how friends see them. Never over an account that was
-                // already there (a sign-up with its email and password logs in to it).
+                // The name typed first, and the photo beside it, are how friends see them. Never over an
+                // account that was already there (a sign-up with its email and password logs in to it).
                 let shown = firstName.trimmingCharacters(in: .whitespaces)
-                if error == nil, asksName, !shown.isEmpty,
-                   AccountForm.isNewAccount(signedInAs: auth.currentUsername, asked: u) {
-                    FirstRunName.keep(shown)
-                    await FirstRunName.send()
+                if error == nil, asksName, AccountForm.isNewAccount(signedInAs: auth.currentUsername, asked: u) {
+                    signUpPhoto.handOver()
+                    if !shown.isEmpty {
+                        FirstRunName.keep(shown)
+                        await FirstRunName.send()
+                    }
                 }
             }
             if error == nil { appleName.forget() }

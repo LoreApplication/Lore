@@ -124,8 +124,11 @@ enum NewYearsStyle {
 ///   `nye-day`: January 1, with the card.
 /// - `nye-later`: the card on January 4, the everyday look back.
 /// - `nye-photos-eve`, `nye-photos-after`: first run's photos step on December 31 and January 2.
+/// - `nye-pack-card`: the feed with the group pack's card. `nye-pack`: the pack, sealed.
+///   `nye-pack-open`: open, with three photos. `nye-pack-open-plain`: open, with none and six people.
 struct NewYearsShot: View {
-    static let bases = ["nye-feed", "nye-midnight", "nye-day", "nye-later", "nye-photos-eve", "nye-photos-after"]
+    static let bases = ["nye-feed", "nye-midnight", "nye-day", "nye-later", "nye-photos-eve", "nye-photos-after",
+                        "nye-pack-card", "nye-pack", "nye-pack-open", "nye-pack-open-plain"]
     static let screens = bases + bases.map { $0 + "-dark" }
 
     let name: String
@@ -138,7 +141,7 @@ struct NewYearsShot: View {
         case "nye-midnight": text = "2027-01-01T00:00:20"
         case "nye-day": text = "2027-01-01T11:00:00"
         case "nye-later": text = "2027-01-04T11:00:00"
-        case "nye-photos-after": text = "2027-01-02T11:00:00"
+        case "nye-photos-after", "nye-pack-card": text = "2027-01-02T11:00:00"
         default: text = "2026-12-31T21:00:00"
         }
         return NewYearsClock.parse(text) ?? Date()
@@ -155,6 +158,12 @@ struct NewYearsShot: View {
     @ViewBuilder private var screen: some View {
         if base.hasPrefix("nye-photos") {
             FirstRunNightsView(model: FirstRunNightsModel(photos: ShotPhotos()), now: now, onBack: {}, onDone: {})
+        } else if base == "nye-pack" || base == "nye-pack-open" {
+            NYEPackView(data: NYEPackDemo.data, fixedImages: NYEPackDemo.images, startsOpen: base == "nye-pack-open")
+        } else if base == "nye-pack-open-plain" {
+            NYEPackView(data: NYEPackDemo.make(["Sam": 1, "Ava": 3, "Jo": 5, "Lee": 1, "Mia": 14],
+                                               order: ["Sam", "Ava", "Jo", "Lee", "Mia"], everyone: false),
+                        fixedImages: NYEPackImages(), startsOpen: true)
         } else {
             feed
         }
@@ -168,6 +177,10 @@ struct NewYearsShot: View {
                 VStack(spacing: Theme.spaceMD) {
                     if showsCard {
                         NewYearsEvePromptCard(now: now, onLog: {}, onRegularNight: {}, onDismiss: {})
+                            .padding(.horizontal, Theme.spaceLG)
+                    }
+                    if base == "nye-pack-card" {
+                        NYEPackFeedCard(data: NYEPackDemo.data, onOpen: {}, onDismiss: {})
                             .padding(.horizontal, Theme.spaceLG)
                     }
                     ForEach(Binding.constant(ScreenshotHarness.demoFeedWithCovers)) { $post in

@@ -2961,6 +2961,8 @@ struct RootView: View {
     /// The New Year's Eve whose prompt was closed while this screen is up. Kept here as well as
     /// in `NewYearsEvePromptStore` so closing it redraws the feed.
     @State private var dismissedNewYearsEve: String? = nil
+    /// The feed has the "Your New Year's Eve pack is ready" card (`NYEPackSlot`).
+    @State private var newYearsPackCard = false
     @State private var showDebrief = false
     /// A line over the feed (a pick saved, or why it wasn't), and whose turn it is.
     @State private var feedToast: String? = nil
@@ -3094,7 +3096,7 @@ struct RootView: View {
     /// The feed's guide and the unlit pieces (FirstStepsStore.swift).
     private var firstStepsHost: FirstStepsHost {
         FirstStepsHost(model: model, tab: tab, following: skyFollowing, covered: skyCovered,
-                       newYearsCard: newYearsEvePromptDate != nil,
+                       newYearsCard: newYearsEvePromptDate != nil || newYearsPackCard,
                        onLogLastNight: { openAddFlowForLastNight() },
                        onLog: { night in
                            auth.prefillNightDate = night
@@ -3162,6 +3164,7 @@ struct RootView: View {
         TabScrollPages(tab: tab, feed: {
             VStack(spacing: 0) {
                 newYearsEvePrompt
+                NYEPackSlot(model: model, visit: feedVisits, isShowing: $newYearsPackCard)
                 // Rebuilt when onboarding closes, so follows made there reach the feed.
                 FeedView(showScores: model.nightScoresVisible, visit: feedVisits,
                          joinedOffers: model.joinedOffers,

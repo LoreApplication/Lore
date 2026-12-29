@@ -194,4 +194,23 @@ final class LaunchAuditWave2Tests: XCTestCase {
         XCTAssertEqual(MapsImportCopy.stoppedDetail(added: 0, waiting: 1), "Your spot is waiting in Review.")
         XCTAssertEqual(MapsImportCopy.stoppedDetail(added: 3, waiting: 0), "They're in Want to try.")
     }
+
+    /// Switching tabs and back leaves the feed as it was, unless there's a reason.
+    func testComingBackToTheFeedOnlyLoadsItAgainForAReason() {
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        func reloads(after s: TimeInterval = 20, loaded: Date?, away: Bool = false, failed: Bool = false,
+                     now own: Set<String> = ["a"]) -> Bool {
+            FeedPaging.reloadsOnReturn(loadedAt: loaded, now: t.addingTimeInterval(s), wasAway: away, failed: failed,
+                                       ownNightsThen: ["a"], ownNightsNow: own)
+        }
+        XCTAssertFalse(reloads(loaded: t))
+        XCTAssertFalse(reloads(after: 119, loaded: t))
+        XCTAssertTrue(reloads(after: 120, loaded: t), "a while old")
+        XCTAssertTrue(reloads(after: -5, loaded: t), "the clock went back")
+        XCTAssertTrue(reloads(loaded: nil), "never loaded")
+        XCTAssertTrue(reloads(loaded: t, away: true), "Lore was in the background")
+        XCTAssertTrue(reloads(loaded: t, failed: true))
+        XCTAssertTrue(reloads(loaded: t, now: ["a", "b"]), "you logged a night")
+        XCTAssertTrue(reloads(loaded: t, now: []), "you deleted one")
+    }
 }

@@ -121,7 +121,7 @@ public struct LogRanker {
     public let caps: LogRankCaps
     public let config: RankingConfig
     /// Tonight's stops in route order.
-    public let stops: [LogRankStop]
+    public private(set) var stops: [LogRankStop]
     public let nightId: String
     /// No ranked spots and no ranked nights before tonight: the first log. Nothing to compare
     /// against, so only tonight's showdown asks anything, and the log ends on "Your first #1!".
@@ -296,6 +296,15 @@ public struct LogRanker {
         default:
             return
         }
+    }
+
+    /// The stop turned out to be another kind of place ("Change" on its gut card): it's ranked in that
+    /// kind's list instead. Only while the gut takes go on, before anything is compared. Going back
+    /// keeps the change: it's about where you were, not an answer.
+    public mutating func changeKind(of stopId: String, to category: Category) {
+        guard case .gut = step, let i = stops.firstIndex(where: { $0.id == stopId }) else { return }
+        stops[i] = LogRankStop(id: stopId, category: category)
+        for k in undoStack.indices { undoStack[k].stops[i] = stops[i] }
     }
 
     /// Takes back the last tap, whatever step it was on.

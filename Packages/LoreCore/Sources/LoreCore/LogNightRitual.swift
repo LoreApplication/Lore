@@ -184,8 +184,9 @@ public struct LogStopState: Equatable {
 public enum BestGuess {
     /// "Smalls?" on the stop's row.
     public static func label(_ name: String) -> String { "\(name)?" }
-    /// On the stop's gut card, for the rare wrong guess.
-    public static func notIt(_ name: String) -> String { "Not \(name)?" }
+    /// On every stop's gut card, for a wrong place. Short: the caption is beside it, and a long name in
+    /// it ("Not Le Pavillon?") broke over two lines.
+    public static let change = "Change"
     /// The optional button on a best guess's row.
     public static let check = "Check"
     public static let sheetTitle = "Where were you?"
@@ -197,6 +198,12 @@ public enum BestGuess {
     /// blocks it: the Check is optional, and rating the stop confirms it.
     public static func canRank(_ stops: [LogStopState], photosLoading: Bool) -> Bool {
         !stops.isEmpty && !photosLoading && !stops.contains { $0.lookingUp }
+    }
+
+    /// The places "Where were you?" offers on a gut card: the ones of the guess's own kind first, then
+    /// the rest (a bar Lore took for a restaurant), three at most.
+    public static func offered<P>(_ places: [P], kind: Category, of category: (P) -> Category) -> [P] {
+        Array((places.filter { category($0) == kind } + places.filter { category($0) != kind }).prefix(3))
     }
 
     /// The guesses still standing once these stops have a gut take: rating a stop confirms it.

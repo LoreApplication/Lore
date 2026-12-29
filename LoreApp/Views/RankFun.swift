@@ -15,10 +15,10 @@ struct RankFunFlowView: View {
     var onClose: (() -> Void)? = nil
     /// Screenshots turn this off: they inject photos instead.
     var loadsPhotos: Bool = true
-    /// Log a night v2: tonight's best guesses by venue id, with the other places of the same kind
-    /// nearby, for "Not Smalls?" on the gut card.
+    /// Log a night v2: tonight's best guesses by venue id, with the other places nearby, for "Change"
+    /// on the gut card.
     var guesses: [String: [DraftPlaceCandidate]] = [:]
-    var onNotGuess: (String, DraftPlaceCandidate) -> Void = { _, _ in }
+    var onChangePlace: (String, ImportPlace) -> Void = { _, _ in }
     /// The face flying up to the ribbon after a gut take.
     @State private var flight: RankFaceFlight? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -127,7 +127,9 @@ struct RankFunFlowView: View {
                             onPick: { session.logGut($0) },
                             next: next.map { (session.stopImages[$0.id], $0.category) },
                             guessAlternatives: guesses[v.id],
-                            onNotGuess: { place in onNotGuess(v.id, place) },
+                            city: PlaceSearchCity.ofNight(r.stops.compactMap { session.work.items[$0.id]?.searchSpot },
+                                                          replacing: v.searchSpot),
+                            onChangePlace: { place in onChangePlace(v.id, place) },
                             onPickColumn: { kind, column in fly(kind, column: column, stop: i, r: r, size: size) })
                     .id("gut-\(v.id)")
             }
@@ -566,15 +568,23 @@ struct RankGutView: View {
     let onPick: (Bucket) -> Void
     /// The next stop's photo, peeking behind this one.
     var next: (UIImage?, LoreCore.Category)? = nil
-    /// A best guess ("Smalls?"): the other places of the same kind nearby. Nil for a sure stop.
+    /// A best guess ("Smalls?"): the other places nearby. Nil for a sure stop.
     var guessAlternatives: [DraftPlaceCandidate]? = nil
-    var onNotGuess: (DraftPlaceCandidate) -> Void = { _ in }
+    /// The night's city, for the search under "Somewhere else".
+    var city: PlaceSearchCity? = nil
+    /// Another place for this stop, of any kind.
+    var onChangePlace: (ImportPlace) -> Void = { _ in }
     /// The face's column (0 Loved it, 1 Good, 2 Meh), so it can fly to the ribbon.
     var onPickColumn: (Bucket, Int) -> Void = { _, _ in }
     @State private var picked: Bucket? = nil
     /// Drops the tap that answered the question before this one, tapped twice.
     @State private var tapGate = AnswerTapGate()
+    /// "Where were you?": the places nearby, then the search.
     @State private var choosingPlace = false
+    /// The search over that list.
+    @State private var searchingFromList = false
+    /// The search by itself, on a stop with nothing nearby to offer.
+    @State private var searching = false
     @State private var entered = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -599,7 +609,7 @@ struct RankGutView: View {
                     Text(isFirst ? RankFunCopy.gutHint.lowercased().replacingOccurrences(of: ".", with: "") : "one tap")
                         .lnMono(12).foregroundColor(LN.text2)
                         .padding(.top, 6).padding(.bottom, 16)
-                    if typeSize.isAccessibilitySize, guessAlternatives != nil { notGuessButton }
+                    if typeSize.isAccessibilitySize { changeButton.padding(.bottom, 12) }
                     let layout = typeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
                     layout {
@@ -621,7 +631,8 @@ struct RankGutView: View {
                 withAnimation(.timingCurve(0.2, 0.9, 0.3, 1, duration: 0.56)) { entered = true }
             }
         }
-        .sheet(isPresented: $choosingPlace) { notGuessSheet }
+        .sheet(isPresented: $choosingPlace) { whereSheet }
+        .sheet(isPresented: $searching) { searchSheet }
     }
 
     /// The stop's photo card, tilted, with the next stop's peeking behind it (`.gcard`, `.gnext`).
@@ -647,10 +658,10 @@ struct RankGutView: View {
                 HStack(spacing: 8) {
                     Text(caption).lnMono(11.5).foregroundColor(LN.text2).lineLimit(1)
                     Spacer(minLength: 0)
-                    if guessAlternatives != nil { notGuessButton }
+                    changeButton
                 }
-                .padding(.leading, 16).padding(.trailing, guessAlternatives != nil ? 8 : 16)
-                .padding(.vertical, guessAlternatives != nil ? 6 : 12)
+                .padding(.leading, 16).padding(.trailing, 8)
+                .padding(.vertical, 6)
                 .frame(width: 282, alignment: .leading)
                 .background(LN.card)
             }
@@ -673,38 +684,60 @@ struct RankGutView: View {
             .compactMap { $0 }.joined(separator: " · ")
     }
 
-    private var notGuessButton: some View {
-        Button { FaceliftHaptics.play(.open); choosingPlace = true } label: {
-            Text(BestGuess.notIt(venue.name)).ln(13.5, .semibold).foregroundColor(LN.text)
+    /// On every stop, sure or not: this is the last look at it before it's ranked.
+    private var changeButton: some View {
+        Button {
+            FaceliftHaptics.play(.open)
+            if (guessAlternatives ?? []).isEmpty { searching = true } else { choosingPlace = true }
+        } label: {
+            Text(BestGuess.change).ln(13.5, .semibold).foregroundColor(LN.text).lineLimit(1).fixedSize()
                 .padding(.horizontal, 14).frame(minHeight: 44)
                 .background(Capsule().fill(LN.fill))
         }
         .buttonStyle(LNPressStyle(scale: 0.95))
+        .accessibilityLabel(StopEditSheet.changePlace)
+        .accessibilityHint("Keeps the time and photos")
+        .accessibilityIdentifier("rank.changePlace")
     }
 
-    private var notGuessSheet: some View {
+    /// "Where were you?": the places near a best guess, and always a way to search for another.
+    private var whereSheet: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 LNSheetHeader(kicker: caption, title: BestGuess.sheetTitle)
-                ForEach(Array((guessAlternatives ?? []).prefix(3).enumerated()), id: \.offset) { _, p in
+                ForEach(Array((guessAlternatives ?? []).enumerated()), id: \.offset) { _, p in
                     LNPlaceCard(name: p.name, meta: p.category.label.lowercased() + (p.area.map { " · \($0.lowercased())" } ?? ""),
                                 category: p.category) {
                         LNHaptics.selection()
                         choosingPlace = false
-                        onNotGuess(p)
+                        onChangePlace(ImportPlace(name: p.name, category: p.category, subtype: p.subtype, area: p.area,
+                                                  latitude: p.latitude, longitude: p.longitude))
                     }
                 }
-                if (guessAlternatives ?? []).isEmpty {
-                    Text("Nothing else of its kind nearby. You can change it on the night after.")
-                        .ln(13).foregroundColor(LN.text2).padding(.horizontal, 6)
+                BestGuessSheet.sheetButton(BestGuess.somewhereElse, icon: "magnifyingglass") {
+                    FaceliftHaptics.play(.open)
+                    searchingFromList = true
                 }
+                .accessibilityIdentifier("rank.somewhereElse")
+                .padding(.top, 4)
             }
             .padding(.horizontal, LN.edge).padding(.top, 24).padding(.bottom, 20)
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(34)
         .presentationBackground(LN.card)
+        .sheet(isPresented: $searchingFromList) { searchSheet }
+    }
+
+    private var searchSheet: some View {
+        ImportPlaceSearchSheet(placeName: venue.name, time: venue.timeMinutes.map(NightRibbonText.clockLabelLower) ?? "",
+                               latitude: venue.latitude ?? 0, longitude: venue.longitude ?? 0,
+                               isPrivate: PrivatePlace.isPrivate(subtype: venue.subtype), city: city) { place in
+            LNHaptics.selection()
+            choosingPlace = false
+            onChangePlace(place)
+        }
     }
 
     /// `.gb`: a face and a word, 132 pt tall. The tapped one wears the gradient.

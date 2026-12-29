@@ -533,6 +533,26 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(r.taps, 3)
     }
 
+    /// "Change" on a gut card: the bar Lore took for a restaurant is ranked with the bars.
+    func testAStopCanChangeKindWhileTheGutTakesGoOn() {
+        var r = LogRanker(stops: [LogRankStop(id: "a", category: .dinner), LogRankStop(id: "b", category: .dinner)],
+                          nightId: "n", lists: [.dinner: items(["d1"], .loved), .drinks: items(["b1"], .loved)],
+                          nights: items(["n1"], .loved))
+        r.gut(.loved)
+        r.changeKind(of: "b", to: .drinks)
+        XCTAssertEqual(r.step, .gut(stop: 1), "still the same question")
+        r.undo()
+        XCTAssertEqual(r.stops.map(\.category), [.dinner, .drinks], "going back keeps the place")
+        r.gut(.loved)
+        r.gut(.loved)
+        XCTAssertEqual(r.step, .compare(stop: 0, opponentId: "d1"), "no showdown: they're different kinds now")
+        r.changeKind(of: "a", to: .drinks)
+        XCTAssertEqual(r.stops.first?.category, .dinner, "not once comparing has started")
+        play(&r, bands: [:], truth: ["a", "b", "d1", "b1", "n", "n1"])
+        XCTAssertEqual(r.lists[.drinks]?.map(\.id), ["b", "b1"])
+        XCTAssertEqual(r.lists[.dinner]?.map(\.id), ["a", "d1"])
+    }
+
     func testNoShowdownAcrossBandsOrLists() {
         let stops = [LogRankStop(id: "a", category: LoreCore.Category.drinks),
                      LogRankStop(id: "b", category: LoreCore.Category.drinks),

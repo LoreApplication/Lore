@@ -632,6 +632,23 @@ final class RankSession: ObservableObject {
     // MARK: The capped log flow
 
     /// A gut take on a stop (or a night with no stops), or a new band for the night.
+    /// "Change" on a stop's gut card: another place, of any kind, for the stop on screen. It keeps its id,
+    /// time and photos. Nil spot: a typed name no lookup could place.
+    func changePlace(of id: String, to place: ImportPlace) {
+        guard let r = ranker, case .gut = r.step, work.items[id] != nil else { return }
+        let real = !(place.latitude == 0 && place.longitude == 0)
+        work.items[id]?.name = place.name
+        work.items[id]?.category = place.category
+        work.items[id]?.subtype = place.subtype
+        work.items[id]?.area = place.area
+        work.items[id]?.price = nil
+        work.items[id]?.latitude = real ? place.latitude : nil
+        work.items[id]?.longitude = real ? place.longitude : nil
+        if let i = newStops.firstIndex(where: { $0.id == id }) { newStops[i].category = place.category }
+        ranker?.changeKind(of: id, to: place.category)
+        revision += 1
+    }
+
     func logGut(_ bucket: Bucket) {
         guard let r = ranker else { return }
         switch r.step {

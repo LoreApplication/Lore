@@ -39,7 +39,7 @@ struct FeedView: View {
     /// The invite text the share sheet is open with. Set only once the code is in it.
     @State private var inviteShare: InviteShareText? = nil
     @State private var inviteCode: String? = nil
-    /// "Couldn't load your invite code." under the Invite button, after a tap that had no code.
+    /// "Couldn't get your invite link." under the Invite button, after a tap that had no code.
     @State private var inviteError: String? = nil
     @State private var preparingInvite = false
     @State private var suggested: [SBProfile] = []
@@ -48,6 +48,11 @@ struct FeedView: View {
     @State private var followsChanged = false
     /// The app was in the background.
     @State private var wasAway = false
+    /// When the first page last came in, whether the app has been in the background since, and your
+    /// own nights then: whether coming back to this tab loads it again (`FeedPaging.reloadsOnReturn`).
+    @State private var loadedAt: Date? = nil
+    @State private var awaySinceLoad = false
+    @State private var ownNightsAtLoad: Set<String> = []
     @Environment(\.tabPageHidden) private var tabPageHidden
     /// Each suggestion's reason line, by user id.
     @State private var suggestionReasons: [String: String] = [:]
@@ -332,7 +337,12 @@ struct FeedView: View {
                             textLinkNightId: FeedPostCard.textLinkNightId(post))
         }
         .signedPhotoReload(id: 0) { await resignPhotos() }
-        .onChange(of: visit) { _, _ in Task { await refresh() } }
+        .onChange(of: visit) { _, _ in
+            guard FeedPaging.reloadsOnReturn(loadedAt: loadedAt, now: Date(), wasAway: awaySinceLoad,
+                                             failed: loadError != nil || showsSaved, ownNightsThen: ownNightsAtLoad,
+                                             ownNightsNow: Self.ownNightIds) else { return }
+            Task { await refresh() }
+        }
         // Back online: what couldn't load does now, in place.
         .onReceive(NotificationCenter.default.publisher(for: ConnectionWatch.cameBack)) { _ in
             if showsSaved || loadError != nil { Task { await refresh() } }
@@ -361,6 +371,7 @@ struct FeedView: View {
             if phase == .background {
                 feedMix.wentAway()
                 wasAway = true
+                awaySinceLoad = true
             }
             if phase == .active, wasAway {
                 wasAway = false
@@ -687,6 +698,8 @@ struct FeedView: View {
             isLoading = false
         }
         let owner = api.userId
+        // As they are before the load: one saved while it's out is still news to the next visit.
+        let ownNights = Self.ownNightIds
         // Follows, page 0 and the like/comment counts: until the feed is fully filled in.
         let perf = PerfSignpost.begin("feed.firstPage")
         defer { PerfSignpost.end(perf) }
@@ -730,6 +743,9 @@ struct FeedView: View {
             followedIds = ids
             onFollowing(ids.count)
             showsSaved = false
+            loadedAt = Date()
+            awaySinceLoad = false
+            ownNightsAtLoad = ownNights
             Task.detached(priority: .utility) { SavedFeed.save(nights, followedIds: ids, owner: owner) }
             cursor = fresh
             hasMore = fresh.hasMore
@@ -817,6 +833,8 @@ struct FeedView: View {
         let (r, f, p) = await (reactions, flags, people)
         posts.apply(reactions: r, flags: f, people: p, asked: ids, mineBefore: mineBefore, stamps: stamps, me: api.userId)
     }
+
+    private static var ownNightIds: Set<String> { Set(MyNightsSnapshot.shared.db.evenings.keys) }
 
     @MainActor
     private func refresh(pulled: Bool = false) async {

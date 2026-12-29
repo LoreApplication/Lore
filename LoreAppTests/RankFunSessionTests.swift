@@ -185,6 +185,32 @@ final class RankFunSessionTests: XCTestCase {
         XCTAssertEqual(RankFunCopy.savedRankSub(total: 1), "Your first night")
     }
 
+    // MARK: "Change" on a gut card
+
+    /// None of the guesses were right, and it wasn't dinner either (a user's screenshot, Dec 29 2026).
+    func testAStopCanBecomeAnotherPlaceOfAnotherKindOnItsGutCard() throws {
+        let s = RankSession(flow: flow(), db: library())
+        let lucien = id(s, "Lucien")
+        s.changePlace(of: lucien, to: ImportPlace(name: "Employees Only", category: .drinks, area: "New York, NY",
+                                                  latitude: 40.7335, longitude: -74.0061))
+        XCTAssertEqual(s.work.items[lucien]?.name, "Employees Only")
+        XCTAssertEqual(s.work.items[lucien]?.category, .drinks)
+        XCTAssertEqual(s.work.items[lucien]?.timeMinutes, 19 * 60 + 30, "same time")
+        XCTAssertEqual(s.ranker?.stops.map(\.category), [.drinks, .drinks, .drinks])
+        XCTAssertEqual(s.ranker?.step, .gut(stop: 0), "still asking about it")
+
+        // A typed name nothing could place gets no pin.
+        s.changePlace(of: lucien, to: ImportPlace(name: "Juniper Room", category: .drinks, latitude: 0, longitude: 0))
+        XCTAssertNil(s.work.items[lucien]?.latitude)
+
+        s.logGut(.loved)
+        s.changePlace(of: lucien, to: ImportPlace(name: "Dante", category: .drinks, latitude: 40.7, longitude: -74))
+        s.logGut(.fine)
+        s.logGut(.meh)
+        s.changePlace(of: lucien, to: ImportPlace(name: "Smalls", category: .club, latitude: 40.7, longitude: -74))
+        XCTAssertEqual(s.work.items[lucien]?.category, .drinks, "not once comparing has started")
+    }
+
     // MARK: The ranking screenshots
 
     /// Each shot stops on the screen it's named for.

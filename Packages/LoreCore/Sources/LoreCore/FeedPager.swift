@@ -98,4 +98,18 @@ public enum FeedPaging {
                                         isLoadingMore: Bool, failed: Bool) -> Bool {
         hasMore && !isLoading && !isRefreshing && !isLoadingMore && !failed
     }
+
+    /// How long a loaded feed is good for when you come back to its tab.
+    public static let freshFor: TimeInterval = 2 * 60
+
+    /// Whether coming back to the feed's tab loads it again. It used to every time, which put you back
+    /// on the first page and looked like it never stopped loading (Noah, Dec 29 2026). Now only when it
+    /// has never loaded or didn't last time, it's a while old, Lore was closed or in the background
+    /// since, or your own nights are different ones. Pull to refresh always does.
+    public static func reloadsOnReturn(loadedAt: Date?, now: Date, wasAway: Bool, failed: Bool,
+                                       ownNightsThen: Set<String>, ownNightsNow: Set<String>) -> Bool {
+        guard let loadedAt, !wasAway, !failed else { return true }
+        let age = now.timeIntervalSince(loadedAt)
+        return age < 0 || age >= freshFor || ownNightsThen != ownNightsNow
+    }
 }

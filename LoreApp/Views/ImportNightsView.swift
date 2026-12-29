@@ -1653,7 +1653,7 @@ struct ImportPlaceSearchSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceMD) {
-                    Text("Instead of \(placeName), at \(time).")
+                    Text(time.isEmpty ? "Instead of \(placeName)." : "Instead of \(placeName), at \(time).")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let searchField { searchField($found) } else { StopSearchField(stops: $found, city: city) }

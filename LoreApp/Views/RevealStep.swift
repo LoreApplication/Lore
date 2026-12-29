@@ -56,7 +56,7 @@ struct RankStepView: View {
         Group {
             if session.ranker != nil {
                 RankFunFlowView(session: session, onClose: session.canLeave ? onClose : nil, guesses: guesses,
-                                onNotGuess: { venueId, place in replaceGuess(venueId, with: place) })
+                                onChangePlace: { venueId, place in changePlace(venueId, to: place) })
             } else {
                 // A suggested past night (#231): one take for the night, on the bucket-then-compare UI.
                 VStack(alignment: .leading, spacing: 0) {
@@ -148,33 +148,31 @@ struct RankStepView: View {
         }
     }
 
-    /// Tonight's best guesses by venue id, with the places of the same kind nearby ("Not Smalls?").
-    /// Same kind only: a stop keeps its list while it's ranked.
+    /// Tonight's best guesses by venue id, with the other places nearby for "Where were you?".
     private var guesses: [String: [DraftPlaceCandidate]] {
         var out: [String: [DraftPlaceCandidate]] = [:]
         for m in Self.matchedStops(session, drafts: flow.stops) where m.draft.bestGuess {
-            out[m.venue.id] = m.draft.guessAlternatives.filter { $0.category == m.venue.category }
+            out[m.venue.id] = BestGuess.offered(m.draft.guessAlternatives, kind: m.venue.category, of: { $0.category })
         }
         return out
     }
 
-    /// "Not Smalls?": the stop becomes the place picked, on the night and in the ranking.
-    private func replaceGuess(_ venueId: String, with place: DraftPlaceCandidate) {
+    /// "Change" on a gut card: the stop becomes the place picked, on the night and in the ranking.
+    private func changePlace(_ venueId: String, to place: ImportPlace) {
+        // Found before the session changes: a stop is matched to its draft by its name.
         let matched = Self.matchedStops(session, drafts: flow.stops).first { $0.venue.id == venueId }
-        session.work.items[venueId]?.name = place.name
-        session.work.items[venueId]?.subtype = place.subtype
-        session.work.items[venueId]?.area = place.area
-        session.work.items[venueId]?.latitude = place.latitude
-        session.work.items[venueId]?.longitude = place.longitude
-        if let m = matched, let i = flow.stops.firstIndex(where: { $0.tmpId == m.draft.tmpId }) {
-            flow.stops[i].name = place.name
-            flow.stops[i].subtype = place.subtype
-            flow.stops[i].area = place.area
-            flow.stops[i].latitude = place.latitude
-            flow.stops[i].longitude = place.longitude
-            flow.stops[i].bestGuess = false
-        }
-        session.revision += 1
+        session.changePlace(of: venueId, to: place)
+        guard let m = matched, let v = session.work.items[venueId],
+              let i = flow.stops.firstIndex(where: { $0.tmpId == m.draft.tmpId }) else { return }
+        flow.stops[i].name = v.name
+        flow.stops[i].category = v.category
+        flow.stops[i].subtype = v.subtype
+        flow.stops[i].area = v.area
+        flow.stops[i].price = v.price
+        flow.stops[i].latitude = v.latitude
+        flow.stops[i].longitude = v.longitude
+        flow.stops[i].bestGuess = false
+        flow.stops[i].fill = nil
     }
 
     /// Every photo that goes up with the night: its stops' and its own.

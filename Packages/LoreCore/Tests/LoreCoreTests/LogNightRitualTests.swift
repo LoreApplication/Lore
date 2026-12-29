@@ -97,7 +97,10 @@ final class LogNightRitualTests: XCTestCase {
         XCTAssertEqual(BestGuess.standing(["smalls"], rated: ["smalls"]), [])
         XCTAssertEqual(BestGuess.standing(["smalls"], rated: ["pis"]), ["smalls"])
         XCTAssertEqual(BestGuess.label("Smalls"), "Smalls?")
-        XCTAssertEqual(BestGuess.notIt("Smalls"), "Not Smalls?")
+        XCTAssertEqual(BestGuess.change, "Change")
+        // Its own kind first, then the others, three at most.
+        let near: [(String, LoreCore.Category)] = [("Dante", .drinks), ("Lucien", .dinner), ("Insa", .drinks), ("Joe's Pizza", .dinner)]
+        XCTAssertEqual(BestGuess.offered(near, kind: .dinner, of: { $0.1 }).map(\.0), ["Lucien", "Joe's Pizza", "Dante"])
     }
 
     // MARK: The caps

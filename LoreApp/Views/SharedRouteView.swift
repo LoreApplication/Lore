@@ -84,7 +84,14 @@ private struct SharedRouteRow: View {
     var body: some View {
         // The buttons are elements of their own, after the stop.
         VStack(alignment: .leading, spacing: 0) {
-            row
+            if !stop.isPrivatePlace, let map = actions?.onMap(stop) {
+                row.contentShape(Rectangle())
+                    .modifier(NightStopTap(isOn: map.isOn,
+                                           spoken: [display.accessibilityLabel(for: stop), caption].compactMap { $0 }.joined(separator: ", "),
+                                           maps: mapsURL(stop.name, area: stop.area), inset: stacked ? 0 : 96, toggle: map.toggle))
+            } else {
+                row
+            }
             if let actions {
                 SharedRouteStopActions(stop: stop, actions: actions)
                     // Under the stop's name.

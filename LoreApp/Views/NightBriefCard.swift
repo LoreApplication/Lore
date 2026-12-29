@@ -14,7 +14,8 @@ import LoreCore
 // A tap anywhere on the sky opens the night; the photo count opens the photos.
 //
 // It is made for a list you scroll fast: every tile's height is fixed before anything loads, the
-// sky holds still, and the map is one picture (`NightBriefMapImages`) under pins drawn from the
+// sky holds still, only the feed card nearest the middle moves (`NightCardStage`: its photos take
+// turns and its route draws itself once), and the map is one picture (`NightBriefMapImages`) under pins drawn from the
 // stops' places (`NightBriefMap`): never a live MapKit view in a list.
 
 struct NightBriefCard<Footer: View>: View {
@@ -27,15 +28,18 @@ struct NightBriefCard<Footer: View>: View {
     let onOpen: (() -> Void)?
     /// Opens the photos full screen. Nil: the photos are only on the night's page.
     let onPhotos: (() -> Void)?
+    /// In the feed, with nothing open over it: it may move when it's the card nearest the middle.
+    let takesTurns: Bool
     let footer: () -> Footer
 
     init(night: NightBrief, face: NightCardFace? = nil, ownerRef: FriendRef? = nil, onOpen: (() -> Void)? = nil,
-         onPhotos: (() -> Void)? = nil, @ViewBuilder footer: @escaping () -> Footer) {
+         onPhotos: (() -> Void)? = nil, takesTurns: Bool = false, @ViewBuilder footer: @escaping () -> Footer) {
         self.night = night
         self.face = face
         self.ownerRef = ownerRef
         self.onOpen = onOpen
         self.onPhotos = onPhotos
+        self.takesTurns = takesTurns
         self.footer = footer
     }
 
@@ -70,7 +74,7 @@ struct NightBriefCard<Footer: View>: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            NightBriefTiles(night: night, onPhotos: onPhotos)
+            NightBriefTiles(night: night, onPhotos: onPhotos, takesTurns: takesTurns)
             NightBriefWords(night: night, face: face, ownerRef: ownerRef, onOpen: onOpen)
                 .padding(.horizontal, CGFloat(NightSkyV4Layout.cardWordsInset - NightSkyV4Layout.cardPrintInset))
                 .padding(.top, Theme.spaceMD)
@@ -111,13 +115,69 @@ private enum NightBriefInk {
 private struct NightBriefTiles: View {
     let night: NightBrief
     let onPhotos: (() -> Void)?
+    let takesTurns: Bool
+
+    @ObservedObject private var stage = NightCardStage.shared
+    /// Which of `night.turns` is up.
+    @State private var turn = 0
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.tabPageHidden) private var tabPageHidden
+    @Environment(\.tabSky) private var sky
+
+    private func moves(inSight: Bool) -> Bool {
+        NightTurns.moves(inSight: inSight, still: MotionEnv.still, reduceMotion: reduceMotion, lowPower: lowPower,
+                         voiceOver: voiceOver)
+    }
+
+    /// It's this card's turn, and nothing is in front of it.
+    private var isUp: Bool {
+        moves(inSight: takesTurns && stage.active == night.id && !tabPageHidden && sky?.resting != true
+              && scenePhase == .active)
+    }
+
+    /// How much of the route is drawn: all of it, unless this card still has to draw it.
+    private var line: Double { moves(inSight: takesTurns) && !stage.drawn.contains(night.id) ? 0 : 1 }
+
+    private struct Turn: Equatable {
+        let isUp: Bool
+        let index: Int
+    }
 
     var body: some View {
+        tiles
+            .background { if takesTurns { NightCardProbe(id: night.id) } }
+            .task(id: Turn(isUp: isUp, index: turn)) { if isUp { await takeTurn() } }
+            .onDisappear { turn = 0 }
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
+                .receive(on: DispatchQueue.main)) { _ in
+                lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
+    }
+
+    /// Draws the route the first time, then fades to the next photo once it's on this phone and this one
+    /// has had its time. One that won't load leaves this one up.
+    @MainActor
+    private func takeTurn() async {
+        if !stage.drawn.contains(night.id) {
+            withAnimation(.easeInOut(duration: NightTurns.draw)) { stage.draw(night.id) }
+        }
+        let photos = night.turns
+        guard let next = NightTurns.next(after: turn, of: photos.count), let url = URL(string: photos[next]) else { return }
+        let until = Date().addingTimeInterval(NightTurns.hold)
+        guard (try? await PhotoLoader.image(url)) != nil,
+              (try? await Task.sleep(for: .seconds(max(0, until.timeIntervalSinceNow)))) != nil else { return }
+        withAnimation(.easeInOut(duration: NightTurns.fade)) { turn = next }
+    }
+
+    @ViewBuilder private var tiles: some View {
         let tiles = night.tiles
         switch tiles.first {
-        case .photo(let cover)?:
+        case .photo?:
             HStack(spacing: CGFloat(NightBriefLayout.gap)) {
-                lead(cover)
+                lead
                 if tiles.count > 1 {
                     side(tiles[1]).frame(width: CGFloat(NightBriefLayout.sideWidth))
                 }
@@ -134,13 +194,21 @@ private struct NightBriefTiles: View {
         }
     }
 
-    private func lead(_ url: String) -> some View {
-        NightBriefPhoto(url: url)
-            .modifier(NightBriefTileShape())
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(night.photos.count == 1 ? "Photo" : "Photos, \(night.photos.count)")
-            .modifier(NightBriefPhotosAction(onPhotos: onPhotos))
-            .overlay(alignment: .topTrailing) { countChip }
+    /// The photo that's up, over the ones before it, so each fades in over the last and the first is
+    /// there again as they fade out.
+    private var lead: some View {
+        ZStack {
+            ForEach(Array(night.turns.prefix(turn + 1).enumerated()), id: \.offset) { i, url in
+                NightBriefPhoto(url: url)
+                    .zIndex(Double(i))
+                    .transition(.opacity)
+            }
+        }
+        .modifier(NightBriefTileShape())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(night.photos.count == 1 ? "Photo" : "Photos, \(night.photos.count)")
+        .modifier(NightBriefPhotosAction(onPhotos: onPhotos))
+        .overlay(alignment: .topTrailing) { countChip }
     }
 
     /// The photo count, in a 44 pt tap area of its own when it opens the photos. VoiceOver opens
@@ -172,8 +240,53 @@ private struct NightBriefTiles: View {
     }
 
     private var map: some View {
-        NightBriefMapView(pins: night.pins, area: night.area)
+        NightBriefMapView(pins: night.pins, area: night.area, line: line)
             .modifier(NightBriefTileShape())
+    }
+}
+
+/// Which feed card moves: the one nearest the middle, once the feed has rested on it. Only a new answer
+/// redraws anything, never the scroll itself.
+@MainActor
+final class NightCardStage: ObservableObject {
+    static let shared = NightCardStage()
+
+    @Published private(set) var active: String?
+    /// The nights whose route has drawn itself since the app opened.
+    @Published private(set) var drawn: Set<String> = []
+    private var cards: [String: Double] = [:]
+    private var settling: Task<Void, Never>?
+
+    /// How far a card is from the middle (`NightTurns.distance`). Nil: not well on the screen.
+    func report(_ id: String, _ distance: Double?) {
+        guard cards[id] != distance else { return }
+        cards[id] = distance
+        if distance == nil, active == id { active = nil }
+        settling?.cancel()
+        settling = Task { [weak self] in
+            guard (try? await Task.sleep(for: .seconds(NightTurns.settle))) != nil, let self else { return }
+            let next = NightTurns.nearest(self.cards, current: self.active)
+            if next != self.active { self.active = next }
+        }
+    }
+
+    func draw(_ id: String) { drawn.insert(id) }
+}
+
+/// Behind a card's top row: tells the stage where it is.
+private struct NightCardProbe: View {
+    let id: String
+
+    var body: some View {
+        GeometryReader { geo in
+            let frame = geo.frame(in: .global)
+            Color.clear.onChange(of: NightTurns.distance(top: Double(frame.minY), bottom: Double(frame.maxY),
+                                                         screen: Double(UIScreen.main.bounds.height)), initial: true) { _, distance in
+                NightCardStage.shared.report(id, distance)
+            }
+        }
+        .onDisappear { NightCardStage.shared.report(id, nil) }
+        .accessibilityHidden(true)
     }
 }
 
@@ -235,9 +348,8 @@ private struct NightBriefPhoto: View {
 struct NightBriefMapView: View {
     let pins: [NightBriefPin]
     let area: String?
-
-    private static let pinRadius: CGFloat = 11
-    private static let dotRadius: CGFloat = 4.5
+    /// How much of the route is drawn, 0 to 1. The rest of it is there, faint.
+    var line: Double = 1
 
     /// The picture, and the ground it's of: never under another night's pins.
     @State private var map: (of: NightBriefMapImages.Wanted, image: UIImage)?
@@ -257,7 +369,7 @@ struct NightBriefMapView: View {
                 } else {
                     Canvas { context, size in Self.drawGround(&context, size: size) }
                 }
-                Canvas { context, size in drawRoute(&context, size: size) }
+                NightBriefRoute(pins: pins, foot: foot, line: line)
             }
             // The map names its own streets, and Apple's mark sits at its foot.
             .overlay(alignment: .bottomLeading) { if picture == nil { areaLabel } }
@@ -300,15 +412,39 @@ struct NightBriefMapView: View {
         }
         context.stroke(lines, with: .color(NightBriefInk.street), lineWidth: 1.5)
     }
+}
+
+/// The pins and the dots between them. Animatable, so the dots run from stop to stop as `line` grows.
+private struct NightBriefRoute: View, Animatable {
+    let pins: [NightBriefPin]
+    let foot: Double
+    var line: Double
+
+    var animatableData: Double {
+        get { line }
+        set { line = newValue }
+    }
+
+    private static let pinRadius: CGFloat = 11
+    private static let dotRadius: CGFloat = 4.5
+
+    var body: some View {
+        Canvas { context, size in drawRoute(&context, size: size) }
+    }
 
     private func drawRoute(_ context: inout GraphicsContext, size: CGSize) {
         let at = NightBriefMap.points(pins, width: Double(size.width), height: Double(size.height), foot: foot)
             .map { CGPoint(x: $0.x, y: $0.y) }
         if at.count > 1 {
-            var route = Path()
-            route.addLines(at)
-            context.stroke(route, with: .color(faceliftRGB(FaceliftPalette.pastel[0].hex)),
-                           style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [0.5, 7]))
+            let ink = faceliftRGB(FaceliftPalette.pastel[0].hex)
+            func stroke(_ points: [CGPoint], _ color: Color) {
+                var route = Path()
+                route.addLines(points)
+                context.stroke(route, with: .color(color), style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [0.5, 7]))
+            }
+            if line < 1 { stroke(at, ink.opacity(0.35)) }
+            stroke(RouteTrim.points(at.map { CirclePoint(x: Double($0.x), y: Double($0.y)) },
+                                    head: line * Double(at.count - 1)).map { CGPoint(x: $0.x, y: $0.y) }, ink)
         }
         for (i, point) in at.enumerated() {
             let numbered = NightBriefMap.isNumbered(i, of: at.count)
@@ -605,7 +741,7 @@ extension NightBrief {
                       NightBriefStop(name: $0.name, subtype: $0.subtype, minutes: $0.timeMinutes, area: $0.area,
                                      latitude: $0.latitude, longitude: $0.longitude)
                   },
-                  photos: post.photosCoverFirst,
+                  photos: post.photosCoverFirst, picked: post.topPicks,
                   score: NightSkyV4Words.score(chip, isOwn: FeedPostCard.isOwn(post)))
     }
 

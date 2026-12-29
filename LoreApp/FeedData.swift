@@ -73,6 +73,8 @@ struct FeedPost: Identifiable {
     /// The night's cover photo (`NightCover`): the one its owner chose, else the starred stop's
     /// first photo, else the first photo. Nil with no photos.
     var coverURL: String? = nil
+    /// The photos its owner picked for the top of the night (`NightCover.picked`). Empty: none.
+    var topPicks: [String] = []
     /// Where the night sits among its owner's nights (1 is their best), when known. The cover's
     /// chip shows "#1 · 9.6" for 1 to 3 (`FeedCoverChips`), and only the score otherwise or
     /// when it isn't known. Only the screenshot fixtures set it here; live cards get their rank from
@@ -99,6 +101,9 @@ struct FeedPost: Identifiable {
         return own + friendPhotoURLs.filter { !own.contains($0) }
     }
 
+    /// The ones that take turns at the top of the night.
+    var topPhotos: [String] { NightTurns.photos(photosCoverFirst, picked: topPicks) }
+
     /// Every photo its owner put on the night, each stop's in stop order then the whole-night ones,
     /// with the cover first.
     var ownPhotosCoverFirst: [String] {
@@ -119,6 +124,13 @@ extension Array where Element == String {
     /// starts with who added it.
     mutating func removeNightPhotos(addedBy people: Set<String>) {
         removeAll { Self.isNightPhoto($0, addedBy: people) }
+    }
+
+    /// Who added these night photos (lowercased ids), each once, in the photos' order.
+    var nightPhotoAdders: [String] {
+        var seen = Set<String>()
+        return compactMap { StorageObjectRef.path($0, bucket: "night-photos")?.split(separator: "/").first?.lowercased() }
+            .filter { seen.insert($0).inserted }
     }
 
     func hasNightPhotos(addedBy people: Set<String>) -> Bool {
@@ -155,6 +167,7 @@ extension Array where Element == FeedPost {
             self[i].friendPhotoURLs = links.links(for: self[i].friendPhotoURLs)
             // The cover is found among the photos by its link, so it has to move with them.
             self[i].coverURL = self[i].coverURL.flatMap { links.link(for: $0) }
+            self[i].topPicks = links.links(for: self[i].topPicks)
             for s in self[i].stops.indices {
                 self[i].stops[s].photoURLs = links.links(for: self[i].stops[s].photoURLs)
             }
@@ -192,8 +205,8 @@ extension SBNight {
             return FeedTaggedFriend(id: userId, username: user.username, avatarURL: user.avatarUrl)
         }
         // Photos are oldest first (the feed orders the embed by created_at).
-        let cover = NightCover.cover(in: photos.map { NightPhotoRef(id: $0.id, url: $0.url, stopId: $0.stopId) },
-                                     chosen: coverPhotoId,
+        let refs = photos.map { NightPhotoRef(id: $0.id, url: $0.url, stopId: $0.stopId) }
+        let cover = NightCover.cover(in: refs, chosen: coverPhotoId,
                                      starredStopIds: sorted.filter(\.highlight).compactMap(\.id))
         var post = FeedPost(id: id, who: who, initials: initial,
                         avatarURL: users?.avatarUrl,
@@ -204,6 +217,7 @@ extension SBNight {
                         rankContext: rankCtx,
                         comments: 0, ownerId: userId, nightDate: date, nightId: id)
         post.coverURL = cover?.url
+        post.topPicks = NightCover.picked(in: refs, chosen: coverPhotoId, picks: topPhotoIds).map(\.url)
         post.friendPhotoURLs = friendPhotoURLs
         post.rankPosition = FriendRank.position(rankIndex: rankIndex)
         post.onlyMe = visibility == "private"

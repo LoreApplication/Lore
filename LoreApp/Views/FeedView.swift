@@ -1578,7 +1578,8 @@ struct FeedPostCard: View {
                        // The face and the name open the author's profile.
                        ownerRef: Self.authorRef(post),
                        onOpen: night.moment == nil ? nil : { setExpanded(true, haptic: true) },
-                       onPhotos: { FaceliftHaptics.play(.open); showPhotos = true }) {
+                       onPhotos: { FaceliftHaptics.play(.open); showPhotos = true },
+                       takesTurns: !expanded && !showPhotos) {
             FeedNightFooter(post: $post, showScore: showScore, compact: true)
         }
         .modifier(NightSkyZoomSource(id: post.id, namespace: zoom))
@@ -1978,6 +1979,10 @@ struct FeedNightSkyPage: View {
     let onClose: () -> Void
 
     @State private var pager: PhotoPage?
+    /// The others' takes show, so what everyone agrees on may too.
+    @State private var takesOpen = false
+    /// The stop picked in the list and shown on the map, by its place in the night.
+    @State private var pickedStop: String?
     @State private var showShareCard = false
     /// The night as a plan of yours, over the page.
     @State private var trying: WeekDraft?
@@ -2004,18 +2009,41 @@ struct FeedNightSkyPage: View {
 
     private var photos: [String] { post.photosCoverFirst }
 
+    private func open(photo url: String) {
+        guard let index = photos.firstIndex(of: url) else { return }
+        FaceliftHaptics.play(.open)
+        pager = PhotoPage(index: index)
+    }
+
+    /// Whose names are on this page already: you, whose night it is, and who was tagged.
+    private var knownPeople: [NightPhotoPerson] {
+        var out: [NightPhotoPerson] = []
+        if let me = SupabaseAPI.shared.userId {
+            out.append(NightPhotoPerson(id: me, name: "You", avatarURL: MyNightsSnapshot.shared.avatarURL))
+        }
+        if let owner = post.ownerId, post.who != "someone" {
+            out.append(NightPhotoPerson(id: owner, name: post.who, avatarURL: post.avatarURL))
+        }
+        return out + post.tagged.map { NightPhotoPerson(id: $0.id, name: $0.username, avatarURL: $0.avatarURL) }
+    }
+
+    /// The stops the list has (`NightSkyV4Stops.rows`), so the map's numbers are the list's.
+    private var namedStops: [FeedStop] {
+        post.stops.filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
     /// The stops for the map: someone's place never has a spot on it.
     private var mapStops: [Venue] {
-        post.stops.enumerated().map { i, stop in
+        namedStops.enumerated().map { i, stop in
             let spot = PrivatePlace.coordinates(subtype: stop.subtype, latitude: stop.latitude, longitude: stop.longitude)
-            return Venue(id: "\(i)", name: stop.name, category: stop.category, eveningId: post.id,
+            return Venue(id: "\(i)", name: stop.name, category: stop.category, eveningId: post.id, subtype: stop.subtype,
                          latitude: spot.latitude, longitude: spot.longitude)
         }
     }
 
     /// The first photo from each stop, for its pin.
     private var mapPhotos: [String: String] {
-        post.stops.enumerated().reduce(into: [:]) { out, stop in out["\(stop.offset)"] = stop.element.photoURLs.first }
+        namedStops.enumerated().reduce(into: [:]) { out, stop in out["\(stop.offset)"] = stop.element.photoURLs.first }
     }
 
     private var stopRows: [NightSkyV4Stop] {
@@ -2025,7 +2053,7 @@ struct FeedNightSkyPage: View {
     }
 
     var body: some View {
-        NightSkyPageFrame(title: post.title, onClose: onClose) {
+        NightSkyPageFrame(title: post.title, showsMap: pickedStop, onClose: onClose) {
             shareButton
         } content: { safeTop in
             column(safeTop: safeTop)
@@ -2072,13 +2100,14 @@ struct FeedNightSkyPage: View {
         VStack(alignment: .leading, spacing: 0) {
             FeedNightSkyHeader(post: post, showScore: showScore, moment: moment,
                                safeTop: safeTop,
-                               onPhoto: { FaceliftHaptics.play(.open); pager = PhotoPage(index: 0) })
+                               paused: pager != nil, onPhoto: open(photo:))
             // Tagged on it: your take in one tap, before any scrolling. Your own: your friends' takes.
             if let nightId = post.nightId, post.isServerNight {
                 NightTakesPanel(nightId: nightId,
                                 role: NightTakes.role(viewerId: SupabaseAPI.shared.userId, ownerId: post.ownerId,
                                                       taggedIds: post.tagged.map(\.id)),
-                                hasRanked: RankedCopies.copy(of: nightId) != nil, topPadding: Theme.spaceLG)
+                                hasRanked: YourSide.isRanked(copy: RankedCopies.copy(of: nightId), in: MyNightsSnapshot.shared.db),
+                                topPadding: Theme.spaceLG, onOpen: { takesOpen = $0 })
                     .padding(.horizontal, Self.cardEdge)
             }
             if let plan = tryPlan {
@@ -2090,7 +2119,7 @@ struct FeedNightSkyPage: View {
                 .padding(.horizontal, Self.textEdge - CGFloat(SpruceCard.textInset))
                 .padding(.top, Theme.spaceXS)
             // The route on its map, as your own night's page has it.
-            if let nightId = post.nightId, post.isServerNight {
+            if takesOpen, let nightId = post.nightId, post.isServerNight {
                 NightFavoriteSection(nightId: nightId,
                                      role: NightTakes.role(viewerId: SupabaseAPI.shared.userId, ownerId: post.ownerId,
                                                            taggedIds: post.tagged.map(\.id)),
@@ -2099,20 +2128,25 @@ struct FeedNightSkyPage: View {
             }
             if NightRouteMapCard.hasPlaces(mapStops) {
                 NightRouteMapCard(stops: mapStops, drawn: MotionEnv.still, nightId: post.nightId ?? post.id,
-                                  photos: mapPhotos)
+                                  photos: mapPhotos, selected: $pickedStop)
+                    .nightMapAnchor(barBottom: safeTop + CGFloat(NightHeaderChrome.barHeight))
                     .padding(.horizontal, Self.cardEdge)
                     .padding(.top, Theme.spaceLG)
             }
-            FeedNightSkyStops(rows: stopRows)
+            FeedNightSkyStops(rows: stopRows, onMap: Set(mapStops.filter(NightRouteMapCard.shows).map(\.id)),
+                              picked: $pickedStop)
                 .padding(.horizontal, Self.cardEdge)
                 .padding(.top, Theme.spaceXL)
             if let link {
                 NightLinkAsk(model: link, viewerId: SupabaseAPI.shared.userId)
                     .padding(.horizontal, Self.textEdge)
             }
-            FeedNightSkyPhotos(urls: photos, includesOthers: !post.friendPhotoURLs.isEmpty)
-                .padding(.horizontal, Self.textEdge)
-                .padding(.top, Theme.spaceXL)
+            if photos.count > 1 || !post.friendPhotoURLs.isEmpty {
+                NightPhotosGrid(urls: photos, includesOthers: !post.friendPhotoURLs.isEmpty, known: knownPeople,
+                                onOpen: open(photo:))
+                    .padding(.horizontal, Self.textEdge)
+                    .padding(.top, Theme.spaceXL)
+            }
         }
         .padding(.bottom, Theme.spaceXL * 2)
     }
@@ -2133,6 +2167,8 @@ struct FeedNightSkyPage: View {
 /// `.tracksNightTitle()` reach it. `content` is given the height of the status bar.
 struct NightSkyPageFrame<Trailing: View, Content: View>: View {
     let title: String
+    /// The stop shown on the page's map: picking one brings the map into view.
+    let showsMap: String?
     let onClose: () -> Void
     @ViewBuilder let trailing: () -> Trailing
     @ViewBuilder let content: (CGFloat) -> Content
@@ -2140,9 +2176,10 @@ struct NightSkyPageFrame<Trailing: View, Content: View>: View {
     /// every scrolled frame, and storing it redrew the whole page each time.
     @State private var chrome = NightHeaderChrome.state(titleMinY: 10_000, titleMaxY: 10_000, barBottom: 0)
 
-    init(title: String, onClose: @escaping () -> Void, @ViewBuilder trailing: @escaping () -> Trailing,
+    init(title: String, showsMap: String? = nil, onClose: @escaping () -> Void, @ViewBuilder trailing: @escaping () -> Trailing,
          @ViewBuilder content: @escaping (CGFloat) -> Content) {
         self.title = title
+        self.showsMap = showsMap
         self.onClose = onClose
         self.trailing = trailing
         self.content = content
@@ -2152,15 +2189,18 @@ struct NightSkyPageFrame<Trailing: View, Content: View>: View {
         GeometryReader { outer in
             let safeTop = outer.safeAreaInsets.top
             let barBottom = safeTop + CGFloat(NightHeaderChrome.barHeight)
-            ScrollView {
-                content(safeTop)
-            }
-            .coordinateSpace(name: NightSkyPage.scrollSpace)
-            .ignoresSafeArea(edges: .top)
-            .onPreferenceChange(NightTitleFrameKey.self) { frame in
-                let next = NightHeaderChrome.state(titleMinY: Double(frame.minY), titleMaxY: Double(frame.maxY),
-                                                   barBottom: Double(barBottom))
-                if next != chrome { chrome = next }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    content(safeTop)
+                }
+                .coordinateSpace(name: NightSkyPage.scrollSpace)
+                .ignoresSafeArea(edges: .top)
+                .onPreferenceChange(NightTitleFrameKey.self) { frame in
+                    let next = NightHeaderChrome.state(titleMinY: Double(frame.minY), titleMaxY: Double(frame.maxY),
+                                                       barBottom: Double(barBottom))
+                    if next != chrome { chrome = next }
+                }
+                .bringsMapIntoView(showsMap, with: proxy)
             }
             .overlay(alignment: .top) {
                 NightSkyPageBar(title: title, state: chrome, width: outer.size.width, onClose: onClose,
@@ -2230,13 +2270,14 @@ struct NightSkyPageBlock<Content: View>: View {
     }
 }
 
-/// A feed night's sky block: the print (a tap opens the photos), then the words.
+/// A feed night's sky block: the print (its top photos in turn; a tap opens them), then the words.
 private struct FeedNightSkyHeader: View {
     let post: FeedPost
     let showScore: Bool
     let moment: NightSkyMoment
     let safeTop: CGFloat
-    let onPhoto: () -> Void
+    let paused: Bool
+    let onPhoto: (String) -> Void
 
     var body: some View {
         let sky = NightSkyCache.sky(moment)
@@ -2249,14 +2290,9 @@ private struct FeedNightSkyHeader: View {
     }
 
     @ViewBuilder private var printBlock: some View {
-        if let cover = post.photosCoverFirst.first {
-            Button(action: onPhoto) {
-                NightSkyPrint(radius: CGFloat(NightSkyV4Layout.pagePrintRadius)) { ProfilePhoto(url: cover) }
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 8)
-            .accessibilityLabel("Cover photo")
-            .accessibilityHint("Opens the photos")
+        if !post.topPhotos.isEmpty {
+            NightTopPhotos(urls: post.topPhotos, paused: paused, onOpen: onPhoto)
+                .padding(.top, 8)
         }
     }
 
@@ -2325,6 +2361,9 @@ struct FeedNightSkyStops: View {
     let rows: [NightSkyV4Stop]
     /// Each stop opens in Maps. Not on a night's public version.
     var opensMaps = true
+    /// The stops on the page's map (0 is the first): a tap shows one there instead.
+    var onMap: Set<String> = []
+    var picked: Binding<String?> = .constant(nil)
 
     var body: some View {
         if !rows.isEmpty {
@@ -2332,7 +2371,11 @@ struct FeedNightSkyStops: View {
                 FaceliftSectionLabel(title: NightSkyV4Words.stopsTitle, trailing: NightSkyV4Stops.countLabel(rows.count))
                     .padding(.horizontal, 8)
                 VStack(spacing: 0) {
-                    ForEach(rows) { row in FeedNightSkyStopRow(row: row, opensMaps: opensMaps) }
+                    ForEach(rows) { row in
+                        let id = "\(row.number - 1)"
+                        FeedNightSkyStopRow(row: row, opensMaps: opensMaps, isPicked: picked.wrappedValue == id,
+                                            onPick: onMap.contains(id) ? { picked.wrappedValue = picked.wrappedValue == id ? nil : id } : nil)
+                    }
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 6)
@@ -2342,10 +2385,13 @@ struct FeedNightSkyStops: View {
     }
 }
 
-/// One stop on the timeline. A tap opens it in Maps; someone's place has nothing to open.
+/// One stop on the timeline. A tap shows it on the page's map, or opens Maps when it isn't on one;
+/// someone's place has nothing to show.
 private struct FeedNightSkyStopRow: View {
     let row: NightSkyV4Stop
     let opensMaps: Bool
+    var isPicked = false
+    var onPick: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .caption) private var dotSize: CGFloat = CGFloat(NightSkyV4Stops.dotSize)
 
@@ -2357,12 +2403,18 @@ private struct FeedNightSkyStopRow: View {
         if row.isPrivate || !opensMaps {
             line.accessibilityElement(children: .combine)
                 .accessibilityLabel(row.spoken)
+                .overlay(alignment: .bottom) { hairline }
+        } else if let onPick {
+            line.modifier(NightStopTap(isOn: isPicked, spoken: row.spoken, maps: mapsURL(row.name, area: row.area),
+                                       inset: dotSize + 14, rail: row.isLast ? .clear : Facelift.Colors.fill, toggle: onPick))
+                .overlay(alignment: .bottom) { hairline }
         } else {
             Link(destination: mapsURL(row.name, area: row.area)) { line }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(row.spoken)
                 .accessibilityHint("Opens in Maps")
+                .overlay(alignment: .bottom) { hairline }
         }
     }
 
@@ -2373,17 +2425,23 @@ private struct FeedNightSkyStopRow: View {
         }
         .frame(minHeight: CGFloat(NightSkyV4Stops.rowMinHeight))
         .background(alignment: .leading) { rail }
-        .overlay(alignment: .bottom) { hairline }
         .contentShape(Rectangle())
     }
 
-    /// The numbered dot: on `fill`, or filled with the text color on the last stop.
+    /// The numbered dot: on `fill`, filled with the text color on the last stop, or in the pin's pastel
+    /// while it's the one on the map.
     private var dot: some View {
         Text("\(row.number)")
             .font(Self.numberFont)
-            .foregroundColor(row.isLast ? Facelift.Colors.background : Facelift.Colors.text)
+            .foregroundColor(isPicked ? Facelift.Colors.ink : row.isLast ? Facelift.Colors.background : Facelift.Colors.text)
             .frame(width: dotSize, height: dotSize)
-            .background(row.isLast ? Facelift.Colors.text : Facelift.Colors.fill, in: Circle())
+            .background {
+                if isPicked {
+                    FaceliftAccentGround(shape: Circle())
+                } else {
+                    Circle().fill(row.isLast ? Facelift.Colors.text : Facelift.Colors.fill)
+                }
+            }
             .accessibilityHidden(true)
     }
 
@@ -2437,24 +2495,6 @@ private struct FeedNightSkyStopRow: View {
             Rectangle().fill(Facelift.Colors.line)
                 .frame(height: 1)
                 .padding(.leading, dotSize + 14)
-        }
-    }
-}
-
-/// The night's photos under the stops, when there is more than the print. A tap opens them full
-/// screen (`NightThumbsRow`).
-private struct FeedNightSkyPhotos: View {
-    let urls: [String]
-    /// Some are from someone else's side of the night (`FeedPost.friendPhotoURLs`), and it says so.
-    let includesOthers: Bool
-
-    var body: some View {
-        if urls.count > 1 || includesOthers {
-            VStack(alignment: .leading, spacing: Theme.spaceMD) {
-                FaceliftSectionLabel(title: "Photos", trailing: "\(urls.count)")
-                NightThumbsRow(urls: urls)
-                if includesOthers { OthersPhotosNote() }
-            }
         }
     }
 }

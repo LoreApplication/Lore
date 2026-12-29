@@ -495,6 +495,297 @@ struct PhotoStrip: View {
     }
 }
 
+/// The photo at the top of a night's page: up to three take turns, each fading into the next, with dots
+/// under them. A swipe picks one and it stays; a tap opens the photos on it. The dots sit in the page's
+/// gap, so nothing moves when the photos arrive.
+struct NightTopPhotos: View {
+    let urls: [String]
+    var radius = CGFloat(NightSkyV4Layout.pagePrintRadius)
+    var aspect = CGFloat(NightSkyV4Layout.printAspect)
+    /// The photos are open over the page.
+    var paused = false
+    /// "Cover photo", or "Photo" while that isn't known.
+    var firstLabel = "Cover photo"
+    let onOpen: (String) -> Void
+
+    @State private var index = 0
+    /// The one the clock turned to. Any other `index` is a swipe, and ends the turns.
+    @State private var turned = 0
+    /// The photo that just left, fading out over the one that took its place.
+    @State private var leaving: String?
+    @State private var fade = 0.0
+    @State private var inSight = false
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var isUp: Bool {
+        index == turned && NightTurns.moves(inSight: inSight && !paused && scenePhase == .active, still: MotionEnv.still,
+                                            reduceMotion: reduceMotion, lowPower: lowPower, voiceOver: voiceOver)
+    }
+
+    private struct Turn: Equatable {
+        let isUp: Bool
+        let index: Int
+        let count: Int
+    }
+
+    var body: some View {
+        NightSkyPrint(radius: radius, aspect: aspect) {
+            if urls.count > 1 {
+                TabView(selection: $index) {
+                    ForEach(urls.indices, id: \.self) { i in photo(i).tag(i) }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .overlay {
+                    if let leaving {
+                        ProfilePhoto(url: leaving).opacity(fade).allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
+            } else if !urls.isEmpty {
+                photo(0)
+            }
+        }
+        .overlay(alignment: .bottom) { dots }
+        .background {
+            GeometryReader { geo in
+                let frame = geo.frame(in: .global)
+                Color.clear.onChange(of: NightTurns.distance(top: Double(frame.minY), bottom: Double(frame.maxY),
+                                                             screen: Double(UIScreen.main.bounds.height)) != nil,
+                                     initial: true) { _, seen in inSight = seen }
+            }
+        }
+        .task(id: Turn(isUp: isUp, index: index, count: urls.count)) { if isUp { await takeTurn() } }
+        .onChange(of: urls.count) { _, count in
+            if index >= count { (index, turned) = (0, 0) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
+            .receive(on: DispatchQueue.main)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+    }
+
+    private func photo(_ i: Int) -> some View {
+        Button { onOpen(urls[i]) } label: {
+            ProfilePhoto(url: urls[i]).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(i == 0 ? firstLabel : "Photo \(i + 1) of \(urls.count)")
+        .accessibilityHint("Opens the photos")
+    }
+
+    @ViewBuilder private var dots: some View {
+        if urls.count > 1 {
+            HStack(spacing: 7) {
+                ForEach(urls.indices, id: \.self) { i in
+                    Circle().fill(Color.white.opacity(i == index ? 0.95 : 0.35)).frame(width: 6, height: 6)
+                }
+            }
+            .animation(.easeInOut(duration: 0.3), value: index)
+            .offset(y: 13)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// The next photo, once it's on this phone and this one has had its time. The one leaving is laid
+    /// over the pages first, so they change out of sight under it and only a fade shows.
+    @MainActor
+    private func takeTurn() async {
+        let until = Date().addingTimeInterval(NightTurns.hold)
+        guard let next = NightTurns.next(after: index, of: urls.count), let url = URL(string: urls[next]),
+              (try? await PhotoLoader.image(url)) != nil,
+              (try? await Task.sleep(for: .seconds(max(0, until.timeIntervalSinceNow)))) != nil else { return }
+        leaving = urls[index]
+        fade = 1
+        guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { fade = 0; return }
+        turned = next
+        index = next
+        withAnimation(.easeInOut(duration: NightTurns.fade)) { fade = 0 }
+    }
+}
+
+/// "Pick your top 3" on your own night: a tap numbers a photo, in the order they take turns at the top.
+struct NightTopPicker: View {
+    let nightId: String
+    /// The night's own photos that can be picked.
+    let photos: [NightPhotoRef]
+    @ObservedObject var store = NightCoverStore.shared
+    /// Photo ids, in order.
+    @State var picks: [String]
+    @State private var saving = false
+    @State private var failed = false
+    @Environment(\.dismiss) private var dismiss
+
+    static let title = "Pick your top 3"
+    static let sub = "They take turns at the top of your night."
+    private static let pink = faceliftRGB(FaceliftPalette.pastel[0].hex)
+
+    var body: some View {
+        ScreenWithActions {
+            VStack(alignment: .leading, spacing: 0) {
+                StepHeader(title: Self.title, sub: Self.sub, onClose: { dismiss() })
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.spaceMD), count: 2),
+                          spacing: Theme.spaceMD) {
+                    ForEach(Array(photos.enumerated()), id: \.offset) { i, photo in
+                        if let id = photo.id { tile(id, photo.url, number: i + 1) }
+                    }
+                }
+                .padding(.bottom, Theme.spaceLG)
+            }
+        } actions: {
+            VStack(spacing: Theme.spaceSM) {
+                if failed {
+                    Text(SupabaseAPI.topPhotosNotSaved)
+                        .font(Theme.caption).foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                PrimaryButton(title: "Done", disabled: picks.isEmpty || saving, busy: saving, action: save)
+            }
+        }
+        .padding(18)
+        .background(Theme.background.ignoresSafeArea())
+        .failureHaptic(failed ? SupabaseAPI.topPhotosNotSaved : nil)
+    }
+
+    private func tile(_ id: String, _ url: String, number: Int) -> some View {
+        let at = picks.firstIndex(of: id)
+        let full = at == nil && picks.count >= NightTurns.most
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return Button {
+            FaceliftHaptics.selection()
+            failed = false
+            picks = NightTurns.toggled(id, in: picks)
+        } label: {
+            Color.clear
+                .aspectRatio(5.0 / 6.0, contentMode: .fit)
+                .overlay { ProfilePhoto(url: url, tile: 220) }
+                .clipShape(shape)
+                .overlay { if at != nil { shape.strokeBorder(Self.pink, lineWidth: 3) } }
+                .overlay(alignment: .topTrailing) { badge(at).padding(Theme.spaceSM) }
+                .opacity(full ? 0.5 : 1)
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .disabled(full || saving)
+        .accessibilityLabel("Photo \(number) of \(photos.count)")
+        .accessibilityValue(at.map { "Number \($0 + 1)" } ?? "")
+        .accessibilityAddTraits(at == nil ? [] : .isSelected)
+    }
+
+    @ViewBuilder private func badge(_ at: Int?) -> some View {
+        if let at {
+            Text("\(at + 1)")
+                .font(.system(size: 15, weight: .bold)).foregroundColor(Facelift.Colors.ink)
+                .frame(width: 28, height: 28)
+                .background(Self.pink, in: Circle())
+        } else {
+            Circle().strokeBorder(.white, lineWidth: 2).frame(width: 26, height: 26)
+                .shadow(color: .black.opacity(0.4), radius: 2)
+        }
+    }
+
+    private func save() {
+        FaceliftHaptics.answer()
+        saving = true
+        failed = false
+        Task {
+            let saved = await store.setPicks(nightId: nightId, photoIds: picks)
+            saving = false
+            if saved { return dismiss() }
+            failed = true
+            // Said here, so the photos don't say it again later.
+            if let notice = store.notice { store.dismiss(notice) }
+        }
+    }
+}
+
+/// Someone whose photos are on a night, as the page already knows them.
+struct NightPhotoPerson: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let avatarURL: String?
+
+    /// The people who added `photos`, in the photos' order. Someone the page has no name for is left out:
+    /// nothing is asked for it.
+    static func of(_ photos: [String], known: [NightPhotoPerson]) -> [NightPhotoPerson] {
+        let byId = Dictionary(known.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        return photos.nightPhotoAdders.compactMap { byId[$0] }
+    }
+}
+
+/// The night's photos on its page, two across: the first six, then all of them. Under them, who added
+/// them, when some are from someone else's side of the night.
+struct NightPhotosGrid: View {
+    let urls: [String]
+    /// Some are from someone else's side of the night.
+    let includesOthers: Bool
+    /// Everyone the page can name.
+    var known: [NightPhotoPerson] = []
+    /// "Add yours", on your own night.
+    var onAdd: (() -> Void)?
+    let onOpen: (String) -> Void
+    @State private var showsAll = false
+    @ScaledMetric(relativeTo: .footnote) private var face: CGFloat = 26
+
+    static let first = 6
+
+    static func title(includesOthers: Bool) -> String { includesOthers ? "Everyone's photos" : "Photos" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
+                FaceliftSectionLabel(title: Self.title(includesOthers: includesOthers),
+                                     trailing: onAdd == nil ? "\(urls.count)" : nil)
+                if let onAdd { TextLinkButton(title: "Add yours", action: onAdd) }
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.spaceSM), count: 2),
+                      spacing: Theme.spaceSM) {
+                ForEach(Array(urls.prefix(showsAll ? urls.count : Self.first).enumerated()), id: \.offset) { i, url in
+                    tile(i, url)
+                }
+            }
+            if urls.count > Self.first, !showsAll {
+                TextLinkButton(title: "See all \(urls.count)") { showsAll = true }
+            }
+            if includesOthers { addedBy }
+        }
+    }
+
+    private func tile(_ i: Int, _ url: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return Button { onOpen(url) } label: {
+            Color.clear
+                .aspectRatio(5.0 / 6.0, contentMode: .fit)
+                .overlay { ProfilePhoto(url: url, tile: 220) }
+                .clipShape(shape)
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Photo \(i + 1) of \(urls.count)")
+    }
+
+    @ViewBuilder private var addedBy: some View {
+        let people = NightPhotoPerson.of(urls, known: known)
+        if !people.isEmpty {
+            WrapHStack(spacing: Theme.spaceMD) {
+                ForEach(people) { person in
+                    HStack(spacing: Theme.spaceSM) {
+                        PastelFaceView(key: person.id, name: person.name, photoURL: person.avatarURL, size: min(face, 44))
+                        Text(person.name).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Added by " + people.map(\.name).joined(separator: ", "))
+        }
+        // Someone here can't be named.
+        if people.count < urls.nightPhotoAdders.count || people.isEmpty { OthersPhotosNote() }
+    }
+}
+
 struct PhotoPage: Identifiable {
     let index: Int
     var id: Int { index }
@@ -766,7 +1057,10 @@ struct CoverNotice: Identifiable, Equatable {
 /// and before Profile has loaded. Cleared on log out.
 @MainActor
 final class NightCoverStore: ObservableObject {
-    static let shared = NightCoverStore(defaults: .standard, userId: { SupabaseAPI.shared.userId })
+    static let shared = NightCoverStore(
+        fetchPicks: { night in await SupabaseAPI.shared.fetchTopPhotoIds(nightIds: [night]).map { $0[night] ?? [] } },
+        savePicks: { try await SupabaseAPI.shared.setTopPhotos(nightId: $0, photoIds: $1) },
+        defaults: .standard, userId: { SupabaseAPI.shared.userId })
 
     @Published private(set) var choices = CoverChoices()
     @Published private(set) var notice: CoverNotice? = nil
@@ -774,6 +1068,13 @@ final class NightCoverStore: ObservableObject {
     /// applied): the controls hide and every night keeps the default cover.
     @Published private(set) var available = true
 
+    /// The picks for the top of each night (`nights.top_photo_ids`), by lowercased night id.
+    @Published private(set) var picks: [String: [String]] = [:]
+    /// True once the server has answered about them. Until its column is there, only the cover is offered.
+    @Published private(set) var picksAvailable = false
+
+    private let fetchPicks: (String) async -> [String]?
+    private let savePicks: (String, [String]) async throws -> Void
     private let save: (String, String) async throws -> Void
     private let fetch: ([String]) async -> [String: String]?
     private let columnMissing: () -> Bool
@@ -791,11 +1092,15 @@ final class NightCoverStore: ObservableObject {
     init(save: @escaping (String, String) async throws -> Void = { try await SupabaseAPI.shared.setCoverPhoto(nightId: $0, photoId: $1) },
          fetch: @escaping ([String]) async -> [String: String]? = { await SupabaseAPI.shared.fetchCoverPhotoIds(nightIds: $0) },
          columnMissing: @escaping () -> Bool = { SupabaseAPI.shared.coverColumnMissing },
+         fetchPicks: @escaping (String) async -> [String]? = { _ in nil },
+         savePicks: @escaping (String, [String]) async throws -> Void = { _, _ in },
          defaults: UserDefaults? = nil,
          userId: @escaping () -> String? = { nil }) {
         self.save = save
         self.fetch = fetch
         self.columnMissing = columnMissing
+        self.fetchPicks = fetchPicks
+        self.savePicks = savePicks
         self.defaults = defaults
         self.userId = userId
         restoreIfNeeded()
@@ -847,6 +1152,30 @@ final class NightCoverStore: ObservableObject {
     /// sent. Returns whether it saved.
     @discardableResult
     func setCover(nightId: String, photoId: String) async -> Bool {
+        await choose(nightId: nightId, photoId: photoId) { try await self.save(nightId, photoId) }
+    }
+
+    /// One night's picks, for its own page. A tap still on its way keeps showing.
+    func loadPicks(nightId: String) async {
+        guard isServerUUID(nightId), let found = await fetchPicks(nightId.lowercased()) else { return }
+        picksAvailable = true
+        if !choices.isSaving(nightId) { picks[nightId.lowercased()] = found }
+    }
+
+    func picks(for nightId: String) -> [String] { picks[nightId.lowercased()] ?? [] }
+
+    /// Puts these photos, in order, at the top of the night, the first as its cover. Shows at once and
+    /// goes back if the save fails, as `setCover` does.
+    func setPicks(nightId: String, photoIds: [String]) async -> Bool {
+        guard picksAvailable, let first = photoIds.first else { return false }
+        let night = nightId.lowercased(), before = picks[night]
+        picks[night] = photoIds
+        let saved = await choose(nightId: nightId, photoId: first) { try await self.savePicks(nightId, photoIds) }
+        if !saved, picks[night] == photoIds { picks[night] = before }
+        return saved
+    }
+
+    private func choose(nightId: String, photoId: String, send: @escaping () async throws -> Void) async -> Bool {
         guard let edit = choices.begin(nightId: nightId, photoId: photoId) else { return false }
         notice = nil
         let earlier = writes[edit.nightId]
@@ -856,7 +1185,7 @@ final class NightCoverStore: ObservableObject {
             // A newer tap, or a log out, while it waited.
             guard self.choices.isLatest(edit), self.signedInKey == me else { return false }
             do {
-                try await self.save(nightId, photoId)
+                try await send()
                 return true
             } catch {
                 // A failed request is already reported by `SupabaseAPI.send`.
@@ -883,6 +1212,8 @@ final class NightCoverStore: ObservableObject {
     /// Log out: the next account starts with no covers known, and nothing is kept on the phone.
     func removeAll() {
         choices = CoverChoices()
+        picks = [:]
+        picksAvailable = false
         notice = nil
         available = true
         restoredFor = nil

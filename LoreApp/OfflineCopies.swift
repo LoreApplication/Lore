@@ -98,6 +98,7 @@ enum OfflineCopies {
 struct SavedNight: Codable {
     private var night: SBNight
     private let cover: String?
+    private let topPhotos: [String]?
     /// The others' photos of the same shared night (`SBNight.friendPhotoURLs`), kept apart here too.
     private var friendPhotos: [String]?
 
@@ -108,6 +109,7 @@ struct SavedNight: Codable {
         }
         self.night = night
         cover = night.coverPhotoId
+        topPhotos = night.topPhotoIds
         friendPhotos = night.friendPhotoURLs.compactMap { StorageObjectRef.path($0, bucket: "night-photos") }
     }
 
@@ -116,6 +118,7 @@ struct SavedNight: Codable {
     func night(base: String) -> SBNight {
         var out = night
         out.coverPhotoId = cover
+        out.topPhotoIds = topPhotos ?? []
         out.nightPhotos = night.nightPhotos?.map {
             SBPhotoRow(url: StorageObjectRef.publicURL($0.url, bucket: "night-photos", base: base), stopId: $0.stopId, id: $0.id)
         }

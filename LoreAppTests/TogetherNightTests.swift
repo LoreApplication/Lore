@@ -149,3 +149,51 @@ final class TogetherNightTests: XCTestCase {
         }
     }
 }
+
+/// A stop picked in a night's list, shown on its map. Offline.
+@MainActor
+final class NightStopOnMapTests: XCTestCase {
+    private func venue(_ id: String, _ latitude: Double?, _ longitude: Double?, subtype: String? = nil) -> Venue {
+        Venue(id: id, name: id, category: .drinks, eveningId: "n", subtype: subtype, latitude: latitude, longitude: longitude)
+    }
+
+    func testAPickedStopIsZoomedToAndNoneIsTheWholeRoute() {
+        let placed = NightRouteMapCard.placed([venue("Dante", 40.7290, -74.0006), venue("Smalls", 40.7344, -74.0027)])
+        let whole = NightRouteMapCard.shownRegion(placed, selected: nil)
+        XCTAssertEqual(whole.span.latitudeDelta, NightRouteMapCard.region(placed.map(\.at)).span.latitudeDelta)
+        let smalls = NightRouteMapCard.shownRegion(placed, selected: "Smalls")
+        XCTAssertEqual(smalls.center.latitude, 40.7344)
+        XCTAssertLessThan(smalls.span.latitudeDelta, whole.span.latitudeDelta)
+        XCTAssertEqual(NightRouteMapCard.shownRegion(placed, selected: "gone").center.latitude, whole.center.latitude)
+    }
+
+    /// Even if a spot for one ever got this far.
+    func testSomeonesPlaceIsNeverShown() {
+        XCTAssertTrue(NightRouteMapCard.shows(venue("Dante", 40.7290, -74.0006)))
+        XCTAssertFalse(NightRouteMapCard.shows(venue("Dante", nil, nil)))
+        XCTAssertFalse(NightRouteMapCard.shows(venue("Sam's place", 40.7, -73.9, subtype: PrivatePlace.subtype)))
+    }
+
+    func testTheListSaysWhatATapDoesAndKeepsTheWayToMaps() throws {
+        let rows = NightSkyV4Stops.rows(places: [
+            (name: "Dante", minutes: 1200, highlight: false, area: nil, subtype: nil),
+            (name: "Sam's place", minutes: 1300, highlight: false, area: nil, subtype: PrivatePlace.subtype),
+            (name: "Smalls", minutes: 80, highlight: false, area: nil, subtype: nil),
+        ])
+        func read(_ picked: String?, _ check: ([NSObject]) throws -> Void) throws {
+            try ScreenElements.read(FeedNightSkyStops(rows: rows, onMap: ["0", "2"], picked: .constant(picked)), check)
+        }
+        try read(nil) { elements in
+            let dante = try XCTUnwrap(ScreenElements.button(rows[0].spoken, in: elements))
+            XCTAssertEqual(dante.accessibilityHint, "Shows it on the map")
+            XCTAssertTrue((dante.accessibilityCustomActions ?? []).contains { $0.name == NightStopTap.link })
+            XCTAssertNil(ScreenElements.button(rows[1].spoken, in: elements), "someone's place has nothing to open")
+            XCTAssertFalse(ScreenElements.labels(elements).contains(NightStopTap.link))
+        }
+        try read("0") { elements in
+            let dante = try XCTUnwrap(ScreenElements.button(rows[0].spoken, in: elements))
+            XCTAssertTrue(dante.accessibilityTraits.contains(.selected))
+            XCTAssertEqual(ScreenElements.labels(elements).filter { $0 == NightStopTap.link }.count, 1)
+        }
+    }
+}

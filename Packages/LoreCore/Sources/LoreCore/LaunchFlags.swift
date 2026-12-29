@@ -99,4 +99,9 @@ public enum LaunchFlags {
     /// published privacy policy (docs/privacy-policy.md names Google as a service provider now).
     /// Off would mean nothing is asked, and every place keeps the phone's own guess at its hours.
     public static let deepvisionPlaces = true
+
+    /// Your take for theirs: on a friend's night you were on, the others' takes and the night's favorite
+    /// wait until you've added yours. What the server sends doesn't change. Off would mean they show at
+    /// once, as before.
+    public static let takesWaitForYours = true
 }

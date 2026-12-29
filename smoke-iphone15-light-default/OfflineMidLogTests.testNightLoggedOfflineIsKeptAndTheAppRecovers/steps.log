@@ -1,0 +1,51 @@
+  547.0s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=smoke-iphone15-light-default
+  558.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  566.8s tap + Log a night
+  574.2s tap Add a stop
+  579.1s tap field Search a place
+  591.5s type "Wine Bar"
+  597.9s tap add stop Wine Bar
+  627.2s FAIL: Timed out after 20 s waiting for stop Wine Bar on the night
+  627.3s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  9 id= "Sheet Grabber" @163,67
+  48 id= "add a stop" @22,96
+  48 id= "Where did you go?" @22,113
+  49 id=log.stopSearch "Search a place" @28,179
+  9 id= "Category: Dinner" @286,167
+  43 id=fork.knife "Food" @302,180
+  9 id=log.addStop "Add Wine Bar as a stop" @340,167
+  9 id= "Add Wine Bar as someone's place" @16,221
+  43 id=party.popper "party.popper" @17,235
+  48 id= "Someone's place" @16,221
+  9 id= "1, Wine Bar, West Village, NY" @16,431
+  48 id= "1" @29,446
+  48 id= "Wine Bar" @68,441
+  48 id= "West Village, NY" @68,463
+  43 id=plus "Add" @366,452
+  1 id= "Vertical scroll bar, 1 page" @369,106
+  1 id= "Vertical scroll bar, 1 page" @369,106
+  628.5s screenshot failure
+  628.6s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id= "Sheet Grabber" @163,67
+  48 id= "add a stop" @22,96
+  48 id= "Where did you go?" @22,113
+  49 id=log.stopSearch "Search a place" @28,179
+  9 id= "Category: Dinner" @286,167
+  43 id=fork.knife "Food" @302,180
+  9 id=log.addStop "Add Wine Bar as a stop" @340,167
+  9 id= "Add Wine Bar as someone's place" @16,221
+  43 id=party.popper "party.popper" @17,235
+  48 id= "Someone's place" @16,221
+  9 id= "1, Wine Bar, West Village, NY" @16,431
+  48 id= "1" @29,446
+  48 id= "Wine Bar" @68,441
+  48 id= "West Village, NY" @68,463
+  43 id=plus "Add" @366,452
+  1 id= "Vertical scroll bar, 1 page" @369,106
+  1 id= "Vertical scroll bar, 1 page" @369,106
+  628.6s FAILED
+  628.6s app_errors reported by the app: 16
+  628.6s hangs: 2026-12-29T01:24:52.594Z main thread blocked 7.6 s
+

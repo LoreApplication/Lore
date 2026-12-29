@@ -13,8 +13,8 @@ final class LeaderboardTests: XCTestCase {
         LeaderboardTally(nights: nights, scoredNights: scored, scoreSum: average * Double(scored))
     }
 
-    private func night(_ owner: String, _ score: Double?) -> SBLeaderboardNight {
-        SBLeaderboardNight(id: UUID().uuidString, userId: owner, score: score)
+    private func night(_ owner: String, _ score: Double?, date: String? = nil) -> SBLeaderboardNight {
+        SBLeaderboardNight(id: UUID().uuidString, userId: owner, score: score, date: date)
     }
 
     /// The threshold pinned, so a change to the default cannot move these results.
@@ -100,6 +100,34 @@ final class LeaderboardTests: XCTestCase {
         XCTAssertEqual(names(board), ["a", "b"])
         XCTAssertEqual(ranks(board), [1, 1])
         XCTAssertEqual(board.map { $0.average }, [8.4, 8.4])
+    }
+
+    // MARK: This month
+
+    func testOnlyNightsDatedThisMonthAreCounted() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        calendar.locale = Locale(identifier: "en_US")
+        let december = calendar.date(from: DateComponents(year: 2026, month: 12, day: 28))!
+        let kept = Leaderboard.nights([
+            night("a", 8.0, date: "2026-12-01"),
+            night("a", 6.0, date: "2026-11-30"),
+            night("b", nil, date: "2026-12-28"),
+            night("b", 9.0, date: "2027-01-01"),
+            night("c", 7.0),
+        ], inMonthOf: december, calendar: calendar)
+        XCTAssertEqual(kept.map(\.userId), ["a", "b"])
+        XCTAssertEqual(Leaderboard.monthKey(for: december, calendar: calendar), "2026-12")
+        XCTAssertEqual(Leaderboard.monthName(for: december, calendar: calendar), "December")
+    }
+
+    func testAMonthWithNoNightsLeavesEveryoneUnplaced() {
+        let board = Leaderboard.standings(
+            people: [person("me", me: true), person("maya")],
+            tallies: [:],
+            metric: .nights, config: config)
+        XCTAssertEqual(names(board), ["maya", "me"])
+        XCTAssertEqual(ranks(board), [nil, nil])
     }
 
     func testThresholdOfZeroStillNeedsOneScoredNight() {

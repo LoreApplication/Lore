@@ -7584,9 +7584,10 @@ extension SupabaseAPI {
         return SupabaseAPI.removingBlocked(out, blocked: blockedIds, id: { $0.id })
     }
 
-    /// Every night logged by `userIds`, as owner and score only. Callers pass the signed-in
+    /// Every night logged by `userIds`, as owner, score and date. Callers pass the signed-in
     /// user and the people they follow; the filter names those ids, so no one else's night
-    /// can come back even on a database with no row level security.
+    /// can come back even on a database with no row level security. The board then keeps
+    /// this month's nights (`Leaderboard.nights(_:inMonthOf:)`).
     func fetchLeaderboardNights(userIds: [String]) async throws -> [SBLeaderboardNight] {
         guard isLoggedIn else { return [] }
         var rows: [SBLeaderboardNight] = []
@@ -7599,7 +7600,7 @@ extension SupabaseAPI {
             while true {
                 var params = [
                     "user_id": "in.(\(chunk.joined(separator: ",")))",
-                    "select": "id,user_id,score",
+                    "select": "id,user_id,score,date",
                     "order": "id.asc",
                     "limit": "\(SupabaseAPI.leaderboardPageSize)",
                 ]

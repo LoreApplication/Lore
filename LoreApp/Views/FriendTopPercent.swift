@@ -226,6 +226,40 @@ struct FriendTopPercentSheet: View {
     }
 }
 
+/// Your own "Top x% in NYC": how the band works, and why the tile may hide.
+struct OwnTopPercentSheet: View {
+    let bucket: CityRankBucket
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                HStack(spacing: Theme.spaceSM) {
+                    Image(systemName: "sparkle")
+                        .font(Theme.title).foregroundColor(Theme.profileGold)
+                        .accessibilityHidden(true)
+                    Text(OwnCityRankCopy.title(bucket))
+                        .font(Theme.title).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                Text(OwnCityRankCopy.headline)
+                    .font(Theme.body).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(OwnCityRankCopy.explainer)
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ProfileV2Pill(title: OwnCityRankCopy.done) { dismiss() }
+                    .padding(.top, Theme.spaceSM)
+            }
+            .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceXL).padding(.bottom, Theme.spaceXL)
+        }
+        .background(Theme.surface.ignoresSafeArea())
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
 extension Theme {
     /// The small sparkle beside Top %: muted gold, deeper in light mode (mockup 8A).
     static let profileGold = Color(uiColor: UIColor { traits in

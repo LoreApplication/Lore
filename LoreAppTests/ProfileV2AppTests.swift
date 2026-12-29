@@ -224,6 +224,26 @@ final class ProfileV2AppTests: XCTestCase {
         XCTAssertNil(ProfileFixture(displayName: "A", username: "a").v2)
     }
 
+    /// The friend leaderboard lived only on the old Stats tab, so Profile v2 couldn't open it.
+    /// The v2 header now puts it directly under Year in review, and the city tile opens its
+    /// explainer. City rank reloads when `dbRevision` moves (a night saved, edited, or switched).
+    func testProfileV2ShowsTheLeaderboardAndTappableCityRank() throws {
+        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("LoreApp/Views/ProfileView.swift"), encoding: .utf8)
+        XCTAssertTrue(source.contains("if unlocks.leaderboard {\n                leaderboardCard"),
+                      "Profile v2 lost the friend leaderboard entry")
+        let year = try XCTUnwrap(source.range(of: "yearCard(nights)"))
+        let board = try XCTUnwrap(source.range(of: "leaderboardCard"))
+        XCTAssertLessThan(year.lowerBound, board.lowerBound, "the leaderboard sits under Year in review")
+        XCTAssertTrue(source.contains("onTapRank: cityRank == nil ? nil : { showCityRankInfo = true }"))
+        XCTAssertTrue(source.contains("OwnTopPercentSheet"))
+        XCTAssertTrue(source.contains("cityRankReloadKey"))
+        XCTAssertTrue(source.contains("model.dbRevision"))
+        XCTAssertFalse(source.contains("statsTab("), "the old Stats tab path is gone")
+        XCTAssertFalse(source.contains("showsWeekRecap"))
+    }
+
     /// With the flag on, your profile photo reaches the snapshot that draws "You" in someone
     /// else's circle, so a new photo shows there without a reload.
     func testYourPhotoReachesYouInOtherCircles() {

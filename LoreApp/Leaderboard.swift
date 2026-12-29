@@ -78,7 +78,9 @@ final class LeaderboardModel: ObservableObject {
                 }
                 // Only the people asked for are counted, whatever the server sent back.
                 let wanted = Set(loadedPeople.map { $0.id })
-                loadedTallies = Leaderboard.tallies(nights).filter { wanted.contains($0.key) }
+                // This month only: a night dated outside it does not count.
+                let monthNights = Leaderboard.nights(nights, inMonthOf: Date())
+                loadedTallies = Leaderboard.tallies(monthNights).filter { wanted.contains($0.key) }
             }
 
             guard call == loadCount else { return }

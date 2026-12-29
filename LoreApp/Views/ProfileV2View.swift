@@ -350,7 +350,7 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
     var accent: ProfileAccent = .standard
     /// "Lore ambassador" under the @handle (the seal itself is on `avatar`).
     var ambassador = false
-    /// A tap on "Top 5% in NYC": what it means, on someone else's profile.
+    /// A tap on "Top 5% in NYC": what it means, on your profile or someone else's.
     var onTapRank: (() -> Void)? = nil
     @ViewBuilder let avatar: () -> Avatar
     @ViewBuilder let actions: () -> Actions

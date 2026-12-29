@@ -32,7 +32,8 @@ enum ProfileV2Shots {
     static let screens = ["profile-v2-people", "profile-v2-nights", "profile-v2-gallery", "profile-v2-friend",
                           "profile-v2-friend-dark", "profile-v2-friend-one", "profile-v2-friend-zero",
                           "profile-v2-friend-people", "profile-v2-friend-popup", "profile-v2-friend-popup-dark",
-                          "profile-v2-friend-popup-one"]
+                          "profile-v2-friend-popup-one",
+                          "profile-v2-leaderboard-dark", "profile-v2-city-rank-dark"]
 
     private static func id(_ n: Int) -> String { String(format: "0de00000-0000-4000-8000-0000000000e%d", n) }
 
@@ -219,13 +220,25 @@ struct ProfileV2ShotScreen: View {
         }
     }
 
+    private var ownFixture: ProfileFixture {
+        var fixture = ProfileV2Shots.ownFixture(tab: ownTab)
+        let base = name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
+        if base == "profile-v2-city-rank" {
+            fixture.cityRank = .top5
+            fixture.opensCityRankInfo = true
+        } else if base == "profile-v2-leaderboard" {
+            fixture.cityRank = .top10
+        }
+        return fixture
+    }
+
     var body: some View {
         ZStack {
             TabSkyGround(tab: .profile)
             VStack(spacing: 0) {
                 HeaderView(tab: .profile, followRequests: orbit ? 1 : 0)
                 ProfileView(model: model, auth: auth, profileTab: $tab, scrollRequest: $scroll,
-                            headerSheet: $headerSheet, fixture: ProfileV2Shots.ownFixture(tab: ownTab))
+                            headerSheet: $headerSheet, fixture: ownFixture)
             }
             // As RootView places the Orbit nav: an inset, so the page scrolls under its fade.
             .safeAreaInset(edge: .bottom, spacing: 0) {

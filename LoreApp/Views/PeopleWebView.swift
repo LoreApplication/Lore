@@ -129,13 +129,13 @@ struct PeopleTabView<ListContent: View>: View {
 
     var body: some View {
         Group {
-            if let tier {
-                tieredBody(PeopleWeb.ownTier(tier, people: people))
-            } else if !isOwn {
+            if isOwn {
+                // Your profile always draws a web tier (Profile v2). The old untiered page
+                // (`plainBody`) is gone: nothing reached it.
+                tieredBody(PeopleWeb.ownTier(tier ?? .sky, people: people))
+            } else {
                 // Someone else's grows with their people as yours does.
                 tieredBody(friendTier)
-            } else {
-                plainBody
             }
         }
         .onAppear {
@@ -206,96 +206,11 @@ struct PeopleTabView<ListContent: View>: View {
         }
     }
 
-    private var plainBody: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-                .padding(.leading, PeopleWebStyle.textEdge).padding(.trailing, 14)
-            if shownMode == .list && typeSize.isAccessibilitySize {
-                Text(PeopleWebCopy.largeTextNote)
-                    .font(Facelift.Fonts.meta).foregroundColor(Facelift.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .tabSkyScrim()
-                    .padding(.horizontal, PeopleWebStyle.textEdge).padding(.top, Facelift.Space.md)
-            }
-            switch shownMode {
-            case .web:
-                web
-                    .padding(.horizontal, PeopleWebStyle.edge).tabSkyScrim(soft: 18).padding(.top, 2).zIndex(-1)
-                if people.isEmpty && privateCount == 0, let onLogNight {
-                    PeopleEmptyState(showsIcon: false, onLogNight: onLogNight)
-                        .padding(.horizontal, Theme.pageEdge)
-                }
-            case .list:
-                list()
-                    .padding(.horizontal, 10).padding(.top, 14)
-            }
-        }
-    }
-
     /// Shows or hides the card with no slide: the overlay fades itself in and out.
     private func select(_ id: String?) {
         var t = Transaction()
         t.disablesAnimations = true
         withTransaction(t) { selected = id }
-    }
-
-    // MARK: Line and toggle
-
-    /// "Closer means more nights together" in DM Mono, and the web / list toggle (`.phd`).
-    private var header: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: Facelift.Space.md) {
-                subtitle
-                Spacer(minLength: 0)
-                toggle
-            }
-            VStack(alignment: .leading, spacing: Facelift.Space.sm) {
-                subtitle
-                toggle
-            }
-        }
-    }
-
-    private var subtitle: some View {
-        Text(PeopleWebCopy.subheading(isOwn: isOwn, showsList: shownMode == .list))
-            .font(Facelift.Fonts.mono(11.5, relativeTo: .caption))
-            .foregroundColor(Facelift.Colors.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel(PeopleListCopy.heading(isOwn: isOwn, firstName: owner.firstName) + ". "
-                                + PeopleWebCopy.subheading(isOwn: isOwn, showsList: shownMode == .list))
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    /// Two icons in a pill (`.tog`); the one you're on is a light fill.
-    private var toggle: some View {
-        HStack(spacing: 0) {
-            modeButton(.web, PeopleWebCopy.webTitle, symbol: "circle.dotted.circle")
-            modeButton(.list, PeopleWebCopy.listTitle, symbol: "list.bullet")
-        }
-        .padding(3)
-        .background(Capsule().fill(Facelift.Colors.fill))
-        .fixedSize()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(PeopleWebCopy.toggleLabel)
-    }
-
-    private func modeButton(_ value: PeopleViewMode, _ title: String, symbol: String) -> some View {
-        let on = shownMode == value
-        return Button {
-            if !on { FaceliftHaptics.selection() }
-            withAnimation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)) { mode = value }
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(on ? Facelift.Colors.background : Facelift.Colors.textSecondary)
-                .frame(minWidth: 52, minHeight: 38)
-                .background(Capsule().fill(on ? Facelift.Colors.text : Color.clear))
-                .frame(minWidth: Facelift.minTarget, minHeight: Facelift.minTarget)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(on ? [.isSelected] : [])
     }
 
     // MARK: Web

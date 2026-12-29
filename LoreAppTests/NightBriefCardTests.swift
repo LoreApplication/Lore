@@ -129,6 +129,21 @@ final class NightBriefCardTests: XCTestCase {
         }
     }
 
+    // MARK: The card that moves
+
+    func testOnlyTheCardTheFeedRestsOnMoves() async throws {
+        let stage = NightCardStage()
+        stage.report("above", 240)
+        stage.report("middle", 24)
+        XCTAssertNil(stage.active, "not while it scrolls")
+        try await Task.sleep(for: .seconds(NightTurns.settle + 0.3))
+        XCTAssertEqual(stage.active, "middle")
+        stage.report("middle", nil)
+        XCTAssertNil(stage.active, "off the screen it stops at once")
+        try await Task.sleep(for: .seconds(NightTurns.settle + 0.3))
+        XCTAssertEqual(stage.active, "above")
+    }
+
     // MARK: From the app's nights
 
     func testAFeedPostKeepsItsRankBadgeAndItsCover() {

@@ -113,6 +113,13 @@ public struct NightBrief: Equatable, Identifiable {
         return photos.prefix(2).map { .photo($0) }
     }
 
+    /// The photos that take turns in the lead tile, the cover first (`NightTurns`). Never the one beside it.
+    public var turns: [String] {
+        let tiles = tiles
+        guard tiles.count > 1, case .photo(let side) = tiles[1] else { return NightTurns.photos(photos) }
+        return NightTurns.photos(photos.filter { $0 != side })
+    }
+
     /// The count on the cover, when there are more photos than it.
     public var photoCount: Int? { photos.count > 1 ? photos.count : nil }
 

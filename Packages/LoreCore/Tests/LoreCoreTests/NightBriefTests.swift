@@ -31,6 +31,13 @@ final class NightBriefTests: XCTestCase {
         XCTAssertEqual(night(photos: ["a", "a"]).tiles, [.photo("a")], "the cover never sits beside itself")
     }
 
+    func testThePhotosThatTakeTurnsAreNeverTheOneBesideThem() {
+        XCTAssertEqual(night(stops: [dante, smalls], photos: ["a", "b", "c", "d"]).turns, ["a", "b", "c"])
+        XCTAssertEqual(night(stops: [unplaced], photos: ["a", "b", "c", "d"]).turns, ["a", "c", "d"], "b is beside it")
+        XCTAssertEqual(night(stops: [unplaced], photos: ["a", "b"]).turns, ["a"])
+        XCTAssertEqual(night().turns, [])
+    }
+
     func testWithNoPhotoTheMapOrTheSkyLeads() {
         XCTAssertEqual(night(stops: [dante, smalls]).tiles, [.map])
         XCTAssertEqual(night(stops: [unplaced]).tiles, [.sky])

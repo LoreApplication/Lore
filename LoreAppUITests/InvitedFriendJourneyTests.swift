@@ -64,7 +64,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
         log("invite text: \(message.replacingOccurrences(of: "\n", with: " / "))")
         XCTAssertTrue(message.contains(Self.nightTitle), "The text names the night: \(message)")
         XCTAssertTrue(message.contains("Noah"), "The text says who it's from: \(message)")
-        XCTAssertTrue(message.contains("Your spot on the night is saved"), "The link holds Sam's spot: \(message)")
+        XCTAssertTrue(message.contains("Your spot is saved"), "The link holds Sam's spot: \(message)")
         let invite = try XCTUnwrap(Self.inviteLink(in: message),
                                    "No invite link with a code and a claim token in: \(message)")
         log("invite link: code \(invite.code), token \(invite.token.prefix(6))…")

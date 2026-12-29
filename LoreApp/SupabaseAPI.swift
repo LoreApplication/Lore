@@ -3256,6 +3256,17 @@ final class SupabaseAPI {
         return row.isPrivate
     }
 
+    /// How many photos of yours are on your night, for the text that invites someone to it. Nil when it
+    /// can't tell.
+    func myPhotoCount(nightId: String) async -> Int? {
+        struct Row: Decodable { let id: String }
+        guard let uid = userId, isServerUUID(nightId),
+              let data = try? await call("/rest/v1/night_photos", params: [
+                  "night_id": "eq.\(nightId)", "user_id": "eq.\(uid)", "select": "id",
+              ]) else { return nil }
+        return (try? decode([Row].self, data))?.count
+    }
+
     /// Whether anyone but you added photos to your night. False when it can't tell.
     func friendsAddedPhotos(nightId: String) async -> Bool {
         struct Row: Decodable { let id: String }

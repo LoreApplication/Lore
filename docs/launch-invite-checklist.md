@@ -34,8 +34,8 @@ new account.
    start".
 6. Tap **Save**. *Check:* "Send the night to Ben" shows, with his number under his name.
 7. Tap **Send the night to Ben**. Messages opens with his number. *Check the text before
-   sending:* the night's name, "📍 Dante → Bar Pisellino → Employees Only", "Your spot on the
-   night is saved", and a link that has `code=` and `t=` in it. Tap send.
+   sending:* "Noah added you to WV Holiday Bar Crawl" (with the photo count if there are any), "Dante →
+   Bar Pisellino → Employees Only", "Your spot is saved", and a link that has `code=` and `t=` in it. Tap send.
 
 ## Phone B (Ben, the friend)
 

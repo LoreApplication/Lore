@@ -448,17 +448,23 @@ enum InvitePreviewLoader {
     /// the night isn't on the server), it stays unknown, which shows nothing either.
     @MainActor
     static func resolved(_ preview: InviteNightPreview?, nightId: String?,
-                         visibility: OwnNightVisibility = .shared) async -> InviteNightPreview? {
+                         visibility: OwnNightVisibility = .shared,
+                         photoCount: (String) async -> Int? = { await SupabaseAPI.shared.myPhotoCount(nightId: $0) })
+        async -> InviteNightPreview? {
         guard let preview else { return nil }
         var isPrivate: Bool?
+        var photos: Int?
         if let nightId, SupabaseAPI.isServerNightId(nightId) {
             // This answer only, never the shared cache: a failed read leaves the cache as it was
             // (`OwnNightVisibility.load`), and a night made private on another phone isn't in it, so
             // a night loaded as public and then made private went out with its title and stops on a
             // flaky connection.
             isPrivate = await visibility.fetch([nightId])?[nightId.lowercased()]
+            // Only what has reached the server: a photo still on this phone isn't there to see.
+            if isPrivate == false { photos = await photoCount(nightId) }
         }
-        return InviteNightPreview(title: preview.title, date: preview.date, isPrivate: isPrivate, stops: preview.stops)
+        return InviteNightPreview(title: preview.title, date: preview.date, isPrivate: isPrivate, stops: preview.stops,
+                                  photoCount: photos)
     }
 }
 

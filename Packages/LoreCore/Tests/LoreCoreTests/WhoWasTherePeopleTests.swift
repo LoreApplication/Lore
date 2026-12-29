@@ -160,14 +160,14 @@ final class WhoWasTherePeopleTests: XCTestCase {
                                                              claimToken: token) else {
             return XCTFail("expected a share")
         }
-        XCTAssertEqual(message, "Noah just logged “Friday at Trick Dog” and you were there 👀 Add your photos and your take: "
+        XCTAssertEqual(message, "Noah added you to Friday at Trick Dog, a night you were at.\nYour spot is saved: "
                        + "https://loreapplication.github.io/Lore/invite.html?code=AB12CD&t=\(token)")
     }
 
     func testWithoutATokenTheNightTextHasThePlainLink() {
         guard case .share(let message) = pendingInviteAction(code: "AB12CD", senderName: "Noah", nightTitle: "",
                                                              claimToken: nil) else { return XCTFail() }
-        XCTAssertEqual(message, "Noah just logged a night you were at 👀 Add your photos and your take: "
+        XCTAssertEqual(message, "Noah added you to a night you were at.\nIt's on Lore: "
                        + "https://loreapplication.github.io/Lore/invite.html?code=AB12CD")
         XCTAssertFalse(message.contains("&t="))
     }

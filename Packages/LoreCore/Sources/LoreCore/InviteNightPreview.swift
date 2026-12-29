@@ -41,12 +41,15 @@ public struct InviteNightPreview: Equatable {
     public let isPrivate: Bool?
     /// In the night's order.
     public let stops: [Stop]
+    /// How many photos you've put on the night, as the server has it. Nil when it isn't known.
+    public let photoCount: Int?
 
-    public init(title: String, date: String, isPrivate: Bool?, stops: [Stop]) {
+    public init(title: String, date: String, isPrivate: Bool?, stops: [Stop], photoCount: Int? = nil) {
         self.title = title
         self.date = date
         self.isPrivate = isPrivate
         self.stops = stops
+        self.photoCount = photoCount
     }
 
     /// Stops named in the text: "Dante → Bar Pisellino → Employees Only + 2 more".
@@ -163,28 +166,14 @@ extension Invite {
     }
 }
 
-/// The text someone added to a night gets, with the night's preview:
-///
-///     Noah just logged “WV Holiday Bar Crawl” and you were there 👀
-///     📍 Dante → Bar Pisellino → Employees Only
-///     Your spot on the night is saved. Add your photos and your take: <link>
-///
-/// The opening is Noah's Dec 13 line (`nightInviteMessage`). The route shows only for a public
-/// night, and only places on the map. "Your spot on the night is saved" only when the link
-/// carries a claim token (the night is theirs when they join); without one it isn't said.
+/// The text someone added to a night gets, with the night's preview (`nightInviteMessage`). The title,
+/// the route and the photos show only for a public night, and only places on the map are named. The
+/// photos also need their spot: that's what lets them see the night once they join.
 public func nightInviteMessage(senderName: String?, preview: InviteNightPreview, link: String,
                                holdsSpot: Bool) -> String {
-    let first = inviteSenderFirstName(senderName)
-    var lines: [String] = []
-    if let title = preview.shownTitle {
-        lines.append("\(first) just logged “\(title)” and you were there 👀")
-    } else {
-        lines.append("\(first) just logged a night you were at 👀")
-    }
-    if let route = preview.routeLine { lines.append("📍 \(route)") }
-    let ask = "Add your photos and your take: \(link)"
-    lines.append(holdsSpot ? "Your spot on the night is saved. \(ask)" : ask)
-    return lines.joined(separator: "\n")
+    nightInviteMessage(senderName: senderName, nightTitle: preview.shownTitle ?? "",
+                       photos: preview.isShareable && holdsSpot ? preview.photoCount : nil,
+                       route: preview.routeLine, link: link, holdsSpot: holdsSpot)
 }
 
 /// `pendingInviteAction` with the night's preview: the route in the text, and the night on the

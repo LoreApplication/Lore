@@ -196,7 +196,8 @@ struct ActivityView: View {
             .accessibilityHidden(true)
     }
 
-    /// The people whose "started following you" is loaded, for each one's Follow back.
+    /// The people whose "started following you" is loaded, for each one's Follow back. Someone who
+    /// joined from your invite and follows you is among them: the server sends that follow too.
     private var followerIds: [String] {
         activity.events.filter { $0.kind == .follower }.map(\.actorId)
     }

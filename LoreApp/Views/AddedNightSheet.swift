@@ -350,7 +350,8 @@ struct AddedNightSheet: View {
                     .padding(.top, Theme.spaceMD)
                 // One tap and your take is on the night. "Add your side" below is still your own copy.
                 NightTakesPanel(nightId: night.nightId, role: .onNight,
-                                hasRanked: RankedCopies.copy(of: night.nightId) != nil, topPadding: Theme.spaceLG,
+                                hasRanked: YourSide.isRanked(copy: RankedCopies.copy(of: night.nightId), in: MyNightsSnapshot.shared.db),
+                                topPadding: Theme.spaceLG,
                                 service: takes, meId: meId, onTake: { took = true })
                 if !night.stops.isEmpty {
                     ChipFlow {

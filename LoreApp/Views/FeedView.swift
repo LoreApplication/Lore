@@ -1979,6 +1979,8 @@ struct FeedNightSkyPage: View {
     let onClose: () -> Void
 
     @State private var pager: PhotoPage?
+    /// The others' takes show, so what everyone agrees on may too.
+    @State private var takesOpen = false
     @State private var showShareCard = false
     /// The night as a plan of yours, over the page.
     @State private var trying: WeekDraft?
@@ -2097,7 +2099,8 @@ struct FeedNightSkyPage: View {
                 NightTakesPanel(nightId: nightId,
                                 role: NightTakes.role(viewerId: SupabaseAPI.shared.userId, ownerId: post.ownerId,
                                                       taggedIds: post.tagged.map(\.id)),
-                                hasRanked: RankedCopies.copy(of: nightId) != nil, topPadding: Theme.spaceLG)
+                                hasRanked: YourSide.isRanked(copy: RankedCopies.copy(of: nightId), in: MyNightsSnapshot.shared.db),
+                                topPadding: Theme.spaceLG, onOpen: { takesOpen = $0 })
                     .padding(.horizontal, Self.cardEdge)
             }
             if let plan = tryPlan {
@@ -2109,7 +2112,7 @@ struct FeedNightSkyPage: View {
                 .padding(.horizontal, Self.textEdge - CGFloat(SpruceCard.textInset))
                 .padding(.top, Theme.spaceXS)
             // The route on its map, as your own night's page has it.
-            if let nightId = post.nightId, post.isServerNight {
+            if takesOpen, let nightId = post.nightId, post.isServerNight {
                 NightFavoriteSection(nightId: nightId,
                                      role: NightTakes.role(viewerId: SupabaseAPI.shared.userId, ownerId: post.ownerId,
                                                            taggedIds: post.tagged.map(\.id)),

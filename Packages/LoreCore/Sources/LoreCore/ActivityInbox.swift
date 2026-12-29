@@ -14,6 +14,10 @@ public struct ActivityEvent: Decodable, Equatable, Identifiable {
     public enum Kind: String, Decodable, Equatable {
         case like, comment, tag, photos, line, stop, nudge, follower
         case followRequest = "follow_request"
+        /// Someone joined from your invite: your link or code, or a spot you saved for them on a night.
+        /// And someone's take on your night, never which take it was. Both from
+        /// 20261229140000_activity_invites.sql; a server without it sends neither.
+        case joined, take
     }
 
     public let id: String
@@ -134,6 +138,9 @@ public struct ActivityRow: Equatable, Identifiable {
     public let nightId: String?
     public let nightTitle: String?
     public let detail: String?
+    /// On "Sam joined from your invite": Sam follows you too, so the row stands for both and offers
+    /// Follow back. The server still sends the follow as its own row, for 1.0 and 1.0.1.
+    public var followsYou = false
 
     public var lead: ActivityEvent { actors[0] }
 
@@ -151,11 +158,11 @@ public struct ActivityRow: Equatable, Identifiable {
     /// What a tap opens.
     public var target: Target {
         switch kind {
-        case .follower: return .profile(userId: lead.actorId)
+        case .follower, .joined: return .profile(userId: lead.actorId)
         case .followRequest: return .followRequests
         case .comment: return nightId.map { .comments(nightId: $0) } ?? .profile(userId: lead.actorId)
         case .tag, .nudge: return nightId.map { .night(id: $0, isYours: false) } ?? .profile(userId: lead.actorId)
-        case .like, .photos, .line, .stop:
+        case .like, .photos, .line, .stop, .take:
             return nightId.map { .night(id: $0, isYours: true) } ?? .profile(userId: lead.actorId)
         }
     }
@@ -170,7 +177,7 @@ public struct ActivityRow: Equatable, Identifiable {
     }
 
     /// Whether the row ends with a Follow back pill.
-    public var offersFollowBack: Bool { kind == .follower }
+    public var offersFollowBack: Bool { kind == .follower || (kind == .joined && followsYou) }
 }
 
 public enum ActivityInbox {
@@ -181,6 +188,7 @@ public enum ActivityInbox {
     /// - likes on the same night within a day of the newest one → one row, newest liker first;
     /// - photos from the same person on the same night → one row with the total;
     /// - every follow request → one "Follow requests" row;
+    /// - someone who joined from your invite and follows you → one row, the join, not two;
     /// - everything else stays one row per event.
     /// The same person is never listed twice in one row.
     public static func rows(_ events: [ActivityEvent]) -> [ActivityRow] {
@@ -192,8 +200,19 @@ public enum ActivityInbox {
         var likeRowIndex: [String: Int] = [:]
         var photoRowIndex: [String: Int] = [:]
         var requestRowIndex: Int? = nil
+        let joined = Set(sorted.filter { $0.kind == .joined }.map { $0.actorId.lowercased() })
+        let joinedFollowers = Set(sorted.filter { $0.kind == .follower }.map { $0.actorId.lowercased() })
+            .intersection(joined)
         for e in sorted where seenIds.insert(e.id).inserted {
             switch e.kind {
+            case .follower where joinedFollowers.contains(e.actorId.lowercased()):
+                continue
+            case .joined where joinedFollowers.contains(e.actorId.lowercased()):
+                var row = ActivityRow(id: e.id, kind: e.kind, actors: [e], createdAt: e.createdAt,
+                                      nightId: nil, nightTitle: nil, detail: nil)
+                row.followsYou = true
+                rows.append(row)
+                continue
             case .like:
                 let key = (e.nightId ?? "").lowercased()
                 if let i = likeRowIndex[key], rows[i].createdAt.timeIntervalSince(e.createdAt) < 86_400 {
@@ -272,6 +291,11 @@ public enum ActivityInbox {
             return ("\(who) ranked ", night ?? "your night together", " too. Rank yours?")
         case .follower:
             return ("\(who) started following you", nil, "")
+        case .joined:
+            return ("\(who) joined from your invite", nil, "")
+        case .take:
+            // Never which take: a Fine or Meh is its author's alone.
+            return ("\(who) gave their take on ", night ?? "your night", "")
         case .followRequest:
             return ("Follow requests", nil, "")
         }

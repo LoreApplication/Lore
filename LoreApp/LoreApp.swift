@@ -1607,6 +1607,13 @@ private struct ActivityShotScreen: View {
                           actorUsername: "alexmw", actorDisplayName: "Alexandra Montgomery-Whitfield"),
             ActivityEvent(id: "shot-a5", kind: .follower, createdAt: ago(60 * 28), actorId: "0de00000-0000-4000-8000-0000000000b5",
                           actorUsername: "jeffdj", actorDisplayName: "DJ Marco"),
+            // 20261229140000_activity_invites.sql: a take on your night (never which), and someone who
+            // joined from your invite.
+            ActivityEvent(id: "shot-a7", kind: .take, createdAt: ago(60 * 5), actorId: "0de00000-0000-4000-8000-0000000000b6",
+                          actorUsername: "avalin", actorDisplayName: "Ava Lin", nightId: night, nightOwnerId: me,
+                          nightTitle: nightTitle),
+            ActivityEvent(id: "shot-a8", kind: .joined, createdAt: ago(60 * 50), actorId: "0de00000-0000-4000-8000-0000000000b7",
+                          actorUsername: "jo", actorDisplayName: "Jo Park"),
             // Nia's id is the one in `requests`, so her circle is one colour on both.
             ActivityEvent(id: "shot-a6", kind: .tag, createdAt: ago(60 * 24 * 9), actorId: "0de00000-0000-4000-8000-0000000000d5",
                           actorUsername: "niabrooks", actorDisplayName: "Nia Brooks",

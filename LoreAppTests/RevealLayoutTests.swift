@@ -9,7 +9,7 @@ import LoreCore
 /// buttons follow the content inside one scroll view, so no pinned bar cuts the cards.
 @MainActor
 final class RevealLayoutTests: XCTestCase {
-    /// The Saved reveal (rank-fun R3) lists tonight's spots where the climb card used to be, so
+    /// The page after ranking lists the places, so
     /// the fixtures carry three, as a 3-stop night does.
     private let result: RevealResult = {
         var r = RevealResult(

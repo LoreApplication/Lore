@@ -2350,8 +2350,6 @@ struct RankShotScreen: View {
                 if view == "compare" { return session }
                 session.answerCompare(newIsBetter: true)
             case .night:
-                // The climbs the stops earned have been and gone.
-                while !session.climbs.isEmpty { session.climbShown() }
                 return session
             case .nightGut, .done:
                 return session

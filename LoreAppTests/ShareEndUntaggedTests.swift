@@ -3,7 +3,7 @@ import UIKit
 import LoreCore
 @testable import LoreApp
 
-/// A1: the add flow ends on the night's share card, naming who was there after "Who was there?".
+/// The share card at the end of the add flow names who was there after "Who was there?".
 /// E1: every night of yours gets the quiet row: "Who was there?", then "Anyone else?" once anyone
 /// is added. Offline: the few server calls go to `StubNetwork`.
 @MainActor
@@ -83,11 +83,11 @@ final class ShareEndUntaggedTests: XCTestCase {
     /// The card opens with the night's photos from the phone, as the share editor would pick them.
     func testTheCardStartsWithThePhotosOnThePhone() {
         let data = AddFlowView.shareEndData(result(photos: 3), savedPerson: nil)
-        let picks = ShareEndView.startingPicks(data)
+        let picks = ShareCardEditor.startingPicks(data)
         XCTAssertEqual(picks.count, 3)
         XCTAssertEqual(Set(picks), Set(data.localImages.keys), "every pick is a photo on the phone")
         XCTAssertEqual(picks.first, data.coverURL, "the cover is the main photo")
-        XCTAssertTrue(ShareEndView.startingPicks(AddFlowView.shareEndData(result(), savedPerson: nil)).isEmpty)
+        XCTAssertTrue(ShareCardEditor.startingPicks(AddFlowView.shareEndData(result(), savedPerson: nil)).isEmpty)
     }
 
     /// VoiceOver says what's on the card, who was there and the score of a night you loved included

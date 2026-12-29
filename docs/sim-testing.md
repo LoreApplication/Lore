@@ -64,7 +64,7 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
 ## The journeys (`LoreAppUITests/PersonaJourneyTests.swift`)
 
 1. **New user's first night**: sign up with an invite, the intro, log a 2-stop night, rank it, the
-   reveal says #1, "Who was there?" offers the inviter, the night is on Profile → Nights.
+   page after it says "Your first night", "Who was there?" offers the inviter, the night is on Profile → Nights.
 2. **Power user** (60 nights): feed, like, scroll several pages, Profile counts 60, edit the #1
    night's name, re-rank it, the list shows the new name.
 3. **Four-stop night**: 4 stops, photos on two of them (system photo picker), rank, tag Maya plus

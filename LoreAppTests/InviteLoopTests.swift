@@ -52,20 +52,23 @@ final class InviteLoopTests: XCTestCase {
 
     func testAPublicNightShowsItsRoute() async {
         let base = InviteNightPreview(title: "WV Holiday Bar Crawl", date: "2026-12-12", drafts: drafts)
-        let resolved = await InvitePreviewLoader.resolved(base, nightId: nightId, visibility: visibility(false))
+        let resolved = await InvitePreviewLoader.resolved(base, nightId: nightId, visibility: visibility(false),
+                                                          photoCount: { _ in 12 })
         XCTAssertEqual(resolved?.isPrivate, false)
         guard case .share(let message) = pendingInviteAction(code: "AB12CD", senderName: "Noah", nightTitle: base.title,
                                                              preview: resolved, claimToken: token) else {
             return XCTFail("expected a share")
         }
-        XCTAssertTrue(message.contains("📍 Dante → Employees Only"), message)
+        XCTAssertTrue(message.hasPrefix("Noah added you to WV Holiday Bar Crawl. 12 photos, and you were there.\nDante → Employees Only\n"),
+                      message)
         XCTAssertTrue(message.contains("#from=Noah&title=WV%20Holiday%20Bar%20Crawl"), message)
     }
 
     func testAPrivateOrUnreadableNightShowsNothing() async {
         let base = InviteNightPreview(title: "WV Holiday Bar Crawl", date: "2026-12-12", drafts: drafts)
         for answer in [true, nil] as [Bool?] {
-            let resolved = await InvitePreviewLoader.resolved(base, nightId: nightId, visibility: visibility(answer))
+            let resolved = await InvitePreviewLoader.resolved(base, nightId: nightId, visibility: visibility(answer),
+                                                              photoCount: { _ in XCTFail("not asked about"); return 12 })
             XCTAssertNotEqual(resolved?.isPrivate, false, "\(String(describing: answer))")
             guard case .share(let message) = pendingInviteAction(code: "AB12CD", senderName: "Noah",
                                                                  nightTitle: base.title, preview: resolved,

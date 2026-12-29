@@ -12,24 +12,24 @@ final class InviteNightPreviewTests: XCTestCase {
     private let employees = InviteNightPreview.Stop(name: "Employees Only", latitude: 40.7337, longitude: -74.0060)
 
     private func night(title: String = "WV Holiday Bar Crawl", isPrivate: Bool? = false,
-                       stops: [InviteNightPreview.Stop]? = nil) -> InviteNightPreview {
+                       stops: [InviteNightPreview.Stop]? = nil, photos: Int? = nil) -> InviteNightPreview {
         InviteNightPreview(title: title, date: "2026-12-12", isPrivate: isPrivate,
-                           stops: stops ?? [dante, pisellino, employees])
+                           stops: stops ?? [dante, pisellino, employees], photoCount: photos)
     }
 
     // MARK: The text
 
     func testTheTextNamesTheNightAndItsRoute() {
         guard case .share(let message) = pendingInviteAction(code: "AB12CD", senderName: "Noah Butler",
-                                                             preview: night(), claimToken: token) else {
+                                                             preview: night(photos: 12), claimToken: token) else {
             return XCTFail("expected a share")
         }
         let link = "\(base)?code=AB12CD&t=\(token)#from=Noah&title=WV%20Holiday%20Bar%20Crawl&when=2026-12-12"
             + "&stop=Dante&stop=Bar%20Pisellino&stop=Employees%20Only"
         XCTAssertEqual(message, """
-            Noah just logged “WV Holiday Bar Crawl” and you were there 👀
-            📍 Dante → Bar Pisellino → Employees Only
-            Your spot on the night is saved. Add your photos and your take: \(link)
+            Noah added you to WV Holiday Bar Crawl. 12 photos, and you were there.
+            Dante → Bar Pisellino → Employees Only
+            Your spot is saved: \(link)
             """)
     }
 
@@ -51,18 +51,19 @@ final class InviteNightPreviewTests: XCTestCase {
         let preview = night(title: "noahb's Friday night")
         XCTAssertNil(preview.shownTitle)
         let text = nightInviteMessage(senderName: "Noah", preview: preview, link: "L", holdsSpot: true)
-        XCTAssertTrue(text.hasPrefix("Noah just logged a night you were at 👀\n📍 Dante"), text)
+        XCTAssertTrue(text.hasPrefix("Noah added you to a night you were at.\nDante"), text)
         XCTAssertFalse(text.contains("Friday night"))
     }
 
     func testWithoutAClaimTokenTheSpotIsNotPromisedAndTheLinkCarriesNoNight() {
         guard case .share(let message) = pendingInviteAction(code: "AB12CD", senderName: "Noah",
-                                                             preview: night(), claimToken: nil) else {
+                                                             preview: night(photos: 12), claimToken: nil) else {
             return XCTFail("expected a share")
         }
         XCTAssertFalse(message.contains("spot"), message)
-        XCTAssertTrue(message.hasSuffix("Add your photos and your take: \(base)?code=AB12CD"), message)
-        XCTAssertTrue(message.contains("📍 Dante"), "the route still shows for a public night")
+        XCTAssertFalse(message.contains("photo"), "nothing says they'll see them")
+        XCTAssertTrue(message.hasSuffix("It's on Lore: \(base)?code=AB12CD"), message)
+        XCTAssertTrue(message.contains("\nDante"), "the route still shows for a public night")
         // A token that isn't one counts as none.
         guard case .share(let bad) = pendingInviteAction(code: "AB12CD", senderName: "Noah",
                                                          preview: night(), claimToken: "abc") else { return XCTFail() }
@@ -84,7 +85,7 @@ final class InviteNightPreviewTests: XCTestCase {
 
     func testAPrivateNightShowsNothingButTheSender() {
         for isPrivate in [true, nil] as [Bool?] {
-            let preview = night(isPrivate: isPrivate)
+            let preview = night(isPrivate: isPrivate, photos: 12)
             XCTAssertNil(preview.shownTitle)
             XCTAssertNil(preview.shownDate)
             XCTAssertEqual(preview.shownStops, [])
@@ -93,10 +94,9 @@ final class InviteNightPreviewTests: XCTestCase {
                                                                  preview: preview, claimToken: token) else {
                 return XCTFail()
             }
-            XCTAssertEqual(message, "Noah just logged a night you were at 👀\n"
-                           + "Your spot on the night is saved. Add your photos and your take: "
+            XCTAssertEqual(message, "Noah added you to a night you were at.\nYour spot is saved: "
                            + "\(base)?code=AB12CD&t=\(token)#from=Noah", "\(String(describing: isPrivate))")
-            for secret in ["WV", "Holiday", "Dante", "Pisellino", "Employees", "2026"] {
+            for secret in ["WV", "Holiday", "Dante", "Pisellino", "Employees", "2026", "12 photos"] {
                 XCTAssertFalse(message.contains(secret), secret)
             }
         }
@@ -157,7 +157,7 @@ final class InviteNightPreviewTests: XCTestCase {
         XCTAssertEqual(Invite.pasted("\(base)?code=ab12cd&t=\(token)"), expected)
         XCTAssertEqual(Invite.pasted("\(base)?code=AB12CD&t=\(token)#from=Noah&stop=Dante"), expected)
         XCTAssertEqual(Invite.pasted("lore://invite/AB12CD?t=\(token)"), expected)
-        XCTAssertEqual(Invite.pasted("Noah just logged a night 👀 Add yours: \(base)?code=AB12CD&t=\(token) "), expected,
+        XCTAssertEqual(Invite.pasted("Your spot is saved: \(base)?code=AB12CD&t=\(token) "), expected,
                        "the whole text pasted")
         XCTAssertEqual(Invite.pasted("\(base)?code=AB12CD"), PastedInvite(code: "AB12CD", claimToken: nil))
         XCTAssertEqual(Invite.pasted("\(base)?t=\(token)"), PastedInvite(code: nil, claimToken: token))

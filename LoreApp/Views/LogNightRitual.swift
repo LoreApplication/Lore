@@ -686,102 +686,6 @@ struct StarField: View {
     }
 }
 
-/// The night sky behind the night's name on the reveal (and only there): the dark ground with
-/// stars in the mockup's star colors and the moon low on the right. The mockup computes the real
-/// sky over the last stop with astronomy-engine; the app has no sky component yet, so this draws a
-/// sky seeded by the night, the same every time for the same night.
-struct NightSkyBackdrop: View {
-    let seed: String
-    /// The moon's top, or nil for where it sits with no photo over the sky.
-    var moonTop: CGFloat? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var twinkle = false
-
-    private static let starColors: [Color] = [
-        Color(red: 0xDC / 255, green: 0xCF / 255, blue: 0xFB / 255), Color(red: 0xF6 / 255, green: 0xF1 / 255, blue: 0xEA / 255),
-        Color(red: 1, green: 0xEB / 255, blue: 0xD0 / 255), Color(red: 1, green: 0xD2 / 255, blue: 0xB2 / 255),
-        Color(red: 0xFB / 255, green: 0xBC / 255, blue: 0xD4 / 255),
-    ]
-
-    var body: some View {
-        Canvas { ctx, size in
-            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(LN.nightGround))
-            var state = UInt64(seed.unicodeScalars.reduce(UInt32(17)) { ($0 &* 31) &+ $1.value })
-            func next() -> CGFloat {
-                state = state &* 6364136223846793005 &+ 1442695040888963407
-                return CGFloat((state >> 33) % 10_000) / 10_000
-            }
-            for k in 0..<70 {
-                let d = 0.8 + next() * next() * 2.6
-                let p = CGPoint(x: next() * size.width, y: next() * size.height)
-                let c = Self.starColors[k % Self.starColors.count]
-                ctx.fill(Path(ellipseIn: CGRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d)),
-                         with: .color(c.opacity(0.55 + 0.45 * Double(next()))))
-            }
-            // The moon, low on the right.
-            let m = CGRect(x: size.width - 46, y: moonTop ?? size.height * 0.18, width: 18, height: 18)
-            let halo = CGFloat(RevealSky.moonHalo)
-            ctx.fill(Path(ellipseIn: m.insetBy(dx: -halo, dy: -halo)),
-                     with: .color(Color(red: 0xFC / 255, green: 0xEB / 255, blue: 0xDC / 255).opacity(0.08)))
-            ctx.fill(Path(ellipseIn: m), with: .color(Color(red: 0xFC / 255, green: 0xEB / 255, blue: 0xDC / 255)))
-            ctx.fill(Path(ellipseIn: m.offsetBy(dx: 5, dy: -2)),
-                     with: .color(Color(red: 0x2A / 255, green: 0x24 / 255, blue: 0x30 / 255).opacity(0.55)))
-        }
-        .opacity(twinkle ? 1 : 0.92)
-        .onAppear {
-            guard !reduceMotion, !MotionEnv.still else { return }
-            withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { twinkle = true }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-// MARK: - Confetti, only for a new #1
-
-/// The mockup's confetti: 26 short strips in the pastel gradient's colors and cream, bursting up
-/// and out from the number, then falling away. Reduce Motion: none (the caller leaves it out).
-struct LNConfetti: View, Animatable {
-    var progress: Double
-    var animatableData: Double {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    private static let colors: [Color] = [LN.g1, LN.g2, LN.g3, Color(red: 0xF6 / 255, green: 0xF1 / 255, blue: 0xEA / 255)]
-
-    var body: some View {
-        Canvas { ctx, size in
-            let t = min(max(progress, 0), 1)
-            guard t > 0, t < 1 else { return }
-            let c = CGPoint(x: size.width * 0.5, y: size.height * 0.45)
-            var state: UInt64 = 0xC0FFEE
-            func next() -> Double {
-                state = state &* 6364136223846793005 &+ 1442695040888963407
-                return Double((state >> 33) % 10_000) / 10_000
-            }
-            for i in 0..<26 {
-                let a = (-160 + next() * 140) * .pi / 180
-                let d = 70 + next() * 110
-                let h = 8 + next() * 9
-                let rot = next() * 360
-                // Out to 70% of the way, then 8% further while it drops 30 pt and fades.
-                let out = min(t / 0.7, 1)
-                let fall = max(0, (t - 0.7) / 0.3)
-                let dist = d * (out + 0.08 * fall)
-                let p = CGPoint(x: c.x + cos(a) * dist, y: c.y + sin(a) * dist + 30 * fall)
-                var g = ctx
-                g.opacity = 1 - fall
-                g.translateBy(x: p.x, y: p.y)
-                g.rotate(by: .degrees(rot + 260 * t))
-                let s = 0.4 + 0.6 * out
-                g.fill(Path(roundedRect: CGRect(x: -2.5 * s, y: -h / 2 * s, width: 5 * s, height: h * s), cornerRadius: 1.5),
-                       with: .color(Self.colors[i % 4]))
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: - The flying face
 
 /// The face you tap flies up and lands on its stop's dot on the ribbon (`.flyf`: 44 pt, the
@@ -818,6 +722,8 @@ struct FlyingFace: View {
 struct LNFaceOffCard: View {
     let card: RankCardModel
     var tag: String? = nil
+    /// "#2": where the place came in, over its photo, once that's settled.
+    var rank: String? = nil
     var won = false
     var lost = false
     /// Accessibility sizes, where the cards are stacked.
@@ -841,6 +747,18 @@ struct LNFaceOffCard: View {
                             .padding(10)
                     }
                 }
+                .overlay {
+                    if let rank {
+                        ZStack {
+                            Color.black.opacity(0.5)
+                            Text(rank).lnSerif(54).foregroundStyle(LN.gradient)
+                                .lineLimit(1).minimumScaleFactor(0.4)
+                                .padding(.horizontal, 12)
+                        }
+                        .transition(.opacity)
+                    }
+                }
+                .clipped()
             VStack(alignment: .leading, spacing: 4) {
                 Text(card.title).lnSerif(19).foregroundColor(LN.text)
                     // Night cards side by side keep two lines for the title, so both stop
@@ -2002,7 +1920,7 @@ struct LogNightShotScreen: View {
     /// of your own stops still on it.
     static let steps = ["sun", "stars", "first", "stops", "evening", "earlier", "drag", "time", "time-drag", "left", "left-add", "named", "guess", "add", "nophotos", "photos", "photos-added",
                         "photos-empty", "photos-off", "gut", "gut-guess",
-                        "showdown", "faceoff", "faceoff-plain", "climb", "night", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
+                        "showdown", "faceoff", "faceoff-plain", "landed", "night", "reveal", "reveal-good", "reveal-meh", "reveal-first", "reveal-many", "reveal-reduce",
                         "end"]
     /// Dark (the mockup's default) for every step, and light for the four the mockup shows light,
     /// the photo places and a stop's time.
@@ -2072,29 +1990,36 @@ struct LogNightShotScreen: View {
             photosShot(FixtureNightDraftSources())
         case "photos-off":
             photosShot(FixtureNightDraftSources(photoAccess: .denied))
-        case "gut", "gut-guess", "showdown", "faceoff", "faceoff-plain", "climb", "night":
+        case "gut", "gut-guess", "showdown", "faceoff", "faceoff-plain", "night":
             RankShot(step: step)
-        case "reveal":
-            RevealStepView(result: Self.result(.loved, position: 1), onDone: {}, offersShareLink: false,
-                           doneTitle: RevealTier.next, animatesIn: false)
-        case "reveal-good":
-            RevealStepView(result: Self.result(.fine, position: 6), onDone: {}, offersShareLink: false,
-                           doneTitle: RevealTier.next, animatesIn: false)
-        case "reveal-meh":
-            RevealStepView(result: Self.result(.meh, position: 11), onDone: {}, offersShareLink: false,
-                           doneTitle: RevealTier.next, animatesIn: false)
+        case "landed":
+            // The answer that settled a place: its rank on its card, before it slides off.
+            RankCompareView(newCard: RankCardModel(title: "Employees Only", sub: "Tonight · Drinks", category: .drinks,
+                                                   image: Self.photo("neon"), url: nil),
+                            oppCard: RankCardModel(title: "Attaboy", sub: "Your #2 · Nov 20", category: .drinks, image: nil, url: nil),
+                            chip: nil, question: RankFunCopy.compareQuestion, nightChip: nil, canUndo: false,
+                            landing: { _ in "#2" }, initialWinnerIsRight: false,
+                            onPick: { _ in }, onSkip: {}, onTooTough: {}, onUndo: {})
+                .padding(.top, 60)
+        case "reveal": reveal(Self.result(.loved, position: 2))
+        case "reveal-good": reveal(Self.result(.fine, position: 6))
+        case "reveal-meh": reveal(Self.result(.meh, position: 11))
+        case "reveal-first": reveal(Self.firstNight)
+        case "reveal-many": reveal(Self.longNight)
         case "reveal-reduce":
-            RevealStepView(result: Self.result(.loved, position: 1), onDone: {}, offersShareLink: false,
-                           doneTitle: RevealTier.next, reduceMotionOverride: true)
+            RevealStepView(result: Self.result(.loved, position: 1), onDone: {}, onWho: {}, reduceMotionOverride: true)
         case "end":
-            ShareEndView(data: RevealStepView.shareData(for: Self.result(.loved, position: 1), person: "Sam, Ava and Jake"),
-                         headline: ShareEnding.headline(position: 1, total: 15, bucket: .loved,
-                                                        passed: "Smalls until close", moment: LogEnd.nightsWith("Ava", 5)),
-                         onClose: {}, onWho: {}, animatesIn: false)
-                .padding(.horizontal, LN.edge).padding(.top, 6)
+            // Back from "Who was there?".
+            RevealStepView(result: Self.result(.loved, position: 1), person: "Sam, Ava and Jo", onDone: {}, onWho: {},
+                           moment: LogEnd.nightsWith("Ava", 5), animatesIn: false)
         default:
             EmptyView()
         }
+    }
+
+    private func reveal(_ result: RevealResult) -> some View {
+        RevealStepView(result: result, onDone: {}, onWho: {},
+                       faces: result.isFirstLog ? [] : ["Sam", "Ava", "Jo"].map(ShareEndShotScreen.face), animatesIn: false)
     }
 
     /// Nothing logged yet, on a Wednesday: last Friday and last Saturday are there too.
@@ -2257,16 +2182,11 @@ struct LogNightShotScreen: View {
         case "faceoff", "faceoff-plain":
             s.logGut(.loved); s.logGut(.loved); s.logGut(.loved)
             s.answerCompare(newIsBetter: true)
-            s.climbs = []
-        case "climb":
-            // The first stop to land, with the ones it beat under it.
-            answer(s) { !s.climbs.isEmpty }
         case "night":
             answer(s) {
                 if case .night? = s.ranker?.step { return true }
                 return false
             }
-            s.climbs = []
         default:
             break
         }
@@ -2312,8 +2232,39 @@ struct LogNightShotScreen: View {
                placed("sm", "Smalls", .club, 4, 6, .meh)]
             : [placed("eo", "Employees Only", .drinks, 1, 11, .loved), placed("sm", "Smalls", .club, 2, 6, .loved),
                placed("pis", "Bar Pisellino", .drinks, bucket == .fine ? 5 : 3, 11, bucket == .fine ? .fine : .loved)]
-        r.spotImages = ["eo": photo("neon"), "pis": photo("pisellino"), "sm": photo("lucien")].compactMapValues { $0 }
         return r
+    }
+
+    /// The first night ever, with no photos: its sky, and each place first in its list.
+    private static var firstNight: RevealResult {
+        var r = RevealResult(nightScore: 10, position: 1, total: 1, aggregate: 9, stops: [], person: "",
+                             title: "WV Holiday Bar Crawl", bucket: .loved, showNightScore: false, showStopScores: false,
+                             date: "2026-12-19")
+        r.stopCount = 3
+        r.isFirstLog = true
+        r.rankedNights = 1
+        r.spots = [place("Employees Only", .drinks, 0, of: 2), place("Smalls", .club, 0, of: 1),
+                   place("Dante", .drinks, 1, of: 2)]
+        return r
+    }
+
+    /// Twelve places, some placed by estimate.
+    private static var longNight: RevealResult {
+        var r = result(.loved, position: 2)
+        r.stopCount = 12
+        r.anyEstimated = true
+        let names = ["Employees Only", "Bar Pisellino", "Dante", "Smalls"]
+        r.spots = (0..<12).map { i in
+            place(i < 4 ? names[i] : "\(names[i % 4]) \(i)", .drinks, i * 2, of: 40, estimated: i > 8)
+        }
+        return r
+    }
+
+    private static func place(_ name: String, _ category: LoreCore.Category, _ index: Int, of total: Int,
+                              estimated: Bool = false) -> RevealSpot {
+        RevealSpot(id: name, name: name, category: category, placement: SpotPlacement(
+            stopId: name, category: category, bucket: .loved, index: index, total: total, estimated: estimated,
+            faceOffs: 1, firstInList: false))
     }
 
 }

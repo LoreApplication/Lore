@@ -20,7 +20,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - There are no red "incomplete" states, no required-field errors and no progress meters on the form. A disabled button is enough.
 - Nothing is lost. The draft autosaves, and the X asks before discarding a night (already true).
 - What Lore fills in belongs to its date (Dec 27 2026, `LogDateChange` in LoreCore): change the date and it leaves; what the person added or changed stays. Every stop has an x with a brief Undo.
-- "Who was there?" comes after the reveal and stays optional.
+- "Who was there?" is a row on the page after ranking and stays optional. With nobody on the night, or someone from your plan still to confirm, the page's first Done opens it, once; Done there ends the log.
 
 ### Ranking
 - **Evoke:** playful, and the delight of a "New #1". **Avoid:** tedium and judgment.
@@ -31,9 +31,10 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Reveal
 - **Evoke:** pride and identity ("this is my kind of night"). **Avoid:** feeling graded.
-- The rank is against your own nights ("#2 of your nights"). Friend and city ranks live on the leaderboard and profile, not here.
+- One page after ranking, and it waits for you (Noah, Dec 29 2026): the night over its photo or its sky, "#2 of all your nights", each place with its rank ("#1 Employees Only, in your bars"), then Share this night and Done. Between places the rank shows on the card for under a second as it goes, with nothing to tap.
+- The rank is against your own nights ("#2 of all your nights"). Friend and city ranks live on the leaderboard and profile, not here.
 - Low nights get warm copy. Lead with the night, not the rank. "#14 of your 14 nights" or "your worst night" never shows. A Meh night is still a story.
-- The climb card and "New #1" celebrate. Nothing on the reveal says how far you fell.
+- A #1 is in pink, and there is no confetti. Nothing on the reveal says how far you fell. A place alone in its list is "first in your bars", and a guess says so ("~#12").
 
 ### Feed
 - **Evoke:** warm belonging. **Avoid:** envy and FOMO.

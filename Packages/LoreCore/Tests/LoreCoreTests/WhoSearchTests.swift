@@ -160,29 +160,54 @@ final class WhoSearchTests: XCTestCase {
 
     private let link = "https://loreapplication.github.io/Lore/invite.html?code=AB12CD"
 
-    func testTheTextWithATitle() {
-        XCTAssertEqual(nightInviteMessage(senderName: "Noah", nightTitle: "Jess's birthday", link: link),
-                       "Noah just logged “Jess's birthday” and you were there 👀 Add your photos and your take: \(link)")
+    private func text(_ title: String, photos: Int? = nil, route: String? = nil, holdsSpot: Bool = true,
+                      from sender: String? = "Noah") -> String {
+        nightInviteMessage(senderName: sender, nightTitle: title, photos: photos, route: route, link: link, holdsSpot: holdsSpot)
+    }
+
+    func testTheTextLeadsWithTheNight() {
+        XCTAssertEqual(text("WV Holiday Bar Crawl", photos: 12, route: "Dante → Smalls"),
+                       "Noah added you to WV Holiday Bar Crawl. 12 photos, and you were there.\nDante → Smalls\nYour spot is saved: \(link)")
+        XCTAssertEqual(text("Jess's birthday"), "Noah added you to Jess's birthday, a night you were at.\nYour spot is saved: \(link)")
+        XCTAssertTrue(text("Who's counting?", photos: 2).hasPrefix("Noah added you to Who's counting? 2 photos, and"))
+    }
+
+    func testPhotosAreCountedPlainlyAndLeftOutAtNone() {
+        XCTAssertTrue(text("Smalls", photos: 1).hasPrefix("Noah added you to Smalls. 1 photo, and you were there."))
+        XCTAssertEqual(text("Smalls", photos: 0), text("Smalls"))
+        XCTAssertTrue(text("", photos: 3).hasPrefix("Noah added you to a night you were at. It has 3 photos.\n"))
     }
 
     func testTheTextWithoutATitle() {
-        XCTAssertEqual(nightInviteMessage(senderName: "Noah", nightTitle: "  ", link: link),
-                       "Noah just logged a night you were at 👀 Add your photos and your take: \(link)")
-        XCTAssertEqual(nightInviteMessage(senderName: "Noah", nightTitle: "noahb's Friday night", link: link),
-                       "Noah just logged a night you were at 👀 Add your photos and your take: \(link)",
-                       "the title Lore made up isn't quoted back")
+        XCTAssertEqual(text("  "), "Noah added you to a night you were at.\nYour spot is saved: \(link)")
+        XCTAssertEqual(text("noahb's Friday night"), text(""), "the title Lore made up isn't quoted back")
+    }
+
+    func testWithoutASpotNothingIsPromised() {
+        XCTAssertEqual(text("Smalls", holdsSpot: false), "Noah added you to Smalls, a night you were at.\nIt's on Lore: \(link)")
+    }
+
+    func testTheTextIsThreeLinesAtMostWithNoEmoji() {
+        for title in ["", "WV Holiday Bar Crawl"] {
+            for photos in [nil, 0, 1, 12] as [Int?] {
+                for holds in [true, false] {
+                    let t = text(title, photos: photos, route: "Dante → Smalls", holdsSpot: holds)
+                    XCTAssertLessThanOrEqual(t.split(separator: "\n").count, 3)
+                    XCTAssertFalse(t.unicodeScalars.contains { $0.properties.isEmojiPresentation }, t)
+                }
+            }
+        }
     }
 
     func testOnlyTheFirstNameSigns() {
         XCTAssertEqual(inviteSenderFirstName("Noah  Butler"), "Noah")
-        XCTAssertTrue(nightInviteMessage(senderName: " Noah Butler ", nightTitle: "", link: link).hasPrefix("Noah just logged"))
+        XCTAssertTrue(text("", from: " Noah Butler ").hasPrefix("Noah added you"))
     }
 
     func testNoNameIsAFriend() {
         XCTAssertEqual(inviteSenderFirstName(nil), "A friend")
         XCTAssertEqual(inviteSenderFirstName("   "), "A friend")
-        XCTAssertEqual(nightInviteMessage(senderName: nil, nightTitle: "", link: link),
-                       "A friend just logged a night you were at 👀 Add your photos and your take: \(link)")
+        XCTAssertEqual(text("", from: nil), "A friend added you to a night you were at.\nYour spot is saved: \(link)")
     }
 
     func testMadeUpTitles() {

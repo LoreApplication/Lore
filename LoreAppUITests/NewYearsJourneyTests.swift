@@ -100,10 +100,9 @@ final class BuildsNewYearsEveTests: NewYearsJourney {
         shot("five-stops")
 
         let rank = rankAndReveal()
-        XCTAssertTrue(rank.contains("#1"), "A first night is #1, got \"\(rank)\"")
+        XCTAssertTrue(rank.contains("Your first night"), "A first night says so, got \"\(rank)\"")
         shot("reveal")
-        tap(button("reveal.done"), "Done")
-        wait(text(containing: "Who was there?"), "Who was there?")
+        openWhoWasThere()
         openWhoSearch()
         addPersonOnLore("maya", shownName: "Maya Chen")
         addPersonOnLore("leo", shownName: "Leo Park")

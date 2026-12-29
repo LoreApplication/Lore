@@ -43,7 +43,6 @@ final class ScreenshotHarnessTests: XCTestCase {
         let night = try XCTUnwrap(RankShotScreen.demoRanking(view: "night", db: db))
         let nightStep = try XCTUnwrap(night.ranker?.step)
         guard case .night = nightStep else { return XCTFail("night opens on \(nightStep)") }
-        XCTAssertTrue(night.climbs.isEmpty, "a climb covers the night's question")
         XCTAssertNil(RankShotScreen.demoRanking(view: "recap", db: db))
     }
 }

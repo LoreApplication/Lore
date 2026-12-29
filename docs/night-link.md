@@ -118,7 +118,7 @@ Build `night` from a fresh read of the night and its tags, as `LinkedNight.share
 https://loreapplication.github.io/Lore/invite.html?code=<invite code>&t=<claim token>#from=<first name>&title=<title>&when=<YYYY-MM-DD>&stop=<name>&stop=<name>
 ```
 
-- Built by `Invite.link(code:claimToken:preview:senderName:)` and `InviteNightPreview` in `Packages/LoreCore/Sources/LoreCore/InviteNightPreview.swift`. The text is `nightInviteMessage(senderName:preview:link:holdsSpot:)`.
+- Built by `Invite.link(code:claimToken:preview:senderName:)` and `InviteNightPreview` in `Packages/LoreCore/Sources/LoreCore/InviteNightPreview.swift`. The text is `nightInviteMessage(senderName:preview:link:holdsSpot:)`, three lines at most: "Noah added you to WV Holiday Bar Crawl. 12 photos, and you were there.", the route, "Your spot is saved: …". The photo count is yours that have reached the server, and only when the link holds their spot; with none it reads "…, a night you were at."
 - `t` is 32 hex characters. The page passes it on: "Open in Lore" is `lore://invite/<code>?t=<token>`, and the app keeps it until sign-up or log-in, then claims the night.
 - With no `t` there is no `#` part: the page only shows a night when the link holds the person's spot on it.
 - Values are encoded as on a night link. Stops are names only (no `~` pieces), at most 6.

@@ -42,8 +42,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
         addStop("Bar Pisellino")
         shot("noah-night")
         _ = rankAndReveal()
-        tap(button("reveal.done"), "Done")
-        wait(text(containing: "Who was there?"), "Who was there?")
+        openWhoWasThere()
         openWhoSearch()
 
         type("Sam", into: field("Search people"))
@@ -65,7 +64,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
         log("invite text: \(message.replacingOccurrences(of: "\n", with: " / "))")
         XCTAssertTrue(message.contains(Self.nightTitle), "The text names the night: \(message)")
         XCTAssertTrue(message.contains("Noah"), "The text says who it's from: \(message)")
-        XCTAssertTrue(message.contains("Your spot on the night is saved"), "The link holds Sam's spot: \(message)")
+        XCTAssertTrue(message.contains("Your spot is saved"), "The link holds Sam's spot: \(message)")
         let invite = try XCTUnwrap(Self.inviteLink(in: message),
                                    "No invite link with a code and a claim token in: \(message)")
         log("invite link: code \(invite.code), token \(invite.token.prefix(6))…")
@@ -281,14 +280,20 @@ final class InvitedFriendJourneyTests: SimTestCase {
         }
     }
 
-    /// After the last invite, the add flow closes by itself.
+    /// After the last invite: out of "Who was there?" and the page after ranking.
     private func waitForAddFlowToClose(timeout: TimeInterval = 30) {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if isUsable(button("tab.profile")) && !text(containing: "Send the night").exists { return }
-            // Back on "Who was there?" after the invite step: Done closes the flow.
+            // Back on "Who was there?" after the invite step.
             if button("who.done").exists && !text(containing: "Send the night").exists {
                 tap(button("who.done"), "Done on Who was there?")
+                continue
+            }
+            if button("moment.done").exists { tap(button("moment.done"), "Done on the new tier's page"); continue }
+            // Then the page after ranking, whose Done closes it.
+            if button("reveal.done").exists {
+                closeReveal()
                 continue
             }
             handleSystemAlerts()

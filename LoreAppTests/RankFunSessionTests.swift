@@ -4,7 +4,7 @@ import LoreCore
 @testable import LoreApp
 
 /// The add flow's rank step drives LoreCore's capped `LogRanker` (mockups/rank-fun, R3): gut
-/// takes, tonight's showdown, history face-offs, climb screens, the night pre-filled from its
+/// takes, tonight's showdown, history face-offs, the night pre-filled from its
 /// stops, and the Saved reveal. Offline: a local library only.
 final class RankFunSessionTests: XCTestCase {
 
@@ -71,20 +71,15 @@ final class RankFunSessionTests: XCTestCase {
         // Lucien (Good) against the one Good dinner.
         XCTAssertEqual(s.ranker?.step, .compare(stop: 0, opponentId: "d2"))
         XCTAssertEqual(s.compareCards()?.oppCard.title, "Joe's Pizza")
-        XCTAssertTrue(s.climbs.isEmpty)
         XCTAssertFalse(s.finished)
+        XCTAssertEqual(s.ranker?.landings(after: .choose(newIsBetter: false)),
+                       [id(s, "Lucien"): "#3", id(s, "Dante"): "#2", id(s, "Insa"): "#1"], "what the card would say")
 
         s.answerCompare(newIsBetter: false)
         // Lucien lands under Joe's; Dante is the first drinks spot; Insa goes above Dante with no
         // question (the showdown decided it). The stops average 6.7, a Good night, and there is
         // no other Good night, so the night needs no face-off: saved.
         XCTAssertTrue(s.finished)
-        XCTAssertEqual(s.climbs.map(\.name), ["Lucien", "Insa"],
-                       "a climb screen per stop with something to climb past (Dante is alone in Drinks)")
-        XCTAssertEqual(s.climbs.last?.placement.isNewNumberOne, true, "Insa tops Dante: New #1")
-        XCTAssertEqual(s.climbs.first?.nextName, "Dante")
-        XCTAssertNil(s.climbs.last?.nextName, "after the last stop comes the night")
-
         XCTAssertEqual(s.work.catRanks[.dinner], ["d1", "d2", id(s, "Lucien")])
         XCTAssertEqual(s.work.catRanks[.drinks], [id(s, "Insa"), id(s, "Dante")])
         XCTAssertEqual(s.work.items[id(s, "Lucien")]?.bucket, .fine)
@@ -102,32 +97,29 @@ final class RankFunSessionTests: XCTestCase {
 
         XCTAssertFalse(result.isFirstLog)
 
-        // The climbs move on one by one.
-        s.climbShown()
-        s.climbShown()
-        XCTAssertTrue(s.climbs.isEmpty)
         // A late Undo after saving changes nothing.
         s.undoCompare()
         XCTAssertTrue(s.finished)
     }
 
-    /// The last answer placed Lucien and then Carbone (no other Meh dinners). Lucien's climb already
-    /// had Carbone on it, before Carbone's own screen came up.
-    func testAClimbLeavesOutAStopTheSameAnswerPlacedAfterIt() throws {
+    /// A past night's places are on the page after ranking too. One nobody asked about sits in the
+    /// middle of its group, so its rank says it's a guess.
+    func testAPastNightsPlacesAreOnThePageToo() throws {
         var f = FlowState()
         f.title = "Two dinners"
-        f.date = "2026-12-12"
+        f.date = "2026-11-12"
+        f.isImport = true
         f.stops = [StopDraft(tmpId: "t1", name: "Lucien", category: .dinner, timeMinutes: 19 * 60),
-                   StopDraft(tmpId: "t2", name: "Carbone", category: .dinner, timeMinutes: 21 * 60)]
+                   StopDraft(tmpId: "t2", name: "Smalls", category: .club, timeMinutes: 23 * 60)]
         let s = RankSession(flow: f, db: library())
-        s.beginSearch(.loved)
-        s.beginSearch(.meh)
-        XCTAssertEqual(s.ranker?.step, .compare(stop: 0, opponentId: "d1"))
-        s.answerCompare(newIsBetter: false)
-        XCTAssertEqual(s.climbs.prefix(2).map(\.name), ["Lucien", "Carbone"])
-        XCTAssertEqual(s.climbs.first?.rows.map(\.name), ["Los Tacos No. 1", "Lucien", "Joe's Pizza"])
-        XCTAssertEqual(s.climbs.dropFirst().first?.rows.map(\.name),
-                       ["Los Tacos No. 1", "Lucien", "Joe's Pizza", "Carbone"])
+        s.beginSearch(.fine)
+        while !s.finished { s.answerCompare(newIsBetter: false) }
+        let result = try XCTUnwrap(s.result)
+        XCTAssertEqual(result.stopCount, 2)
+        XCTAssertEqual(result.spots.map(\.name), ["Smalls", "Lucien"])
+        XCTAssertEqual(result.spots.map { RankFunCopy.inYourList($0.placement) }, ["first in your clubs", "in your restaurants"])
+        XCTAssertEqual(result.spots.map(\.placement.estimated), [false, true])
+        XCTAssertTrue(result.anyEstimated)
     }
 
     func testNightFaceOffStartsFromTheStopsBand() throws {
@@ -154,8 +146,8 @@ final class RankFunSessionTests: XCTestCase {
         XCTAssertEqual(s.result?.taps, 2)
     }
 
-    /// The first log: nothing to compare against, so no face-offs and no climb screens; only
-    /// tonight's showdown asks, and the reveal is "Your first #1!".
+    /// The first log: nothing to compare against, so no face-offs; only
+    /// tonight's showdown asks.
     func testFirstLogAsksOnlyTheShowdownAndCelebrates() throws {
         let s = RankSession(flow: flow(), db: emptyDatabase())
         XCTAssertEqual(s.ranker?.isFirstLog, true)
@@ -165,7 +157,6 @@ final class RankFunSessionTests: XCTestCase {
         XCTAssertEqual(s.ranker?.step, .showdown(newId: id(s, "Insa"), opponentId: id(s, "Dante")))
         s.answerCompare(newIsBetter: true)
         XCTAssertTrue(s.finished, "no history face-offs, and no other nights")
-        XCTAssertTrue(s.climbs.isEmpty, "no climb screens on the first log")
         let result = try XCTUnwrap(s.result)
         XCTAssertTrue(result.isFirstLog)
         XCTAssertEqual(result.position, 1)
@@ -178,11 +169,6 @@ final class RankFunSessionTests: XCTestCase {
         XCTAssertEqual(RankPhotoCard.fade(true).textOpacity, 1)
         XCTAssertEqual(RankPhotoCard.fade(true).pictureSaturation, 0)
         XCTAssertEqual(RankPhotoCard.fade(false).pictureSaturation, 1)
-    }
-
-    func testRevealCopyForTheSavedScreen() {
-        XCTAssertEqual(RankFunCopy.tapToContinue, "Tap to continue")
-        XCTAssertEqual(RankFunCopy.savedRankSub(total: 1), "Your first night")
     }
 
     // MARK: "Change" on a gut card
@@ -215,11 +201,7 @@ final class RankFunSessionTests: XCTestCase {
 
     /// Each shot stops on the screen it's named for.
     func testTheRankingShotsReachTheirScreens() throws {
-        let climb = try XCTUnwrap(LogNightShotScreen.session("climb").climbs.first)
-        XCTAssertGreaterThan(climb.rows.count, 1, "a climb with rows to pass")
-
         let night = LogNightShotScreen.session("night")
-        XCTAssertTrue(night.climbs.isEmpty)
         guard case .night? = night.ranker?.step else { return XCTFail("not the night's face-off") }
 
         let plain = LogNightShotScreen.session("faceoff-plain")

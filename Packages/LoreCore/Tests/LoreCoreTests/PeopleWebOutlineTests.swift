@@ -24,7 +24,7 @@ final class PeopleWebOutlineTests: XCTestCase {
 
     func testTheNotOnLoreFaceGetsALotOfDashes() {
         // 28 pt: a 26.5 pt ring is 83 pt round, so about 14 dashes.
-        XCTAssertEqual(PeopleWebOutline.dashes(diameter: PeopleWeb.notOnLoreDiameter).count, 14)
+        XCTAssertEqual(PeopleWebOutline.dashes(diameter: 28).count, 14)
         XCTAssertGreaterThanOrEqual(PeopleWebOutline.dashes(diameter: 6).count, PeopleWebOutline.minimumDashes)
     }
 

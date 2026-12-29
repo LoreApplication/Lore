@@ -53,7 +53,7 @@ enum PeopleListShots {
         ])
     }
 
-    /// "Web-40": 3 inner, 9 middle, 28 on the outer ring.
+    /// "Web-40": Ben closest, then fewer nights the further out.
     static var forty: OwnPeople {
         var lore = [person(1, "Ben", 12, last: "2026-11-20", title: "Birthday at Bar Lucia"), person(2, "Jake", 7),
                     person(3, "Sam", 5), person(4, "Ava", 4), person(5, "Theo", 4),

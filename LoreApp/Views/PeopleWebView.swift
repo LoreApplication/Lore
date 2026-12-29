@@ -7,8 +7,8 @@ import LoreCore
 // (#350: `Facelift` colours, Gelasio, DM Mono, matte faces), with Ben and Noah's picks.
 //
 // - The web is 377 pt wide on a 393 pt phone, 8 pt from each edge. Each ring is a soft band of
-//   the pastel gradient with a hairline down its middle; its name ("5+ nights") sits on the band
-//   as near the top as it's clear, and fades while a face passes over it. A pastel glow breathes
+//   the pastel gradient with a hairline down its middle. Who you go out with most is closest and
+//   biggest, relative to your own people, so a ring has no name. A pastel glow breathes
 //   behind you in the middle (58 pt, a gradient ring), and a few points of light turn slowly.
 // - Your closest ~15 are on it, "More" for the rest (never how many). The rings turn slowly, all
 //   clockwise, on every web; Reduce Motion, VoiceOver and Low Power Mode keep it still, and it
@@ -102,8 +102,6 @@ struct PeopleTabView<ListContent: View>: View {
     @State private var onScreen = false
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @State private var memory = PeopleWebFrameMemory()
-    /// The web's drawn width, for the key under it (which rings' names didn't fit on it).
-    @State private var webWidth: Double = Double(PeopleWebStyle.drawnSide)
     @ObservedObject private var densityStore = PeopleWebDensityStore.shared
     @ObservedObject private var tierStore = WebTierStore.shared
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -251,7 +249,7 @@ struct PeopleTabView<ListContent: View>: View {
                         let t = isOrbiting ? clock.elapsed(at: context.date) : 0
                         PeopleWebCanvas(layout: base.turned(at: t), time: t, turning: isOrbiting,
                                         isOwn: isOwn, people: people, owner: owner, selected: selected,
-                                        faces: faces, fades: [:], labels: labels, ringSpots: [],
+                                        faces: faces, fades: [:], labels: labels,
                                         memory: memory,
                                         onTap: { row in
                                             // Opening a card: light (the mockup's tag).
@@ -286,12 +284,11 @@ struct PeopleTabView<ListContent: View>: View {
                     GeometryReader { geo in
                         let base = PeopleWeb.layout(people: people, privateCount: privateCount,
                                                     width: Double(geo.size.width), density: density)
-                        let still = memory.stillSpots(base: base, labels: labels, people: people)
                         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isRunning)) { context in
                             let t = isOrbiting ? clock.elapsed(at: context.date) : 0
                             PeopleWebCanvas(layout: base.turned(at: t), time: t, turning: isOrbiting,
                                             isOwn: isOwn, people: people, owner: owner, selected: selected,
-                                            faces: faces, fades: fades, labels: labels, ringSpots: still,
+                                            faces: faces, fades: fades, labels: labels,
                                             memory: memory,
                                             onTap: { row in
                                                 // Opening a card: light (the mockup's tag).
@@ -304,50 +301,39 @@ struct PeopleTabView<ListContent: View>: View {
                                                 select(Self.privateBubbleId)
                                             })
                         }
-                        .onAppear { webWidth = Double(geo.size.width) }
-                        .onChange(of: geo.size.width) { _, w in webWidth = Double(w) }
                     }
                 }
                 .frame(maxWidth: .infinity)
-            legend(labels: labels)
+            legend
         }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
     }
 
-    /// The key under the web, in DM Mono (`.legend`): only the rings whose name couldn't sit on
-    /// the web, the lock, and "Mutual" on someone else's.
-    private func legend(labels: [PeopleLabelInput]) -> some View {
+    /// The key under the web, in DM Mono (`.legend`): the lock, and "Mutual" on someone else's.
+    @ViewBuilder private var legend: some View {
         let hasLocks = privateCount > 0 || people.contains(where: \.isLocked)
-        let base = PeopleWeb.layout(people: people, privateCount: privateCount, width: webWidth, density: density)
-        let keyRings = PeopleWebRingLabels.keyRings(memory.stillSpots(base: base, labels: labels, people: people))
-            .filter(base.visibleRings.contains)
-        let dots: [CGFloat] = [10, 7, 5]
         let showsMutual = !isOwn && people.contains(where: \.isMutual)
-        return WrapHStack(spacing: 14) {
-            ForEach(keyRings, id: \.self) { ring in
-                HStack(spacing: 6) {
-                    Circle().fill(Facelift.Gradients.pastel).frame(width: dots[ring], height: dots[ring])
-                    Text(PeopleWebRingLabels.words[ring])
+        if hasLocks || showsMutual {
+            WrapHStack(spacing: 14) {
+                if hasLocks {
+                    HStack(spacing: 6) {
+                        Image(systemName: "lock.fill").font(.system(size: 10, weight: .bold))
+                        Text(isOwn ? "Private / not on Lore" : "Private")
+                    }
+                }
+                if showsMutual {
+                    HStack(spacing: 6) {
+                        Circle().strokeBorder(Facelift.Gradients.pastel, lineWidth: 2.2).frame(width: 11, height: 11)
+                        Text("Mutual")
+                    }
                 }
             }
-            if hasLocks {
-                HStack(spacing: 6) {
-                    Image(systemName: "lock.fill").font(.system(size: 10, weight: .bold))
-                    Text(isOwn ? "Private / not on Lore" : "Private")
-                }
-            }
-            if showsMutual {
-                HStack(spacing: 6) {
-                    Circle().strokeBorder(Facelift.Gradients.pastel, lineWidth: 2.2).frame(width: 11, height: 11)
-                    Text("Mutual")
-                }
-            }
+            .font(Facelift.Fonts.mono(11, relativeTo: .caption2))
+            .foregroundColor(Facelift.Colors.textSecondary)
+            .padding(.horizontal, Facelift.Space.lg).padding(.top, 10)
+            .accessibilityHidden(true)
         }
-        .font(Facelift.Fonts.mono(11, relativeTo: .caption2))
-        .foregroundColor(Facelift.Colors.textSecondary)
-        .padding(.horizontal, Facelift.Space.lg).padding(.top, 10)
-        .accessibilityHidden(true)
     }
 
     // MARK: The card
@@ -430,13 +416,11 @@ struct PeopleOrbitClock: Equatable {
 }
 
 /// What the web remembers between frames, without redrawing for it: the side each name was on
-/// (so it keeps it while it can), the measured names, and where the rings' names sit.
+/// (so it keeps it while it can) and the measured names.
 final class PeopleWebFrameMemory {
     var sides: [String: PeopleLabelSide] = [:]
     private var labelKey = ""
     private var cachedLabels: [PeopleLabelInput] = []
-    private var spotsKey = ""
-    private var cachedSpots: [CirclePoint?] = [nil, nil, nil]
 
     /// The name under a face: the system sans, semibold 12.5 (`.lab`), with the count in DM Mono 11
     /// 4 pt after it; "Invite" (11.5) under someone not on Lore; "private" under the private
@@ -475,19 +459,6 @@ final class PeopleWebFrameMemory {
         cachedLabels = out
         return out
     }
-
-    /// Where each ring's name sits, worked out once on the still web (it stays there while the
-    /// web turns, and fades when something passes over it).
-    func stillSpots(base: PeopleWebLayout, labels: [PeopleLabelInput], people: [PeopleRow]) -> [CirclePoint?] {
-        let key = "\(base.side)|" + labels.map { "\($0.id):\($0.width)" }.joined(separator: ",")
-        if key == spotsKey { return cachedSpots }
-        let locked = Set(people.filter(\.isLocked).map(\.id))
-        let names = PeopleWebLabels.place(labels, on: base, locked: locked, turning: false,
-                                          height: base.side + PeopleWeb.labelRoom * base.scale)
-        cachedSpots = PeopleWebRingLabels.spots(on: base, names: names, labels: labels, locked: locked)
-        spotsKey = key
-        return cachedSpots
-    }
 }
 
 // MARK: - The web
@@ -506,8 +477,6 @@ struct PeopleWebCanvas: View {
     let faces: [String: PeopleFace]
     let fades: [String: Double]
     let labels: [PeopleLabelInput]
-    /// Where each ring's name sits (nil: it's in the key under the web).
-    let ringSpots: [CirclePoint?]
     let memory: PeopleWebFrameMemory
     let onTap: (PeopleRow) -> Void
     let onMore: () -> Void
@@ -555,7 +524,6 @@ struct PeopleWebCanvas: View {
             if layout.tier == .twoOfYou, let node = layout.nodes.first {
                 WebPairLine(layout: layout, node: node)
             }
-            ringNames(spots: spots, locked: locked)
             specks
             glow(centerD)
             if let pair {
@@ -583,22 +551,19 @@ struct PeopleWebCanvas: View {
         }
     }
 
-    // MARK: Rings, their names, the glow and the specks
+    // MARK: Rings, the glow and the specks
 
-    /// Each ring: a soft band of the pastel gradient, a hairline down its middle. Your sky has
-    /// three; your orbit one (as the mockup's middle ring); a table and two of you none, and two
-    /// of you get their shared line instead.
+    /// Each ring with someone on it: a soft band of the pastel gradient, a hairline down its middle.
+    /// A table and two of you have none, and two of you get their shared line instead.
     private var rings: some View {
         ForEach(layout.visibleRings, id: \.self) { ring in
-            let single = layout.tier == .orbit
             let r = CGFloat(layout.ringRadii[ring])
             let band = CGFloat(PeopleWebStyle.bandWidths[ring] * layout.scale)
             ZStack {
                 Circle()
                     .stroke(LinearGradient(stops: pastelStops, startPoint: .topLeading, endPoint: .bottomTrailing),
                             lineWidth: band)
-                    .opacity(single ? (dark ? 0.13 : 0.26)
-                             : (dark ? PeopleWebStyle.bandOpacityDark[ring] : PeopleWebStyle.bandOpacityLight[ring]))
+                    .opacity(dark ? PeopleWebStyle.bandOpacityDark[ring] : PeopleWebStyle.bandOpacityLight[ring])
                 Circle()
                     .stroke(LinearGradient(stops: pastelStops, startPoint: .topLeading, endPoint: .bottomTrailing),
                             lineWidth: 1)
@@ -626,26 +591,6 @@ struct PeopleWebCanvas: View {
         [Gradient.Stop(color: Color(red: 0xF9 / 255, green: 0xA8 / 255, blue: 0xC9 / 255), location: 0),
          Gradient.Stop(color: Color(red: 0xFF / 255, green: 0xCB / 255, blue: 0xA4 / 255), location: 0.52),
          Gradient.Stop(color: Color(red: 0xCD / 255, green: 0xB4 / 255, blue: 0xF6 / 255), location: 1)]
-    }
-
-    /// "5+ nights" on its band, DM Mono 9.5; it fades while a face or a name is over it.
-    private func ringNames(spots: [String: PeopleLabelSpot], locked: Set<String>) -> some View {
-        ForEach(0..<min(3, ringSpots.count), id: \.self) { ring in
-            if layout.visibleRings.contains(ring), let at = ringSpots[ring] {
-                let covered = PeopleWebRingLabels.isCovered(ring: ring, at: at, on: layout, names: spots,
-                                                            labels: labels, locked: locked)
-                Text(PeopleWebRingLabels.words[ring])
-                    .font(Facelift.Fonts.mono(9.5, relativeTo: .caption2))
-                    .tracking(0.57)
-                    .foregroundColor(Facelift.Colors.textSecondary)
-                    .fixedSize()
-                    .position(point(at))
-                    .opacity(covered ? 0 : (appeared ? 1 : 0))
-                    .animation(.easeInOut(duration: 0.45), value: covered)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
     }
 
     /// Twelve points of light turning once every 160 s (still with Reduce Motion).
@@ -866,7 +811,7 @@ struct PeopleWebPair {
 /// A friend's profile leads with this (people-core pick 2): the two of you in the middle and the
 /// people who came along on your nights together around you, closer for more, with their counts.
 /// No nights yet: the two of you apart and the people you both go out with on the middle ring,
-/// no counts, no ring names. It turns slowly like every web; a tap on a face opens that profile.
+/// no counts. It turns slowly like every web; a tap on a face opens that profile.
 struct PeopleSharedWebView: View {
     let people: [PeopleRow]
     let friend: CircleOwner
@@ -906,12 +851,11 @@ struct PeopleSharedWebView: View {
                 GeometryReader { geo in
                     let base = apart ? PeopleSharedWeb.apartLayout(people: people, width: Double(geo.size.width))
                                      : PeopleWeb.layout(people: people, width: Double(geo.size.width))
-                    let still: [CirclePoint?] = apart ? [nil, nil, nil] : memory.stillSpots(base: base, labels: labels, people: people)
                     TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isRunning)) { context in
                         let t = isOrbiting ? clock.elapsed(at: context.date) : 0
                         PeopleWebCanvas(layout: base.turned(at: t), time: t, turning: isOrbiting, isOwn: false,
                                         people: people, owner: friend, selected: nil, faces: faces, fades: [:],
-                                        labels: labels, ringSpots: still, memory: memory,
+                                        labels: labels, memory: memory,
                                         onTap: onOpen, onMore: {}, onPrivate: {},
                                         pair: pair, showsCounts: !apart,
                                         faceAccessibility: { PeopleSharedCopy.accessibilityLabel($0, friendFirstName: friendName, apart: apart) })

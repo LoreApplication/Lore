@@ -253,17 +253,19 @@ final class LogNightRitualTests: XCTestCase {
     // MARK: The end page
 
     func testAvaMovedCloser() throws {
-        let before = [WhoPastPerson(name: "Ava", friend: nil, nights: 4, lastDate: "2026-12-12"),
-                      WhoPastPerson(name: "Sam", friend: nil, nights: 2, lastDate: "2026-12-12")]
-        let after = [WhoPastPerson(name: "Ava", friend: nil, nights: 5, lastDate: "2026-12-19"),
-                     WhoPastPerson(name: "Sam", friend: nil, nights: 3, lastDate: "2026-12-19")]
-        let m = try XCTUnwrap(LogEnd.webMoment(before: before, after: after))
+        func people(_ jo: Int, _ ava: Int, _ sam: Int, new: Int = 0) -> [WhoPastPerson] {
+            [("Jo", jo), ("Ava", ava), ("Sam", sam), ("Mia", new)].filter { $0.1 > 0 }.map {
+                WhoPastPerson(name: $0.0, friend: nil, nights: $0.1, lastDate: "2026-12-12")
+            }
+        }
+        // Jo has 8 nights: the inner ring starts at 5, the middle one at 2.
+        let before = people(8, 4, 2)
+        let m = try XCTUnwrap(LogEnd.webMoment(before: before, after: people(8, 5, 3)))
         XCTAssertEqual(m.title, "You're up to 5 nights with Ava")
         XCTAssertEqual(m.sub, "you and Ava · 5 nights · on your web")
-        XCTAssertNil(LogEnd.webMoment(before: after, after: after))
-        let both = [WhoPastPerson(name: "Ava", friend: nil, nights: 5, lastDate: "2026-12-19"),
-                    WhoPastPerson(name: "Sam", friend: nil, nights: 5, lastDate: "2026-12-19")]
-        XCTAssertEqual(LogEnd.webMoment(before: before, after: both)?.title, "Another one with Ava and Sam")
+        XCTAssertNil(LogEnd.webMoment(before: before, after: before))
+        XCTAssertNil(LogEnd.webMoment(before: before, after: people(9, 4, 2, new: 1)), "someone new moved nowhere")
+        XCTAssertEqual(LogEnd.webMoment(before: before, after: people(8, 5, 5))?.title, "Another one with Ava and Sam")
     }
 
     func testRewardsAreTheTiersThatWentUpTonight() {

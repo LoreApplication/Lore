@@ -146,15 +146,17 @@ final class ActivityPromptsTests: XCTestCase {
     }
 
     func testMovedCloserOnlyOnTheNightThatDidItAndOnceTheWebHasRings() {
+        // Jess has 10 nights: someone is on the inner ring from 6, the middle one from 3.
         func rows(_ nights: Int, last: String = "2026-12-19", web: Int = 6) -> [ActivityPrompt] {
-            build(ActivityPromptInput(me: "me", people: [person("sam", "Sam", nights: nights, last: last)], webCount: web))
+            build(ActivityPromptInput(me: "me", people: [person("sam", "Sam", nights: nights, last: last),
+                                                         person("jess", "Jess", nights: 10, last: "2026-10-01")], webCount: web))
         }
-        XCTAssertEqual(rows(5).map(\.text), ["You're up to 5 nights with Sam"])
-        XCTAssertEqual(rows(2).count, 1)
-        XCTAssertTrue(rows(4).isEmpty)
-        XCTAssertTrue(rows(6).isEmpty)
-        XCTAssertTrue(rows(5, last: "2026-11-01").isEmpty)
-        XCTAssertTrue(rows(5, web: 3).isEmpty, "a small web draws no rings to move on")
+        XCTAssertEqual(rows(6).map(\.text), ["You're up to 6 nights with Sam"])
+        XCTAssertEqual(rows(3).count, 1)
+        XCTAssertTrue(rows(5).isEmpty)
+        XCTAssertTrue(rows(7).isEmpty)
+        XCTAssertTrue(rows(6, last: "2026-11-01").isEmpty)
+        XCTAssertTrue(rows(6, web: 3).isEmpty, "a small web draws no rings to move on")
     }
 
     func testASavedPlaceSaysOnlyWhoWentAndNamesTheWeekend() {

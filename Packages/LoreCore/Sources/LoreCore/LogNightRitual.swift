@@ -382,12 +382,15 @@ public enum LogEnd {
         "You're up to \(PeopleListCopy.nights(nights)) with \(name)"
     }
 
-    /// "You're up to 5 nights with Ava": whoever tonight moved a ring in on your people web (PeopleRing), by
-    /// nights together before and after tonight. Nil when nobody moved.
+    /// "You're up to 5 nights with Ava": whoever tonight moved a ring in on your people web
+    /// (`PeopleWeb.rings`), by nights together before and after tonight. Nil when nobody moved.
     public static func webMoment(before: [WhoPastPerson], after: [WhoPastPerson]) -> (title: String, sub: String)? {
         let old = Dictionary(before.map { ($0.id, $0.nights) }, uniquingKeysWith: max)
+        let was = PeopleWeb.rings(old)
+        let now = PeopleWeb.rings(Dictionary(after.map { ($0.id, $0.nights) }, uniquingKeysWith: max))
         let moved = after.filter { p in
-            PeopleRing.forNights(p.nights) < PeopleRing.forNights(old[p.id] ?? 0)
+            guard p.nights > old[p.id] ?? 0, let a = was[p.id], let b = now[p.id] else { return false }
+            return b < a
         }
         guard let first = moved.first else { return nil }
         let names = moved.prefix(2).map { $0.name.split(separator: " ").first.map(String.init) ?? $0.name }

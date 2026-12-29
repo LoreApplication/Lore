@@ -1,0 +1,21 @@
+  392.4s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+  406.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  407.1s system alert "Allow “Lore” to also use your location even when you are not using the app?": tapped Change to Always Allow
+  417.3s tap field 
+  420.2s type "Casey"
+  421.5s probe sign-up-name: 92 elements, snapshot 0.1 s
+  421.7s screenshot 01-sign-up-name
+  423.5s tap Continue
+  426.4s tap field you@email.com
+  428.0s type "casey@fake.lore"
+  430.7s tap field Password
+  432.2s type "lorefake1"
+  432.3s probe sign-up-filled: 87 elements, snapshot 0.1 s
+  432.5s screenshot 02-sign-up-filled
+  434.0s tap Sign up
+  435.5s tap I'm 18 or older
+  438.2s probe onboarding: 55 elements, snapshot 0.5 s
+  438.4s screenshot 03-onboarding
+  445.4s tap a first-run step
+  452.6s tap a first-run step
+  459.8s tap a first-run step

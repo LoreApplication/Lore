@@ -1,0 +1,59 @@
+  335.8s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+  351.7s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  351.9s system alert "Allow “Lore” to also use your location even when you are not using the app?": tapped Change to Always Allow
+  358.9s tap field 
+  360.9s type "Casey"
+  362.0s probe sign-up-name: 92 elements, snapshot 0.1 s
+  362.3s screenshot 01-sign-up-name
+  364.1s tap Continue
+  367.2s tap field you@email.com
+  368.9s type "casey@fake.lore"
+  372.2s tap field Password
+  373.9s type "lorefake1"
+  373.9s probe sign-up-filled: 87 elements, snapshot 0.1 s
+  374.1s screenshot 02-sign-up-filled
+  375.7s tap Sign up
+  377.4s tap I'm 18 or older
+  380.8s probe onboarding: 55 elements, snapshot 0.6 s
+  381.1s screenshot 03-onboarding
+  387.8s tap a first-run step
+  394.7s tap a first-run step
+  401.8s tap a first-run step
+  408.6s tap a first-run step
+  417.1s tap a first-run step
+  423.5s tap Feed
+  425.4s tap +
+  433.5s tap Add a stop
+  437.3s tap field Search a place
+  440.3s type "Taco Spot"
+  446.7s tap add stop Taco Spot
+  451.6s tap field Name the night
+  453.6s type "First night out"
+  461.5s tap Add a stop
+  465.2s tap field Search a place
+  467.3s type "Corner Bar"
+  472.4s tap add stop Corner Bar
+  473.7s probe first-night-filled: 80 elements, snapshot 0.1 s
+  474.1s screenshot 04-first-night-filled
+  477.4s tap Rank this night
+  481.8s tap gut take rank.bucket.loved
+  486.8s tap gut take rank.bucket.loved
+  487.0s ranking done after 2 answers
+  488.3s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  488.5s probe reveal: 51 elements, snapshot 0.1 s
+  488.7s screenshot 05-reveal
+  493.3s tap Done
+  495.6s probe share-the-night: 49 elements, snapshot 0.1 s
+  495.8s screenshot 06-share-the-night
+  502.4s tap Search for someone
+  506.7s tap field Search people
+  508.5s type "maya"
+  514.2s probe who-was-there-search: 99 elements, snapshot 0.1 s
+  514.5s screenshot 07-who-was-there-search
+  516.4s tap Clear search
+  518.3s tap Skip
+  521.1s tap Done on Who was there?
+  529.5s tap Done on the share card
+  534.1s probe nights-after-first-night: 86 elements, snapshot 0.1 s
+  534.4s screenshot 08-nights-after-first-night
+  534.4s app_errors reported by the app: 16

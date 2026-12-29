@@ -165,9 +165,10 @@ select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(3))),
           1, 'a tag added after the night still notifies');
 
 -- Alex does not follow Maya. A public night is still one Alex can open,
--- because Alex is tagged on it. The push names Maya, the night's creator.
+-- because Alex is tagged on it. The date is today so the past-night batch
+-- rule does not quiet a second tag of Alex by Maya.
 insert into public.nights (id, user_id, title, person, date, bucket, visibility) values
-  (pg_temp.n(3), pg_temp.u(1), 'Sunday walk', '', '2026-12-22', 'fine', 'public');
+  (pg_temp.n(3), pg_temp.u(1), 'Sunday walk', '', to_char(current_date, 'YYYY-MM-DD'), 'fine', 'public');
 delete from public.follows where follower_id = pg_temp.u(3) and following_id = pg_temp.u(1);
 insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
   (pg_temp.t(4), pg_temp.n(3), pg_temp.u(3), pg_temp.u(1));

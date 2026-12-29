@@ -253,7 +253,7 @@ struct NightAskCard: View {
                 }
                 Button(action: onAsk) {
                     HStack(spacing: 8) {
-                        if busy { ProgressView().tint(Facelift.Colors.ink) }
+                        if busy { ProgressView().progressViewStyle(RouteProgressStyle(inTint: true)).tint(Facelift.Colors.ink) }
                         Text(NightAskRules.askTitle(owner: ownerName))
                     }
                     .font(.system(size: 17, weight: .bold))

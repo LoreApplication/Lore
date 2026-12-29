@@ -148,6 +148,8 @@ struct ScreenLoading: View {
 struct RouteLoaderView: View {
     /// False until the loader shows.
     let running: Bool
+    var size = RouteLoaderSize.page
+    var inTint = false
     @State private var began = Date()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.tabPageHidden) private var tabPageHidden
@@ -167,12 +169,14 @@ struct RouteLoaderView: View {
     var body: some View {
         let holds = still
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: holds || unseen)) { timeline in
-            let time: Double? = holds ? nil : timeline.date.timeIntervalSince(began)
+            let time: Double? = holds ? nil : size.time(timeline.date.timeIntervalSince(began))
             let frame = RouteLoader.frame(at: time)
-            Canvas { context, size in RouteLoaderPainter.draw(frame, in: context, size: size) }
+            Canvas { [look = size, inTint] context, size in
+                RouteLoaderPainter.draw(frame, in: context, size: size, look: look, inTint: inTint)
+            }
         }
-        .frame(height: CGFloat(RouteLoader.height))
-        .frame(maxWidth: CGFloat(RouteLoader.width))
+        .frame(height: CGFloat(size.height))
+        .frame(idealWidth: CGFloat(size.width), maxWidth: CGFloat(size.width))
         .allowsHitTesting(false)
         .onChange(of: running, initial: true) { _, on in if on { began = Date() } }
     }
@@ -194,34 +198,37 @@ private enum RouteLoaderPainter {
         return tints[min(tints.count - 1, Int((along * Double(tints.count - 1)).rounded()))]
     }
 
-    static func draw(_ frame: RouteLoader.Frame, in canvas: GraphicsContext, size: CGSize) {
+    static func draw(_ frame: RouteLoader.Frame, in canvas: GraphicsContext, size: CGSize,
+                     look: RouteLoaderSize = .page, inTint: Bool = false) {
         guard frame.opacity > 0 else { return }
         var context = canvas
         context.opacity = frame.opacity
         let points = RouteLoader.routes[frame.route].map { point in
-            RouteLoader.place(point, width: Double(size.width), height: Double(size.height))
+            look.place(point, width: Double(size.width), height: Double(size.height))
         }
         let legs = RouteLeg.through(points)
         for (stop, point) in points.enumerated() where frame.lit[stop] < 1 {
             let waiting = RouteLoader.waiting * (1 - frame.lit[stop])
-            dot(context, at: point, radius: RouteLoader.waitingDot, color: Theme.textSecondary.opacity(waiting))
+            dot(context, at: point, radius: look.waitingDot, ink: inTint ? AnyShapeStyle(.tint) : AnyShapeStyle(Theme.textSecondary),
+                strength: waiting)
         }
-        let head = line(frame, legs: legs, in: context, size: size)
+        let head = line(frame, legs: legs, in: context, size: size, look: look, inTint: inTint)
         for (stop, point) in points.enumerated() where frame.lit[stop] > 0 {
             let lit = frame.lit[stop]
             let color = tint(stop, of: points.count)
-            glow(context, at: point, radius: RouteLoader.stopGlow, color: color, strength: 0.38 * lit)
-            dot(context, at: point, radius: RouteLoader.litDot, color: color.opacity(lit))
+            // A glow in the ink itself would only blur the dot.
+            if !inTint { glow(context, at: point, radius: look.stopGlow, color: color, strength: 0.38 * lit) }
+            dot(context, at: point, radius: look.litDot, ink: inTint ? AnyShapeStyle(.tint) : AnyShapeStyle(color), strength: lit)
         }
         if frame.head > 0 {
-            glow(context, at: head, radius: RouteLoader.headGlow, color: Facelift.Colors.markGlow, strength: frame.head)
-            dot(context, at: head, radius: RouteLoader.headDot, color: headInk.opacity(frame.head))
+            if !inTint { glow(context, at: head, radius: look.headGlow, color: Facelift.Colors.markGlow, strength: frame.head) }
+            dot(context, at: head, radius: look.headDot, ink: inTint ? AnyShapeStyle(.tint) : AnyShapeStyle(headInk), strength: frame.head)
         }
     }
 
     /// The line as far as it has gone, in the share card's curve. Returns where its head is.
     private static func line(_ frame: RouteLoader.Frame, legs: [RouteLeg], in context: GraphicsContext,
-                             size: CGSize) -> CGPoint {
+                             size: CGSize, look: RouteLoaderSize, inTint: Bool) -> CGPoint {
         guard let first = legs.first else { return .zero }
         var path = Path()
         path.move(to: first.from)
@@ -231,10 +238,10 @@ private enum RouteLoaderPainter {
             path.addCurve(to: drawn.to, control1: drawn.control1, control2: drawn.control2)
             head = drawn.to
         }
-        let ink = GraphicsContext.Shading.linearGradient(Gradient(colors: tints), startPoint: .zero,
-                                                         endPoint: CGPoint(x: size.width, y: 0))
+        let ink: GraphicsContext.Shading = inTint ? .style(.tint)
+            : .linearGradient(Gradient(colors: tints), startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0))
         context.stroke(path, with: ink,
-                       style: StrokeStyle(lineWidth: CGFloat(RouteLoader.lineWidth), lineCap: .round, lineJoin: .round))
+                       style: StrokeStyle(lineWidth: CGFloat(look.lineWidth), lineCap: .round, lineJoin: .round))
         return head
     }
 
@@ -243,8 +250,11 @@ private enum RouteLoaderPainter {
         return Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
     }
 
-    private static func dot(_ context: GraphicsContext, at center: CGPoint, radius: Double, color: Color) {
-        context.fill(circle(center, radius), with: .color(color))
+    private static func dot(_ context: GraphicsContext, at center: CGPoint, radius: Double, ink: AnyShapeStyle,
+                            strength: Double) {
+        var context = context
+        context.opacity *= strength
+        context.fill(circle(center, radius), with: .style(ink))
     }
 
     /// A gradient, not a blur: it costs next to nothing to redraw.
@@ -256,72 +266,40 @@ private enum RouteLoaderPainter {
     }
 }
 
-// MARK: - The small one
+// MARK: - Every other wait
 
-/// Every `ProgressView()` in Lore: the feed's stars, small (LoreCore's `SmallLoader`), in the tint around
-/// it. Set once, where the app begins (LoreApp.swift). One with a value (a bar filling) stays a bar.
-struct StarsProgressStyle: ProgressViewStyle {
+/// Every `ProgressView()` in Lore is the feed's drawing, small. Set once, where the app begins
+/// (LoreApp.swift). One with a value (a bar filling) stays a bar. `inTint`: in the button's own ink,
+/// where its colors would be lost on the pastels.
+struct RouteProgressStyle: ProgressViewStyle {
+    var inTint = false
+
     @ViewBuilder func makeBody(configuration: Configuration) -> some View {
         if let done = configuration.fractionCompleted {
             ProgressView(value: done).progressViewStyle(.linear)
         } else {
             HStack(spacing: Theme.spaceSM) {
-                SmallLoaderView()
+                SmallRouteLoader(size: .inline, inTint: inTint)
                 configuration.label
             }
         }
     }
 }
 
-struct SmallLoaderView: View {
-    @State private var began = Date()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.tabPageHidden) private var tabPageHidden
-    @Environment(\.scenePhase) private var scenePhase
+/// A wait with a line, a photo or a card to itself: the feed's drawing, about half its size.
+struct LineLoader: View {
+    var body: some View { SmallRouteLoader(size: .line) }
+}
+
+struct SmallRouteLoader: View {
+    let size: RouteLoaderSize
+    var inTint = false
 
     var body: some View {
-        let still = MotionEnv.still
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0,
-                                paused: still || tabPageHidden || scenePhase == .background)) { timeline in
-            let time = timeline.date.timeIntervalSince(began)
-            let frame = SmallLoader.frame(at: still || reduceMotion ? nil : time)
-            let breath = reduceMotion && !still ? SmallLoader.breath(at: time) : 1
-            Canvas { context, size in Self.draw(frame, breath: breath, in: context, size: size) }
-        }
-        .frame(width: CGFloat(SmallLoader.side), height: CGFloat(SmallLoader.side))
-        .allowsHitTesting(false)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading")
-    }
-
-    private static func draw(_ frame: SmallLoader.Frame, breath: Double, in canvas: GraphicsContext, size: CGSize) {
-        let points = SmallLoader.stars.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) }
-        let ink = GraphicsContext.Shading.style(.tint)
-        func circle(_ center: CGPoint, _ radius: Double) -> Path {
-            let r = CGFloat(radius)
-            return Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
-        }
-        var waiting = canvas
-        waiting.opacity = SmallLoader.waiting
-        for point in points { waiting.fill(circle(point, SmallLoader.dot), with: ink) }
-
-        var line = canvas
-        line.opacity = frame.opacity * breath * 0.8
-        var path = Path()
-        path.move(to: points[0])
-        for (i, leg) in RouteLeg.through(points).enumerated() where frame.drawn > Double(i) {
-            let part = leg.first(min(1, frame.drawn - Double(i)))
-            path.addCurve(to: part.to, control1: part.control1, control2: part.control2)
-        }
-        line.stroke(path, with: ink, style: StrokeStyle(lineWidth: CGFloat(SmallLoader.lineWidth),
-                                                        lineCap: .round, lineJoin: .round))
-        for (i, point) in points.enumerated() where frame.lit[i] > 0 {
-            var star = canvas
-            star.opacity = 0.22 * frame.lit[i] * frame.opacity * breath
-            star.fill(circle(point, SmallLoader.glow), with: ink)
-            star.opacity = frame.lit[i] * frame.opacity * breath
-            star.fill(circle(point, SmallLoader.dot * (0.8 + 0.2 * frame.lit[i])), with: ink)
-        }
+        RouteLoaderView(running: true, size: size, inTint: inTint)
+            .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Loading")
     }
 }
 

@@ -158,41 +158,27 @@ final class RouteLoaderTests: XCTestCase {
         XCTAssertEqual(UInt32(hex, radix: 16), Palette.background.dark)
     }
 
-    // MARK: The small one
+    // MARK: Its sizes
 
-    func testTheSmallStarsLightInTurnAndStartOver() {
-        let start = SmallLoader.frame(at: 0)
-        XCTAssertEqual(start.drawn, 0, accuracy: 0.001)
-        XCTAssertEqual(start.lit.last ?? 1, 0, accuracy: 0.001)
-        let whole = SmallLoader.frame(at: SmallLoader.loop - SmallLoader.fade)
-        XCTAssertEqual(whole.drawn, 2, accuracy: 0.001)
-        XCTAssertEqual(whole.lit, [1, 1, 1])
-        XCTAssertEqual(whole.opacity, 1, accuracy: 0.001)
-        let again = SmallLoader.frame(at: SmallLoader.loop + 0.3), later = SmallLoader.frame(at: SmallLoader.loop * 3 + 0.3)
-        XCTAssertEqual(again.drawn, later.drawn, accuracy: 0.001)
-        XCTAssertEqual(again.lit[0], later.lit[0], accuracy: 0.001)
-        XCTAssertLessThan(SmallLoader.frame(at: SmallLoader.loop - 0.01).opacity, 0.01, "gone before it starts over")
-    }
-
-    func testTheSmallStarsNeverJump() {
-        var last = SmallLoader.frame(at: 0)
-        for step in 1..<Int(SmallLoader.loop * 60) {
-            let now = SmallLoader.frame(at: Double(step) / 60)
-            XCTAssertLessThan(abs(now.drawn - last.drawn), 0.12, "step \(step)")
-            for (a, b) in zip(now.lit, last.lit) { XCTAssertLessThan(abs(a - b), 0.12, "step \(step)") }
-            XCTAssertLessThan(abs(now.opacity - last.opacity), 0.12, "step \(step)")
-            last = now
+    /// Every stop and its dot stay inside the drawing at every size.
+    func testEverySizeKeepsItsStopsInside() {
+        for size in [RouteLoaderSize.page, .line, .inline] {
+            for point in RouteLoader.routes.flatMap({ $0 }) {
+                let at = size.place(point, width: size.width, height: size.height)
+                XCTAssertGreaterThanOrEqual(Double(at.x), size.litDot)
+                XCTAssertLessThanOrEqual(Double(at.x), size.width - size.litDot)
+                XCTAssertGreaterThanOrEqual(Double(at.y), size.litDot)
+                XCTAssertLessThanOrEqual(Double(at.y), size.height - size.litDot)
+            }
         }
     }
 
-    func testTheSmallStarsHeldStill() {
-        XCTAssertEqual(SmallLoader.frame(at: nil), SmallLoader.Frame(drawn: 2, lit: [1, 1, 1], opacity: 1))
-        for step in 0...40 { XCTAssertGreaterThanOrEqual(SmallLoader.breath(at: Double(step) / 10), 0.399) }
-        for star in SmallLoader.stars {
-            for side in [star.x, star.y] {
-                XCTAssertGreaterThanOrEqual(Double(side) * SmallLoader.side, SmallLoader.dot)
-                XCTAssertLessThanOrEqual(Double(side) * SmallLoader.side, SmallLoader.side - SmallLoader.dot)
-            }
+    /// A page fades in from nothing. A small wait may be over in half a second, so it starts showing.
+    func testASmallWaitShowsAtOnce() {
+        XCTAssertEqual(RouteLoader.frame(at: RouteLoaderSize.page.time(0)).opacity, 0)
+        for size in [RouteLoaderSize.line, .inline] {
+            XCTAssertGreaterThanOrEqual(RouteLoader.frame(at: size.time(0)).opacity, 0.45)
+            XCTAssertGreaterThan(RouteLoader.frame(at: size.time(0.4)).opacity, 0.9)
         }
     }
 }

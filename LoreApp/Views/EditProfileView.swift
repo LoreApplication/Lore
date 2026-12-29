@@ -583,7 +583,7 @@ struct AvatarView: View {
                 CachedImage(url: u, tile: size) { phase in
                     switch phase {
                     case .success(let img): img.resizable().scaledToFill()
-                    case .empty: ProgressView()
+                    case .empty: bg
                     default: fallback
                     }
                 }
@@ -721,7 +721,7 @@ struct AvatarPhotoViewer: View {
                         .font(Theme.caption)
                         .foregroundStyle(.secondary)
                 default:
-                    ProgressView()
+                    LineLoader()
                 }
             }
         } else {

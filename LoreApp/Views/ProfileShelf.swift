@@ -407,7 +407,7 @@ struct FriendNightsTab: View {
                     .onAppear { model.loadMoreIfNeeded(after: post) }
             }
             if model.loadingMore {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
+                LineLoader().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
             } else if model.loadMoreFailed {
                 Button("Couldn't load more nights. Tap to retry.") { model.loadMore() }
                     .font(Theme.caption)

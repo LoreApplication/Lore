@@ -1295,7 +1295,7 @@ struct AddPlaceSheet: View {
         AddStopSheet(stops: $stops, between: between, onDone: {})
             .disabled(lookingUp)
             .overlay {
-                if lookingUp { ProgressView().accessibilityLabel("Looking up the place") }
+                if lookingUp { LineLoader().accessibilityLabel("Looking up the place") }
             }
             .onChange(of: stops.map { "\($0.tmpId)|\($0.pending)" }) { _, _ in
                 guard !added, let place = Self.picked(from: stops, besides: known, between: between) else { return }
@@ -1570,7 +1570,7 @@ struct ImportPhotoPage: View {
                 } else if failed {
                     PhotoPagerView.couldNotLoad
                 } else {
-                    ProgressView()
+                    LineLoader()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1658,7 +1658,7 @@ struct ImportPlaceSearchSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if let searchField { searchField($found) } else { StopSearchField(stops: $found, city: city) }
                     if found.contains(where: \.pending) {
-                        ProgressView().frame(maxWidth: .infinity)
+                        LineLoader().frame(maxWidth: .infinity)
                             .accessibilityLabel("Looking up the place")
                     }
                 }

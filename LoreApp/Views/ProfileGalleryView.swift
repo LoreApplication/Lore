@@ -466,7 +466,7 @@ private struct GalleryViewerPage: View {
                         // A link that ran out: the screen behind signs its photos again.
                         .onAppear { SignedPhotoFailure.report(photo.url) }
                 default:
-                    ProgressView().tint(Theme.onScrim)
+                    LineLoader()
                 }
             }
         }

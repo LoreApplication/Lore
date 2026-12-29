@@ -395,6 +395,9 @@ final class OverlapAppTests: XCTestCase {
                        ["You, number 2 of 24 nights", "Sam, number 1 of 31 nights", "Ben, ranked",
                         "Maya, number 4 of 9 nights"])
         XCTAssertEqual(overlapRankAccessibility(OverlapPerson(id: "m", name: "Mom")), "Mom, not ranked yet")
+        XCTAssertEqual(overlapRankAccessibility(OverlapPerson(id: "one", name: "Sam",
+                                                              rankPosition: 1, rankedNightCount: 1)),
+                       "Sam, number 1 of 1 night")
     }
 
     // MARK: Morning suggestions

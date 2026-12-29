@@ -23,9 +23,10 @@ public struct NightEditSnapshot: Codable, Equatable, Sendable {
         public var area: String?
         public var highlight: Bool
         public var timeMinutes: Int?
+        public var leftMinutes: Int?
 
         public init(id: String, name: String, category: String, subtype: String? = nil, area: String? = nil,
-                    highlight: Bool = false, timeMinutes: Int? = nil) {
+                    highlight: Bool = false, timeMinutes: Int? = nil, leftMinutes: Int? = nil) {
             self.id = id.lowercased()
             self.name = name
             self.category = category
@@ -33,6 +34,7 @@ public struct NightEditSnapshot: Codable, Equatable, Sendable {
             self.area = area
             self.highlight = highlight
             self.timeMinutes = timeMinutes
+            self.leftMinutes = leftMinutes
         }
     }
 
@@ -56,7 +58,7 @@ public struct NightEditSnapshot: Codable, Equatable, Sendable {
         self.init(title: ev.title, person: ev.person, date: ev.date, stops: ev.stopIds.compactMap { sid in
             guard UUID(uuidString: sid) != nil, let v = db.items[sid] else { return nil }
             return Stop(id: sid, name: v.name, category: v.category.rawValue, subtype: v.subtype, area: v.area,
-                        highlight: db.highlights.contains(sid), timeMinutes: v.timeMinutes)
+                        highlight: db.highlights.contains(sid), timeMinutes: v.timeMinutes, leftMinutes: v.leftMinutes)
         })
     }
 
@@ -90,11 +92,12 @@ public struct NightEditSnapshot: Codable, Equatable, Sendable {
                 v.subtype = s.subtype
                 v.area = s.area
                 v.timeMinutes = s.timeMinutes
+                v.leftMinutes = s.leftMinutes
                 db.items[sid] = v
             } else {
                 db.items[sid] = Venue(id: sid, name: s.name, category: category, eveningId: nightId, bucket: nil,
                                       subtype: s.subtype, area: s.area, price: nil, timeMinutes: s.timeMinutes,
-                                      latitude: nil, longitude: nil)
+                                      latitude: nil, longitude: nil, leftMinutes: s.leftMinutes)
             }
             if s.highlight { db.highlights.insert(sid) } else { db.highlights.remove(sid) }
             order.append(sid)
@@ -163,6 +166,8 @@ public enum EditConflict {
             }
             if differs({ $0.name }) || differs({ $0.category }) || differs({ $0.subtype }) || differs({ $0.area })
                 || differs({ $0.highlight }) || differs({ $0.timeMinutes }) { return .hold }
+            // None there can also mean a server that doesn't keep it yet, so only another time counts.
+            if theirs.leftMinutes != nil, differs({ $0.leftMinutes }) { return .hold }
         }
 
         // The order of the stops everyone has.

@@ -248,7 +248,7 @@ struct NightRecapView: View {
     private var details: [NightDetail] {
         NightDetails.rows(date: ev?.date ?? "", stops: orderedStops.map {
             NightDetailStop(name: $0.name, area: $0.area, timeMinutes: $0.timeMinutes,
-                            highlight: model.db.highlights.contains($0.id))
+                            highlight: model.db.highlights.contains($0.id), leftMinutes: $0.leftMinutes)
         })
     }
 
@@ -750,7 +750,7 @@ struct NightRecapView: View {
             } else {
                 ForEach(Array(orderedStops.enumerated()), id: \.element.id) { i, v in
                     NightPageStopRow(venue: v, highlight: model.db.highlights.contains(v.id),
-                                     number: i + 1, photoURL: stopPhoto(v.id))
+                                     number: i + 1, endsNight: i == orderedStops.count - 1, photoURL: stopPhoto(v.id))
                 }
             }
         }
@@ -1526,6 +1526,8 @@ struct NightPageStopRow: View {
     let highlight: Bool
     /// Its place on the night (1 is the first stop), in the small circle before the name.
     var number: Int? = nil
+    /// The night's last stop shows when it ended too.
+    var endsNight: Bool = false
     /// A photo from the stop, for the thumbnail. No photo, no thumbnail.
     var photoURL: String? = nil
     /// `.srow`: 11 pt above and below, growing with the text.
@@ -1578,8 +1580,8 @@ struct NightPageStopRow: View {
                             .accessibilityLabel("the highlight")
                     }
                 }
-                Text(nightStopMeta(timeMinutes: venue.timeMinutes, category: venue.category,
-                                   subtype: venue.subtype, area: venue.area))
+                Text(nightStopMeta(timeMinutes: venue.timeMinutes, leftMinutes: endsNight ? venue.leftMinutes : nil,
+                                   category: venue.category, subtype: venue.subtype, area: venue.area))
                     .font(Self.metaFont).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1931,7 +1933,8 @@ enum NightPageShots {
                 db.items[vid] = Venue(id: vid, name: stop.name, category: stop.cat, eveningId: night.id,
                                       bucket: night.bucket, area: stop.area, timeMinutes: stop.time,
                                       latitude: place?.0 ?? places[stop.name]?.0,
-                                      longitude: place?.1 ?? places[stop.name]?.1)
+                                      longitude: place?.1 ?? places[stop.name]?.1,
+                                      leftMinutes: night.id == crawlId && i == night.stops.count - 1 ? 165 : nil)
                 db.catRanks[stop.cat, default: []].append(vid)
                 if stop.star { db.highlights.insert(vid) }
                 stopIds.append(vid)

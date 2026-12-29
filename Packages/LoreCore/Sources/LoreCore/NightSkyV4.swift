@@ -223,7 +223,7 @@ public enum NightSkyV4Words {
 public struct NightSkyV4Stop: Equatable, Identifiable {
     public let number: Int
     public let name: String
-    /// "9:10 PM". Nil for a stop with no time.
+    /// "9:10 PM", or "11:15 PM to 1:30 AM" on a last stop with an end. Nil for a stop with no time.
     public let time: String?
     public let isLast: Bool
     public let isHighlight: Bool
@@ -255,14 +255,16 @@ public enum NightSkyV4Stops {
         rows(places: stops.map { (name: $0.name, minutes: $0.minutes, highlight: $0.highlight, area: nil, subtype: nil) })
     }
 
-    /// The same, each stop with its neighborhood and kind of place, for its Maps link.
+    /// The same, each stop with its neighborhood and kind of place, for its Maps link. `lastLeft`: when
+    /// the last of `places` ended.
     public static func rows(places: [(name: String, minutes: Int?, highlight: Bool, area: String?,
-                                      subtype: String?)]) -> [NightSkyV4Stop] {
+                                      subtype: String?)], lastLeft: Int? = nil) -> [NightSkyV4Stop] {
+        let endsNamed = places.last.map { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false
         let named = places.map { (name: $0.name.trimmingCharacters(in: .whitespacesAndNewlines),
                                  minutes: $0.minutes, highlight: $0.highlight, area: $0.area, subtype: $0.subtype) }
             .filter { !$0.name.isEmpty }
         return named.enumerated().map { i, stop in
-            NightSkyV4Stop(number: i + 1, name: stop.name, time: stop.minutes.map(clockLabel),
+            NightSkyV4Stop(number: i + 1, name: stop.name, time: stop.minutes.map { NightEnd.range($0, endsNamed && i == named.count - 1 ? lastLeft : nil) },
                            isLast: i == named.count - 1, isHighlight: stop.highlight, area: stop.area,
                            isPrivate: PrivatePlace.isPrivate(subtype: stop.subtype))
         }

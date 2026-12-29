@@ -653,7 +653,7 @@ final class FakeStore {
         "nights": ["id", "user_id", "title", "person", "date", "score", "created_at", "bucket", "rank_index",
                    "tagged_from_night_id", "visibility", "card_url"],
         "stops": ["id", "night_id", "name", "category", "subtype", "area", "highlight", "sort_order",
-                  "time_minutes", "latitude", "longitude", "bucket", "category_rank", "created_at"],
+                  "time_minutes", "left_minutes", "latitude", "longitude", "bucket", "category_rank", "created_at"],
         "night_photos": ["id", "night_id", "user_id", "url", "stop_id", "created_at"],
         "night_tags": ["id", "night_id", "tagged_user_id", "tagged_by", "stop_id", "created_at"],
         "follows": ["follower_id", "following_id", "created_at"],

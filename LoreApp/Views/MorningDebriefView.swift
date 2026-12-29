@@ -1129,6 +1129,12 @@ final class AutoDraftModel: ObservableObject {
     /// A stop's time on the timeline, on the night's own clock (`NightDraftRules.nightCalendar`).
     func timelineMinutes(of stop: ReviewStop) -> Int { NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar) }
 
+    /// When the phone left it, or its last photo was taken. Nil for a place the person added.
+    func leftMinutes(of stop: ReviewStop) -> Int? {
+        stop.isAdded ? nil : NightEnd.minutes(lastSeen: stop.departure, arrived: stop.arrival,
+                                              start: timelineMinutes(of: stop), calendar: calendar)
+    }
+
     /// "11 PM" for a stop.
     func time(of stop: ReviewStop) -> String { NightDraftText.time(stop.arrival, calendar: calendar) }
 
@@ -1422,7 +1428,7 @@ final class AutoDraftModel: ObservableObject {
             let unread = picked.count - photos.count
             var draft = StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
                                   subtype: subtype, area: stop.area, pending: false,
-                                  timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),
+                                  timeMinutes: timelineMinutes(of: stop), leftMinutes: leftMinutes(of: stop),
                                   latitude: spot.latitude, longitude: spot.longitude, photos: photos,
                                   photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count) + unread)
             draft.fill = stop.fill(night: nightDate)

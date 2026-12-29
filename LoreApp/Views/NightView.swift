@@ -16,6 +16,8 @@ struct LinkedNight: Equatable {
         let latitude: Double?
         let longitude: Double?
         let isPrivatePlace: Bool
+        /// When the night's last stop ended. Never on the public version.
+        var leftMinutes: Int? = nil
     }
 
     enum Access: Equatable {
@@ -59,7 +61,7 @@ struct LinkedNight: Equatable {
         stops = (night.stops ?? []).sorted { ($0.sortOrder ?? 0) < ($1.sortOrder ?? 0) }.map {
             Stop(name: $0.name, category: Category(rawValue: $0.category) ?? .other, area: $0.area,
                  highlight: $0.highlight, timeMinutes: $0.timeMinutes, latitude: $0.latitude,
-                 longitude: $0.longitude, isPrivatePlace: $0.placeKind == "private")
+                 longitude: $0.longitude, isPrivatePlace: $0.placeKind == "private", leftMinutes: $0.shownLeft)
         }
         owner = person(night.userId)
         ownerPhotoURL = profiles[night.userId.lowercased()]?.avatarUrl
@@ -172,7 +174,7 @@ struct LinkedNight: Equatable {
         NightSkyV4Stops.rows(places: stops.map {
             (name: $0.name, minutes: $0.timeMinutes, highlight: $0.highlight, area: $0.area,
              subtype: $0.isPrivatePlace ? PrivatePlace.subtype : nil)
-        })
+        }, lastLeft: stops.last?.leftMinutes)
     }
 
     /// Who was there, for the public version: public accounts named, private ones counted.

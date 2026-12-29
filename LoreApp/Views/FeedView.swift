@@ -1956,7 +1956,8 @@ struct FeedNightSkyPage: View {
 
     private var stopRows: [NightSkyV4Stop] {
         NightSkyV4Stops.rows(places: post.stops.map { (name: $0.name, minutes: $0.timeMinutes, highlight: $0.highlight,
-                                               area: $0.area, subtype: $0.subtype) })
+                                               area: $0.area, subtype: $0.subtype) },
+                             lastLeft: post.stops.last?.leftMinutes)
     }
 
     var body: some View {

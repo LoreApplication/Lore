@@ -207,63 +207,6 @@ struct FriendTileFollowPill: View {
     }
 }
 
-/// What someone likes: a few, then "+5", which shows the rest in place (`ProfileTastes`).
-struct TasteChips: View {
-    let tags: [String]
-    let ink: Color
-    let fill: Color
-    @State private var expanded = false
-
-    var body: some View {
-        let shown = ProfileTastes.shown(tags, expanded: expanded)
-        WrapHStack(spacing: 6) {
-            ForEach(shown.tags, id: \.self) { tag in chip(tag) }
-            if shown.more > 0 {
-                Button {
-                    FaceliftHaptics.selection()
-                    expanded = true
-                } label: {
-                    chip(ProfileTastes.moreLabel(shown.more))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(ProfileTastes.moreSpoken(shown.more))
-            }
-        }
-    }
-
-    private func chip(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.caption).foregroundColor(ink)
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Capsule().fill(fill))
-    }
-}
-
-/// Under the tile: their bio, as yours, and what they like. Nothing without them.
-struct FriendProfileAbout: View {
-    let bio: String?
-    let tags: [String]
-
-    private var shownBio: String { bio?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
-
-    var body: some View {
-        if !shownBio.isEmpty || !tags.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                if !shownBio.isEmpty {
-                    Text(shownBio)
-                        .font(.system(size: 14)).foregroundColor(Facelift.Colors.text)
-                        .lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if !tags.isEmpty {
-                    TasteChips(tags: tags, ink: Facelift.Colors.text, fill: Facelift.Colors.fill)
-                }
-            }
-            .padding(.horizontal, 24)
-        }
-    }
-}
-
 // MARK: - You and them
 
 /// The two of you on one card, the size of your "2026 in review": both faces, "12 nights

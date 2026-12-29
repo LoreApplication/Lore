@@ -199,10 +199,10 @@ struct ProfileView: View {
         }
     }
 
-    /// The colored tile: your photo, name, @handle and bio, with your nights, weeks in a row,
+    /// The colored tile: your photo, name, @handle, bio and tastes, with your nights, weeks in a row,
     /// Following and Edit profile inside it.
     private func v2Tile(_ st: NightStats) -> some View {
-        FaceliftProfileTile(name: shownName, username: handle, stats: tileStats(st), bio: bio,
+        FaceliftProfileTile(name: shownName, username: handle, stats: tileStats(st), bio: bio, tastes: tastes,
                                  nameFont: ownNameFont, accent: ownAccent, ambassador: isAmbassador,
                                  onTapRank: cityRank == nil ? nil : { showCityRankInfo = true }) {
             Button(action: tapAvatar) {
@@ -369,6 +369,7 @@ struct ProfileView: View {
         Facelift.Fonts.name(ownNameChoice, size: CGFloat(ProfileBannerSpec.nameSize), relativeTo: .largeTitle)
     }
     private var bio: String { fixture?.bio ?? profile.bio }
+    private var tastes: [String] { fixture?.tasteTags ?? profile.tasteTags }
     private var avatarInitial: String { String(handle.prefix(1)).uppercased() }
 
     /// Your photo's URL: the fixture's on screenshot screens, else the loaded profile's.
@@ -517,6 +518,7 @@ struct ProfileFixture {
     var displayName: String
     var username: String
     var bio: String = ""
+    var tasteTags: [String] = []
     var badges: [BadgeProgress] = []
     var followingCount: Int = 0
     var showsGetStarted: Bool = false

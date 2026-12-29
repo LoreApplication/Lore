@@ -58,11 +58,14 @@ public struct LogDraftStop: Codable, Equatable {
     /// Lore filled it in, and for which night. Nil on a stop the person added, and in drafts saved
     /// before it was kept: those stops are treated as the person's.
     public var fill: LogStopFill?
+    /// When the person left. Nil when it isn't known, and in drafts saved before it was kept.
+    public var leftMinutes: Int?
 
     public init(tmpId: String, name: String, category: Category, highlight: Bool = false,
                 subtype: String? = nil, area: String? = nil, price: Int? = nil, timeMinutes: Int,
                 latitude: Double? = nil, longitude: Double? = nil, photoFiles: [String] = [],
-                bestGuess: Bool? = nil, photosInLibrary: Int? = nil, fill: LogStopFill? = nil) {
+                bestGuess: Bool? = nil, photosInLibrary: Int? = nil, fill: LogStopFill? = nil,
+                leftMinutes: Int? = nil) {
         self.tmpId = tmpId
         self.name = name
         self.category = category
@@ -77,6 +80,7 @@ public struct LogDraftStop: Codable, Equatable {
         self.bestGuess = bestGuess
         self.photosInLibrary = photosInLibrary
         self.fill = fill
+        self.leftMinutes = leftMinutes
     }
 }
 

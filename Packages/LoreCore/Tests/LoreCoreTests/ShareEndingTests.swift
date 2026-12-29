@@ -38,6 +38,22 @@ final class ShareEndingTests: XCTestCase {
         XCTAssertEqual(ShareEnding.headline(position: 9, total: 9, bucket: .fine).lines, [])
     }
 
+    /// Noah, Dec 29 2026: tagging friends is how Lore spreads, so Done asks once when nobody is on the night.
+    func testDoneAsksWhoWasThereAtMostOnce() {
+        func asks(offered: Bool = true, opened: Bool = false, onNight: Int = 0, waiting: Bool = false) -> Bool {
+            ShareEnding.doneAsksWho(offered: offered, opened: opened, onNight: onNight, joinersWaiting: waiting)
+        }
+        XCTAssertTrue(asks())
+        XCTAssertTrue(asks(onNight: 2, waiting: true), "who joined the plan is never lost silently")
+        XCTAssertFalse(asks(onNight: 2), "friends are on it already")
+        for onNight in [0, 2] {
+            for waiting in [true, false] {
+                XCTAssertFalse(asks(opened: true, onNight: onNight, waiting: waiting), "never twice")
+                XCTAssertFalse(asks(offered: false, onNight: onNight, waiting: waiting), "Only me, or a friend's night")
+            }
+        }
+    }
+
     func testCopy() {
         XCTAssertEqual(ShareEnding.share, "Share this night")
         XCTAssertEqual(ShareEnding.whoSub(joinedPlan: []), "Add people")

@@ -22,6 +22,16 @@ public enum ShareEnding {
         return "\(WhoQuick.andList(shown)) joined your plan"
     }
 
+    /// Whether the page's Done opens "Who was there?" first: once a night at most, and only when it has
+    /// someone to ask about.
+    /// - offered: the page has the row (not an Only me night, nor a friend's you ranked).
+    /// - opened: it has been opened since this night was ranked.
+    /// - onNight: how many people are on the night.
+    /// - joinersWaiting: someone joined your plan and isn't on the night yet, or that couldn't be read.
+    public static func doneAsksWho(offered: Bool, opened: Bool, onNight: Int, joinersWaiting: Bool) -> Bool {
+        offered && !opened && (onNight == 0 || joinersWaiting)
+    }
+
     /// What the page leads with.
     public struct Headline: Equatable, Sendable {
         /// "#2". Nil when the rank wouldn't flatter the night: the words stand alone.

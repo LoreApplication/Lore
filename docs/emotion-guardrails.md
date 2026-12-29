@@ -20,7 +20,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - There are no red "incomplete" states, no required-field errors and no progress meters on the form. A disabled button is enough.
 - Nothing is lost. The draft autosaves, and the X asks before discarding a night (already true).
 - What Lore fills in belongs to its date (Dec 27 2026, `LogDateChange` in LoreCore): change the date and it leaves; what the person added or changed stays. Every stop has an x with a brief Undo.
-- "Who was there?" is a row on the page after ranking and stays optional.
+- "Who was there?" is a row on the page after ranking and stays optional. With nobody on the night, or someone from your plan still to confirm, the page's first Done opens it, once; Done there ends the log.
 
 ### Ranking
 - **Evoke:** playful, and the delight of a "New #1". **Avoid:** tedium and judgment.

@@ -4,7 +4,8 @@ import LoreCore
 
 /// Logging a night: one screen (name + stops), ranking, then one page (`RevealStepView`): where the
 /// night and each place came, Share this night and Done (Noah, Dec 29 2026; it replaces a stop after
-/// every place and a share card at the end). "Who was there?" opens from it and comes back to it.
+/// every place and a share card at the end). "Who was there?" opens from its row and comes back to it, or
+/// from its Done, once, when nobody is on the night (`ShareEnding.doneAsksWho`).
 struct AddFlowView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var auth: AuthModel
@@ -40,6 +41,8 @@ struct AddFlowView: View {
     @State private var planJoiners: [SBFriend] = []
     @State private var planPicks = PlanJoinPreselection()
     @State private var planJoinersRead: Task<PlanJoinersFetch.Found?, Never>?
+    /// The server has said who joined, nobody included.
+    @State private var planJoinersKnown = false
     /// The share option on "Who was there?": the night's link with its share token.
     @State private var sharer = NightSharer(nightId: nil)
     /// The people you usually go out with, read when "Who was there?" opens.
@@ -72,6 +75,10 @@ struct AddFlowView: View {
     @State private var rewards: [BadgeProgress] = []
     /// The page after ranking has come in once, so it doesn't again on the way back to it.
     @State private var revealSeen = false
+    /// "Who was there?" has been opened for this night, so Done doesn't open it.
+    @State private var whoOpened = false
+    /// It was opened by the page's Done: its own Done then ends the flow.
+    @State private var finishesAfterWho = false
     /// Your own past places, for the stops screen when the photos have nothing to offer. Read once.
     @State private var pastPlaces: [LogPastPlace] = []
     /// The log form's, kept through ranking and back.
@@ -170,20 +177,22 @@ struct AddFlowView: View {
                                                                    date: result.date.isEmpty ? flow.date : result.date,
                                                                    drafts: flow.stops),
                                        picked: whoPicked, sender: whoSender,
-                                       onBack: { flow.phase = "reveal" },
+                                       onBack: {
+                                           finishesAfterWho = false
+                                           flow.phase = "reveal"
+                                       },
                                        onSearch: {
                                            whoBeforeSearch = (flow.person, tagged)
                                            flow.phase = "who-search"
                                        },
                                        onDone: {
-                                           savePeople(nightId: result.nightId, person: flow.person, friends: tagged)
-                                           forgetInvitesOfPeopleTakenOff()
+                                           saveWho(result.nightId)
                                            whoDone()
                                        })
                 }
             case "who-search":
                 // The full search, from "Search for someone". Save or Skip comes back to
-                // "Who was there?", where Done ends the flow.
+                // "Who was there?", whose Done goes on.
                 WhoWasThereView(person: $flow.person, tagged: $tagged,
                                 onSave: { person, friends, invitees in
                                     if let id = flow.result?.nightId {
@@ -227,10 +236,11 @@ struct AddFlowView: View {
             case "moment":
                 if let page = momentPage {
                     RankMomentPage(data: page, onDone: {
-                        let next = afterMoment
+                        // Once: a second tap while the flow closes does nothing. The page stays up under it.
+                        guard let next = afterMoment else { return }
                         afterMoment = nil
-                        momentPage = nil
-                        if let next { next() } else { flow.phase = "reveal" }
+                        next()
+                        if flow.phase != "moment" { momentPage = nil }
                     })
                 }
             case "invite":
@@ -265,13 +275,20 @@ struct AddFlowView: View {
                 planJoinersRead = read
                 // The row to "Who was there?" names them.
                 Task { @MainActor in
-                    if let found = await read.value, planJoiners.isEmpty { planJoiners = found.joiners }
+                    let found = await read.value
+                    planJoinersKnown = found != nil
+                    if let found, planJoiners.isEmpty { planJoiners = found.joiners }
                 }
+            }
+            if phase == "who", !whoOpened {
+                whoOpened = true
+                pickPlanJoiners()
             }
             if phase == "who", tokenMaker.nightId != flow.result?.nightId {
                 tokenMaker = PendingTokenMaker(nightId: flow.result?.nightId)
             }
-            if phase == "who", sharer.nightId != flow.result?.nightId {
+            // From the reveal on, so its row has faces and they're in when "Who was there?" opens.
+            if phase == "reveal", asksWhoWasThere, sharer.nightId != flow.result?.nightId {
                 startWhoSuggestions()
             }
             if phase == "reveal" { loadRewards() }
@@ -300,10 +317,13 @@ struct AddFlowView: View {
     /// The page after ranking. A friend's night you ranked already says who you were with, and an Only me
     /// night has nobody to ask about, invite or send it to.
     private func revealPage(_ result: RevealResult) -> some View {
-        let onWho = { revealSeen = true; flow.phase = "who" }
-        return RevealStepView(result: result, person: shareEndData(result).person, onDone: finish,
-                              onWho: asksWhoWasThere ? onWho : nil,
-                              joinedPlan: joinedPlan, moment: endMoment, offersShare: !flow.onlyMe,
+        let onNight = WhoPeople(person: flow.person, tagged: tagged)
+        let faces = asksWhoWasThere ? whoFacesToAdd(WhoSuggestionsView.faces(
+            history: whoHistory, book: .shared, overlap: overlapSuggestions, planJoiners: planJoiners), people: onNight) : []
+        return RevealStepView(result: result, person: joinedPersonNames(onNight.icons().map(\.name)),
+                              onDone: revealDone,
+                              onWho: asksWhoWasThere ? { openWho(thenFinish: false) } : nil,
+                              joinedPlan: joinedPlan, faces: faces, moment: endMoment, offersShare: !flow.onlyMe,
                               nightTitle: { id in model.db.evenings[id]?.title },
                               cardScene: placed, animatesIn: !revealSeen)
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -311,7 +331,27 @@ struct AddFlowView: View {
             }
     }
 
-    /// "Who was there?" opens: your usual people, the night's share link, and (once the save has
+    private func openWho(thenFinish: Bool) {
+        revealSeen = true
+        finishesAfterWho = thenFinish
+        flow.phase = "who"
+    }
+
+    /// The page's Done. With nobody on the night, or someone from your plan still to confirm, the first
+    /// one opens "Who was there?", and Done there ends the flow. It never asks twice.
+    private func revealDone() {
+        let onNight = WhoPeople(person: flow.person, tagged: tagged).icons().count
+        if ShareEnding.doneAsksWho(offered: asksWhoWasThere, opened: whoOpened, onNight: onNight,
+                                   joinersWaiting: !joinedPlan.isEmpty || planJoinersUnread) {
+            openWho(thenFinish: true)
+            return
+        }
+        // Back from "Who was there?" with the chevron: this Done is the one that keeps who was picked.
+        if whoOpened, let id = flow.result?.nightId { saveWho(id) }
+        finish()
+    }
+
+    /// The people for "Who was there?": your usual ones, the night's share link, and (once the save has
     /// linked the night with friends' stops) anyone whose own night overlaps.
     private func startWhoSuggestions() {
         let nightId = flow.result?.nightId
@@ -329,7 +369,6 @@ struct AddFlowView: View {
                                blockedIds: SupabaseAPI.shared.blockedIds,
                                isLinkPending: { nightId.map { model.willLink($0) } ?? false })
         }
-        pickPlanJoiners()
     }
 
     /// The people picked who aren't on Lore, for "Search for someone": those still on the night, with
@@ -391,6 +430,15 @@ struct AddFlowView: View {
                 rewards = LogEnd.rewards(before: before, after: after)
             }
         }
+    }
+
+    /// You sent a plan for this evening, and who joined it hasn't been read yet.
+    private var planJoinersUnread: Bool {
+        guard !planJoinersKnown, let me = SupabaseAPI.shared.userId else { return false }
+        let night = flow.result.map { $0.date.isEmpty ? flow.date : $0.date } ?? flow.date
+        // The plans this phone has already: last night's, or one for tonight that someone joined.
+        return Self.lastNightsPlan(for: night) != nil
+            || !PlanJoinPreselection.joiners(of: WeekPlans.shared.sent, nightDate: night, ownerId: me, now: Date()).isEmpty
     }
 
     /// First names of who joined your plan and isn't on the night yet.
@@ -493,17 +541,25 @@ struct AddFlowView: View {
         }
     }
 
-    /// "Who was there?"'s Done goes back to the page after ranking, which names them. A new tier of your
-    /// web (#363, "It's a table now") gets its own page first, once: `RankMomentPage`.
+    /// "Who was there?"'s Done goes back to the page after ranking, which names them, or ends the flow when
+    /// that page's Done opened it. A new tier of your web (#363, "It's a table now") gets its own page
+    /// first, once: `RankMomentPage`.
     @MainActor
     private func whoDone() {
+        let next: () -> Void = finishesAfterWho ? finish : { flow.phase = "reveal" }
         guard let page = rankMoment(person: flow.person, friends: tagged), page.moment.isUnlock else {
-            flow.phase = "reveal"
+            next()
             return
         }
-        afterMoment = { flow.phase = "reveal" }
+        afterMoment = next
         momentPage = page
         flow.phase = "moment"
+    }
+
+    /// Keeps who is on the screen as who was there.
+    private func saveWho(_ nightId: String) {
+        savePeople(nightId: nightId, person: flow.person, friends: tagged)
+        forgetInvitesOfPeopleTakenOff()
     }
 
     /// Sent the night, then tapped off before Done: their link stops adding them, and "Sent" goes.

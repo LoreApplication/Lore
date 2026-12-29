@@ -407,6 +407,12 @@ struct WhoSuggestionsView: View {
 
     /// The suggested faces. Who is on the night doesn't change them, so none moves when it's tapped.
     private var suggested: [WhoFaceSuggestion] {
+        Self.faces(history: history, book: book, overlap: overlap, planJoiners: planJoiners)
+    }
+
+    /// The faces as far as they're loaded now. The page after ranking shows the first few on its row.
+    static func faces(history: WhoHistory, book: WhoContactBook, overlap: WhoOverlapModel,
+                      planJoiners: [SBFriend]) -> [WhoFaceSuggestion] {
         let contacts = whoContactsOnLore(book.accounts, followedIds: [], past: history.past, limit: whoOpeningFaceLimit)
         return whoOpeningFaces(planJoiners: planJoiners, usual: history.usual, overlap: overlap.suggestions,
                                contactsOnLore: contacts, past: history.past,

@@ -790,7 +790,18 @@ class SimTestCase: XCTestCase {
         wait(button("who.done"), "Who was there?", timeout: 20, file: file, line: line)
     }
 
-    /// Done on the page after ranking: it closes the flow.
+    /// Done on the page after ranking, with nobody on the night: it opens "Who was there?" first, once,
+    /// and Done there closes the flow without coming back.
+    func closeRevealThroughWho(file: StaticString = #filePath, line: UInt = #line) {
+        tap(wait(button("reveal.done"), "the page after ranking", file: file, line: line), "Done", file: file, line: line)
+        let done = wait(button("who.done"), "Who was there?, from Done", timeout: 20, file: file, line: line)
+        tap(done, "Done on Who was there?", file: file, line: line)
+        closeRankMoment(file: file, line: line)
+        if exists(button("always.continue"), within: 3) { passAlwaysPage(file: file, line: line) }
+        XCTAssertFalse(button("reveal.done").exists, "Done there ends the flow", file: file, line: line)
+    }
+
+    /// Done on the page after ranking, once "Who was there?" has been opened: it closes the flow.
     func closeReveal(file: StaticString = #filePath, line: UInt = #line) {
         let done = wait(button("reveal.done"), "the page after ranking", timeout: 20, file: file, line: line)
         reveal(done, file: file, line: line)

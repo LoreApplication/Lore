@@ -805,6 +805,8 @@ struct RevealStepView: View {
     var onWho: (() -> Void)? = nil
     /// Who joined the plan you sent for this evening and isn't on the night yet, by first name.
     var joinedPlan: [String] = []
+    /// Faces for the row to "Who was there?", as far as they're loaded.
+    var faces: [WhoFaceSuggestion] = []
     /// One more thing tonight changed: "You're up to 5 nights with Ava".
     var moment: String? = nil
     /// False for an Only me night.
@@ -845,7 +847,8 @@ struct RevealStepView: View {
             VStack(alignment: .leading, spacing: 0) {
                 nightBlock
                 VStack(alignment: .leading, spacing: 0) {
-                    rankLine.padding(.bottom, 10)
+                    rankLine.padding(.bottom, onWho == nil ? 10 : 14)
+                    if let onWho { whoRow(onWho).padding(.bottom, 6) }
                     ForEach(Array(result.spots.enumerated()), id: \.element.id) { i, spot in
                         spotRow(spot).modifier(comesIn(i + 1))
                     }
@@ -996,7 +999,6 @@ struct RevealStepView: View {
 
     private var after: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if let onWho { whoRow(onWho) }
             if let moment {
                 Text(moment).ln(15).foregroundColor(LN.text).fixedSize(horizontal: false, vertical: true)
             }
@@ -1032,17 +1034,18 @@ struct RevealStepView: View {
             FaceliftHaptics.play(.open)
             open()
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "person.badge.plus").font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(LN.text)
-                    .accessibilityHidden(true)
+            HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ShareEnding.who(person: people)).ln(16, .semibold).foregroundColor(LN.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    // The same height whoever turns up: names that arrive late move nothing.
                     Text(ShareEnding.whoSub(joinedPlan: joinedPlan)).ln(14).foregroundColor(LN.text2)
+                        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1, reservesSpace: true)
                 }
                 .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
+                // Large text needs the row's width.
+                if !typeSize.isAccessibilitySize { rowFaces }
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
                     .foregroundColor(LN.text2)
                     .accessibilityHidden(true)
@@ -1055,6 +1058,27 @@ struct RevealStepView: View {
         .buttonStyle(LNPressStyle())
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("reveal.who")
+    }
+
+    /// Up to three people to add, in room of its own: a face that loads late fades in and moves nothing.
+    private var rowFaces: some View {
+        let size: CGFloat = 32
+        return HStack(spacing: -10) {
+            ForEach(faces.prefix(3)) { face in
+                MatteFace(id: face.person.friend?.id, name: face.person.name,
+                          photoURL: face.person.friend?.avatarUrl.flatMap(URL.init(string:)), size: size)
+                    .transition(.opacity)
+            }
+        }
+        .frame(width: size * 3 - 20, height: size, alignment: .trailing)
+        .animation(MotionEnv.still ? nil : .easeOut(duration: 0.25), value: faces.prefix(3).map(\.id))
+        .overlay(alignment: .trailing) {
+            if faces.isEmpty {
+                Image(systemName: "person.badge.plus").font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(LN.text)
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     /// Hall of Fame: once the night is in, its orb sits on the picture (flying there when you say
@@ -1242,9 +1266,14 @@ struct ShareEndShotScreen: View {
 
     var body: some View {
         RevealStepView(result: Self.result, person: solo ? nil : "Sam and Maya", onDone: {}, onWho: {},
+                       faces: solo ? ["Sam", "Ava", "Jo"].map(Self.face) : [Self.face("Ava")],
                        moment: solo ? nil : LogEnd.nightsWith("Sam", 5), animatesIn: false)
             .background(Theme.background.ignoresSafeArea())
             .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)
+    }
+
+    static func face(_ name: String) -> WhoFaceSuggestion {
+        WhoFaceSuggestion(person: WhoPastPerson(name: name, friend: nil, nights: 3, lastDate: "2026-12-05"))
     }
 
     static var result: RevealResult {

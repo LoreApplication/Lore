@@ -2018,7 +2018,8 @@ struct LogNightShotScreen: View {
     }
 
     private func reveal(_ result: RevealResult) -> some View {
-        RevealStepView(result: result, onDone: {}, onWho: {}, animatesIn: false)
+        RevealStepView(result: result, onDone: {}, onWho: {},
+                       faces: result.isFirstLog ? [] : ["Sam", "Ava", "Jo"].map(ShareEndShotScreen.face), animatesIn: false)
     }
 
     /// Nothing logged yet, on a Wednesday: last Friday and last Saturday are there too.

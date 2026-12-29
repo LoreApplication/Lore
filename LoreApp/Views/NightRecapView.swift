@@ -218,11 +218,24 @@ struct NightRecapView: View {
         return opening
     }
 
-    /// Opens the photos on the cover, once they are in.
-    private func openCover() {
-        guard let topIndex else { return }
+    /// The ones that take turns at the top. Only the tapped card's until the night's are in.
+    private var topPhotos: [String] {
+        guard let topPhoto else { return [] }
+        return topIndex == nil ? [topPhoto] : NightTurns.photos(shownPhotos)
+    }
+
+    /// Opens the photos on `url`, once they are in.
+    private func open(photo url: String) {
+        guard let index = shownPhotos.firstIndex(of: url) else { return }
         FaceliftHaptics.play(.open)
-        pager = PhotoPage(index: topIndex)
+        pager = PhotoPage(index: index)
+    }
+
+    /// Everyone this page names already: you and who's tagged.
+    private var knownPeople: [NightPhotoPerson] {
+        let me = MyNightsSnapshot.shared
+        return (me.me.map { [NightPhotoPerson(id: $0, name: "You", avatarURL: me.avatarURL)] } ?? [])
+            + tagged.map { NightPhotoPerson(id: $0.id, name: firstNameOrUsername($0), avatarURL: $0.avatarUrl) }
     }
 
     /// "Set as cover" in the pager. Your own night only, once its photos have ids.
@@ -613,7 +626,7 @@ struct NightRecapView: View {
     /// The cover, full bleed and 420 pt tall (`#nCover`), fading into the page. A tap opens the
     /// photos on it.
     private func coverPhoto(_ url: String) -> some View {
-        Button(action: openCover) {
+        Button { open(photo: url) } label: {
             Color.clear
                 .frame(height: CGFloat(NightHeaderChrome.coverHeight))
                 .overlay(NightPagePhoto(url: url))
@@ -788,33 +801,13 @@ struct NightRecapView: View {
         orderedStops.reduce(into: [:]) { out, stop in out[stop.id] = stopPhoto(stop.id) }
     }
 
-    /// The photos, three across, cover first. A tap opens the pager on that photo.
+    /// The photos, cover first. A tap opens the pager on that photo.
     private var photos: some View {
-        let urls = shownPhotos
-        return VStack(alignment: .leading, spacing: Theme.spaceLG) {
-            FaceliftSectionLabel(title: "Photos", trailing: "\(urls.count)")
-                .padding(.horizontal, Self.textEdge - Self.cardEdge)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.spaceSM), count: 3),
-                      spacing: Theme.spaceSM) {
-                ForEach(Array(urls.enumerated()), id: \.offset) { i, url in
-                    Button { FaceliftHaptics.play(.open); pager = PhotoPage(index: i) } label: {
-                        Color.clear
-                            .aspectRatio(1, contentMode: .fit)
-                            .overlay(NightPagePhoto(url: url, tile: 150))
-                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Photo \(i + 1) of \(urls.count)")
-                }
-            }
-            if !friendPhotos.isEmpty {
-                OthersPhotosNote()
-                    .padding(.horizontal, Self.textEdge - Self.cardEdge)
-                    // Someone blocked from this page: theirs go at once.
-                    .onReceive(BlockList.shared.$ids.dropFirst()) { ids in friendPhotos.removeNightPhotos(addedBy: ids) }
-            }
-        }
+        NightPhotosGrid(urls: shownPhotos, includesOthers: !friendPhotos.isEmpty, known: knownPeople,
+                        onAdd: onServer ? { run(.addPhotos) } : nil, onOpen: open(photo:))
+            .padding(.horizontal, Self.textEdge - Self.cardEdge)
+            // Someone blocked from this page: theirs go at once.
+            .onReceive(BlockList.shared.$ids.dropFirst()) { ids in friendPhotos.removeNightPhotos(addedBy: ids) }
     }
 
     /// The two newest comments, then one grey link to the whole thread (or to add the first).
@@ -1190,8 +1183,8 @@ extension NightRecapView {
             VStack(alignment: .leading, spacing: 0) {
                 skyButtons(glass: true)
                     .padding(.top, skyTop)
-                if let cover = topPhoto {
-                    skyPhoto(cover, aspect: 361.0 / 276.0, radius: 22)
+                if topPhoto != nil {
+                    skyPhoto(aspect: 361.0 / 276.0, radius: 22)
                         .padding(.top, 8)
                 }
                 VStack(alignment: .leading, spacing: 0) {
@@ -1238,8 +1231,8 @@ extension NightRecapView {
             }
             .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
             .shadow(color: skyShadow, radius: 17, x: 0, y: 14)
-            if let cover = topPhoto {
-                skyPhoto(cover, aspect: 361.0 / 212.0, radius: 26)
+            if topPhoto != nil {
+                skyPhoto(aspect: 361.0 / 212.0, radius: 26)
                     .padding(.horizontal, 16)
                     .padding(.top, 14)
             }
@@ -1277,8 +1270,8 @@ extension NightRecapView {
 
     private func skyCardHeader(_ ev: Evening, sky: NightSkySnapshot, moment: NightSkyMoment) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let cover = topPhoto {
-                skyPhoto(cover, aspect: 393.0 / 350.0, radius: 0)
+            if topPhoto != nil {
+                skyPhoto(aspect: 393.0 / 350.0, radius: 0)
                     .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
                     .overlay(alignment: .top) {
                         skyButtons(glass: true)
@@ -1336,22 +1329,11 @@ extension NightRecapView {
         }
     }
 
-    /// The cover as a print on the sky. A tap opens the photos on it.
-    private func skyPhoto(_ url: String, aspect: CGFloat, radius: CGFloat) -> some View {
-        Button(action: openCover) {
-            Color.clear
-                .aspectRatio(aspect, contentMode: .fit)
-                .overlay(NightPagePhoto(url: url))
-                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(radius > 0 ? 0.08 : 0), lineWidth: 1))
-                .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        }
-        .buttonStyle(.plain)
+    /// The night's top photos on the sky, taking turns. A tap opens the photos on the one that's up.
+    private func skyPhoto(aspect: CGFloat, radius: CGFloat) -> some View {
+        NightTopPhotos(urls: topPhotos, radius: radius, aspect: aspect, paused: pager != nil,
+                       firstLabel: photoRefs.isEmpty ? "Photo" : "Cover photo", onOpen: open(photo:))
         .allowsHitTesting(topIndex != nil)
-        .shadow(color: .black.opacity(radius > 0 ? 0.45 : 0), radius: 20, x: 0, y: 18)
-        .accessibilityLabel(photoRefs.isEmpty ? "Photo" : "Cover photo")
-        .accessibilityHint("Opens the photos")
         .overlay {
             HallOfFamePhotoSeal(marked: hallOfFame.isMarked(eveningId), markedHere: hallOfFameMarkedHere)
         }

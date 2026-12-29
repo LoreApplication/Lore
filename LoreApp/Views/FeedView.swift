@@ -2005,6 +2005,24 @@ struct FeedNightSkyPage: View {
 
     private var photos: [String] { post.photosCoverFirst }
 
+    private func open(photo url: String) {
+        guard let index = photos.firstIndex(of: url) else { return }
+        FaceliftHaptics.play(.open)
+        pager = PhotoPage(index: index)
+    }
+
+    /// Whose names are on this page already: you, whose night it is, and who was tagged.
+    private var knownPeople: [NightPhotoPerson] {
+        var out: [NightPhotoPerson] = []
+        if let me = SupabaseAPI.shared.userId {
+            out.append(NightPhotoPerson(id: me, name: "You", avatarURL: MyNightsSnapshot.shared.avatarURL))
+        }
+        if let owner = post.ownerId, post.who != "someone" {
+            out.append(NightPhotoPerson(id: owner, name: post.who, avatarURL: post.avatarURL))
+        }
+        return out + post.tagged.map { NightPhotoPerson(id: $0.id, name: $0.username, avatarURL: $0.avatarURL) }
+    }
+
     /// The stops for the map: someone's place never has a spot on it.
     private var mapStops: [Venue] {
         post.stops.enumerated().map { i, stop in
@@ -2073,7 +2091,7 @@ struct FeedNightSkyPage: View {
         VStack(alignment: .leading, spacing: 0) {
             FeedNightSkyHeader(post: post, showScore: showScore, moment: moment,
                                safeTop: safeTop,
-                               onPhoto: { FaceliftHaptics.play(.open); pager = PhotoPage(index: 0) })
+                               paused: pager != nil, onPhoto: open(photo:))
             // Tagged on it: your take in one tap, before any scrolling. Your own: your friends' takes.
             if let nightId = post.nightId, post.isServerNight {
                 NightTakesPanel(nightId: nightId,
@@ -2111,9 +2129,12 @@ struct FeedNightSkyPage: View {
                 NightLinkAsk(model: link, viewerId: SupabaseAPI.shared.userId)
                     .padding(.horizontal, Self.textEdge)
             }
-            FeedNightSkyPhotos(urls: photos, includesOthers: !post.friendPhotoURLs.isEmpty)
-                .padding(.horizontal, Self.textEdge)
-                .padding(.top, Theme.spaceXL)
+            if photos.count > 1 || !post.friendPhotoURLs.isEmpty {
+                NightPhotosGrid(urls: photos, includesOthers: !post.friendPhotoURLs.isEmpty, known: knownPeople,
+                                onOpen: open(photo:))
+                    .padding(.horizontal, Self.textEdge)
+                    .padding(.top, Theme.spaceXL)
+            }
         }
         .padding(.bottom, Theme.spaceXL * 2)
     }
@@ -2231,13 +2252,14 @@ struct NightSkyPageBlock<Content: View>: View {
     }
 }
 
-/// A feed night's sky block: the print (a tap opens the photos), then the words.
+/// A feed night's sky block: the print (its top photos in turn; a tap opens them), then the words.
 private struct FeedNightSkyHeader: View {
     let post: FeedPost
     let showScore: Bool
     let moment: NightSkyMoment
     let safeTop: CGFloat
-    let onPhoto: () -> Void
+    let paused: Bool
+    let onPhoto: (String) -> Void
 
     var body: some View {
         let sky = NightSkyCache.sky(moment)
@@ -2250,14 +2272,9 @@ private struct FeedNightSkyHeader: View {
     }
 
     @ViewBuilder private var printBlock: some View {
-        if let cover = post.photosCoverFirst.first {
-            Button(action: onPhoto) {
-                NightSkyPrint(radius: CGFloat(NightSkyV4Layout.pagePrintRadius)) { ProfilePhoto(url: cover) }
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 8)
-            .accessibilityLabel("Cover photo")
-            .accessibilityHint("Opens the photos")
+        if !post.topPhotos.isEmpty {
+            NightTopPhotos(urls: post.topPhotos, paused: paused, onOpen: onPhoto)
+                .padding(.top, 8)
         }
     }
 
@@ -2438,24 +2455,6 @@ private struct FeedNightSkyStopRow: View {
             Rectangle().fill(Facelift.Colors.line)
                 .frame(height: 1)
                 .padding(.leading, dotSize + 14)
-        }
-    }
-}
-
-/// The night's photos under the stops, when there is more than the print. A tap opens them full
-/// screen (`NightThumbsRow`).
-private struct FeedNightSkyPhotos: View {
-    let urls: [String]
-    /// Some are from someone else's side of the night (`FeedPost.friendPhotoURLs`), and it says so.
-    let includesOthers: Bool
-
-    var body: some View {
-        if urls.count > 1 || includesOthers {
-            VStack(alignment: .leading, spacing: Theme.spaceMD) {
-                FaceliftSectionLabel(title: "Photos", trailing: "\(urls.count)")
-                NightThumbsRow(urls: urls)
-                if includesOthers { OthersPhotosNote() }
-            }
         }
     }
 }

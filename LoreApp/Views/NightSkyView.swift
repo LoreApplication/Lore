@@ -289,6 +289,7 @@ enum NightSkyType {
 /// around it and a deep shadow under it. The sky is never drawn on it.
 struct NightSkyPrint<Photo: View>: View {
     let radius: CGFloat
+    var aspect = CGFloat(NightSkyV4Layout.printAspect)
     var shadowRadius: CGFloat = 20
     var shadowY: CGFloat = 18
     @ViewBuilder let photo: Photo
@@ -297,7 +298,7 @@ struct NightSkyPrint<Photo: View>: View {
 
     var body: some View {
         Color.clear
-            .aspectRatio(CGFloat(NightSkyV4Layout.printAspect), contentMode: .fit)
+            .aspectRatio(aspect, contentMode: .fit)
             .overlay { photo }
             .clipShape(shape)
             .overlay { shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }

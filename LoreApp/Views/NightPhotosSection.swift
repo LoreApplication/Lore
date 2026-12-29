@@ -495,6 +495,202 @@ struct PhotoStrip: View {
     }
 }
 
+/// The photo at the top of a night's page: up to three take turns, each fading into the next, with dots
+/// under them. A swipe picks one and it stays; a tap opens the photos on it. The dots sit in the page's
+/// gap, so nothing moves when the photos arrive.
+struct NightTopPhotos: View {
+    let urls: [String]
+    var radius = CGFloat(NightSkyV4Layout.pagePrintRadius)
+    var aspect = CGFloat(NightSkyV4Layout.printAspect)
+    /// The photos are open over the page.
+    var paused = false
+    /// "Cover photo", or "Photo" while that isn't known.
+    var firstLabel = "Cover photo"
+    let onOpen: (String) -> Void
+
+    @State private var index = 0
+    /// The one the clock turned to. Any other `index` is a swipe, and ends the turns.
+    @State private var turned = 0
+    /// The photo that just left, fading out over the one that took its place.
+    @State private var leaving: String?
+    @State private var fade = 0.0
+    @State private var inSight = false
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var isUp: Bool {
+        index == turned && NightTurns.moves(inSight: inSight && !paused && scenePhase == .active, still: MotionEnv.still,
+                                            reduceMotion: reduceMotion, lowPower: lowPower, voiceOver: voiceOver)
+    }
+
+    private struct Turn: Equatable {
+        let isUp: Bool
+        let index: Int
+        let count: Int
+    }
+
+    var body: some View {
+        NightSkyPrint(radius: radius, aspect: aspect) {
+            if urls.count > 1 {
+                TabView(selection: $index) {
+                    ForEach(urls.indices, id: \.self) { i in photo(i).tag(i) }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .overlay {
+                    if let leaving {
+                        ProfilePhoto(url: leaving).opacity(fade).allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
+            } else if !urls.isEmpty {
+                photo(0)
+            }
+        }
+        .overlay(alignment: .bottom) { dots }
+        .background {
+            GeometryReader { geo in
+                let frame = geo.frame(in: .global)
+                Color.clear.onChange(of: NightTurns.distance(top: Double(frame.minY), bottom: Double(frame.maxY),
+                                                             screen: Double(UIScreen.main.bounds.height)) != nil,
+                                     initial: true) { _, seen in inSight = seen }
+            }
+        }
+        .task(id: Turn(isUp: isUp, index: index, count: urls.count)) { if isUp { await takeTurn() } }
+        .onChange(of: urls.count) { _, count in
+            if index >= count { (index, turned) = (0, 0) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
+            .receive(on: DispatchQueue.main)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+    }
+
+    private func photo(_ i: Int) -> some View {
+        Button { onOpen(urls[i]) } label: {
+            ProfilePhoto(url: urls[i]).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(i == 0 ? firstLabel : "Photo \(i + 1) of \(urls.count)")
+        .accessibilityHint("Opens the photos")
+    }
+
+    @ViewBuilder private var dots: some View {
+        if urls.count > 1 {
+            HStack(spacing: 7) {
+                ForEach(urls.indices, id: \.self) { i in
+                    Circle().fill(Color.white.opacity(i == index ? 0.95 : 0.35)).frame(width: 6, height: 6)
+                }
+            }
+            .animation(.easeInOut(duration: 0.3), value: index)
+            .offset(y: 13)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// The next photo, once it's on this phone and this one has had its time. The one leaving is laid
+    /// over the pages first, so they change out of sight under it and only a fade shows.
+    @MainActor
+    private func takeTurn() async {
+        let until = Date().addingTimeInterval(NightTurns.hold)
+        guard let next = NightTurns.next(after: index, of: urls.count), let url = URL(string: urls[next]),
+              (try? await PhotoLoader.image(url)) != nil,
+              (try? await Task.sleep(for: .seconds(max(0, until.timeIntervalSinceNow)))) != nil else { return }
+        leaving = urls[index]
+        fade = 1
+        guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { fade = 0; return }
+        turned = next
+        index = next
+        withAnimation(.easeInOut(duration: NightTurns.fade)) { fade = 0 }
+    }
+}
+
+/// Someone whose photos are on a night, as the page already knows them.
+struct NightPhotoPerson: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let avatarURL: String?
+
+    /// The people who added `photos`, in the photos' order. Someone the page has no name for is left out:
+    /// nothing is asked for it.
+    static func of(_ photos: [String], known: [NightPhotoPerson]) -> [NightPhotoPerson] {
+        let byId = Dictionary(known.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        return photos.nightPhotoAdders.compactMap { byId[$0] }
+    }
+}
+
+/// The night's photos on its page, two across: the first six, then all of them. Under them, who added
+/// them, when some are from someone else's side of the night.
+struct NightPhotosGrid: View {
+    let urls: [String]
+    /// Some are from someone else's side of the night.
+    let includesOthers: Bool
+    /// Everyone the page can name.
+    var known: [NightPhotoPerson] = []
+    /// "Add yours", on your own night.
+    var onAdd: (() -> Void)?
+    let onOpen: (String) -> Void
+    @State private var showsAll = false
+    @ScaledMetric(relativeTo: .footnote) private var face: CGFloat = 26
+
+    static let first = 6
+
+    static func title(includesOthers: Bool) -> String { includesOthers ? "Everyone's photos" : "Photos" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
+                FaceliftSectionLabel(title: Self.title(includesOthers: includesOthers),
+                                     trailing: onAdd == nil ? "\(urls.count)" : nil)
+                if let onAdd { TextLinkButton(title: "Add yours", action: onAdd) }
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.spaceSM), count: 2),
+                      spacing: Theme.spaceSM) {
+                ForEach(Array(urls.prefix(showsAll ? urls.count : Self.first).enumerated()), id: \.offset) { i, url in
+                    tile(i, url)
+                }
+            }
+            if urls.count > Self.first, !showsAll {
+                TextLinkButton(title: "See all \(urls.count)") { showsAll = true }
+            }
+            if includesOthers { addedBy }
+        }
+    }
+
+    private func tile(_ i: Int, _ url: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return Button { onOpen(url) } label: {
+            Color.clear
+                .aspectRatio(5.0 / 6.0, contentMode: .fit)
+                .overlay { ProfilePhoto(url: url, tile: 220) }
+                .clipShape(shape)
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Photo \(i + 1) of \(urls.count)")
+    }
+
+    @ViewBuilder private var addedBy: some View {
+        let people = NightPhotoPerson.of(urls, known: known)
+        if !people.isEmpty {
+            WrapHStack(spacing: Theme.spaceMD) {
+                ForEach(people) { person in
+                    HStack(spacing: Theme.spaceSM) {
+                        PastelFaceView(key: person.id, name: person.name, photoURL: person.avatarURL, size: min(face, 44))
+                        Text(person.name).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Added by " + people.map(\.name).joined(separator: ", "))
+        }
+        // Someone here can't be named.
+        if people.count < urls.nightPhotoAdders.count || people.isEmpty { OthersPhotosNote() }
+    }
+}
+
 struct PhotoPage: Identifiable {
     let index: Int
     var id: Int { index }

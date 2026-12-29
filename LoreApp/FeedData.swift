@@ -99,6 +99,9 @@ struct FeedPost: Identifiable {
         return own + friendPhotoURLs.filter { !own.contains($0) }
     }
 
+    /// The ones that take turns at the top of the night.
+    var topPhotos: [String] { NightTurns.photos(photosCoverFirst) }
+
     /// Every photo its owner put on the night, each stop's in stop order then the whole-night ones,
     /// with the cover first.
     var ownPhotosCoverFirst: [String] {
@@ -119,6 +122,13 @@ extension Array where Element == String {
     /// starts with who added it.
     mutating func removeNightPhotos(addedBy people: Set<String>) {
         removeAll { Self.isNightPhoto($0, addedBy: people) }
+    }
+
+    /// Who added these night photos (lowercased ids), each once, in the photos' order.
+    var nightPhotoAdders: [String] {
+        var seen = Set<String>()
+        return compactMap { StorageObjectRef.path($0, bucket: "night-photos")?.split(separator: "/").first?.lowercased() }
+            .filter { seen.insert($0).inserted }
     }
 
     func hasNightPhotos(addedBy people: Set<String>) -> Bool {

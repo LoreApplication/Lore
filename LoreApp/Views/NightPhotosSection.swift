@@ -606,6 +606,101 @@ struct NightTopPhotos: View {
     }
 }
 
+/// "Pick your top 3" on your own night: a tap numbers a photo, in the order they take turns at the top.
+struct NightTopPicker: View {
+    let nightId: String
+    /// The night's own photos that can be picked.
+    let photos: [NightPhotoRef]
+    @ObservedObject var store = NightCoverStore.shared
+    /// Photo ids, in order.
+    @State var picks: [String]
+    @State private var saving = false
+    @State private var failed = false
+    @Environment(\.dismiss) private var dismiss
+
+    static let title = "Pick your top 3"
+    static let sub = "They take turns at the top of your night."
+    private static let pink = faceliftRGB(FaceliftPalette.pastel[0].hex)
+
+    var body: some View {
+        ScreenWithActions {
+            VStack(alignment: .leading, spacing: 0) {
+                StepHeader(title: Self.title, sub: Self.sub, onClose: { dismiss() })
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.spaceMD), count: 2),
+                          spacing: Theme.spaceMD) {
+                    ForEach(Array(photos.enumerated()), id: \.offset) { i, photo in
+                        if let id = photo.id { tile(id, photo.url, number: i + 1) }
+                    }
+                }
+                .padding(.bottom, Theme.spaceLG)
+            }
+        } actions: {
+            VStack(spacing: Theme.spaceSM) {
+                if failed {
+                    Text(SupabaseAPI.topPhotosNotSaved)
+                        .font(Theme.caption).foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                PrimaryButton(title: "Done", disabled: picks.isEmpty || saving, busy: saving, action: save)
+            }
+        }
+        .padding(18)
+        .background(Theme.background.ignoresSafeArea())
+        .failureHaptic(failed ? SupabaseAPI.topPhotosNotSaved : nil)
+    }
+
+    private func tile(_ id: String, _ url: String, number: Int) -> some View {
+        let at = picks.firstIndex(of: id)
+        let full = at == nil && picks.count >= NightTurns.most
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return Button {
+            FaceliftHaptics.selection()
+            failed = false
+            picks = NightTurns.toggled(id, in: picks)
+        } label: {
+            Color.clear
+                .aspectRatio(5.0 / 6.0, contentMode: .fit)
+                .overlay { ProfilePhoto(url: url, tile: 220) }
+                .clipShape(shape)
+                .overlay { if at != nil { shape.strokeBorder(Self.pink, lineWidth: 3) } }
+                .overlay(alignment: .topTrailing) { badge(at).padding(Theme.spaceSM) }
+                .opacity(full ? 0.5 : 1)
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .disabled(full || saving)
+        .accessibilityLabel("Photo \(number) of \(photos.count)")
+        .accessibilityValue(at.map { "Number \($0 + 1)" } ?? "")
+        .accessibilityAddTraits(at == nil ? [] : .isSelected)
+    }
+
+    @ViewBuilder private func badge(_ at: Int?) -> some View {
+        if let at {
+            Text("\(at + 1)")
+                .font(.system(size: 15, weight: .bold)).foregroundColor(Facelift.Colors.ink)
+                .frame(width: 28, height: 28)
+                .background(Self.pink, in: Circle())
+        } else {
+            Circle().strokeBorder(.white, lineWidth: 2).frame(width: 26, height: 26)
+                .shadow(color: .black.opacity(0.4), radius: 2)
+        }
+    }
+
+    private func save() {
+        FaceliftHaptics.answer()
+        saving = true
+        failed = false
+        Task {
+            let saved = await store.setPicks(nightId: nightId, photoIds: picks)
+            saving = false
+            if saved { return dismiss() }
+            failed = true
+            // Said here, so the photos don't say it again later.
+            if let notice = store.notice { store.dismiss(notice) }
+        }
+    }
+}
+
 /// Someone whose photos are on a night, as the page already knows them.
 struct NightPhotoPerson: Identifiable, Equatable {
     let id: String
@@ -962,7 +1057,10 @@ struct CoverNotice: Identifiable, Equatable {
 /// and before Profile has loaded. Cleared on log out.
 @MainActor
 final class NightCoverStore: ObservableObject {
-    static let shared = NightCoverStore(defaults: .standard, userId: { SupabaseAPI.shared.userId })
+    static let shared = NightCoverStore(
+        fetchPicks: { night in await SupabaseAPI.shared.fetchTopPhotoIds(nightIds: [night]).map { $0[night] ?? [] } },
+        savePicks: { try await SupabaseAPI.shared.setTopPhotos(nightId: $0, photoIds: $1) },
+        defaults: .standard, userId: { SupabaseAPI.shared.userId })
 
     @Published private(set) var choices = CoverChoices()
     @Published private(set) var notice: CoverNotice? = nil
@@ -970,6 +1068,13 @@ final class NightCoverStore: ObservableObject {
     /// applied): the controls hide and every night keeps the default cover.
     @Published private(set) var available = true
 
+    /// The picks for the top of each night (`nights.top_photo_ids`), by lowercased night id.
+    @Published private(set) var picks: [String: [String]] = [:]
+    /// True once the server has answered about them. Until its column is there, only the cover is offered.
+    @Published private(set) var picksAvailable = false
+
+    private let fetchPicks: (String) async -> [String]?
+    private let savePicks: (String, [String]) async throws -> Void
     private let save: (String, String) async throws -> Void
     private let fetch: ([String]) async -> [String: String]?
     private let columnMissing: () -> Bool
@@ -987,11 +1092,15 @@ final class NightCoverStore: ObservableObject {
     init(save: @escaping (String, String) async throws -> Void = { try await SupabaseAPI.shared.setCoverPhoto(nightId: $0, photoId: $1) },
          fetch: @escaping ([String]) async -> [String: String]? = { await SupabaseAPI.shared.fetchCoverPhotoIds(nightIds: $0) },
          columnMissing: @escaping () -> Bool = { SupabaseAPI.shared.coverColumnMissing },
+         fetchPicks: @escaping (String) async -> [String]? = { _ in nil },
+         savePicks: @escaping (String, [String]) async throws -> Void = { _, _ in },
          defaults: UserDefaults? = nil,
          userId: @escaping () -> String? = { nil }) {
         self.save = save
         self.fetch = fetch
         self.columnMissing = columnMissing
+        self.fetchPicks = fetchPicks
+        self.savePicks = savePicks
         self.defaults = defaults
         self.userId = userId
         restoreIfNeeded()
@@ -1043,6 +1152,30 @@ final class NightCoverStore: ObservableObject {
     /// sent. Returns whether it saved.
     @discardableResult
     func setCover(nightId: String, photoId: String) async -> Bool {
+        await choose(nightId: nightId, photoId: photoId) { try await self.save(nightId, photoId) }
+    }
+
+    /// One night's picks, for its own page. A tap still on its way keeps showing.
+    func loadPicks(nightId: String) async {
+        guard isServerUUID(nightId), let found = await fetchPicks(nightId.lowercased()) else { return }
+        picksAvailable = true
+        if !choices.isSaving(nightId) { picks[nightId.lowercased()] = found }
+    }
+
+    func picks(for nightId: String) -> [String] { picks[nightId.lowercased()] ?? [] }
+
+    /// Puts these photos, in order, at the top of the night, the first as its cover. Shows at once and
+    /// goes back if the save fails, as `setCover` does.
+    func setPicks(nightId: String, photoIds: [String]) async -> Bool {
+        guard picksAvailable, let first = photoIds.first else { return false }
+        let night = nightId.lowercased(), before = picks[night]
+        picks[night] = photoIds
+        let saved = await choose(nightId: nightId, photoId: first) { try await self.savePicks(nightId, photoIds) }
+        if !saved, picks[night] == photoIds { picks[night] = before }
+        return saved
+    }
+
+    private func choose(nightId: String, photoId: String, send: @escaping () async throws -> Void) async -> Bool {
         guard let edit = choices.begin(nightId: nightId, photoId: photoId) else { return false }
         notice = nil
         let earlier = writes[edit.nightId]
@@ -1052,7 +1185,7 @@ final class NightCoverStore: ObservableObject {
             // A newer tap, or a log out, while it waited.
             guard self.choices.isLatest(edit), self.signedInKey == me else { return false }
             do {
-                try await self.save(nightId, photoId)
+                try await send()
                 return true
             } catch {
                 // A failed request is already reported by `SupabaseAPI.send`.
@@ -1079,6 +1212,8 @@ final class NightCoverStore: ObservableObject {
     /// Log out: the next account starts with no covers known, and nothing is kept on the phone.
     func removeAll() {
         choices = CoverChoices()
+        picks = [:]
+        picksAvailable = false
         notice = nil
         available = true
         restoredFor = nil

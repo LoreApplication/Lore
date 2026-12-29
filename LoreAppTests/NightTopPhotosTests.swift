@@ -57,4 +57,104 @@ final class NightTopPhotosTests: XCTestCase {
                        XLLayoutProbe.fittingSize(three, width: 361, size: .large).height, accuracy: 1)
         try ScreenElements.read(one) { XCTAssertNotNil(ScreenElements.button("Cover photo", in: $0)) }
     }
+
+    // MARK: Picking them
+
+    private let night = "61616161-6161-4161-8161-616161616161"
+    private let a = "71717171-7171-4171-8171-717171717171"
+    private let b = "72727272-7272-4272-8272-727272727272"
+    private struct Refused: Error {}
+
+    private func store(cover: String? = nil, picks: [String]?, save: @escaping (String, [String]) async throws -> Void) -> NightCoverStore {
+        let night = night
+        return NightCoverStore(save: { _, _ in XCTFail("the picks go in one write") }, fetch: { _ in cover.map { [night: $0] } ?? [:] },
+                               columnMissing: { false }, fetchPicks: { _ in picks }, savePicks: save)
+    }
+
+    func testPicksShowAtOnceAndTheFirstIsTheCover() async {
+        var sent: [[String]] = []
+        let store = store(picks: [], save: { _, ids in sent.append(ids) })
+        await store.loadPicks(nightId: night)
+        let saved = await store.setPicks(nightId: night, photoIds: [b, a])
+        XCTAssertTrue(saved)
+        XCTAssertEqual(sent, [[b, a]])
+        XCTAssertEqual(store.picks(for: night.uppercased()), [b, a])
+        XCTAssertEqual(store.chosen(for: night), b)
+    }
+
+    func testPicksThatDidNotSaveGoBack() async {
+        let store = store(cover: a, picks: [a, b], save: { _, _ in throw Refused() })
+        await store.load(nightIds: [night])
+        await store.loadPicks(nightId: night)
+        let saved = await store.setPicks(nightId: night, photoIds: [b, a])
+        XCTAssertFalse(saved)
+        XCTAssertEqual(store.picks(for: night), [a, b])
+        XCTAssertEqual(store.chosen(for: night), a)
+    }
+
+    func testWithoutTheColumnOnlyTheCoverIsOffered() async {
+        let store = store(picks: nil, save: { _, _ in XCTFail("nothing to save it in") })
+        await store.loadPicks(nightId: night)
+        XCTAssertFalse(store.picksAvailable)
+        let saved = await store.setPicks(nightId: night, photoIds: [a, b])
+        XCTAssertFalse(saved)
+    }
+
+    func testAFriendsPicksLeadTheirNight() {
+        var row = SBNight(id: night, userId: sam, title: "WV Holiday Bar Crawl", person: "", date: "2026-12-19", score: 8.9,
+                          createdAt: "2026-12-20T05:00:00Z", stops: [], users: nil,
+                          nightPhotos: ["c", "d", "e"].map { SBPhotoRow(url: $0, stopId: nil, id: nil) }, nightTags: nil)
+        row.coverPhotoId = b
+        row.topPhotoIds = [b, a]
+        // As from the ranked feed, whose photos come without ids.
+        var rows = [row]
+        SupabaseAPI.applyCoverPhotoIds(&rows, urlById: [a: "c", b: "e"])
+        let post = rows[0].toFeedPost()
+        XCTAssertEqual(post.coverURL, "e")
+        XCTAssertEqual(post.topPhotos, ["e", "c"])
+        row.topPhotoIds = []
+        rows = [row]
+        SupabaseAPI.applyCoverPhotoIds(&rows, urlById: [b: "e"])
+        XCTAssertEqual(rows[0].toFeedPost().topPhotos, ["e", "c", "d"])
+    }
+}
+
+/// The column's own requests, before and after its migration.
+@MainActor
+final class NightTopPhotosAPITests: XCTestCase {
+    private var session: TestSession!
+    private let api = SupabaseAPI.shared
+    private let night = "61616161-6161-4161-8161-616161616161"
+    private let a = "71717171-7171-4171-8171-717171717171"
+    private let b = "72727272-7272-4272-8272-727272727272"
+
+    override func setUp() async throws {
+        session = .signedIn("11111111-1111-4111-8111-111111111111")
+        api.topPhotosColumnMissing = false
+    }
+
+    override func tearDown() async throws {
+        StubNetwork.stop()
+        api.topPhotosColumnMissing = false
+        session.end()
+    }
+
+    func testAMissingColumnIsAskedAboutOnceAndTouchesNothingElse() async {
+        StubNetwork.start { _ in (400, #"{"code":"42703","message":"column nights.top_photo_ids does not exist"}"#) }
+        let first = await api.fetchTopPhotoIds(nightIds: [night])
+        let second = await api.fetchTopPhotoIds(nightIds: [night])
+        XCTAssertNil(first)
+        XCTAssertNil(second)
+        XCTAssertEqual(StubNetwork.requests.count, 1)
+        XCTAssertFalse(api.coverColumnMissing, "the cover still works")
+    }
+
+    func testThePicksAndTheCoverAreOneWrite() async throws {
+        let body = #"[{"id":"\#(night)","top_photo_ids":["\#(b.uppercased())","\#(a)"]}]"#
+        StubNetwork.start { _ in (200, body) }
+        let found = await api.fetchTopPhotoIds(nightIds: [night])
+        XCTAssertEqual(found, [night: [b, a]])
+        try await api.setTopPhotos(nightId: night, photoIds: [b, a])
+        XCTAssertEqual(StubNetwork.requests.filter { $0.method == "PATCH" }.count, 1)
+    }
 }

@@ -15,8 +15,19 @@ public enum NightTurns {
     /// How long the route takes to draw itself on the card's map.
     public static let draw = 1.8
 
-    /// The photos that take turns, from the night's photos in the order it shows them (cover first).
-    public static func photos(_ shown: [String]) -> [String] { Array(shown.prefix(most)) }
+    /// The photos that take turns: the owner's picks when there are two or more (`NightCover.picked`),
+    /// else the first three of the night's photos in the order it shows them (cover first).
+    public static func photos(_ shown: [String], picked: [String] = []) -> [String] {
+        let picks = picked.filter(shown.contains)
+        return Array((picks.count > 1 ? picks : shown).prefix(most))
+    }
+
+    /// A tap on a photo while picking: it goes last, or comes off and the rest move up. Nothing more
+    /// goes in once three are picked.
+    public static func toggled(_ id: String, in picks: [String]) -> [String] {
+        if picks.contains(id) { return picks.filter { $0 != id } }
+        return picks.count < most ? picks + [id] : picks
+    }
 
     /// The photo after `index`, back to the first after the last. Nil when there is nothing to turn to.
     public static func next(after index: Int, of count: Int) -> Int? {

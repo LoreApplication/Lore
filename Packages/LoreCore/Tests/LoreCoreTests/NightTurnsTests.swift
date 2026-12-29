@@ -9,6 +9,30 @@ final class NightTurnsTests: XCTestCase {
         XCTAssertEqual(NightTurns.photos([]), [])
     }
 
+    func testThePicksTakeTurnsInTheirOrderAndNothingElseDoes() {
+        XCTAssertEqual(NightTurns.photos(["a", "b", "c", "d"], picked: ["d", "b"]), ["d", "b"])
+        XCTAssertEqual(NightTurns.photos(["a", "b", "c", "d"], picked: ["b"]), ["a", "b", "c"], "one is only the cover")
+        XCTAssertEqual(NightTurns.photos(["a", "b", "c"], picked: ["gone", "b"]), ["a", "b", "c"])
+    }
+
+    func testATapNumbersAPhotoAndAnotherTakesItOff() {
+        XCTAssertEqual(NightTurns.toggled("b", in: ["a"]), ["a", "b"])
+        XCTAssertEqual(NightTurns.toggled("a", in: ["a", "b", "c"]), ["b", "c"], "the rest move up")
+        XCTAssertEqual(NightTurns.toggled("d", in: ["a", "b", "c"]), ["a", "b", "c"], "three is all there is room for")
+    }
+
+    func testTheCoverLeadsThePicks() {
+        let photos = ["P1", "p2", "p3", "p4"].map { NightPhotoRef(id: $0, url: "url-\($0.lowercased())") }
+        func picked(_ chosen: String?, _ picks: [String]) -> [String] {
+            NightCover.picked(in: photos, chosen: chosen, picks: picks).map(\.url)
+        }
+        XCTAssertEqual(picked("p3", ["p3", "p1", "p2"]), ["url-p3", "url-p1", "url-p2"])
+        XCTAssertEqual(picked("p2", ["p3", "p1", "p2"]), ["url-p2", "url-p3", "url-p1"], "Set as cover moved it up")
+        XCTAssertEqual(picked("p4", ["p3", "p1", "p2"]), ["url-p4", "url-p3", "url-p1"], "a cover that wasn't a pick")
+        XCTAssertEqual(picked("p3", ["p3", "gone"]), [], "one left isn't a set")
+        XCTAssertEqual(picked("p3", []), [], "only a cover: the night picks for itself")
+    }
+
     func testTheyGoRoundAndOnePhotoStays() {
         XCTAssertEqual(NightTurns.next(after: 0, of: 3), 1)
         XCTAssertEqual(NightTurns.next(after: 2, of: 3), 0)

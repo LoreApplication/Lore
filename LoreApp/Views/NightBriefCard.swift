@@ -741,7 +741,7 @@ extension NightBrief {
                       NightBriefStop(name: $0.name, subtype: $0.subtype, minutes: $0.timeMinutes, area: $0.area,
                                      latitude: $0.latitude, longitude: $0.longitude)
                   },
-                  photos: post.photosCoverFirst,
+                  photos: post.photosCoverFirst, picked: post.topPicks,
                   score: NightSkyV4Words.score(chip, isOwn: FeedPostCard.isOwn(post)))
     }
 

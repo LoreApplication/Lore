@@ -62,6 +62,8 @@ public struct NightBrief: Equatable, Identifiable {
     public let stops: [NightBriefStop]
     /// The night's photos, its cover first.
     public let photos: [String]
+    /// The ones its owner picked for the top (`NightCover.picked`).
+    let picked: [String]
     public let score: NightSkyV4Score?
     /// The sky over the night's last stop. Nil when its date isn't known: the card has no stars.
     public let moment: NightSkyMoment?
@@ -70,6 +72,7 @@ public struct NightBrief: Equatable, Identifiable {
     /// the date only when the night has none.
     public init(id: String, title: String, who: String = "", person: String = "", nightDate: String?,
                 dateLabel: String? = nil, posted: String? = nil, stops: [NightBriefStop], photos: [String] = [],
+                picked: [String] = [],
                 score: NightSkyV4Score? = nil, now: Date = Date(), locale: Locale = .current,
                 timeZone: TimeZone = .current) {
         self.id = id
@@ -83,6 +86,7 @@ public struct NightBrief: Equatable, Identifiable {
         self.stops = named
         var seen = Set<String>()
         self.photos = photos.filter { !$0.isEmpty && seen.insert($0).inserted }
+        self.picked = picked
         self.score = score
         moment = NightSkyV4Words.moment(nightDate: nightDate, stops: named.map {
             (name: $0.name, minutes: $0.minutes, latitude: $0.latitude, longitude: $0.longitude)
@@ -116,8 +120,10 @@ public struct NightBrief: Equatable, Identifiable {
     /// The photos that take turns in the lead tile, the cover first (`NightTurns`). Never the one beside it.
     public var turns: [String] {
         let tiles = tiles
-        guard tiles.count > 1, case .photo(let side) = tiles[1] else { return NightTurns.photos(photos) }
-        return NightTurns.photos(photos.filter { $0 != side })
+        guard tiles.count > 1, case .photo(let side) = tiles[1] else {
+            return NightTurns.photos(photos, picked: picked)
+        }
+        return NightTurns.photos(photos.filter { $0 != side }, picked: picked)
     }
 
     /// The count on the cover, when there are more photos than it.

@@ -294,6 +294,9 @@ struct SBNight: Codable, Identifiable {
     /// `nights.cover_photo_id`: the photo its owner chose as the cover. Never in a nights select
     /// (the column may not exist yet); `fetchCoverPhotoIds` fills it in afterwards.
     var coverPhotoId: String? = nil
+    /// `nights.top_photo_ids`: the photos its owner picked for the top. Never in a nights select either
+    /// (`fetchTopPhotoIds`).
+    var topPhotoIds: [String] = []
     /// "public" or "private" ("Only me"). Nil when the select didn't ask for it.
     var visibility: String? = nil
     /// The others' photos of the same shared night, signed (`SharedNightPhotos`). Never in
@@ -3991,6 +3994,9 @@ final class SupabaseAPI {
     /// it couldn't tell.
     struct ChosenCovers {
         var chosen: [String: String]?
+        /// The picks for the top, by lowercased night id. The first pick is the cover, so only a night
+        /// with one is asked about.
+        var picks: [String: [String]] = [:]
         var urlById: [String: String] = [:]
     }
 
@@ -4000,12 +4006,14 @@ final class SupabaseAPI {
         guard !withPhotos.isEmpty, let chosen = await fetchCoverPhotoIds(nightIds: withPhotos.map(\.id)) else {
             return ChosenCovers()
         }
+        let picks = await fetchTopPhotoIds(nightIds: Array(chosen.keys)) ?? [:]
         let marked = withPhotos.map { night in
             var night = night
             night.coverPhotoId = chosen[night.id.lowercased()]
+            night.topPhotoIds = picks[night.id.lowercased()] ?? []
             return night
         }
-        return ChosenCovers(chosen: chosen, urlById: await coverPhotoURLs(for: marked))
+        return ChosenCovers(chosen: chosen, picks: picks, urlById: await coverPhotoURLs(for: marked))
     }
 
     /// Covers are matched on the stored URLs, so before the signed links take their place. `friendPhotos`:
@@ -4025,6 +4033,7 @@ final class SupabaseAPI {
                 nights[i].nightTags = tags
             }
             if let chosen = covers.chosen { nights[i].coverPhotoId = chosen[nights[i].id.lowercased()] }
+            nights[i].topPhotoIds = covers.picks[nights[i].id.lowercased()] ?? []
         }
         applyCoverPhotoIds(&nights, urlById: covers.urlById)
         for i in nights.indices {
@@ -5782,10 +5791,10 @@ final class SupabaseAPI {
     private func coverPhotoURLs(for nights: [SBNight]) async -> [String: String] {
         var wanted: [String] = []
         for night in nights {
-            guard let cover = night.coverPhotoId, isServerUUID(cover),
-                  let photos = night.nightPhotos, !photos.isEmpty,
-                  !photos.contains(where: { $0.id?.lowercased() == cover }) else { continue }
-            wanted.append(cover)
+            guard let photos = night.nightPhotos, !photos.isEmpty else { continue }
+            wanted += ([night.coverPhotoId].compactMap { $0 } + night.topPhotoIds).filter { id in
+                isServerUUID(id) && !photos.contains { $0.id?.lowercased() == id }
+            }
         }
         guard !wanted.isEmpty else { return [:] }
         struct Row: Decodable { let id: String; let url: String }
@@ -5800,14 +5809,16 @@ final class SupabaseAPI {
         return urlById
     }
 
-    /// Gives each night's chosen cover photo its id, matching by stored url. Pure, for tests.
+    /// Gives each night's chosen cover photo, and its picks for the top, their ids, matching by stored
+    /// url. Pure, for tests.
     static func applyCoverPhotoIds(_ nights: inout [SBNight], urlById: [String: String]) {
         for i in nights.indices {
-            guard let cover = nights[i].coverPhotoId, let url = urlById[cover],
-                  var photos = nights[i].nightPhotos,
-                  let j = photos.firstIndex(where: { $0.url == url && $0.id == nil }) else { continue }
-            photos[j].id = cover
-            nights[i].nightPhotos = photos
+            for id in Set([nights[i].coverPhotoId].compactMap { $0 } + nights[i].topPhotoIds) {
+                guard let url = urlById[id], var photos = nights[i].nightPhotos,
+                      let j = photos.firstIndex(where: { $0.url == url && $0.id == nil }) else { continue }
+                photos[j].id = id
+                nights[i].nightPhotos = photos
+            }
         }
     }
 
@@ -5903,6 +5914,57 @@ final class SupabaseAPI {
         }
     }
 
+    /// Set once `nights.top_photo_ids` comes back as a missing column, as `coverColumnMissing` is.
+    var topPhotosColumnMissing = false
+
+    /// The photos picked for the top of each night that has some, in order, keyed by lowercased night id.
+    /// In a select of its own, so nothing else changes before 20261229150000_night_top_photos.sql is
+    /// applied. Nil when it couldn't tell.
+    func fetchTopPhotoIds(nightIds: [String]) async -> [String: [String]]? {
+        guard !topPhotosColumnMissing else { return nil }
+        let ids = Array(Set(nightIds.filter { isServerUUID($0) }.map { $0.lowercased() })).sorted()
+        struct Row: Decodable {
+            let id: String
+            let top_photo_ids: [String]?
+        }
+        var out: [String: [String]] = [:]
+        for chunk in chunked(ids) {
+            do {
+                let data = try await call("/rest/v1/nights", params: [
+                    "id": "in.(\(chunk.joined(separator: ",")))",
+                    "top_photo_ids": "not.is.null",
+                    "select": "id,top_photo_ids",
+                ])
+                for row in try decode([Row].self, data) {
+                    out[row.id.lowercased()] = (row.top_photo_ids ?? []).map { $0.lowercased() }
+                }
+            } catch {
+                if (error as? Err)?.isMissingColumn == true { topPhotosColumnMissing = true }
+                return nil
+            }
+        }
+        return out
+    }
+
+    /// Saves the picks for the top of your night, the first of them as its cover, in one write.
+    func setTopPhotos(nightId: String, photoIds: [String]) async throws {
+        guard isServerUUID(nightId), let cover = photoIds.first, photoIds.allSatisfy(isServerUUID),
+              !topPhotosColumnMissing else { throw Err.api(Self.topPhotosNotSaved) }
+        do {
+            let data = try await call("/rest/v1/nights", method: "PATCH",
+                                      params: ["id": "eq.\(nightId.lowercased())", "select": "id"],
+                                      body: ["cover_photo_id": cover.lowercased(),
+                                             "top_photo_ids": photoIds.map { $0.lowercased() }],
+                                      prefer: "return=representation")
+            struct IdOnly: Decodable { let id: String }
+            guard !(try decode([IdOnly].self, data)).isEmpty else { throw Err.api(Self.topPhotosNotSaved) }
+        } catch let error as Err where error.isMissingColumn {
+            topPhotosColumnMissing = true
+            throw Err.api(Self.topPhotosNotSaved)
+        }
+    }
+
+    static let topPhotosNotSaved = "Couldn't save your picks. Try again."
     static let coverNotSaved = "Couldn't set the cover. Try again."
     static let coverUnavailable = "Covers aren't available yet."
 

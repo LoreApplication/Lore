@@ -58,6 +58,7 @@ struct NightRecapView: View {
     @State private var showComments = false
     @State private var editing: EditNightOpen? = nil
     @State private var pager: PhotoPage? = nil
+    @State private var pickingTop = false
     /// How you and the friends who were there ranked it (`compare_night`). Empty until loaded,
     /// and when nobody else was tagged.
     @State private var sides: [CompareSide] = []
@@ -221,7 +222,23 @@ struct NightRecapView: View {
     /// The ones that take turns at the top. Only the tapped card's until the night's are in.
     private var topPhotos: [String] {
         guard let topPhoto else { return [] }
-        return topIndex == nil ? [topPhoto] : NightTurns.photos(shownPhotos)
+        return topIndex == nil ? [topPhoto] : NightTurns.photos(shownPhotos, picked: pickedRefs.map(\.url))
+    }
+
+    /// Your picks for the top, while they're still photos of this night.
+    private var pickedRefs: [NightPhotoRef] {
+        NightCover.picked(in: photoRefs, chosen: covers.chosen(for: eveningId), picks: covers.picks(for: eveningId))
+    }
+
+    /// "Pick your top 3" takes Set cover's place in the •••, once the server can keep them.
+    private var picksTop: Bool { covers.picksAvailable && photoRefs.filter { $0.id != nil }.count > 1 }
+
+    /// What is numbered as the picker opens: the picks, or the cover alone.
+    private var startingPicks: [String] {
+        let shown = pickedRefs.isEmpty
+            ? [NightCover.cover(in: photoRefs, chosen: covers.chosen(for: eveningId), starredStopIds: starredStopIds)].compactMap { $0 }
+            : pickedRefs
+        return shown.compactMap(\.id)
     }
 
     /// Opens the photos on `url`, once they are in.
@@ -409,6 +426,9 @@ struct NightRecapView: View {
                 EditNightView(eveningId: eveningId, model: model,
                               isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }),
                               focus: opened.focus)
+            }
+            .sheet(isPresented: $pickingTop) {
+                NightTopPicker(nightId: eveningId, photos: photoRefs.filter { $0.id != nil }, picks: startingPicks)
             }
             .sheet(isPresented: $showRerank) {
                 RerankView(target: .night(eveningId), model: model, isPresented: $showRerank)
@@ -923,7 +943,7 @@ struct NightRecapView: View {
     /// The •••'s items (the facelift's ••• circle in the top bar).
     @ViewBuilder private var moreMenuItems: some View {
         ForEach(menuItems, id: \.self) { item in
-            Button { run(item) } label: { Label(item.title, systemImage: item.systemImage) }
+            Button { run(item) } label: { Label(item == .setCover && picksTop ? NightTopPicker.title : item.title, systemImage: item.systemImage) }
         }
         hallOfFameMenuItem
         if onServer { OnlyMeMenuItem(nightId: eveningId, ask: { onlyMe = $0 }) }
@@ -945,8 +965,8 @@ struct NightRecapView: View {
         switch item {
         case .addStop: editing = EditNightOpen(focus: .addStop)
         case .addPhotos: editing = EditNightOpen(focus: .photos)
-        // Opens the photos on the cover; "Set as cover" is under each of the others.
-        case .setCover: pager = PhotoPage(index: 0)
+        // Without the picks: the photos, on the cover; "Set as cover" is under each of the others.
+        case .setCover: if picksTop { pickingTop = true } else { pager = PhotoPage(index: 0) }
         case .rerank: showRerank = true
         case .editDetails: editing = EditNightOpen(focus: .details)
         }
@@ -1027,6 +1047,7 @@ struct NightRecapView: View {
         // so the share card (#216) can spread its photos across the stops.
         // The chosen cover is asked for at the same time, so the photo on top is right the first time.
         async let choice: Void = NightCoverStore.shared.load(nightIds: [eveningId])
+        async let picks: Void = NightCoverStore.shared.loadPicks(nightId: eveningId)
         let index = await api.photoIndex(for: [ev], db: model.db, perStop: true, covers: true, orSaved: true)
         guard !Task.isCancelled else { return }
         var refs = index.refsByNight[eveningId] ?? []
@@ -1036,6 +1057,7 @@ struct NightRecapView: View {
             loaded = true
         }
         await choice
+        await picks
         // Cancelled partway, the rows can arrive but not their signed links, leaving public URLs.
         guard !Task.isCancelled else { return }
         // A failed reload (offline) keeps the photos, and the stops they're tied to, already showing.

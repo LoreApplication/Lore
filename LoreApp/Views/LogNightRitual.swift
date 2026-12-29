@@ -1824,7 +1824,11 @@ struct AddStopSheet: View {
     /// "Somewhere else" on a best guess, or "Change place": that stop gets the new place, and keeps
     /// its time and photos.
     var replacing: String? = nil
+    /// "Anywhere in between?" on a suggested night: places near and between these two stops, at the
+    /// middle of the gap.
+    var between: NightGap? = nil
     let onDone: () -> Void
+    @State private var middle: [DraftPlaceCandidate] = []
     @State private var before: [DraftPlaceCandidate] = []
     @State private var after: [DraftPlaceCandidate] = []
 
@@ -1840,12 +1844,19 @@ struct AddStopSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 if replacing != nil {
                     LNSheetHeader(kicker: "change the place", title: BestGuess.sheetTitle)
+                } else if between != nil {
+                    LNSheetHeader(kicker: "add a stop · optional", title: ImportGapRow.title)
                 } else {
                     LNSheetHeader(kicker: stops.isEmpty ? "add a stop" : "add a stop · optional",
                                   title: stops.isEmpty ? "Where did you go?" : "Anywhere else?")
                 }
                 StopSearchField(stops: $stops, city: searchCity, replacing: replacing, onAdded: onDone, wantsFocus: true)
-                if replacing == nil {
+                if let between {
+                    if !middle.isEmpty {
+                        group("between \(between.from.place.name.lowercased()) and \(between.to.place.name.lowercased()) · \(NightRibbonText.clockLabelLower(between.minutes))",
+                              middle, at: between.minutes)
+                    }
+                } else if replacing == nil {
                     if let first = ordered.first, !before.isEmpty {
                         group("before \(first.name.lowercased()) · \(NightRibbonText.clockLabelLower(steppedTime(first.timeMinutes, by: -60)))",
                               before, at: steppedTime(first.timeMinutes, by: -60))
@@ -1888,11 +1899,21 @@ struct AddStopSheet: View {
 
     private func loadNearby() async {
         let names = Set(stops.map { $0.name.lowercased() })
-        func pick(_ s: StopDraft?) async -> [DraftPlaceCandidate] {
-            guard let s, let lat = s.latitude, let lon = s.longitude else { return [] }
+        func places(latitude lat: Double, longitude lon: Double) async -> [DraftPlaceCandidate] {
             let found = StadiumGrounds.withoutStands(await nearbyPlaces(latitude: lat, longitude: lon, radius: 300),
                                                      latitude: lat, longitude: lon)
             return Array(found.filter { !names.contains($0.name.lowercased()) && $0.category != .other }.prefix(2))
+        }
+        func pick(_ s: StopDraft?) async -> [DraftPlaceCandidate] {
+            guard let s, let lat = s.latitude, let lon = s.longitude else { return [] }
+            return await places(latitude: lat, longitude: lon)
+        }
+        if let between {
+            for spot in between.searchSpots {
+                let more = await places(latitude: spot.latitude, longitude: spot.longitude)
+                middle += more.filter { p in !middle.contains { $0.name == p.name } }
+            }
+            return
         }
         before = await pick(ordered.first)
         let a = await pick(ordered.last)

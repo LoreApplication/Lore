@@ -282,6 +282,8 @@ struct ImportCard: Equatable, Identifiable {
     private(set) var unchecked: Set<String> = []
     /// "Only me": the night is saved private from the start.
     var onlyMe = false
+    /// "Anywhere in between?" rows closed with their x, by the middle of each gap.
+    private(set) var gapsPutAway: [Date] = []
     var id: String { date }
 
     /// `clipIds`: which of the night's photos are video clips. A clip says where you were, and the
@@ -342,6 +344,11 @@ struct ImportCard: Equatable, Identifiable {
                                        nightDate: date, beside: stops))
         stops = inNightOrder(stops)
     }
+
+    /// Where the card asks "Anywhere in between?".
+    var gaps: [NightGap] { nightGaps(stops, putAway: gapsPutAway) }
+
+    mutating func putAway(_ gap: NightGap) { gapsPutAway.append(gap.middle) }
 
     /// The night as "Add a place" sees it. A stop from the morning after is left out: a place is
     /// added to the night, before it.
@@ -509,6 +516,8 @@ struct ImportCardEdits: Codable, Equatable {
     /// Photos checked or unchecked, by the person.
     var toggledPhotos: Set<String> = []
     var onlyMe = false
+    /// `ImportCard.gapsPutAway`. Nil: none, and in edits kept by a version without it.
+    var gapsPutAway: [Date]?
 
     var isEmpty: Bool { self == ImportCardEdits() }
 }
@@ -542,6 +551,7 @@ extension ImportCard {
         out.takes = takes
         out.toggledPhotos = unchecked.symmetricDifference(original.unchecked)
         out.onlyMe = onlyMe
+        out.gapsPutAway = gapsPutAway.isEmpty ? nil : gapsPutAway
         return out
     }
 
@@ -574,6 +584,7 @@ extension ImportCard {
         for id in edits.toggledPhotos { togglePhoto(id) }
         if let title = edits.title { self.title = title }
         onlyMe = edits.onlyMe
+        gapsPutAway = edits.gapsPutAway ?? []
     }
 }
 
@@ -940,6 +951,7 @@ final class NightImportModel: ObservableObject {
     func setTime(_ id: String, _ minutes: Int) { edit { $0.setTime(id, minutes) } }
     func setLeft(_ id: String, _ minutes: Int?) { edit { $0.setLeft(id, minutes) } }
     func addPlace(_ place: StopDraft) { edit { $0.add(place) } }
+    func putAway(_ gap: NightGap) { edit { $0.putAway(gap) } }
     func setOnlyMe(_ on: Bool) { edit { $0.onlyMe = on } }
     /// To one of the stop's alternatives, or a place found with Search.
     /// The guess was wrong, so the pick is remembered where the photos were (`corrections`).

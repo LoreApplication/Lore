@@ -412,6 +412,18 @@ enum PushRoute: Equatable {
     }
 }
 
+/// A follow tap opens that person the way a night link opens a night: SwiftUI
+/// drops a sheet presented over another one, so the tap waits until the add
+/// flow, a night, or any other sheet is gone. A person already on screen can
+/// be replaced.
+enum PushPersonOpen {
+    static func canOpen(personAlreadyOpen: Bool, somethingOnScreen: Bool,
+                        nightOpen: Bool, nightWaiting: Bool, appActive: Bool) -> Bool {
+        if personAlreadyOpen { return true }
+        return !somethingOnScreen && !nightOpen && !nightWaiting && appActive
+    }
+}
+
 /// The night of a tapped notification, asked about before it opens: one that was deleted or made
 /// private since says so over the feed instead of opening an empty page.
 enum PushedNight {

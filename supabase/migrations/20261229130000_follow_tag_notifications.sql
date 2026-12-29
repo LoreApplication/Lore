@@ -40,7 +40,7 @@ end $$;
 create schema if not exists lore_private;
 
 -- One row per follow or request that already produced a push, so a
--- repeated webhook cannot notify twice.
+-- repeated webhook cannot notify twice. Rows go when either account does.
 create table if not exists lore_private.follow_push_log (
   actor_id uuid not null,
   recipient_id uuid not null,
@@ -53,7 +53,8 @@ alter table lore_private.follow_push_log enable row level security;
 revoke all on table lore_private.follow_push_log from public, anon, authenticated;
 
 -- One row per person per night that already produced a tag push, so
--- untagging and tagging again stays quiet.
+-- untagging and tagging again stays quiet. Rows go when the night or
+-- the tagged account does.
 create table if not exists lore_private.tag_push_log (
   night_id uuid not null,
   user_id uuid not null,
@@ -62,6 +63,32 @@ create table if not exists lore_private.tag_push_log (
 );
 alter table lore_private.tag_push_log enable row level security;
 revoke all on table lore_private.tag_push_log from public, anon, authenticated;
+
+-- Safe to run again: add the delete cascades if an earlier run of this
+-- file made the tables without them.
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'follow_push_log_actor_id_fkey') then
+    alter table lore_private.follow_push_log
+      add constraint follow_push_log_actor_id_fkey
+      foreign key (actor_id) references public.users (id) on delete cascade;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'follow_push_log_recipient_id_fkey') then
+    alter table lore_private.follow_push_log
+      add constraint follow_push_log_recipient_id_fkey
+      foreign key (recipient_id) references public.users (id) on delete cascade;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'tag_push_log_night_id_fkey') then
+    alter table lore_private.tag_push_log
+      add constraint tag_push_log_night_id_fkey
+      foreign key (night_id) references public.nights (id) on delete cascade;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'tag_push_log_user_id_fkey') then
+    alter table lore_private.tag_push_log
+      add constraint tag_push_log_user_id_fkey
+      foreign key (user_id) references public.users (id) on delete cascade;
+  end if;
+end $$;
 
 -- True when either person has blocked the other. Uses lore_private.block_between
 -- when that function is there (report_block); otherwise reads public.blocks.
@@ -208,9 +235,16 @@ begin
     return;
   end if;
 
-  -- A private account already heard about the request. Accepting it, or
-  -- turning the account public (requests still sit there until deleted),
-  -- must not send a second push.
+  -- A private account already heard about the request. Accepting it deletes
+  -- the request before the follow is pushed, and going public turns every
+  -- waiting request into a follow and then deletes the requests. Either way
+  -- the request push is already in the log, so the follow stays quiet.
+  if exists (select 1 from lore_private.follow_push_log l
+             where l.actor_id = p_follower_id
+               and l.recipient_id = p_following_id
+               and l.kind = 'follow_request') then
+    return;
+  end if;
   if to_regclass('public.follow_requests') is not null
      and exists (select 1 from public.follow_requests r
                  where r.requester_id = p_follower_id and r.target_id = p_following_id) then

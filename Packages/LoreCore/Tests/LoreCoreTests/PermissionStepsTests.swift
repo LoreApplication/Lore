@@ -258,6 +258,10 @@ final class PermissionStepsTests: XCTestCase {
                     PermissionStepsCopy.notifySubtitle].joined(separator: " ").lowercased()
         for promise in ["one a day", "at most", "that's it", "one push"] { XCTAssertFalse(page.contains(promise), promise) }
         XCTAssertTrue(page.contains("friends' nights"))
+        XCTAssertTrue(page.contains("reminder"))
+        XCTAssertTrue(page.contains("follow"))
+        XCTAssertTrue(page.contains("request"))
+        XCTAssertTrue(page.contains("tag"))
     }
 
     /// The preview showed a score and a push Lore never sends.

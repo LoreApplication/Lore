@@ -16,7 +16,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local lock_timeout = '5s';
 
-select plan(24);
+select plan(30);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('00000000-0000-4000-a000-000000f1' || lpad(n::text, 4, '0'))::uuid;
@@ -121,6 +121,17 @@ insert into public.follows (follower_id, following_id) values (pg_temp.u(2), pg_
 select is((select count(*)::int from public.push_targets_for_follow(pg_temp.u(2), pg_temp.u(4))),
           0, 'accepting a private follow does not send a second push');
 
+-- Going public turns every waiting request into a follow, then deletes the
+-- requests. The request push already went out, so the follow stays quiet.
+insert into public.follow_requests (requester_id, target_id) values (pg_temp.u(3), pg_temp.u(4));
+select is((select count(*)::int from public.push_targets_for_follow_request(pg_temp.u(3), pg_temp.u(4))),
+          1, 'asking to follow Kai notifies Kai');
+update public.users set is_private = false where id = pg_temp.u(4);
+insert into public.follows (follower_id, following_id) values (pg_temp.u(3), pg_temp.u(4));
+delete from public.follow_requests where target_id = pg_temp.u(4);
+select is((select count(*)::int from public.push_targets_for_follow(pg_temp.u(3), pg_temp.u(4))),
+          0, 'going public does not re-notify a request that was already pushed');
+
 -- Tags
 insert into public.follows (follower_id, following_id) values
   (pg_temp.u(2), pg_temp.u(1)),
@@ -190,6 +201,19 @@ select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(7))),
 select is((select count(*)::int from public.push_targets_for_follow(pg_temp.u(2), pg_temp.u(1))
            where night_id <> ''),
           0, 'a follow push carries no night');
+
+-- Account deletion clears the push history, as night_push_log does.
+select ok((select count(*) from lore_private.follow_push_log
+           where actor_id = pg_temp.u(2) or recipient_id = pg_temp.u(2)) > 0,
+          'Sam has follow push history');
+select ok((select count(*) from lore_private.tag_push_log where user_id = pg_temp.u(2)) > 0,
+          'Sam has tag push history');
+delete from public.users where id = pg_temp.u(2);
+select is((select count(*)::int from lore_private.follow_push_log
+           where actor_id = pg_temp.u(2) or recipient_id = pg_temp.u(2)),
+          0, 'deleting Sam clears follow push history');
+select is((select count(*)::int from lore_private.tag_push_log where user_id = pg_temp.u(2)),
+          0, 'deleting Sam clears tag push history');
 
 select * from finish();
 rollback;

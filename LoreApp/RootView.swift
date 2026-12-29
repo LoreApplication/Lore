@@ -3204,6 +3204,8 @@ struct RootView: View {
     @State private var pushedNight: String? = nil
     /// The person a follow notification opened.
     @State private var pushedPerson: FriendRef? = nil
+    /// The person a follow notification asked for, until the sheet can open.
+    @State private var pendingPersonId: String? = nil
     /// What's New after a big update (docs/whats-new.md): asked for, and actually on screen. Only
     /// one that was on screen is marked seen when it closes.
     @State private var whatsNew: WhatsNewPresentation? = nil
@@ -3414,6 +3416,7 @@ struct RootView: View {
             .sheet(item: $pushedPerson) { person in
                 FriendProfileSheet(root: person)
             }
+            .task(id: pendingPersonId) { await openPendingPerson() }
             .sheet(item: $openNight, onDismiss: {
                 // The debrief waited for the night to close.
                 presentMorningDebriefIfNeeded()
@@ -3816,7 +3819,7 @@ struct RootView: View {
             pushedNight = nightId
             auth.pendingNightId = nightId
         case .person(let userId):
-            pushedPerson = FriendRef(id: userId)
+            pendingPersonId = userId
         // "A year ago tonight": the memory screen for that Hall of Fame night (HallOfFameMoments.swift).
         case .onThisDay(let nightId):
             OnThisDayRouter.shared.open(nightId)
@@ -3902,7 +3905,7 @@ struct RootView: View {
     /// showed, and the day's one morning prompt was spent.
     private var anythingInTheWay: Bool {
         somethingOnScreen || addFlowOnScreen || openNight != nil || whatsNewOnScreen != nil
-            || addedNight.shown != nil || auth.pendingNightId != nil
+            || addedNight.shown != nil || auth.pendingNightId != nil || pendingPersonId != nil
             || JanFirstPackPresenter.shared.open != nil || JanFirstPackPresenter.shared.onScreen
     }
 
@@ -4120,6 +4123,29 @@ struct RootView: View {
 
     private var canOpenPendingNight: Bool {
         openNight != nil || (!somethingOnScreen && UIApplication.shared.applicationState == .active)
+    }
+
+    /// Opens the person a follow notification asked for. Same wait as a night
+    /// link: a sheet can't come up over the add flow or a night that's open.
+    @MainActor
+    private func openPendingPerson() async {
+        while let id = pendingPersonId {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+            guard canOpenPendingPerson else { continue }
+            pendingPersonId = nil
+            pushedPerson = FriendRef(id: id)
+            return
+        }
+    }
+
+    private var canOpenPendingPerson: Bool {
+        PushPersonOpen.canOpen(
+            personAlreadyOpen: pushedPerson != nil,
+            somethingOnScreen: somethingOnScreen,
+            nightOpen: openNight != nil || pushedNight != nil,
+            nightWaiting: auth.pendingNightId != nil,
+            appActive: UIApplication.shared.applicationState == .active)
     }
 
     /// First run's steps 4 to 6, from what iOS says now about each permission.

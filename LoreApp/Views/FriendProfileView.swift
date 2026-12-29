@@ -543,6 +543,8 @@ final class FriendProfileModel: ObservableObject {
     /// The block list changed while this page is open: blocked from a night's menu here, or
     /// unblocked somewhere else. `ids` is the new list (lowercased ids).
     func blockListChanged(_ ids: Set<String>) async {
+        // Set only when some go: this runs again each time the page draws.
+        if posts.hasFriendPhotos(addedBy: ids) { posts.removeFriendPhotos(addedBy: ids) }
         guard !busy else { return }   // `unblock` reloads by itself
         let nowBlocked = ids.contains(userId.lowercased())
         if nowBlocked && !blocked {

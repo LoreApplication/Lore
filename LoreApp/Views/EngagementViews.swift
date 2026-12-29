@@ -477,6 +477,7 @@ struct LastNightSheet: View {
         // Blocked from a card in here: their nights go at once, as they do in the feed behind it.
         .onChange(of: blocks.ids) { _, ids in
             posts = posts.leavingOut(ids)
+            posts.removeFriendPhotos(addedBy: ids)
             if posts.isEmpty { onClose() }
         }
     }

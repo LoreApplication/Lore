@@ -7,7 +7,8 @@ struct FeedView: View {
     /// (a friend's own count is private). False shows Loved / Fine / Meh instead of numbers.
     let showScores: Bool
     /// Goes up each time Feed is switched to. The tab stays built between visits (so it keeps its
-    /// scroll position); a new visit refreshes the nights in place, as pull to refresh does.
+    /// scroll position); a new visit refreshes the nights in place when there's a reason to
+    /// (`FeedPaging.reloadsOnReturn`).
     var visit: Int = 0
     @State private var posts: [FeedPost] = []
     @State private var isLoading = true
@@ -34,6 +35,12 @@ struct FeedView: View {
     /// started can tell it is stale and drop itself.
     @State private var generation = 0
     @State private var loadMoreTask: Task<Void, Never>? = nil
+    /// When the first page on screen was asked for, whether the app has been in the background since
+    /// it came in, and your own nights then: whether coming back to this tab loads it again
+    /// (`FeedPaging.reloadsOnReturn`).
+    @State private var loadedAt: Date? = nil
+    @State private var awaySinceLoad = false
+    @State private var ownNightsAtLoad: Set<String> = []
     /// The open Find Friends sheet, and whether it was opened to sync contacts.
     @State private var findFriends: FindFriendsEntry? = nil
     /// The invite text the share sheet is open with. Set only once the code is in it.
@@ -48,11 +55,6 @@ struct FeedView: View {
     @State private var followsChanged = false
     /// The app was in the background.
     @State private var wasAway = false
-    /// When the first page last came in, whether the app has been in the background since, and your
-    /// own nights then: whether coming back to this tab loads it again (`FeedPaging.reloadsOnReturn`).
-    @State private var loadedAt: Date? = nil
-    @State private var awaySinceLoad = false
-    @State private var ownNightsAtLoad: Set<String> = []
     @Environment(\.tabPageHidden) private var tabPageHidden
     /// Each suggestion's reason line, by user id.
     @State private var suggestionReasons: [String: String] = [:]
@@ -340,7 +342,7 @@ struct FeedView: View {
         .onChange(of: visit) { _, _ in
             guard FeedPaging.reloadsOnReturn(loadedAt: loadedAt, now: Date(), wasAway: awaySinceLoad,
                                              failed: loadError != nil || showsSaved, ownNightsThen: ownNightsAtLoad,
-                                             ownNightsNow: Self.ownNightIds) else { return }
+                                             ownNightsNow: Self.ownNights) else { return }
             Task { await refresh() }
         }
         // Back online: what couldn't load does now, in place.
@@ -642,6 +644,8 @@ struct FeedView: View {
     /// people out, and the database hides them by itself; this is only for what is on screen.
     private func hideBlocked() {
         posts.removeAll { blocks.contains($0.ownerId) }
+        posts.removeFriendPhotos(addedBy: blocks.ids)
+        weekOwn.removeFriendPhotos(addedBy: blocks.ids)
         for i in posts.indices where posts[i].tagged.contains(where: { blocks.contains($0.id) }) {
             posts[i].tagged.removeAll { blocks.contains($0.id) }
         }
@@ -698,8 +702,9 @@ struct FeedView: View {
             isLoading = false
         }
         let owner = api.userId
-        // As they are before the load: one saved while it's out is still news to the next visit.
-        let ownNights = Self.ownNightIds
+        // As they are before the load: a night saved while it's out is still news to the next visit.
+        let askedAt = Date()
+        let ownNights = Self.ownNights
         // Follows, page 0 and the like/comment counts: until the feed is fully filled in.
         let perf = PerfSignpost.begin("feed.firstPage")
         defer { PerfSignpost.end(perf) }
@@ -743,7 +748,7 @@ struct FeedView: View {
             followedIds = ids
             onFollowing(ids.count)
             showsSaved = false
-            loadedAt = Date()
+            loadedAt = askedAt
             awaySinceLoad = false
             ownNightsAtLoad = ownNights
             Task.detached(priority: .utility) { SavedFeed.save(nights, followedIds: ids, owner: owner) }
@@ -834,7 +839,17 @@ struct FeedView: View {
         posts.apply(reactions: r, flags: f, people: p, asked: ids, mineBefore: mineBefore, stamps: stamps, me: api.userId)
     }
 
-    private static var ownNightIds: Set<String> { Set(MyNightsSnapshot.shared.db.evenings.keys) }
+    /// Your own nights as they'd show in the feed. One still being saved, or edited, reads as different
+    /// once it's on the server: a feed loaded before then didn't have it.
+    @MainActor
+    private static var ownNights: Set<String> {
+        let me = SupabaseAPI.shared.userId ?? ""
+        let waiting = Set((OnlyMeHost.model?.outbox?.nights(for: me) ?? []).map { $0.id.lowercased() })
+        return Set(MyNightsSnapshot.shared.db.evenings.values.map { night in
+            let details = [night.id, night.title, night.person, night.date] + night.stopIds
+            return (details + (waiting.contains(night.id.lowercased()) ? ["waiting"] : [])).joined(separator: "|")
+        })
+    }
 
     @MainActor
     private func refresh(pulled: Bool = false) async {
@@ -1941,7 +1956,7 @@ struct OpenedFeedNight: View {
         if let ownId, let model {
             NightRecapView(eveningId: ownId, model: model,
                            isPresented: Binding(get: { true }, set: { if !$0 { onClose() } }),
-                           openingPhoto: post.photosCoverFirst.first)
+                           openingPhoto: post.photosCoverFirst.first, friendPhotos: post.friendPhotoURLs)
         } else {
             FeedNightSkyPage(post: $post, showScore: showScore, moment: moment, style: style, onClose: onClose)
         }
@@ -2095,7 +2110,7 @@ struct FeedNightSkyPage: View {
                 NightLinkAsk(model: link, viewerId: SupabaseAPI.shared.userId)
                     .padding(.horizontal, Self.textEdge)
             }
-            FeedNightSkyPhotos(urls: photos)
+            FeedNightSkyPhotos(urls: photos, includesOthers: !post.friendPhotoURLs.isEmpty)
                 .padding(.horizontal, Self.textEdge)
                 .padding(.top, Theme.spaceXL)
         }
@@ -2430,14 +2445,28 @@ private struct FeedNightSkyStopRow: View {
 /// screen (`NightThumbsRow`).
 private struct FeedNightSkyPhotos: View {
     let urls: [String]
+    /// Some are from someone else's side of the night (`FeedPost.friendPhotoURLs`), and it says so.
+    let includesOthers: Bool
 
     var body: some View {
-        if urls.count > 1 {
+        if urls.count > 1 || includesOthers {
             VStack(alignment: .leading, spacing: Theme.spaceMD) {
                 FaceliftSectionLabel(title: "Photos", trailing: "\(urls.count)")
                 NightThumbsRow(urls: urls)
+                if includesOthers { OthersPhotosNote() }
             }
         }
+    }
+}
+
+/// Under a night's photos when some are from someone else's side of it.
+struct OthersPhotosNote: View {
+    static let text = "Includes photos from others on this night."
+
+    var body: some View {
+        Text(Self.text)
+            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

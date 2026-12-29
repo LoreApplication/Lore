@@ -49,8 +49,10 @@ final class RankedFeedCoverTests: XCTestCase {
         var nights = [try rankedNight()]
         SupabaseAPI.fillFeed(&nights, profiles: [:],
                              covers: .init(chosen: [nightId: coverId], urlById: [coverId: "c.jpg"]),
-                             links: ["a.jpg": "https://signed/a", "c.jpg": "https://signed/c"])
+                             links: ["a.jpg": "https://signed/a", "c.jpg": "https://signed/c"],
+                             friendPhotos: [nightId: ["https://signed/theirs"]])
         XCTAssertEqual(nights[0].nightPhotos?.map(\.url), ["https://signed/a", "https://signed/c"])
+        XCTAssertEqual(nights[0].friendPhotoURLs, ["https://signed/theirs"], "never among its own")
         XCTAssertEqual(nights[0].toFeedPost().coverURL, "https://signed/c")
     }
 

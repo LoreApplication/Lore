@@ -1387,7 +1387,8 @@ struct FriendProfileV2Page: View {
         case .gallery:
             let photos = profileGallery(model.posts.map {
                 GalleryNight(nightId: $0.nightId ?? $0.id, date: $0.nightDate ?? "", title: $0.title,
-                             photoURLs: $0.photosCoverFirst)
+                             // Their own: a friend's photo isn't one of theirs.
+                             photoURLs: $0.ownPhotosCoverFirst)
             })
             ProfileGalleryView(photos: photos, isOwn: model.isMe,
                                onOpen: { openNight = ProfileV2NightID(value: $0.nightId) },

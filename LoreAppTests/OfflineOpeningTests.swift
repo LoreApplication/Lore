@@ -408,6 +408,36 @@ final class OfflineOpeningTests: XCTestCase {
         XCTAssertEqual(SavedFeed.load()?.nights.map(\.ownerId), [sam])
     }
 
+    /// The others' photos of a shared night are kept apart from its own, by their place in Storage, and
+    /// go with whoever added them.
+    func testFriendsPhotosOnASharedNightAreKeptApartAndLeaveWithTheirOwner() async throws {
+        useOnline([a, b])
+        var copy = night(by: sam)
+        copy.friendPhotoURLs = ["\(base)/storage/v1/object/sign/night-photos/\(ava)/n/theirs.jpg?token=secret"]
+        SavedFeed.save([copy], followedIds: [sam, ava], owner: me)
+        let kept = try XCTUnwrap(SavedFeed.load()?.nights.first)
+        let post = kept.night(base: base).toFeedPost()
+        XCTAssertEqual(post.photoURLs, ["\(base)/storage/v1/object/public/night-photos/\(sam)/n/one.jpg"])
+        XCTAssertEqual(post.friendPhotoURLs, ["\(base)/storage/v1/object/public/night-photos/\(ava)/n/theirs.jpg"])
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(kept), as: UTF8.self).contains("secret"))
+
+        // Taken back, or made Only me: the server's next page comes without it.
+        let photos = try XCTUnwrap(OfflineCopies.photos)
+        let own = try XCTUnwrap(kept.photoKeys.first), theirs = try XCTUnwrap(kept.friendPhotoKeys.first)
+        for key in [own, theirs] { photos.store(Data([1]), for: key, account: me, turn: photos.turn) }
+        SavedFeed.save([copy], followedIds: [sam, ava], owner: me)
+        XCTAssertNotNil(photos.data(for: theirs, account: me), "still there")
+        copy.friendPhotoURLs = []
+        SavedFeed.save([copy], followedIds: [sam, ava], owner: me)
+        XCTAssertNil(photos.data(for: theirs, account: me))
+        XCTAssertNotNil(photos.data(for: own, account: me))
+
+        copy.friendPhotoURLs = ["\(base)/storage/v1/object/sign/night-photos/\(ava)/n/theirs.jpg?token=secret"]
+        SavedFeed.save([copy], followedIds: [sam, ava], owner: me)
+        try await SupabaseAPI.shared.blockUser(ava)
+        XCTAssertEqual(SavedFeed.load()?.nights.map { $0.night(base: base).friendPhotoURLs }, [[]])
+    }
+
     func testUnfollowingDoesToo() async throws {
         seedCopies()
         try await SupabaseAPI.shared.unfollow(sam)

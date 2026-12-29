@@ -888,6 +888,11 @@ final class WeekOwnNights: ObservableObject {
     /// The photos' links signed again, for the ones that run out while the feed is open.
     func replacePhotoURLs(_ links: SignedPhotoLinks) { posts.replacePhotoURLs(links) }
 
+    /// Someone was blocked: their photos leave the nights you shared.
+    func removeFriendPhotos(addedBy blocked: Set<String>) {
+        if posts.hasFriendPhotos(addedBy: blocked) { posts.removeFriendPhotos(addedBy: blocked) }
+    }
+
     /// Whether a week card can show a night of this date: one from this day in an earlier year, or,
     /// Monday to Wednesday, last week's.
     static func isShown(_ nightDate: String, now: Date, calendar: Calendar) -> Bool {

@@ -97,6 +97,8 @@ enum OfflineCopies {
 struct SavedNight: Codable {
     private var night: SBNight
     private let cover: String?
+    /// The others' photos of the same shared night (`SBNight.friendPhotoURLs`), kept apart here too.
+    private var friendPhotos: [String]?
 
     init(_ night: SBNight) {
         var night = night
@@ -105,6 +107,7 @@ struct SavedNight: Codable {
         }
         self.night = night
         cover = night.coverPhotoId
+        friendPhotos = night.friendPhotoURLs.compactMap { StorageObjectRef.path($0, bucket: "night-photos") }
     }
 
     /// As a page of the feed has it. The links load from the photos on this phone (`PhotoCacheKey`),
@@ -115,6 +118,7 @@ struct SavedNight: Codable {
         out.nightPhotos = night.nightPhotos?.map {
             SBPhotoRow(url: StorageObjectRef.publicURL($0.url, bucket: "night-photos", base: base), stopId: $0.stopId, id: $0.id)
         }
+        out.friendPhotoURLs = (friendPhotos ?? []).map { StorageObjectRef.publicURL($0, bucket: "night-photos", base: base) }
         return out
     }
 
@@ -123,9 +127,14 @@ struct SavedNight: Codable {
     var photoKeys: [PhotoCacheKey] {
         (night.nightPhotos ?? []).compactMap { PhotoCacheKey(bucket: "night-photos", path: $0.url) }
     }
+    var friendPhotoKeys: [PhotoCacheKey] {
+        (friendPhotos ?? []).compactMap { PhotoCacheKey(bucket: "night-photos", path: $0) }
+    }
 
-    mutating func leaveOutTags(_ isGone: (String?) -> Bool) {
+    /// People's tags on it, and the photos they added to it.
+    mutating func leaveOutPeople(_ isGone: (String?) -> Bool) {
         night.nightTags = night.nightTags?.filter { !isGone($0.taggedUserId) }
+        friendPhotos?.removeAll { isGone(PhotoCacheKey(bucket: "night-photos", path: $0)?.owner) }
     }
 }
 
@@ -141,7 +150,7 @@ struct SavedFeed: Codable {
 
     mutating func leaveOut(_ isGone: (String?) -> Bool) {
         nights.removeAll { isGone($0.ownerId) }
-        for i in nights.indices { nights[i].leaveOutTags(isGone) }
+        for i in nights.indices { nights[i].leaveOutPeople(isGone) }
         followedIds.removeAll { isGone($0) }
     }
 
@@ -153,7 +162,8 @@ struct SavedFeed: Codable {
 
     /// The server's first page takes the place of the last one. People no longer followed leave every
     /// copy, and so do the photos of friends' nights that aren't on it any more: it doesn't say which
-    /// were deleted, made private or only moved down, and one that moved down just loads again. Reads
+    /// were deleted, made private or only moved down, and one that moved down just loads again. The same
+    /// for the others' photos of a shared night that no longer come with it. Reads
     /// and writes files: not on the main thread.
     static func save(_ nights: [SBNight], followedIds: [String], owner: String?) {
         guard let me = owner, isStillSignedIn(as: me) else { return }
@@ -161,8 +171,11 @@ struct SavedFeed: Codable {
             let followed = Set(followedIds.map { $0.lowercased() })
             OfflineCopies.drop(last.followedIds.filter { !followed.contains($0.lowercased()) })
             let still = Set(nights.map { $0.id.lowercased() })
-            PhotoLoader.forget(last.nights.filter { !still.contains($0.id) && $0.ownerId.lowercased() != me.lowercased() }
-                .flatMap(\.photoKeys))
+            let shown = Set(nights.map(SavedNight.init).flatMap { $0.photoKeys + $0.friendPhotoKeys })
+            let gone = last.nights.filter { !still.contains($0.id) && $0.ownerId.lowercased() != me.lowercased() }
+                .flatMap(\.photoKeys)
+                + last.nights.flatMap(\.friendPhotoKeys).filter { $0.owner.lowercased() != me.lowercased() }
+            PhotoLoader.forget(gone.filter { !shown.contains($0) })
         }
         var feed = SavedFeed(nights: nights, followedIds: followedIds)
         feed.leaveOut(OfflineCopies.isGone)

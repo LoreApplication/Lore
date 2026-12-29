@@ -55,6 +55,8 @@ final class BlockList: ObservableObject {
 
     private func sync() {
         let saved = SupabaseAPI.shared.blockedIds
-        if saved != ids { ids = saved }
+        guard saved != ids else { return }
+        ids = saved
+        ExplorePhotoIndex.shared.removePhotos(addedBy: saved)
     }
 }

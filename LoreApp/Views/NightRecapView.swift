@@ -41,6 +41,9 @@ struct NightRecapView: View {
     @ObservedObject private var uploads = StopPhotoUploads.shared
     /// Every saved photo of the night with its id and stop, oldest first (urls ready to show).
     @State private var photoRefs: [NightPhotoRef] = []
+    /// The others' photos of the same shared night, signed: the tapped card's, then the server's. Kept apart from `photoRefs`: nothing on this
+    /// page can set one as the cover, delete it or put it on your share card.
+    @State private var friendPhotos: [String] = []
     /// `stops.id` of the starred stops, for the default cover.
     @State private var starredStopIds: [String] = []
     /// Lowercased `stops.id` → this phone's venue id, so the share card knows each photo's stop.
@@ -114,8 +117,9 @@ struct NightRecapView: View {
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
          sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false,
-         wereThere: RouteWereYouThereModel? = nil, openingPhoto: String? = nil) {
+         wereThere: RouteWereYouThereModel? = nil, openingPhoto: String? = nil, friendPhotos: [String] = []) {
         self.eveningId = eveningId
+        _friendPhotos = State(initialValue: friendPhotos)
         self.openingPhoto = openingPhoto
         self.opensShareCard = opensShareCard
         self._model = ObservedObject(wrappedValue: model)
@@ -183,16 +187,28 @@ struct NightRecapView: View {
         return venues.sorted { nightTimelineKey($0.timeMinutes ?? 20 * 60) < nightTimelineKey($1.timeMinutes ?? 20 * 60) }
     }
 
-    /// The photos, cover first (the chosen one, else the starred stop's, else the first).
+    /// What the page shows: yours, then the others', which wait until yours have been asked for, so
+    /// one of theirs never leads the page and then moves.
+    private var shownPhotos: [String] {
+        let own = photoURLs
+        guard photosTried || !own.isEmpty else { return own }
+        return own + friendPhotos.filter { !own.contains($0) }
+    }
+
+    /// Your photos, cover first (the chosen one, else the starred stop's, else the first).
     private var photoURLs: [String] {
         NightCover.coverFirst(photoRefs, chosen: covers.chosen(for: eveningId), starredStopIds: starredStopIds)
             .map(\.url)
     }
 
-    /// The photo at the top: the night's cover, or until that's known, the tapped card's.
+    /// The photo at the top: the night's cover, or until that's known, the tapped card's. Without
+    /// either, the first of the others'.
     private var topPhoto: String? {
-        Self.topPhoto(cover: photoURLs.first, known: photosKnown, opening: openingPhoto)
+        Self.topPhoto(cover: photoURLs.first, known: photosKnown, opening: openingPhoto) ?? shownPhotos.first
     }
+
+    /// Where the photo at the top is among the page's. Nil until they're in.
+    private var topIndex: Int? { topPhoto.flatMap { shownPhotos.firstIndex(of: $0) } }
 
     /// Never one the night no longer has: not once the server has answered, nor one deleted here
     /// that the card behind still shows.
@@ -204,9 +220,9 @@ struct NightRecapView: View {
 
     /// Opens the photos on the cover, once they are in.
     private func openCover() {
-        guard !photoURLs.isEmpty else { return }
+        guard let topIndex else { return }
         FaceliftHaptics.play(.open)
-        pager = PhotoPage(index: 0)
+        pager = PhotoPage(index: topIndex)
     }
 
     /// "Set as cover" in the pager. Your own night only, once its photos have ids.
@@ -317,6 +333,9 @@ struct NightRecapView: View {
             }
             // Signed photo links: reloads before they expire, and when an upload lands.
             .signedPhotoReload(id: uploads.landed) { await loadPhotos() }
+            // On its own, so yours and the share card never wait for it. Again when the copies cache
+            // changes: it says which night yours was made from.
+            .signedPhotoReload(id: rankedCopies.version) { await loadFriendPhotos() }
             // Again when the copies cache changes: on a new device it fills in after your nights load.
             .task(id: rankedCopies.version) {
                 guard fixture == nil else { return }
@@ -385,7 +404,7 @@ struct NightRecapView: View {
                 NightCommentsView(post: $commentsPost, isPresented: $showComments)
             }
             .fullScreenCover(item: $pager) { page in
-                PhotoPagerView(urls: photoURLs, startIndex: page.index, cover: coverControl)
+                PhotoPagerView(urls: shownPhotos, startIndex: page.index, cover: coverControl)
             }
         }
     }
@@ -515,7 +534,7 @@ struct NightRecapView: View {
                     .background(alignment: .top) { scrollMarker(NightPageAnchor.details, barBottom: barBottom) }
             }
             // One photo is the cover itself; the grid starts at two.
-            if photoURLs.count > 1 {
+            if shownPhotos.count > (friendPhotos.isEmpty ? 1 : 0) {
                 photos
                     .padding(.top, Theme.spaceXL)
                     .background(alignment: .top) { scrollMarker(NightPageAnchor.photos, barBottom: barBottom) }
@@ -603,7 +622,7 @@ struct NightRecapView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Cover photo")
+        .accessibilityLabel(photoRefs.isEmpty ? "Photo" : "Cover photo")
         .accessibilityHint("Opens the photos")
     }
 
@@ -771,7 +790,7 @@ struct NightRecapView: View {
 
     /// The photos, three across, cover first. A tap opens the pager on that photo.
     private var photos: some View {
-        let urls = photoURLs
+        let urls = shownPhotos
         return VStack(alignment: .leading, spacing: Theme.spaceLG) {
             FaceliftSectionLabel(title: "Photos", trailing: "\(urls.count)")
                 .padding(.horizontal, Self.textEdge - Self.cardEdge)
@@ -788,6 +807,12 @@ struct NightRecapView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Photo \(i + 1) of \(urls.count)")
                 }
+            }
+            if !friendPhotos.isEmpty {
+                OthersPhotosNote()
+                    .padding(.horizontal, Self.textEdge - Self.cardEdge)
+                    // Someone blocked from this page: theirs go at once.
+                    .onReceive(BlockList.shared.$ids.dropFirst()) { ids in friendPhotos.removeNightPhotos(addedBy: ids) }
             }
         }
     }
@@ -1039,6 +1064,14 @@ struct NightRecapView: View {
         shareCoverURL = card.cover
         shareCover = index.shareCoverControl(nightId: ev.id)
         cardPhotoStops = card.stops
+    }
+
+    /// The others' photos of this shared night. A failed read keeps the ones showing.
+    @MainActor
+    private func loadFriendPhotos() async {
+        guard fixture == nil, onServer, let found = await SupabaseAPI.shared.fetchFriendPhotos(
+            nightId: eveningId, originalId: RankedCopies.source(of: eveningId)), !Task.isCancelled else { return }
+        friendPhotos = found
     }
 
     /// How everyone who was there ranked it, for the verdict line. Nothing on any failure.
@@ -1315,9 +1348,9 @@ extension NightRecapView {
                 .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         }
         .buttonStyle(.plain)
-        .allowsHitTesting(!photoURLs.isEmpty)
+        .allowsHitTesting(topIndex != nil)
         .shadow(color: .black.opacity(radius > 0 ? 0.45 : 0), radius: 20, x: 0, y: 18)
-        .accessibilityLabel("Cover photo")
+        .accessibilityLabel(photoRefs.isEmpty ? "Photo" : "Cover photo")
         .accessibilityHint("Opens the photos")
         .overlay {
             HallOfFamePhotoSeal(marked: hallOfFame.isMarked(eveningId), markedHere: hallOfFameMarkedHere)

@@ -393,8 +393,9 @@ private struct JanFirstPackBody: View {
     }
 }
 
-/// The pack's crimped top edge: a strip with a zigzag along its bottom.
-private struct PackCrimp: Shape {
+/// The pack's crimped top edge: a strip with a zigzag along its bottom. The New Year's Eve pack
+/// (NewYearsPackViews.swift) has it too.
+struct PackCrimp: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
         let teeth = 14
@@ -566,8 +567,9 @@ private struct JanFirstPackLiftedDetail: View {
     }
 }
 
-/// "Slide to open": drag the knob along the track to open the pack; a tap opens it too.
-private struct SlideToOpen: View {
+/// "Slide to open": drag the knob along the track to open the pack; a tap opens it too. The
+/// New Year's Eve pack opens the same way.
+struct SlideToOpen: View {
     let onOpen: () -> Void
     @State private var drag: CGFloat = 0
     private let knob: CGFloat = 52

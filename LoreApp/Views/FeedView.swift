@@ -556,6 +556,7 @@ struct FeedView: View {
     /// people out, and the database hides them by itself; this is only for what is on screen.
     private func hideBlocked() {
         posts.removeAll { blocks.contains($0.ownerId) }
+        posts.removeFriendPhotos(addedBy: blocks.contains)
         for i in posts.indices where posts[i].tagged.contains(where: { blocks.contains($0.id) }) {
             posts[i].tagged.removeAll { blocks.contains($0.id) }
         }

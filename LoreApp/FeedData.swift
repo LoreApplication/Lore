@@ -116,6 +116,17 @@ extension Array where Element == FeedPost {
     /// Every photo link on these cards, stop photos and friends' included.
     var allPhotoURLs: [String] { flatMap { $0.stops.flatMap(\.photoURLs) + $0.photoURLs + $0.friendPhotoURLs } }
 
+    /// Takes a blocked person's photos off the shared nights they were on, straight away. A photo's
+    /// path starts with who added it.
+    mutating func removeFriendPhotos(addedBy isBlocked: (String?) -> Bool) {
+        for i in indices where !self[i].friendPhotoURLs.isEmpty {
+            self[i].friendPhotoURLs.removeAll { url in
+                let path = StorageObjectRef.path(url, bucket: "night-photos")
+                return isBlocked(path?.split(separator: "/").first.map(String.init))
+            }
+        }
+    }
+
     /// Swaps photo links for newly signed ones, the cover's with them, and takes off photos
     /// Storage won't sign any more. Links it wasn't asked about stay, so cards that arrived while
     /// the links were being signed are left alone.

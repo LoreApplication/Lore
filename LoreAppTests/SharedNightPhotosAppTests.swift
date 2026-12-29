@@ -140,6 +140,16 @@ final class SharedNightPhotosAppTests: XCTestCase {
         XCTAssertEqual(posts[0].photosCoverFirst, [new], "one Storage won't sign any more comes off")
     }
 
+    /// Blocked with the feed open: their photos leave a friend's card at once, not at the next load.
+    func testBlockingSomeoneTakesTheirPhotosOffOpenCards() {
+        var post = FeedPost(id: copy, who: "ava", initials: "A", when: "2h", title: "Out", person: "", score: 8,
+                            stops: [], photoURLs: [signed(ava, copy, "mine")], rankContext: "", comments: 0)
+        post.friendPhotoURLs = [signed(sam, original, "a"), signed(uid, original, "b")]
+        var posts = [post]
+        posts.removeFriendPhotos(addedBy: { $0 == self.sam })
+        XCTAssertEqual(posts[0].photosCoverFirst, [signed(ava, copy, "mine"), signed(uid, original, "b")])
+    }
+
     // MARK: A night's own page
 
     /// Your original has photos, or none: opened on its own page, it shows its copies' too.

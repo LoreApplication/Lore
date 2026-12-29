@@ -17,6 +17,7 @@ A new Lore account starts empty, and scores don't show until 10 nights are ranke
    - fix a stop Lore isn't sure of in one tap: its top three places are on the card. A sure stop is only its name, time and photos. On both, **Change** has the other places, **Someone's place** (`DeepvisionConfig.defaultHousePartyLabel`) and **Search**. A stop with no bar or restaurant near it is a house party already, and a night of nothing else isn't suggested;
    - open a stop with **Change**: "Was it one of these?" with the places nearby as buttons, **Search** (the logging screen's place search), its time, the stop's take ("Same take as the night" unless you give it its own, for the one bad bar on a great night), and **Remove**;
    - **Add a place** that has no photo, with Log a night's own "Anywhere else?" sheet. It goes on the night at its time, opened so the time can be set;
+   - **"Anywhere in between?"**, a quiet dashed row in its place in the list, where 90 minutes or more pass between two stops (`nightGaps` in LoreCore; the two longest at most, never beside someone's place or into the morning after). It opens the same sheet with places near and between the two stops, and the place goes in at the middle of the gap. Its x puts it away for that night, and it goes once a place is added there;
    - keep the night to yourself with **Only me**;
    - choose the photos: every photo starts checked; **Choose** (or tapping a pin) opens them full screen, each with a check to take it out;
    - **Keep and rank →**, or **Not a night out** (it isn't suggested again).

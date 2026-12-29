@@ -201,6 +201,7 @@ struct ImportNightsView: View {
                                onTake: { imports.setTake($0, $1) },
                                onTime: { imports.setTime($0, $1) },
                                onAddPlace: { imports.addPlace($0) },
+                               onPutAwayGap: { imports.putAway($0) },
                                onlyMe: Binding(get: { card.onlyMe }, set: { imports.setOnlyMe($0) }),
                                onKeep: { FaceliftHaptics.answer(); rank(card) },
                                onSkip: { FaceliftHaptics.selection(); Task { await imports.skip() } },
@@ -565,6 +566,8 @@ struct ImportCardView: View {
     let onTime: (String, Int) -> Void
     /// A place with no photo, looked up, at its time in the night.
     let onAddPlace: (StopDraft) -> Void
+    /// The x on "Anywhere in between?".
+    let onPutAwayGap: (NightGap) -> Void
     @Binding var onlyMe: Bool
     let onKeep: () -> Void
     /// "Not a night out".
@@ -584,7 +587,7 @@ struct ImportCardView: View {
     @State private var expanded: String?
     @State private var searching: SearchingStop?
     @State private var pager: PagerPhotos?
-    @State private var addingPlace = false
+    @State private var addingPlace: AddingPlace?
     @FocusState private var naming: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -592,6 +595,11 @@ struct ImportCardView: View {
     private struct SearchingStop: Identifiable {
         let stop: MatchedStop
         var id: String { stop.id }
+    }
+    /// "Add a place" (no gap), or "Anywhere in between?".
+    private struct AddingPlace: Identifiable {
+        let id = UUID()
+        var gap: NightGap? = nil
     }
     private struct PagerPhotos: Identifiable {
         let id = UUID()
@@ -601,7 +609,8 @@ struct ImportCardView: View {
     init(card: ImportCard, title: Binding<String>,
          onChangeStop: @escaping (String, ImportPlace) -> Void, onRemoveStop: @escaping (String) -> Void,
          onTake: @escaping (String, Bucket?) -> Void, onTime: @escaping (String, Int) -> Void = { _, _ in },
-         onAddPlace: @escaping (StopDraft) -> Void = { _ in }, onlyMe: Binding<Bool> = .constant(false),
+         onAddPlace: @escaping (StopDraft) -> Void = { _ in },
+         onPutAwayGap: @escaping (NightGap) -> Void = { _ in }, onlyMe: Binding<Bool> = .constant(false),
          onKeep: @escaping () -> Void,
          onSkip: @escaping () -> Void, onClose: @escaping () -> Void,
          photos: ImportPhotoImages = PhotoLibraryImages(), onTogglePhoto: @escaping (String) -> Void = { _ in },
@@ -617,6 +626,7 @@ struct ImportCardView: View {
         self.onKeep = onKeep
         self.onTime = onTime
         self.onAddPlace = onAddPlace
+        self.onPutAwayGap = onPutAwayGap
         _onlyMe = onlyMe
         self.onSkip = onSkip
         self.onClose = onClose
@@ -667,10 +677,17 @@ struct ImportCardView: View {
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    let gaps = card.gaps
                     ForEach(Array(card.stops.enumerated()), id: \.element.id) { i, stop in
                         stopCard(stop, number: i + 1)
+                        if let gap = gaps.first(where: { $0.from.id == stop.id }) {
+                            ImportGapRow(gap: gap, onAdd: { addingPlace = AddingPlace(gap: gap) }) {
+                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { onPutAwayGap(gap) }
+                            }
+                            .transition(.opacity)
+                        }
                     }
-                    LNAddStopButton(title: AddPlaceSheet.action) { addingPlace = true }
+                    LNAddStopButton(title: AddPlaceSheet.action) { addingPlace = AddingPlace() }
                 }
                 OnlyMeRow(isOn: $onlyMe)
             }
@@ -688,8 +705,8 @@ struct ImportCardView: View {
             ImportPlaceSearchSheet(stop: s.stop, night: card.stops, searchField: searchField,
                                    onPick: { place in pick(place, for: s.stop) })
         }
-        .sheet(isPresented: $addingPlace) {
-            AddPlaceSheet(night: card.placesSoFar) { place in
+        .sheet(item: $addingPlace) { adding in
+            AddPlaceSheet(night: card.placesSoFar, between: adding.gap) { place in
                 onAddPlace(place)
                 // Open, with its time: when it was is the one thing Lore can only guess at.
                 expanded = ImportCard.addedId(place)
@@ -1184,11 +1201,58 @@ struct ImportPhotoTile: View {
     }
 }
 
+/// Between two stops a long while apart: one quiet, dashed row that adds a place there, and an x that
+/// puts it away.
+struct ImportGapRow: View {
+    static let title = "Anywhere in between?"
+    let gap: NightGap
+    let onAdd: () -> Void
+    let onPutAway: () -> Void
+
+    static func addLabel(_ gap: NightGap) -> String { "Anywhere between \(gap.from.place.name) and \(gap.to.place.name)?" }
+    static func putAwayLabel(_ gap: NightGap) -> String { "Nowhere between \(gap.from.place.name) and \(gap.to.place.name)" }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: { FaceliftHaptics.play(.open); onAdd() }) {
+                HStack(spacing: Theme.spaceSM) {
+                    Image(systemName: "plus").fontWeight(.semibold).foregroundColor(Theme.accent)
+                        .accessibilityHidden(true)
+                    Text(Self.title).foregroundColor(Theme.textSecondary)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .font(Theme.caption)
+                .padding(.leading, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Self.addLabel(gap))
+            .accessibilityInputLabels([Self.title])
+            .accessibilityHint("Adds a place around \(shortTime(gap.minutes))")
+            .accessibilityIdentifier("import.gap")
+            Button(action: { FaceliftHaptics.selection(); onPutAway() }) {
+                Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.textSecondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Self.putAwayLabel(gap))
+            .accessibilityIdentifier("import.gap.close")
+        }
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD)
+            .strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+    }
+}
+
 /// "Add a place" on a night Lore suggests: Log a night's own sheet (`AddStopSheet`: the search, and
 /// places near the first and last stops), over a night that isn't being logged yet. It closes once the
-/// place has been looked up, and hands it over at its time in the night.
+/// place has been looked up, and hands it over at its time in the night. From "Anywhere in between?" the
+/// places are near those two stops instead, and it goes in at the middle of the gap.
 struct AddPlaceSheet: View {
     static let action = "Add a place"
+    var between: NightGap? = nil
     let onAdd: (StopDraft) -> Void
     /// The night's own stops, which the sheet starts with.
     private let known: Set<String>
@@ -1196,27 +1260,30 @@ struct AddPlaceSheet: View {
     @State private var added = false
     @Environment(\.dismiss) private var dismiss
 
-    init(night: [StopDraft], onAdd: @escaping (StopDraft) -> Void) {
+    init(night: [StopDraft], between: NightGap? = nil, onAdd: @escaping (StopDraft) -> Void) {
+        self.between = between
         self.onAdd = onAdd
         known = Set(night.map(\.tmpId))
         _stops = State(initialValue: night)
     }
 
     /// The place that was picked, once search is done with it.
-    static func picked(from stops: [StopDraft], besides known: Set<String>) -> StopDraft? {
-        stops.first { !known.contains($0.tmpId) }.flatMap { $0.pending ? nil : $0 }
+    static func picked(from stops: [StopDraft], besides known: Set<String>, between: NightGap? = nil) -> StopDraft? {
+        guard var place = stops.first(where: { !known.contains($0.tmpId) }), !place.pending else { return nil }
+        if let between { place.timeMinutes = between.minutes }
+        return place
     }
 
     private var lookingUp: Bool { stops.contains(where: \.pending) }
 
     var body: some View {
-        AddStopSheet(stops: $stops, onDone: {})
+        AddStopSheet(stops: $stops, between: between, onDone: {})
             .disabled(lookingUp)
             .overlay {
                 if lookingUp { ProgressView().accessibilityLabel("Looking up the place") }
             }
             .onChange(of: stops.map { "\($0.tmpId)|\($0.pending)" }) { _, _ in
-                guard !added, let place = Self.picked(from: stops, besides: known) else { return }
+                guard !added, let place = Self.picked(from: stops, besides: known, between: between) else { return }
                 added = true
                 onAdd(place)
                 dismiss()

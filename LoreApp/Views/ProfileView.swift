@@ -183,7 +183,7 @@ struct ProfileView: View {
                          pinned: ProfileHeaderPinInfo(name: shownName, initial: avatarInitial,
                                                       photoURL: shownAvatarURL, stats: tileStats(st),
                                                       nameFont: ownNameChoice, accent: ownAccent))
-            .environment(\.ownFace, OwnFaceState(image: photoOnPhone, add: asksForPhoto ? tapAvatar : nil))
+            .environment(\.ownFace, OwnFaceState(image: photoOnPhone))
             .sheet(isPresented: $showFollowing) {
                 FollowingListSheet(isPresented: $showFollowing)
             }
@@ -391,7 +391,7 @@ struct ProfileView: View {
 
     private var photoOnPhone: UIImage? { fixture == nil ? profile.photoOnPhone : nil }
 
-    /// A plus on your letter, here and in the middle of your people.
+    /// A plus on your letter.
     private var asksForPhoto: Bool {
         OwnFace.asksForPhoto(isKnown: fixture != nil || profile.loaded, url: shownAvatarURL, hasPhotoOnPhone: photoOnPhone != nil)
     }

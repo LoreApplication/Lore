@@ -271,6 +271,7 @@ extension EnvironmentValues {
     }
 }
 
+/// You in the middle of your people: a photo still on its way up shows there too.
 struct OwnCenterFace<Face: View>: View {
     /// False on someone else's web, which can open over your profile.
     let isOwn: Bool
@@ -279,26 +280,13 @@ struct OwnCenterFace<Face: View>: View {
     @Environment(\.ownFace) private var own
 
     var body: some View {
-        if isOwn, let add = own?.add {
-            Button(action: add) {
-                face().addPhotoPlus(true, size: size)
-                    .frame(width: max(44, size), height: max(44, size))
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(AvatarTapAction.pickPhoto.accessibilityLabel ?? "")
-            .accessibilityHint(AvatarTapAction.pickPhoto.accessibilityHint ?? "")
-            .accessibilityAddTraits(.isButton)
-        } else {
-            face()
-                .overlay {
-                    if isOwn, let image = own?.image {
-                        Image(uiImage: image).resizable().scaledToFill()
-                            .frame(width: size, height: size).clipShape(Circle())
-                    }
+        face()
+            .overlay {
+                if isOwn, let image = own?.image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                        .frame(width: size, height: size).clipShape(Circle())
                 }
-                .accessibilityHidden(true)
-        }
+            }
+            .accessibilityHidden(true)
     }
 }

@@ -10,11 +10,11 @@
 --      subtype "Someone's place" on one an old build saved as a venue): no name, spot or area.
 --   2. users.findable_by_number, "People with my number can find me": on by default; off leaves the
 --      account out of match_contacts and match_contact_hashes. Each person changes only their own.
---   3. Contact matching: 6,000 numbers a day (was 10,000) and 20,000 in any 7 days (new). An address
---      book of 3,000 numbers can be checked twice in a day. 1.0 and 1.0.1 send a US number up to three
---      times when the Feed checks, and check at every launch, so the limits leave them room; once they
---      are gone, lower both rows in algo_params ('match_contacts_daily_cap', '..._weekly_cap'). Past a
---      limit the answer is empty, as before, never an error. Still only a count per day is kept, now
+--   3. Contact matching: a week's limit next to the day's, set so nothing changes yet. The day stays at
+--      10,000 numbers and any 7 days allow 70,000. 1.0 and 1.0.1 send a US number up to three times when
+--      the Feed checks, and check again at every launch: on Dec 28 one account used all 10,000. Once
+--      few people are on them, lower both rows in algo_params ('match_contacts_daily_cap',
+--      '..._weekly_cap'), to 6,000 and 20,000 say. Past a limit the answer is empty, as before, never an error. Still only a count per day is kept, now
 --      for 7 days instead of 1; never a number.
 --   4. Sign-up with a number another account has: the account is made, without the number. Adding it
 --      later in Edit profile answers "taken" (set_my_phone), under its limit of 5 tries a day. Accounts
@@ -220,11 +220,8 @@ grant select (findable_by_number), update (findable_by_number) on public.users t
 
 -- 3. Contact matching: a day's allowance and a week's -----------------------------------------------------
 insert into public.algo_params (key, value, later_value, note) values
-  ('match_contacts_daily_cap', 6000, 6000, ''), ('match_contacts_weekly_cap', 20000, 20000, '')
+  ('match_contacts_daily_cap', 10000, 10000, ''), ('match_contacts_weekly_cap', 70000, 70000, '')
 on conflict (key) do nothing;
--- Only from the old value: a number someone chose since stays.
-update public.algo_params set value = 6000, later_value = 6000
-where key = 'match_contacts_daily_cap' and value = 10000;
 update public.algo_params set note = 'Contact numbers one account can check in a day (match_contacts and match_contact_hashes together)'
 where key = 'match_contacts_daily_cap';
 update public.algo_params set note = 'The same in any 7 days, today included'
@@ -254,8 +251,8 @@ begin
   select coalesce(pg_catalog.sum(m.numbers), 0) into v_week
   from lore_private.match_contacts_usage m
   where m.user_id = p_user;
-  return greatest(0, least(lore_private.param('match_contacts_daily_cap', 6000) - v_today,
-                           lore_private.param('match_contacts_weekly_cap', 20000) - v_week))::integer;
+  return greatest(0, least(lore_private.param('match_contacts_daily_cap', 10000) - v_today,
+                           lore_private.param('match_contacts_weekly_cap', 70000) - v_week))::integer;
 end $$;
 
 revoke all on function lore_private.match_numbers_left(uuid) from public, anon, authenticated;

@@ -86,8 +86,8 @@ final class ImportOnePageTests: XCTestCase {
                   latitude: p.latitude, longitude: p.longitude)
     }
     private func view(_ card: ImportCard, open: String? = nil, onTime: @escaping (String, Int) -> Void = { _, _ in },
-                      onKeep: @escaping () -> Void = {}) -> ImportCardView {
-        ImportCardView(card: card, defaultTitle: "Sam's Saturday night", title: .constant(""), onChangeStop: { _, _ in },
+                      name: String = "", onKeep: @escaping () -> Void = {}) -> ImportCardView {
+        ImportCardView(card: card, title: .constant(name), onChangeStop: { _, _ in },
                        onRemoveStop: { _ in }, onTake: { _, _ in }, onTime: onTime, onKeep: onKeep, onSkip: {},
                        onClose: {}, photos: NoImages(), expandedStop: open)
     }
@@ -98,7 +98,7 @@ final class ImportOnePageTests: XCTestCase {
     func testAgreeingIsOneTapWithoutScrolling() async throws {
         let m = try await saturday()
         var kept = 0
-        try ScreenElements.read(view(try card(m), onKeep: { kept += 1 }), height: 667) { elements in
+        try ScreenElements.read(view(try card(m), name: "WV Holiday Bar Crawl", onKeep: { kept += 1 }), height: 667) { elements in
             let keep = try XCTUnwrap(ScreenElements.button(ImportCardView.keepAction, in: elements),
                                      "\(ScreenElements.labels(elements))")
             XCTAssertLessThanOrEqual(keep.accessibilityFrame.maxY, 667)
@@ -111,12 +111,24 @@ final class ImportOnePageTests: XCTestCase {
         XCTAssertFalse(flow.onlyMe)
     }
 
+    /// A night is ranked by its name, so Keep asks for one first.
+    func testANightWithNoNameIsNotRankedYet() async throws {
+        let m = try await saturday()
+        for blank in ["", "  "] {
+            try ScreenElements.read(view(try card(m), name: blank, onKeep: { XCTFail("ranked with no name") }), height: 667) { elements in
+                let labels = ScreenElements.labels(elements)
+                XCTAssertTrue(labels.contains(NightNameField.question), "\(labels)")
+                XCTAssertTrue(try XCTUnwrap(ScreenElements.button(ImportCardView.keepAction, in: elements)).accessibilityActivate())
+            }
+        }
+    }
+
     /// Sign-up ends here with the nights it found: how many, that none is logged, and who sees one.
     func testTheFirstOfTheFoundNightsSaysNothingIsLoggedYet() async throws {
         let shown = try card(try await saturday())
         func labels(_ left: Int?) throws -> String {
             var found: [String] = []
-            let page = ImportCardView(card: shown, defaultTitle: "", title: .constant(""), onChangeStop: { _, _ in },
+            let page = ImportCardView(card: shown, title: .constant(""), onChangeStop: { _, _ in },
                                       onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {}, onSkip: {}, onClose: {},
                                       photos: NoImages(), toRank: left)
             try ScreenElements.read(page, height: 667) {

@@ -1535,7 +1535,7 @@ private struct ShotImportCard: View {
     }
 
     var body: some View {
-        ImportCardView(card: shownCard, defaultTitle: "WV Holiday Bar Crawl", title: $title,
+        ImportCardView(card: shownCard, title: $title,
                        onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
                        onSkip: {}, onClose: {}, photos: Photos(), toRank: screen.contains("-first") ? 11 : nil,
                        expandedStop: openStop,

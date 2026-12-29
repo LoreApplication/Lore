@@ -8,7 +8,7 @@ import LoreCore
 //   A tap on a face opens a card; its name opens that profile on its People tab, with a
 //   breadcrumb row on top ("Noah › Ben › Dante").
 // - Nights: your #1 as one big photo card, Lately, the next few ranked nights with "All nights"
-//   under them, your Hall of Fame, and the calendar last (ProfileShelf.swift; Noah, Dec 23).
+//   under them, the calendar, a few top nights and your Hall of Fame (ProfileShelf.swift; Noah, Dec 28).
 // - Gallery: every photo from their posted nights, newest first.
 //
 // Someone else's profile has the same shape: their header, one card for the two of you, the same
@@ -688,12 +688,15 @@ struct FaceliftTileButton: View {
 struct FaceliftTileAvatar: View {
     let initial: String
     let photoURL: String?
+    /// On your own profile: the letter is in the name font you picked, like your name beside it.
+    var nameFont: NameFontChoice? = nil
 
     var body: some View {
         ZStack {
             Circle().fill(Facelift.Colors.ink.opacity(0.88))
             Text(initial)
-                .font(Facelift.Fonts.serif(22, relativeTo: .title3))
+                .font(nameFont.map { Facelift.Fonts.name($0, size: 22, relativeTo: .title3) }
+                      ?? Facelift.Fonts.serif(22, relativeTo: .title3))
                 .foregroundColor(Color(red: 0xFF / 255, green: 0xF3 / 255, blue: 0xEC / 255))
             if let photoURL, let url = URL(string: photoURL) {
                 CachedImage(url: url, tile: 46) { phase in
@@ -974,7 +977,7 @@ struct ProfileV2OwnPage: View {
                             EmptyStateBlock(copy: EmptyStates.profileNights, screen: .nights, onLogNight: onLogNight)
                                 .padding(.top, Theme.spaceMD)
                         } else {
-                        // Your #1, Lately, the next few, Hall of Fame, the calendar (ProfileShelf.swift).
+                        // Your #1, Lately, the calendar, the next few, Hall of Fame (ProfileShelf.swift).
                         OwnNightsTab(model: model, photosByNight: photosByNight, coverControls: coverControls,
                                      social: social, isPreview: fixture != nil, visit: visit, landed: landedNight)
                         }

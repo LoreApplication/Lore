@@ -195,7 +195,6 @@ struct ImportNightsView: View {
                 }
             case .card(let card):
                 ImportCardView(card: card,
-                               defaultTitle: autoTitle(date: card.date, username: auth.currentUsername),
                                title: Binding(get: { card.title }, set: { imports.setTitle($0) }),
                                onChangeStop: { id, place in imports.change(id, to: place) },
                                onRemoveStop: { imports.removeStop($0) },
@@ -519,8 +518,9 @@ struct ImportSourceIcon: View {
 
 // MARK: - One suggested night
 
-/// A suggested night to keep, or to say wasn't a night out, and the one place it's edited. Its name is
-/// a field, its photos sit on a map of its stops, and under that are the stops in order. "Change" opens
+/// A suggested night to keep, or to say wasn't a night out, and the one place it's edited. It asks for a
+/// name first, its photos sit on a map of its stops and in a row under it, then the stops in order. A
+/// swipe left takes a stop off. "Change" opens
 /// a stop: another place, another time, its own take, or off the night. "Add a place" puts on a place
 /// that has no photo. Someone who agrees with all of it taps the one button, which is always on screen.
 struct ImportCardView: View {
@@ -535,13 +535,17 @@ struct ImportCardView: View {
     static let alternativesPrompt = "Was it one of these?"
     /// Over a stop's top choices, when Lore can't tell which place the photos were at.
     static let unsurePrompt = "A few places are close by. Which was it?"
+    /// The same when it can: the guess first, with the next likeliest under it.
+    static let surePrompt = "Our best guess. Tap another if it isn't right."
+    static let elsewhere = "Somewhere else"
+    static let elsewhereDetail = "Search, or someone's place"
     /// On a stop from the morning after the night (brunch the next day).
     static let nextDayLabel = "Next day"
     static let searchAction = "Search"
     /// The morning draft's search, beside its house party pill: the place isn't one of the choices.
     static let searchAnotherAction = "Search another place"
-    static let mapCaption = "Tap a photo to see them all"
-    static let chooseAction = "Choose"
+    static let photosHint = "Tap a photo to leave it out."
+    static let photosHintFull = "Tap a photo to leave it out. Each place takes up to \(NightDraftRules.maxPhotosPerStop)."
     static let preparingAction = "Getting your photos…"
     static let sameTake = "Same take as the night"
     static let calendarNameNote = "This is the name in your calendar. It becomes the night's name, so change it if you like."
@@ -551,8 +555,6 @@ struct ImportCardView: View {
     static let mapHeightXL: CGFloat = 200
 
     let card: ImportCard
-    /// The name the night gets if the field is empty.
-    let defaultTitle: String
     @Binding var title: String
     /// To one of the stop's alternatives, or a place found with Search.
     let onChangeStop: (String, ImportPlace) -> Void
@@ -583,6 +585,7 @@ struct ImportCardView: View {
     @State private var searching: SearchingStop?
     @State private var pager: PagerPhotos?
     @State private var addingPlace = false
+    @FocusState private var naming: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -595,7 +598,7 @@ struct ImportCardView: View {
         let ids: [String]
     }
 
-    init(card: ImportCard, defaultTitle: String, title: Binding<String>,
+    init(card: ImportCard, title: Binding<String>,
          onChangeStop: @escaping (String, ImportPlace) -> Void, onRemoveStop: @escaping (String) -> Void,
          onTake: @escaping (String, Bucket?) -> Void, onTime: @escaping (String, Int) -> Void = { _, _ in },
          onAddPlace: @escaping (StopDraft) -> Void = { _ in }, onlyMe: Binding<Bool> = .constant(false),
@@ -607,7 +610,6 @@ struct ImportCardView: View {
          searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)? = nil) {
         self.card = card
         self.searchField = searchField
-        self.defaultTitle = defaultTitle
         _title = title
         self.onChangeStop = onChangeStop
         self.onRemoveStop = onRemoveStop
@@ -644,7 +646,7 @@ struct ImportCardView: View {
                     StepHeader(title: Self.title, sub: Self.headerLine(card), onClose: onClose)
                 }
                 VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                    NightNameField(title: $title, placeholder: defaultTitle)
+                    NightNameField(title: $title, focused: $naming)
                     if card.namedFromCalendar {
                         Text(Self.calendarNameNote)
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
@@ -677,7 +679,7 @@ struct ImportCardView: View {
         } actions: {
             VStack(spacing: Theme.spaceXS) {
                 PrimaryButton(title: preparing ? Self.preparingAction : Self.keepAction,
-                              disabled: card.stops.isEmpty || preparing, action: onKeep)
+                              disabled: card.stops.isEmpty || preparing, action: keep)
                 link(Self.skipAction, color: Theme.textSecondary, action: onSkip)
             }
         }
@@ -696,10 +698,20 @@ struct ImportCardView: View {
         .fullScreenCover(item: $pager) { shown in
             PhotoPagerView(count: shown.ids.count, startIndex: 0) { i in
                 AnyView(ImportPhotoPage(id: shown.ids[i], photos: photos,
-                                        checked: card.isChecked(shown.ids[i]),
+                                        checked: card.isAdded(shown.ids[i]),
                                         onToggle: { onTogglePhoto(shown.ids[i]) }))
             }
         }
+    }
+
+    /// A night is ranked by name, so it needs one first.
+    private func keep() {
+        guard NightNameField.isNamed(title) else {
+            FaceliftHaptics.selection()
+            naming = true
+            return
+        }
+        onKeep()
     }
 
     // MARK: Lines
@@ -743,36 +755,42 @@ struct ImportCardView: View {
         pager = PagerPhotos(ids: ids)
     }
 
-    /// "9 photos will be added · Choose": every photo starts checked; Choose opens them all.
+    /// Every photo of the night in a row that scrolls: a tap leaves one out (a dashed outline stays
+    /// in its place), and a tap puts it back.
     private var addedPhotosRow: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceSM))
-        return layout {
+        let ids = card.stops.flatMap(\.photoIds)
+        return VStack(alignment: .leading, spacing: Theme.spaceSM) {
             Text(card.addedPhotosLine)
+                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: Theme.spaceSM) {
+                    ForEach(Array(ids.enumerated()), id: \.element) { i, id in
+                        ImportPhotoTile(id: id, photos: photos, added: card.isAdded(id),
+                                        label: "Photo \(i + 1) of \(ids.count)") { onTogglePhoto(id) }
+                    }
+                }
+                .frame(height: ImportPhotoTile.side)
+                // Room for the scroll bar under the photos.
+                .padding(.bottom, Theme.spaceSM)
+            }
+            .scrollIndicatorsFlash(onAppear: true)
+            Text(card.hasSpareRoomLimit ? Self.photosHintFull : Self.photosHint)
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if !typeSize.isAccessibilitySize {
-                Text("·").font(Theme.caption).foregroundColor(Theme.textSecondary).accessibilityHidden(true)
-            }
-            Button {
-                openPhotos(from: card.stops.first?.id ?? "")
-            } label: {
-                Text(Self.chooseAction)
-                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
-                    .minTapTarget(alignment: .leading)
-            }
-            .accessibilityLabel("Choose photos to add")
-            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
         }
-        // Beside "Choose"'s 44 pt target the line has slack above and below. Stacked, at
-        // accessibility sizes, it has none, and this pulled it up against the map.
-        .padding(.vertical, typeSize.isAccessibilitySize ? 0 : -Theme.spaceSM)
     }
 
     // MARK: Stops
 
     private func stopCard(_ stop: MatchedStop, number: Int) -> some View {
+        // Open, it has its own Remove, and its time is a dot dragged sideways.
+        SwipeToRemove(name: stop.place.name, enabled: expanded != stop.id, onRemove: { remove(stop) }) {
+            stopFace(stop, number: number)
+        }
+    }
+
+    private func stopFace(_ stop: MatchedStop, number: Int) -> some View {
         let open = expanded == stop.id
         return VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack(alignment: .center, spacing: Theme.spaceMD) {
@@ -833,11 +851,12 @@ struct ImportCardView: View {
         PlaceChoices.distinct(stop.alternatives, besides: stop.place)
     }
 
-    /// The stop's top places when Lore isn't sure which it was (`MatchedStop.unsureOptions`): the
-    /// guess first, then the next likeliest, three at most. One tap picks one; tapping the guess
-    /// confirms it. Empty for a sure stop.
-    static func unsureChoices(_ stop: MatchedStop) -> [DeepvisionOption<ImportPlace>] {
-        Array(stop.unsureOptions.prefix(Deepvision.optionCount))
+    /// The stop's top places, sure or not (Noah, Dec 28 2026): the guess first, then the next
+    /// likeliest, three at most. One tap picks one; tapping the guess confirms it. Empty once it's
+    /// picked, and with nothing to choose between.
+    static func topChoices(_ stop: MatchedStop) -> [DeepvisionOption<ImportPlace>] {
+        guard !stop.pickedByHand, stop.photoCount > 0, stop.topOptions.count > 1 else { return [] }
+        return Array(stop.topOptions.prefix(Deepvision.optionCount))
     }
 
     /// What VoiceOver says for a choice: "Choose Dante, Drinks, 150 ft away", and for the guess
@@ -864,14 +883,14 @@ struct ImportCardView: View {
     static func housePartyId(stop number: Int) -> String { "stop.\(number).houseParty" }
     static func searchId(stop number: Int) -> String { "stop.\(number).search" }
 
-    /// The closed card's one-tap answers, only while Lore isn't sure of the stop: its likeliest places.
+    /// The closed card's one-tap answers: its likeliest places, and the way to any other.
     @ViewBuilder
     private func quickFixes(_ stop: MatchedStop, number: Int) -> some View {
-        let choices = Self.unsureChoices(stop)
+        let choices = Self.topChoices(stop)
         let quick = choices.isEmpty ? Self.quickAlternatives(stop) : []
         if !choices.isEmpty {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                Text(Self.unsurePrompt)
+                Text(stop.isUnsure ? Self.unsurePrompt : Self.surePrompt)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 ForEach(Array(choices.enumerated()), id: \.offset) { i, option in
@@ -880,6 +899,12 @@ struct ImportCardView: View {
                                     label: Self.choiceLabel(option, for: stop)) { pick(option.place, for: stop) }
                         .accessibilityIdentifier(Self.choiceId(stop: number, rank: i + 1))
                 }
+                // Opens the stop: more places nearby, Search and "Someone's place".
+                ImportChoiceRow(name: Self.elsewhere, detail: Self.elsewhereDetail, icon: "magnifyingglass",
+                                label: "\(Self.elsewhere), not \(stop.place.name)") {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { expanded = stop.id }
+                }
+                .accessibilityIdentifier("stop.\(number).elsewhere")
             }
         }
         if !quick.isEmpty {
@@ -916,8 +941,10 @@ struct ImportCardView: View {
 
     private func remove(_ stop: MatchedStop) {
         FaceliftHaptics.answer(adds: false)
-        if expanded == stop.id { expanded = nil }
-        onRemoveStop(stop.id)
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+            if expanded == stop.id { expanded = nil }
+            onRemoveStop(stop.id)
+        }
     }
 
     /// Over an open stop's places. Nothing over a place the person added: there's no guess to fix.
@@ -1008,35 +1035,152 @@ struct ImportCardView: View {
     }
 }
 
-/// The night's name on the page it's edited on: it reads as a headline, and a tap renames it. Empty,
-/// it shows the name the night gets by itself.
+/// The night's name on the page it's edited on. It asks "What do you want to call this night?" and the
+/// night isn't ranked without an answer: a name somebody typed is one they know when two nights are
+/// side by side (Noah, Dec 28 2026).
 struct NightNameField: View {
     static let label = "Name the night"
+    static let question = "What do you want to call this night?"
+    static let prompt = "Type a name"
     @Binding var title: String
-    let placeholder: String
-    @FocusState private var focused: Bool
+    /// The name it has with nothing typed (its calendar event's). Nil asks for one.
+    var givenName: String? = nil
+    @FocusState.Binding var focused: Bool
+
+    static func isNamed(_ title: String) -> Bool { !singleLineText(title).isEmpty }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
-            TextField("", text: $title,
-                      prompt: Text(placeholder.isEmpty ? Self.label : placeholder).foregroundColor(Theme.text),
-                      axis: .vertical)
-                .font(Theme.title).foregroundColor(Theme.text)
-                .lineLimit(1...3)
-                .focused($focused)
-                .submitLabel(.done)
-                .onChange(of: title) { _, typed in
-                    // A name is one line: Return puts the keyboard away instead.
-                    if typed.contains("\n") { title = singleLineText(typed); focused = false }
-                }
-                .accessibilityLabel(Self.label)
-                .accessibilityIdentifier("night.name")
-            Image(systemName: "pencil").font(Theme.body).foregroundColor(Theme.textSecondary)
-                .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            Text(Self.question)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+                TextField("", text: $title,
+                          prompt: Text(givenName ?? Self.prompt)
+                              .foregroundColor(givenName == nil ? Theme.textSecondary : Theme.text),
+                          axis: .vertical)
+                    .font(Theme.title).foregroundColor(Theme.text)
+                    .lineLimit(1...3)
+                    .focused($focused)
+                    .submitLabel(.done)
+                    .onChange(of: title) { _, typed in
+                        // A name is one line: Return puts the keyboard away instead.
+                        if typed.contains("\n") { title = singleLineText(typed); focused = false }
+                    }
+                    .accessibilityLabel(Self.label)
+                    .accessibilityIdentifier("night.name")
+                Image(systemName: "pencil").font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+            .frame(minHeight: Theme.minTarget)
+            .background(Theme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD)
+                .stroke(focused ? Theme.accent : Theme.fieldBorder, lineWidth: 1))
         }
-        .frame(minHeight: Theme.minTarget)
         .contentShape(Rectangle())
         .onTapGesture { focused = true }
+    }
+}
+
+/// A row that slides left to a Remove button, on a page that isn't a List. A sideways scroll view, not
+/// a drag of its own, so it never fights the page's scrolling. VoiceOver has Remove as an action.
+struct SwipeToRemove<Content: View>: View {
+    let name: String
+    var enabled = true
+    let onRemove: () -> Void
+    @ViewBuilder let content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static var buttonWidth: CGFloat { 88 }
+
+    /// Rests closed or all the way open, whichever is nearer.
+    private struct Rest: ScrollTargetBehavior {
+        func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+            let open = max(0, context.contentSize.width - context.containerSize.width)
+            target.rect.origin.x = target.rect.minX > open / 2 ? open : 0
+        }
+    }
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            ScrollView(.horizontal, showsIndicators: false) {
+                content
+                    .containerRelativeFrame(.horizontal)
+                    .id("row")
+                    .accessibilityAction(named: "Remove \(name)", onRemove)
+                    .padding(.trailing, Self.buttonWidth + Theme.spaceSM)
+                    .overlay(alignment: .trailing) { button }
+            }
+            .scrollTargetBehavior(Rest())
+            .scrollDisabled(!enabled)
+            .onChange(of: enabled) { _, on in
+                guard !on else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { scroll.scrollTo("row", anchor: .leading) }
+            }
+        }
+    }
+
+    private var button: some View {
+        Button(action: onRemove) {
+            Image(systemName: "trash")
+                .font(Theme.title).foregroundColor(.white)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .frame(width: Self.buttonWidth)
+                .frame(maxHeight: .infinity)
+                .background(Color.red, in: RoundedRectangle(cornerRadius: Theme.radiusMD))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHidden(true)
+    }
+}
+
+/// One of the night's photos on its card: in, or left out as a faint photo in a dashed outline with a
+/// plus. A tap switches it.
+struct ImportPhotoTile: View {
+    static let side: CGFloat = 64
+    let id: String
+    let photos: ImportPhotoImages
+    let added: Bool
+    let label: String
+    let action: () -> Void
+    @State private var image: UIImage?
+
+    private static let shape = RoundedRectangle(cornerRadius: 12)
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill().opacity(added ? 1 : 0.25)
+                } else {
+                    Theme.surface
+                }
+            }
+            .frame(width: Self.side, height: Self.side)
+            .clipShape(Self.shape)
+            .overlay {
+                if !added {
+                    Self.shape.strokeBorder(Theme.textSecondary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                }
+            }
+            .overlay(alignment: added ? .topTrailing : .center) {
+                Image(systemName: added ? "xmark" : "plus")
+                    .font(.system(size: added ? 9 : 18, weight: .bold))
+                    .foregroundColor(added ? Theme.onScrim : Theme.text)
+                    .frame(width: 20, height: 20)
+                    .background { if added { Circle().fill(Theme.scrim) } }
+                    .padding(added ? 4 : 0)
+            }
+            .contentShape(Self.shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityValue(added ? ImportPhotoPage.checkedLabel : ImportPhotoPage.uncheckedLabel)
+        .accessibilityHint(added ? "Leaves it out" : "Puts it back")
+        .task(id: id) { image = await photos.thumbnail(id) }
     }
 }
 
@@ -1152,14 +1296,16 @@ struct ImportChoiceRow: View {
     let detail: String
     /// The place the stop has now.
     var isGuess = false
+    /// Instead of the circle: a row that opens something.
+    var icon: String? = nil
     let label: String
     let action: () -> Void
 
     var body: some View {
         Button(action: { FaceliftHaptics.selection(); action() }) {
             HStack(alignment: .center, spacing: Theme.spaceMD) {
-                Image(systemName: isGuess ? "largecircle.fill.circle" : "circle")
-                    .font(Theme.body).foregroundColor(isGuess ? Theme.accent : Theme.textSecondary)
+                Image(systemName: icon ?? (isGuess ? "largecircle.fill.circle" : "circle"))
+                    .font(Theme.body).foregroundColor(isGuess || icon != nil ? Theme.accent : Theme.textSecondary)
                     // Any bigger and it takes the width the name needs at the largest sizes.
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .accessibilityHidden(true)
@@ -1201,16 +1347,8 @@ struct ImportPhotoMap: View {
 
     var body: some View {
         let pins = importMapPins(stops)
-        // The caption sits under the map: over it, it covered a pin at the top.
-        VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            map(pins)
-            if pins.contains(where: { $0.photoId != nil }) {
-                Text(ImportCardView.mapCaption)
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .accessibilityHidden(true)
+        map(pins)
+            .accessibilityHidden(true)
     }
 
     private func map(_ pins: [ImportMapPin]) -> some View {

@@ -100,15 +100,15 @@ final class LogNightRitualTests: XCTestCase {
         XCTAssertEqual(BestGuess.notIt("Smalls"), "Not Smalls?")
     }
 
-    // MARK: The caps don't change
+    // MARK: The caps
 
-    func testTheCapsAreExactlyAsBefore() {
-        XCTAssertEqual(LogRankCaps.standard.perStop, 2)
-        XCTAssertEqual(LogRankCaps.standard.perLog, 10)
+    func testTheCaps() {
+        XCTAssertEqual(LogRankCaps.standard.perStop, 6)
+        XCTAssertEqual(LogRankCaps.standard.perLog, 16)
         XCTAssertEqual(LogRankCaps(), LogRankCaps.standard)
     }
 
-    /// Whatever the answers, a stop takes at most 2 taps, the log at most 10 before the night,
+    /// Whatever the answers, a stop takes at most 6 taps, the log at most 16 before the night,
     /// and the night is always placed exactly.
     func testRandomNightsStayInsideTheCapsAndTheNightIsExact() {
         for seed in 0..<40 {
@@ -133,8 +133,8 @@ final class LogNightRitualTests: XCTestCase {
                 }
             }
             XCTAssertTrue(r.isDone, "seed \(seed)")
-            XCTAssertTrue(r.stopTaps.values.allSatisfy { $0 <= 2 }, "seed \(seed): \(r.stopTaps)")
-            XCTAssertLessThanOrEqual(r.taps - r.nightTaps, 10, "seed \(seed)")
+            XCTAssertTrue(r.stopTaps.values.allSatisfy { $0 <= 6 }, "seed \(seed): \(r.stopTaps)")
+            XCTAssertLessThanOrEqual(r.taps - r.nightTaps, 16, "seed \(seed)")
             XCTAssertEqual(r.night?.estimated, false, "seed \(seed): the night is placed exactly")
         }
     }

@@ -770,6 +770,10 @@ class SimTestCase: XCTestCase {
     func rankAndReveal(file: StaticString = #filePath, line: UInt = #line) -> String {
         // A non-breaking space before the arrow, as on the button (AddFlow.swift).
         let rankButton = button("Rank this night\u{00A0}→")
+        // A night isn't ranked without a name (Dec 28 2026).
+        let name = field("night.name")
+        reveal(name, file: file, line: line)
+        if (name.value as? String ?? "").isEmpty { type("A night out", into: name) }
         // The bar steps aside while the keyboard is up (New night out), so put it down first.
         dismissKeyboard()
         reveal(rankButton, file: file, line: line)

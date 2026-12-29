@@ -249,9 +249,11 @@ final class RankSession: ObservableObject {
     @Published var stopIdx: Int = 0
     @Published var mode: String = "triage" // triage, compare, eveningTriage
     /// A suggested past night: one gut take for the night, at most
-    /// `maxComparisonsPerImportedNight` comparisons, and no questions about its stops. False for
+    /// `maxComparisonsPerImportedNight` comparisons, then a few about the stops you loved. False for
     /// every other night, and after "Rank every stop".
     @Published private(set) var oneTake = false
+    /// Questions left for a past night's stops (`maxStopComparisonsPerImportedNight`).
+    private var stopQuestionsLeft = 0
     /// Stops with a take of their own, picked on the suggestion card. The rest copy the night's.
     private var stopTakes: [String: Bucket] = [:]
     /// Bumped after every answer so the compare buttons refresh.
@@ -475,6 +477,12 @@ final class RankSession: ObservableObject {
             logGut(bucket)
             return
         }
+        // A past night's stop, backed out of and given another take.
+        if oneTake, stage == "venue" {
+            stopTakes[curId] = bucket
+            placeNextStop()
+            return
+        }
         let perf = PerfSignpost.begin("rank.begin")
         defer { PerfSignpost.end(perf) }
         // Read the list before writing the new bucket, so an already-ranked id
@@ -558,6 +566,7 @@ final class RankSession: ObservableObject {
             revision += 1
         case .placed:
             writeBack()
+            if oneTake, stage == "venue" { stopQuestionsLeft -= engine?.answerCount ?? 0 }
             engine = nil
             revision += 1
             advance()
@@ -577,6 +586,16 @@ final class RankSession: ObservableObject {
             finished = true
             return
         }
+        if oneTake {
+            if stage == "venue" {
+                stopIdx += 1
+            } else {
+                stopIdx = 0
+                stopQuestionsLeft = engineConfig.maxStopComparisonsPerImportedNight
+            }
+            placeNextStop()
+            return
+        }
         if stage == "venue" {
             if stopIdx < newStops.count - 1 {
                 stopIdx += 1
@@ -589,7 +608,6 @@ final class RankSession: ObservableObject {
                 mode = "eveningTriage"
             }
         } else {
-            if oneTake { placeStops() }
             finish()
         }
     }
@@ -708,14 +726,76 @@ final class RankSession: ObservableObject {
         for (id, list) in index.byStop { if let first = list.first { urls[id] = first } }
         for (id, list) in index.byNight { if let first = list.first { urls[id] = first } }
         photoURLs = urls
+        await readAhead()
     }
 
-    /// One take: each stop copies the night's, or keeps its own, in the middle of its group. Done
-    /// last, so undoing a comparison has no stops to take back.
-    private func placeStops() {
-        guard let take = work.eveningBucket[eveningId] else { return }
-        for stop in newStops { placeStopInMiddle(stop.id, bucket: stopTakes[stop.id] ?? take, in: &work) }
+    /// The photos most likely to come up next, on the phone before their card is: halving asks about the
+    /// middle of a list, then its quarters.
+    @MainActor
+    private func readAhead() async {
+        var lists = [work.eveningRank.filter { $0 != eveningId }]
+        for category in Set(newStops.map(\.category)) { lists.append(work.catRanks[category] ?? []) }
+        var ids: [String] = []
+        for band in [Bucket.loved, .fine] {
+            for list in lists {
+                let same = list.filter { (work.items[$0]?.bucket ?? work.eveningBucket[$0]) == band }
+                for share in [0.5, 0.25, 0.75, 0.125, 0.375, 0] where !same.isEmpty {
+                    ids.append(same[min(same.count - 1, Int(Double(same.count) * share))])
+                }
+            }
+        }
+        var seen = Set<String>()
+        for id in ids where seen.insert(id).inserted {
+            guard !finished, !Task.isCancelled else { return }
+            if let url = photoURLs[id].flatMap(URL.init(string:)) { _ = try? await PhotoLoader.data(url) }
+        }
+    }
+
+    /// The face-off's two cards on a past night, with their photos.
+    func faceOff() -> (new: RankCardModel, other: RankCardModel)? {
+        guard oneTake, mode == "compare", let id = engine?.currentOpponentId, let words = compareCards() else { return nil }
+        func stops(_ night: String) -> StopListPreview {
+            StopListPreview(stopIds: work.evenings[night]?.stopIds ?? [], items: work.items)
+        }
+        if stage == "venue" {
+            guard let spot = work.items[curId], let other = work.items[id] else { return nil }
+            return (RankCardModel(spot: spot, sub: words.newCard.sub, image: stopImages[curId], url: nil),
+                    RankCardModel(spot: other, sub: words.oppCard.sub, image: stopImages[id], url: photoURLs[id]))
+        }
+        let mine = (work.evenings[eveningId]?.stopIds ?? []).lazy.compactMap { self.stopImages[$0] }.first
+        return (RankCardModel(title: words.newCard.title, sub: words.newCard.sub, category: nil, image: mine, url: nil,
+                              isNight: true, stops: stops(eveningId)),
+                RankCardModel(title: words.oppCard.title, sub: words.oppCard.sub, category: nil, image: stopImages[id],
+                              url: photoURLs[id], isNight: true, stops: stops(id)))
+    }
+
+    /// A past night's stops, from `stopIdx` on, once the night has its place. Each copies the night's
+    /// take, or keeps its own. A loved one is compared with your others: in the middle of them, unasked,
+    /// your favorite bar came in at #2. The rest go in the middle of their group.
+    private func placeNextStop() {
+        let take = work.eveningBucket[eveningId] ?? .fine
+        stage = "venue"
+        while newStops.indices.contains(stopIdx) {
+            let bucket = stopTakes[curId] ?? take
+            guard bucket == .loved, stopQuestionsLeft > 0, engineConfig.maxComparisonsPerImportedStop > 0 else {
+                placeStopInMiddle(curId, bucket: bucket, in: &work)
+                stopIdx += 1
+                continue
+            }
+            let current = rankedItems()
+            bucketBeforeSearch = nil
+            setBucket(curId, bucket)
+            var e = RankingEngine(items: current, config: engineConfig.forImportedStop(
+                left: stopQuestionsLeft, stops: newStops.count - stopIdx))
+            let step = e.beginInsert(id: curId, bucket: bucket)
+            engine = e
+            // Placed at once, with nothing to compare it with, it goes on to the next stop from there.
+            handle(step)
+            return
+        }
+        stage = "evening"
         agg = aggregateFor(eveningId, work)
+        finish()
     }
 
     @Published var finished = false

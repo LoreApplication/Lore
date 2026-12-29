@@ -294,6 +294,8 @@ struct OrbitPlanetBody: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dip = false
+    /// Your letter is in the name font you picked, as on your profile.
+    @AppStorage(NameFontPicker.storageKey) private var nameFontRaw = NameFontChoice.standard.rawValue
 
     var body: some View {
         let d = CGFloat(OrbitNav.planetDiameter)
@@ -341,9 +343,9 @@ struct OrbitPlanetBody: View {
             Image(systemName: "person").font(.system(size: 19, weight: .medium))
         } else {
             Text(initial)
-                .font(Facelift.FontName.isAvailable(Facelift.FontName.serifSemiBoldItalic)
-                      ? .custom(Facelift.FontName.serifSemiBoldItalic, fixedSize: 21)
-                      : .system(size: 21, weight: .semibold, design: .serif).italic())
+                .font(Facelift.Fonts.name(NameFontChoice.decode(nameFontRaw), size: 21, relativeTo: .title3))
+                // The bar's icons don't grow with the text either.
+                .dynamicTypeSize(.large)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
         }

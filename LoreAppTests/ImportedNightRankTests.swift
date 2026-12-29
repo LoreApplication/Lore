@@ -69,7 +69,13 @@ final class ImportedNightRankTests: XCTestCase {
             XCTAssertEqual(s.stage, "evening", "starts on the night, not on a stop")
             XCTAssertEqual(s.mode, "eveningTriage")
             s.beginSearch(take)
-            XCTAssertTrue(s.finished, "no stop is asked about")
+            // Two loved bars and nothing else: only which of the two was better.
+            if take == .loved {
+                XCTAssertEqual(s.stage, "venue")
+                XCTAssertNotNil(s.faceOff())
+                s.answerCompare(newIsBetter: false)
+            }
+            XCTAssertTrue(s.finished)
             XCTAssertEqual(s.work.eveningRank, [s.eveningId])
             XCTAssertEqual(s.work.eveningBucket, [s.eveningId: take])
             XCTAssertEqual(bucketsByName(s), ["Dante": take, "Westlight": take, "Smalls": take])
@@ -81,11 +87,15 @@ final class ImportedNightRankTests: XCTestCase {
         }
     }
 
-    func testAtMostTwoComparisonsAndFewerWithFewerNights() {
-        for (nights, expected) in [(0, 0), (1, 1), (2, 1), (3, 2), (10, 2), (30, 2)] {
+    func testAtMostFiveComparisonsForTheNightAndAFewForItsStops() {
+        for nights in [0, 1, 2, 3, 10, 30] {
             let s = RankSession(flow: flow(), db: library(nights))
             s.beginSearch(.loved)
-            XCTAssertEqual(answer(s, newIsBetter: false), expected,"\(nights) nights")
+            var night = 0
+            while !s.finished, s.stage == "evening" { s.answerCompare(newIsBetter: false); night += 1 }
+            XCTAssertLessThanOrEqual(night, 5, "\(nights) nights")
+            XCTAssertEqual(night == 0, nights == 0)
+            XCTAssertLessThanOrEqual(answer(s, newIsBetter: false), 8, "\(nights) nights")
         }
         let other = RankSession(flow: flow(), db: library(30, .fine))
         other.beginSearch(.loved)
@@ -114,12 +124,30 @@ final class ImportedNightRankTests: XCTestCase {
         XCTAssertTrue(ids.allSatisfy { s.work.items[$0]?.bucket == .loved }, "every stop is ranked")
     }
 
-    func testStopsLandInTheMiddleOfTheirGroup() throws {
-        let s = RankSession(flow: flow(), db: library(4))
+    /// The bar you like best is #1, not somewhere in the middle (Noah, Dec 28 2026).
+    func testALovedStopLandsWhereItsAnswersPutIt() throws {
+        for better in [true, false] {
+            let s = RankSession(flow: flow(takes: [nil, .fine, nil]), db: library(4))
+            s.beginSearch(.loved)
+            answer(s, newIsBetter: better)
+            let ids = try XCTUnwrap(s.work.evenings[s.eveningId]?.stopIds)
+            let loved = s.work.catRanks[.drinks]?.filter { s.work.items[$0]?.bucket == .loved }
+            XCTAssertEqual(loved, better ? [ids[0], "s0", "s1", "s2", "s3"] : ["s0", "s1", "s2", "s3", ids[0]])
+        }
+    }
+
+    /// Backing out of a stop's first question asks for its take again, and the night stays placed.
+    func testBackingOutOfAStopsFirstQuestion() {
+        let s = RankSession(flow: flow(takes: [nil, .meh, nil]), db: library(3))
         s.beginSearch(.loved)
-        answer(s)
-        let ids = try XCTUnwrap(s.work.evenings[s.eveningId]?.stopIds)
-        XCTAssertEqual(s.work.catRanks[.drinks], ["s0", "s1", ids[0], ids[1], "s2", "s3"])
+        while s.stage == "evening" { s.answerCompare(newIsBetter: true) }
+        XCTAssertEqual(s.curName, "Dante")
+        s.undoCompare()
+        XCTAssertEqual(s.mode, "triage")
+        s.beginSearch(.fine)
+        XCTAssertTrue(s.finished, "a Fine stop isn't asked about")
+        XCTAssertEqual(bucketsByName(s), ["Dante": .fine, "Westlight": .meh, "Smalls": .loved])
+        XCTAssertEqual(s.work.eveningRank.first, s.eveningId)
     }
 
     /// The one bad bar on a great night.
@@ -129,7 +157,7 @@ final class ImportedNightRankTests: XCTestCase {
         answer(s)
         XCTAssertEqual(bucketsByName(s), ["Dante": .loved, "Westlight": .meh, "Smalls": .loved])
         let ids = try XCTUnwrap(s.work.evenings[s.eveningId]?.stopIds)
-        XCTAssertEqual(s.work.catRanks[.drinks], ["s0", ids[0], "s1", ids[1]])
+        XCTAssertEqual(s.work.catRanks[.drinks], [ids[0], "s0", "s1", ids[1]])
         XCTAssertEqual(s.work.eveningBucket[s.eveningId], .loved, "the night's take is its own")
     }
 
@@ -373,7 +401,7 @@ final class ImportedNightRankTests: XCTestCase {
         // The take menu is inside a stop opened with "Change"; a closed stop says its own take
         // on its line.
         func view(open: String?) -> ImportCardView {
-            ImportCardView(card: card, defaultTitle: "Sam's Friday night", title: .constant(""),
+            ImportCardView(card: card, title: .constant(""),
                            onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
                            onSkip: {}, onClose: {}, expandedStop: open)
         }

@@ -6,14 +6,15 @@ import Foundation
 // 1. A gut take per stop, in route order (Loved it / Good / Meh). One tap each.
 // 2. Tonight's showdown: tonight's stops that share a list (category) and a band face off,
 //    by binary insertion among themselves. Each answer counts toward the log's cap.
-// 3. Each stop is placed in its list against your history, in route order, with at most one
-//    face-off. A showdown result is a constraint: the winner's window ends above the loser, and
+// 3. Each stop is placed in its list against your history, in route order, with up to five
+//    face-offs, which place it exactly among 31. A showdown result is a constraint: the winner's window ends above the loser, and
 //    the other way round.
 // 4. The night: its band is pre-filled from the stops (no tap), then it is placed exactly among
 //    your nights by halving inside the band (about log2 of the nights in the band).
 //
-// Caps: one gut take and one history face-off per stop, and 10 taps for the whole log (tonight's
-// showdowns count toward it). The night is never capped: its exact place always completes, even
+// Caps: one gut take and up to five history face-offs per stop, and 16 taps for the whole log
+// (tonight's showdowns count toward it), shared out so the last stop gets its turn too. It was one
+// face-off and 10, which put favorites a few places off (Noah, Dec 28 2026). The night is never capped: its exact place always completes, even
 // past 10. Every answer is a tap (Skip and Too tough too; Undo is not). A stop placement left open
 // is estimated (the middle of the open window) and marked, so the UI can say "~#12" and "We'll
 // sharpen this as you log more".
@@ -21,9 +22,9 @@ import Foundation
 /// The tap caps of the log flow.
 public struct LogRankCaps: Equatable {
     /// Gut take plus history face-offs for one stop (tonight's showdowns don't count here).
-    public var perStop: Int = 2
+    public var perStop: Int = 6
     /// Every tap of the whole log before the night's placement, which always completes.
-    public var perLog: Int = 10
+    public var perLog: Int = 16
 
     public init() {}
     public static let standard = LogRankCaps()
@@ -404,7 +405,7 @@ public struct LogRanker {
         var limits = InsertLimits(estimateWhenCapped: true)
         limits.below = placedTonight.filter { beat($0, stop.id) }
         limits.above = placedTonight.filter { beat(stop.id, $0) }
-        limits.maxAnswers = min(stopTapsLeft(stop.id), stopBudgetLeft)
+        limits.maxAnswers = min(stopTapsLeft(stop.id), evenShare(of: stopBudgetLeft, among: stops.count - placing))
         var e = RankingEngine(items: list, config: config)
         let s = e.beginInsert(id: stop.id, bucket: bucket, limits: limits)
         engine = e

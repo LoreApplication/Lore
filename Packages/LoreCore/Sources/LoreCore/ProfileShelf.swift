@@ -78,8 +78,8 @@ public enum ProfileShelf {
         return accessibilitySize ? .list : .swipe
     }
 
-    /// The ranked nights shown under Lately: with the #1 above them, your top 5.
-    public static let topRowsLimit = 4
+    /// The ranked nights shown under Lately: with the #1 above them, your top 3.
+    public static let topRowsLimit = 2
 
     /// The next nights in the ranking after the #1, in ranking order.
     ///

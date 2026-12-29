@@ -44,7 +44,7 @@ final class PastNightDotsXLTests: XCTestCase {
             MatchedStop(id: "a", place: dante, alternatives: [], arrivedAt: Date(timeIntervalSince1970: 1_796_432_400),
                         photoCount: 3, eventTitle: "Friday dinner", photoIds: ["a1", "a2", "a3"]),
         ])
-        let view = ImportCardView(card: card, defaultTitle: "", title: .constant(""), onChangeStop: { _, _ in },
+        let view = ImportCardView(card: card, title: .constant(""), onChangeStop: { _, _ in },
                                   onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {}, onSkip: {}, onClose: {},
                                   photos: NoImages())
         let time = shortTime(card.stops[0].timeMinutes())

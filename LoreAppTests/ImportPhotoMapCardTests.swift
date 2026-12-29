@@ -92,7 +92,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
                       onRemove: @escaping (String) -> Void = { _ in },
                       onSkip: @escaping () -> Void = {},
                       photos: ImportPhotoImages = NoImages()) -> ImportCardView {
-        ImportCardView(card: card, defaultTitle: "Sam's Saturday night", title: .constant(""),
+        ImportCardView(card: card, title: .constant(""),
                        onChangeStop: onChange, onRemoveStop: onRemove, onTake: { _, _ in }, onKeep: {},
                        onSkip: onSkip, onClose: {}, photos: photos, expandedStop: expanded)
     }
@@ -141,7 +141,6 @@ final class ImportPhotoMapCardTests: XCTestCase {
         for size in [DynamicTypeSize.large, .accessibility3] {
             try ScreenElements.read(view(night), size: size, height: 4_500) { elements in
                 let labels = ScreenElements.labels(elements)
-                XCTAssertFalse(labels.contains { $0.contains(ImportCardView.mapCaption) }, "\(labels)")
                 // The list says it all instead.
                 for name in ["Dante", "Bar Pisellino", "Employees Only"] {
                     XCTAssertTrue(labels.contains { $0.hasPrefix(name) && $0.contains("photos") }, "\(name): \(labels)")
@@ -449,6 +448,31 @@ final class ImportPhotoMapCardTests: XCTestCase {
         XCTAssertEqual(card.addedPhotosLine, "6 photos will be added")
     }
 
+    /// The row under the map: a tap leaves a photo out, and another puts it back.
+    func testATapLeavesAPhotoOutAndPutsItBack() {
+        var card = night
+        XCTAssertTrue(card.tapPhoto("p2"))
+        XCTAssertFalse(card.isAdded("p2"))
+        XCTAssertEqual(card.addedPhotoCount, 8)
+        XCTAssertTrue(card.tapPhoto("p2"))
+        XCTAssertTrue(card.isAdded("p2"))
+        XCTAssertEqual(card, night, "just as it was")
+    }
+
+    /// With more photos than a stop takes, the ones shown as in are exactly the ones that go.
+    func testATapOnAFullStopOnlyMovesTheTappedPhoto() {
+        let many = (1...8).map { "m\($0)" }
+        var card = ImportCard(date: "2026-12-05", stops: [stop("1", dante, 21, ids: many)])
+        let shown = card.addedPhotoIds(card.stops[0])
+        let out = many.filter { !shown.contains($0) }
+        XCTAssertFalse(card.tapPhoto(out[0]), "no room")
+        XCTAssertEqual(card.addedPhotoIds(card.stops[0]), shown)
+        XCTAssertTrue(card.tapPhoto(shown[0]))
+        XCTAssertEqual(card.addedPhotoIds(card.stops[0]), Array(shown.dropFirst()))
+        XCTAssertTrue(card.tapPhoto(out[0]))
+        XCTAssertEqual(Set(card.addedPhotoIds(card.stops[0])), Set(shown.dropFirst()).union([out[0]]))
+    }
+
     /// Keep reads exactly the checked photos, and the night's upload (the same staging as a
     /// logged night's) puts each on its own stop.
     func testAKeptNightUploadsExactlyTheCheckedPhotosToTheirStops() async throws {
@@ -485,14 +509,15 @@ final class ImportPhotoMapCardTests: XCTestCase {
         XCTAssertEqual(RankStepView.stopPhotoGroups(flow: flow, work: session.work, eveningId: session.eveningId).count, 0)
     }
 
-    func testChooseAndThePagersCheckAreBigEnough() throws {
+    func testThePhotoTilesAndThePagersCheckAreBigEnough() throws {
         for size in [DynamicTypeSize.large, .accessibility3] {
             try ScreenElements.read(view(night), size: size, height: 4_500) { elements in
                 let labels = ScreenElements.labels(elements)
                 XCTAssertTrue(labels.contains("9 photos will be added"), "\(labels)")
-                let choose = try XCTUnwrap(ScreenElements.button("Choose photos to add", in: elements), "\(labels)")
-                XCTAssertGreaterThanOrEqual(choose.accessibilityFrame.height, 44 - 0.01) // 0.01 pt allows float rounding; target stays 44
-                XCTAssertGreaterThanOrEqual(choose.accessibilityFrame.width, 44 - 0.01) // 0.01 pt allows float rounding; target stays 44
+                let tile = try XCTUnwrap(ScreenElements.button("Photo 1 of 9", in: elements), "\(labels)")
+                XCTAssertEqual(tile.accessibilityValue, ImportPhotoPage.checkedLabel)
+                XCTAssertGreaterThanOrEqual(tile.accessibilityFrame.height, 44 - 0.01) // 0.01 pt allows float rounding; target stays 44
+                XCTAssertGreaterThanOrEqual(tile.accessibilityFrame.width, 44 - 0.01) // 0.01 pt allows float rounding; target stays 44
             }
         }
         var toggled: [String] = []

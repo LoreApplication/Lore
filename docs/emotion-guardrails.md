@@ -24,7 +24,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Ranking
 - **Evoke:** playful, and the delight of a "New #1". **Avoid:** tedium and judgment.
-- Tap caps (`LogRankCaps` in LoreCore): at most **2 taps per stop** (a gut take plus one face-off against your history) and **10 for the whole log** (tonight's showdowns count toward it). The night's own placement is never capped. Every answer counts, Skip and Too tough included; Undo doesn't. Past a cap, place by estimate ("~#3") and say it sharpens as you log.
+- Tap caps (`LogRankCaps` in LoreCore): at most **6 taps per stop** (a gut take plus up to five face-offs against your history; usually two or three) and **16 for the whole log** (tonight's showdowns count toward it). The night's own placement is never capped. Every answer counts, Skip and Too tough included; Undo doesn't. Past a cap, place by estimate ("~#3") and say it sharpens as you log.
 - **Too tough** and **Skip** are always on screen during a face-off.
 - You only ever compare your own nights and spots. Nobody else's scores or ranks show while you rank.
 - Scores stay hidden until you've ranked 10 nights (`minRankedBeforeScores`). Until then it's order plus Loved / Fine / Meh (already true).

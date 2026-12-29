@@ -1369,6 +1369,11 @@ final class AutoDraftModel: ObservableObject {
 
     // MARK: Into the log flow
 
+    /// Its calendar event's name, the one name that isn't made up for you. Nil: the card asks for one.
+    var eventName: String? {
+        includedStops.contains { !($0.eventTitle ?? "").trimmingCharacters(in: .whitespaces).isEmpty } ? suggestedTitle : nil
+    }
+
     /// The night's name unless one is typed: its calendar event's, else its places ("Le Bain, then
     /// Pacha"). An event names the night only through a stop that's kept (sure, or "Were you here?"
     /// answered Yes): a plan the person said No to doesn't title the night.
@@ -1809,6 +1814,7 @@ struct NightDraftCard: View {
     /// "Rank it", while its photos load.
     @State private var openTask: Task<Void, Never>?
     @State private var addingPlace = false
+    @FocusState private var naming: Bool
 
     static var title: String { "Your night's ready ✨" }
     static var draftingTitle: String { "Drafting last night…" }
@@ -1878,7 +1884,7 @@ struct NightDraftCard: View {
         }
         .padding(.top, Theme.spaceMD)
 
-        NightNameField(title: $draft.title, placeholder: draft.suggestedTitle)
+        NightNameField(title: $draft.title, givenName: draft.eventName, focused: $naming)
             .padding(.top, Theme.spaceSM)
 
         VStack(spacing: Theme.spaceSM) {
@@ -1933,6 +1939,12 @@ struct NightDraftCard: View {
     /// The add flow for the draft, on ranking.
     private func rank() {
         guard !draft.opening else { return }
+        // Named by you, or by your own calendar: it's what you'll know the night by in the ranking.
+        guard draft.eventName != nil || NightNameField.isNamed(draft.title) else {
+            FaceliftHaptics.selection()
+            naming = true
+            return
+        }
         openTask = Task {
             guard let made = await draft.makeFlow(), !Task.isCancelled else { return }
             onReview(Self.ranked(made))
@@ -2023,10 +2035,18 @@ struct DraftStopRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // Its time is a dot dragged sideways: no swipe while that's open.
+        SwipeToRemove(name: stop.name, enabled: !editingTime, onRemove: {
+            FaceliftHaptics.answer(adds: false)
+            draft.remove(stop.id)
+        }) { row }
+    }
+
+    private var row: some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.spaceMD))
-        layout {
+        return layout {
             Text(draft.time(of: stop))
                 .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
                 .frame(minWidth: typeSize.isAccessibilitySize ? nil : 58, alignment: .leading)

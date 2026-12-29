@@ -231,7 +231,7 @@ final class DeepvisionV2AppTests: XCTestCase {
         model.enricher = lookups
         await model.scan()
         XCTAssertEqual(lookups.asked.count, 0)
-        XCTAssertEqual(ImportCardView.unsureChoices(try card(model).stops[0]).map(\.place.name), ["North Bar", "South Bar"])
+        XCTAssertEqual(ImportCardView.topChoices(try card(model).stops[0]).map(\.place.name), ["North Bar", "South Bar"])
     }
 
     /// Photos with no bar or restaurant near them, between two stops that have one: someone's

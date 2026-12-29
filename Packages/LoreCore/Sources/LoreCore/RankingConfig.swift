@@ -22,8 +22,12 @@ public struct RankingConfig: Equatable {
     public var singleItemFractionFromLow: Double = 1.0
     /// Pairwise questions asked while inserting one item. 0 means no cap (about log2 of the list). Raising a positive cap allows more questions and a tighter slot. Lowering it finishes faster and may leave the new item a few places off.
     public var maxComparisonsPerInsert: Int = 0
-    /// The same cap for a suggested past night ("Add past nights"), which gets one gut take and then at most this many "Which was better?" questions. Its stops get none. Raising it places past nights more exactly. Lowering it gets through them faster. 0 means no cap.
-    public var maxComparisonsPerImportedNight: Int = 2
+    /// The same cap for a suggested past night ("Add past nights"), which gets one gut take and then at most this many "Which was better?" questions. Five place it exactly among 31 nights with the same take; it was 2, which left favorites a few places off (Noah, Dec 28 2026). Lowering it gets through past nights faster. 0 means no cap.
+    public var maxComparisonsPerImportedNight: Int = 5
+    /// The most questions one Loved stop of a past night gets, so a favorite bar lands where it belongs. Its other stops go in the middle of their group, unasked. 0 asks about none.
+    public var maxComparisonsPerImportedStop: Int = 5
+    /// The most questions all of a past night's stops get together, shared out evenly.
+    public var maxStopComparisonsPerImportedNight: Int = 8
     /// Where an item goes when a cap stops the questions early. 0 puts it in the best place its answers still allow. 1 puts it in the middle of the places they allow, so a night that beat only two others isn't called your best. Any other number is treated as 0. Past nights always use 1 (`forImportedNight`).
     public var capPlacesInMiddle: Int = 0
     /// Too-tough placement. 0 puts the new item just after the one you could not separate (that one stays ahead). 1 puts the new item just before it. Any other number is treated as 0.
@@ -68,6 +72,14 @@ public struct RankingConfig: Equatable {
         return config
     }
 
+    /// These settings for one stop of a past night, with `left` questions for it and the `stops - 1`
+    /// after it.
+    public func forImportedStop(left: Int, stops: Int) -> RankingConfig {
+        var config = forImportedNight
+        config.maxComparisonsPerInsert = max(1, min(maxComparisonsPerImportedStop, evenShare(of: left, among: stops)))
+        return config
+    }
+
     public func range(for bucket: Bucket) -> (low: Double, high: Double) {
         switch bucket {
         case .loved: return (lovedLow, lovedHigh)
@@ -88,6 +100,10 @@ public struct RankingConfig: Equatable {
             && scoreFloor < scoreCeiling
     }
 }
+
+/// What the next of `count` gets of `total`, rounded up, so the first ones never use up what the last
+/// ones need.
+func evenShare(of total: Int, among count: Int) -> Int { (max(0, total) + max(1, count) - 1) / max(1, count) }
 
 /// The one rule for showing numeric scores: a list (nights, or stops) shows numbers once it
 /// holds at least `minRankedBeforeScores` ranked items. Pure, so it is unit-tested directly.

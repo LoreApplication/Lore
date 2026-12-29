@@ -730,7 +730,7 @@ final class NightImportModelTests: XCTestCase {
 
     private func cardView(_ card: ImportCard) -> some View {
         XLLayoutProbe.flowPage(
-            ImportCardView(card: card, defaultTitle: "Maya's Saturday night", title: .constant(""),
+            ImportCardView(card: card, title: .constant(""),
                            onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
                            onSkip: {}, onClose: {}, photos: NoImages()))
     }
@@ -793,7 +793,7 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertTrue(ImportSourcesView.photosDetail.contains("stay on your phone"), ImportSourcesView.photosDetail)
         XCTAssertEqual([ImportCardView.keepAction, AddPlaceSheet.action, ImportCardView.skipAction],
                        ["Keep and rank →", "Add a place", "Not a night out"])
-        XCTAssertEqual(ImportCardView.mapCaption, "Tap a photo to see them all")
+        XCTAssertEqual(NightNameField.question, "What do you want to call this night?")
         XCTAssertEqual(ImportSourcesView.title, "Add past nights")
     }
 }

@@ -893,7 +893,7 @@ struct LogNightView: View {
     /// The night's name on one line, and its suggestions while it's being changed.
     private var nameBlock: some View {
         VStack(alignment: .leading, spacing: 9) {
-            LNNightNameField(title: $flow.title, autoName: autoName, focused: $nameFocused, naming: $naming)
+            LNNightNameField(title: $flow.title, givenName: isNYE ? autoName : nil, focused: $nameFocused, naming: $naming)
             if naming, !chips.isEmpty { nameChips }
         }
         .padding(.top, Theme.spaceSM)
@@ -1101,7 +1101,13 @@ struct LogNightView: View {
     private func rank() {
         // A night name is one line: no newline is ever saved (see `singleLineText`).
         flow.title = singleLineText(flow.title)
-        if flow.title.isEmpty { flow.title = autoName }
+        if flow.title.isEmpty, isNYE { flow.title = autoName }
+        // A name you typed is what you'll know the night by when you compare it with others.
+        guard !flow.title.isEmpty else {
+            naming = true
+            nameFocused = true
+            return
+        }
         flow.phase = "rank"
     }
 

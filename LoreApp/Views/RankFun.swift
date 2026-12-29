@@ -827,6 +827,8 @@ struct RankCompareView: View {
     let question: String
     let nightChip: RankNightBandChip?
     let canUndo: Bool
+    /// Over the new card: "tonight". Nothing on a night from months ago.
+    var newTag: String? = "tonight"
     let onPick: (Bool) -> Void
     let onSkip: () -> Void
     let onTooTough: () -> Void
@@ -855,8 +857,8 @@ struct RankCompareView: View {
 
     private func side(_ card: RankCardModel, isNew: Bool) -> FaceOffSide {
         // The photo's "tonight" badge; a night's card says it nowhere else.
-        let saysTonight = isNew && card.isNight && card.title != "Tonight"
-        return FaceOffSide(card: card, tag: isNew ? "tonight" : nil, spoken: card.spokenLabel,
+        let saysTonight = newTag != nil && isNew && card.isNight && card.title != "Tonight"
+        return FaceOffSide(card: card, tag: isNew ? newTag : nil, spoken: card.spokenLabel,
                            spokenValue: saysTonight ? "tonight" : "",
                            // Simulator tests pick a side by this (LoreAppUITests).
                            identifier: isNew ? "rank.compare.new" : "rank.compare.other")

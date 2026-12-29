@@ -211,7 +211,7 @@ struct ProfileView: View {
                         Image(uiImage: pending).resizable().scaledToFill()
                             .frame(width: 46, height: 46).clipShape(Circle())
                     } else {
-                        FaceliftTileAvatar(initial: avatarInitial, photoURL: shownAvatarURL)
+                        FaceliftTileAvatar(initial: avatarInitial, photoURL: shownAvatarURL, nameFont: ownNameChoice)
                     }
                 }
                 .ambassadorSeal(isAmbassador)
@@ -251,6 +251,9 @@ struct ProfileView: View {
                     .font(Facelift.Fonts.meta).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .tabSkyScrim()
+            }
+            if let missing = missingDetails {
+                ProfileDetailsRow(missing: missing) { FaceliftHaptics.play(.open); showEdit = true }
             }
             if foundNightsWaiting > 0, let onAddPastNights {
                 FoundNightsRow(count: foundNightsWaiting, action: onAddPastNights)
@@ -340,6 +343,13 @@ struct ProfileView: View {
         // Straight from sign-up: the name just typed, not the @handle while the profile loads.
         let typed = FirstRunName.kept
         return profile.loaded || typed.isEmpty ? auth.currentUsername : typed
+    }
+
+    /// What friends would need to know it's you: a photo, a last name. Nil when it's all there, and
+    /// until your profile has loaded.
+    private var missingDetails: ProfileMissing? {
+        guard fixture == nil, profile.loaded, profile.pendingAvatar == nil else { return nil }
+        return ProfileMissing(displayName: profile.displayName, hasPhoto: !(profile.avatarUrl ?? "").isEmpty)
     }
 
     private var handle: String { fixture?.username ?? auth.currentUsername }

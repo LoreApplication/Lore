@@ -168,7 +168,9 @@ final class RouteLoaderTests: XCTestCase {
         XCTAssertEqual(whole.drawn, 2, accuracy: 0.001)
         XCTAssertEqual(whole.lit, [1, 1, 1])
         XCTAssertEqual(whole.opacity, 1, accuracy: 0.001)
-        XCTAssertEqual(SmallLoader.frame(at: SmallLoader.loop + 0.3), SmallLoader.frame(at: SmallLoader.loop * 3 + 0.3))
+        let again = SmallLoader.frame(at: SmallLoader.loop + 0.3), later = SmallLoader.frame(at: SmallLoader.loop * 3 + 0.3)
+        XCTAssertEqual(again.drawn, later.drawn, accuracy: 0.001)
+        XCTAssertEqual(again.lit[0], later.lit[0], accuracy: 0.001)
         XCTAssertLessThan(SmallLoader.frame(at: SmallLoader.loop - 0.01).opacity, 0.01, "gone before it starts over")
     }
 

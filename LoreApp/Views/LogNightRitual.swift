@@ -1094,12 +1094,13 @@ struct LNNightChoices: View {
     }
 }
 
-/// The night's name on Log a night: one quiet line with a pencil. A tap anywhere on it types. The
-/// night's automatic name only stands in for yours, so typing replaces it; a name of your own gets a
-/// clear button while it's being edited.
+/// The night's name on Log a night: one quiet line with a pencil. A tap anywhere on it types. With no
+/// name yet it asks for one, and the night isn't ranked without it; a name gets a clear button while
+/// it's being edited.
 struct LNNightNameField: View {
     @Binding var title: String
-    let autoName: String
+    /// The name the night has with nothing typed ("New Year's Eve"). Nil asks for one.
+    var givenName: String? = nil
     @FocusState.Binding var focused: Bool
     /// The name is being changed: its suggestions show.
     @Binding var naming: Bool
@@ -1109,7 +1110,7 @@ struct LNNightNameField: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 ZStack(alignment: .topLeading) {
-                    automaticName
+                    standIn
                     field
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1139,20 +1140,19 @@ struct LNNightNameField: View {
                 if t.contains("\n") { title = singleLineText(t); focused = false }
             }
             .accessibilityLabel("Name the night")
-            .accessibilityHint(title.isEmpty ? "Saved as \(autoName) if you leave it empty" : "")
+            .accessibilityHint(title.isEmpty && givenName == nil ? NightNameField.question : "")
             // Simulator tests find the field by this (LoreAppUITests).
             .accessibilityIdentifier("night.name")
     }
 
-    /// The automatic name where yours will go, while there's none. Not the field's own prompt: that
-    /// stays on one line and cut "Noah's Saturday night" off beside the pencil. It steps back once
-    /// you're typing, so it never looks like text to delete.
+    /// The question where your name will go, while there's none. Not the field's own prompt: that
+    /// stays on one line and cut it off beside the pencil.
     @ViewBuilder
-    private var automaticName: some View {
+    private var standIn: some View {
         if title.isEmpty {
-            Text(autoName)
+            Text(givenName ?? NightNameField.question)
                 .lnSerif(size).tracking(-0.02 * size)
-                .foregroundColor(focused ? LN.text2.opacity(0.6) : LN.text)
+                .foregroundColor(givenName != nil && !focused ? LN.text : LN.text2)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .allowsHitTesting(false)
@@ -1886,7 +1886,8 @@ struct AddStopSheet: View {
         let names = Set(stops.map { $0.name.lowercased() })
         func pick(_ s: StopDraft?) async -> [DraftPlaceCandidate] {
             guard let s, let lat = s.latitude, let lon = s.longitude else { return [] }
-            let found = await nearbyPlaces(latitude: lat, longitude: lon, radius: 300)
+            let found = StadiumGrounds.withoutStands(await nearbyPlaces(latitude: lat, longitude: lon, radius: 300),
+                                                     latitude: lat, longitude: lon)
             return Array(found.filter { !names.contains($0.name.lowercased()) && $0.category != .other }.prefix(2))
         }
         before = await pick(ordered.first)

@@ -355,6 +355,31 @@ struct ImportCard: Equatable, Identifiable {
 
     func isChecked(_ id: String) -> Bool { !unchecked.contains(id) }
 
+    /// Whether the photo goes up with the night: checked, and one of the few its stop has room for.
+    func isAdded(_ id: String) -> Bool {
+        stops.first { $0.photoIds.contains(id) }.map { addedPhotoIds($0).contains(id) } ?? false
+    }
+
+    /// A tap on one of the night's photos: leaves it out, or puts it back. On a stop with more photos
+    /// than it takes, the ones shown as in are the ones that go, so from the first tap on they're the
+    /// only ones checked. False when there's no room for another.
+    @discardableResult
+    mutating func tapPhoto(_ id: String) -> Bool {
+        guard let stop = stops.first(where: { $0.photoIds.contains(id) }) else { return false }
+        let added = addedPhotoIds(stop)
+        if added.contains(id) {
+            unchecked.formUnion(stop.photoIds.filter { !added.contains($0) })
+            unchecked.insert(id)
+            return true
+        }
+        guard added.count < NightDraftRules.maxPhotosPerStop else { return false }
+        unchecked.remove(id)
+        return true
+    }
+
+    /// A stop has more photos than go up with it.
+    var hasSpareRoomLimit: Bool { stops.contains { $0.photoIds.count > NightDraftRules.maxPhotosPerStop } }
+
     /// The stop's photos that go up with the night: the checked ones, up to the stop photo cap
     /// (`NightDraftRules.maxPhotosPerStop`), spread across the stay.
     func addedPhotoIds(_ stop: MatchedStop) -> [String] {
@@ -897,7 +922,7 @@ final class NightImportModel: ObservableObject {
         if let stop = asked[id] { feedback?.forget(stop) }
     }
     func setTake(_ id: String, _ take: Bucket?) { edit { $0.setTake(id, take) } }
-    func togglePhoto(_ id: String) { edit { $0.togglePhoto(id) } }
+    func togglePhoto(_ id: String) { edit { $0.tapPhoto(id) } }
     func setTime(_ id: String, _ minutes: Int) { edit { $0.setTime(id, minutes) } }
     func addPlace(_ place: StopDraft) { edit { $0.add(place) } }
     func setOnlyMe(_ on: Bool) { edit { $0.onlyMe = on } }

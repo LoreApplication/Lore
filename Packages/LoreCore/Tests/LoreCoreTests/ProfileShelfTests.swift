@@ -49,10 +49,10 @@ final class ProfileShelfTests: XCTestCase {
     func testAHandfulThenAllNights() {
         let ranked = (1...200).map { "n\($0)" }
         XCTAssertEqual(rows(ranked, top: "n1", lately: ["n9", "n40", "n2"]),
-                       TopRows(nightIds: ["n2", "n3", "n4", "n5"], hasMore: true))
+                       TopRows(nightIds: ["n2", "n3"], hasMore: true))
         // Exactly the top 5: nothing more to open.
         XCTAssertEqual(rows(Array(ranked.prefix(5)), top: "N1", lately: ["n5"]),
-                       TopRows(nightIds: ["n2", "n3", "n4", "n5"], hasMore: false))
+                       TopRows(nightIds: ["n2", "n3"], hasMore: true))
     }
 
     func testNothingIsShownTwiceOnANewAccount() {
@@ -73,10 +73,10 @@ final class ProfileShelfTests: XCTestCase {
         let ranked = (1...30).map { "n\($0)" }
         // Far down the ranking: after the handful, in ranking order.
         XCTAssertEqual(rows(ranked, top: "n1", landed: "N20"),
-                       TopRows(nightIds: ["n2", "n3", "n4", "n5", "n20"], hasMore: true))
+                       TopRows(nightIds: ["n2", "n3", "n20"], hasMore: true))
         // Already there, or the big card: no extra row.
-        XCTAssertEqual(rows(ranked, top: "n1", landed: "n3").nightIds, ["n2", "n3", "n4", "n5"])
-        XCTAssertEqual(rows(ranked, top: "n1", landed: "n1").nightIds, ["n2", "n3", "n4", "n5"])
+        XCTAssertEqual(rows(ranked, top: "n1", landed: "n3").nightIds, ["n2", "n3"])
+        XCTAssertEqual(rows(ranked, top: "n1", landed: "n1").nightIds, ["n2", "n3"])
         // A new account's Lately stands alone and shows it.
         XCTAssertEqual(rows(["a", "b"], top: "a", lately: ["b"], landed: "b").nightIds, [])
         // The #1 is hidden and the new night took its place: your own page still shows it.

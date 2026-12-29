@@ -1062,6 +1062,28 @@ struct FoundNightsRow: View {
     }
 }
 
+/// On your own profile while it has no photo or no last name (`ProfileMissing`). Opens Edit profile.
+struct ProfileDetailsRow: View {
+    let missing: ProfileMissing
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(missing.title).font(.system(.subheadline, weight: .semibold)).foregroundColor(PermStyle.text)
+                Text(ProfileMissing.detail).font(Facelift.Fonts.mono(11.5, relativeTo: .caption))
+                    .foregroundColor(PermStyle.text2)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            PermPill(title: ProfileMissing.action, action: action)
+        }
+        .padding(.leading, 18).padding(.trailing, 10).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(PermStyle.card))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(PermStyle.glassline))
+    }
+}
+
 /// At the bottom of your own profile after "Start fresh": the nights that were found, or the look
 /// that wasn't taken. Opens the found page again. Its x puts it away for good.
 struct PastNightsRow: View {

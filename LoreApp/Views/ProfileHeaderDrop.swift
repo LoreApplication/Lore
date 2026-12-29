@@ -173,7 +173,7 @@ struct ProfileHeaderPinned: View {
 
     private var card: some View {
         HStack(spacing: 10) {
-            FaceliftTileAvatar(initial: info.initial, photoURL: info.photoURL)
+            FaceliftTileAvatar(initial: info.initial, photoURL: info.photoURL, nameFont: info.nameFont)
                 .scaleEffect(34.0 / 46.0)
                 .frame(width: 34, height: 34)
             words

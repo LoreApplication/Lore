@@ -87,28 +87,44 @@ struct RankStepView: View {
                             onLink: { session.rankEveryStop() },
                             onPick: { b in
                                 guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                                FaceliftHaptics.answer()
                                 session.beginSearch(b)
                             }
                         )
                     }
 
-                    if session.mode == "compare", let cards = session.compareCards() {
+                    if let cards = session.faceOff() {
+                        // The same two photos to tap as on a night you log yourself.
+                        RankCompareView(newCard: cards.new, oppCard: cards.other, chip: nil,
+                                        question: session.stage == "venue" ? RankFunCopy.compareQuestion : RankFunCopy.nightQuestion,
+                                        nightChip: nil, canUndo: session.canUndo, newTag: nil,
+                                        onPick: { session.answerCompare(newIsBetter: $0) },
+                                        onSkip: { session.skipCompare() }, onTooTough: { session.tooTough() },
+                                        onUndo: { session.undoCompare() })
+                            .id("\(session.curId)-\(session.revision)")
+                            // It has its own edges.
+                            .padding(.horizontal, -LN.edge)
+                    } else if session.mode == "compare", let cards = session.compareCards() {
                         CompareCardView(newCard: cards.newCard, oppCard: cards.oppCard,
                                         canUndo: session.canUndo,
                                         onUndo: { session.undoCompare() },
                                         onSkip: {
                                             guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                                            FaceliftHaptics.selection()
                                             session.skipCompare()
                                         },
                                         onTooTough: {
                                             guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                                            FaceliftHaptics.selection()
                                             session.tooTough()
                                         }) { newWins in
                             guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                            FaceliftHaptics.answer()
                             session.answerCompare(newIsBetter: newWins)
                         }
                     }
                 }
+                .task { await session.loadPhotos() }
             }
         }
         // The session ranks a copy of model.db; a library load waits until this closes.
@@ -214,7 +230,7 @@ struct RankStepView: View {
     static let rankEveryStopAction = "Rank every stop"
 
     private var triageHint: String? {
-        if session.oneTake { return session.sameTakeNote }
+        if session.oneTake { return session.stage == "venue" ? nil : session.sameTakeNote }
         guard session.mode == "eveningTriage", !session.newStops.isEmpty else { return nil }
         return session.stopScoresVisible
             ? "Its stops average \(String(format: "%.1f", session.agg)) — but a night is more than its parts."

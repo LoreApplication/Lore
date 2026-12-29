@@ -20,9 +20,9 @@ Lore notifies you when someone follows you, when someone you follow logs a night
 
 | Event | Who is notified | What they see |
 |---|---|---|
-| A night is logged | Everyone who follows the person who logged it | **maya logged a night** / WV Holiday Bar Crawl |
+| A night is logged | Everyone who follows the person who logged it. A ranked copy of a shared night skips people who are on that night. | **maya logged a night** / WV Holiday Bar Crawl |
 | Someone is tagged | The tagged person, if they can open the night, whether or not they follow the tagger. Once per person per night. The name is the night's creator. | **maya tagged you in a night** / WV Holiday Bar Crawl |
-| Someone on a shared night ranks it | The other people on that night, once per ranker. Not again if they re-rank. | **sam gave their take, what's yours?** if you have not ranked it; **sam gave their take** if you have |
+| Someone on a shared night ranks it | The other people on that night, once, and only when another participant ranks. The creator ranking their own night sends no rank push. | **sam gave their take, what's yours?** if you have not ranked it; **sam gave their take** if you have |
 | Someone follows you | The person who was followed | **maya followed you** |
 | Someone asks to follow a private account | The private account | **maya asked to follow you** |
 | A report is filed (once turned on) | Only the accounts you choose, never anyone else | **Lore** / A report is waiting. [How to turn it on](report-block.md#get-told-when-a-report-arrives) |
@@ -30,6 +30,7 @@ Lore notifies you when someone follows you, when someone you follow logs a night
 Rules (they live in the SQL functions, so a forged call can't invent a notification):
 - **Who a push is about.** A friend-night push is about someone the recipient follows. A tag push goes to the tagged person when they can open the night, even if they do not follow the tagger. On a private account, a tagged person who does not follow the owner cannot open the night, and gets no tag push. Night visibility is unchanged.
 - **One ask.** The rank push asks someone who has not ranked the night. The manual verdict nudge skips anyone that rank push already asked, so the same person is not asked twice. The nudge is still there for someone the rank push did not ask.
+- **One push for a rank.** People on the shared night get the rank push, not also "logged a night" or the nightly digest for that ranked copy. Followers who were not on the night still get the friend-night push. The creator ranking their own night sends no rank push: logging already ranks it, and tagged people already get the tag push. A later rank by the creator is the same night they were told about, so it stays quiet too.
 - **Never about yourself.** The owner is excluded from their own night, and nobody gets a notification for tagging themselves.
 - **At most 5 new-night pushes per author in an hour, and 10 in 24 hours** (`20261222140000_rate_limits_and_scaling.sql`, once applied). Later nights still show in the feed. The two numbers are `night_push_hourly_cap` and `night_push_daily_cap` in `algo_params`; tag pushes aren't part of it.
 - **Blocks:**

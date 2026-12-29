@@ -16,7 +16,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local lock_timeout = '5s';
 
-select plan(40);
+select plan(45);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('00000000-0000-4000-a000-000000f1' || lpad(n::text, 4, '0'))::uuid;
@@ -208,7 +208,7 @@ insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
 select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(6))),
           0, 'the night''s owner is not told they were tagged');
 
--- Friend-night targets are unchanged: this migration does not add that push.
+-- Friend-night targets stay for a night that is not a ranked copy.
 select ok(to_regprocedure('public.push_targets_for_night(uuid)') is not null,
           'push_targets_for_night is still there');
 
@@ -220,6 +220,18 @@ insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
 select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(7))),
           0, 'tagging Sam again on the same night stays quiet');
 
+-- The creator ranking their own night, including a later rank, sends no rank push.
+select is((select count(*)::int from public.rank_takes
+           where night_id = pg_temp.n(1) and ranker_id = pg_temp.u(1)),
+          0, 'the creator ranking their own night records no take');
+insert into public.nights (id, user_id, title, person, date, visibility)
+values (pg_temp.n(6), pg_temp.u(1), 'Later rank', '', '2026-12-24', 'public');
+insert into public.night_tags (id, night_id, tagged_user_id, tagged_by)
+values (pg_temp.t(10), pg_temp.n(6), pg_temp.u(2), pg_temp.u(1));
+update public.nights set bucket = 'fine', rank_index = 2 where id = pg_temp.n(6);
+select is((select count(*)::int from public.rank_takes where night_id = pg_temp.n(6)),
+          0, 'the creator ranking later still records no take');
+
 -- Rank take. Maya's Friday dinner already tags Sam. Alex is tagged too.
 -- Sam ranks a copy. Alex has not ranked it; Maya has.
 insert into public.nights (id, user_id, title, person, date, visibility, tagged_from_night_id)
@@ -228,6 +240,28 @@ update public.nights set bucket = 'fine', rank_index = 1 where id = pg_temp.n(5)
 select is((select count(*)::int from public.rank_takes
            where night_id = pg_temp.n(1) and ranker_id = pg_temp.u(2)),
           1, 'ranking a shared night records one take');
+
+-- People on the shared night do not also get "logged a night" for that copy.
+-- A follower who was not on the night still does.
+insert into public.follows (follower_id, following_id) values
+  (pg_temp.u(3), pg_temp.u(2)),
+  (pg_temp.u(4), pg_temp.u(2));
+select is((select count(*)::int from public.push_targets_for_night(pg_temp.n(5))
+           where user_id in (pg_temp.u(1), pg_temp.u(3))),
+          0, 'people on the shared night get no friend-night push for the copy');
+select is((select count(*)::int from public.push_targets_for_night(pg_temp.n(5))
+           where user_id = pg_temp.u(4)),
+          1, 'a follower outside the night still gets the friend-night push');
+
+-- A contribution on the copy is not digested to someone on the shared night.
+insert into public.night_tags (night_id, tagged_user_id, tagged_by)
+values (pg_temp.n(5), pg_temp.u(3), pg_temp.u(2));
+insert into public.night_photos (night_id, user_id, url)
+values (pg_temp.n(5), pg_temp.u(3), 'https://example.invalid/copy.jpg');
+select is((select count(*)::int from public.push_targets_for_shared_night_digest(
+             now() - interval '1 hour', now() + interval '1 hour')
+           where night_id = pg_temp.n(5) and user_id = pg_temp.u(2)),
+          0, 'the digest skips a ranked copy for someone on the shared night');
 select is((select count(*)::int from public.push_targets_for_rank_take(
              (select id from public.rank_takes where night_id = pg_temp.n(1) and ranker_id = pg_temp.u(2)))
            where user_id = pg_temp.u(3) and not has_ranked),

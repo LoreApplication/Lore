@@ -3,8 +3,9 @@
 -- NOT APPLIED. Ben applies by hand. Safe to apply before push-notify is
 -- redeployed: the live function ignores inserts into follows and
 -- follow_requests. Safe to run again. 1.0 keeps working: no existing
--- function signature the app calls changes, and push_targets_for_night
--- is left as it is (a friend's new night is not a new notification here).
+-- function signature the app calls changes. push_targets_for_night keeps
+-- its signature; a ranked copy no longer sends the friend-night push to
+-- people who are on that shared night.
 --
 -- What it adds
 --   * A push when someone follows you, and when someone asks to follow a
@@ -15,10 +16,14 @@
 --     per night. The push names the night's creator. Tags added after
 --     the night was saved still notify. A later tag of the same person
 --     on the same night does not.
---   * Rank pushes: when someone on a shared night ranks it, the other
---     people on that night hear once. Re-ranking stays quiet. A person
---     who has not ranked it is asked once; the manual verdict nudge
---     then skips them, so the same ask is not sent twice.
+--   * Rank pushes: only when another participant ranks the shared night,
+--     not when the creator ranks their own night. The other people on
+--     that night hear once. Re-ranking stays quiet. A person who has
+--     not ranked it is asked once; the manual verdict nudge then skips
+--     them, so the same ask is not sent twice.
+--   * A ranked copy still sends the usual friend-night push to followers
+--     who are not on that shared night. People who are on the night get
+--     the rank push only, and the nightly digest skips that copy for them.
 --   * Blocks: a follow or a tag across a block never happens, and the
 --     target functions also refuse a pair that is blocked.
 --
@@ -472,10 +477,15 @@ begin
   if not v_ranked or v_was then
     return new;
   end if;
-  v_night := coalesce(new.tagged_from_night_id, new.id);
-  -- A copy points at the shared night. The ranker has to be on that night.
-  if new.tagged_from_night_id is not null
-     and not exists (
+  -- The creator ranking their own night is part of logging it, or a later
+  -- rank of a night people were already told about. Only another
+  -- participant's copy sends a rank push.
+  if new.tagged_from_night_id is null then
+    return new;
+  end if;
+  v_night := new.tagged_from_night_id;
+  -- The ranker has to be on that night.
+  if not exists (
        select 1 from public.nights n
        where n.id = v_night
          and (n.user_id = new.user_id
@@ -639,6 +649,174 @@ begin
   end if;
 end $$;
 
+-- Same friend-night push as 20261222140000, except a ranked copy does not
+-- go to someone who is on the shared night. Those people get the rank push.
+-- Followers who are not on the night still hear "logged a night".
+create or replace function public.push_targets_for_night(p_night_id uuid)
+returns table (user_id uuid, token text, environment text,
+               actor text, night_id uuid, night_title text)
+language plpgsql
+volatile
+security definer
+set search_path = pg_catalog, public
+as $body$
+#variable_conflict use_column
+declare
+  v_author uuid;
+  v_logged boolean;
+  v_rows   bigint;
+begin
+  select n.user_id into v_author
+  from public.nights n
+  where n.id = p_night_id
+    and n.visibility = 'public'
+    and not lore_private.push_night_is_quiet(n.id);
+  if v_author is null then
+    return;
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('lore.night_push:' || v_author::text, 0));
+  v_logged := exists (select 1 from lore_private.night_push_log l where l.night_id = p_night_id);
+  if not v_logged and exists (
+       select 1
+       from lore_private.night_push_log l
+       where l.author_id = v_author and l.pushed_at > now() - interval '24 hours'
+       having count(*) >= lore_private.param('night_push_daily_cap', 10)
+           or count(*) filter (where l.pushed_at > now() - interval '1 hour')
+              >= lore_private.param('night_push_hourly_cap', 5)) then
+    return;
+  end if;
+
+  return query
+    select distinct d.user_id, d.token, d.environment,
+           u.username::text, n.id, n.title::text
+    from public.nights n
+    join public.users u on u.id = n.user_id
+    join public.follows f on f.following_id = n.user_id
+                         and f.follower_id <> n.user_id
+    cross join lateral (
+      select t.user_id, t.token, t.environment
+      from public.device_tokens t
+      where t.user_id = f.follower_id
+      order by t.updated_at desc
+      limit 5
+    ) d
+    where n.id = p_night_id
+      and n.visibility = 'public'
+      and not exists (select 1
+                      from public.night_tags g
+                      where g.night_id = n.id
+                        and g.tagged_user_id = f.follower_id)
+      and not exists (
+        select 1
+        from public.nights src
+        where src.id = n.tagged_from_night_id
+          and (src.user_id = f.follower_id
+               or exists (select 1 from public.night_tags g
+                          where g.night_id = src.id
+                            and g.tagged_user_id = f.follower_id))
+      );
+  get diagnostics v_rows = row_count;
+
+  if v_rows > 0 and not v_logged then
+    insert into lore_private.night_push_log (author_id, night_id) values (v_author, p_night_id);
+    delete from lore_private.night_push_log l
+    where l.author_id = v_author and l.pushed_at < now() - interval '2 days';
+  end if;
+end
+$body$;
+
+revoke execute on function public.push_targets_for_night(uuid) from public, anon, authenticated;
+grant execute on function public.push_targets_for_night(uuid) to service_role;
+
+-- Same digest as 20261214142805, except a ranked copy is not digested to
+-- someone who is on the shared night. They already get the rank push.
+create or replace function public.push_targets_for_shared_night_digest(p_since timestamptz,
+                                                                      p_until timestamptz)
+returns table (user_id uuid, token text, environment text, actor text, night_id uuid,
+               night_title text, photos integer, lines integer, stops integer, others integer,
+               more_nights integer)
+language sql
+stable
+security definer
+set search_path = pg_catalog, public
+as $$
+  with added as (
+    select p.night_id, p.user_id as author, p.created_at, 'photo'::text as kind
+    from public.night_photos p
+    join public.nights n on n.id = p.night_id
+    where p.created_at >= p_since and p.created_at < p_until and p.user_id <> n.user_id
+    union all
+    select l.night_id, l.user_id, l.updated_at, 'line' from public.night_lines l
+    where l.updated_at >= p_since and l.updated_at < p_until
+    union all
+    select s.night_id, s.user_id, s.created_at, 'stop' from public.night_stop_additions s
+    where s.created_at >= p_since and s.created_at < p_until
+  ),
+  valid as (
+    select a.* from added a
+    where lore_private.shared_night_role(a.night_id, a.author) is not null
+  ),
+  recipients as (
+    select distinct v.night_id, r.uid
+    from (select distinct night_id from valid) v
+    cross join lateral (
+      select n.user_id as uid from public.nights n where n.id = v.night_id
+      union
+      select t.tagged_user_id from public.night_tags t where t.night_id = v.night_id
+    ) r
+    where lore_private.shared_night_role(v.night_id, r.uid) is not null
+      and lore_private.shared_night_can_read(v.night_id, r.uid)
+  ),
+  per_night as (
+    select r.uid, r.night_id,
+           count(*) filter (where a.kind = 'photo')::int as photos,
+           count(*) filter (where a.kind = 'line')::int as lines,
+           count(*) filter (where a.kind = 'stop')::int as stops,
+           count(*)::int as total,
+           (array_agg(a.author order by a.created_at))[1] as first_author,
+           count(distinct a.author)::int as authors
+    from recipients r
+    join valid a on a.night_id = r.night_id
+                and a.author <> r.uid
+                and not lore_private.block_between(a.author, r.uid)
+    group by r.uid, r.night_id
+  ),
+  ranked as (
+    select pn.*,
+           row_number() over (partition by pn.uid order by pn.total desc, pn.night_id) as pos,
+           count(*) over (partition by pn.uid) as nights
+    from per_night pn
+  )
+  select d.user_id, d.token, d.environment,
+         split_part(lore_private.shared_night_name(k.first_author), ' ', 1),
+         k.night_id, n.title::text, k.photos, k.lines, k.stops,
+         k.authors - 1, (k.nights - 1)::int
+  from ranked k
+  join public.nights n on n.id = k.night_id
+  cross join lateral (
+    select t.user_id, t.token, t.environment
+    from public.device_tokens t
+    where t.user_id = k.uid
+    order by t.updated_at desc
+    limit 5
+  ) d
+  where k.pos = 1
+    and not exists (
+      select 1
+      from public.nights src
+      where src.id = n.tagged_from_night_id
+        and (src.user_id = k.uid
+             or exists (select 1 from public.night_tags g
+                        where g.night_id = src.id and g.tagged_user_id = k.uid))
+    )
+$$;
+
+revoke all on function public.push_targets_for_shared_night_digest(timestamptz, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.push_targets_for_shared_night_digest(timestamptz, timestamptz)
+  to service_role;
+
 -- Self-test (writes nothing).
 do $$
 declare
@@ -648,7 +826,9 @@ begin
     'public.push_targets_for_tag(uuid)',
     'public.push_targets_for_follow(uuid,uuid)',
     'public.push_targets_for_follow_request(uuid,uuid)',
-    'public.push_targets_for_rank_take(uuid)'
+    'public.push_targets_for_rank_take(uuid)',
+    'public.push_targets_for_night(uuid)',
+    'public.push_targets_for_shared_night_digest(timestamp with time zone, timestamp with time zone)'
   ] loop
     if has_function_privilege('anon', f, 'EXECUTE')
        or has_function_privilege('authenticated', f, 'EXECUTE') then

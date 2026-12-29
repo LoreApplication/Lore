@@ -2374,9 +2374,7 @@ struct ListsShotScreen: View {
                 .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)
                 .onAppear { model.db = ListsShots.database }
         } else if name == "lists-rerank-dark" {
-            RerankView(target: .stop("ls2"), model: model, isPresented: .constant(true))
-                .preferredColorScheme(.dark)
-                .onAppear { model.db = ListsShots.database }
+            ListsRerankShot()
         } else {
             tab
         }
@@ -2402,6 +2400,23 @@ struct ListsShotScreen: View {
             }
             model.db = db
         }
+    }
+}
+
+/// The re-rank sheet for Employees Only, opened the way a long press on Lists does.
+/// The database is set before the sheet is built: `RerankView` copies it at init.
+private struct ListsRerankShot: View {
+    @StateObject private var model: AppModel
+
+    init() {
+        let model = AppModel()
+        model.db = ListsShots.database
+        _model = StateObject(wrappedValue: model)
+    }
+
+    var body: some View {
+        RerankView(target: .stop("ls2"), model: model, isPresented: .constant(true))
+            .preferredColorScheme(.dark)
     }
 }
 

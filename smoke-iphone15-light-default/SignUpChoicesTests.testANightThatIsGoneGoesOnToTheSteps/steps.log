@@ -1,0 +1,99 @@
+  801.0s start SignUpChoicesTests.testANightThatIsGoneGoesOnToTheSteps cell=smoke-iphone15-light-default
+  816.7s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  837.9s tap field 
+  839.7s type "Riley"
+  843.2s tap Continue
+  846.2s tap field you@email.com
+  847.9s type "riley@fake.lore"
+  851.2s tap field Password
+  852.7s type "lorefake1"
+  854.4s tap Sign up
+  856.1s tap I'm 18 or older
+  895.4s FAIL: Timed out after 30 s waiting for what happened to the night
+  895.5s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  1 id= "Step 2 of 6" @155,82
+  48 id= "Make it yours" @24,122
+  48 id= "The font and color you see on your profile. Change them anytime." @24,172
+  1 id= "Your profile: Riley, Glam, Dusk" @24,118
+  48 id= "R" @61,268
+  48 id= "Riley" @46,331
+  48 id= "@riley" @46,395
+  48 id= "name font" @24,458
+  9 id= "Classic" @24,484
+  9 id= "Riley, Classic" @24,484
+  48 id= "Riley" @50,494
+  48 id= "Classic" @54,531
+  9 id= "Glam" @145,484
+  9 id= "Riley, Glam" @145,484
+  48 id= "Riley" @171,494
+  48 id= "Glam" @186,532
+  9 id= "Clean" @266,484
+  9 id= "Riley, Clean" @266,484
+  48 id= "Riley" @299,497
+  48 id= "Clean" @304,528
+  9 id= "Headline" @24,568
+  9 id= "Riley, Headline" @24,568
+  48 id= "Riley" @49,578
+  48 id= "Headline" @50,615
+  9 id= "Scribble" @145,568
+  9 id= "Riley, Scribble" @145,568
+  48 id= "Riley" @179,579
+  48 id= "Scribble" @172,615
+  9 id= "Loud" @266,568
+  9 id= "Riley, Loud" @266,568
+  48 id= "Riley" @287,583
+  48 id= "Loud" @307,611
+  48 id= "color · Dusk" @24,666
+  9 id= "Dusk" @29,696
+  9 id= "Sorbet" @87,696
+  9 id= "Lagoon" @145,696
+  9 id= "Meadow" @203,696
+  1 id= "Vertical scroll bar, 2 pages" @369,110
+  1 id= "Vertical scroll bar, 2 pages" @369,110
+  9 id=firstRun.next "Looks good" @24,770
+  897.3s screenshot failure
+  897.4s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Step 2 of 6" @155,82
+  48 id= "Make it yours" @24,122
+  48 id= "The font and color you see on your profile. Change them anytime." @24,172
+  1 id= "Your profile: Riley, Glam, Dusk" @24,118
+  48 id= "R" @61,268
+  48 id= "Riley" @46,331
+  48 id= "@riley" @46,395
+  48 id= "name font" @24,458
+  9 id= "Classic" @24,484
+  9 id= "Riley, Classic" @24,484
+  48 id= "Riley" @50,494
+  48 id= "Classic" @54,531
+  9 id= "Glam" @145,484
+  9 id= "Riley, Glam" @145,484
+  48 id= "Riley" @171,494
+  48 id= "Glam" @186,532
+  9 id= "Clean" @266,484
+  9 id= "Riley, Clean" @266,484
+  48 id= "Riley" @299,497
+  48 id= "Clean" @304,528
+  9 id= "Headline" @24,568
+  9 id= "Riley, Headline" @24,568
+  48 id= "Riley" @49,578
+  48 id= "Headline" @50,615
+  9 id= "Scribble" @145,568
+  9 id= "Riley, Scribble" @145,568
+  48 id= "Riley" @179,579
+  48 id= "Scribble" @172,615
+  9 id= "Loud" @266,568
+  9 id= "Riley, Loud" @266,568
+  48 id= "Riley" @287,583
+  48 id= "Loud" @307,611
+  48 id= "color · Dusk" @24,666
+  9 id= "Dusk" @29,696
+  9 id= "Sorbet" @87,696
+  9 id= "Lagoon" @145,696
+  9 id= "Meadow" @203,696
+  1 id= "Vertical scroll bar, 2 pages" @369,110
+  1 id= "Vertical scroll bar, 2 pages" @369,110
+  9 id=firstRun.next "Looks good" @24,770
+  897.4s FAILED
+  897.4s app_errors reported by the app: 14

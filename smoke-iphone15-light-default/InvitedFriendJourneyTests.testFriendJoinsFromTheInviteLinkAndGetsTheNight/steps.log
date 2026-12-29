@@ -1,0 +1,179 @@
+    1.5s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=smoke-iphone15-light-default
+   60.4s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -LoreFakeContacts Sam Okafor:+12125550177
+   74.9s tap + Log a night
+   86.2s tap Add a stop
+   94.0s slow: 7.7 s found field "log.stopSearch"
+  107.1s tap field Search a place
+  111.7s type "Dante"
+  120.8s tap add stop Dante
+  127.7s tap field Name the night
+  129.9s type "West Village crawl"
+  138.6s tap Add a stop
+  143.2s tap field Search a place
+  146.1s type "Bar Pisellino"
+  151.6s tap add stop Bar Pisellino
+  153.1s probe noah-night: 76 elements, snapshot 0.2 s
+  154.1s screenshot 01-noah-night
+  158.7s tap Rank this night
+  163.3s tap gut take rank.bucket.loved
+  167.8s tap gut take rank.bucket.loved
+  173.6s tap compare rank.compare.new
+  180.0s tap compare rank.compare.new
+  194.8s tap compare rank.compare.new
+  195.6s ranking done after 5 answers
+  197.1s reveal: #1, of your 3 nights, Great night, New #1 night
+  200.3s tap Done
+  211.5s tap Search for someone
+  216.6s tap field Search people
+  218.5s type "Sam"
+  223.0s tap Sam Okafor from Your contacts
+  226.6s probe noah-who-was-there: 51 elements, snapshot 0.3 s
+  227.0s screenshot 02-noah-who-was-there
+  229.3s tap Save
+  230.7s probe noah-send-the-night: 30 elements, snapshot 0.1 s
+  231.1s screenshot 03-noah-send-the-night
+  234.0s tap Send the night to Sam
+  234.0s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=67557425d0dcf26411b548de9d25d246#from=Noah&title=West%20Village%20crawl&when=2026-12-28
+  234.0s invite link: code NOAHFAKE9, token 675574…
+  245.5s share sheet: Copy
+  281.2s probe noah-after-sending: 68 elements, snapshot 2.3 s
+  281.7s screenshot 04-noah-after-sending
+  316.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  330.7s open lore://invite/NOAHFAKE9?t=67557425d0dcf2…
+  339.9s tap field 
+  342.2s type "Sam"
+  345.7s tap field Username
+  349.6s type "samokafor"
+  353.8s tap Continue
+  355.1s probe sam-sign-up-from-link: 35 elements, snapshot 0.1 s
+  355.3s screenshot 05-sam-sign-up-from-link
+  358.7s tap field you@email.com
+  362.3s type "sam.okafor@fake.lore"
+  369.3s tap field Password
+  371.4s type "lorefake1"
+  374.4s tap Sign up
+  377.1s tap I'm 18 or older
+  382.4s slow: 5.3 s found Noah's night, before anything else
+  383.1s probe sam-night-first: 36 elements, snapshot 0.1 s
+  383.4s screenshot 06-sam-night-first
+  385.6s tap Later
+  401.2s tap a first-run step
+  411.9s tap a first-run step
+  427.0s screen (tabs covered after sign-up):
+  2 id= "Lore" @0,0
+  1 id= "Step 3 of 6" @155,82
+  48 id= "Where do you want to start?" @24,122
+  48 id= "Lore can find your past nights from when and where your photos were taken. Your photos stay on your phone, and Lore asks Apple Maps which spots were bars or restaurants." @24,214
+  1 id= "Vertical scroll bar, 1 page" @369,110
+  1 id= "Vertical scroll bar, 1 page" @369,110
+  9 id=firstRun.next "Look for past nights" @24,722
+  9 id=firstRun.startFresh "Start fresh" @24,784
+  430.1s system alert "“Lore” would like full access to your Photo Library.": tapped Allow Full Access
+  436.4s tap a first-run step
+  446.2s tap a first-run step
+  456.0s tap a first-run step
+  457.8s system alert "“Lore” would like to access your Contacts.": tapped Continue
+  465.9s tap a first-run step
+  469.3s contacts page: tapped Share All 6 Contacts
+  473.1s tap a first-run step
+  481.8s tap a first-run step
+  483.5s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+  488.7s tap a first-run step
+  490.2s system alert "“Lore” Would Like to Send You Notifications": tapped Allow
+  495.0s tap a first-run step
+  512.8s claim shown: Noah added you to a night (sheet)
+  515.0s tap tab feed
+  520.4s probe sam-feed-tagged: 119 elements, snapshot 0.1 s
+  520.8s screenshot 07-sam-feed-tagged
+  524.6s tap add the night (You were there. Add your side →)
+  532.1s probe sam-after-add: 39 elements, snapshot 0.1 s
+  532.5s screenshot 08-sam-after-add
+  537.3s tap gut take rank.bucket.loved
+  542.5s tap gut take rank.bucket.loved
+  548.3s tap compare rank.compare.new
+  548.7s ranking done after 3 answers
+  548.9s probe sam-reveal: 48 elements, snapshot 0.2 s
+  549.3s screenshot 09-sam-reveal
+  551.3s tap Done
+  561.5s slow: 8.7 s scrolling to "tab.profile" Button
+  562.6s tap tab profile
+  564.7s probe sam-nights: 86 elements, snapshot 0.7 s
+  565.1s screenshot 10-sam-nights
+  577.4s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -LoreFakeContacts Sam Okafor:+12125550177
+  577.9s system alert "Allow “Lore” to also use your location even when you are not using the app?": tapped Change to Always Allow
+  585.2s tap tab profile
+  586.7s probe noah-your-people: 112 elements, snapshot 0.2 s
+  587.3s screenshot 11-noah-your-people
+  593.2s revealed "Sam, 1 night together" Button after 1 swipes
+  595.0s tap Sam in Your people
+  599.4s tap View full profile
+  601.4s probe noah-sams-profile: 43 elements, snapshot 0.2 s
+  601.6s screenshot 12-noah-sams-profile
+  604.0s tap Done on Sam's profile
+  610.3s tap Profile's Nights tab
+  614.7s tap West Village crawl on Profile's Nights
+  615.3s screen (the night's page):
+  2 id= "Lore" @0,0
+  48 id= "Mon, Dec 28 · 2 stops · your #1 of 3" @24,142
+  48 id= "West Village crawl" @24,162
+  48 id= "Sky over Bar Pisellino at 8:30 PM: no moon yet, Saturn." @24,201
+  9 id= "You and Sam, #1 for both of you" @24,219
+  48 id= "N" @30,230
+  48 id= "S" @58,230
+  48 id= "You and Sam" @24,219
+  48 id= "#1 for both of you" @90,242
+  9 id=night.audience "Your followers and Sam can see this." @24,295
+  9 id= "Your followers and Sam can see this.  Change" @24,295
+  43 id=eye "Show" @25,312
+  48 id= "Your followers and Sam can see this.  Change" @24,295
+  9 id=night.addPeople "Anyone else? Add people" @16,355
+  9 id= "Anyone else?, Add people" @16,355
+  43 id=plus "Add" @25,372
+  48 id= "Anyone else?" @58,366
+  48 id= "Add people" @320,369
+  48 id= "The route" @24,423
+  48 id= "2 stops" @323,423
+  9 id= "Dante, 7 PM · Dinner" @16,450
+  48 id= "1" @28,461
+  48 id= "Dante" @58,461
+  48 id= "7 PM · Dinner" @28,487
+  9 id= "Bar Pisellino, 8:30 PM · Dinner" @16,524
+  48 id= "2" @28,536
+  48 id= "Bar Pisellino" @58,535
+  48 id= "8:30 PM · Dinner" @28,562
+  9 id=route.addStop "Add a stop" @24,596
+  43 id=plus "Add" @26,612
+  48 id= "Add a stop" @24,596
+  48 id= "the details" @34,670
+  1 id= "When, Mon, Dec 28" @34,698
+  48 id= "when?" @34,698
+  48 id= "Mon, Dec 28" @34,716
+  1 id= "First stop, Dante" @208,698
+  48 id= "first stop?" @208,698
+  48 id= "Dante" @208,716
+  1 id= "Last stop, Bar Pisellino" @34,748
+  48 id= "last stop?" @34,748
+  48 id= "Bar Pisellino" @34,767
+  1 id= "How many stops, 2" @208,748
+  48 id= "how many stops?" @208,748
+  48 id= "2" @208,767
+  1 id= "Out at, 7 PM" @34,799
+  48 id= "out at?" @34,798
+  48 id= "7 PM" @34,817
+  1 id= "Wrapped at, 8:30 PM" @208,799
+  48 id= "wrapped at?" @208,798
+  48 id= "8:30 PM" @208,817
+  48 id= "Comments" @24,879
+  9 id= "Add a comment" @24,904
+  1 id= "Vertical scroll bar, 2 pages" @369,100
+  1 id= "Vertical scroll bar, 2 pages" @369,100
+  9 id=chevron.left "Close" @16,68
+  9 id=square.and.arrow.up "Share this night" @288,68
+  9 id= "More" @342,68
+  43 id=ellipsis "More" @342,68
+  48 id= "West Village crawl" @125,79
+  616.6s probe noah-night-with-sam: 80 elements, snapshot 0.1 s
+  616.9s screenshot 13-noah-night-with-sam
+  617.0s app_errors reported by the app: 62
+  617.0s hangs: 2026-12-29T00:44:50.895Z main thread blocked 7.1 s
+

@@ -26,7 +26,7 @@ final class PeopleWebPicksTests: XCTestCase {
         PeopleRow(id: "u-me", userId: "u-me", name: "You", kind: .you, nightsTogether: nights)
     }
 
-    /// About 40 people, as "Web-40": 3 inner, 10 middle (Maya is not on Lore), 27 outer.
+    /// About 40 people, as "Web-40" (Maya and Leo are not on Lore).
     private var forty: [PeopleRow] {
         var people = [lore("Ben", 12), lore("Jake", 7), lore("Sam", 5)]
         people += [lore("Ava", 4), lore("Theo", 4), locked("Nina", 3), lore("Omar", 3), lore("Zoe", 2),
@@ -303,12 +303,13 @@ final class PeopleWebPicksTests: XCTestCase {
         let layout = PeopleWeb.layout(people: eight, width: 353)
         let inputs = labels(for: eight, isOwn: true)
         let first = PeopleWebLabels.place(inputs, on: layout, locked: [], turning: false, height: height(layout))
-        XCTAssertEqual(first["u-ben"]?.side, .below)
+        XCTAssertEqual(first["u-ben"]?.side, .above, "below, it would run into the ring round you")
+        XCTAssertEqual(first["u-nina"]?.side, .below)
         // Told it was above last time, and above is clear: it stays there.
         let kept = PeopleWebLabels.place(inputs, on: layout, locked: [], turning: false, height: height(layout),
-                                         previous: ["u-ben": .above])
-        XCTAssertEqual(kept["u-ben"]?.side, .above)
-        XCTAssertEqual(kept["u-ben"]?.hidden, false)
+                                         previous: ["u-nina": .above])
+        XCTAssertEqual(kept["u-nina"]?.side, .above)
+        XCTAssertEqual(kept["u-nina"]?.hidden, false)
     }
 
     func testANameWithNoRoomStepsOut() {
@@ -444,45 +445,6 @@ final class PeopleWebPicksTests: XCTestCase {
         XCTAssertEqual(PeopleWebCopy.photoCaption(PeopleNightPhoto(nightId: "n", date: "2026-01-03", photoURL: "x")),
                        "From Jan 3")
         XCTAssertNil(PeopleWebCopy.photoCaption(PeopleNightPhoto(nightId: "n", date: "", title: " ", photoURL: "x")))
-    }
-
-    // MARK: - Ring names
-
-    func testRingNamesSitOnTheirBandsClearOfFacesAndNames() throws {
-        XCTAssertEqual(PeopleWebRingLabels.words, ["5+ nights", "2\u{2013}4 nights", "1 night"])
-        let layout = PeopleWeb.layout(people: eight, width: 377)
-        let inputs = labels(for: eight, isOwn: true)
-        let locked = Set(eight.filter(\.isLocked).map(\.id))
-        let names = PeopleWebLabels.place(inputs, on: layout, locked: locked, turning: false, height: height(layout))
-        let spots = PeopleWebRingLabels.spots(on: layout, names: names, labels: inputs, locked: locked)
-        XCTAssertEqual(spots.count, 3)
-        for (ring, spot) in spots.enumerated() {
-            guard let spot else { continue }
-            XCTAssertEqual(spot.distance(to: layout.center), layout.ringRadii[ring], accuracy: 0.001, "on its band")
-            XCTAssertFalse(PeopleWebRingLabels.isCovered(ring: ring, at: spot, on: layout, names: names,
-                                                         labels: inputs, locked: locked), "ring \(ring) starts clear")
-        }
-        XCTAssertNotNil(spots[2], "the outer band has room on Web-8")
-        XCTAssertEqual(PeopleWebRingLabels.keyRings([nil, CirclePoint(x: 0, y: 0), nil]), [0, 2])
-    }
-
-    func testARingNameFadesWhenAFacePassesOverIt() throws {
-        let layout = PeopleWeb.layout(people: [lore("Ben", 1)], width: 377)
-        let ben = try XCTUnwrap(layout.node("u-ben"))
-        // Right on Ben's face: covered. The far side of the ring: clear.
-        XCTAssertTrue(PeopleWebRingLabels.isCovered(ring: 2, at: ben.center, on: layout, names: [:], labels: []))
-        let far = CirclePoint(x: 2 * layout.center.x - ben.center.x, y: 2 * layout.center.y - ben.center.y)
-        XCTAssertFalse(PeopleWebRingLabels.isCovered(ring: 2, at: far, on: layout, names: [:], labels: []))
-    }
-
-    func testAnEmptyWebNamesEveryRingNearTheTop() throws {
-        let layout = PeopleWeb.layout(people: [], width: 377)
-        let spots = PeopleWebRingLabels.spots(on: layout, names: [:], labels: [])
-        for (ring, spot) in spots.enumerated() {
-            let s = try XCTUnwrap(spot)
-            XCTAssertEqual(s.x, layout.center.x, accuracy: 0.001)
-            XCTAssertEqual(s.y, layout.center.y - layout.ringRadii[ring], accuracy: 0.001, "straight up")
-        }
     }
 
     // MARK: - A friend's profile: your shared web

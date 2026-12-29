@@ -162,11 +162,11 @@ public enum ExploreLead {
 
     private static func ring(_ night: ExploreRoute, _ facts: Facts) -> Int {
         let nights = facts.nightsTogether[(night.ownerId ?? "").lowercased()] ?? 0
-        guard nights > 0 else { return 3 }
-        switch PeopleRing.forNights(nights) {
-        case .inner: return 0
-        case .middle: return 1
-        case .outer: return 2
+        switch nights {
+        case 5...: return 0
+        case 2...: return 1
+        case 1: return 2
+        default: return 3
         }
     }
 

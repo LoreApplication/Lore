@@ -1,8 +1,9 @@
 import Foundation
 
 // Profile v2's People tab as a layered web (Noah's "Web-8", "Web-40", "Web-Friend" and "Web-XL"
-// mockups, Dec 17). The profile's person sits in the middle with three rings around them: inner
-// for 5+ nights together, middle for 2–4, outer for 1. A face grows with nights together.
+// mockups, Dec 17). The profile's person sits in the middle with up to three rings around them.
+// Who you go out with most is closest and biggest, everyone else a little further out and a little
+// smaller (Noah, Dec 29). It is all relative to your own people: no ring stands for a number of nights.
 //
 // Ben and Noah's picks (Dec 19, PeopleWebPicks.swift): the web holds your closest ~15
 // (`PeopleWebDensity.maxFaces`); everyone else is behind "More", which opens the list. The web
@@ -10,7 +11,7 @@ import Foundation
 // names find a clear side of their face (`PeopleWebLabels`).
 //
 // Your own web also has a private account you don't follow (a solid lock) and people not on Lore
-// yet (a dashed face with an outlined lock, on the ring their nights together match). A friend's web has Lore
+// yet (a dashed face with an outlined lock, placed and sized like everyone else). A friend's web has Lore
 // users only, and the private ones are one locked "+3 private" bubble.
 //
 // Pure geometry: the same people always land in the same places, and tests check nothing overlaps.
@@ -22,21 +23,19 @@ public enum PeopleRing: Int, CaseIterable, Comparable, Sendable {
 
     public static func < (a: PeopleRing, b: PeopleRing) -> Bool { a.rawValue < b.rawValue }
 
-    /// 5+ nights: inner. 2–4: middle. 1 (or fewer): outer. One night is enough to appear.
-    public static func forNights(_ nights: Int) -> PeopleRing {
-        if nights >= 5 { return .inner }
-        if nights >= 2 { return .middle }
+    /// The ring someone this close belongs on (`PeopleWeb.closeness`), before a full ring spills outward.
+    public static func forCloseness(_ closeness: Double) -> PeopleRing {
+        if closeness >= innerFrom { return .inner }
+        if closeness >= middleFrom { return .middle }
         return .outer
     }
+
+    /// At least this share of the most nights: inner, then middle. Anyone below is on the outer ring.
+    static let innerFrom = 0.6
+    static let middleFrom = 0.25
 }
 
 extension PeopleRow {
-    /// Everyone is on the ring their nights together match, someone not on Lore included: more
-    /// nights with them pulls them closer in. (Their dashed, locked face is how they differ.)
-    public var ring: PeopleRing {
-        PeopleRing.forNights(nightsTogether)
-    }
-
     /// Someone you follow you haven't logged a night with yet (your own web): the outer ring,
     /// the smallest face, no See nights.
     public var hasNoNights: Bool { kind == .lore && nightsTogether == 0 }
@@ -58,12 +57,13 @@ public enum PeopleWeb {
     public static let centerDiameter = 54.0
     /// Inner, middle and outer ring radii at the reference width.
     public static let ringRadii: [Double] = [68, 112, 150]
-    public static let minDiameter = 22.5
-    public static let maxDiameter = 50.0
-    /// Someone you follow with no nights together yet: 20 + 2.5 × 0.
+    /// How big a face gets on each ring, inner to outer. Small enough that faces on neighbouring
+    /// rings (and "More" and "+3 private") never touch as the rings turn past each other.
+    static let ringDiameters: [ClosedRange<Double>] = [38...48, 29...33, 24...27]
+    public static var minDiameter: Double { ringDiameters[2].lowerBound }
+    public static var maxDiameter: Double { ringDiameters[0].upperBound }
+    /// Someone you follow with no nights together yet: the smallest face.
     public static let noNightsDiameter = 20.0
-    /// A dashed face (not on Lore): room for its initial.
-    public static let notOnLoreDiameter = 28.0
     /// "+N" and "+3 private".
     public static let bubbleDiameter = 32.0
     /// The lock on a face.
@@ -76,21 +76,30 @@ public enum PeopleWeb {
     /// The middle and outer rings turn from there when a name would land on a face (`clearStart`).
     public static let startAngles: [Double] = [-35, -100, -57]
 
-    /// A face's diameter at the reference width: 20 + 2.5 per night, from 22.5 for one night to 50
-    /// at 12 or more; 20 for someone you follow with no nights yet. A dashed face (not on Lore) is 28.
-    public static func diameter(nights: Int, kind: PeopleRowKind = .lore) -> Double {
-        if kind == .notOnLore { return notOnLoreDiameter }
-        if nights <= 0 { return noNightsDiameter }
-        return min(maxDiameter, max(minDiameter, 20 + 2.5 * Double(max(1, nights))))
+    /// How close someone is: their nights together against the most nights with any one person on
+    /// the web, 0 to 1. 1 is who you go out with most, 0 someone with no nights yet.
+    public static func closeness(nights: Int, most: Int) -> Double {
+        guard nights > 0, most > 0 else { return 0 }
+        return min(1, Double(nights) / Double(most))
     }
 
-    /// The web's order: ring (inner first), then the list's order (nights, latest night, name),
-    /// with Lore before not on Lore; people you follow with no nights last. Each person once.
+    /// A face's diameter at the reference width. It grows with closeness inside its ring's range, so
+    /// a closer person is never smaller. The same for a dashed face (not on Lore) as for any other.
+    static func diameter(closeness: Double, ring: PeopleRing) -> Double {
+        guard closeness > 0 else { return noNightsDiameter }
+        let from = [PeopleRing.innerFrom, PeopleRing.middleFrom, 0][ring.rawValue]
+        let to = [1, PeopleRing.innerFrom, PeopleRing.middleFrom][ring.rawValue]
+        let t = min(1, max(0, (closeness - from) / (to - from)))
+        let range = ringDiameters[ring.rawValue]
+        return range.lowerBound + (range.upperBound - range.lowerBound) * t
+    }
+
+    /// The web's order: most nights first, Lore before not on Lore, then the list's order (latest
+    /// night, name); people you follow with no nights last. Each person once.
     public static func ordered(_ people: [PeopleRow]) -> [PeopleRow] {
         let ranked = PeopleList.ranked(people, keepsNoNights: true)
         let index = Dictionary(ranked.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { a, _ in a })
         return ranked.sorted { a, b in
-            if a.ring != b.ring { return a.ring < b.ring }
             if a.nightsTogether != b.nightsTogether { return a.nightsTogether > b.nightsTogether }
             let na = a.kind == .notOnLore, nb = b.kind == .notOnLore
             if na != nb { return !na }
@@ -98,112 +107,138 @@ public enum PeopleWeb {
         }
     }
 
-    /// How many fit on a ring side by side with their names, at the reference size (the scale
-    /// cancels out, and a zero width, a layout pass before the view has a size, divided 0 by 0:
-    /// Int(NaN) crashed the People tab).
-    static func capacity(ring: PeopleRing, widest: Double) -> Int {
-        let slot = max(widest, labelWidth) + 6
-        return max(1, Int((2 * .pi * ringRadii[ring.rawValue]) / slot))
+    /// How many fit on a ring of `radius` side by side with their names, at the reference size.
+    /// (Never from the drawn size: a zero width, a layout pass before the view has a size, divided
+    /// 0 by 0, and Int(NaN) crashed the People tab.)
+    static func capacity(radius: Double, widest: Double) -> Int {
+        max(1, Int((2 * .pi * radius) / (max(widest, labelWidth) + 6)))
+    }
+
+    static func capacities(_ radii: [Double]) -> [Int] { radii.map { capacity(radius: $0, widest: maxDiameter) } }
+
+    /// The ring each person is on, for `nights` with the most first. Nil: no room, behind "More".
+    ///
+    /// People with the same nights share a ring: when theirs hasn't room for all of them, they go
+    /// together to the next one out that has. Only when that would push someone off the web do they
+    /// split, filling each ring before the next. Nobody is ever nearer than someone with more nights.
+    static func assignRings(nights: [Int], room: [Int]) -> [PeopleRing?] {
+        let most = nights.first ?? 0
+        func assign(tiesTogether: Bool) -> [PeopleRing?] {
+            var room = room, out: [PeopleRing?] = [], ring = 0, i = 0
+            while i < nights.count {
+                let end = nights[i...].firstIndex { $0 != nights[i] } ?? nights.count
+                ring = max(ring, PeopleRing.forCloseness(closeness(nights: nights[i], most: most)).rawValue)
+                if tiesTogether, let fits = (ring..<room.count).first(where: { room[$0] >= end - i }) { ring = fits }
+                for _ in i..<end {
+                    while ring < room.count - 1 && room[ring] <= 0 { ring += 1 }
+                    out.append(room[ring] > 0 ? PeopleRing(rawValue: ring) : nil)
+                    room[ring] -= 1
+                }
+                i = end
+            }
+            return out
+        }
+        let together = assign(tiesTogether: true)
+        guard together.contains(where: { $0 == nil }) else { return together }
+        let split = assign(tiesTogether: false)
+        return split.filter { $0 == nil }.count < together.filter { $0 == nil }.count ? split : together
+    }
+
+    /// The ring each of these people is on, by key: whether someone moved closer. Anyone who isn't
+    /// drawn is left out.
+    static func rings(_ nights: [String: Int], tier: WebTier = .sky) -> [String: PeopleRing] {
+        let people = nights.filter { $0.value > 0 }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+            .prefix(PeopleWebDensity.standard.maxFaces)
+        let rings = assignRings(nights: people.map(\.value), room: capacities(tier == .orbit ? orbitRadii : ringRadii))
+        return Dictionary(zip(people, rings).compactMap { p, ring in ring.map { (p.key, $0) } }, uniquingKeysWith: { a, _ in a })
     }
 
     /// Where every face and bubble goes in a `width`-wide square, before the rings turn.
     ///
-    /// Your closest `density.maxFaces` (in `ordered`'s order) are drawn; the rest, and anyone a
-    /// ring has no room for, are behind "More" (`hiddenIds`), first on the outer ring. A friend's
+    /// Your closest `density.maxFaces` (in `ordered`'s order) are drawn; the rest are behind "More"
+    /// (`hiddenIds`), first on the outer ring. A full ring spills onto the next one out. A friend's
     /// private people are one "+3 private" bubble, last on the outer ring.
     public static func layout(people input: [PeopleRow], privateCount: Int = 0, width: Double,
                               density: PeopleWebDensity = .standard) -> PeopleWebLayout {
         let side = width.isFinite ? min(max(width, 0), 440) : 0
-        let scale = side / referenceSide
-        let centre = CirclePoint(x: side / 2, y: side / 2)
-        let radii = ringRadii.map { $0 * scale }
-        let everyone = ordered(input)
+        return ringLayout(ordered(input), privateCount: privateCount, side: side, scale: side / referenceSide,
+                          centre: CirclePoint(x: side / 2, y: side / 2), radii: ringRadii, density: density)
+    }
+
+    /// The web on its rings: your sky, and your orbit (`tier`, `height`), which is a little smaller.
+    /// `radii` are at scale 1; `everyone` is in the web's order.
+    static func ringLayout(_ everyone: [PeopleRow], privateCount: Int = 0, side: Double, scale: Double,
+                           centre: CirclePoint, radii base: [Double], density: PeopleWebDensity,
+                           tier: WebTier = .sky, height: Double? = nil) -> PeopleWebLayout {
+        let radii = base.map { $0 * scale }
         let people = Array(everyone.prefix(density.maxFaces))
+        let most = people.first?.nightsTogether ?? 0
 
         func point(_ ring: PeopleRing, angle: Double) -> CirclePoint {
             let a = angle * .pi / 180, r = radii[ring.rawValue]
             return CirclePoint(x: centre.x + r * cos(a), y: centre.y + r * sin(a))
         }
-        func node(_ p: PeopleRow, _ ring: PeopleRing, _ angle: Double) -> PeopleWebNode {
-            PeopleWebNode(id: p.id, ring: ring, center: point(ring, angle: angle),
-                          diameter: diameter(nights: p.nightsTogether, kind: p.kind) * scale, angle: angle)
+        func size(_ p: PeopleRow, _ ring: PeopleRing) -> Double {
+            diameter(closeness: closeness(nights: p.nightsTogether, most: most), ring: ring) * scale
         }
 
-        func spot(_ p: PeopleRow, at center: CirclePoint) -> PeopleWebSpot {
-            PeopleWebSpot(center: center, diameter: diameter(nights: p.nightsTogether, kind: p.kind) * scale,
-                          locked: p.isLocked, lines: p.kind == .notOnLore ? 2 : 1, scale: scale)
+        // The outer ring keeps a place for the private bubble, and one for "More" when anyone is behind it.
+        var room = capacities(base)
+        if privateCount > 0 { room[2] -= 1 }
+        let nights = people.map(\.nightsTogether)
+        if everyone.count > people.count { room[2] -= 1 }
+        var rings = assignRings(nights: nights, room: room)
+        if everyone.count == people.count, rings.contains(where: { $0 == nil }) {
+            room[2] -= 1
+            rings = assignRings(nights: nights, room: room)
         }
+        let hidden = zip(people, rings).filter { $0.1 == nil }.map { $0.0.id } + everyone.dropFirst(people.count).map(\.id)
 
         var nodes: [PeopleWebNode] = []
         var bubbles: [PeopleWebBubble] = []
-        var overflow: [String] = []
         // The faces placed so far, with the names under them (#335: each ring turns from its start
         // until its names clear the rings inside it).
         var spots: [PeopleWebSpot] = []
 
-        // Inner and middle: as many as fit side by side with their names; the rest join "More".
-        for ring in [PeopleRing.inner, .middle] {
-            let all = people.filter { $0.ring == ring }
-            let widest = all.map { diameter(nights: $0.nightsTogether, kind: $0.kind) }.max() ?? 0
-            let shown = Array(all.prefix(capacity(ring: ring, widest: widest)))
-            overflow += all.dropFirst(shown.count).map(\.id)
-            let step = 360 / Double(max(shown.count, 1))
-            let start = clearStart(ring, step: step, placed: spots, scale: scale) { start in
-                shown.enumerated().map { i, p in
-                    spot(p, at: point(ring, angle: start + step * Double(i)))
+        for ring in PeopleRing.allCases {
+            let shown = zip(people, rings).filter { $0.1 == ring }.map { $0.0 }
+            // On the outer ring: "More" first, at the top, then the faces, then the private bubble.
+            let more = ring == .outer && !hidden.isEmpty ? 1 : 0
+            let locked = ring == .outer && privateCount > 0 ? 1 : 0
+            let step = 360 / Double(max(more + shown.count + locked, 1))
+            func ringSpots(_ start: Double) -> [PeopleWebSpot] {
+                var out = shown.enumerated().map { i, p in
+                    PeopleWebSpot(center: point(ring, angle: start + step * Double(more + i)), diameter: size(p, ring),
+                                  locked: p.isLocked, lines: p.kind == .notOnLore ? 2 : 1, scale: scale)
                 }
+                if locked == 1 {
+                    out.append(PeopleWebSpot(center: point(ring, angle: start + step * Double(more + shown.count)),
+                                             diameter: bubbleDiameter * scale, locked: true, lines: 1, scale: scale))
+                }
+                return out
             }
+            // "More" stays on top; without it the ring turns clear of the names inside it.
+            let start = more == 1 ? -90 : clearStart(ring, step: step, placed: spots, scale: scale, spots: ringSpots)
+            spots += ringSpots(start)
             for (i, p) in shown.enumerated() {
-                let angle = start + step * Double(i)
-                spots.append(spot(p, at: point(ring, angle: angle)))
-                nodes.append(node(p, ring, angle))
+                let angle = start + step * Double(more + i)
+                nodes.append(PeopleWebNode(id: p.id, ring: ring, center: point(ring, angle: angle),
+                                           diameter: size(p, ring), angle: angle))
             }
-        }
-
-        // Outer: "More" first (at the top) when anyone is behind it, then the faces, then the
-        // private bubble. Faces past what fits go behind "More" too.
-        let outer = people.filter { $0.ring == .outer }
-        let privateSlot = privateCount > 0 ? 1 : 0
-        let widestOuter = (outer.map { diameter(nights: $0.nightsTogether, kind: $0.kind) } + [bubbleDiameter]).max() ?? 0
-        let outerCapacity = capacity(ring: .outer, widest: widestOuter)
-        let beyondCap = everyone.dropFirst(people.count).map(\.id)
-        var room = outerCapacity - privateSlot
-        if !overflow.isEmpty || !beyondCap.isEmpty || outer.count > room { room -= 1 }
-        let shownOuter = Array(outer.prefix(max(0, room)))
-        let hidden = overflow + outer.dropFirst(shownOuter.count).map(\.id) + beyondCap
-        var slots: [PeopleRow?] = hidden.isEmpty ? [] : [nil]   // nil: "More"
-        slots += shownOuter.map { Optional($0) }
-        let outerStep = 360 / Double(max(slots.count + privateSlot, 1))
-        // "More" stays on top; without it the ring turns clear of the middle one's names.
-        let outerStart = !hidden.isEmpty ? -90 : clearStart(.outer, step: outerStep, placed: spots, scale: scale) { start in
-            var ring = shownOuter.enumerated().map { i, p in
-                spot(p, at: point(.outer, angle: start + outerStep * Double(i)))
+            if more == 1 {
+                bubbles.append(PeopleWebBubble(kind: .more, count: hidden.count, center: point(ring, angle: start),
+                                               diameter: bubbleDiameter * scale, angle: start))
             }
-            if privateSlot == 1 {
-                let at = point(.outer, angle: start + outerStep * Double(shownOuter.count))
-                ring.append(PeopleWebSpot(center: at, diameter: bubbleDiameter * scale, locked: true, lines: 1,
-                                          scale: scale))
-            }
-            return ring
-        }
-        for (i, slot) in slots.enumerated() {
-            let angle = outerStart + outerStep * Double(i)
-            if let p = slot {
-                nodes.append(node(p, .outer, angle))
-            } else {
-                bubbles.append(PeopleWebBubble(kind: .more, count: hidden.count, center: point(.outer, angle: angle),
+            if locked == 1 {
+                let angle = start + step * Double(more + shown.count)
+                bubbles.append(PeopleWebBubble(kind: .privateAccounts, count: privateCount, center: point(ring, angle: angle),
                                                diameter: bubbleDiameter * scale, angle: angle))
             }
         }
-        if privateSlot == 1 {
-            let angle = outerStart + outerStep * Double(slots.count)
-            bubbles.append(PeopleWebBubble(kind: .privateAccounts, count: privateCount,
-                                           center: point(.outer, angle: angle),
-                                           diameter: bubbleDiameter * scale, angle: angle))
-        }
 
         return PeopleWebLayout(side: side, scale: scale, center: centre, centerDiameter: centerDiameter * scale,
-                               ringRadii: radii, nodes: nodes, bubbles: bubbles, hiddenIds: hidden)
+                               ringRadii: radii, nodes: nodes, bubbles: bubbles, hiddenIds: hidden, tier: tier,
+                               height: height)
     }
 
     /// Where a ring's first face goes: its place in `startAngles`, or turned on, 5 degrees at a time,
@@ -270,6 +305,8 @@ struct PeopleWebSpot {
     let caption: CirclePoint
     let halfWidth: Double
     let halfHeight: Double
+    /// The lock on it, where a still web has it.
+    let lock: (center: CirclePoint, radius: Double)?
 
     /// The words are taken as 36 wide (most first names) and 13 a line.
     init(center: CirclePoint, diameter: Double, locked: Bool, lines: Int, scale: Double) {
@@ -279,13 +316,16 @@ struct PeopleWebSpot {
         caption = CirclePoint(x: center.x, y: center.y + drop)
         halfWidth = 18 * scale
         halfHeight = (lines > 1 ? 13 : 6.5) * scale
+        lock = locked ? (PeopleWeb.badgeCenter(center: center, diameter: diameter, scale: scale),
+                         PeopleWeb.badgeDiameter / 2 * scale) : nil
     }
 
-    /// The least room between either one's words and the other's face or words. Below 0: they touch.
+    /// The least room between either one's words or lock and the other's face, or their words. Below
+    /// 0: they touch.
     func room(to other: PeopleWebSpot) -> Double {
         let dx = abs(caption.x - other.caption.x) - halfWidth - other.halfWidth
         let dy = abs(caption.y - other.caption.y) - halfHeight - other.halfHeight
-        return min(wordsRoom(to: other), other.wordsRoom(to: self), max(dx, dy))
+        return min(wordsRoom(to: other), other.wordsRoom(to: self), max(dx, dy), lockRoom(to: other), other.lockRoom(to: self))
     }
 
     /// From these words to the other one's face.
@@ -293,6 +333,11 @@ struct PeopleWebSpot {
         let dx = max(abs(other.center.x - caption.x) - halfWidth, 0)
         let dy = max(abs(other.center.y - caption.y) - halfHeight, 0)
         return (dx * dx + dy * dy).squareRoot() - other.radius
+    }
+
+    /// From this lock to the other one's face.
+    private func lockRoom(to other: PeopleWebSpot) -> Double {
+        lock.map { $0.center.distance(to: other.center) - $0.radius - other.radius } ?? .infinity
     }
 }
 
@@ -332,7 +377,7 @@ public struct PeopleWebLayout: Equatable, Sendable {
     public let nodes: [PeopleWebNode]
     public let bubbles: [PeopleWebBubble]
     public let hiddenIds: [String]
-    /// How big the web is (PeopleWebTiers.swift): your sky (three rings) unless a smaller tier
+    /// How big the web is (PeopleWebTiers.swift): your sky unless a smaller tier
     /// drew it. Decides how many rings show, the pair's shared line, and how fast faces turn.
     public var tier: WebTier = .sky
     /// The drawn height when it isn't the square plus room for names (the smaller tiers).
@@ -345,7 +390,7 @@ public struct PeopleWebLayout: Equatable, Sendable {
 
     /// The rings to draw: only the ones with someone on them. "More" and "+3 private" sit on the outer.
     public var visibleRings: [Int] {
-        guard tier == .sky else { return nodes.isEmpty && bubbles.isEmpty ? [] : Array(0..<PeopleWeb.drawnRings(tier)) }
+        guard PeopleWeb.drawnRings(tier) > 0 else { return [] }
         var on = Set(nodes.map(\.ring.rawValue))
         if !bubbles.isEmpty { on.insert(PeopleRing.outer.rawValue) }
         return on.sorted()
@@ -357,19 +402,23 @@ public struct PeopleWebLayout: Equatable, Sendable {
     /// round its own ring, clockwise. Sizes, rings and who's on it don't change.
     public func turned(at t: Double) -> PeopleWebLayout {
         // Two of you stays still: the pair and their line.
-        if tier == .twoOfYou { return self }
-        func moved(_ ring: PeopleRing, _ angle: Double) -> (CirclePoint, Double) {
-            let a = angle + PeopleWebOrbit.turn(ring: ring, tier: tier, at: t)
-            let r = ringRadii.indices.contains(ring.rawValue) ? ringRadii[ring.rawValue] : 0
-            let rad = a * .pi / 180
-            return (CirclePoint(x: center.x + r * cos(rad), y: center.y + r * sin(rad)), a)
+        guard t.isFinite, t > 0, tier != .twoOfYou else { return self }
+        let turns = PeopleRing.allCases.map { ring -> (degrees: Double, cos: Double, sin: Double) in
+            let a = PeopleWebOrbit.turn(ring: ring, tier: tier, at: t), rad = a * .pi / 180
+            return (a, cos(rad), sin(rad))
+        }
+        // Round the middle, each at its own distance.
+        func moved(_ ring: PeopleRing, _ from: CirclePoint, _ angle: Double) -> (CirclePoint, Double) {
+            let turn = turns[ring.rawValue], dx = from.x - center.x, dy = from.y - center.y
+            return (CirclePoint(x: center.x + dx * turn.cos - dy * turn.sin, y: center.y + dx * turn.sin + dy * turn.cos),
+                    angle + turn.degrees)
         }
         let n = nodes.map { node -> PeopleWebNode in
-            let (c, a) = moved(node.ring, node.angle)
+            let (c, a) = moved(node.ring, node.center, node.angle)
             return PeopleWebNode(id: node.id, ring: node.ring, center: c, diameter: node.diameter, angle: a)
         }
         let b = bubbles.map { bubble -> PeopleWebBubble in
-            let (c, a) = moved(.outer, bubble.angle)
+            let (c, a) = moved(.outer, bubble.center, bubble.angle)
             return PeopleWebBubble(kind: bubble.kind, count: bubble.count, center: c, diameter: bubble.diameter, angle: a)
         }
         return PeopleWebLayout(side: side, scale: scale, center: center, centerDiameter: centerDiameter,
@@ -437,13 +486,6 @@ public enum PeopleWebCopy {
     /// The card a tap on "+3 private" opens.
     public static func privateCardLine(_ n: Int) -> String {
         n == 1 ? "1 person here keeps their profile private" : "\(n) people here keep their profile private"
-    }
-
-    /// The key under the web; the lock's words only when a lock is on it.
-    public static func legend(isOwn: Bool, hasLocks: Bool) -> [String] {
-        var items = ["5+ nights", "2–4", "1"]
-        if hasLocks { items.append(isOwn ? "Private / not on Lore" : "Private") }
-        return items
     }
 
     public static let webTitle = "Web"

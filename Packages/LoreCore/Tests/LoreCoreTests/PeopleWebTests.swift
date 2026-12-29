@@ -28,7 +28,7 @@ final class PeopleWebTests: XCTestCase {
          lore("Ben", 12, title: "WV Holiday Bar Crawl"), named("Maya", 3), lore("Ava", 3), lore("Jake", 7)]
     }
 
-    /// About 40 people, as "Web-40": 3 inner, 10 middle (Maya, not on Lore, has 3 nights), 28 outer.
+    /// About 40 people, as "Web-40" (Maya and Leo are not on Lore).
     private var forty: [PeopleRow] {
         var people = [lore("Ben", 12), lore("Jake", 7), lore("Sam", 5)]
         people += [lore("Ava", 4), lore("Theo", 4), locked("Nina", 3), lore("Omar", 3), lore("Zoe", 2),
@@ -60,50 +60,58 @@ final class PeopleWebTests: XCTestCase {
 
     // MARK: - Rings and sizes
 
-    func testRingsByNightsTogether() {
-        XCTAssertEqual(PeopleRing.forNights(1), .outer)
-        XCTAssertEqual(PeopleRing.forNights(0), .outer)
-        XCTAssertEqual(PeopleRing.forNights(2), .middle)
-        XCTAssertEqual(PeopleRing.forNights(4), .middle)
-        XCTAssertEqual(PeopleRing.forNights(5), .inner)
-        XCTAssertEqual(PeopleRing.forNights(40), .inner)
-        // Someone not on Lore sits on the ring their nights match, like everyone else (it was
-        // always the outer ring, whatever the count).
-        XCTAssertEqual(named("Maya", 9).ring, .inner)
-        XCTAssertEqual(named("Maya", 5).ring, .inner)
-        XCTAssertEqual(named("Maya", 3).ring, .middle)
-        XCTAssertEqual(named("Maya", 2).ring, .middle)
-        XCTAssertEqual(named("Maya", 1).ring, .outer)
-        for n in 0...12 {
-            XCTAssertEqual(named("Maya", n).ring, lore("Maya", n).ring, "\(n) nights")
-            XCTAssertEqual(named("Maya", n).ring, locked("Maya", n).ring, "\(n) nights")
-        }
-        XCTAssertEqual(locked("Theo", 2).ring, .middle)
+    /// Noah, Dec 29: no fixed counts (it was 5+, 2 to 4 and 1). A ring is a share of your most nights.
+    func testRingsAreRelativeToYourOwnPeople() {
+        XCTAssertEqual(PeopleWeb.closeness(nights: 7, most: 14), 0.5)
+        XCTAssertEqual(PeopleWeb.closeness(nights: 0, most: 14), 0)
+        XCTAssertEqual(PeopleWeb.closeness(nights: 0, most: 0), 0)
+        XCTAssertEqual(PeopleRing.forCloseness(1), .inner)
+        XCTAssertEqual(PeopleRing.forCloseness(0.6), .inner)
+        XCTAssertEqual(PeopleRing.forCloseness(0.59), .middle)
+        XCTAssertEqual(PeopleRing.forCloseness(0.25), .middle)
+        XCTAssertEqual(PeopleRing.forCloseness(0.24), .outer)
+        XCTAssertEqual(PeopleRing.forCloseness(0), .outer)
+        // Two nights is close when the most is two, and far when it is twenty.
+        XCTAssertEqual(PeopleWeb.rings(["a": 2, "b": 1])["a"], .inner)
+        XCTAssertEqual(PeopleWeb.rings(["a": 20, "b": 2])["b"], .outer)
         XCTAssertTrue(named("Maya", 9).isLocked)
         XCTAssertTrue(locked("Theo", 2).isLocked)
         XCTAssertFalse(lore("Ben", 2).isLocked)
         XCTAssertEqual(lore("Ben Wilson", 2).firstName, "Ben")
     }
 
-    func testFaceGrowsWithNightsTogether() {
-        XCTAssertEqual(PeopleWeb.diameter(nights: 1), 22.5)
-        XCTAssertEqual(PeopleWeb.diameter(nights: 3), 27.5)
-        XCTAssertEqual(PeopleWeb.diameter(nights: 7), 37.5)
-        XCTAssertEqual(PeopleWeb.diameter(nights: 12), 50)
-        XCTAssertEqual(PeopleWeb.diameter(nights: 80), 50)
-        // No nights: someone you follow you haven't logged a night with, 20 + 2.5 × 0.
-        XCTAssertEqual(PeopleWeb.diameter(nights: 0), 20)
-        var last = 0.0
-        for n in 1...30 {
-            let d = PeopleWeb.diameter(nights: n)
-            XCTAssertGreaterThanOrEqual(d, last, "\(n) nights is smaller than \(n - 1)")
+    /// A face grows with closeness, on its ring and from ring to ring.
+    func testFaceGrowsWithCloseness() {
+        var last = PeopleWeb.noNightsDiameter
+        for i in 1...100 {
+            let c = Double(i) / 100
+            let d = PeopleWeb.diameter(closeness: c, ring: .forCloseness(c))
+            XCTAssertGreaterThan(d, last, "closeness \(c)")
             last = d
         }
-        XCTAssertEqual(PeopleWeb.diameter(nights: 1, kind: .notOnLore), 28)
-        XCTAssertEqual(PeopleWeb.diameter(nights: 9, kind: .notOnLore), 28)
+        XCTAssertEqual(PeopleWeb.diameter(closeness: 1, ring: .inner), PeopleWeb.maxDiameter)
+        XCTAssertEqual(PeopleWeb.diameter(closeness: 0, ring: .outer), PeopleWeb.noNightsDiameter)
     }
 
-    func testWebOrderIsRingThenNights() {
+    func testFullRingsSpillOutwardAndTiesStayTogether() {
+        let room = [7, 13, 17]
+        // Tied: one ring, the nearest that holds everyone.
+        XCTAssertEqual(PeopleWeb.assignRings(nights: Array(repeating: 3, count: 5), room: room), Array(repeating: .inner, count: 5))
+        XCTAssertEqual(PeopleWeb.assignRings(nights: Array(repeating: 1, count: 10), room: room), Array(repeating: .middle, count: 10))
+        XCTAssertEqual(PeopleWeb.assignRings(nights: Array(repeating: 1, count: 15), room: room), Array(repeating: .outer, count: 15))
+        // Nine belong on the inner ring, which holds seven.
+        XCTAssertEqual(PeopleWeb.assignRings(nights: Array(stride(from: 20, to: 11, by: -1)), room: room),
+                       Array(repeating: .inner, count: 7) + [.middle, .middle])
+        // A tie that doesn't fit goes out together.
+        XCTAssertEqual(PeopleWeb.assignRings(nights: [10, 9, 8, 8, 8], room: [4, 13, 17]), [.inner, .inner, .middle, .middle, .middle])
+        // Unless someone would lose their place: then it splits.
+        XCTAssertEqual(PeopleWeb.assignRings(nights: [4, 3, 3, 3], room: [2, 1, 1]), [.inner, .inner, .middle, .outer])
+        XCTAssertEqual(PeopleWeb.assignRings(nights: [50, 1, 1, 1], room: room), [.inner, .outer, .outer, .outer])
+        XCTAssertEqual(PeopleWeb.assignRings(nights: [0, 0], room: room), [.outer, .outer])
+        XCTAssertEqual(PeopleWeb.assignRings(nights: [], room: room), [])
+    }
+
+    func testWebOrderIsMostNightsFirst() {
         XCTAssertEqual(PeopleWeb.ordered(eight).map(\.name), ["Ben", "Jake", "Sam", "Ava", "Maya", "Theo", "Nina", "Leo"])
     }
 
@@ -123,12 +131,13 @@ final class PeopleWebTests: XCTestCase {
         let ben = try XCTUnwrap(layout.node("u-ben"))
         XCTAssertEqual(ben.ring, .inner)
         XCTAssertEqual(angle(ben.center, around: layout.center), -35, accuracy: 0.001)
-        XCTAssertEqual(ben.diameter, 50)
-        XCTAssertEqual(layout.node("u-theo")?.ring, .middle)
-        XCTAssertEqual(layout.node("name:maya")?.ring, .middle, "Maya has 3 nights: the middle ring")
-        XCTAssertEqual(layout.node("name:leo")?.ring, .outer, "Leo has 1 night: the outer ring")
-        XCTAssertEqual(layout.node("name:maya")?.diameter, 28)
-        XCTAssertEqual(layout.node("u-nina")?.diameter, 22.5)
+        XCTAssertEqual(ben.diameter, 48)
+        // Ben has 12: Jake's 7, Sam's 4 and the 3s are the middle, 2 and 1 the outer ring.
+        XCTAssertEqual(layout.nodes.filter { $0.ring == .middle }.map(\.id), ["u-jake", "u-sam", "u-ava", "name:maya"])
+        XCTAssertEqual(layout.nodes.filter { $0.ring == .outer }.map(\.id), ["u-theo", "u-nina", "name:leo"])
+        // Someone not on Lore is as big as anyone with the same nights.
+        XCTAssertEqual(layout.node("name:maya")?.diameter, layout.node("u-ava")?.diameter)
+        XCTAssertEqual(layout.node("name:leo")?.diameter, layout.node("u-nina")?.diameter)
     }
 
     /// Ben and Noah, Dec 19: the web holds your closest 15 (`PeopleWebDensity.maxFaces`), and
@@ -139,8 +148,6 @@ final class PeopleWebTests: XCTestCase {
         XCTAssertEqual(layout.nodes.count, 15)
         XCTAssertEqual(layout.nodes.map(\.id), PeopleWeb.ordered(forty).prefix(15).map(\.id),
                        "the closest 15, in the web's order")
-        XCTAssertEqual(layout.nodes.filter { $0.ring == .inner }.count, 3)
-        XCTAssertEqual(layout.nodes.filter { $0.ring == .middle }.count, 10, "nine on Lore, and Maya (3 nights)")
         XCTAssertTrue(layout.nodes.allSatisfy(\.showsLabel), "every face has a name")
         let more = try XCTUnwrap(layout.bubbles.first)
         XCTAssertEqual(more.kind, .more)
@@ -151,7 +158,7 @@ final class PeopleWebTests: XCTestCase {
         XCTAssertEqual(layout.nodes.count + layout.hiddenIds.count, 40)
         XCTAssertEqual(Set(layout.nodes.map(\.id) + layout.hiddenIds).count, 40)
         XCTAssertNotNil(layout.node("u-ben"))
-        XCTAssertNotNil(layout.node("name:maya"), "Maya (3 nights) comes first on the outer ring")
+        XCTAssertNotNil(layout.node("name:maya"), "Maya has 3 nights")
         XCTAssertNil(layout.node("u-pal25"), "one-night people past the closest 15 are in the list")
     }
 
@@ -173,20 +180,22 @@ final class PeopleWebTests: XCTestCase {
         let people = (0..<30).map { lore("P\($0)", 1) }
         let twelve = PeopleWebDensity(maxFaces: 12, fadeStartNights: 10, fadeEndNights: 30, fadedOpacity: 0.4)
         XCTAssertEqual(PeopleWeb.layout(people: people, width: 353, density: twelve).nodes.count, 12)
-        // The outer ring holds 17 places at most (16 faces and "More").
+        // Thirty tied people fill every ring; past what the three hold (37 with "More") the rest are behind it.
         let lots = PeopleWebDensity(maxFaces: 40, fadeStartNights: 10, fadeEndNights: 30, fadedOpacity: 0.4)
-        let layout = PeopleWeb.layout(people: people, width: 353, density: lots)
-        XCTAssertEqual(layout.nodes.count + layout.bubbles.count, 17)
-        XCTAssertEqual(layout.nodes.count + layout.hiddenIds.count, 30)
+        XCTAssertEqual(PeopleWeb.layout(people: people, width: 353, density: lots).nodes.count, 30)
+        let full = PeopleWeb.layout(people: people + (30..<40).map { lore("P\($0)", 1) }, width: 353, density: lots)
+        XCTAssertEqual(full.nodes.count + full.bubbles.count, 37)
+        XCTAssertEqual(full.nodes.count + full.hiddenIds.count, 40)
     }
 
-    func testACrowdedInnerRingSpillsIntoPlusN() {
-        let people = (0..<12).map { lore("Close\($0)", 20 - $0) }
+    /// A crowded inner ring went straight to "More"; it fills the next ring out now.
+    func testACrowdedInnerRingSpillsOntoTheNextRingNotMore() {
+        let people = (0..<12).map { lore("Close\($0)", 40 - $0) }
         let layout = PeopleWeb.layout(people: people, width: 353)
-        let inner = layout.nodes.filter { $0.ring == .inner }
-        XCTAssertLessThan(inner.count, 12)
-        XCTAssertEqual(layout.moreCount, 12 - inner.count)
-        XCTAssertEqual(inner.first?.id, "u-close0", "the closest stay on the web")
+        XCTAssertEqual(layout.nodes.count, 12)
+        XCTAssertFalse(layout.hasMore)
+        XCTAssertEqual(layout.nodes.map(\.ring), Array(repeating: .inner, count: 7) + Array(repeating: .middle, count: 5))
+        XCTAssertEqual(layout.nodes.first?.id, "u-close0")
     }
 
     func testFriendsPrivatePeopleAreOneBubbleLastOnTheOuterRing() throws {
@@ -228,7 +237,7 @@ final class PeopleWebTests: XCTestCase {
         let small = PeopleWeb.layout(people: eight, width: 327)
         XCTAssertEqual(small.ringRadii[2], 150 * 327 / 353, accuracy: 0.001)
         XCTAssertEqual(small.centerDiameter, 54 * 327 / 353, accuracy: 0.001)
-        XCTAssertEqual(small.node("u-ben")?.diameter ?? 0, 50 * 327 / 353, accuracy: 0.001)
+        XCTAssertEqual(small.node("u-ben")?.diameter ?? 0, 48 * 327 / 353, accuracy: 0.001)
     }
 
     /// No two faces or bubbles overlap, none overlaps the middle, and every face stays in the
@@ -282,7 +291,7 @@ final class PeopleWebTests: XCTestCase {
     /// Audit #335, 171: the lock on "+3 private" sat on the word under it.
     func testWordsUnderAFaceClearItsLock() {
         XCTAssertEqual(PeopleWeb.captionOffset(diameter: 30, locked: false), 25, accuracy: 0.001)
-        for (diameter, lines) in [(PeopleWeb.bubbleDiameter, 1), (PeopleWeb.notOnLoreDiameter, 2),
+        for (diameter, lines) in [(PeopleWeb.bubbleDiameter, 1), (33, 2),
                                   (PeopleWeb.minDiameter, 1), (PeopleWeb.maxDiameter, 1)] {
             for scale in [0.85, 1, 1.2] {
                 let d = diameter * scale
@@ -295,7 +304,7 @@ final class PeopleWebTests: XCTestCase {
         }
         // The lowest words still fit in the room under the square.
         let lowest = PeopleWeb.ringRadii[2] + 13
-            + PeopleWeb.captionOffset(diameter: PeopleWeb.notOnLoreDiameter, locked: true, lines: 2)
+            + PeopleWeb.captionOffset(diameter: 27, locked: true, lines: 2)
         XCTAssertLessThanOrEqual(lowest, PeopleWeb.referenceSide / 2 + PeopleWeb.labelRoom)
     }
 
@@ -351,9 +360,6 @@ final class PeopleWebTests: XCTestCase {
         XCTAssertEqual(PeopleWebCopy.moreCaption, "More")
         XCTAssertEqual(PeopleWebCopy.moreLabel, "More people, opens the list")
         XCTAssertFalse(PeopleWebCopy.moreLabel.contains(where: \.isNumber))
-        XCTAssertEqual(PeopleWebCopy.legend(isOwn: true, hasLocks: true), ["5+ nights", "2–4", "1", "Private / not on Lore"])
-        XCTAssertEqual(PeopleWebCopy.legend(isOwn: false, hasLocks: true), ["5+ nights", "2–4", "1", "Private"])
-        XCTAssertEqual(PeopleWebCopy.legend(isOwn: false, hasLocks: false), ["5+ nights", "2–4", "1"])
     }
 
     func testShortDate() {

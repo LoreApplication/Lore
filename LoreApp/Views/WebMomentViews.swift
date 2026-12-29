@@ -77,7 +77,7 @@ enum WebLook {
 }
 
 /// The rings as the mockup draws them: a wide soft band in the gradient with a 1 pt hairline on
-/// it, each from the top, clockwise, as far as `trim`. Your orbit has one; your sky three.
+/// it, each from the top, clockwise, as far as `trim`. Only the rings with someone on them.
 struct WebBands: View {
     let layout: PeopleWebLayout
     var trim: [CGFloat] = [1, 1, 1]
@@ -85,16 +85,16 @@ struct WebBands: View {
 
     var body: some View {
         let sc = CGFloat(layout.scale)
-        let widths: [CGFloat] = layout.tier == .orbit ? [30 * sc] : [30 * sc, 26 * sc, 24 * sc]
-        let opacity: [Double] = layout.tier == .orbit ? [0.26] : [0.32, 0.24, 0.17]
+        let widths: [CGFloat] = [30 * sc, 26 * sc, 24 * sc]
+        let opacity: [Double] = [0.32, 0.24, 0.17]
         ZStack(alignment: .topLeading) {
             ForEach(layout.visibleRings, id: \.self) { i in
-                let r = CGFloat(layout.ringRadii[layout.tier == .sky ? i : 0])
+                let r = CGFloat(layout.ringRadii[i])
                 let t = trim.indices.contains(i) ? trim[i] : 1
                 ZStack {
                     Circle().trim(from: 0, to: t)
-                        .stroke(WebLook.ringGradient, lineWidth: widths[min(i, widths.count - 1)])
-                        .opacity(opacity[min(i, opacity.count - 1)])
+                        .stroke(WebLook.ringGradient, lineWidth: widths[i])
+                        .opacity(opacity[i])
                     Circle().trim(from: 0, to: t)
                         .stroke(WebLook.ringGradient, lineWidth: 1)
                         .opacity(0.6)
@@ -1113,7 +1113,7 @@ struct OwnNightsGrid: View {
 #if DEBUG
 /// Debug builds only: the web tiers screens for PR screenshots (`-LoreShotScreen <name>`), on
 /// made-up nights, with no network calls. Each is drawn at the end of its moment.
-/// - `web-moment-table`, `-orbit`, `-sky`: a new tier ("It's a table now", "Your first ring",
+/// - `web-moment-table`, `-orbit`, `-sky`: a new tier ("It's a table now", "It's an orbit now",
 ///   "Your whole sky").
 /// - `web-moment-one`, `-same`, `-new`, `-solo`: nobody moved, the same people, someone new, and a
 ///   night of your own. `web-moment-one-light`: light mode.

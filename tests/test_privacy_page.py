@@ -68,7 +68,7 @@ class PrivacyListsTests(unittest.TestCase):
 
 
 def plans_item():
-    m = re.search(r"<li>Plans and plan joins:(.*?)</li>", PAGE, re.S)
+    m = re.search(r"<li>Plans and plan joins, in versions 1.0 and 1.0.1:(.*?)</li>", PAGE, re.S)
     assert m, "privacy.html has no 'Plans and plan joins' item"
     return m.group(1)
 
@@ -76,7 +76,7 @@ def plans_item():
 class PrivacyPlansTests(unittest.TestCase):
     # Plan joins: tables night_plans and plan_joins, 3-day links, joiners the owner follows.
     def test_plans_are_in_what_you_give_us_directly(self):
-        self.assertIn("<li>Plans and plan joins:", given_directly_section())
+        self.assertIn("<li>Plans and plan joins, in versions 1.0 and 1.0.1:", given_directly_section())
 
     def test_says_what_a_plan_holds_and_for_how_long(self):
         self.assertIn("we keep its title, its start time, the names of its places and a link code, for 3 days",
@@ -155,13 +155,9 @@ class PrivacyContactsTests(unittest.TestCase):
 
 
 class PrivacyPhotoStorageTests(unittest.TestCase):
-    # night-photos is still a public bucket; night-cards is private.
-    # Change this with 20261217220000_night_photos_bucket_private.sql, once it's applied.
-    def test_night_photo_links_are_still_public(self):
-        self.assertIn("Photos on nights are stored the same way for now", item("Links to photos"))
-
-    def test_saved_cards_are_private(self):
-        self.assertIn("Share cards you save to a night are stored privately", item("Links to photos"))
+    # night-photos and night-cards are private buckets (night-photos since Dec 29 2026).
+    def test_night_photos_and_saved_cards_are_private(self):
+        self.assertIn("Photos on nights, and share cards you save to a night, are stored privately", item("Links to photos"))
 
 
 if __name__ == "__main__":

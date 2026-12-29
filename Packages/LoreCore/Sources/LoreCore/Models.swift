@@ -36,11 +36,13 @@ public struct Venue: Identifiable, Codable {
     /// Where the place is, when MapKit resolved it (nil for older data and unresolved names).
     public var latitude: Double? = nil
     public var longitude: Double? = nil
+    /// When the night's last stop ended (`NightEnd`). Nil on every other stop, and when it isn't known.
+    public var leftMinutes: Int? = nil
 
     public init(id: String, name: String, category: Category, eveningId: String,
                 bucket: Bucket? = nil, subtype: String? = nil, area: String? = nil,
                 price: Int? = nil, timeMinutes: Int? = nil,
-                latitude: Double? = nil, longitude: Double? = nil) {
+                latitude: Double? = nil, longitude: Double? = nil, leftMinutes: Int? = nil) {
         self.id = id
         self.name = name
         self.category = category
@@ -52,6 +54,7 @@ public struct Venue: Identifiable, Codable {
         self.timeMinutes = timeMinutes
         self.latitude = latitude
         self.longitude = longitude
+        self.leftMinutes = leftMinutes
     }
 }
 

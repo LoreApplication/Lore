@@ -20,6 +20,9 @@ struct StopDraft: Identifiable {
             fill?.checked = true
         }
     }
+    /// When the person left (`NightEnd`). Only the night's last stop shows and saves it (`leftToSave`), so
+    /// a stop that stops being the last keeps it while the night is edited.
+    var leftMinutes: Int? = nil { didSet { if leftMinutes != oldValue { fill?.checked = true } } }
     /// Where the place is, once MapKit has resolved it. Nil until then, and for names that never resolve.
     var latitude: Double? = nil
     var longitude: Double? = nil
@@ -61,7 +64,7 @@ extension StopDraft {
             last = v.timeMinutes ?? last
             return StopDraft(tmpId: v.id, name: v.name, category: v.category,
                              highlight: highlights.contains(v.id), subtype: v.subtype, area: v.area,
-                             price: v.price, timeMinutes: last, latitude: v.latitude, longitude: v.longitude,
+                             price: v.price, timeMinutes: last, leftMinutes: v.leftMinutes, latitude: v.latitude, longitude: v.longitude,
                              hasTime: v.timeMinutes != nil)
         }
     }
@@ -88,6 +91,19 @@ extension StopDraft {
 }
 
 extension Array where Element == StopDraft {
+    /// The stop the night ends at: the last on its timeline.
+    var lastStopId: String? {
+        enumerated().max { a, b in
+            (nightTimelineKey(a.element.timeMinutes), a.offset) < (nightTimelineKey(b.element.timeMinutes), b.offset)
+        }?.element.tmpId
+    }
+
+    /// The end to save for the stop `id`: only the last has one, and only after it started.
+    func leftToSave(_ id: String) -> Int? {
+        guard id == lastStopId, let stop = first(where: { $0.tmpId == id }) else { return nil }
+        return NightEnd.kept(stop.leftMinutes, after: stop.savedTime)
+    }
+
     /// Puts `place` on the night as a stop of its own, or on the stop `replacing`. Returns the id of
     /// the stop that has it.
     mutating func putPlace(_ place: StopDraft, replacing: String?) -> String {
@@ -296,7 +312,8 @@ final class RankSession: ObservableObject {
             work.items[id] = Venue(id: id, name: s.name, category: s.category, eveningId: eveningId,
                                     bucket: nil, subtype: s.subtype, area: s.area, price: s.price,
                                     timeMinutes: s.timeMinutes,
-                                    latitude: s.latitude, longitude: s.longitude)
+                                    latitude: s.latitude, longitude: s.longitude,
+                                    leftMinutes: flow.stops.leftToSave(s.tmpId))
             // No best-stop star in the ranked flow: every stop is ranked instead.
             if let first = s.photos.first { stopImages[id] = first }
             if let take = s.take { stopTakes[id] = take }

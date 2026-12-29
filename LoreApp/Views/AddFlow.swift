@@ -942,7 +942,7 @@ struct LogNightView: View {
             ForEach(Array(ordered.enumerated()), id: \.element.tmpId) { i, stop in
                 if removedRow == i { removedLine }
                 if shownPins.map({ i < $0 }) ?? true {
-                    LNStopRow(stop: stop, number: i + 1, action: {
+                    LNStopRow(stop: stop, number: i + 1, left: flow.stops.leftToSave(stop.tmpId), action: {
                         sheet = stop.bestGuess ? LogStopsSheet.guess(stop.tmpId) : LogStopsSheet.edit(stop.tmpId)
                     }, onRemove: {
                         FaceliftHaptics.answer(adds: false)
@@ -1151,6 +1151,9 @@ struct LogNightView: View {
         var stop = StopDraft(tmpId: id, name: s.place.name, category: s.place.category, subtype: s.place.subtype,
                              area: s.place.area, pending: false,
                              timeMinutes: NightDraftRules.timelineMinutes(s.at, calendar: .current),
+                             leftMinutes: NightEnd.minutes(lastSeen: s.last, arrived: s.at,
+                                                           start: NightDraftRules.timelineMinutes(s.at, calendar: .current),
+                                                           calendar: .current),
                              latitude: s.place.latitude, longitude: s.place.longitude,
                              photosInLibrary: s.photoIds.count)
         stop.bestGuess = !s.isSure
@@ -1339,7 +1342,7 @@ struct LogNightView: View {
             let spot = s.savedSpot
             var d = StopDraft(tmpId: IDGen.next(), name: s.name, category: s.category,
                               subtype: s.isPrivatePlace ? PrivatePlace.subtype : nil, area: s.area, pending: false,
-                              timeMinutes: model.timelineMinutes(of: s),
+                              timeMinutes: model.timelineMinutes(of: s), leftMinutes: model.leftMinutes(of: s),
                               latitude: spot.latitude, longitude: spot.longitude, photos: photos,
                               photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count) + unread)
             d.bestGuess = s.asking
@@ -3013,7 +3016,8 @@ final class LogDraftStore {
                          photoFiles: s.photos.filter { !leavingOut.contains(ObjectIdentifier($0)) }
                              .compactMap { file(for: $0, keep: &keep) },
                          bestGuess: s.bestGuess ? true : nil,
-                         photosInLibrary: s.photosInLibrary > 0 ? s.photosInLibrary : nil, fill: s.fill)
+                         photosInLibrary: s.photosInLibrary > 0 ? s.photosInLibrary : nil, fill: s.fill,
+                         leftMinutes: s.leftMinutes)
         }
         let draft = LogDraft(ownerId: ownerId(), title: flow.title, date: flow.date, stops: stops,
                              savedAt: now(), onlyMe: flow.onlyMe ? true : nil, filled: flow.filled)
@@ -3059,7 +3063,8 @@ final class LogDraftStore {
         flow.stops = draft.stops.map { s in
             var stop = StopDraft(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
                                  subtype: s.subtype, area: s.area, price: s.price, pending: false,
-                                 timeMinutes: s.timeMinutes, latitude: s.latitude, longitude: s.longitude,
+                                 timeMinutes: s.timeMinutes, leftMinutes: s.leftMinutes,
+                                 latitude: s.latitude, longitude: s.longitude,
                                  photosInLibrary: max(0, s.photosInLibrary ?? 0))
             // Still a guess: put back as a sure stop, "Smalls?" would never be asked about again.
             stop.bestGuess = s.bestGuess ?? false
@@ -3273,6 +3278,7 @@ struct LogDraftSignature: Equatable {
         let area: String?
         let price: Int?
         let timeMinutes: Int
+        let leftMinutes: Int?
         let latitude: Double?
         let longitude: Double?
         let photos: [ObjectIdentifier]
@@ -3292,7 +3298,7 @@ struct LogDraftSignature: Equatable {
         date = flow.date
         stops = flow.stops.map { s in
             Stop(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
-                 subtype: s.subtype, area: s.area, price: s.price, timeMinutes: s.timeMinutes,
+                 subtype: s.subtype, area: s.area, price: s.price, timeMinutes: s.timeMinutes, leftMinutes: s.leftMinutes,
                  latitude: s.latitude, longitude: s.longitude, photos: s.photos.map(ObjectIdentifier.init),
                  bestGuess: s.bestGuess, fill: s.fill)
         }

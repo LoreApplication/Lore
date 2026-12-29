@@ -1212,10 +1212,14 @@ struct LNNameChip: View {
 struct LNStopRow: View {
     let stop: StopDraft
     let number: Int
+    /// When the person left, on the night's last stop.
+    var left: Int? = nil
     let action: () -> Void
     /// The x at the end of the row, a button of its own beside the row's.
     let onRemove: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var leftLine: String { left.map { " to \(NightRibbonText.clockLabelLower($0))" } ?? "" }
 
     private var photosLine: String {
         let n = stop.photos.count + stop.photosInLibrary
@@ -1228,7 +1232,7 @@ struct LNStopRow: View {
                 .buttonStyle(LNPressStyle(scale: 0.98))
                 .accessibilityLabel(stop.bestGuess
                     ? "Stop \(number), \(fullClockLabel(stop.timeMinutes)): best guess \(stop.name). Check where you were"
-                    : "Stop \(number): \(stop.name), \(fullClockLabel(stop.timeMinutes))\(photosLine.replacingOccurrences(of: " · ", with: ", ")). Change")
+                    : "Stop \(number): \(stop.name), \(fullClockLabel(stop.timeMinutes))\(leftLine)\(photosLine.replacingOccurrences(of: " · ", with: ", ")). Change")
             Button(action: onRemove) {
                 Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundColor(LN.text2)
                     .frame(width: 44, height: 44)
@@ -1252,7 +1256,7 @@ struct LNStopRow: View {
                 Text(stop.bestGuess ? BestGuess.label(stop.name) : stop.name)
                     .ln(15.5, .semibold).foregroundColor(LN.text)
                     .lineLimit(large ? nil : 1)
-                Text(NightRibbonText.clockLabelLower(stop.timeMinutes) + photosLine)
+                Text(NightRibbonText.clockLabelLower(stop.timeMinutes) + leftLine + photosLine)
                     .lnMono(11.5).foregroundColor(LN.text2)
                     .lineLimit(large ? nil : 1)
                 // Beside the x there's no room for it next to large text.
@@ -1941,7 +1945,7 @@ struct StopEditSheet: View {
                     .accessibilityHint("Keeps the time and photos")
                     .accessibilityIdentifier("stop.changePlace")
                     .padding(.bottom, 12)
-                TimelineSection(stops: one, quiet: true,
+                TimelineSection(stops: one, quiet: true, holdsLast: stops.lastStopId == tmpId,
                                 otherTimes: stops.filter { $0.tmpId != tmpId && $0.hasTime }.map(\.timeMinutes))
             }
             .padding(.horizontal, LN.edge).padding(.top, 8).padding(.bottom, 20)
@@ -1971,17 +1975,18 @@ struct LogNightShotScreen: View {
     /// and photos off.
     /// `drag` holds a dot on the ribbon mid-drag; `time` is a stop's sheet, and `time-drag` its time
     /// mid-drag.
+    /// `left` is the last stop's sheet, with when the person left; `left-add` before it's known.
     /// `first` is an empty form with no night logged yet.
     /// `evening` is that same night at 11 PM (Tonight leads), `earlier` a date from the calendar with one
     /// of your own stops still on it.
-    static let steps = ["sun", "stars", "first", "stops", "evening", "earlier", "drag", "time", "time-drag", "named", "guess", "add", "nophotos", "photos", "photos-added",
+    static let steps = ["sun", "stars", "first", "stops", "evening", "earlier", "drag", "time", "time-drag", "left", "left-add", "named", "guess", "add", "nophotos", "photos", "photos-added",
                         "photos-empty", "photos-off", "gut", "gut-guess",
                         "showdown", "faceoff", "faceoff-plain", "climb", "night", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
                         "end"]
     /// Dark (the mockup's default) for every step, and light for the four the mockup shows light,
     /// the photo places and a stop's time.
     static let screens: [String] = steps.map { "lognight-\($0)-dark" }
-        + ["first", "stops", "drag", "time", "time-drag", "photos", "gut", "reveal", "end"].map { "lognight-\($0)" }
+        + ["first", "stops", "drag", "time", "time-drag", "left", "left-add", "photos", "gut", "reveal", "end"].map { "lognight-\($0)" }
 
     let name: String
     @State private var person = ""
@@ -2028,6 +2033,9 @@ struct LogNightShotScreen: View {
         case "time-drag":
             StopEditSheet(stops: $flow.stops, tmpId: "shot-eo", onPhotosLoading: { _ in }, onChangePlace: {}, onDone: {}).background(LN.card)
                 .environment(\.nightTrackHold, NightTrackHold(from: 0.47, to: 0.7))
+        case "left", "left-add":
+            StopEditSheet(stops: step == "left" ? $flow.stops : .constant(Self.stops.map { var s = $0; s.leftMinutes = nil; return s }),
+                          tmpId: "shot-sm", onPhotosLoading: { _ in }, onChangePlace: {}, onDone: {}).background(LN.card)
         case "guess":
             BestGuessSheet(stop: Self.stops[2], onPick: { _ in }, onSomewhereElse: {}, onNotAStop: {})
                 .background(LN.card)
@@ -2136,7 +2144,7 @@ struct LogNightShotScreen: View {
 
     static let stops: [StopDraft] = {
         var smalls = StopDraft(tmpId: "shot-sm", name: "Smalls", category: .club, subtype: "Jazz club", area: "West Village",
-                               timeMinutes: 80, latitude: 40.7344, longitude: -74.0027,
+                               timeMinutes: 80, leftMinutes: 165, latitude: 40.7344, longitude: -74.0027,
                                photos: [photo("lucien")].compactMap { $0 }, photosInLibrary: 4)
         smalls.bestGuess = true
         smalls.guessAlternatives = [

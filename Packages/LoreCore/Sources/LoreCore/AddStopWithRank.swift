@@ -28,12 +28,14 @@ public struct AddStopWithRankParams: Equatable {
     public let bucket: Bucket
     /// 0-based place among the user's stops in `category`, best first.
     public let categoryRank: Int
+    /// When the night's last stop ended. The function has no input for it: it's saved right after.
+    public let leftMinutes: Int?
 
     public init(nightId: String, stopId: String?, name: String, category: Category,
                 subtype: String? = nil, area: String? = nil, highlight: Bool = false,
                 sortOrder: Int? = nil, timeMinutes: Int? = nil,
                 latitude: Double? = nil, longitude: Double? = nil,
-                bucket: Bucket, categoryRank: Int) {
+                bucket: Bucket, categoryRank: Int, leftMinutes: Int? = nil) {
         self.nightId = nightId
         self.stopId = stopId
         self.name = name
@@ -47,6 +49,7 @@ public struct AddStopWithRankParams: Equatable {
         self.longitude = longitude
         self.bucket = bucket
         self.categoryRank = categoryRank
+        self.leftMinutes = leftMinutes
     }
 
     /// The JSON body for `POST /rest/v1/rpc/add_stop_with_rank`. Optional inputs that are nil

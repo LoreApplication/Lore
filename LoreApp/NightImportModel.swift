@@ -321,6 +321,12 @@ struct ImportCard: Equatable, Identifiable {
         stops = inNightOrder(stops)
     }
 
+    /// When the person left the night's last stop. Nil takes it off.
+    mutating func setLeft(_ id: String, _ minutes: Int?) {
+        guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
+        stops[i].setLeft(minutes)
+    }
+
     /// The id an added place's stop gets.
     static func addedId(_ place: StopDraft) -> String { "added-\(place.tmpId)" }
 
@@ -489,6 +495,9 @@ struct ImportCardEdits: Codable, Equatable {
         var isNextDay = false
         /// The clock an added place is on.
         var timeZone: TimeZone?
+        /// When they left, as the person set it, and whether they took it off. Both nil: as it was.
+        var leftAt: Date?
+        var leftOff: Bool?
     }
 
     /// Nil: as it was suggested.
@@ -518,14 +527,17 @@ extension ImportCard {
             guard let old = before[stop.id] else {
                 out.added.append(ImportCardEdits.Stop(id: stop.id, place: ImportCardEdits.Place(stop.place),
                                                       arrivedAt: stop.arrivedAt, isNextDay: stop.isNextDay,
-                                                      timeZone: stop.timeZone))
+                                                      timeZone: stop.timeZone, leftAt: stop.leftAt))
                 continue
             }
             let picked = stop.pickedByHand && !old.pickedByHand
             let moved = stop.arrivedAt != old.arrivedAt
-            guard picked || moved else { continue }
+            let left = stop.leftAt != old.leftAt
+            guard picked || moved || left else { continue }
             out.changed.append(ImportCardEdits.Stop(id: stop.id, place: picked ? ImportCardEdits.Place(stop.place) : nil,
-                                                    arrivedAt: moved ? stop.arrivedAt : nil, isNextDay: stop.isNextDay))
+                                                    arrivedAt: moved ? stop.arrivedAt : nil, isNextDay: stop.isNextDay,
+                                                    leftAt: left ? stop.leftAt : nil,
+                                                    leftOff: left && stop.leftAt == nil ? true : nil))
         }
         out.takes = takes
         out.toggledPhotos = unchecked.symmetricDifference(original.unchecked)
@@ -547,12 +559,14 @@ extension ImportCard {
                 stops[i].arrivedAt = moved
                 stops[i].isNextDay = change.isNextDay
             }
+            if change.leftAt != nil || change.leftOff == true { stops[i].leftAt = change.leftAt }
         }
         for new in edits.added {
             guard let place = new.place, let arrived = new.arrivedAt else { continue }
             var stop = MatchedStop(id: new.id, place: place.importPlace(), alternatives: [], arrivedAt: arrived,
                                    photoCount: 0, eventTitle: nil, timeZone: new.timeZone, isNextDay: new.isNextDay)
             stop.choose(stop.place)
+            stop.leftAt = new.leftAt
             stops.append(stop)
         }
         stops = inNightOrder(stops)
@@ -924,6 +938,7 @@ final class NightImportModel: ObservableObject {
     func setTake(_ id: String, _ take: Bucket?) { edit { $0.setTake(id, take) } }
     func togglePhoto(_ id: String) { edit { $0.tapPhoto(id) } }
     func setTime(_ id: String, _ minutes: Int) { edit { $0.setTime(id, minutes) } }
+    func setLeft(_ id: String, _ minutes: Int?) { edit { $0.setLeft(id, minutes) } }
     func addPlace(_ place: StopDraft) { edit { $0.add(place) } }
     func setOnlyMe(_ on: Bool) { edit { $0.onlyMe = on } }
     /// To one of the stop's alternatives, or a place found with Search.
@@ -1275,7 +1290,7 @@ extension StopDraft {
         let spot = PrivatePlace.coordinates(subtype: stop.place.subtype, latitude: stop.place.latitude,
                                             longitude: stop.place.longitude)
         self.init(tmpId: tmpId, name: stop.place.name, category: stop.place.category, subtype: stop.place.subtype,
-                  area: stop.place.area, timeMinutes: stop.timeMinutes(), latitude: spot.latitude,
+                  area: stop.place.area, timeMinutes: stop.timeMinutes(), leftMinutes: stop.leftMinutes(), latitude: spot.latitude,
                   longitude: spot.longitude)
     }
 }

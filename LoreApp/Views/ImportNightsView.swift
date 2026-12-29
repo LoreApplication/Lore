@@ -199,7 +199,7 @@ struct ImportNightsView: View {
                                onChangeStop: { id, place in imports.change(id, to: place) },
                                onRemoveStop: { imports.removeStop($0) },
                                onTake: { imports.setTake($0, $1) },
-                               onTime: { imports.setTime($0, $1) },
+                               onTime: { imports.setTime($0, $1) }, onLeft: { imports.setLeft($0, $1) },
                                onAddPlace: { imports.addPlace($0) },
                                onlyMe: Binding(get: { card.onlyMe }, set: { imports.setOnlyMe($0) }),
                                onKeep: { FaceliftHaptics.answer(); rank(card) },
@@ -563,6 +563,7 @@ struct ImportCardView: View {
     let onTake: (String, Bucket?) -> Void
     /// A stop's time, in minutes since midnight.
     let onTime: (String, Int) -> Void
+    let onLeft: (String, Int?) -> Void
     /// A place with no photo, looked up, at its time in the night.
     let onAddPlace: (StopDraft) -> Void
     @Binding var onlyMe: Bool
@@ -601,6 +602,7 @@ struct ImportCardView: View {
     init(card: ImportCard, title: Binding<String>,
          onChangeStop: @escaping (String, ImportPlace) -> Void, onRemoveStop: @escaping (String) -> Void,
          onTake: @escaping (String, Bucket?) -> Void, onTime: @escaping (String, Int) -> Void = { _, _ in },
+         onLeft: @escaping (String, Int?) -> Void = { _, _ in },
          onAddPlace: @escaping (StopDraft) -> Void = { _ in }, onlyMe: Binding<Bool> = .constant(false),
          onKeep: @escaping () -> Void,
          onSkip: @escaping () -> Void, onClose: @escaping () -> Void,
@@ -616,6 +618,7 @@ struct ImportCardView: View {
         self.onTake = onTake
         self.onKeep = onKeep
         self.onTime = onTime
+        self.onLeft = onLeft
         self.onAddPlace = onAddPlace
         _onlyMe = onlyMe
         self.onSkip = onSkip
@@ -730,16 +733,19 @@ struct ImportCardView: View {
 
     /// "9:30 PM · 4 photos", or "Next day · 12:15 PM · 1 photo" for a stop from the morning
     /// after. The time is the stop's own clock (`clockMinutes`), not its slot in the night.
-    static func stopLine(_ stop: MatchedStop) -> String {
-        let clock = shortTime(stop.clockMinutes())
+    /// `ends`: the night's last stop, with when the person left ("11:15 PM to 1:30 AM").
+    static func stopLine(_ stop: MatchedStop, ends: Bool = false) -> String {
+        let left = ends ? stop.leftMinutes().map { " to \(shortTime($0))" } ?? "" : ""
+        let clock = shortTime(stop.clockMinutes()) + left
         let time = stop.isNextDay ? "\(nextDayLabel) · \(clock)" : clock
         return stop.photoCount > 0 ? "\(time) · \(photoCountLabel(stop.photoCount))" : time
     }
 
     /// The stop's line, with its own take when it has one ("10:40 PM · 4 photos · Not great"),
     /// so a closed card still says so.
-    static func stopLine(_ stop: MatchedStop, take: Bucket?) -> String {
-        take.map { "\(stopLine(stop)) · \(band(for: $0).label)" } ?? stopLine(stop)
+    static func stopLine(_ stop: MatchedStop, take: Bucket?, ends: Bool = false) -> String {
+        let line = stopLine(stop, ends: ends)
+        return take.map { "\(line) · \(band(for: $0).label)" } ?? line
     }
 
     /// The map shows when a stop has a place on it. With no photos and no locations there's nothing
@@ -798,7 +804,7 @@ struct ImportCardView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(stop.place.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                         .fixedSize(horizontal: false, vertical: true)
-                    ChoiceCardView.MetaLine(line: Self.stopLine(stop, take: card.takes[stop.id]))
+                    ChoiceCardView.MetaLine(line: Self.stopLine(stop, take: card.takes[stop.id], ends: endsNight(stop)))
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -953,6 +959,11 @@ struct ImportCardView: View {
         return stop.pickedByHand && stop.photoCount == 0 ? nil : "Search for the place you were at."
     }
 
+    /// The night's last stop also says when the person left. Not one from the morning after.
+    private func endsNight(_ stop: MatchedStop) -> Bool {
+        stop.id == card.stops.last?.id && !stop.isNextDay && SupabaseAPI.shared.stopEndsLive != false
+    }
+
     /// The open card: the other places it could have been and Search, its time, its take, and Remove.
     private func changeStop(_ stop: MatchedStop, number: Int) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
@@ -981,6 +992,10 @@ struct ImportCardView: View {
                         stopName: stop.place.name,
                         others: card.stops.filter { $0.id != stop.id && !$0.isNextDay }.map { $0.clockMinutes() },
                         morningAfter: stop.isNextDay)
+            if endsNight(stop) {
+                StopLeftRow(left: Binding(get: { stop.leftMinutes() }, set: { onLeft(stop.id, $0) }),
+                            start: stop.clockMinutes(), stopName: stop.place.name)
+            }
             // One under the other at accessibility sizes, where both wrap.
             let row = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))

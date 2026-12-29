@@ -249,6 +249,7 @@ enum ProfileShots {
         }
         return ProfileFixture(
             displayName: "Riley Park", username: "rileypark", bio: "Tacos, jazz, and one more stop.",
+            tasteTags: ["Cocktail bars", "Live music", "Late-night eats"],
             badges: [
                 BadgeProgress(kind: .explorer, value: 22, tier: .gold, nextThreshold: 40),
                 BadgeProgress(kind: .regular, value: 18, tier: .silver, nextThreshold: 40),

@@ -344,6 +344,8 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
     let stats: [ProfileTileStat]
     /// Your bio, under your name and over the stats. Empty: no line and no gap.
     var bio: String = ""
+    /// Taste tags, the first few on one line under the bio. None: no line and no gap.
+    var tastes: [String] = []
     /// Your name font (Make it yours, `NameFontChoice`); Glam, the mockups' Playfair, by default.
     var nameFont: Font = Facelift.Fonts.name(CGFloat(ProfileBannerSpec.nameSize), relativeTo: .largeTitle)
     /// Your header color (Make it yours).
@@ -382,6 +384,7 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
                 .accessibilityAddTraits(.isHeader)
             if !handleByPhoto { handle }
             bioText
+            tasteText
             foot.padding(.top, CGFloat(Spec.statsGap))
         }
         .padding(.horizontal, CGFloat(Spec.inner))
@@ -418,6 +421,18 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, CGFloat(Spec.bioGap))
+        }
+    }
+
+    @ViewBuilder private var tasteText: some View {
+        if let line = ProfileTastes.line(tastes) {
+            Text(line)
+                .font(.system(.footnote))
+                .foregroundColor(Facelift.Colors.ink.opacity(Spec.labelOpacity))
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, CGFloat(Spec.bioGap))
+                .accessibilityLabel(ProfileTastes.spoken(tastes))
         }
     }
 

@@ -61,23 +61,29 @@ public struct TogetherSummary: Equatable, Sendable {
     }
 }
 
-/// What someone likes, under their name: a few, in the order they picked them, so a long list doesn't
-/// push their people and nights off the first screen. "+5" shows the rest.
+/// What someone likes, as one quiet line in their header: the first few, in the order they picked
+/// them, so a long list doesn't push their people and nights off the first screen.
 public enum ProfileTastes {
     public static let limit = 3
 
-    /// The ones to show, and how many "+5" stands for. One more than the limit shows whole: "+1" would
-    /// take the same room.
-    public static func shown(_ tags: [String], expanded: Bool) -> (tags: [String], more: Int) {
+    public static func shown(_ tags: [String]) -> [String] {
         var seen = Set<String>()
         let all = tags.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
-        guard !expanded, all.count > limit + 1 else { return (all, 0) }
-        return (Array(all.prefix(limit)), all.count - limit)
+        return Array(all.prefix(limit))
     }
 
-    public static func moreLabel(_ n: Int) -> String { "+\(n)" }
-    public static func moreSpoken(_ n: Int) -> String { "Show \(n) more" }
+    /// "Cocktail bars · Jazz · Late dinners"; nil with none. A dot stays with the tag before it, so
+    /// a wrapped line never starts with one.
+    public static func line(_ tags: [String]) -> String? {
+        let few = shown(tags)
+        return few.isEmpty ? nil : few.joined(separator: "\u{00A0}· ")
+    }
+
+    /// What VoiceOver reads, without the dots.
+    public static func spoken(_ tags: [String]) -> String {
+        "Taste tags: " + shown(tags).joined(separator: ", ")
+    }
 }
 
 public enum FriendProfileCopy {

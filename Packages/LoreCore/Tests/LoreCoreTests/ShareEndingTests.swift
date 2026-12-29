@@ -1,55 +1,36 @@
 import XCTest
 @testable import LoreCore
 
-/// A1 (the share card ends the log) and E1 (the quiet "Who was there?" row on untagged nights).
+/// The words of the page after ranking, and E1 (the quiet "Who was there?" row on untagged nights).
 final class ShareEndingTests: XCTestCase {
-
-    // MARK: A1: where the add flow goes after "Who was there?"
-
-    func testWhoWasThereSavedOrSkippedGoesToTheShareCard() {
-        XCTAssertEqual(ShareEnding.afterWho(hasInvitees: false, hasNight: true), .shareCard)
-    }
-
-    func testPeopleNotOnLoreGetTheInviteStepFirstThenTheCard() {
-        XCTAssertEqual(ShareEnding.afterWho(hasInvitees: true, hasNight: true), .invite)
-        XCTAssertEqual(ShareEnding.afterInvite(hasNight: true), .shareCard)
-    }
-
-    func testNoNightMeansNoCardToShow() {
-        XCTAssertEqual(ShareEnding.afterWho(hasInvitees: false, hasNight: false), .close)
-        XCTAssertEqual(ShareEnding.afterInvite(hasNight: false), .close)
-    }
-
-    func testTheShareCardIsTheLastScreen() {
-        XCTAssertEqual(ShareEnding.afterShareCard, .close)
-    }
-
-    /// The reveal keeps "Share the card" only when it is itself the last screen.
-    func testRevealShareLinkOnlyWhenNoCardFollows() {
-        XCTAssertFalse(ShareEnding.revealOffersShareLink(asksWhoWasThere: true))
-        XCTAssertTrue(ShareEnding.revealOffersShareLink(asksWhoWasThere: false))
-    }
 
     // MARK: What the page leads with
 
     func testTheRankLeadsAndSaysWhatMoved() {
-        let night = ShareEnding.headline(position: 2, total: 12, bucket: .loved, passed: "Dinner at Dante",
-                                         moment: "You're up to 5 nights with Ava")
+        let night = ShareEnding.headline(position: 2, total: 12, bucket: .loved, passed: "Dinner at Dante")
         XCTAssertEqual(night.rank, "#2")
-        XCTAssertEqual(night.words, "of your nights")
-        XCTAssertEqual(night.lines, ["Just ahead of Dinner at Dante", "You're up to 5 nights with Ava"])
-        XCTAssertEqual(night.spoken, "#2 of your nights, Just ahead of Dinner at Dante, You're up to 5 nights with Ava")
+        XCTAssertEqual(night.words, "of all your nights")
+        XCTAssertEqual(night.lines, ["Just ahead of Dinner at Dante"])
+        XCTAssertEqual(night.spoken, "#2 of all your nights, Just ahead of Dinner at Dante")
         XCTAssertEqual(ShareEnding.headline(position: 1, total: 12, bucket: .loved).words, "your best night yet")
+    }
+
+    /// A past night gets a few questions, so its place can be a guess: never "your best night yet".
+    func testAnEstimatedNightSaysSo() {
+        let night = ShareEnding.headline(position: 12, total: 40, bucket: .loved, passed: "Smalls", estimated: true)
+        XCTAssertEqual(night.spoken, "~#12 of all your nights")
+        XCTAssertEqual(ShareEnding.headline(position: 1, total: 40, bucket: .loved, estimated: true).words, "of all your nights")
     }
 
     func testNoRankWhenItWouldReadAsAGrade() {
         XCTAssertNil(ShareEnding.headline(position: 1, total: 1, bucket: .loved).rank, "a first night")
+        XCTAssertEqual(ShareEnding.headline(position: 1, total: 1, bucket: .meh).words, "Your first night")
         XCTAssertNil(ShareEnding.headline(position: 12, total: 12, bucket: .fine).rank, "never \"#12 of your 12\"")
         XCTAssertNil(ShareEnding.headline(position: 0, total: 5, bucket: .fine).rank)
-        let meh = ShareEnding.headline(position: 11, total: 14, bucket: .meh, passed: "Smalls", moment: "You're up to 5 nights with Ava")
+        let meh = ShareEnding.headline(position: 11, total: 14, bucket: .meh, passed: "Smalls")
         XCTAssertNil(meh.rank)
         XCTAssertEqual(meh.words, "Still a story")
-        XCTAssertEqual(meh.lines, ["It's in your lore now", "You're up to 5 nights with Ava"], "it isn't compared either")
+        XCTAssertEqual(meh.lines, ["It's in your lore now"], "it isn't compared either")
     }
 
     func testNoEmptyLines() {
@@ -58,7 +39,11 @@ final class ShareEndingTests: XCTestCase {
     }
 
     func testCopy() {
-        XCTAssertEqual(ShareEnding.share, "Share")
+        XCTAssertEqual(ShareEnding.share, "Share this night")
+        XCTAssertEqual(ShareEnding.whoSub(joinedPlan: []), "Add people")
+        XCTAssertEqual(ShareEnding.whoSub(joinedPlan: ["Ava"]), "Ava joined your plan")
+        XCTAssertEqual(ShareEnding.whoSub(joinedPlan: ["Ava", "Leo", "Mia"]), "Ava, Leo and Mia joined your plan")
+        XCTAssertEqual(ShareEnding.whoSub(joinedPlan: ["Ava", "Leo", "Mia", "Sam"]), "Ava, Leo and 2 more joined your plan")
         XCTAssertEqual(ShareEnding.who(person: "Sam and Maya"), "Anyone else?")
         XCTAssertEqual(ShareEnding.who(person: " "), "Who was there?", "nobody yet: there is no one for it to be else than")
         XCTAssertEqual(ShareEnding.earned("Night owl · silver"), "Earned tonight: Night owl · silver")

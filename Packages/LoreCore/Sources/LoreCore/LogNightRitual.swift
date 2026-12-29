@@ -234,26 +234,6 @@ public enum RevealTier: Equatable {
         }
     }
 
-    /// The night tops your others: a new #1 (not the first and only night).
-    public static func isNewNumberOne(position: Int, total: Int) -> Bool { position == 1 && total > 1 }
-
-    /// The big number's size in points: 94 for a great night, 82 for a good one, none for meh,
-    /// which leads with the night instead.
-    public var numberPoints: Double? {
-        switch self {
-        case .great: return 94
-        case .good: return 82
-        case .meh: return nil
-        }
-    }
-
-    public var showsNumber: Bool { numberPoints != nil }
-
-    /// Confetti only for a great night that's a new #1 (or the very first log).
-    public func confetti(isNewNumberOne: Bool, isFirstLog: Bool) -> Bool {
-        self == .great && (isNewNumberOne || isFirstLog)
-    }
-
     /// Great: success, then three heavies, rising. Good: medium, then light. Meh: one soft tap.
     public var haptics: [RevealHaptic] {
         switch self {
@@ -265,16 +245,6 @@ public enum RevealTier: Equatable {
 
     /// The pause between the pattern's taps.
     public static let hapticGap = 0.12
-
-    /// A meh night: no number, the night first, and still a story.
-    public static let mehTitle = "Meh night"
-    public static let mehLine = "Still a story, and it's in your lore now."
-
-    /// The pill under a new #1: "New #1 night".
-    public static let newNumberOnePill = "New #1 night"
-
-    /// The button on the reveal when "Who was there?" comes next.
-    public static let next = "Who was there?\u{00A0}→"
 }
 
 // MARK: - Who was there: one tap each
@@ -372,12 +342,12 @@ public enum WhoQuick {
     }
 }
 
-// MARK: - The end: one page, one Done
+// MARK: - What tonight changed, on the page after ranking
 
 public enum LogEnd {
     public static let done = "Done"
 
-    /// "You're up to 5 nights with Ava": the end page's and Activity's line for someone moving closer.
+    /// "You're up to 5 nights with Ava": the page after ranking's and Activity's line for someone moving closer.
     public static func nightsWith(_ name: String, _ nights: Int) -> String {
         "You're up to \(PeopleListCopy.nights(nights)) with \(name)"
     }
@@ -394,7 +364,7 @@ public enum LogEnd {
         }
         guard let first = moved.first else { return nil }
         let names = moved.prefix(2).map { $0.name.split(separator: " ").first.map(String.init) ?? $0.name }
-        // The end page has no web on it to be closer on, so it says it in nights.
+        // The page has no web on it to be closer on, so it says it in nights.
         let title = moved.count == 1 ? nightsWith(names[0], first.nights) : "Another one with \(WhoQuick.andList(names))"
         let sub = moved.count == 1
             ? "you and \(names[0]) · \(first.nights) nights · on your web"
@@ -413,7 +383,7 @@ public enum LogEnd {
         }
     }
 
-    /// The kinds the end page may name.
+    /// The kinds that page may name.
     public static let shownKinds: [BadgeKind] = [.regular, .critic, .explorer, .onARoll, .nightOwl, .bigNight, .storyteller]
 
     /// "Night owl · silver".
@@ -426,21 +396,21 @@ public enum LogEnd {
 // MARK: - The tap count
 
 /// The taps of a typical night outside ranking, as the flow is built: the sun, a name chip (or
-/// none), Rank this night, the reveal's "Who was there?", the people added, Share the night, and
-/// the end page's Done (plus Add to your story). Ranking's own taps come from `LogRanker`.
+/// none), Rank this night, "Who was there?" on the page after ranking, the people added, its Done, and
+/// that page's own Done. Ranking's own taps come from `LogRanker`.
 public struct LogFlowTaps: Equatable {
     public var start = 1
     public var stops = 0
     public var nameChip = 1
     public var rankButton = 1
-    public var revealNext = 1
+    public var who = 1
     public var whoAdds = 2
-    public var shareNext = 1
-    public var end = 2
+    public var whoDone = 1
+    public var end = 1
 
     public init() {}
 
-    public var outsideRanking: Int { start + stops + nameChip + rankButton + revealNext + whoAdds + shareNext + end }
+    public var outsideRanking: Int { start + stops + nameChip + rankButton + who + whoAdds + whoDone + end }
 
     /// The whole night: these plus ranking's taps.
     public func total(rankingTaps: Int) -> Int { outsideRanking + rankingTaps }

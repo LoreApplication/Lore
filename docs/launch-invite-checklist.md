@@ -28,7 +28,7 @@ new account.
    *Check:* no Lore icon on B.
 3. On A, tap **+** and log a night called **WV Holiday Bar Crawl**. Pick **Dante**, **Bar
    Pisellino** and **Employees Only** from the search, so they're on the map. Leave it public.
-4. **Rank it** and tap **Done** on the reveal. *Check:* "Who was there?" opens.
+4. **Rank it**, then tap **Who was there?** on the page after it. *Check:* "Who was there?" opens.
 5. Tap **Search for someone**, type Ben's name and tap him under **Your contacts**. *Check:* he appears at the top with a clock
    (not on Lore yet). If he's tagged as on Lore, his number is on a profile: see "Before you
    start".

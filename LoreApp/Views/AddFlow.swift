@@ -2,10 +2,9 @@ import SwiftUI
 import MapKit
 import LoreCore
 
-/// Logging a night: one screen (name + stops), ranking, the reveal, then "Who was there?" with the
-/// invite loop's one-tap suggestions and the night's share card in it (Dec 19; it replaces A1's
-/// separate share card at the end). Per Noah's Dec 9 call, who you were with is optional and asked
-/// after the reveal.
+/// Logging a night: one screen (name + stops), ranking, then one page (`RevealStepView`): where the
+/// night and each place came, Share this night and Done (Noah, Dec 29 2026; it replaces a stop after
+/// every place and a share card at the end). "Who was there?" opens from it and comes back to it.
 struct AddFlowView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var auth: AuthModel
@@ -68,11 +67,11 @@ struct AddFlowView: View {
     private var sunPlaysHaptics: Bool {
         FaceliftHapticPlan.sunOpeningPlaysOwnHaptics(openedFromNavSun: sunFolded != nil)
     }
-    /// Badges before tonight, and the tiers earned tonight (the end page's rewards).
+    /// Badges before tonight, and the tiers earned tonight (on the page after ranking).
     @State private var badgesBefore: [BadgeProgress]? = nil
     @State private var rewards: [BadgeProgress] = []
-    /// The end page has been shown, so it doesn't celebrate again after "Anyone else?".
-    @State private var endSeen = false
+    /// The page after ranking has come in once, so it doesn't again on the way back to it.
+    @State private var revealSeen = false
     /// Your own past places, for the stops screen when the photos have nothing to offer. Read once.
     @State private var pastPlaces: [LogPastPlace] = []
     /// The log form's, kept through ranking and back.
@@ -157,14 +156,7 @@ struct AddFlowView: View {
                 }
             case "reveal":
                 if let result = flow.result {
-                    // A friend's night you ranked already says who you were with.
-                    // An Only me night ends here: there is nobody to ask about, invite or send it to.
-                    RevealStepView(result: result, onDone: {
-                        if asksWhoWasThere { flow.phase = "who" } else { finish() }
-                    }, offersShareLink: !flow.onlyMe && ShareEnding.revealOffersShareLink(asksWhoWasThere: asksWhoWasThere),
-                    nightTitle: { id in model.db.evenings[id]?.title },
-                    doneTitle: asksWhoWasThere ? RevealTier.next : nil,
-                    cardScene: placed)
+                    revealPage(result)
                 }
             case "who":
                 // Faces first (Dec 23), one tap each, and Done always works.
@@ -230,23 +222,6 @@ struct AddFlowView: View {
                                 preview: InviteNightPreview(title: flow.result?.title ?? "",
                                                             date: flow.result?.date ?? flow.date,
                                                             drafts: flow.stops))
-            case "share":
-                // The night's own page: its rank and what moved, its card, and one big Done.
-                // "Anyone else?" goes back to #357's "Who was there?", whose Done comes back here.
-                if let result = flow.result {
-                    ShareEndView(data: shareEndData(result),
-                                 headline: ShareEnding.headline(position: result.position, total: result.total,
-                                                                bucket: result.bucket, passed: result.climb?.title,
-                                                                moment: endMoment),
-                                 onClose: finish,
-                                 onWho: {
-                                     endSeen = true
-                                     flow.phase = "who"
-                                 },
-                                 animatesIn: !endSeen)
-                        .safeAreaInset(edge: .bottom, spacing: 0) { AddedPeopleNudge(people: tagged) }
-                        .padding(.horizontal, LN.edge).padding(.top, 6).padding(.bottom, 8)
-                }
             case "always":
                 AlwaysLocationPage(onContinue: askAlways)
             case "moment":
@@ -255,7 +230,7 @@ struct AddFlowView: View {
                         let next = afterMoment
                         afterMoment = nil
                         momentPage = nil
-                        if let next { next() } else { flow.phase = "share" }
+                        if let next { next() } else { flow.phase = "reveal" }
                     })
                 }
             case "invite":
@@ -286,7 +261,12 @@ struct AddFlowView: View {
             // Read during the reveal, so they're usually in when "Who was there?" opens.
             if phase == "reveal", asksWhoWasThere, planJoinersRead == nil {
                 let date = flow.result.map { $0.date.isEmpty ? flow.date : $0.date } ?? flow.date
-                planJoinersRead = Task { await PlanJoinersFetch.load(nightDate: date) }
+                let read = Task { await PlanJoinersFetch.load(nightDate: date) }
+                planJoinersRead = read
+                // The row to "Who was there?" names them.
+                Task { @MainActor in
+                    if let found = await read.value, planJoiners.isEmpty { planJoiners = found.joiners }
+                }
             }
             if phase == "who", tokenMaker.nightId != flow.result?.nightId {
                 tokenMaker = PendingTokenMaker(nightId: flow.result?.nightId)
@@ -294,7 +274,7 @@ struct AddFlowView: View {
             if phase == "who", sharer.nightId != flow.result?.nightId {
                 startWhoSuggestions()
             }
-            if phase == "share" { loadRewards() }
+            if phase == "reveal" { loadRewards() }
         }
         // Someone taken off here is never pre-picked again.
         .onChange(of: tagged.map(\.id)) { old, new in planPicks.tagsChanged(from: old, to: new) }
@@ -315,6 +295,20 @@ struct AddFlowView: View {
             if flow.phase == "rank" && rankSession == nil { model.loadLibraryForRanking() }
         }
         .onChange(of: model.rankGate) { _, _ in startRankingIfReady() }
+    }
+
+    /// The page after ranking. A friend's night you ranked already says who you were with, and an Only me
+    /// night has nobody to ask about, invite or send it to.
+    private func revealPage(_ result: RevealResult) -> some View {
+        let onWho = { revealSeen = true; flow.phase = "who" }
+        return RevealStepView(result: result, person: shareEndData(result).person, onDone: finish,
+                              onWho: asksWhoWasThere ? onWho : nil,
+                              joinedPlan: joinedPlan, moment: endMoment, offersShare: !flow.onlyMe,
+                              nightTitle: { id in model.db.evenings[id]?.title },
+                              cardScene: placed, animatesIn: !revealSeen)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                AddedPeopleNudge(people: tagged).padding(.horizontal, LN.edge)
+            }
     }
 
     /// "Who was there?" opens: your usual people, the night's share link, and (once the save has
@@ -374,26 +368,39 @@ struct AddFlowView: View {
         }
     }
 
-    /// The new screens (stops, capped ranking, reveal, Who was there, the end) set their own edges,
+    /// The new screens (stops, capped ranking, reveal, Who was there) set their own edges,
     /// as in the mockup; the rest keep the flow's padding.
     private var phaseOwnsEdges: Bool {
         switch flow.phase {
-        case "log", "reveal", "who", "share", "always": return true
+        case "log", "reveal", "who", "always": return true
         case "rank": return rankSession != nil
         default: return false
         }
     }
 
-    /// The end page's badges: the tiers that went up tonight.
+    /// The tiers that went up tonight. The night has only just been saved, so the server is asked again
+    /// if it doesn't know yet.
     private func loadRewards() {
-        guard let before = badgesBefore, SupabaseAPI.shared.userId != nil else { return }
+        guard rewards.isEmpty, SupabaseAPI.shared.userId != nil else { return }
         Task { @MainActor in
-            guard let after = try? await SupabaseAPI.shared.fetchMyBadgeProgress() else { return }
-            rewards = LogEnd.rewards(before: before, after: after)
+            for wait in [2.0, 4.0] {
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                guard flow.phase == "reveal", rewards.isEmpty else { return }
+                guard let before = badgesBefore,
+                      let after = try? await SupabaseAPI.shared.fetchMyBadgeProgress() else { continue }
+                rewards = LogEnd.rewards(before: before, after: after)
+            }
         }
     }
 
-    /// "You're up to 5 nights with Ava", else a badge earned tonight, for the end page.
+    /// First names of who joined your plan and isn't on the night yet.
+    private var joinedPlan: [String] {
+        let onNight = Set(tagged.map(\.id))
+        return planJoiners.filter { !onNight.contains($0.id) }
+            .map { f in whoName(of: f).split(separator: " ").first.map(String.init) ?? f.username }
+    }
+
+    /// "You're up to 5 nights with Ava", else a badge earned tonight, for the page after ranking.
     private var endMoment: String? {
         if model.savedTagsLoaded, let night = flow.result?.nightId {
             let evenings = Array(model.db.evenings.values), tags = model.allTags
@@ -434,7 +441,7 @@ struct AddFlowView: View {
         return auto.contains(title) ? "" : title
     }
 
-    /// Whether "Who was there?" and what follows it come after the reveal.
+    /// Whether the page after ranking has the row to "Who was there?".
     private var asksWhoWasThere: Bool { Self.asksWhoWasThere(flow) }
 
     static func asksWhoWasThere(_ flow: FlowState) -> Bool { flow.taggedFromNightId == nil && !flow.onlyMe }
@@ -472,7 +479,7 @@ struct AddFlowView: View {
         let marked = flow.result.map { HallOfFameStore.shared.isMarked($0.nightId) } ?? false
         return PermissionNudgeRule.offersAlways(
             location: LocationManager.shared.nudgeAccess, log: PermissionNudgeStore().log,
-            anotherMoment: endSeen || marked || newYears || WhatsNewEvaluator.live.hasPending(userId: userId),
+            anotherMoment: marked || newYears || WhatsNewEvaluator.live.hasPending(userId: userId),
             now: Date())
     }
 
@@ -486,16 +493,15 @@ struct AddFlowView: View {
         }
     }
 
-    /// "Who was there?"'s Done (#357) goes on to #366's end page (the card, the web moment and
-    /// anything earned tonight), whose one Done ends the flow. A new tier of your web (#363, "It's
-    /// a table now") gets its own page first, once: `RankMomentPage`, then the end page.
+    /// "Who was there?"'s Done goes back to the page after ranking, which names them. A new tier of your
+    /// web (#363, "It's a table now") gets its own page first, once: `RankMomentPage`.
     @MainActor
     private func whoDone() {
         guard let page = rankMoment(person: flow.person, friends: tagged), page.moment.isUnlock else {
-            flow.phase = "share"
+            flow.phase = "reveal"
             return
         }
-        afterMoment = { flow.phase = "share" }
+        afterMoment = { flow.phase = "reveal" }
         momentPage = page
         flow.phase = "moment"
     }
@@ -582,7 +588,7 @@ struct AddFlowView: View {
                               neighbours: neighbours)
     }
 
-    /// The last screen's card: the reveal's, with who was there as the night has it now.
+    /// The share card, with who was there as the night has it now.
     private func shareEndData(_ result: RevealResult) -> ShareCardData {
         placed(Self.shareEndData(result, savedPerson: model.db.evenings[result.nightId]?.person))
     }

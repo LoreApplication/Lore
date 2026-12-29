@@ -31,9 +31,8 @@ final class ShareCardCanvasTests: XCTestCase {
 import AppKit
 import SwiftUI
 
-/// The same rule with real clicks through SwiftUI's own hit testing: the add flow's last page as
-/// `ShareEndView` lays it out (the card, Anyone else? and Share, then Done), and as it was with Done
-/// at the top, around a card with the app's own vignette
+/// The same rule with real clicks through SwiftUI's own hit testing: a page with the card, Share and
+/// Done, as the add flow ended until Dec 29 2026, and as it was with Done at the top, around a card with the app's own vignette
 /// and tap rule (`ShareCardCanvas`). The app's page needs the simulator; its journeys are in
 /// LoreAppUITests.
 @MainActor
@@ -144,7 +143,6 @@ final class ShareEndDoneTapTests: XCTestCase {
                 XCTAssertEqual(heard.share, 1, "Share, photos: \(hasPhotos), \(page)", line: line)
             }
         }
-        XCTAssertEqual(ShareEnding.afterShareCard, .close, line: line)
     }
 
     /// Onboarding's first night: Done closes the page, and Add past nights comes next.

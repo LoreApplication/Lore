@@ -164,7 +164,7 @@ struct RevealResult {
     /// The photos picked while logging, still on the phone, for the reveal's share card (BB-40).
     /// Set by the rank step when the night is saved.
     var photos: [RevealPhoto] = []
-    /// Tonight's spots with their new ranks, best rank first (the capped log flow).
+    /// The night's places with their ranks, best rank first.
     var spots: [RevealSpot] = []
     /// Taps the log took (gut takes, showdowns, face-offs).
     var taps: Int = 0
@@ -172,12 +172,12 @@ struct RevealResult {
     var streakWeeks: Int = 0
     /// Stops on the night.
     var stopCount: Int = 0
+    /// The night's own place is an estimate (a past night, which gets few questions).
+    var positionEstimated: Bool = false
     /// Something was placed by estimate: the reveal says it will sharpen.
     var anyEstimated: Bool = false
-    /// No history before tonight: the reveal is "Your first #1!".
+    /// No history before tonight.
     var isFirstLog: Bool = false
-    /// Tonight's stop photos by venue id, for the reveal's spot rows.
-    var spotImages: [String: UIImage] = [:]
 }
 
 /// A photo picked while logging the night, kept for the reveal's share card.
@@ -187,37 +187,13 @@ struct RevealPhoto {
     let stop: Int?
 }
 
-/// One of tonight's spots on the Saved reveal.
+/// One of the night's places on the page after ranking.
 struct RevealSpot: Identifiable {
     let id: String
     let name: String
     let category: Category
     /// Where it stands now, in its category's list.
     let placement: SpotPlacement
-}
-
-/// The climb screen after a stop is placed ("Dante lands #2", "New #1!").
-struct ClimbInfo: Identifiable {
-    struct Row: Identifiable {
-        let id: String
-        let position: Int
-        let name: String
-        let category: Category
-        let bucket: Bucket
-        /// The stop that just landed.
-        let isNew: Bool
-        /// Another of tonight's stops.
-        let tonight: Bool
-    }
-    var id: String { placement.stopId }
-    let name: String
-    let placement: SpotPlacement
-    /// The rows around it (up to 5; 3 for an estimate).
-    let rows: [Row]
-    /// "Beat Los Tacos No. 1 and Smalls" (nil when nothing is below it).
-    let beatLine: String?
-    /// The next stop's name, or nil when the night is next.
-    let nextName: String?
 }
 
 /// Something in the user's lists that is being ranked again, or (a stop just added in Edit
@@ -251,8 +227,6 @@ final class RankSession: ObservableObject {
     /// The capped, fun log flow (mockups/rank-fun R3). Nil for a re-rank, which keeps the
     /// bucket-then-compare flow below.
     @Published private(set) var ranker: LogRanker? = nil
-    /// Climb screens waiting to show, oldest first. The view shows the first and drops it.
-    @Published var climbs: [ClimbInfo] = []
     /// The first photo of each of tonight's stops, by venue id (also fixtures in screenshots).
     var stopImages: [String: UIImage] = [:]
     /// Saved photos by venue id (spots) and night id, loaded once for the face-off cards.
@@ -270,6 +244,8 @@ final class RankSession: ObservableObject {
     @Published private(set) var oneTake = false
     /// Questions left for a past night's stops (`maxStopComparisonsPerImportedNight`).
     private var stopQuestionsLeft = 0
+    /// What a past night's few questions left without an exact place: its stops, and the night itself.
+    private var estimated: Set<String> = []
     /// Stops with a take of their own, picked on the suggestion card. The rest copy the night's.
     private var stopTakes: [String: Bucket] = [:]
     /// Bumped after every answer so the compare buttons refresh.
@@ -485,8 +461,8 @@ final class RankSession: ObservableObject {
     /// Never once it's finished: the night is saved by then.
     var canUndo: Bool { !finished && (ranker?.canUndo ?? engine?.canUndo ?? false) }
 
-    /// The X. Not once ranking has finished: the night is saved, while the last climb is still on
-    /// screen or its photos are being prepared, and going back to rank it again saved it twice.
+    /// The X. Not once ranking has finished: the night is saved while its photos are being
+    /// prepared, and going back to rank it again saved it twice.
     var canLeave: Bool { !finished }
 
     func beginSearch(_ bucket: Bucket) {
@@ -556,7 +532,6 @@ final class RankSession: ObservableObject {
     func undoCompare() {
         if ranker != nil {
             guard !finished else { return }
-            climbs = []
             updateLog { $0.undo() }
             return
         }
@@ -595,6 +570,7 @@ final class RankSession: ObservableObject {
         guard let e = engine else { return }
         setList(RankingEngine.mergeRanked(into: listBeforeSearch, ranked: e.items.map { $0.id }, newId: curId))
         for it in e.items { setBucket(it.id, it.bucket) }
+        if e.lastInsertEstimated { estimated.insert(curId) }
     }
 
     private func advance() {
@@ -658,18 +634,11 @@ final class RankSession: ObservableObject {
         }
     }
 
-    /// Applies one answer, queues a climb for every stop it placed, and finishes once done.
+    /// Applies one answer, and finishes once done.
     private func updateLog(_ change: (inout LogRanker) -> Void) {
         guard var r = ranker, !finished else { return }
-        let before = r.placements.count
         change(&r)
         ranker = r
-        if r.placements.count > before {
-            let new = Array(r.placements[before...])
-            for (i, p) in new.enumerated() where RankFunCopy.showsClimb(p, firstLog: r.isFirstLog) {
-                climbs.append(climbInfo(p, r, notYetPlaced: Set(new[(i + 1)...].map(\.stopId))))
-            }
-        }
         syncStageFromLog(r.step)
         revision += 1
         if r.isDone { finishLog() }
@@ -686,32 +655,6 @@ final class RankSession: ObservableObject {
         }
     }
 
-    /// `notYetPlaced`: stops the same answer placed after this one. Their own climbs come next, so
-    /// they aren't in this one's list yet: `p.index` is from before they were.
-    private func climbInfo(_ p: SpotPlacement, _ r: LogRanker, notYetPlaced: Set<String> = []) -> ClimbInfo {
-        let list = (r.lists[p.category] ?? []).filter { !notYetPlaced.contains($0.id) }
-        let tonight = Set(r.stops.map(\.id))
-        let window = p.estimated ? 1 : 2
-        var start = max(0, p.index - window)
-        let size = p.estimated ? 3 : 5
-        start = max(0, min(start, list.count - size))
-        let rows = list.indices.filter { $0 >= start && $0 < start + size }.map { i in
-            ClimbInfo.Row(id: list[i].id, position: i + 1, name: work.items[list[i].id]?.name ?? "",
-                          category: p.category, bucket: list[i].bucket,
-                          isNew: list[i].id == p.stopId, tonight: tonight.contains(list[i].id))
-        }
-        let below = list.indices.filter { $0 > p.index }.prefix(2).map { work.items[list[$0].id]?.name ?? "" }
-        let i = r.stops.firstIndex { $0.id == p.stopId } ?? 0
-        let next = i + 1 < r.stops.count ? work.items[r.stops[i + 1].id]?.name : nil
-        return ClimbInfo(name: work.items[p.stopId]?.name ?? "", placement: p, rows: rows,
-                         beatLine: RankFunCopy.beatLine(Array(below)), nextName: next)
-    }
-
-    /// The climb on screen moved on (by itself after about 1.2 s, or a tap).
-    func climbShown() {
-        if !climbs.isEmpty { climbs.removeFirst() }
-    }
-
     /// Writes the log flow's lists and bands into `work`, then builds the reveal.
     private func finishLog() {
         guard let r = ranker else { return }
@@ -726,28 +669,21 @@ final class RankSession: ObservableObject {
         finish()
     }
 
-    /// Tonight's spots as they stand after the whole log, best rank first.
-    private func revealSpots(_ r: LogRanker) -> [RevealSpot] {
-        let spots = r.stops.compactMap { stop -> RevealSpot? in
-            guard let placed = r.placement(of: stop.id),
-                  let list = r.lists[stop.category],
-                  let index = list.firstIndex(where: { $0.id == stop.id }) else { return nil }
-            let now = SpotPlacement(stopId: stop.id, category: stop.category, bucket: placed.bucket,
-                                    index: index, total: list.count, estimated: placed.estimated,
-                                    faceOffs: placed.faceOffs,
-                                    firstInList: (listCountsBefore[stop.category] ?? 0) == 0)
-            return RevealSpot(id: stop.id, name: work.items[stop.id]?.name ?? "", category: stop.category,
-                              placement: now)
+    /// The night's places as they stand now, best rank first; ties keep route order.
+    private func revealSpots() -> [RevealSpot] {
+        let spots = newStops.compactMap { stop -> RevealSpot? in
+            guard let v = work.items[stop.id], let bucket = v.bucket else { return nil }
+            let list = (work.catRanks[stop.category] ?? []).filter { work.items[$0]?.bucket != nil }
+            guard let index = list.firstIndex(of: stop.id) else { return nil }
+            let placed = ranker?.placement(of: stop.id)
+            return RevealSpot(id: stop.id, name: v.name, category: stop.category, placement: SpotPlacement(
+                stopId: stop.id, category: stop.category, bucket: bucket, index: index, total: list.count,
+                estimated: placed?.estimated ?? estimated.contains(stop.id), faceOffs: placed?.faceOffs ?? 0,
+                firstInList: (listCountsBefore[stop.category] ?? 0) == 0))
         }
-        // Best rank first; ties keep route order (a stable sort by position).
-        let ordered: [(offset: Int, spot: RevealSpot)] = spots.enumerated().map { (offset: $0.offset, spot: $0.element) }
-        let sorted = ordered.sorted { (a: (offset: Int, spot: RevealSpot), b: (offset: Int, spot: RevealSpot)) -> Bool in
-            let pa = a.spot.placement.position
-            let pb = b.spot.placement.position
-            if pa != pb { return pa < pb }
-            return a.offset < b.offset
-        }
-        return sorted.map { $0.spot }
+        return spots.enumerated()
+            .sorted { ($0.element.placement.position, $0.offset) < ($1.element.placement.position, $1.offset) }
+            .map(\.element)
     }
 
     /// Loads saved photos for the face-off cards (history spots and nights). Never in tests:
@@ -812,6 +748,8 @@ final class RankSession: ObservableObject {
         while newStops.indices.contains(stopIdx) {
             let bucket = stopTakes[curId] ?? take
             guard bucket == .loved, stopQuestionsLeft > 0, engineConfig.maxComparisonsPerImportedStop > 0 else {
+                let group = curCategory.flatMap { work.catRanks[$0] } ?? []
+                if group.contains(where: { $0 != curId && work.items[$0]?.bucket == bucket }) { estimated.insert(curId) }
                 placeStopInMiddle(curId, bucket: bucket, in: &work)
                 stopIdx += 1
                 continue
@@ -855,11 +793,12 @@ final class RankSession: ObservableObject {
                                date: work.evenings[eveningId]?.date ?? "",
                                nightId: eveningId,
                                rankedNights: rankedNightCount(work))
+        result?.spots = revealSpots()
+        result?.stopCount = newStops.count
+        result?.anyEstimated = ranker?.anyEstimated ?? !estimated.isEmpty
+        result?.positionEstimated = estimated.contains(eveningId)
         if let r = ranker {
-            result?.spots = revealSpots(r)
             result?.taps = r.taps
-            result?.anyEstimated = r.anyEstimated
-            result?.stopCount = r.stops.count
             result?.isFirstLog = r.isFirstLog
             // Weeks in a row with a night out. Only nights out count (Noah, Dec 19 2026).
             result?.streakWeeks = recapWeekStreak(nightDates: work.evenings.values.map(\.date), weekEnd: flowDate)

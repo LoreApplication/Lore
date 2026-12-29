@@ -728,7 +728,7 @@ class SimTestCase: XCTestCase {
     /// Answers ranking the way someone with opinions does: a gut take on each stop and the night,
     /// then picks between two nights, until `isDone` says so (given the buttons on screen).
     /// One snapshot per answer. Works on both ranking UIs: a logged night's (RankFun.swift: gut
-    /// takes, the showdown, face-offs; its climb screens wait for a tap) and the
+    /// takes, the showdown, face-offs, with nothing to tap between places) and the
     /// bucket-then-compare one (RevealStep.swift: suggested past nights, re-rank). Both carry the
     /// same `rank.bucket.*` / `rank.compare.*` identifiers.
     func rankUntil(_ isDone: (Set<String>) -> Bool, timeout: TimeInterval = 240, preferNew: Bool = true) {
@@ -740,11 +740,7 @@ class SimTestCase: XCTestCase {
                 log("ranking done after \(answers) answers")
                 return
             }
-            if names.contains("rank.climb.continue") {
-                // Where the stop landed. It takes taps once the row is in place.
-                Thread.sleep(forTimeInterval: 0.9)
-                if exists(button("rank.climb.continue"), within: 1) { button("rank.climb.continue").tap() }
-            } else if names.contains("rank.bucket.loved") {
+            if names.contains("rank.bucket.loved") {
                 let pick = answers % 4 == 3 ? "rank.bucket.fine" : "rank.bucket.loved"
                 // The snapshot can catch the last card on its way out: let the transition end,
                 // and if the card is gone, look again.
@@ -766,7 +762,7 @@ class SimTestCase: XCTestCase {
         fail("Ranking didn't finish within \(Int(timeout)) s")
     }
 
-    /// The whole add flow after the details: rank, the reveal, and "Who was there?".
+    /// The add flow after the details: ranking, then the one page after it.
     func rankAndReveal(file: StaticString = #filePath, line: UInt = #line) -> String {
         // A non-breaking space before the arrow, as on the button (AddFlow.swift).
         let rankButton = button("Rank this night\u{00A0}→")
@@ -786,12 +782,19 @@ class SimTestCase: XCTestCase {
         return rank.label
     }
 
-    /// The add flow's last screen (#366's end page): the night's card, the web moment and anything
-    /// earned tonight, after "Who was there?". Its one Done closes the flow.
-    func closeShareCard(file: StaticString = #filePath, line: UInt = #line) {
-        let done = wait(button("share.done"), "the share card, the add flow's last screen",
-                        timeout: 20, file: file, line: line)
-        tap(done, "Done on the share card", file: file, line: line)
+    /// From the page after ranking to "Who was there?", whose Done comes back to it.
+    func openWhoWasThere(file: StaticString = #filePath, line: UInt = #line) {
+        let row = wait(button("reveal.who"), "the row to Who was there?", file: file, line: line)
+        reveal(row, file: file, line: line)
+        tap(row, "Who was there?", file: file, line: line)
+        wait(button("who.done"), "Who was there?", timeout: 20, file: file, line: line)
+    }
+
+    /// Done on the page after ranking: it closes the flow.
+    func closeReveal(file: StaticString = #filePath, line: UInt = #line) {
+        let done = wait(button("reveal.done"), "the page after ranking", timeout: 20, file: file, line: line)
+        reveal(done, file: file, line: line)
+        tap(done, "Done on the page after ranking", file: file, line: line)
         if exists(button("always.continue"), within: 3) { passAlwaysPage(file: file, line: line) }
     }
 
@@ -810,16 +813,16 @@ class SimTestCase: XCTestCase {
     }
 
     /// "Who was there?" (the invite loop's suggestions, Dec 19) closed with Done (nothing added),
-    /// then the end page's Done: the add flow is done. Done always works.
+    /// then Done on the page after ranking: the add flow is done. Done always works.
     func skipWhoWasThere(file: StaticString = #filePath, line: UInt = #line) {
         let done = wait(button("who.done"), "Done on Who was there?", timeout: 20, file: file, line: line)
         tap(done, "Done on Who was there?", file: file, line: line)
         closeRankMoment(file: file, line: line)
-        closeShareCard(file: file, line: line)
+        closeReveal(file: file, line: line)
     }
 
     /// Launch 1.1: a new tier of your web (#363, "It\u{2019}s a table now") shows once, on its own
-    /// page after "Who was there?" with one Done, before the end page. Most nights have none.
+    /// page after "Who was there?" with one Done, before the page after ranking comes back. Most nights have none.
     func closeRankMoment(file: StaticString = #filePath, line: UInt = #line) {
         let done = button("moment.done")
         if exists(done, within: 4) {

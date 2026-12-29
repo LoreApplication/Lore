@@ -800,7 +800,7 @@ struct NightInviteCard: View {
     static let maxStops = 5
 
     private var photo: UIImage? {
-        let picks = ShareEndView.startingPicks(data)
+        let picks = ShareCardEditor.startingPicks(data)
         return picks.first.flatMap { data.localImages[$0] } ?? data.localImages.values.first
     }
 

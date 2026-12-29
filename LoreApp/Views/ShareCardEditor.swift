@@ -1227,3 +1227,12 @@ struct TileCaption: View {
             .frame(width: ShareCardEditor.tileWidth, alignment: .leading)
     }
 }
+
+extension ShareCardEditor {
+    /// The photos the card opens with when they're all on the phone (a night just logged): the cover
+    /// first, then the others spread across the stops.
+    static func startingPicks(_ data: ShareCardData) -> [String] {
+        startingPicks(urls: data.photoURLs, loaded: Set(data.localImages.keys), stops: data.photoStops,
+                      cover: data.coverURL, cap: ShareCardView.maxPhotos).ids
+    }
+}

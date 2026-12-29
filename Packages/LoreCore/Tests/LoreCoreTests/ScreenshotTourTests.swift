@@ -329,7 +329,7 @@ final class ScreenshotTourTests: XCTestCase {
     /// The share card (Dec 23) and the page after logging are shot on PRs, and each is a harness screen.
     func testTheShareCardIsInTheTour() throws {
         let screens = try defaultScreens()
-        let harness = try text("LoreApp/Views/StoryCardView.swift") + text("LoreApp/Views/ShareEndStep.swift")
+        let harness = try text("LoreApp/Views/StoryCardView.swift") + text("LoreApp/Views/RevealStep.swift")
         for name in ["story-card", "story-card-bright", "story-card-none", "story-card-many", "story-card-long",
                      "story-card-solo", "share-end", "share-end-dark", "share-end-solo"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
@@ -429,7 +429,8 @@ final class ScreenshotTourTests: XCTestCase {
         XCTAssertTrue(harness.contains("LogNightShotScreen.screens.contains(name)"), "not in the harness")
         let steps = ["sun", "stars", "stops", "evening", "earlier", "named", "guess", "add", "nophotos", "photos", "photos-added",
                      "photos-empty", "photos-off", "gut", "gut-guess",
-                     "showdown", "faceoff", "faceoff-plain", "climb", "night", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
+                     "showdown", "faceoff", "faceoff-plain", "landed", "night", "reveal", "reveal-good", "reveal-meh", "reveal-first", "reveal-many",
+                     "reveal-reduce",
                      "end"]
         for step in steps {
             XCTAssertTrue(screens.contains("lognight-\(step)-dark"), "lognight-\(step)-dark isn't shot on PRs")

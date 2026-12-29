@@ -186,21 +186,6 @@ final class LogNightRitualTests: XCTestCase {
         XCTAssertEqual(RevealTier.of(bucket: .fine), .good)
         XCTAssertEqual(RevealTier.of(bucket: .meh), .meh)
         XCTAssertEqual(RevealTier.of(bucket: nil), .good)
-
-        XCTAssertEqual(RevealTier.great.numberPoints, 94)
-        XCTAssertEqual(RevealTier.good.numberPoints, 82)
-        XCTAssertNil(RevealTier.meh.numberPoints, "a meh night never puts its rank in big type")
-        XCTAssertFalse(RevealTier.meh.showsNumber)
-    }
-
-    func testConfettiOnlyForAGreatNewNumberOne() {
-        XCTAssertTrue(RevealTier.great.confetti(isNewNumberOne: true, isFirstLog: false))
-        XCTAssertFalse(RevealTier.great.confetti(isNewNumberOne: false, isFirstLog: false))
-        XCTAssertFalse(RevealTier.good.confetti(isNewNumberOne: true, isFirstLog: false))
-        XCTAssertFalse(RevealTier.meh.confetti(isNewNumberOne: true, isFirstLog: true))
-        XCTAssertTrue(RevealTier.isNewNumberOne(position: 1, total: 15))
-        XCTAssertFalse(RevealTier.isNewNumberOne(position: 1, total: 1))
-        XCTAssertFalse(RevealTier.isNewNumberOne(position: 6, total: 15))
     }
 
     func testHapticsScaleWithTheNight() {
@@ -211,7 +196,6 @@ final class LogNightRitualTests: XCTestCase {
         XCTAssertEqual(heavies, heavies.sorted(), "the heavies rise")
         XCTAssertEqual(RevealTier.good.haptics, [.medium, .light])
         XCTAssertEqual(RevealTier.meh.haptics, [.soft])
-        XCTAssertEqual(RevealTier.mehLine, "Still a story, and it's in your lore now.")
     }
 
     // MARK: Who was there

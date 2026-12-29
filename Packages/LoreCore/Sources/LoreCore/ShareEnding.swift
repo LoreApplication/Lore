@@ -1,30 +1,33 @@
 import Foundation
 
-// Growth flows A1 and E1 (Noah's picks, Dec 17; mockups "Lore growth flows"):
-// - A1: logging a night ends on its share card. Rank, the reveal, "Who was there?" (or Skip),
-//   then the night's own page: its rank and what moved, the card, a small Share (the iPhone share
-//   sheet) and one big Done (Dec 23: most nights stay in Lore). Editing the card stays on the
-//   night, as before.
+// - The page after ranking (Dec 29 2026): the night over its photo, where it came among your nights,
+//   each place with its rank, then Share this night and Done. It replaced a stop after every place, the
+//   reveal and the share card at the end. "Who was there?" is a row on it.
 // - E1: a night of yours with nobody on it gets one quiet "Who was there? · Add people" row on
 //   its card in Nights and on its page. No badge, no count, no reminder; it goes once anyone
 //   is added.
 
-/// A1: the add flow's last screen: the night, its card, Share and Done.
+/// The words of the page after ranking.
 public enum ShareEnding {
-    /// The small button: the iPhone share sheet with the card image (Instagram, Messages and Save
-    /// Image are all in it).
-    public static let share = "Share"
-    /// The small button back to "Who was there?": that, until someone is on the night.
+    public static let share = "Share this night"
+    /// The row to "Who was there?": that, until someone is on the night.
     public static func who(person: String) -> String {
         UntaggedNight.title(hasPeople: !UntaggedNight.isUntagged(taggedCount: 0, person: person))
     }
 
+    /// Under it: who joined the plan you sent for this evening, or what the row does.
+    public static func whoSub(joinedPlan names: [String]) -> String {
+        guard !names.isEmpty else { return UntaggedNight.action }
+        let shown = names.count > 3 ? Array(names.prefix(2)) + ["\(names.count - 2) more"] : names
+        return "\(WhoQuick.andList(shown)) joined your plan"
+    }
+
     /// What the page leads with.
     public struct Headline: Equatable, Sendable {
-        /// "#2", big. Nil when the rank wouldn't flatter the night: the words stand alone.
+        /// "#2". Nil when the rank wouldn't flatter the night: the words stand alone.
         public let rank: String?
         public let words: String
-        /// What moved: two short lines at most.
+        /// One quiet line under it, if any.
         public let lines: [String]
 
         public init(rank: String?, words: String, lines: [String] = []) {
@@ -42,51 +45,24 @@ public enum ShareEnding {
     /// The night's rank and what moved. A meh night, and one that came last, lead with the night and
     /// never a rank (docs/emotion-guardrails.md, Reveal).
     /// - passed: the night now right below this one (`RevealClimb.title`).
-    /// - moment: one more thing tonight changed ("You're up to 5 nights with Ava").
+    /// - estimated: a past night, placed after a few questions: "~#12".
     public static func headline(position: Int, total: Int, bucket: Bucket?, passed: String? = nil,
-                                moment: String? = nil) -> Headline {
-        let extra = [moment].compactMap { $0 }
-        if total <= 1 { return Headline(rank: nil, words: "Your first night", lines: ["It's in your lore now"] + extra) }
+                                estimated: Bool = false) -> Headline {
+        if total <= 1 { return Headline(rank: nil, words: "Your first night", lines: ["It's in your lore now"]) }
         if RevealTier.of(bucket: bucket) == .meh {
-            return Headline(rank: nil, words: "Still a story", lines: ["It's in your lore now"] + extra)
+            return Headline(rank: nil, words: "Still a story", lines: ["It's in your lore now"])
         }
         guard position >= 1, position < total else {
-            return Headline(rank: nil, words: "It's in your lore now", lines: extra)
+            return Headline(rank: nil, words: "It's in your lore now")
         }
         let below = passed?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return Headline(rank: "#\(position)", words: position == 1 ? "your best night yet" : "of your nights",
-                        lines: (below.isEmpty ? [] : ["Just ahead of \(below)"]) + extra)
+        return Headline(rank: RankFunCopy.rankText(position: position, estimated: estimated),
+                        words: position == 1 && !estimated ? "your best night yet" : "of all your nights",
+                        lines: below.isEmpty || estimated ? [] : ["Just ahead of \(below)"])
     }
 
     /// "Earned tonight: Night owl · silver".
     public static func earned(_ badge: String) -> String { "Earned tonight: \(badge)" }
-
-    /// Where the add flow goes next, from "Who was there?" on.
-    public enum Step: Equatable {
-        /// "Send the night to …": people not on Lore were added.
-        case invite
-        /// The share card (A1).
-        case shareCard
-        /// The flow closes, to Profile → Nights on the night just logged.
-        case close
-    }
-
-    /// After "Who was there?", saved or skipped. `hasNight` is false only if the flow somehow has
-    /// no logged night, which has no card to show.
-    public static func afterWho(hasInvitees: Bool, hasNight: Bool) -> Step {
-        if hasInvitees { return .invite }
-        return hasNight ? .shareCard : .close
-    }
-
-    /// After the invite step.
-    public static func afterInvite(hasNight: Bool) -> Step { hasNight ? .shareCard : .close }
-
-    /// After the share card (Done, or after sharing): always the end.
-    public static let afterShareCard: Step = .close
-
-    /// Whether the reveal keeps its own "Share the card" link. Not when the card comes at the end
-    /// anyway; yes when the reveal is the last screen (ranking a friend's night, "Rank it too").
-    public static func revealOffersShareLink(asksWhoWasThere: Bool) -> Bool { !asksWhoWasThere }
 }
 
 /// E1: the quiet row on every night of yours: "Who was there? · Add people" with nobody on it,

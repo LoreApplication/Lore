@@ -1,7 +1,7 @@
 import SwiftUI
 import LoreCore
 
-/// The reveal's "Great night · 8.6" beside the big rank. When the pair doesn't fit on one line
+/// The reveal's "Great night · 8.6" under the night's rank. When the pair doesn't fit on one line
 /// (accessibility sizes), the score goes on its own line without the dot: wrapped, the line
 /// started with "· 8.6".
 struct RevealScoreLine: View {
@@ -47,8 +47,6 @@ struct RankStepView: View {
         _session = ObservedObject(wrappedValue: session)
     }
 
-    /// The finished session's reveal, held until the last climb screen has moved on.
-    @State private var pendingResult: RevealResult? = nil
     /// Drops the second half of a double tap, which would answer the next question.
     @State private var tapGate = AnswerTapGate()
 
@@ -137,7 +135,6 @@ struct RankStepView: View {
         .onChange(of: session.finished) { _, finished in
             if finished { saveRankedNight() }
         }
-        .onChange(of: session.climbs.count) { _, _ in revealWhenClimbsAreDone() }
         // Rating a best guess confirms it (`BestGuess.standing`).
         .onChange(of: session.ranker?.bands) { _, bands in
             guard let bands else { return }
@@ -211,15 +208,6 @@ struct RankStepView: View {
         // The share card on the reveal uses the photos on the phone: they upload a moment
         // after the night saves, so the server doesn't have them yet (BB-40).
         result.photos = revealPhotos(matched, nightPhotos: flow.photos)
-        result.spotImages = session.stopImages
-        pendingResult = result
-        revealWhenClimbsAreDone()
-    }
-
-    /// Saved first, then the reveal once the climb on screen (if any) has moved on.
-    private func revealWhenClimbsAreDone() {
-        guard let result = pendingResult, session.climbs.isEmpty else { return }
-        pendingResult = nil
         flow.result = result
         flow.phase = "reveal"
     }
@@ -805,80 +793,69 @@ struct ChoiceCardView: View {
     }
 }
 
-/// The end of the add flow: the night's rank and score, and the night it moved past.
-/// Combines mockups A (score pop) and C (climb the list), per Ben's Dec 9 review.
+/// The page after ranking (Noah, Dec 29 2026: one page that waits, not a stop after every place): the
+/// night's photo or its sky, where it came among your nights, each place with its rank, then Share this
+/// night and Done. "Who was there?" and the Hall of Fame are on it.
 struct RevealStepView: View {
     let result: RevealResult
+    /// Who was there as the night has it now; the result's until "Who was there?" has saved.
+    var person: String? = nil
     let onDone: () -> Void
-    /// False when the share card comes at the end of the flow anyway (A1): no "Share the card" here.
-    var offersShareLink: Bool = true
+    /// To "Who was there?". Nil leaves the row out: an Only me night, or a friend's you ranked.
+    var onWho: (() -> Void)? = nil
+    /// Who joined the plan you sent for this evening and isn't on the night yet, by first name.
+    var joinedPlan: [String] = []
+    /// One more thing tonight changed: "You're up to 5 nights with Ava".
+    var moment: String? = nil
+    /// False for an Only me night.
+    var offersShare: Bool = true
     /// Your other nights' titles, for the Hall of Fame's "Make room" sheet.
     var nightTitle: (String) -> String? = { _ in nil }
-    /// "Who was there? →" when that comes next (Log a night v2); "Done" otherwise.
-    var doneTitle: String? = nil
     /// Adds what only the add flow knows to the share card: where the stops are.
     var cardScene: (ShareCardData) -> ShareCardData = { $0 }
-    @State private var showShareCard = false
-    @State private var popped = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The big number's scale with the text size (60 at the standard size).
-    @ScaledMetric(relativeTo: .largeTitle) private var rankSize: CGFloat = 60
-    @Environment(\.dynamicTypeSize) private var typeSize
     /// Screenshots of the Reduce Motion version (the environment value can't be set).
     var reduceMotionOverride: Bool? = nil
-    /// False draws the end of the entrance at once, so a screenshot never catches it midway.
+    /// False draws the page as it ends up, with no haptic: a screenshot, or back from "Who was there?".
     var animatesIn: Bool = true
-    @State private var confetti: Double = 0
-    @ObservedObject private var hallOfFame = HallOfFameStore.shared
+
+    @State private var showShareCard = false
+    /// Everything is in its place.
     @State private var settled = false
-    /// The rank has counted up into place (`RankCountUp`).
-    @State private var counted = false
     /// The night was already in your Hall of Fame when this page came up: the orb doesn't fly.
     @State private var markedOnArrival = false
-    private var still: Bool { reduceMotionOverride ?? reduceMotion }
-
-    /// The reveal scales with the night (`RevealTier`): its number, its confetti, its haptics.
-    private var tier: RevealTier { RevealTier.of(bucket: result.bucket) }
-    private var isNewNumberOne: Bool { RevealTier.isNewNumberOne(position: result.position, total: result.total) }
-    /// How much the entrance moves: 1 for a great night, 0.5 good, 0.15 meh (the mockup's `k`).
-    private var k: Double { tier == .great ? 1 : (tier == .good ? 0.5 : 0.15) }
-
-    /// Measured so the photo can make room for the Hall of Fame card
-    /// (`HallOfFameSeal.revealPhotoHeight`): the area above the buttons, the night's words under
-    /// the photo, and the card's bottom within what's under the night block.
     @State private var viewportHeight: CGFloat = 0
-    @State private var headerHeight: CGFloat = 0
-    @State private var cardBottom: CGFloat = 0
+    @ObservedObject private var hallOfFame = HallOfFameStore.shared
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var colorScheme
 
-    /// The night block's room above and below its words, and the rank's above it.
-    private static let headerTop: CGFloat = 15
-    private static let headerBottom: CGFloat = 22
-    private static let contentTop: CGFloat = 18
-    private static let contentSpace = "reveal.content"
-
-    private var photoHeight: CGFloat {
-        let below = cardBottom > 0 && !typeSize.isAccessibilitySize
-            ? Self.headerTop + headerHeight + Self.headerBottom + Self.contentTop + cardBottom : 0
-        return CGFloat(HallOfFameSeal.revealPhotoHeight(viewport: Double(viewportHeight), belowPhoto: Double(below)))
+    private static let edge: CGFloat = 22
+    private var reduceMotion: Bool {
+        reduceMotionOverride ?? (systemReduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled)
+    }
+    private var here: Bool { settled || !animatesIn || MotionEnv.still }
+    private var people: String { person ?? result.person }
+    private var headline: ShareEnding.Headline {
+        ShareEnding.headline(position: result.position, total: result.total, bucket: result.bucket,
+                             passed: result.climb?.title, estimated: result.positionEstimated)
     }
 
     var body: some View {
-        // No room of its own over the buttons: the space under the Hall of Fame card is that.
-        LNScreen(actionsTop: 0, actionsBottom: 20, onViewportHeight: { viewportHeight = $0 }) {
+        LNScreen(actionsTop: 8, actionsBottom: 10, onViewportHeight: { viewportHeight = $0 }) {
             VStack(alignment: .leading, spacing: 0) {
                 nightBlock
-                revealContent
-                    .coordinateSpace(name: Self.contentSpace)
-                    .padding(.horizontal, 22).padding(.top, Self.contentTop)
-                    // Scrolled to its end, the Hall of Fame card can be last: room for its glow.
-                    .padding(.bottom, CGFloat(HallOfFameSeal.revealCardGap))
+                VStack(alignment: .leading, spacing: 0) {
+                    rankLine.padding(.bottom, 10)
+                    ForEach(Array(result.spots.enumerated()), id: \.element.id) { i, spot in
+                        spotRow(spot).modifier(comesIn(i + 1))
+                    }
+                    after.modifier(comesIn(result.spots.count + 1))
+                }
+                .padding(.horizontal, Self.edge).padding(.top, 14)
+                // Scrolled to its end, the Hall of Fame card can be last: room for its glow.
+                .padding(.bottom, CGFloat(HallOfFameSeal.revealCardGap))
             }
-            .overlayPreferenceValue(ConfettiOriginKey.self) { origin in
-                confettiBurst(from: origin)
-            }
-            .overlayPreferenceValue(HallOfFameFlightKey.self) { anchors in
-                orbOnPhoto(anchors)
-            }
+            .overlayPreferenceValue(HallOfFameFlightKey.self) { orbOnPhoto($0) }
         } actions: {
             actionButtons
         }
@@ -889,30 +866,203 @@ struct RevealStepView: View {
         }
     }
 
-    /// The confetti, centered on the rank number or the first log's title. Drawn over the whole page,
-    /// not the row: its box is wider than the number and hangs off the screen's edge, and anywhere
-    /// inside the "reveal.rank" view (even hidden from VoiceOver, even outside the row's combined
-    /// element) it stretched the row's VoiceOver frame off the screen too.
-    @ViewBuilder
-    private func confettiBurst(from origin: Anchor<CGRect>?) -> some View {
-        if let origin, !still, tier.confetti(isNewNumberOne: isNewNumberOne, isFirstLog: result.isFirstLog) {
-            GeometryReader { geo in
-                let rect = geo[origin]
-                LNConfetti(progress: confetti)
-                    .frame(width: 260, height: result.isFirstLog ? 200 : 220)
-                    .position(x: rect.midX, y: rect.midY)
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
+    private func enter() {
+        guard !settled else { return }
+        markedOnArrival = HallOfFame.isMarked(result.nightId, in: hallOfFame.marks)
+        if animatesIn { LNHaptics.play(RevealTier.of(bucket: result.bucket).haptics, after: reduceMotion ? 0.05 : 0.3) }
+        settled = true
     }
 
-    /// Hall of Fame: once the night is in, its orb sits on the photo (flying there when you say
+    private func comesIn(_ order: Int) -> RevealEntrance {
+        RevealEntrance(here: here, order: order, reduceMotion: reduceMotion, animates: animatesIn && !MotionEnv.still)
+    }
+
+    // MARK: The night, over its photo or its sky
+
+    /// Three places and the buttons fit under it on one screen.
+    private var heroHeight: CGFloat { min(360, max(230, (viewportHeight > 0 ? viewportHeight : 640) * 0.4)) }
+    /// The page's own ground in dark mode, so the picture runs into it; the night's in light mode.
+    private var ground: Color { colorScheme == .dark ? LN.bg : LN.nightGround }
+
+    private var nightBlock: some View {
+        let corner: CGFloat = colorScheme == .dark ? 0 : 34
+        return VStack(alignment: .leading, spacing: 0) {
+            Spacer(minLength: 60)
+            LinearGradient(colors: [ground.opacity(0), ground.opacity(0.82)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 56)
+            words
+                .padding(.horizontal, Self.edge).padding(.bottom, colorScheme == .dark ? 0 : 22)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(LinearGradient(colors: [ground.opacity(0.82), ground], startPoint: .top, endPoint: .bottom))
+        }
+        .frame(maxWidth: .infinity, minHeight: heroHeight)
+        .background { picture }
+        .overlay(alignment: .top) {
+            // Where the Hall of Fame seal lands: over the picture, clear of the words.
+            Color.clear.frame(height: 120).anchorPreference(key: HallOfFameFlightKey.self, value: .bounds) { ["photo": $0] }
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: corner, bottomTrailingRadius: corner, style: .continuous))
+    }
+
+    private var picture: some View {
+        ZStack {
+            ground
+            Color.clear.overlay {
+                if let photo = result.photos.first?.image {
+                    Image(uiImage: photo).resizable().scaledToFill()
+                } else {
+                    LNSkyArt(seed: result.title + result.date, category: nil, stopCount: result.stopCount)
+                }
+            }
+            .clipped()
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// "saved · sat, dec 19 · with ava and leo".
+    private var dayLine: String {
+        ["saved", RankFunCopy.savedDateLine(date: result.date, stopCount: 0).replacingOccurrences(of: "\u{00A0}", with: " "),
+         withLine(people) ?? ""]
+            .filter { !$0.isEmpty }.joined(separator: " · ").lowercased()
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            OnlyMeDated(nightId: result.nightId, color: LN.nightText2) {
+                Text(dayLine).lnMono(12).foregroundColor(LN.nightText2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(result.title)
+                .lnSerif(34).tracking(-0.5).foregroundColor(LN.nightText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        // Read with commas and the full date: "Friday dinner, Dec 4, 2026, with Sam, 1 stop".
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([result.title,
+                             revealSubtitle(dateLabel: result.date.isEmpty ? "" : formatDateLabelLong(result.date),
+                                            person: people).replacingOccurrences(of: " · ", with: ", "),
+                             result.stopCount > 0 ? "\(result.stopCount) stop\(result.stopCount == 1 ? "" : "s")" : ""]
+            .filter { !$0.isEmpty }.joined(separator: ", ") + OwnNightVisibility.shared.spokenSuffix(result.nightId))
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    // MARK: Where it came, and each place
+
+    /// "#2 of all your nights", then "Great night · 8.6" and "Just ahead of Dinner at Dante".
+    private var rankLine: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            (Text(headline.rank.map { $0 + " " } ?? "").foregroundColor(LN.pink).fontWeight(.bold)
+                + Text(headline.words).foregroundColor(LN.text))
+                .ln(19, .medium)
+                .fixedSize(horizontal: false, vertical: true)
+            // A meh night leads with the night, never its grade.
+            if let bucket = result.bucket, bucket != .meh {
+                RevealScoreLine(label: RankFunCopy.nightBand(bucket), color: LN.text,
+                                score: result.showNightScore ? String(format: "%.1f", result.nightScore) : nil)
+            }
+            ForEach(headline.lines, id: \.self) { line in
+                Text(line).ln(15).foregroundColor(LN.text2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        // Simulator tests read the rank from this (LoreAppUITests).
+        .accessibilityIdentifier("reveal.rank")
+    }
+
+    /// "#1  Employees Only / in your bars". The rank goes over the name at accessibility sizes.
+    private func spotRow(_ spot: RevealSpot) -> some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return layout {
+            Text(RankFunCopy.rankText(spot.placement)).lnSerif(30)
+                .foregroundColor(spot.placement.position == 1 ? LN.pink : LN.text)
+                .lineLimit(1).minimumScaleFactor(0.5)
+                .frame(width: typeSize.isAccessibilitySize ? nil : 68, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(spot.name).ln(17, .semibold).foregroundColor(LN.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(RankFunCopy.inYourList(spot.placement)).ln(14).foregroundColor(LN.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+        .overlay(alignment: .bottom) { Rectangle().fill(LN.line).frame(height: 1) }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Under the places
+
+    private var after: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let onWho { whoRow(onWho) }
+            if let moment {
+                Text(moment).ln(15).foregroundColor(LN.text).fixedSize(horizontal: false, vertical: true)
+            }
+            if !result.nightId.isEmpty {
+                HallOfFameAskCard(nightId: result.nightId, day: result.date, titleFor: nightTitle,
+                                  animates: animatesIn && !reduceMotion)
+            }
+            // Every night but the first until scores unlock (design/v3 First5Reveal).
+            if result.total == 1 {
+                Text(RankFunCopy.firstLogNext).ln(15).foregroundColor(LN.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if revealShowsScoreUnlock(total: result.total, scoresVisible: result.showNightScore) {
+                unlockCard(ScoreUnlockProgress(rankedCount: result.rankedNights))
+            }
+            if result.anyEstimated {
+                Label(RankFunCopy.sharpen, systemImage: "sparkle")
+                    .lnMono(11.5).foregroundColor(LN.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if result.bucket != .meh, let streak = RankFunCopy.streak(weeks: result.streakWeeks) {
+                let heat = StreakHeatTier(weeks: result.streakWeeks)
+                Label { Text(streak) } icon: { StreakFlame(heat: heat, font: .system(.footnote, weight: .bold)) }
+                    .ln(13, .semibold).foregroundColor(heat.inkColor)
+                    .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.top, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func whoRow(_ open: @escaping () -> Void) -> some View {
+        Button {
+            FaceliftHaptics.play(.open)
+            open()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "person.badge.plus").font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(LN.text)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ShareEnding.who(person: people)).ln(16, .semibold).foregroundColor(LN.text)
+                    Text(ShareEnding.whoSub(joinedPlan: joinedPlan)).ln(14).foregroundColor(LN.text2)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(LN.text2)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(LN.card))
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(LNPressStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("reveal.who")
+    }
+
+    /// Hall of Fame: once the night is in, its orb sits on the picture (flying there when you say
     /// yes on this page).
     private func orbOnPhoto(_ anchors: [String: Anchor<CGRect>]) -> some View {
         let marked = HallOfFame.isMarked(result.nightId, in: hallOfFame.marks)
         let flies = HallOfFameSeal.flies(markedOnArrival: markedOnArrival, animates: animatesIn,
-                                         still: still || MotionEnv.still)
+                                         still: reduceMotion || MotionEnv.still)
         return GeometryReader { geo in
             if marked, let photo = anchors["photo"] {
                 let slot: CGRect? = anchors["slot"].map { geo[$0] }
@@ -925,282 +1075,31 @@ struct RevealStepView: View {
         .allowsHitTesting(false)
     }
 
-    private func enter() {
-        markedOnArrival = HallOfFame.isMarked(result.nightId, in: hallOfFame.marks)
-        LNHaptics.play(tier.haptics, after: still || !animatesIn ? 0.05 : 0.98)
-        if !animatesIn || MotionEnv.still { popped = true; settled = true; counted = true; confetti = 1; return }
-        guard !still else { popped = true; settled = true; counted = true; return }
-        withAnimation(.easeOut(duration: 1.4 + 0.6 * k)) { settled = true }
-        withAnimation(.spring(response: 0.5 + 0.2 * k, dampingFraction: 0.62).delay(0.52)) { popped = true }
-        // The rank counts up into place as it pops: #7, #6 … #2. The easing is `RankCountUp`'s own.
-        withAnimation(.linear(duration: RankCountUp.duration).delay(0.52)) { counted = true }
-        if tier.confetti(isNewNumberOne: isNewNumberOne, isFirstLog: result.isFirstLog) {
-            withAnimation(.easeOut(duration: 1.1).delay(0.98)) { confetti = 1 }
-        }
-    }
-
-    // MARK: The night: its photo clean on top, the sky behind its name only
-
-    private var dayLine: String {
-        ["saved", RankFunCopy.savedDateLine(date: result.date, stopCount: result.stopCount)
-            .replacingOccurrences(of: "\u{00A0}", with: " ").lowercased()]
-            .filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
-    private var nightBlock: some View {
-        let photo = result.photos.first?.image
-        let skyTop = photo == nil ? 0 : photoHeight - CGFloat(RevealSky.overlap)
-        return ZStack(alignment: .topLeading) {
-            if let photo {
-                Color.clear.frame(height: photoHeight)
-                    .overlay(Image(uiImage: photo).resizable().scaledToFill()
-                        .scaleEffect(settled || still ? 1 : 1 + 0.1 * k)
-                        .brightness(settled || still ? 0 : -0.25))
-                    .overlay(LinearGradient(colors: [.black.opacity(0.32), .clear], startPoint: .top,
-                                            endPoint: UnitPoint(x: 0.5, y: 0.28)))
-                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28, style: .continuous))
-                    .accessibilityHidden(true)
-                    .anchorPreference(key: HallOfFameFlightKey.self, value: .bounds) { ["photo": $0] }
-                    .zIndex(1)
-            }
-            header(besideMoon: photo != nil)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { headerHeight = $0 }
-                .padding(.top, (photo == nil ? 36 : photoHeight) + Self.headerTop)
-                .padding(.horizontal, 22).padding(.bottom, Self.headerBottom)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .opacity(settled || still ? 1 : 0)
-                .offset(y: settled || still ? 0 : 14)
-                .zIndex(2)
-        }
-        .background(alignment: .topLeading) {
-            NightSkyBackdrop(seed: result.title + result.date,
-                             moonTop: photo == nil ? nil : CGFloat(RevealSky.moonTop))
-                .frame(height: 230)
-                .padding(.top, skyTop)
-                .opacity(settled || still ? 1 : 0)
-        }
-        .background(LN.nightGround)
-        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
-    }
-
-    private func header(besideMoon: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            OnlyMeDated(nightId: result.nightId, color: LN.nightText2) {
-                Text(dayLine).lnMono(12).foregroundColor(LN.nightText2)
-            }
-                .padding(.trailing, besideMoon ? CGFloat(RevealSky.moonColumn) : 0)
-            Text(result.title)
-                .lnSerif(31).tracking(-0.47).foregroundColor(LN.nightText)
-                .fixedSize(horizontal: false, vertical: true)
-            if let who = withLine(result.person) {
-                Text(who).lnMono(12).foregroundColor(LN.nightText2)
-            }
-        }
-        // Read with commas and the full date: "Friday dinner, Dec 4, 2026, with Sam, 1 stop".
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([result.title,
-                             revealSubtitle(dateLabel: result.date.isEmpty ? "" : formatDateLabelLong(result.date),
-                                            person: result.person).replacingOccurrences(of: " · ", with: ", "),
-                             result.stopCount > 0 ? "\(result.stopCount) stop\(result.stopCount == 1 ? "" : "s")" : ""]
-            .filter { !$0.isEmpty }.joined(separator: ", ") + OwnNightVisibility.shared.spokenSuffix(result.nightId))
-        .accessibilityAddTraits(.isHeader)
-    }
-
-    // MARK: The rank, scaled to the night
-
-    private var revealContent: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Group {
-                if result.isFirstLog { firstLogRow } else if tier.showsNumber { rankRow } else { mehRow }
-            }
-            // Simulator tests read the rank from this (LoreAppUITests).
-            .accessibilityIdentifier("reveal.rank")
-            if tier != .meh, let streak = RankFunCopy.streak(weeks: result.streakWeeks) {
-                let heat = StreakHeatTier(weeks: result.streakWeeks)
-                HStack(spacing: 10) {
-                    Label { Text(streak) } icon: { StreakFlame(heat: heat, font: .system(.footnote, weight: .bold)) }
-                        .ln(13, .bold).foregroundColor(heat.inkColor)
-                        .padding(.horizontal, 12).padding(.vertical, 3).frame(minHeight: 30)
-                        .background(Capsule().fill(heat.washColor))
-                        .fixedSize()
-                    Text(RankFunCopy.streakSub.lowercased()).lnMono(11.5).foregroundColor(LN.text2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.top, 16)
-                .accessibilityElement(children: .combine)
-                .opacity(popped || still ? 1 : 0)
-            }
-            // Hall of Fame (#358): right after the rank lands, one quiet card. Nothing to dismiss.
-            if !result.nightId.isEmpty {
-                HallOfFameAskCard(nightId: result.nightId, day: result.date, titleFor: nightTitle,
-                                  animates: animatesIn && !still)
-                    .onGeometryChange(for: CGFloat.self,
-                                      of: { $0.frame(in: .named(Self.contentSpace)).maxY }) { cardBottom = $0 }
-                    .padding(.top, 16)
-            }
-            if !result.spots.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("tonight's spots").lnMono(11.5).foregroundColor(LN.text2).padding(.bottom, 4)
-                    ForEach(result.spots) { spot in spotRow(spot) }
-                }
-                .padding(.top, 22)
-            }
-            // Every night but the first until scores unlock (design/v3 First5Reveal), after tonight's spots.
-            if result.total == 1 {
-                Text(RankFunCopy.firstLogNext).ln(15).foregroundColor(LN.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 16)
-            } else if revealShowsScoreUnlock(total: result.total, scoresVisible: result.showNightScore) {
-                unlockCard(ScoreUnlockProgress(rankedCount: result.rankedNights)).padding(.top, 16)
-            }
-            if result.anyEstimated {
-                Label(RankFunCopy.sharpen, systemImage: "sparkle")
-                    .lnMono(11.5).foregroundColor(LN.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 12)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// The number's size: 94 pt for a great night, 82 for a good one, scaled with the text size.
-    private var numberSize: CGFloat { CGFloat(tier.numberPoints ?? 82) * rankSize / 60 }
-
-    /// "of your 15 nights", or "of your nights" when the count would read as a low grade.
-    private var ofLine: String {
-        result.total > 1 && result.position < result.total ? "of your \(result.total) nights"
-            : RankFunCopy.savedRankSub(total: result.total)
-    }
-
-    private var bandLine: Text {
-        let label = result.bucket.map(RankFunCopy.nightBand) ?? ""
-        let score = result.showNightScore ? Text(" · " + String(format: "%.1f", result.nightScore)).foregroundColor(LN.text2).fontWeight(.medium) : Text("")
-        return Text(label).foregroundColor(LN.text) + score
-    }
-
-    /// Great and good: the big "#1" in the gradient, "of your 15 nights", the band and score, and
-    /// "New #1 night" for a new #1 (with the confetti).
-    /// At the accessibility sizes the words go under the number: beside it, the two ran off the
-    /// screen.
-    private var rankRow: some View {
-        let stacked = typeSize.isAccessibilitySize
-        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                             : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
-        return layout {
-            RankCountUpText(rank: result.position, total: result.total, progress: counted ? 1 : 0,
-                            size: numberSize)
-                .foregroundStyle(LN.gradient)
-                .lineLimit(1)
-                // A three-digit rank is wider than a phone at the largest sizes: it shrinks to fit.
-                .minimumScaleFactor(stacked ? 0.3 : 1)
-                .padding(.trailing, 8).padding(.bottom, 8)
-                .fixedSize(horizontal: !stacked, vertical: true)
-                .scaleEffect(popped || still ? 1 : 0.3, anchor: stacked ? .leading : .center)
-                .opacity(popped || still ? 1 : 0)
-                .anchorPreference(key: ConfettiOriginKey.self, value: .bounds) { $0 }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(ofLine).ln(15).foregroundColor(LN.text2)
-                if result.bucket != nil {
-                    bandLine.ln(17, .bold)
-                }
-                if isNewNumberOne {
-                    Text(RevealTier.newNumberOnePill).ln(12, .bold).foregroundColor(LN.ink)
-                        .multilineTextAlignment(.leading)
-                        .padding(.horizontal, 10).padding(.vertical, 3).frame(minHeight: 26)
-                        .background(Capsule().fill(LN.gradient))
-                        .fixedSize(horizontal: !stacked, vertical: true)
-                        .padding(.top, 6)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .opacity(popped || still ? 1 : 0)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    /// Meh: no number. The night leads, and it's still a story.
-    private var mehRow: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                ReactionFaceView(kind: .meh, size: 30)
-                Text(RevealTier.mehTitle).lnSerif(34).foregroundColor(LN.text)
-            }
-            Text(RevealTier.mehLine).ln(15.5).foregroundColor(LN.text2)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 6)
-            if result.total > 1 && result.position < result.total {
-                Text("#\(result.position) of your \(result.total) nights"
-                     + (result.showNightScore ? " · " + String(format: "%.1f", result.nightScore) : ""))
-                    .lnMono(11.5).foregroundColor(LN.text2).padding(.top, 8)
-            }
-        }
-        .padding(.vertical, 4)
-        .opacity(popped || still ? 1 : 0)
-        .offset(y: popped || still ? 0 : 10)
-        .accessibilityElement(children: .combine)
-    }
-
-    /// The first log (no history to compare against): a celebration instead of "#1 of 1".
-    private var firstLogRow: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceXS) {
-            Text(RankFunCopy.firstLogTitle)
-                .font(.system(size: numberSize * 0.5, weight: .semibold, design: .serif).italic())
-                .foregroundStyle(LN.gradient)
-                .fixedSize(horizontal: false, vertical: true)
-                .anchorPreference(key: ConfettiOriginKey.self, value: .bounds) { $0 }
-            if let bucket = result.bucket {
-                Text(RankFunCopy.nightBand(bucket)).ln(17, .bold).foregroundColor(LN.text)
-            }
-            Text(RankFunCopy.firstLogSub).ln(15).foregroundColor(LN.text2)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.vertical, Theme.spaceSM)
-        .scaleEffect(popped || still ? 1 : 0.85, anchor: .leading)
-        .opacity(popped || still ? 1 : 0)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func spotRow(_ spot: RevealSpot) -> some View {
-        let p = spot.placement
-        return HStack(spacing: 12) {
-            Text(p.estimated ? "~\(p.position)" : "\(p.position)")
-                .font(.system(size: 20, weight: .semibold, design: .serif))
-                .foregroundColor(LN.text2)
-                .frame(width: 24)
-            if !typeSize.isAccessibilitySize {
-                LNThumb(image: result.spotImages[spot.id], category: spot.category, size: 40, corner: 12)
-            }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(spot.name).ln(15.5, .semibold).foregroundColor(LN.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(RankFunCopy.savedSpotLine(p).replacingOccurrences(of: "\u{00A0}", with: " "))
-                    .lnMono(11.5).foregroundColor(LN.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: Theme.spaceSM)
-            if p.isNewNumberOne {
-                Text("New #1").ln(12, .bold).foregroundColor(LN.ink)
-                    .padding(.horizontal, 10).padding(.vertical, 3).frame(minHeight: 26)
-                    .background(Capsule().fill(LN.gradient))
-                    .fixedSize()
-            }
-        }
-        .frame(minHeight: 56)
-        .accessibilityElement(children: .combine)
-    }
-
+    @ViewBuilder
     private var actionButtons: some View {
-        VStack(spacing: Theme.spaceSM) {
-            LNButton(title: doneTitle ?? "Done", style: .solid, action: onDone)
-                .accessibilityIdentifier("reveal.done")
-            if offersShareLink {
-                Button { FaceliftHaptics.play(.open); showShareCard = true } label: {
-                    Text("Share the card").ln(15, .medium).foregroundColor(LN.text2)
-                        .padding(.vertical, 8).frame(maxWidth: .infinity)
+        if offersShare {
+            VStack(spacing: 2) {
+                LNButton(title: ShareEnding.share) {
+                    FaceliftHaptics.play(.open)
+                    showShareCard = true
                 }
+                .accessibilityIdentifier("reveal.share")
+                Button {
+                    LNHaptics.selection()
+                    onDone()
+                } label: {
+                    Text(LogEnd.done).ln(17, .semibold).foregroundColor(LN.text)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(LNPressStyle())
+                .accessibilityIdentifier("reveal.done")
             }
+        } else {
+            LNButton(title: LogEnd.done, action: onDone).accessibilityIdentifier("reveal.done")
         }
     }
+
     /// Why there's no number yet: the threshold, how far along, and how ranks become scores.
     /// The title and the count share a row when the title fits on one line; otherwise (large
     /// text) the count goes under the title, so the title keeps the card's full width.
@@ -1250,13 +1149,9 @@ struct RevealStepView: View {
             .fixedSize()
     }
 
-    private func climbCard(_ climb: RevealClimb) -> some View {
-        RevealClimbCard(position: result.position, title: result.title, climb: climb)
-    }
-
     /// The card, with the Hall of Fame stub once the night is in yours.
     private var shareData: ShareCardData {
-        var data = cardScene(Self.shareData(for: result))
+        var data = cardScene(Self.shareData(for: result, person: people))
         data.hallOfFame = hallOfFame.isMarked(result.nightId)
         return data
     }
@@ -1299,79 +1194,24 @@ struct RevealStepView: View {
     }
 }
 
-/// The two-row ranking on the reveal: the new night with an up arrow, and the night it moved past.
-/// At accessibility text sizes each row's rank (and the arrow) sits on a line above the title, so
-/// the title gets the row's full width: "#3 | Noah's / Friday / night | ↑" stacked one word per
-/// line at AX3. Standard sizes keep rank, title and arrow on one line.
-struct RevealClimbCard: View {
-    let position: Int
-    let title: String
-    let climb: RevealClimb
-    @Environment(\.dynamicTypeSize) private var typeSize
+/// A row of the page coming in after the one before it: up a little and in, or a fade in place with
+/// Reduce Motion. The rows past the first screenful don't wait their turn.
+private struct RevealEntrance: ViewModifier {
+    let here: Bool
+    let order: Int
+    let reduceMotion: Bool
+    let animates: Bool
 
-    /// Whether the rank and arrow go on their own line above the title.
-    static func ranksAboveTitle(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            row(rank: Text("#\(position)").fontWeight(.semibold).foregroundColor(Theme.accent),
-                title: Text(title).fontWeight(.semibold),
-                sub: "New", arrow: true)
-            Rectangle().fill(Theme.border).frame(height: 1)
-            row(rank: Text("#\(climb.nowPosition)").foregroundColor(Theme.textSecondary),
-                title: Text(climb.title),
-                sub: "Was #\(climb.wasPosition)", arrow: false)
-        }
-        .background(Theme.surface)
-        .cornerRadius(Theme.radiusLG)
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder
-    private func row(rank: Text, title: Text, sub: String, arrow: Bool) -> some View {
-        let titleAndSub = VStack(alignment: .leading, spacing: 2) {
-            title.font(Theme.body).foregroundColor(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        let arrowImage = Image(systemName: "arrow.up").foregroundColor(Theme.accent).accessibilityHidden(true)
-        Group {
-            if Self.ranksAboveTitle(at: typeSize) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: Theme.spaceMD) {
-                        rank.font(Theme.body)
-                        Spacer(minLength: 0)
-                        if arrow { arrowImage }
-                    }
-                    titleAndSub
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                HStack(spacing: Theme.spaceMD) {
-                    rank.font(Theme.body)
-                        .frame(minWidth: 36, alignment: .leading)
-                    titleAndSub
-                    Spacer(minLength: 0)
-                    if arrow { arrowImage }
-                }
-            }
-        }
-        .padding(Theme.spaceMD)
-    }
-}
-
-/// Where the reveal's confetti bursts from: the rank number, or the first log's title.
-private struct ConfettiOriginKey: PreferenceKey {
-    static var defaultValue: Anchor<CGRect>? { nil }
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
-        value = value ?? nextValue()
+    func body(content: Content) -> some View {
+        content
+            .opacity(here ? 1 : 0)
+            .offset(y: here || reduceMotion ? 0 : CGFloat(RevealRows.rise))
+            .animation(animates ? .easeOut(duration: RevealRows.duration).delay(RevealRows.delay(order)) : nil, value: here)
     }
 }
 
 /// The night's rank counting up into place (`RankCountUp`): `progress` animates from 0 to 1 and
-/// the number steps down to the real rank. VoiceOver only ever hears the real rank.
+/// the number steps down to the real rank (first run's intro). VoiceOver only ever hears the real rank.
 struct RankCountUpText: View, Animatable {
     let rank: Int
     let total: Int
@@ -1390,3 +1230,50 @@ struct RankCountUpText: View, Animatable {
             .accessibilityLabel("#\(rank)")
     }
 }
+
+#if DEBUG
+/// `share-end`: the page after ranking, back from "Who was there?", for WV Holiday Bar Crawl with Sam and Maya and two
+/// photos on the phone. `share-end-dark` in Dark mode. `share-end-solo`: nobody added. Made-up data, no network.
+struct ShareEndShotScreen: View {
+    static let screens = ["share-end", "share-end-dark", "share-end-solo"]
+    let name: String
+
+    private var solo: Bool { name == "share-end-solo" }
+
+    var body: some View {
+        RevealStepView(result: Self.result, person: solo ? nil : "Sam and Maya", onDone: {}, onWho: {},
+                       moment: solo ? nil : LogEnd.nightsWith("Sam", 5), animatesIn: false)
+            .background(Theme.background.ignoresSafeArea())
+            .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)
+    }
+
+    static var result: RevealResult {
+        let stops = [
+            RevealStopInfo(name: "Dante", category: .drinks, subtype: nil, score: 9.2,
+                           highlight: false, bucket: .loved, timeMinutes: 21 * 60 + 15),
+            RevealStopInfo(name: "Bar Pisellino", category: .drinks, subtype: nil, score: 8.4,
+                           highlight: false, bucket: .loved, timeMinutes: 22 * 60 + 45),
+            RevealStopInfo(name: "Employees Only", category: .drinks, subtype: nil, score: 9.0,
+                           highlight: true, bucket: .loved, timeMinutes: 15),
+        ]
+        var result = RevealResult(nightScore: 8.6, position: 2, total: 12, aggregate: 8.6, stops: stops,
+                                  person: "", title: "WV Holiday Bar Crawl", bucket: .loved,
+                                  showNightScore: true, showStopScores: true, date: "2026-12-12")
+        func image(_ name: String) -> UIImage {
+            ProfileShots.photos[name].flatMap(URL.init(string:)).flatMap { UIImage(contentsOfFile: $0.path) }
+                ?? UIImage()
+        }
+        result.stopCount = 3
+        result.spots = [("Employees Only", 0), ("Bar Pisellino", 2), ("Dante", 4)].map { name, index in
+            RevealSpot(id: name, name: name, category: .drinks, placement: SpotPlacement(
+                stopId: name, category: .drinks, bucket: .loved, index: index, total: 11, estimated: false, faceOffs: 2,
+                firstInList: false))
+        }
+        result.photos = [RevealPhoto(image: image("neon"), stop: 2), RevealPhoto(image: image("dante"), stop: 0)]
+        return result
+    }
+
+    /// Who was there was filled in on the step before.
+    static var data: ShareCardData { RevealStepView.shareData(for: result, person: "Sam and Maya") }
+}
+#endif

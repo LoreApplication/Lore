@@ -78,87 +78,35 @@ public enum RankFunCopy {
         }
     }
 
-    /// "dinner spots", "club spot".
-    public static func spotNoun(_ c: Category, count: Int) -> String {
-        "\(c.label.lowercased()) spot\(count == 1 ? "" : "s")"
-    }
-
     /// "#2", or "~#12" for an estimate.
-    public static func rankText(_ p: SpotPlacement) -> String { "\(p.estimated ? "~" : "")#\(p.position)" }
+    public static func rankText(_ p: SpotPlacement) -> String { rankText(position: p.position, estimated: p.estimated) }
 
-    /// The climb's headline: "New #1!" for a new #1, else "Dante lands" (the rank follows in accent).
-    public static func landsTitle(name: String, _ p: SpotPlacement) -> String {
-        p.isNewNumberOne ? "New #1!" : "\(displayName(name)) lands"
-    }
+    public static func rankText(position: Int, estimated: Bool) -> String { "\(estimated ? "~" : "")#\(position)" }
 
-    public static func landsSub(name: String, _ p: SpotPlacement) -> String {
-        if p.firstInList { return "Your first \(spotNoun(p.category, count: 1))" }
-        if p.isNewNumberOne { return "\(displayName(name)) tops your \(p.total) \(spotNoun(p.category, count: p.total))." }
-        return "of your \(p.total) \(spotNoun(p.category, count: p.total))"
-    }
-
-    /// The pill on the new row: "~#12", "New #1", "Top 3", or none.
-    public static func pill(_ p: SpotPlacement) -> String? {
-        if p.estimated { return rankText(p) }
-        if p.isNewNumberOne { return "New #1" }
-        if p.position <= 3 && !p.firstInList && p.total > 3 { return "Top 3" }
-        return nil
-    }
-
-    /// "Beat Los Tacos No. 1 and Smalls" from the (up to two) spots right below it.
-    public static func beatLine(_ names: [String]) -> String? {
-        let n = names.prefix(2).map { displayName($0) }
-        switch n.count {
-        case 0: return nil
-        case 1: return "Beat \(n[0])"
-        default: return "Beat \(n[0]) and \(n[1])"
+    /// "bars", as the Lists tab calls them.
+    public static func places(_ c: Category) -> String {
+        if let shelf = ListShelfKind.allCases.first(where: { $0.category == c }) { return shelf.plural }
+        switch c {
+        case .coffee: return "coffee spots"
+        case .activity: return "activities"
+        default: return "other places"
         }
     }
 
-    public static func placedLine(faceOffs: Int) -> String {
-        switch faceOffs {
-        case 0: return "Placed from your gut take"
-        case 1: return "Placed after 1 face-off"
-        default: return "Placed after \(faceOffs) face-offs"
-        }
+    /// Under a place's name on the page after ranking, beside its "#1": "in your bars", or "first in
+    /// your bars" while it's the only one.
+    public static func inYourList(_ p: SpotPlacement) -> String {
+        (p.total <= 1 ? "first in your " : "in your ") + places(p.category)
     }
 
     public static let sharpen = "We'll sharpen this as you log more"
 
-    /// Under the climb: what comes next. Nil name: the night.
-    public static func nextLine(_ name: String?) -> String {
-        name.map { "Next: \(displayName($0))" } ?? "Next: the night"
-    }
-
-    public static let tapToContinue = "Tap to continue"
-
-    /// The first log's reveal: nothing to compare against yet, so it celebrates the start.
-    public static let firstLogTitle = "Your first #1!"
     /// In place of the scores card, on the first reveal only.
     public static let firstLogNext = "Your next night gets ranked against this one."
-    public static let firstLogSub = "Your lists start tonight. Every night you log climbs from here."
-
-    /// A climb screen is worth showing only when there's something to climb past: not on the
-    /// first log (the reveal celebrates instead), and not for a spot alone in its list.
-    public static func showsClimb(_ p: SpotPlacement, firstLog: Bool) -> Bool {
-        !firstLog && p.total > 1
-    }
-
-    /// Beside the big "#2" on the Saved reveal.
-    public static func savedRankSub(total: Int) -> String { total <= 1 ? "Your first night" : "of your nights" }
 
     /// "3-week streak", only from 2 weeks in a row.
     public static func streak(weeks: Int) -> String? { weeks >= 2 ? "\(weeks)-week streak" : nil }
     public static let streakSub = "A night logged every week"
-
-    /// A row of tonight's spots on the Saved reveal. `firstInList` there means the list was empty
-    /// before tonight: "Your first" only while it is the list's only spot.
-    public static func savedSpotLine(_ p: SpotPlacement) -> String {
-        let noun = spotNoun(p.category, count: p.total)
-        if p.firstInList && p.total == 1 { return "Your first \(spotNoun(p.category, count: 1))\(dot)\(spotBand(p.bucket))" }
-        if p.isNewNumberOne { return "of \(p.total) \(noun)" }
-        return "\(rankText(p)) of \(p.total) \(noun)\(dot)\(spotBand(p.bucket))"
-    }
 
     /// "Sat, Dec 12 · 3 stops" above the night's title. A date that isn't yyyy-MM-dd is shown as is.
     public static func savedDateLine(date: String, stopCount: Int, locale: Locale = Locale(identifier: "en_US_POSIX")) -> String {

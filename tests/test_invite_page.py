@@ -163,11 +163,14 @@ def line(page):
 class InviteLinks(unittest.TestCase):
     def test_code_link_is_the_invite_page(self):
         page = open_page("?code=ab12-cd")
-        self.assertEqual(page["text"]["code"], "AB12-CD")
+        # The code goes along in the links and is never on the page: nobody types one.
+        self.assertNotIn("AB12-CD", "".join(str(t) for t in page["text"].values()))
+        self.assertNotRegex(PAGE.split("<script>")[0].lower(), "invite code|copy code")
+        self.assertEqual(page["copy"]["data-copy"], "https://loreapplication.github.io/Lore/invite.html?code=AB12-CD")
         self.assertEqual(page["open"], "lore://invite/AB12-CD")
-        for id in ("invite-title", "code-box", "join-with-code", "open-app", "open-with-code"):
+        for id in ("invite-title", "join-with-code", "open-app", "open-with-code"):
             self.assertIn(id, page["shown"])
-        for id in ("night", "no-code", "join-without-code"):
+        for id in ("night", "copy-box", "join-without-code"):
             self.assertNotIn(id, page["shown"])
         self.assertEqual(page["title"], "")  # left alone
 
@@ -178,12 +181,11 @@ class InviteLinks(unittest.TestCase):
     def test_missing_or_bad_code(self):
         for search in ("", "?code=", "?code=%3Cb%3E", "?code=" + "A" * 41, "?code=A%20B"):
             page = open_page(search, agent=IPHONE)
-            self.assertIn("no-code", page["shown"], search)
             self.assertIn("join-without-code", page["shown"], search)
             # There is no code to enter, and no Open in Lore button to tap.
             self.assertNotIn("join-with-code", page["shown"], search)
             self.assertNotIn("open-with-code", page["shown"], search)
-            self.assertNotIn("code-box", page["shown"], search)
+            self.assertNotIn("copy-box", page["shown"], search)
             self.assertNotIn("open-app", page["shown"], search)
             self.assertNotIn("night", page["shown"], search)
             self.assertEqual(page["sentTo"], "", search)
@@ -210,7 +212,7 @@ class NightLinks(unittest.TestCase):
         self.assertEqual(page["open"], "lore://night/" + NIGHT)
         for id in ("night", "night-stops", "app-store", "open-app", "join-without-code"):
             self.assertIn(id, page["shown"])
-        for id in ("invite-title", "night-no-route", "night-more", "code-box", "no-code",
+        for id in ("invite-title", "night-no-route", "night-more", "copy-box",
                    "join-with-code", "open-with-code"):
             self.assertNotIn(id, page["shown"])
 
@@ -240,9 +242,8 @@ class NightLinks(unittest.TestCase):
     def test_night_with_a_code_shows_both(self):
         page = open_page("?night=" + NIGHT + "&code=abc", route("Dumplings", "Corner Bar"))
         self.assertEqual(page["stops"], ["Corner Bar"])
-        self.assertEqual(page["text"]["code"], "ABC")
         self.assertEqual(page["open"], "lore://night/" + NIGHT + "?code=ABC")
-        for id in ("night", "code-box", "join-night"):
+        for id in ("night", "copy-box", "join-night"):
             self.assertIn(id, page["shown"])
         self.assertNotIn("join-without-code", page["shown"])
 
@@ -462,11 +463,11 @@ class InvitedToANight(unittest.TestCase):
         self.assertEqual(page["text"]["invited-when"], "Saturday, December 12, 2026")
         self.assertEqual(page["invitedStops"], ["Dante", "Bar Pisellino", "Employees Only"])
         self.assertEqual(page["title"], "WV Holiday Bar Crawl · Lore")
-        for id in ("invited", "invited-from", "invited-when", "invited-stops", "code-box", "join-invited",
+        for id in ("invited", "invited-from", "invited-when", "invited-stops", "copy-box", "join-invited",
                    "app-store", "open-app"):
             self.assertIn(id, page["shown"])
         for id in ("invite-title", "night", "join-with-code", "open-with-code", "join-without-code",
-                   "no-code", "invited-more"):
+                   "invited-more"):
             self.assertNotIn(id, page["shown"])
 
     def test_open_in_lore_carries_the_claim_token(self):
@@ -530,13 +531,12 @@ class InvitedToANight(unittest.TestCase):
             self.assertIn("invite-title", page["shown"], bad)
             self.assertIn("join-with-code", page["shown"], bad)
             self.assertEqual(page["open"], "lore://invite/AB12CD", bad)
-            self.assertEqual(page["text"]["copy"], "", bad)  # left as the page wrote it
+            self.assertNotIn("copy-box", page["shown"], bad)
             self.assertEqual(page["invitedStops"], [], bad)
 
     def test_a_token_without_a_code_shows_no_night(self):
         page = open_page("?t=" + TOKEN, self.FULL)
         self.assertNotIn("invited", page["shown"])
-        self.assertIn("no-code", page["shown"])
         self.assertNotIn("open-app", page["shown"])
 
     def test_a_night_link_ignores_a_token(self):

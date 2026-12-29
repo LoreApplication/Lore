@@ -157,4 +157,40 @@ final class RouteLoaderTests: XCTestCase {
         let hex = try ["red", "green", "blue"].map { try XCTUnwrap(parts[$0]).replacingOccurrences(of: "0x", with: "") }.joined()
         XCTAssertEqual(UInt32(hex, radix: 16), Palette.background.dark)
     }
+
+    // MARK: The small one
+
+    func testTheSmallStarsLightInTurnAndStartOver() {
+        let start = SmallLoader.frame(at: 0)
+        XCTAssertEqual(start.drawn, 0, accuracy: 0.001)
+        XCTAssertEqual(start.lit.last ?? 1, 0, accuracy: 0.001)
+        let whole = SmallLoader.frame(at: SmallLoader.loop - SmallLoader.fade)
+        XCTAssertEqual(whole.drawn, 2, accuracy: 0.001)
+        XCTAssertEqual(whole.lit, [1, 1, 1])
+        XCTAssertEqual(whole.opacity, 1, accuracy: 0.001)
+        XCTAssertEqual(SmallLoader.frame(at: SmallLoader.loop + 0.3), SmallLoader.frame(at: SmallLoader.loop * 3 + 0.3))
+        XCTAssertLessThan(SmallLoader.frame(at: SmallLoader.loop - 0.01).opacity, 0.01, "gone before it starts over")
+    }
+
+    func testTheSmallStarsNeverJump() {
+        var last = SmallLoader.frame(at: 0)
+        for step in 1..<Int(SmallLoader.loop * 60) {
+            let now = SmallLoader.frame(at: Double(step) / 60)
+            XCTAssertLessThan(abs(now.drawn - last.drawn), 0.12, "step \(step)")
+            for (a, b) in zip(now.lit, last.lit) { XCTAssertLessThan(abs(a - b), 0.12, "step \(step)") }
+            XCTAssertLessThan(abs(now.opacity - last.opacity), 0.12, "step \(step)")
+            last = now
+        }
+    }
+
+    func testTheSmallStarsHeldStill() {
+        XCTAssertEqual(SmallLoader.frame(at: nil), SmallLoader.Frame(drawn: 2, lit: [1, 1, 1], opacity: 1))
+        for step in 0...40 { XCTAssertGreaterThanOrEqual(SmallLoader.breath(at: Double(step) / 10), 0.399) }
+        for star in SmallLoader.stars {
+            for side in [star.x, star.y] {
+                XCTAssertGreaterThanOrEqual(Double(side) * SmallLoader.side, SmallLoader.dot)
+                XCTAssertLessThanOrEqual(Double(side) * SmallLoader.side, SmallLoader.side - SmallLoader.dot)
+            }
+        }
+    }
 }

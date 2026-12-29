@@ -33,6 +33,7 @@ struct LoreClipApp: App {
 
     private var root: some View {
         ClipRoot(model: model, presentsOverlay: true)
+            .progressViewStyle(ClipStarsStyle())
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                 guard let url = activity.webpageURL else { return }
                 Task { await model.open(url) }

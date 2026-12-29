@@ -178,3 +178,54 @@ public enum RouteLoader {
         return p * p * (3 - 2 * p)
     }
 }
+
+// MARK: - The small one
+
+/// The same drawing the size of a word, for a wait in a row, a button or a search box (Noah, Dec 28
+/// 2026: every loading animation is the feed's stars). Three stars light one after another as the line
+/// reaches them. The waiting stars never go out, so it's never blank.
+public enum SmallLoader {
+    /// Points a side: the system spinner's, so it sits where one did.
+    public static let side = 20.0
+    /// The stars in a unit square, left to right.
+    public static let stars: [CGPoint] = [CGPoint(x: 0.14, y: 0.7), CGPoint(x: 0.48, y: 0.24), CGPoint(x: 0.86, y: 0.62)]
+    public static let dot = 2.2
+    public static let glow = 4.6
+    public static let lineWidth = 1.5
+    /// A star the line hasn't reached.
+    public static let waiting = 0.3
+
+    /// Seconds along one leg, a star lighting, the whole of it resting, and fading back.
+    static let leg = 0.5
+    static let lighting = 0.35
+    static let rest = 0.45
+    static let fade = 0.45
+    static var loop: Double { Double(stars.count - 1) * leg + rest + fade }
+
+    public struct Frame: Equatable, Sendable {
+        /// Legs drawn, in legs: 1.5 is one and a half.
+        public let drawn: Double
+        /// How lit each star is, 0 to 1.
+        public let lit: [Double]
+        /// The line's and the lit stars'. The waiting stars stay as they are.
+        public let opacity: Double
+    }
+
+    /// `time` seconds in. Nil is the still picture: every star lit.
+    public static func frame(at time: Double?) -> Frame {
+        let legs = Double(stars.count - 1)
+        guard let time, time.isFinite else { return Frame(drawn: legs, lit: stars.map { _ in 1 }, opacity: 1) }
+        let t = max(0, time).truncatingRemainder(dividingBy: loop)
+        let travelled = min(legs, t / leg)
+        let whole = travelled.rounded(.down)
+        let lit = stars.indices.map { RouteLoader.ease((t - Double($0) * leg) / lighting) }
+        return Frame(drawn: whole + RouteLoader.ease(travelled - whole), lit: lit,
+                     opacity: 1 - RouteLoader.ease((t - (loop - fade)) / fade))
+    }
+
+    /// Reduce Motion: nothing travels, the lit stars only breathe.
+    public static func breath(at time: Double) -> Double {
+        guard time.isFinite else { return 1 }
+        return 0.7 + 0.3 * cos(max(0, time) * .pi)
+    }
+}

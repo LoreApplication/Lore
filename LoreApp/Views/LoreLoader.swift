@@ -256,6 +256,75 @@ private enum RouteLoaderPainter {
     }
 }
 
+// MARK: - The small one
+
+/// Every `ProgressView()` in Lore: the feed's stars, small (LoreCore's `SmallLoader`), in the tint around
+/// it. Set once, where the app begins (LoreApp.swift). One with a value (a bar filling) stays a bar.
+struct StarsProgressStyle: ProgressViewStyle {
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        if let done = configuration.fractionCompleted {
+            ProgressView(value: done).progressViewStyle(.linear)
+        } else {
+            HStack(spacing: Theme.spaceSM) {
+                SmallLoaderView()
+                configuration.label
+            }
+        }
+    }
+}
+
+struct SmallLoaderView: View {
+    @State private var began = Date()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.tabPageHidden) private var tabPageHidden
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        let still = MotionEnv.still
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0,
+                                paused: still || tabPageHidden || scenePhase == .background)) { timeline in
+            let time = timeline.date.timeIntervalSince(began)
+            let frame = SmallLoader.frame(at: still || reduceMotion ? nil : time)
+            let breath = reduceMotion && !still ? SmallLoader.breath(at: time) : 1
+            Canvas { context, size in Self.draw(frame, breath: breath, in: context, size: size) }
+        }
+        .frame(width: CGFloat(SmallLoader.side), height: CGFloat(SmallLoader.side))
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading")
+    }
+
+    private static func draw(_ frame: SmallLoader.Frame, breath: Double, in canvas: GraphicsContext, size: CGSize) {
+        let points = SmallLoader.stars.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) }
+        let ink = GraphicsContext.Shading.style(.tint)
+        func circle(_ center: CGPoint, _ radius: Double) -> Path {
+            let r = CGFloat(radius)
+            return Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
+        }
+        var waiting = canvas
+        waiting.opacity = SmallLoader.waiting
+        for point in points { waiting.fill(circle(point, SmallLoader.dot), with: ink) }
+
+        var line = canvas
+        line.opacity = frame.opacity * breath * 0.8
+        var path = Path()
+        path.move(to: points[0])
+        for (i, leg) in RouteLeg.through(points).enumerated() where frame.drawn > Double(i) {
+            let part = leg.first(min(1, frame.drawn - Double(i)))
+            path.addCurve(to: part.to, control1: part.control1, control2: part.control2)
+        }
+        line.stroke(path, with: ink, style: StrokeStyle(lineWidth: CGFloat(SmallLoader.lineWidth),
+                                                        lineCap: .round, lineJoin: .round))
+        for (i, point) in points.enumerated() where frame.lit[i] > 0 {
+            var star = canvas
+            star.opacity = 0.22 * frame.lit[i] * frame.opacity * breath
+            star.fill(circle(point, SmallLoader.glow), with: ink)
+            star.opacity = frame.lit[i] * frame.opacity * breath
+            star.fill(circle(point, SmallLoader.dot * (0.8 + 0.2 * frame.lit[i])), with: ink)
+        }
+    }
+}
+
 // MARK: - Lore opening
 
 /// Over the Feed's wordmark: as Lore opens its period warms to the pastels, glows and settles, once

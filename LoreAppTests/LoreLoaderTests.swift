@@ -26,6 +26,13 @@ final class LoreLoaderTests: XCTestCase {
         XCTAssertLessThan(row.height, page.height)
     }
 
+    /// It takes the system spinner's place, so nothing around it moves.
+    func testTheSmallStarsAreTheSpinnersSize() {
+        let size = XLLayoutProbe.fittingSize(ProgressView().progressViewStyle(StarsProgressStyle()), width: 200)
+        XCTAssertEqual(size.width, CGFloat(SmallLoader.side), accuracy: 1)
+        XCTAssertEqual(size.height, CGFloat(SmallLoader.side), accuracy: 1)
+    }
+
     func testTheLaunchScreenIsTheAppsDarkGround() throws {
         let app = Bundle(for: AppModel.self)
         let launch = try XCTUnwrap(app.object(forInfoDictionaryKey: "UILaunchScreen") as? [String: Any])

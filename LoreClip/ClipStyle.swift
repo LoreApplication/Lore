@@ -1,3 +1,4 @@
+import LoreCore
 import SwiftUI
 import UIKit
 
@@ -222,5 +223,48 @@ struct ClipFlowLayout: Layout {
 extension Text {
     func clipMono(_ size: CGFloat = 12.5, color: Color = ClipStyle.text2) -> some View {
         self.font(ClipStyle.font(.mono, size, relativeTo: .caption)).foregroundStyle(color)
+    }
+}
+
+/// The App Clip's small waits: the app's three stars (LoreLoader.swift's `SmallLoaderView`, LoreCore's
+/// `SmallLoader`), in the tint around them.
+struct ClipStarsStyle: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View { ClipStars() }
+}
+
+private struct ClipStars: View {
+    @State private var began = Date()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            let time = timeline.date.timeIntervalSince(began)
+            let frame = SmallLoader.frame(at: reduceMotion ? nil : time)
+            let shown = frame.opacity * (reduceMotion ? SmallLoader.breath(at: time) : 1)
+            Canvas { canvas, size in
+                let points = SmallLoader.stars.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) }
+                let ink = GraphicsContext.Shading.style(.tint)
+                let r = CGFloat(SmallLoader.dot)
+                func star(_ point: CGPoint, _ opacity: Double) {
+                    var context = canvas
+                    context.opacity = opacity
+                    context.fill(Path(ellipseIn: CGRect(x: point.x - r, y: point.y - r, width: r * 2, height: r * 2)), with: ink)
+                }
+                for point in points { star(point, SmallLoader.waiting) }
+                var path = Path()
+                path.move(to: points[0])
+                for (i, leg) in RouteLeg.through(points).enumerated() where frame.drawn > Double(i) {
+                    let part = leg.first(min(1, frame.drawn - Double(i)))
+                    path.addCurve(to: part.to, control1: part.control1, control2: part.control2)
+                }
+                var line = canvas
+                line.opacity = shown * 0.8
+                line.stroke(path, with: ink, style: StrokeStyle(lineWidth: CGFloat(SmallLoader.lineWidth), lineCap: .round))
+                for (i, point) in points.enumerated() { star(point, frame.lit[i] * shown) }
+            }
+        }
+        .frame(width: CGFloat(SmallLoader.side), height: CGFloat(SmallLoader.side))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading")
     }
 }

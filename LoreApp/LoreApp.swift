@@ -86,6 +86,8 @@ struct LoreApp: App {
         }
         .tint(Theme.accent)
         .foregroundColor(Theme.text)
+        // Every small wait is the feed's stars (LoreLoader.swift). Sheets take it from here.
+        .progressViewStyle(StarsProgressStyle())
         #if DEBUG
         // Simulator tests (fake server): a stop's Google Maps link would open Safari and leave
         // Lore, and coming back timed out (chaos seed 101 tapped the highlight star on leo's

@@ -60,6 +60,11 @@ final class NightAddPhotosTests: XCTestCase {
         XCTAssertEqual([.offline, .failed, .refused, .full].map(\NightAddPhotos.Problem.canRetry), [true, true, false, false])
     }
 
+    func testTakingAFriendsPhotoOffSaysWhatHappens() {
+        XCTAssertEqual(NightAddPhotos.removeTheirsMessage("Ava"), "Ava's photo comes off your night. Ava isn't told.")
+        XCTAssertEqual(NightAddPhotos.removeTheirsMessage(nil), "This photo comes off your night. Whoever added it isn't told.")
+    }
+
     // MARK: Whose a photo is
 
     private let sam = "52525252-5252-4252-8252-525252525252"

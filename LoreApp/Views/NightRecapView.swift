@@ -44,6 +44,9 @@ struct NightRecapView: View {
     /// The others' photos of the same shared night, signed: the tapped card's, then the server's. Kept apart from `photoRefs`: nothing on this
     /// page can set one as the cover, delete it or put it on your share card.
     @State private var friendPhotos: [String] = []
+    /// The ones you took off, by their path: gone at once, and back if the server didn't.
+    @State private var takenOff: Set<String> = []
+    @State private var takeOffFailed = false
     /// `stops.id` of the starred stops, for the default cover.
     @State private var starredStopIds: [String] = []
     /// Lowercased `stops.id` → this phone's venue id, so the share card knows each photo's stop.
@@ -204,7 +207,34 @@ struct NightRecapView: View {
     private var shownPhotos: [String] {
         let own = photoURLs
         guard photosTried || !own.isEmpty else { return own }
-        return own + friendPhotos.filter { !own.contains($0) }
+        return own + othersPhotos.filter { !own.contains($0) }
+    }
+
+    private var othersPhotos: [String] {
+        friendPhotos.filter { !takenOff.contains(StorageObjectRef.path($0, bucket: "night-photos") ?? "") }
+    }
+
+    /// "Remove from this night" on a friend's photo in the viewer.
+    private var friendsControl: FriendsPhotosControl? {
+        guard onServer, let me = fixture?.myId ?? SupabaseAPI.shared.userId else { return nil }
+        return FriendsPhotosControl(nightId: eveningId, me: me, tagged: tagged, failed: takeOffFailed, remove: takeOff)
+    }
+
+    private func takeOff(_ url: String) {
+        guard fixture == nil, let path = StorageObjectRef.path(url, bucket: "night-photos") else { return }
+        takenOff.insert(path)
+        takeOffFailed = false
+        Task {
+            do {
+                try await SupabaseAPI.shared.removeFriendsPhoto(path, fromMyNight: eveningId)
+                // Every screen that could show it loads again.
+                NotificationCenter.default.post(name: NightPhotoDeletion.deleted, object: nil)
+            } catch {
+                takenOff.remove(path)
+                takeOffFailed = true
+                UIAccessibility.post(notification: .announcement, argument: NightAddPhotos.theirsNotRemoved)
+            }
+        }
     }
 
     /// Your photos, cover first (the chosen one, else the starred stop's, else the first).
@@ -450,7 +480,7 @@ struct NightRecapView: View {
                 NightCommentsView(post: $commentsPost, isPresented: $showComments)
             }
             .fullScreenCover(item: $pager) { page in
-                PhotoPagerView(urls: shownPhotos, startIndex: page.index, cover: coverControl)
+                PhotoPagerView(urls: shownPhotos, startIndex: page.index, cover: coverControl, friends: friendsControl)
             }
         }
     }
@@ -584,7 +614,7 @@ struct NightRecapView: View {
                     .background(alignment: .top) { scrollMarker(NightPageAnchor.details, barBottom: barBottom) }
             }
             // One photo is the cover itself; the grid starts at two.
-            if shownPhotos.count > (friendPhotos.isEmpty ? 1 : 0) {
+            if shownPhotos.count > (othersPhotos.isEmpty ? 1 : 0) {
                 photos
                     .padding(.top, Theme.spaceXL)
                     .background(alignment: .top) { scrollMarker(NightPageAnchor.photos, barBottom: barBottom) }
@@ -854,8 +884,15 @@ struct NightRecapView: View {
 
     /// The photos, cover first. A tap opens the pager on that photo.
     private var photos: some View {
-        NightPhotosGrid(urls: shownPhotos, includesOthers: !friendPhotos.isEmpty, known: knownPeople,
-                        onAdd: onServer ? { run(.addPhotos) } : nil, onOpen: open(photo:))
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            NightPhotosGrid(urls: shownPhotos, includesOthers: !othersPhotos.isEmpty, known: knownPeople,
+                            onAdd: onServer ? { run(.addPhotos) } : nil, onOpen: open(photo:))
+            if takeOffFailed {
+                Text(NightAddPhotos.theirsNotRemoved)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
             .padding(.horizontal, Self.textEdge - Self.cardEdge)
             // Someone blocked from this page: theirs go at once.
             .onReceive(BlockList.shared.$ids.dropFirst()) { ids in friendPhotos.removeNightPhotos(addedBy: ids) }

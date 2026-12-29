@@ -150,6 +150,14 @@ final class SharedNightPhotosAppTests: XCTestCase {
         XCTAssertEqual(posts[0].photosCoverFirst, [signed(ava, copy, "mine"), signed(uid, original, "b")])
     }
 
+    /// The pack takes each side's photos from that side's own night, where it knows which places are
+    /// private.
+    func testThePackReadsOnlyANightsOwnPhotos() async throws {
+        serve(page: [row(copy, by: ava, from: original, photos: ["mine"]), row(original, by: sam, photos: ["a"])], sides: nil)
+        let nights = try await api.fetchFeedNights(ids: [copy, original])
+        XCTAssertEqual(nights.map(NYEPackLoader.photos(of:)), [[signed(ava, copy, "mine")], [signed(sam, original, "a")]])
+    }
+
     // MARK: A night's own page
 
     /// Your original has photos, or none: opened on its own page, it shows its copies' too.

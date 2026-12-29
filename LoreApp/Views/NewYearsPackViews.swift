@@ -110,11 +110,11 @@ enum NYEPackLoader {
         stop.placeKind == "private" || PrivatePlace.isPrivate(subtype: stop.subtype)
     }
 
-    /// A night's photos, the cover first. As on a share card that goes out as it is
+    /// A night's own photos, the cover first (the others' come with their own nights). As on a share card that goes out as it is
     /// (`ShareCardData.sentAsItIs`): unless its owner chose a cover, one from a public stop comes
     /// before one that could be from someone's place.
     static func photos(of night: SBNight) -> [String] {
-        let all = night.toFeedPost().photosCoverFirst
+        let all = night.toFeedPost().ownPhotosCoverFirst
         let open = Set(stops(of: night).filter { !isPrivate($0) }.compactMap(\.id))
         guard night.coverPhotoId == nil, stops(of: night).contains(where: isPrivate) else { return all }
         let fromOpen = Set((night.nightPhotos ?? []).filter { $0.stopId.map(open.contains) ?? false }.map(\.url))

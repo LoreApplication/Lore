@@ -30,6 +30,10 @@ create function pg_temp.t(n integer) returns uuid language sql immutable as $$
   select ('00000000-0000-4000-a000-000000f3' || lpad(n::text, 4, '0'))::uuid;
 $$;
 
+create function pg_temp.s(n integer) returns uuid language sql immutable as $$
+  select ('00000000-0000-4000-a000-000000f4' || lpad(n::text, 4, '0'))::uuid;
+$$;
+
 do $$
 begin
   if exists (select 1 from pg_trigger where tgname = 'push_nights' and tgrelid = 'public.nights'::regclass) then
@@ -134,9 +138,12 @@ select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(1))),
 select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(1))),
           0, 'asking again for the same tag sends nothing');
 
--- A later stop tag of the same person on the same night.
-insert into public.night_tags (id, night_id, tagged_user_id, tagged_by, created_at) values
-  (pg_temp.t(2), pg_temp.n(1), pg_temp.u(2), pg_temp.u(1), now() + interval '1 minute');
+-- A later stop tag of the same person on the same night. Whole-night tags
+-- are unique per person, so the second row has to name a stop.
+insert into public.stops (id, night_id, name, category) values
+  (pg_temp.s(1), pg_temp.n(1), 'The bar', 'drinks');
+insert into public.night_tags (id, night_id, tagged_user_id, tagged_by, stop_id, created_at) values
+  (pg_temp.t(2), pg_temp.n(1), pg_temp.u(2), pg_temp.u(1), pg_temp.s(1), now() + interval '1 minute');
 select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(2))),
           0, 'a second tag of Sam on the same night is quiet');
 
@@ -173,7 +180,8 @@ select ok(to_regprocedure('public.push_targets_for_night(uuid)') is not null,
           'push_targets_for_night is still there');
 
 -- Untag and tag again: still one notification for that person and night.
-delete from public.night_tags where id = pg_temp.t(1);
+delete from public.night_tags
+ where night_id = pg_temp.n(1) and tagged_user_id = pg_temp.u(2);
 insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
   (pg_temp.t(7), pg_temp.n(1), pg_temp.u(2), pg_temp.u(1));
 select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(7))),

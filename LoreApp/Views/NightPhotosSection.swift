@@ -830,6 +830,8 @@ struct PhotoPagerView: View {
     private let cover: NightCoverControl?
     /// On a friend's night: the ones you added to it have "Delete photo".
     private let friendsNightId: String?
+    /// On your own night: friends' photos can be taken off.
+    private let friends: FriendsPhotosControl?
     @State private var index: Int
     /// Photos deleted here, gone at once: the screen behind takes a moment to load its list again.
     @State private var deleted: Set<String> = []
@@ -837,8 +839,10 @@ struct PhotoPagerView: View {
     /// The close circle grows with its glyph so the xmark never spills out of it.
     @ScaledMetric(relativeTo: .body) private var closeSize: CGFloat = 36
 
-    init(urls: [String], startIndex: Int, cover: NightCoverControl? = nil, friendsNightId: String? = nil) {
-        self.init(count: urls.count, startIndex: startIndex, urls: urls, cover: cover, friendsNightId: friendsNightId) { i in
+    init(urls: [String], startIndex: Int, cover: NightCoverControl? = nil, friendsNightId: String? = nil,
+         friends: FriendsPhotosControl? = nil) {
+        self.init(count: urls.count, startIndex: startIndex, urls: urls, cover: cover, friendsNightId: friendsNightId,
+                  friends: friends) { i in
             AnyView(CachedImage(url: URL(string: urls[i])) { phase in
                 switch phase {
                 case .success(let image):
@@ -855,12 +859,13 @@ struct PhotoPagerView: View {
     }
 
     init(count: Int, startIndex: Int, urls: [String] = [], cover: NightCoverControl? = nil, friendsNightId: String? = nil,
-         page: @escaping (Int) -> AnyView) {
+         friends: FriendsPhotosControl? = nil, page: @escaping (Int) -> AnyView) {
         self.count = count
         self.page = page
         self.urls = urls
         self.cover = cover
         self.friendsNightId = friendsNightId
+        self.friends = friends
         _index = State(initialValue: min(max(startIndex, 0), max(count - 1, 0)))
     }
 
@@ -925,9 +930,14 @@ struct PhotoPagerView: View {
             .padding(.horizontal, 16)
             .padding(.top, 8)
 
-            if let cover, urls.indices.contains(index) {
+            if cover != nil || friends != nil, urls.indices.contains(index) {
                 VStack(spacing: Theme.spaceLG) {
-                    CoverPagerBar(cover: cover, url: urls[index], onDeleted: photoDeleted)
+                    if friends?.failed == true { pagerNotice(NightAddPhotos.theirsNotRemoved).padding(.horizontal, Theme.spaceLG) }
+                    if let friends, friends.canRemove(urls[index]) {
+                        FriendsPhotoBar(control: friends, url: urls[index], onBlocked: { dismiss() })
+                    } else if let cover {
+                        CoverPagerBar(cover: cover, url: urls[index], onDeleted: photoDeleted)
+                    }
                     if showsStrip {
                         PhotoScrubStrip(urls: pages.map { urls[$0] },
                                         index: Binding(get: { pages.firstIndex(of: index) ?? 0 },
@@ -936,7 +946,8 @@ struct PhotoPagerView: View {
                     }
                 }
                 .frame(maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, Theme.spaceLG)
+                // Above the page dots, when they show.
+                .padding(.bottom, showsStrip || pages.count < 2 ? Theme.spaceLG : Theme.spaceXL * 2)
             } else if let friendsNightId, urls.indices.contains(index),
                       let me = SupabaseAPI.shared.userId,
                       SupabaseAPI.ownNightPhotoPath(urls[index], uid: me, nightId: friendsNightId) != nil {
@@ -951,6 +962,8 @@ struct PhotoPagerView: View {
         // "Set as cover" moves that photo to the front of the night page's list: stay on it
         // rather than jumping to whichever photo now sits at the old position.
         .onChange(of: urls) { old, new in
+            // The only one was taken off.
+            if new.isEmpty, !old.isEmpty { return dismiss() }
             index = photoPagerIndex(following: old, at: index, in: new)
         }
     }
@@ -1376,6 +1389,57 @@ private struct CoverPagerBar: View {
         .buttonStyle(.plain)
         .disabled(deletion.deleting != nil)
         .accessibilityIdentifier("photo.delete")
+    }
+}
+
+/// Friends' photos on your own night, for the viewer: each can be taken off, and who added it reported.
+/// Only your own night's page makes one.
+struct FriendsPhotosControl {
+    let nightId: String
+    let me: String
+    let tagged: [SBFriend]
+    /// The last one couldn't be taken off, and is back.
+    let failed: Bool
+    let remove: (String) -> Void
+
+    func canRemove(_ url: String) -> Bool { SupabaseAPI.friendsPhotoPath(url, me: me, nightId: nightId) != nil }
+
+    /// Whoever added it, when they're among the people the page knows.
+    func friend(_ url: String) -> SBFriend? {
+        let adder = StorageObjectRef.nightPhotoAdder(url)
+        return tagged.first { $0.id.lowercased() == adder }
+    }
+}
+
+/// The pager's bar on a friend's photo on your own night.
+private struct FriendsPhotoBar: View {
+    let control: FriendsPhotosControl
+    let url: String
+    let onBlocked: () -> Void
+    /// The one asked about: the photo can be swiped on under the question.
+    @State private var asking: String?
+
+    var body: some View {
+        HStack(spacing: Theme.spaceSM) {
+            Button { asking = url } label: { pagerCapsule(NightAddPhotos.removeTheirs) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("photo.removeTheirs")
+            if let adder = StorageObjectRef.nightPhotoAdder(url) {
+                ModerationMenu(target: .user(id: adder, name: control.friend(url)?.username ?? ""), onGlass: true,
+                               onBlocked: onBlocked)
+            }
+        }
+        .padding(.horizontal, Theme.spaceLG)
+        .confirmationDialog(NightAddPhotos.removeTheirsTitle,
+                            isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+                            titleVisibility: .visible, presenting: asking) { photo in
+            Button(NightAddPhotos.removeTheirs, role: .destructive) {
+                FaceliftHaptics.answer(adds: false)
+                control.remove(photo)
+            }
+        } message: { photo in
+            Text(NightAddPhotos.removeTheirsMessage(control.friend(photo).map(firstNameOrUsername)))
+        }
     }
 }
 

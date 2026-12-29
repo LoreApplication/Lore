@@ -83,5 +83,16 @@ public enum NightAddPhotos {
         }
     }
 
+    // Taking a friend's photo off your own night. `name` is nil when the page has none for them.
+    public static let removeTheirs = "Remove from this night"
+    public static let removeTheirsTitle = "Remove from this night?"
+
+    public static func removeTheirsMessage(_ name: String?) -> String {
+        name.map { "\($0)'s photo comes off your night. \($0) isn't told." }
+            ?? "This photo comes off your night. Whoever added it isn't told."
+    }
+
+    public static let theirsNotRemoved = "Couldn't remove that photo, so it's still on your night. Try again."
+
     private static func photos(_ count: Int) -> String { count == 1 ? "1 photo" : "\(count) photos" }
 }

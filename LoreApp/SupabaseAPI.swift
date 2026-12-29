@@ -4975,10 +4975,7 @@ final class SupabaseAPI {
     private func deleteNightPhotoFile(_ url: String, uid: String, nightId: String) async {
         PhotoLoader.delete(nightPhotos: [url])
         guard let path = Self.ownNightPhotoPath(url, uid: uid, nightId: nightId) else { return }
-        // A link signed earlier would go on showing it.
-        signedCacheLock.withLock {
-            signedCache = signedCache.filter { !$0.key.hasSuffix("|\(nightPhotoBucket)|\(path)") }
-        }
+        dropSignedLink(path)
         do {
             // Only once no row shows the file.
             guard !(try await photoRowExists(url)) else { return }
@@ -4986,6 +4983,41 @@ final class SupabaseAPI {
                                body: ["prefixes": [path]])
         } catch {
             ErrorReporter.shared.report(error, source: "nightPhoto.delete.file")
+        }
+    }
+
+    /// A link signed earlier would go on showing it.
+    private func dropSignedLink(_ path: String) {
+        signedCacheLock.withLock {
+            signedCache = signedCache.filter { !$0.key.hasSuffix("|\(nightPhotoBucket)|\(path)") }
+        }
+    }
+
+    /// Takes a photo a friend added off your own night (`remove_shared_night_contribution`: the night's
+    /// owner may). One that's already gone counts. The file stays in their folder: only they can delete it.
+    func removeFriendsPhoto(_ url: String, fromMyNight nightId: String) async throws {
+        guard let me = userId, let path = Self.friendsPhotoPath(url, me: me, nightId: nightId) else {
+            throw Err.api(Self.photoNotDeleted)
+        }
+        try await removeContributedPhotos([
+            "url": Self.photoRowURLFilter(path, base: base), "night_id": "eq.\(nightId.lowercased())", "select": "id"])
+        PhotoLoader.delete(nightPhotos: [path])
+        dropSignedLink(path)
+    }
+
+    /// The path of a photo someone else added to this very night. Nil for yours, and for one from their
+    /// own copy of the night, which isn't on this one.
+    static func friendsPhotoPath(_ url: String, me: String, nightId: String) -> String? {
+        guard let adder = StorageObjectRef.nightPhotoAdder(url), adder != me.lowercased() else { return nil }
+        return ownNightPhotoPath(url, uid: adder, nightId: nightId)
+    }
+
+    private func removeContributedPhotos(_ filter: [String: String]) async throws {
+        struct Row: Decodable { let id: String }
+        for row in try decode([Row].self, try await call("/rest/v1/night_photos", params: filter)) {
+            let removed = try await call("/rest/v1/rpc/remove_shared_night_contribution", method: "POST",
+                                         body: ["p_kind": "photo", "p_id": row.id])
+            guard try decode(Bool.self, removed) else { throw Err.api(Self.photoNotDeleted) }
         }
     }
 
@@ -5020,14 +5052,8 @@ final class SupabaseAPI {
         guard let uid = userId, let path = Self.ownNightPhotoPath(url, uid: uid, nightId: nightId) else {
             throw Err.api(Self.photoNotDeleted)
         }
-        struct Row: Decodable { let id: String }
-        let found = try decode([Row].self, try await call("/rest/v1/night_photos", params: [
-            "url": Self.photoRowURLFilter(path, base: base), "user_id": "eq.\(uid)", "select": "id"]))
-        for row in found {
-            let removed = try await call("/rest/v1/rpc/remove_shared_night_contribution", method: "POST",
-                                         body: ["p_kind": "photo", "p_id": row.id])
-            guard try decode(Bool.self, removed) else { throw Err.api(Self.photoNotDeleted) }
-        }
+        try await removeContributedPhotos([
+            "url": Self.photoRowURLFilter(path, base: base), "user_id": "eq.\(uid)", "select": "id"])
         await deleteNightPhotoFile(path, uid: uid, nightId: nightId)
     }
 

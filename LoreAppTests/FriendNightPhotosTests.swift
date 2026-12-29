@@ -98,6 +98,45 @@ final class FriendNightPhotosTests: XCTestCase {
         XCTAssertEqual(StubNetwork.requests.count, 0)
     }
 
+    /// Your own night: a friend's photo can come off. Not yours this way, nor one on their own copy.
+    func testYouCanTakeAFriendsPhotoOffYourNight() async throws {
+        let row = rowId
+        var removes = true
+        serve { rq in
+            switch rq.url?.path {
+            case "/rest/v1/night_photos": return (200, Self.json([["id": row]]))
+            case "/rest/v1/rpc/remove_shared_night_contribution": return (200, removes ? "true" : "false")
+            default: return nil
+            }
+        }
+        try await api.removeFriendsPhoto(signed(sam, "off"), fromMyNight: night)
+        let asked = try XCTUnwrap(StubNetwork.requests.first { $0.path == "/rest/v1/night_photos" })
+        XCTAssertEqual(asked.query["night_id"], "eq.\(night)")
+        let call = try XCTUnwrap(StubNetwork.requests.first { $0.path.contains("/rpc/") })
+        XCTAssertEqual(call.json as? [String: String], ["p_kind": "photo", "p_id": rowId])
+        XCTAssertFalse(StubNetwork.requests.contains { $0.method == "DELETE" }, "the file is Sam's")
+
+        removes = false
+        do {
+            try await api.removeFriendsPhoto(signed(sam, "kept"), fromMyNight: night)
+            XCTFail("the server didn't remove it")
+        } catch {}
+        XCTAssertFalse(PhotoLoader.isDeleted(signed(sam, "kept")))
+        XCTAssertTrue(PhotoLoader.isDeleted(signed(sam, "off")))
+    }
+
+    func testOnlyAFriendsPhotoOnThisNightHasRemove() {
+        let ava = SBFriend(id: sam, username: "ava", displayName: "Ava Lee", avatarUrl: nil)
+        let control = FriendsPhotosControl(nightId: night, me: me, tagged: [ava], failed: false, remove: { _ in })
+        XCTAssertTrue(control.canRemove(signed(sam, "a")))
+        XCTAssertEqual(control.friend(signed(sam, "a"))?.username, "ava")
+        XCTAssertFalse(control.canRemove(signed(me, "a")))
+        XCTAssertFalse(control.canRemove("\(sam)/\(photoId)/a.jpg"), "on her own copy of the night")
+        XCTAssertFalse(control.canRemove("file:///a.png"))
+        // Reporting whoever added it is the same report as from their profile.
+        XCTAssertTrue(ReportTarget.user(id: sam, name: "ava").isActionable)
+    }
+
     func testWhyOneCouldNotBeAdded() {
         func problem(_ code: String) -> NightAddPhotos.Problem {
             SupabaseAPI.addPhotoProblem(SupabaseAPI.Err.http(status: 400, code: code, message: ""))

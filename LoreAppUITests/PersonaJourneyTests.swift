@@ -802,7 +802,10 @@ final class SignUpChoicesTests: SimTestCase {
         app.open(try XCTUnwrap(URL(string: "lore://night/6b1f0000-0000-4000-8000-00000000dead")))
         handleSystemAlerts(force: true)
         signUp("riley")
-        wait(text(containing: "isn't available to you right now"), "what happened to the night", timeout: 30)
+        // It's up for three seconds. `wait` stops looking for longer than that to answer system alerts,
+        // so this looks all the time.
+        XCTAssertTrue(text(containing: "isn't available to you right now").waitForExistence(timeout: 30),
+                      "what happened to the night")
         shot("night-gone")
         walkFirstRun(shots: "steps-after-a-gone-night")
     }

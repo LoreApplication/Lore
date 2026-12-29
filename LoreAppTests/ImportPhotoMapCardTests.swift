@@ -488,6 +488,8 @@ final class ImportPhotoMapCardTests: XCTestCase {
         XCTAssertEqual(flow.stops.map(\.photos.count), [3, 3, 1])
         let session = RankSession(flow: flow, db: emptyDatabase())
         session.beginSearch(.loved)
+        // Its loved places are compared with each other.
+        for _ in 0..<8 where !session.finished { session.answerCompare(newIsBetter: false) }
         XCTAssertTrue(session.finished)
         let groups = RankStepView.stopPhotoGroups(flow: flow, work: session.work, eveningId: session.eveningId)
         let stopIds = try XCTUnwrap(session.work.evenings[session.eveningId]?.stopIds)

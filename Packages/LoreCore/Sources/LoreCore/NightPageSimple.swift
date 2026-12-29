@@ -47,10 +47,12 @@ public func nightPageMeta(date: String, stopCount: Int, position: Int?, total: I
 
 /// One stop's grey line: "11:45 PM · Club · Gowanus". The time leads when the stop has one; the
 /// subtype ("Cocktail bar") stands in for the category when there is one. No icons.
-public func nightStopMeta(timeMinutes: Int?, category: Category, subtype: String?, area: String?) -> String {
+/// With `leftMinutes` (the night's last stop) the time is "11:15 PM to 1:30 AM".
+public func nightStopMeta(timeMinutes: Int?, leftMinutes: Int? = nil, category: Category, subtype: String?,
+                          area: String?) -> String {
     let kind = subtype?.trimmingCharacters(in: .whitespacesAndNewlines)
     let place = area?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    return [timeMinutes.map(routeStartTime) ?? "",
+    return [timeMinutes.map { NightEnd.range($0, leftMinutes) } ?? "",
             (kind?.isEmpty == false ? kind! : category.label),
             place].filter { !$0.isEmpty }.joined(separator: nightMetaSeparator)
 }

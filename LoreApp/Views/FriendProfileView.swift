@@ -824,10 +824,11 @@ struct FriendProfileView: View {
     private var showsFollow: Bool { !model.isMe && model.profile != nil }
 
     /// The same colored tile as your own profile, with Following where yours has Edit profile;
-    /// then a request to answer, any error, and their bio and tastes.
+    /// their bio and tastes inside it as yours are; then a request to answer and any error.
     private func v2Header(_ stats: [ProfileTileStat], onTapRank: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             FaceliftProfileTile(name: model.shownName, username: model.username, stats: stats,
+                                bio: model.profile?.bio ?? "", tastes: model.profile?.tasteTags ?? [],
                                 ambassador: isAmbassador, onTapRank: onTapRank) {
                 tileAvatar
             } actions: {
@@ -849,7 +850,6 @@ struct FriendProfileView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 24)
             }
-            FriendProfileAbout(bio: model.profile?.bio, tags: model.profile?.tasteTags ?? [])
         }
         .padding(.top, Facelift.Space.xs)
         .failureHaptic(model.actionError)

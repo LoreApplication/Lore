@@ -25,10 +25,12 @@ public struct UnsavedStop: Equatable, Identifiable {
     public var timeMinutes: Int?
     public var latitude: Double?
     public var longitude: Double?
+    public var leftMinutes: Int?
 
     public init(id: String, name: String, category: Category, subtype: String? = nil,
                 area: String? = nil, price: Int? = nil, highlight: Bool = false,
-                timeMinutes: Int? = nil, latitude: Double? = nil, longitude: Double? = nil) {
+                timeMinutes: Int? = nil, latitude: Double? = nil, longitude: Double? = nil,
+                leftMinutes: Int? = nil) {
         self.id = id
         self.name = name
         self.category = category
@@ -39,12 +41,13 @@ public struct UnsavedStop: Equatable, Identifiable {
         self.timeMinutes = timeMinutes
         self.latitude = latitude
         self.longitude = longitude
+        self.leftMinutes = leftMinutes
     }
 
     func venue(nightId: String, bucket: Bucket?) -> Venue {
         Venue(id: id, name: name, category: category, eveningId: nightId, bucket: bucket,
               subtype: subtype, area: area, price: price, timeMinutes: timeMinutes,
-              latitude: latitude, longitude: longitude)
+              latitude: latitude, longitude: longitude, leftMinutes: leftMinutes)
     }
 }
 
@@ -145,7 +148,7 @@ public struct EditNightNewStops: Equatable {
             subtype: stop.subtype, area: stop.area, highlight: stop.highlight,
             sortOrder: timeline.firstIndex(of: id), timeMinutes: stop.timeMinutes,
             latitude: stop.latitude, longitude: stop.longitude,
-            bucket: bucket, categoryRank: categoryRank)
+            bucket: bucket, categoryRank: categoryRank, leftMinutes: stop.leftMinutes)
         waiting.removeAll { $0.id == id }
         return (next, params)
     }

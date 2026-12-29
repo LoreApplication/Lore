@@ -380,6 +380,8 @@ struct LoreApp: App {
 ///   the buttons (which scroll with the card at accessibility sizes). `import-card-open-end`: the same
 ///   with Employees Only open.
 /// - `import-one-page-added`: its end, just after Bar Goto, which has no photo, was added.
+/// - `import-one-page-gap`: the end of a night of Dante at 9:15 and Employees Only at 12:15, with
+///   "Anywhere in between?" between them.
 /// - `import-sources`: Add past nights' first screen, with the Photos row's new line.
 ///   `import-sources-end`: the same scrolled to its end.
 /// - XL follow-up (#177), on made-up data: `feed-card` (a feed card with no rank line, then
@@ -1465,6 +1467,12 @@ private struct ShotImportCard: View {
     /// `-photos-off`: Dante's first photo unchecked, so the card counts one fewer.
     private var shownCard: ImportCard {
         var card = Self.card
+        // The last place's end, from its last photo. `-no-end`: not known.
+        if !screen.contains("-no-end") { card.setLeft("3", 90) }
+        // How long the first two lasted, so nothing asks about a gap between them.
+        card.stops[0].endsAt = Self.at(12, 22, 0)
+        card.stops[1].endsAt = Self.at(12, 23, 30)
+        if screen.contains("-gap") { card.removeStop("2") }
         if screen.contains("-photos-off") { card.togglePhoto("d1") }
         if screen.contains("-added") { card.add(Self.added) }
         return card
@@ -1530,7 +1538,7 @@ private struct ShotImportCard: View {
 
     private var openStop: String? {
         if screen.contains("-added") { return ImportCard.addedId(Self.added) }
-        if screen.contains("-open-end") { return "3" }
+        if screen.contains("-open-end") || screen.contains("-no-end") { return "3" }
         return screen.contains("-open") ? "2" : nil
     }
 
@@ -1543,7 +1551,7 @@ private struct ShotImportCard: View {
                        searchingStop: screen.contains("-search") ? "2" : nil,
                        searchField: { Self.searchField($0) })
             // `-end`: scrolled to the bottom, where the buttons are at accessibility sizes.
-            .defaultScrollAnchor(screen.contains("-end") || screen.contains("-added") ? .bottom : .top)
+            .defaultScrollAnchor(screen.contains("-end") || screen.contains("-added") || screen.contains("-gap") ? .bottom : .top)
             .padding(AddFlowView.edgePadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(Theme.background.ignoresSafeArea())

@@ -100,12 +100,12 @@ final class FriendProfileTests: XCTestCase {
         XCTAssertTrue(alone.including(you: nil, nightsTogether: 3).members.isEmpty)
     }
 
-    func testAFewTastesThenMore() {
-        let many = ["Jazz", "Techno", "Dive bars", "Cocktails", "Karaoke", "jazz "]
-        let few = ProfileTastes.shown(many, expanded: false)
-        XCTAssertEqual(few.tags, ["Jazz", "Techno", "Dive bars"])
-        XCTAssertEqual(few.more, 2)
-        XCTAssertEqual(ProfileTastes.shown(many, expanded: true).tags.count, 5)
-        XCTAssertEqual(ProfileTastes.shown(Array(many.prefix(4)), expanded: false).more, 0, "never a lone +1")
+    func testTastesAreOneShortLine() {
+        let many = [" Jazz", "jazz ", "", "Cocktail bars", "Late-night eats", "Karaoke"]
+        XCTAssertEqual(ProfileTastes.line(many), "Jazz\u{00A0}· Cocktail bars\u{00A0}· Late-night eats")
+        XCTAssertEqual(ProfileTastes.spoken(many), "Taste tags: Jazz, Cocktail bars, Late-night eats")
+        XCTAssertEqual(ProfileTastes.line(["Jazz"]), "Jazz")
+        XCTAssertNil(ProfileTastes.line([]))
+        XCTAssertNil(ProfileTastes.line(["  "]))
     }
 }

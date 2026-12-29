@@ -15,6 +15,8 @@ struct FeedStop {
     var area: String? = nil
     var latitude: Double? = nil
     var longitude: Double? = nil
+    /// When the night's last stop ended.
+    var leftMinutes: Int? = nil
 }
 
 /// A friend tagged on a night. `id` is the tagged user's id.
@@ -137,7 +139,7 @@ extension SBNight {
                      subtype: s.subtype, highlight: s.highlight, repeatCount: 1,
                      timeMinutes: s.timeMinutes,
                      photoURLs: photos.filter { $0.stopId != nil && $0.stopId == s.id }.map { $0.url },
-                     area: s.area, latitude: s.latitude, longitude: s.longitude)
+                     area: s.area, latitude: s.latitude, longitude: s.longitude, leftMinutes: s.shownLeft)
         }
         // The night strip keeps photos with no stop (old rows, or no stop_id in the select).
         let stopIds = Set(sorted.compactMap { $0.id })

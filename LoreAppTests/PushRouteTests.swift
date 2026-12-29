@@ -17,6 +17,11 @@ final class PushRouteTests: XCTestCase {
         XCTAssertEqual(route, .feedNight(nightId: nightId.lowercased()))
     }
 
+    func testRankTakeOpensThatNight() {
+        let route = PushRoute(userInfo: ["type": "rank_take", "night_id": nightId])
+        XCTAssertEqual(route, .feedNight(nightId: nightId.lowercased()))
+    }
+
     func testFollowOpensThatPerson() {
         let actor = "0B7E3C2A-1D4F-4A9B-8C6E-2F1A3B4C5D6E"
         XCTAssertEqual(PushRoute(userInfo: ["type": "follow", "actor_id": actor]),

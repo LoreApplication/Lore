@@ -9,12 +9,16 @@
 -- What it adds
 --   * A push when someone follows you, and when someone asks to follow a
 --     private account. Tapping it opens that person.
---   * Tag pushes stay: the tagged person, only if they follow whoever
---     tagged them, only on a public night, never for tagging yourself,
---     never for the night's owner (already on the night), and only for
---     the first tag of that person on that night. Tags added after the
---     night was saved still notify. A later tag of the same person on
---     the same night does not.
+--   * Tag pushes: the tagged person, whether or not they follow whoever
+--     tagged them, only when they can open the night, never for tagging
+--     yourself, never for the night's owner, and only once per person
+--     per night. The push names the night's creator. Tags added after
+--     the night was saved still notify. A later tag of the same person
+--     on the same night does not.
+--   * Rank pushes: when someone on a shared night ranks it, the other
+--     people on that night hear once. Re-ranking stays quiet. A person
+--     who has not ranked it is asked once; the manual verdict nudge
+--     then skips them, so the same ask is not sent twice.
 --   * Blocks: a follow or a tag across a block never happens, and the
 --     target functions also refuse a pair that is blocked.
 --
@@ -34,6 +38,11 @@ begin
      or to_regclass('public.night_tags') is null
      or to_regprocedure('public.push_targets_for_tag(uuid)') is null then
     raise exception 'Apply 20261208070100_device_tokens.sql and 20261208060000_night_tags.sql first. Nothing was changed.';
+  end if;
+  if to_regprocedure('lore_private.shared_night_can_read(uuid, uuid)') is null
+     or to_regprocedure('lore_private.shared_night_has_ranked(uuid, uuid)') is null
+     or to_regclass('public.verdict_nudges') is null then
+    raise exception 'Apply 20261214015244_shared_night_contributions.sql first. Nothing was changed.';
   end if;
 end $$;
 
@@ -118,9 +127,9 @@ end
 $$;
 revoke all on function lore_private.push_blocked(uuid, uuid) from public, anon, authenticated;
 
--- A new tag: same devices as before, plus "already on the night" and a
--- durable one-push-per-person-per-night log. Signature unchanged so the
--- deployed push-notify keeps working.
+-- A new tag: same devices and the same signature, so the deployed
+-- push-notify keeps working. The follow-the-tagger check is gone.
+-- The tagged person still has to be able to open the night.
 create or replace function public.push_targets_for_tag(p_tag_id uuid)
 returns table (user_id uuid, token text, environment text,
                actor text, night_id uuid, night_title text)
@@ -148,11 +157,9 @@ begin
     and n.visibility = 'public'
     and g.tagged_user_id <> g.tagged_by
     and g.tagged_user_id <> n.user_id
-    and exists (select 1
-                from public.follows f
-                where f.follower_id = g.tagged_user_id
-                  and f.following_id = g.tagged_by)
+    and lore_private.shared_night_can_read(n.id, g.tagged_user_id)
     and not lore_private.push_blocked(g.tagged_user_id, g.tagged_by)
+    and not lore_private.push_blocked(g.tagged_user_id, n.user_id)
     and not exists (select 1
                     from public.night_tags e
                     where e.night_id = g.night_id
@@ -185,7 +192,7 @@ begin
            u.username::text, n.id, n.title::text
     from public.night_tags g
     join public.nights n on n.id = g.night_id
-    join public.users u on u.id = g.tagged_by
+    join public.users u on u.id = n.user_id
     cross join lateral (
       select t.user_id, t.token, t.environment
       from public.device_tokens t
@@ -422,6 +429,216 @@ begin
   end if;
 end $$;
 
+-- One row the first time a person ranks a shared night. Re-ranking does
+-- not insert again, so it does not push again. The webhook sends only id.
+create table if not exists public.rank_takes (
+  id uuid primary key default gen_random_uuid(),
+  night_id uuid not null references public.nights (id) on delete cascade,
+  ranker_id uuid not null references public.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  constraint rank_takes_one_per_person unique (night_id, ranker_id)
+);
+alter table public.rank_takes enable row level security;
+revoke all on table public.rank_takes from public, anon, authenticated;
+grant select on table public.rank_takes to service_role;
+
+-- Who already heard that this ranker ranked this night. asked is true
+-- when that push was the "what's yours?" ask, so a later manual nudge
+-- does not ask again.
+create table if not exists lore_private.rank_take_push_log (
+  night_id uuid not null references public.nights (id) on delete cascade,
+  ranker_id uuid not null references public.users (id) on delete cascade,
+  recipient_id uuid not null references public.users (id) on delete cascade,
+  asked boolean not null default false,
+  pushed_at timestamptz not null default now(),
+  constraint rank_take_push_log_pkey primary key (night_id, ranker_id, recipient_id)
+);
+alter table lore_private.rank_take_push_log enable row level security;
+revoke all on table lore_private.rank_take_push_log from public, anon, authenticated;
+
+create or replace function lore_private.note_rank_take()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  v_night uuid;
+  v_ranked boolean;
+  v_was boolean;
+begin
+  v_ranked := new.rank_index is not null or new.bucket is not null;
+  v_was := tg_op = 'UPDATE' and (old.rank_index is not null or old.bucket is not null);
+  if not v_ranked or v_was then
+    return new;
+  end if;
+  v_night := coalesce(new.tagged_from_night_id, new.id);
+  -- A copy points at the shared night. The ranker has to be on that night.
+  if new.tagged_from_night_id is not null
+     and not exists (
+       select 1 from public.nights n
+       where n.id = v_night
+         and (n.user_id = new.user_id
+              or exists (select 1 from public.night_tags t
+                         where t.night_id = n.id and t.tagged_user_id = new.user_id))
+     ) then
+    return new;
+  end if;
+  if not exists (
+    select 1 from public.nights n
+    where n.id = v_night and n.visibility = 'public'
+  ) then
+    return new;
+  end if;
+  insert into public.rank_takes (night_id, ranker_id)
+  values (v_night, new.user_id)
+  on conflict (night_id, ranker_id) do nothing;
+  return new;
+exception when others then
+  raise warning 'note_rank_take: %', sqlerrm;
+  return new;
+end
+$$;
+revoke all on function lore_private.note_rank_take() from public, anon, authenticated;
+
+drop trigger if exists note_rank_take on public.nights;
+create trigger note_rank_take
+  after insert or update of rank_index, bucket, tagged_from_night_id on public.nights
+  for each row execute function lore_private.note_rank_take();
+
+-- Other people on the shared night. has_ranked picks the lighter copy.
+-- Signature is new; 1.0 never calls it.
+create or replace function public.push_targets_for_rank_take(p_take_id uuid)
+returns table (user_id uuid, token text, environment text,
+               actor text, night_id uuid, night_title text, has_ranked boolean)
+language plpgsql
+volatile
+security definer
+set search_path = pg_catalog, public
+as $body$
+#variable_conflict use_column
+declare
+  v_night uuid;
+  v_ranker uuid;
+begin
+  select r.night_id, r.ranker_id into v_night, v_ranker
+  from public.rank_takes r
+  join public.nights n on n.id = r.night_id
+  where r.id = p_take_id
+    and n.visibility = 'public';
+  if v_night is null then
+    return;
+  end if;
+
+  -- A second ask for the same take sends nothing. One night stays well
+  -- under one page of phones, as a tag does.
+  if exists (
+    select 1 from lore_private.rank_take_push_log l
+    where l.night_id = v_night and l.ranker_id = v_ranker
+  ) then
+    return;
+  end if;
+
+  return query
+    select d.user_id, d.token, d.environment,
+           u.username::text, n.id, n.title::text,
+           lore_private.shared_night_has_ranked(n.id, p.uid)
+    from (
+      select n0.user_id as uid from public.nights n0 where n0.id = v_night
+      union
+      select t.tagged_user_id from public.night_tags t where t.night_id = v_night
+    ) p
+    join public.nights n on n.id = v_night
+    join public.users u on u.id = v_ranker
+    cross join lateral (
+      select tok.user_id, tok.token, tok.environment
+      from public.device_tokens tok
+      where tok.user_id = p.uid
+      order by tok.updated_at desc
+      limit 5
+    ) d
+    where p.uid <> v_ranker
+      and lore_private.shared_night_role(n.id, p.uid) is not null
+      and lore_private.shared_night_can_read(n.id, p.uid)
+      and not lore_private.push_blocked(p.uid, v_ranker)
+      and not lore_private.push_blocked(p.uid, n.user_id)
+      and (
+        lore_private.shared_night_has_ranked(n.id, p.uid)
+        or (
+          not exists (select 1 from public.verdict_nudges v
+                      where v.night_id = n.id and v.to_user = p.uid)
+          and not exists (select 1 from public.verdict_nudge_mutes m
+                          where m.user_id = p.uid
+                            and (m.night_id is null or m.night_id = n.id))
+          and not exists (select 1 from lore_private.rank_take_push_log a
+                          where a.night_id = n.id and a.recipient_id = p.uid and a.asked)
+        )
+      );
+
+  insert into lore_private.rank_take_push_log (night_id, ranker_id, recipient_id, asked)
+  select v_night, v_ranker, p.uid,
+         not lore_private.shared_night_has_ranked(v_night, p.uid)
+         and not exists (select 1 from public.verdict_nudges v
+                         where v.night_id = v_night and v.to_user = p.uid)
+         and not exists (select 1 from public.verdict_nudge_mutes m
+                         where m.user_id = p.uid
+                           and (m.night_id is null or m.night_id = v_night))
+  from (
+    select n.user_id as uid from public.nights n where n.id = v_night
+    union
+    select t.tagged_user_id from public.night_tags t where t.night_id = v_night
+  ) p
+  where p.uid <> v_ranker
+    and lore_private.shared_night_role(v_night, p.uid) is not null
+    and lore_private.shared_night_can_read(v_night, p.uid)
+    and not lore_private.push_blocked(p.uid, v_ranker)
+  on conflict do nothing;
+end
+$body$;
+
+revoke execute on function public.push_targets_for_rank_take(uuid) from public, anon, authenticated;
+grant execute on function public.push_targets_for_rank_take(uuid) to service_role;
+
+-- The manual nudge stays. It skips anyone the rank push already asked.
+create or replace function lore_private.verdict_nudge_candidates(p_night_id uuid, p_from uuid)
+returns table (user_id uuid)
+language sql
+stable
+security definer
+set search_path = pg_catalog, public
+as $$
+  select distinct p.uid
+  from (
+    select n.user_id as uid from public.nights n where n.id = p_night_id
+    union
+    select t.tagged_user_id from public.night_tags t where t.night_id = p_night_id
+  ) p
+  where p.uid <> p_from
+    and lore_private.shared_night_role(p_night_id, p.uid) is not null
+    and lore_private.shared_night_can_read(p_night_id, p.uid)
+    and not lore_private.block_between(p.uid, p_from)
+    and not lore_private.shared_night_has_ranked(p_night_id, p.uid)
+    and not exists (select 1 from public.verdict_nudges v
+                    where v.night_id = p_night_id and v.to_user = p.uid)
+    and not exists (select 1 from public.verdict_nudge_mutes m
+                    where m.user_id = p.uid and (m.night_id is null or m.night_id = p_night_id))
+    and not exists (select 1 from lore_private.rank_take_push_log a
+                    where a.night_id = p_night_id and a.recipient_id = p.uid and a.asked)
+$$;
+
+revoke all on function lore_private.verdict_nudge_candidates(uuid, uuid) from public, anon, authenticated;
+grant execute on function lore_private.verdict_nudge_candidates(uuid, uuid) to service_role;
+
+do $$
+begin
+  if to_regprocedure('lore_private.push_notify_webhook()') is not null then
+    drop trigger if exists push_rank_takes on public.rank_takes;
+    create trigger push_rank_takes
+      after insert on public.rank_takes
+      for each row execute function lore_private.push_notify_webhook();
+  end if;
+end $$;
+
 -- Self-test (writes nothing).
 do $$
 declare
@@ -430,7 +647,8 @@ begin
   foreach f in array array[
     'public.push_targets_for_tag(uuid)',
     'public.push_targets_for_follow(uuid,uuid)',
-    'public.push_targets_for_follow_request(uuid,uuid)'
+    'public.push_targets_for_follow_request(uuid,uuid)',
+    'public.push_targets_for_rank_take(uuid)'
   ] loop
     if has_function_privilege('anon', f, 'EXECUTE')
        or has_function_privilege('authenticated', f, 'EXECUTE') then
@@ -441,7 +659,9 @@ begin
     end if;
   end loop;
   if has_table_privilege('authenticated', 'lore_private.follow_push_log', 'SELECT')
-     or has_table_privilege('authenticated', 'lore_private.tag_push_log', 'SELECT') then
+     or has_table_privilege('authenticated', 'lore_private.tag_push_log', 'SELECT')
+     or has_table_privilege('authenticated', 'lore_private.rank_take_push_log', 'SELECT')
+     or has_table_privilege('authenticated', 'public.rank_takes', 'SELECT') then
     raise exception 'Self-test: the app must not read the push logs';
   end if;
 end $$;

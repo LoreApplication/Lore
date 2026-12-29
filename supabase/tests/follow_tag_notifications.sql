@@ -16,7 +16,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local lock_timeout = '5s';
 
-select plan(30);
+select plan(40);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('00000000-0000-4000-a000-000000f1' || lpad(n::text, 4, '0'))::uuid;
@@ -164,14 +164,36 @@ insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
 select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(3))),
           1, 'a tag added after the night still notifies');
 
--- Alex does not follow Maya: no tag push. Need a fresh night so the log is empty.
+-- Alex does not follow Maya. A public night is still one Alex can open,
+-- because Alex is tagged on it. The push names Maya, the night's creator.
 insert into public.nights (id, user_id, title, person, date, bucket, visibility) values
   (pg_temp.n(3), pg_temp.u(1), 'Sunday walk', '', '2026-12-22', 'fine', 'public');
 delete from public.follows where follower_id = pg_temp.u(3) and following_id = pg_temp.u(1);
 insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
   (pg_temp.t(4), pg_temp.n(3), pg_temp.u(3), pg_temp.u(1));
 select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(4))),
-          0, 'a tag push only goes to someone who follows the tagger');
+          1, 'a tag push goes to someone who does not follow the tagger');
+select is((select actor from public.push_targets_for_tag(pg_temp.t(4)) limit 1),
+          null, 'asking again for that tag sends nothing');
+
+-- Sam tags Alex on Maya's night. The push still names Maya.
+insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
+  (pg_temp.t(8), pg_temp.n(1), pg_temp.u(3), pg_temp.u(2));
+select is((select actor from public.push_targets_for_tag(pg_temp.t(8)) limit 1),
+          'ftn_maya', 'the tag push names the night''s creator');
+
+-- A private account's night stays closed to a tagged person who does not
+-- follow the owner, so that tag sends no push and does not widen who can open it.
+update public.users set is_private = true where id = pg_temp.u(4);
+delete from public.follows where follower_id = pg_temp.u(3) and following_id = pg_temp.u(4);
+insert into public.nights (id, user_id, title, person, date, bucket, visibility) values
+  (pg_temp.n(4), pg_temp.u(4), 'Kai night', '', '2026-12-23', 'fine', 'public');
+insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
+  (pg_temp.t(9), pg_temp.n(4), pg_temp.u(3), pg_temp.u(4));
+select ok(not lore_private.shared_night_can_read(pg_temp.n(4), pg_temp.u(3)),
+          'Alex cannot open Kai''s night without following Kai');
+select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(9))),
+          0, 'a tag on a private account sends nothing to someone who cannot open the night');
 
 insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
   (pg_temp.t(5), pg_temp.n(2), pg_temp.u(2), pg_temp.u(1));
@@ -197,6 +219,38 @@ insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
   (pg_temp.t(7), pg_temp.n(1), pg_temp.u(2), pg_temp.u(1));
 select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(7))),
           0, 'tagging Sam again on the same night stays quiet');
+
+-- Rank take. Maya's Friday dinner already tags Sam. Alex is tagged too.
+-- Sam ranks a copy. Alex has not ranked it; Maya has.
+insert into public.nights (id, user_id, title, person, date, visibility, tagged_from_night_id)
+values (pg_temp.n(5), pg_temp.u(2), 'Friday dinner', '', '2026-12-20', 'public', pg_temp.n(1));
+update public.nights set bucket = 'fine', rank_index = 1 where id = pg_temp.n(5);
+select is((select count(*)::int from public.rank_takes
+           where night_id = pg_temp.n(1) and ranker_id = pg_temp.u(2)),
+          1, 'ranking a shared night records one take');
+select is((select count(*)::int from public.push_targets_for_rank_take(
+             (select id from public.rank_takes where night_id = pg_temp.n(1) and ranker_id = pg_temp.u(2)))
+           where user_id = pg_temp.u(3) and not has_ranked),
+          1, 'Alex, who has not ranked it, gets the ask');
+select is((select count(*)::int from public.push_targets_for_rank_take(
+             (select id from public.rank_takes where night_id = pg_temp.n(1) and ranker_id = pg_temp.u(2)))),
+          0, 'asking again for the same take sends nothing');
+update public.nights set bucket = 'loved', rank_index = 0 where id = pg_temp.n(5);
+select is((select count(*)::int from public.rank_takes
+           where night_id = pg_temp.n(1) and ranker_id = pg_temp.u(2)),
+          1, 'ranking the same night again stays one take');
+
+-- The manual nudge does not ask Alex again after the rank push asked.
+select is((select count(*)::int from lore_private.verdict_nudge_candidates(pg_temp.n(1), pg_temp.u(2))
+           where user_id = pg_temp.u(3)),
+          0, 'a manual nudge skips someone the rank push already asked');
+
+-- Maya already ranked Friday dinner, so her push is the lighter one.
+-- The first ask already consumed the take, so check the log instead:
+-- Maya was recorded, and she was not asked.
+select ok((select not asked from lore_private.rank_take_push_log
+           where night_id = pg_temp.n(1) and ranker_id = pg_temp.u(2) and recipient_id = pg_temp.u(1)),
+          'Maya, who already ranked it, was not sent the ask');
 
 select is((select count(*)::int from public.push_targets_for_follow(pg_temp.u(2), pg_temp.u(1))
            where night_id <> ''),

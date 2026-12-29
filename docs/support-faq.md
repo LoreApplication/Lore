@@ -31,7 +31,7 @@ Yes. On Profile, open your nights, press and hold a night, and choose **Re-rank*
 On the Feed, tap **Find Friends**. Search by username, or use your contacts (**Continue**) to see which of your contacts are already on Lore (numbers are checked on Lore's server and not kept). Tap **Follow**. If their account is private, it says **Requested** until they accept.
 
 ### 9. How do I tag someone?
-After you log a night, tap the faces on "Who was there?" or search for someone. Later, open the night and tap **Who was there?** (or **Anyone else?** once someone is on it), or use Edit night. You can tag people you follow, people you've been out with and contacts who are on Lore. If they follow you back and have notifications on, they'll get a notification. To take someone off, open the same screen, tap their face and save. When someone adds you to a night they share, their followers can see you were there. To take yourself off, open the night and tap **Leave this night**, or go to **Settings → Who can see what → Nights you're on**.
+After you log a night, tap the faces on "Who was there?" or search for someone. Later, open the night and tap **Who was there?** (or **Anyone else?** once someone is on it), or use Edit night. You can tag people you follow, people you've been out with and contacts who are on Lore. If they can open the night and have notifications on, they'll get a notification, even if they don't follow you. To take someone off, open the same screen, tap their face and save. When someone adds you to a night they share, their followers can see you were there. To take yourself off, open the night and tap **Leave this night**, or go to **Settings → Who can see what → Nights you're on**.
 
 ### 10. Who can see my nights?
 People who follow you and people tagged on the night (if your account is private, only tagged people who follow you). Your night's page says who, under who was there. If you share a night's link, anyone who has it can see a short version of the night (its title, date, stops and who was there). A night set to Only me is shown only to you; switch it in the **•••** on your night, on Edit night, or while logging. Anyone signed in to Lore can see your name, @username, photo, bio and taste tags.
@@ -55,7 +55,7 @@ Go to **Profile → gear (Settings) → Delete account** (the last row, under Lo
 Yes. Open your night, tap **•••**, then **Delete night**. It's permanent. Friends who ranked it keep their own night.
 
 ### 17. What notifications does Lore send?
-When someone follows you, when someone you follow logs a night or tags you in one, and, from your own iPhone, a reminder the morning after a night out, a photo nudge on an evening you're likely out, and a note a year after a Hall of Fame night. Photo nudges and On this day have their own switches in Settings. Turn everything off in the iPhone Settings app.
+When someone follows you, when someone you follow logs a night, when you are tagged in a night, or when someone on a night you were on ranks it, and, from your own iPhone, a reminder the morning after a night out, a photo nudge on an evening you're likely out, and a note a year after a Hall of Fame night. Photo nudges and On this day have their own switches in Settings. Turn everything off in the iPhone Settings app.
 
 ### 18. I forgot my password.
 On the login screen, tap **Forgot password?**, enter your email and tap **Send reset link**. Open the link on your iPhone to choose a new password.

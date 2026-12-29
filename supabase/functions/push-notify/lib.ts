@@ -14,6 +14,7 @@ export type Kind =
   | "report_alert"
   | "follow"
   | "follow_request"
+  | "rank_take"
   | "test";
 export type Alert = { title: string; body?: string };
 
@@ -29,6 +30,8 @@ export type Target = {
   actor_id?: string;
   /** Verdict nudge: first names of who ranked the night (push_targets_for_verdict_nudge). */
   ranked_by?: string[] | null;
+  /** Rank take: whether this recipient has already ranked the night. */
+  has_ranked?: boolean;
   /** Daily digest (push_targets_for_shared_night_digest): what others added to the night. */
   photos?: number;
   lines?: number;
@@ -68,6 +71,7 @@ export type Parsed =
   | { kind: "follow"; followerId: string; followingId: string }
   | { kind: "follow_request"; requesterId: string; targetId: string }
   | { kind: "nudge"; id: string }
+  | { kind: "rank_take"; id: string }
   | { kind: "digest"; since: string; until: string }
   | { kind: "report" }
   | { kind: "ignore"; reason: string }
@@ -118,7 +122,7 @@ export function parsePayload(payload: unknown): Parsed {
   if (p.table === "reports") return { kind: "report" };
   if (
     p.table !== "nights" && p.table !== "night_tags" && p.table !== "verdict_nudges" &&
-    p.table !== "follows" && p.table !== "follow_requests"
+    p.table !== "follows" && p.table !== "follow_requests" && p.table !== "rank_takes"
   ) {
     return { kind: "ignore", reason: "table not handled" };
   }
@@ -146,6 +150,7 @@ export function parsePayload(payload: unknown): Parsed {
     return { kind: "invalid", reason: "record.id must be a uuid" };
   }
   if (p.table === "verdict_nudges") return { kind: "nudge", id };
+  if (p.table === "rank_takes") return { kind: "rank_take", id };
   return p.table === "nights" ? { kind: "night", id } : { kind: "tag", id };
 }
 
@@ -160,6 +165,7 @@ export type Handlers = {
   notifyFollow: (followerId: string, followingId: string) => Promise<Summary>;
   notifyFollowRequest: (requesterId: string, targetId: string) => Promise<Summary>;
   notifyNudge: (id: string) => Promise<Summary>;
+  notifyRankTake: (id: string) => Promise<Summary>;
   notifyDigest: (since: string, until: string) => Promise<Summary>;
   notifyReport: () => Promise<Summary>;
   /** Keeps background work alive after the response (EdgeRuntime.waitUntil). */
@@ -220,15 +226,20 @@ export async function handleRequest(req: Request, h: Handlers): Promise<Response
         return json({ accepted: true }, 202);
       }
       case "nudge":
+      case "rank_take":
       case "digest":
       case "report": {
         const work = parsed.kind === "nudge"
           ? h.notifyNudge(parsed.id)
+          : parsed.kind === "rank_take"
+          ? h.notifyRankTake(parsed.id)
           : parsed.kind === "digest"
           ? h.notifyDigest(parsed.since, parsed.until)
           : h.notifyReport();
         const what = parsed.kind === "nudge"
           ? { table: "verdict_nudges", id: parsed.id }
+          : parsed.kind === "rank_take"
+          ? { table: "rank_takes", id: parsed.id }
           : parsed.kind === "digest"
           ? { digest: { since: parsed.since, until: parsed.until } }
           : { table: "reports" };
@@ -270,6 +281,14 @@ export function nightAlert(t: Target): Alert {
 
 export function tagAlert(t: Target): Alert {
   return { title: `${who(t)} tagged you in a night`, body: clip(t.night_title) };
+}
+
+/** Someone on a shared night ranked it. The ask is only for people who have not. */
+export function rankTakeAlert(t: Target): Alert {
+  const title = t.has_ranked
+    ? `${who(t)} gave their take`
+    : `${who(t)} gave their take, what's yours?`;
+  return { title, body: clip(t.night_title) };
 }
 
 export function followAlert(t: Target): Alert {
@@ -381,9 +400,11 @@ export function buildApnsRequest(
   if (kind === "verdict_nudge") aps.category = "VERDICT_NUDGE";
   const body: Record<string, unknown> = { aps, type: kind };
   if (t.night_id) {
-    // One visible notification per night: if two ever do arrive for the same
-    // night, the later replaces the earlier.
-    headers["apns-collapse-id"] = `night-${t.night_id}`;
+    // A rank take stays beside the tag or friend-night push for the same
+    // night. A later take for that night replaces the earlier take.
+    headers["apns-collapse-id"] = kind === "rank_take"
+      ? `take-${t.night_id}`
+      : `night-${t.night_id}`;
     body.night_id = t.night_id;
   }
   if ((kind === "follow" || kind === "follow_request") && t.actor_id && UUID.test(t.actor_id)) {

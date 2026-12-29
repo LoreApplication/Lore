@@ -4,7 +4,7 @@ import UserNotifications
 import EventKit
 import LoreCore
 
-// Push notifications: someone follows you, someone you follow logs a night, or tags you in one.
+// Push notifications: someone follows you, someone you follow logs a night, you are tagged in a night, or someone on a night you were on ranks it.
 // Plus one local notification, the "Out last night?" reminder, at the end of this file.
 //
 // This file is the device's half: ask for permission, get the APNs token, hand
@@ -404,7 +404,7 @@ enum PushRoute: Equatable {
             return
         }
         guard let type = userInfo["type"] as? String,
-              ["friend_night", "night_tag", "night_digest"].contains(type),
+              ["friend_night", "night_tag", "night_digest", "rank_take"].contains(type),
               let raw = userInfo["night_id"] as? String,
               UUID(uuidString: raw) != nil
         else { return nil }

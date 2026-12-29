@@ -1,6 +1,6 @@
 # Push notifications
 
-Lore notifies you when someone follows you, when someone you follow logs a night, and when someone you follow tags you in one.
+Lore notifies you when someone follows you, when someone you follow logs a night, when you are tagged in a night, and when someone on a night you were on ranks it.
 
 **Status (Dec 9, 2026):** everything is built and on `main`, except the two things that need Noah: the Apple key and the secrets. Specifically:
 - `device_tokens`, `register_device_token`, `push_targets_for_night` and `push_targets_for_tag` are applied.
@@ -14,20 +14,22 @@ Lore notifies you when someone follows you, when someone you follow logs a night
 2. **The app registers.** Once allowed, iOS gives the app a device token, and the app stores it with `register_device_token` along with the Apple environment it belongs to:
    - `sandbox`: Xcode builds and the Simulator.
    - `production`: TestFlight, App Store and ad hoc builds. It's read from the build's provisioning profile in `PushManager.apnsEnvironment`.
-3. **The database calls the function.** Triggers on `INSERT` into `nights`, `night_tags`, `follows` and `follow_requests` call `push-notify` through `pg_net`. They send only the new row's id (or the follow pair), plus the `x-push-secret` header, which they read from Vault.
-4. **The function asks the database who to notify** (`push_targets_for_night` / `push_targets_for_tag` / `push_targets_for_follow` / `push_targets_for_follow_request`), then sends through APNs to the right host for each token's environment.
-5. **Tapping a notification** opens that night over the Feed tab, or the person who followed you. A night that's gone or private says so and stays on the Feed (`PushedNight`). The payload carries `type` (`friend_night` / `night_tag` / `night_digest`) and `night_id`, or `type` (`follow` / `follow_request`) and `actor_id`, which `PushRoute` reads.
+3. **The database calls the function.** Triggers on `INSERT` into `nights`, `night_tags`, `follows`, `follow_requests` and `rank_takes` call `push-notify` through `pg_net`. They send only the new row's id (or the follow pair), plus the `x-push-secret` header, which they read from Vault.
+4. **The function asks the database who to notify** (`push_targets_for_night` / `push_targets_for_tag` / `push_targets_for_follow` / `push_targets_for_follow_request` / `push_targets_for_rank_take`), then sends through APNs to the right host for each token's environment.
+5. **Tapping a notification** opens that night over the Feed tab, or the person who followed you. A night that's gone or private says so and stays on the Feed (`PushedNight`). The payload carries `type` (`friend_night` / `night_tag` / `night_digest` / `rank_take`) and `night_id`, or `type` (`follow` / `follow_request`) and `actor_id`, which `PushRoute` reads.
 
 | Event | Who is notified | What they see |
 |---|---|---|
 | A night is logged | Everyone who follows the person who logged it | **maya logged a night** / WV Holiday Bar Crawl |
-| Someone is tagged | The tagged person, if they follow the person who tagged them, and only if they were not already on that night | **maya tagged you in a night** / WV Holiday Bar Crawl |
+| Someone is tagged | The tagged person, if they can open the night, whether or not they follow the tagger. Once per person per night. The name is the night's creator. | **maya tagged you in a night** / WV Holiday Bar Crawl |
+| Someone on a shared night ranks it | The other people on that night, once per ranker. Not again if they re-rank. | **sam gave their take, what's yours?** if you have not ranked it; **sam gave their take** if you have |
 | Someone follows you | The person who was followed | **maya followed you** |
 | Someone asks to follow a private account | The private account | **maya asked to follow you** |
 | A report is filed (once turned on) | Only the accounts you choose, never anyone else | **Lore** / A report is waiting. [How to turn it on](report-block.md#get-told-when-a-report-arrives) |
 
 Rules (they live in the SQL functions, so a forged call can't invent a notification):
-- **Only people you follow.** A push is only ever about someone the recipient follows. This matches the card's promise ("Only about people you follow, and your own nights.") and night visibility (`can_see_night`).
+- **Who a push is about.** A friend-night push is about someone the recipient follows. A tag push goes to the tagged person when they can open the night, even if they do not follow the tagger. On a private account, a tagged person who does not follow the owner cannot open the night, and gets no tag push. Night visibility is unchanged.
+- **One ask.** The rank push asks someone who has not ranked the night. The manual verdict nudge skips anyone that rank push already asked, so the same person is not asked twice. The nudge is still there for someone the rank push did not ask.
 - **Never about yourself.** The owner is excluded from their own night, and nobody gets a notification for tagging themselves.
 - **At most 5 new-night pushes per author in an hour, and 10 in 24 hours** (`20261222140000_rate_limits_and_scaling.sql`, once applied). Later nights still show in the feed. The two numbers are `night_push_hourly_cap` and `night_push_daily_cap` in `algo_params`; tag pushes aren't part of it.
 - **Blocks:**
@@ -176,7 +178,8 @@ Added Dec 9 from the Consultant's push library, checked against `supabase/functi
 | Trigger | Today's copy | Alternates (Consultant, accurate) | Not used |
 |---|---|---|---|
 | Someone you follow logs a night (`friend_night`) | **{username} logged a night** / {night title} | — (the Consultant had no line for this) | |
-| Someone you follow tags you in a night (`night_tag`) | **{username} tagged you in a night** / {night title} | 05 **You were there** / {username} tagged you in a night. · 06 **A familiar story** / {username} added you to the night. · 07 **One for the group** / You've been tagged in a new night. | 08 "{username} shared a memory with you" doesn't say it's a tag. |
+| The night's creator tags you, or someone tags you on their night (`night_tag`) | **{username} tagged you in a night** / {night title} |
+| Someone on a shared night ranks it (`rank_take`) | **{username} gave their take, what's yours?** / {night title}, or **{username} gave their take** if you already ranked it | 05 **You were there** / {username} tagged you in a night. · 06 **A familiar story** / {username} added you to the night. · 07 **One for the group** / You've been tagged in a new night. | 08 "{username} shared a memory with you" doesn't say it's a tag. |
 
 Keeping today's copy is the recommendation. The night's title as the body tells you which night it was, and the Consultant's alternates drop it. 07 is the option if lock-screen privacy matters more: it doesn't name the tagger.
 

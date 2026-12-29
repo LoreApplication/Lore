@@ -24,6 +24,7 @@ import {
   nightAlert,
   nudgeAlert,
   parsePayload,
+  rankTakeAlert,
   pemToDer,
   ProviderTokenCache,
   readApnsError,
@@ -165,6 +166,7 @@ type Calls = {
   follow: string[];
   followRequest: string[];
   nudge: string[];
+  rankTake: string[];
   digest: string[];
   report: number;
   background: Promise<unknown>[];
@@ -174,7 +176,7 @@ type Calls = {
 
 function handlers(over: Partial<Handlers> = {}): { h: Handlers; calls: Calls } {
   const calls: Calls = {
-    test: [], night: [], tag: [], follow: [], followRequest: [], nudge: [], digest: [], report: 0, background: [], logs: [], errors: [],
+    test: [], night: [], tag: [], follow: [], followRequest: [], nudge: [], rankTake: [], digest: [], report: 0, background: [], logs: [], errors: [],
   };
   const h: Handlers = {
     secret: () => SECRET,
@@ -200,6 +202,10 @@ function handlers(over: Partial<Handlers> = {}): { h: Handlers; calls: Calls } {
     },
     notifyNudge: (id) => {
       calls.nudge.push(id);
+      return Promise.resolve({ ...EMPTY, devices: 1, sent: 1 });
+    },
+    notifyRankTake: (id) => {
+      calls.rankTake.push(id);
       return Promise.resolve({ ...EMPTY, devices: 1, sent: 1 });
     },
     notifyDigest: (since, until) => {
@@ -383,6 +389,14 @@ Deno.test("nightAlert and tagAlert wording", () => {
   });
   assert.deepEqual(tagAlert(target()), {
     title: "maya tagged you in a night",
+    body: "Rooftop then karaoke",
+  });
+  assert.deepEqual(rankTakeAlert(target()), {
+    title: "maya gave their take, what's yours?",
+    body: "Rooftop then karaoke",
+  });
+  assert.deepEqual(rankTakeAlert(target({ has_ranked: true })), {
+    title: "maya gave their take",
     body: "Rooftop then karaoke",
   });
   assert.equal(nightAlert(target({ night_title: "" })).body, undefined);
@@ -743,6 +757,13 @@ Deno.test("ProviderTokenCache: invalidate and failed mints aren't kept", async (
 
 const NUDGE_ID = "12121212-3434-4565-8787-909090909090";
 
+Deno.test("parsePayload: a rank_takes insert is a rank take", () => {
+  assert.deepEqual(
+    parsePayload({ type: "INSERT", schema: "public", table: "rank_takes", record: { id: NIGHT_ID } }),
+    { kind: "rank_take", id: NIGHT_ID },
+  );
+});
+
 Deno.test("parsePayload: a verdict_nudges insert is a nudge", () => {
   assert.deepEqual(
     parsePayload({ type: "INSERT", schema: "public", table: "verdict_nudges", record: { id: NUDGE_ID } }),
@@ -769,6 +790,18 @@ Deno.test("parsePayload: DIGEST needs a window of at most 48 hours", () => {
   ) {
     assert.equal(parsePayload(body).kind, "invalid", JSON.stringify(body));
   }
+});
+
+Deno.test("handleRequest: a rank take goes to notifyRankTake in the background", async () => {
+  const { h, calls } = handlers();
+  const res = await handleRequest(
+    post({ type: "INSERT", schema: "public", table: "rank_takes", record: { id: NIGHT_ID } }),
+    h,
+  );
+  assert.equal(res.status, 202);
+  assert.deepEqual(calls.rankTake, [NIGHT_ID]);
+  await Promise.all(calls.background);
+  assert.equal(JSON.parse(calls.logs[0]).table, "rank_takes");
 });
 
 Deno.test("handleRequest: a nudge goes to notifyNudge in the background", async () => {

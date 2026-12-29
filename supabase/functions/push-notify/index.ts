@@ -46,6 +46,7 @@ import {
   nightAlert,
   nudgeAlert,
   ProviderTokenCache,
+  rankTakeAlert,
   readApnsError,
   reportAlert,
   sendReportAlert,
@@ -82,6 +83,7 @@ Deno.serve((req) =>
     notifyFollow,
     notifyFollowRequest,
     notifyNudge,
+    notifyRankTake,
     notifyDigest,
     notifyReport,
     background: (work) => {
@@ -124,6 +126,11 @@ async function notifyFollowRequest(requesterId: string, targetId: string): Promi
 async function notifyNudge(nudgeId: string): Promise<Summary> {
   const targets = await targetsFrom("push_targets_for_verdict_nudge", { p_nudge_id: nudgeId });
   return send(targets, "verdict_nudge", nudgeAlert);
+}
+
+async function notifyRankTake(takeId: string): Promise<Summary> {
+  const targets = await targetsFrom("push_targets_for_rank_take", { p_take_id: takeId });
+  return send(targets, "rank_take", rankTakeAlert);
 }
 
 // One push per person per day for everything others added to nights they were on

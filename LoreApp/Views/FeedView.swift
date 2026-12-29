@@ -7,7 +7,8 @@ struct FeedView: View {
     /// (a friend's own count is private). False shows Loved / Fine / Meh instead of numbers.
     let showScores: Bool
     /// Goes up each time Feed is switched to. The tab stays built between visits (so it keeps its
-    /// scroll position); a new visit refreshes the nights in place, as pull to refresh does.
+    /// scroll position); a new visit refreshes the nights in place when there's a reason to
+    /// (`FeedPaging.reloadsOnReturn`).
     var visit: Int = 0
     @State private var posts: [FeedPost] = []
     @State private var isLoading = true
@@ -32,6 +33,12 @@ struct FeedView: View {
     /// started can tell it is stale and drop itself.
     @State private var generation = 0
     @State private var loadMoreTask: Task<Void, Never>? = nil
+    /// When the first page on screen was asked for, whether the app has been in the background since
+    /// it came in, and your own nights then: whether coming back to this tab loads it again
+    /// (`FeedPaging.reloadsOnReturn`).
+    @State private var loadedAt: Date? = nil
+    @State private var awaySinceLoad = false
+    @State private var ownNightsAtLoad: Set<String> = []
     /// The open Find Friends sheet, and whether it was opened to sync contacts.
     @State private var findFriends: FindFriendsEntry? = nil
     /// The invite text the share sheet is open with. Set only once the code is in it.
@@ -293,7 +300,12 @@ struct FeedView: View {
                             textLinkNightId: FeedPostCard.textLinkNightId(post))
         }
         .signedPhotoReload(id: 0) { await resignPhotos() }
-        .onChange(of: visit) { _, _ in Task { await refresh() } }
+        .onChange(of: visit) { _, _ in
+            guard FeedPaging.reloadsOnReturn(loadedAt: loadedAt, now: Date(), wasAway: awaySinceLoad,
+                                             failed: loadError != nil, ownNightsThen: ownNightsAtLoad,
+                                             ownNightsNow: Self.ownNights) else { return }
+            Task { await refresh() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .ownNightClosed)) { note in
             guard let id = note.object as? String else { return }
             Task { await reloadOwnNight(id) }
@@ -308,6 +320,7 @@ struct FeedView: View {
         .task { await blocks.refresh() }
         // "Were you out?" left up since the morning is put away on coming back at night.
         .onChange(of: scenePhase) { _, phase in
+            if phase == .background { awaySinceLoad = true }
             if phase == .active, !isMorningPromptTime(now: Date(), calendar: .current) { wereYouOut = nil }
         }
         // Following or unfollowing changes the feed's audience, wherever it happens: the
@@ -590,6 +603,9 @@ struct FeedView: View {
             isLoading = false
             return
         }
+        // As they are before the load: a night saved while it's out is still news to the next visit.
+        let askedAt = Date()
+        let ownNights = Self.ownNights
         // Follows, page 0 and the like/comment counts: until the feed is fully filled in.
         let perf = PerfSignpost.begin("feed.firstPage")
         defer { PerfSignpost.end(perf) }
@@ -622,6 +638,9 @@ struct FeedView: View {
             }
             followedIds = ids
             onFollowing(ids.count)
+            loadedAt = askedAt
+            awaySinceLoad = false
+            ownNightsAtLoad = ownNights
             cursor = fresh
             hasMore = fresh.hasMore
             loadError = nil
@@ -695,6 +714,18 @@ struct FeedView: View {
         let (r, f, p) = await (reactions, flags, people)
         posts.apply(reactions: r, flags: f, people: p, asked: ids, mineBefore: mineBefore, stamps: stamps, me: api.userId)
         settleMix()
+    }
+
+    /// Your own nights as they'd show in the feed. One still being saved, or edited, reads as different
+    /// once it's on the server: a feed loaded before then didn't have it.
+    @MainActor
+    private static var ownNights: Set<String> {
+        let me = SupabaseAPI.shared.userId ?? ""
+        let waiting = Set((OnlyMeHost.model?.outbox?.nights(for: me) ?? []).map { $0.id.lowercased() })
+        return Set(MyNightsSnapshot.shared.db.evenings.values.map { night in
+            let details = [night.id, night.title, night.person, night.date] + night.stopIds
+            return (details + (waiting.contains(night.id.lowercased()) ? ["waiting"] : [])).joined(separator: "|")
+        })
     }
 
     @MainActor

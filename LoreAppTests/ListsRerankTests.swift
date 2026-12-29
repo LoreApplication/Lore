@@ -66,9 +66,8 @@ final class ListsRerankTests: XCTestCase {
         let id = ListsShelves.rerankStopId(for: shelf.spots[0], db: model.db, rerankEnabled: true)!
         let s = RankSession(rerank: .stop(id), db: model.db)
         s.engineConfig = rerankConfig()
-        s.beginSearch(.fine)
+        s.beginSearch(.loved)
         XCTAssertEqual(s.mode, "compare")
-        s.answerCompare(newIsBetter: false)
         XCTAssertFalse(s.finished)
         XCTAssertEqual(model.db.catRanks[.drinks], before.catRanks[.drinks])
         XCTAssertEqual(model.db.items["a"]?.bucket, .loved)

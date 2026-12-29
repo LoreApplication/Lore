@@ -1,4 +1,4 @@
--- 20261229130000_stop_left_minutes.sql
+-- 20261229125000_stop_left_minutes.sql
 --
 -- When a night's last place ended: stops.left_minutes, minutes since midnight as time_minutes is.
 --

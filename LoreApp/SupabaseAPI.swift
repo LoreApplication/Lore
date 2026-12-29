@@ -4687,7 +4687,7 @@ final class SupabaseAPI {
 
     static let stopEnd = "left_minutes"
 
-    /// Whether the server has `stops.left_minutes` (20261229130000_stop_left_minutes.sql). Nil until it
+    /// Whether the server has `stops.left_minutes` (20261229125000_stop_left_minutes.sql). Nil until it
     /// has answered. False: nights save and load without it, and nothing offers it. A fresh launch asks
     /// again. Internal so tests can put it back.
     var stopEndsLive: Bool? = nil

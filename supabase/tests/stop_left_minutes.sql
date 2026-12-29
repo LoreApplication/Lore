@@ -1,6 +1,6 @@
 -- supabase/tests/stop_left_minutes.sql
 --
--- pgTAP tests for supabase/migrations/20261229130000_stop_left_minutes.sql. Never live: a local stack or
+-- pgTAP tests for supabase/migrations/20261229125000_stop_left_minutes.sql. Never live: a local stack or
 -- a branch DB, as postgres (`supabase test db`). One transaction, undone by the final ROLLBACK.
 --
 -- 1 Olive owns the night. 2 Finn follows her. 3 Sol follows nobody.

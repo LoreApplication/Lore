@@ -199,7 +199,7 @@ final class ScreenshotTourTests: XCTestCase {
             XCTAssertTrue(places.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
         let lists = try text("LoreApp/Views/ListsHomeView.swift")
-        for name in ["lists-want-to-try", "lists-want-to-try-dark", "lists-map", "lists-map-dark"] {
+        for name in ["lists-want-to-try", "lists-want-to-try-dark", "lists-map", "lists-map-dark", "lists-rerank-dark"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(lists.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }

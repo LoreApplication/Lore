@@ -107,6 +107,21 @@ final class ListsShelvesTests: XCTestCase {
         XCTAssertEqual(shelf.count, 2)
     }
 
+    /// Re-rank from Lists uses the visit the shelf shows, and only while re-rank is on.
+    func testRerankFromListsUsesTheVisitTheShelfShows() {
+        let d = db([venue("b1", "Bar Pisellino", .drinks), venue("e1", "Employees Only", .drinks),
+                    venue("b2", "bar  pisellino ", .drinks)],
+                   ranks: [.drinks: ["b1", "e1", "b2"]])
+        let shelf = ListsShelves.shelf(.bars, db: d, scores: [:])
+        let pisellino = shelf.spots[0]
+        XCTAssertEqual(ListsShelves.rerankStopId(for: pisellino, db: d, rerankEnabled: true), "b1",
+                       "the best-ranked visit, not the later one")
+        XCTAssertNil(ListsShelves.rerankStopId(for: pisellino, db: d, rerankEnabled: false),
+                     "re-rank off: no stop to open")
+        let gone = ListShelfSpot(rank: 1, venueId: "missing", name: "Gone")
+        XCTAssertNil(ListsShelves.rerankStopId(for: gone, db: d, rerankEnabled: true))
+    }
+
     func testTheMenuIsTheTopTenInOrder() {
         let ids = (1...12).map { "v\($0)" }
         let d = db(ids.map { venue($0, "Place \($0)", .drinks) }, ranks: [.drinks: ids])

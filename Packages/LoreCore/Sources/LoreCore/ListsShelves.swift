@@ -158,6 +158,14 @@ public enum ListsShelves {
         return "No \(names) yet"
     }
 
+    /// The stop a Lists row re-ranks: the visit the shelf shows (`spot.venueId`). A place visited
+    /// on several nights is listed once, at its best-ranked visit, so that is the ranking the row
+    /// stands for. Nil when re-rank is off, or the stop isn't in the rankings.
+    public static func rerankStopId(for spot: ListShelfSpot, db: AppDatabase, rerankEnabled: Bool) -> String? {
+        guard rerankEnabled, db.items[spot.venueId] != nil else { return nil }
+        return spot.venueId
+    }
+
     /// The same place, whatever the case, accents or spacing ("Bar  pisellino" = "Bar Pisellino").
     public static func nameKey(_ name: String) -> String {
         name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)

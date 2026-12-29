@@ -21,14 +21,16 @@ Lore notifies you when someone follows you, when someone you follow logs a night
 | Event | Who is notified | What they see |
 |---|---|---|
 | A night is logged | Everyone who follows the person who logged it. A ranked copy of a shared night skips people who are on that night. | **maya logged a night** / WV Holiday Bar Crawl |
-| Someone is tagged | The tagged person, if they can open the night, whether or not they follow the tagger. Once per person per night. The name is the night's creator. | **maya tagged you in a night** / WV Holiday Bar Crawl |
-| Someone on a shared night ranks it | The other people on that night, once, and only when another participant ranks. The creator ranking their own night sends no rank push. | **sam gave their take, what's yours?** if you have not ranked it; **sam gave their take** if you have |
+| Someone is tagged | The tagged person, if they can open the night, whether or not they follow the tagger. Once per person per night. The name is the night's creator. The night title is included only when the recipient follows the creator. | **maya tagged you in a night** / WV Holiday Bar Crawl, or the title left off |
+| Someone on a shared night ranks it | The other people on that night, once, and only when another participant ranks. The creator ranking their own night sends no rank push. The title follows the same rule as a tag push. | **sam gave their take, what's yours?** if you have not ranked it; **sam gave their take** if you have |
 | Someone follows you | The person who was followed | **maya followed you** |
 | Someone asks to follow a private account | The private account | **maya asked to follow you** |
 | A report is filed (once turned on) | Only the accounts you choose, never anyone else | **Lore** / A report is waiting. [How to turn it on](report-block.md#get-told-when-a-report-arrives) |
 
 Rules (they live in the SQL functions, so a forged call can't invent a notification):
 - **Who a push is about.** A friend-night push is about someone the recipient follows. A tag push goes to the tagged person when they can open the night, even if they do not follow the tagger. On a private account, a tagged person who does not follow the owner cannot open the night, and gets no tag push. Night visibility is unchanged.
+- **No stranger's title on the lock screen.** Anyone can be tagged. If the recipient does not follow the night's creator, the tag push and the rank push leave the night title off. The creator still sees their own title. A follower of the creator sees it too.
+- **Requests already waiting.** Applying the follow migration records each waiting follow request as already told, and sends nothing. Going public later does not turn those requests into a burst of "followed you" pushes.
 - **One ask.** The rank push asks someone who has not ranked the night. The manual verdict nudge skips anyone that rank push already asked, so the same person is not asked twice. The nudge is still there for someone the rank push did not ask.
 - **One push for a rank.** People on the shared night get the rank push, not also "logged a night" or the nightly digest for that ranked copy. Followers who were not on the night still get the friend-night push. The creator ranking their own night sends no rank push: logging already ranks it, and tagged people already get the tag push. A later rank by the creator is the same night they were told about, so it stays quiet too.
 - **Never about yourself.** The owner is excluded from their own night, and nobody gets a notification for tagging themselves.
@@ -43,7 +45,7 @@ Rules (they live in the SQL functions, so a forged call can't invent a notificat
   - `apns-collapse-id` = `night-<id>`, so if two do arrive for one night, the second replaces the first.
 - **One retry.** When Apple answers 429 or 5xx it took nothing, so `push-notify` waits 2 seconds and tries those devices once more. A timeout isn't retried: that push may have arrived.
 - **The nightly digest** (23:00 UTC) covers what was added since the last one that `push-notify` accepted. `lore_private.settle_shared_night_digest`, every 10 minutes from 23:05 to 23:55, reads the answer and moves the window on (`20261222150000_supabase_audit_low_fixes.sql`, once applied).
-- **What's in the payload:** the actor's username and the night's title (clipped to 140 characters). Nothing else: no places, phone numbers, emails or photos.
+- **What's in the payload:** the actor's username and, when the recipient may see it, the night's title (clipped to 140 characters). A tag or rank push leaves the title off when the recipient does not follow the night's creator. Nothing else: no places, phone numbers, emails or photos.
 - **Dead tokens:** when Apple answers `410 Unregistered`, the token is deleted (unless the same phone registered again since).
 - **Logging out:** deletes this device's token and calls `unregisterForRemoteNotifications`.
 
@@ -157,10 +159,10 @@ The app's second local notification (`EveningNudgeScheduler` in `LoreApp/PushNot
 ## Things to know
 
 - **Wording** lives in `nightAlert` and `tagAlert` in `supabase/functions/push-notify/lib.ts` (tests: `deno test supabase/functions/push-notify/`). Changing it means redeploying the function (`supabase functions deploy push-notify --no-verify-jwt --project-ref uuvmkntzriiwnrqbjdtg`), not the app.
-- **Almost no rate limit.** Someone who logs five recent nights in a row sends their followers five notifications. Past nights (3 or more days old when saved) are batched once `20261214154032_batch_past_night_pushes.sql` is applied: the first goes out, and more from the same person in the next 6 hours don't. Tags on past nights work the same way for each friend. Not applied yet. No app or function change goes with it.
+- **Almost no rate limit.** Someone who logs five recent nights in a row sends their followers five notifications. Past nights (3 or more days old when saved) are batched once `20261214154032_batch_past_night_pushes.sql` is applied: the first goes out, and more from the same person in the next 6 hours don't. A tag on a past night stays quiet when the same person already tagged that same friend on another public night in the previous 6 hours, so tagging one friend on a run of past nights sends one push. A night from the last couple of days still pushes. This rule is unchanged.
 - **No in-app switch.** Use Settings → Lore → Notifications, or log out.
 - **Expired sessions** are refreshed by the app (#50), so token uploads no longer fail after an hour.
-- **Private accounts** (#43, merged): notifications follow `follows`, so a pending follow request gets nothing until it's accepted.
+- **Private accounts** (#43, merged): a follow request pushes the private account once ("asked to follow you"). Accepting it, or going public, does not send a second "followed you" push. Requests that were already waiting when the follow migration runs are recorded the same way, and that backfill sends nothing.
 
 ## Copy library (for review)
 

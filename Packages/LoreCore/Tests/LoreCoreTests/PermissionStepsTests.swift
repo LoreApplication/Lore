@@ -224,10 +224,15 @@ final class PermissionStepsTests: XCTestCase {
     /// asks and what doesn't happen in a line or two, and what comes next.
     func testEachStepSaysWhyAndWhatDoesNotHappen() {
         XCTAssertEqual(PermissionStepsCopy.peopleSubtitle, "See which friends are already here. Nobody gets a message.")
-        XCTAssertTrue(PermissionStepsCopy.notifySubtitle.hasSuffix("Turn them off any time."))
+        XCTAssertEqual(PermissionStepsCopy.notifySubtitle,
+                       "Reminders, friends' nights, and when someone follows or tags you or ranks your night. Turn them off any time.")
         XCTAssertEqual(PermissionStepsCopy.asksNext, "Your iPhone asks next. You can say no.")
-        for line in [PermissionStepsCopy.peopleSubtitle, PermissionStepsCopy.placesSubtitle, PermissionStepsCopy.notifySubtitle] {
+        for line in [PermissionStepsCopy.peopleSubtitle, PermissionStepsCopy.placesSubtitle] {
             XCTAssertLessThanOrEqual(line.count, 80, line)
+        }
+        // The approved notifications line is longer than the other steps, and still two short sentences.
+        XCTAssertLessThanOrEqual(PermissionStepsCopy.notifySubtitle.count, 120)
+        for line in [PermissionStepsCopy.peopleSubtitle, PermissionStepsCopy.placesSubtitle, PermissionStepsCopy.notifySubtitle] {
             // Coded numbers do go to the server to find friends, so no step may say nothing leaves.
             for claim in ["nothing is shared", "stays on your phone", "never leaves"] {
                 XCTAssertFalse(line.lowercased().contains(claim), line)
@@ -260,8 +265,8 @@ final class PermissionStepsTests: XCTestCase {
         XCTAssertTrue(page.contains("friends' nights"))
         XCTAssertTrue(page.contains("reminder"))
         XCTAssertTrue(page.contains("follow"))
-        XCTAssertTrue(page.contains("request"))
         XCTAssertTrue(page.contains("tag"))
+        XCTAssertTrue(page.contains("rank"))
     }
 
     /// The preview showed a score and a push Lore never sends.

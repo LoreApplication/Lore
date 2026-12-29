@@ -9,18 +9,23 @@
 --
 -- What it adds
 --   * A push when someone follows you, and when someone asks to follow a
---     private account. Tapping it opens that person.
+--     private account. Tapping it opens that person. Follow requests
+--     already waiting when this file runs are recorded as already told,
+--     so going public later does not send a burst of "followed you".
+--     The backfill sends nothing.
 --   * Tag pushes: the tagged person, whether or not they follow whoever
 --     tagged them, only when they can open the night, never for tagging
 --     yourself, never for the night's owner, and only once per person
---     per night. The push names the night's creator. Tags added after
---     the night was saved still notify. A later tag of the same person
---     on the same night does not.
+--     per night. The push names the night's creator. The night title is
+--     included only when the recipient follows the creator, or is the
+--     creator. Tags added after the night was saved still notify. A later
+--     tag of the same person on the same night does not.
 --   * Rank pushes: only when another participant ranks the shared night,
 --     not when the creator ranks their own night. The other people on
 --     that night hear once. Re-ranking stays quiet. A person who has
 --     not ranked it is asked once; the manual verdict nudge then skips
---     them, so the same ask is not sent twice.
+--     them, so the same ask is not sent twice. The night title follows
+--     the same rule as a tag push.
 --   * A ranked copy still sends the usual friend-night push to followers
 --     who are not on that shared night. People who are on the night get
 --     the rank push only, and the nightly digest skips that copy for them.
@@ -132,6 +137,22 @@ end
 $$;
 revoke all on function lore_private.push_blocked(uuid, uuid) from public, anon, authenticated;
 
+-- Requests that were already waiting never went through the new push.
+-- Record them as told, and send nothing. Going public later then stays
+-- quiet, the same as a request this file already pushed. Safe to run again.
+do $$
+begin
+  if to_regclass('public.follow_requests') is null then
+    return;
+  end if;
+  insert into lore_private.follow_push_log (actor_id, recipient_id, kind, pushed_at)
+  select r.requester_id, r.target_id, 'follow_request', r.created_at
+  from public.follow_requests r
+  join public.users requester on requester.id = r.requester_id
+  join public.users target on target.id = r.target_id
+  on conflict do nothing;
+end $$;
+
 -- A new tag: same devices and the same signature, so the deployed
 -- push-notify keeps working. The follow-the-tagger check is gone.
 -- The tagged person still has to be able to open the night.
@@ -192,9 +213,19 @@ begin
     return;
   end if;
 
+  -- The title is the creator's words. Someone who does not follow the
+  -- creator does not get it on the lock screen.
   return query
     select d.user_id, d.token, d.environment,
-           u.username::text, n.id, n.title::text
+           u.username::text, n.id,
+           case
+             when g.tagged_user_id = n.user_id
+               or exists (select 1 from public.follows f
+                          where f.follower_id = g.tagged_user_id
+                            and f.following_id = n.user_id)
+             then n.title::text
+             else ''::text
+           end
     from public.night_tags g
     join public.nights n on n.id = g.night_id
     join public.users u on u.id = n.user_id
@@ -551,7 +582,15 @@ begin
 
   return query
     select d.user_id, d.token, d.environment,
-           u.username::text, n.id, n.title::text,
+           u.username::text, n.id,
+           case
+             when p.uid = n.user_id
+               or exists (select 1 from public.follows f
+                          where f.follower_id = p.uid
+                            and f.following_id = n.user_id)
+             then n.title::text
+             else ''::text
+           end,
            lore_private.shared_night_has_ranked(n.id, p.uid)
     from (
       select n0.user_id as uid from public.nights n0 where n0.id = v_night
@@ -843,6 +882,21 @@ begin
      or has_table_privilege('authenticated', 'lore_private.rank_take_push_log', 'SELECT')
      or has_table_privilege('authenticated', 'public.rank_takes', 'SELECT') then
     raise exception 'Self-test: the app must not read the push logs';
+  end if;
+  if to_regclass('public.follow_requests') is not null
+     and exists (
+       select 1
+       from public.follow_requests r
+       join public.users requester on requester.id = r.requester_id
+       join public.users target on target.id = r.target_id
+       where not exists (
+         select 1 from lore_private.follow_push_log l
+         where l.actor_id = r.requester_id
+           and l.recipient_id = r.target_id
+           and l.kind = 'follow_request'
+       )
+     ) then
+    raise exception 'Self-test: a waiting follow request was not recorded';
   end if;
 end $$;
 

@@ -400,6 +400,9 @@ Deno.test("nightAlert and tagAlert wording", () => {
     body: "Rooftop then karaoke",
   });
   assert.equal(nightAlert(target({ night_title: "" })).body, undefined);
+  assert.equal(tagAlert(target({ night_title: "" })).body, undefined);
+  assert.equal(rankTakeAlert(target({ night_title: "" })).body, undefined);
+  assert.equal(rankTakeAlert(target({ night_title: "", has_ranked: true })).title, "maya gave their take");
 });
 
 Deno.test("alerts clip a huge username so the payload stays under 4 KB", async () => {

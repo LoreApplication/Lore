@@ -16,7 +16,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local lock_timeout = '5s';
 
-select plan(45);
+select plan(50);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('00000000-0000-4000-a000-000000f1' || lpad(n::text, 4, '0'))::uuid;
@@ -132,6 +132,29 @@ delete from public.follow_requests where target_id = pg_temp.u(4);
 select is((select count(*)::int from public.push_targets_for_follow(pg_temp.u(3), pg_temp.u(4))),
           0, 'going public does not re-notify a request that was already pushed');
 
+-- A request that was already waiting when this migration ran was never
+-- pushed. The backfill records it and sends nothing, so going public
+-- later does not say "followed you".
+update public.users set is_private = true where id = pg_temp.u(4);
+insert into public.follow_requests (requester_id, target_id) values (pg_temp.u(5), pg_temp.u(4));
+insert into lore_private.follow_push_log (actor_id, recipient_id, kind, pushed_at)
+select r.requester_id, r.target_id, 'follow_request', r.created_at
+from public.follow_requests r
+join public.users requester on requester.id = r.requester_id
+join public.users target on target.id = r.target_id
+on conflict do nothing;
+select ok(exists (select 1 from lore_private.follow_push_log
+                  where actor_id = pg_temp.u(5) and recipient_id = pg_temp.u(4)
+                    and kind = 'follow_request'),
+          'the backfill records a request that was already waiting');
+select is((select count(*)::int from public.push_targets_for_follow_request(pg_temp.u(5), pg_temp.u(4))),
+          0, 'the backfill sends no request push');
+update public.users set is_private = false where id = pg_temp.u(4);
+insert into public.follows (follower_id, following_id) values (pg_temp.u(5), pg_temp.u(4));
+delete from public.follow_requests where requester_id = pg_temp.u(5) and target_id = pg_temp.u(4);
+select is((select count(*)::int from public.push_targets_for_follow(pg_temp.u(5), pg_temp.u(4))),
+          0, 'going public stays quiet for a request the backfill recorded');
+
 -- Tags
 insert into public.follows (follower_id, following_id) values
   (pg_temp.u(2), pg_temp.u(1)),
@@ -144,8 +167,9 @@ insert into public.nights (id, user_id, title, person, date, bucket, visibility)
 
 insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
   (pg_temp.t(1), pg_temp.n(1), pg_temp.u(2), pg_temp.u(1));
-select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(1))),
-          1, 'Sam is told when Maya tags him');
+select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(1))
+           where night_title = 'Friday dinner'),
+          1, 'Sam is told when Maya tags him, with the night title');
 select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(1))),
           0, 'asking again for the same tag sends nothing');
 
@@ -172,8 +196,9 @@ insert into public.nights (id, user_id, title, person, date, bucket, visibility)
 delete from public.follows where follower_id = pg_temp.u(3) and following_id = pg_temp.u(1);
 insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
   (pg_temp.t(4), pg_temp.n(3), pg_temp.u(3), pg_temp.u(1));
-select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(4))),
-          1, 'a tag push goes to someone who does not follow the tagger');
+select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(4))
+           where night_title = ''),
+          1, 'a tag push goes to someone who does not follow the tagger, without the title');
 select is((select actor from public.push_targets_for_tag(pg_temp.t(4)) limit 1),
           null, 'asking again for that tag sends nothing');
 
@@ -266,10 +291,16 @@ select is((select count(*)::int from public.push_targets_for_shared_night_digest
              now() - interval '1 hour', now() + interval '1 hour')
            where night_id = pg_temp.n(5) and user_id = pg_temp.u(2)),
           0, 'the digest skips a ranked copy for someone on the shared night');
-select is((select count(*)::int from public.push_targets_for_rank_take(
-             (select id from public.rank_takes where night_id = pg_temp.n(1) and ranker_id = pg_temp.u(2)))
+create temp table rank_push as
+select * from public.push_targets_for_rank_take(
+  (select id from public.rank_takes where night_id = pg_temp.n(1) and ranker_id = pg_temp.u(2)));
+select is((select count(*)::int from rank_push
            where user_id = pg_temp.u(3) and not has_ranked),
           1, 'Alex, who has not ranked it, gets the ask');
+select is((select night_title from rank_push where user_id = pg_temp.u(3) limit 1),
+          '', 'a rank push omits the title when the recipient does not follow the creator');
+select is((select night_title from rank_push where user_id = pg_temp.u(1) limit 1),
+          'Friday dinner', 'the creator still sees the night title on the rank push');
 select is((select count(*)::int from public.push_targets_for_rank_take(
              (select id from public.rank_takes where night_id = pg_temp.n(1) and ranker_id = pg_temp.u(2)))),
           0, 'asking again for the same take sends nothing');

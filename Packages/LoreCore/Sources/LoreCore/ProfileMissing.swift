@@ -14,6 +14,9 @@ public struct ProfileMissing: Equatable, Sendable {
         if !photo, !lastName { return nil }
     }
 
+    /// Only the photo is missing: Add opens the photo picker, not all of Edit profile.
+    public var opensPicker: Bool { photo && !lastName }
+
     public var title: String {
         switch (photo, lastName) {
         case (true, true): return "Add a photo and your last name"

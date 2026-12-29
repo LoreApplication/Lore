@@ -85,6 +85,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 ### Profile
 - **Evoke:** self-expression. **Avoid:** a popularity contest.
 - No follower or following counts on any profile, yours or a friend's (copy lint checks this).
+- **A photo of you** (Noah, Dec 29 2026; `OwnFace` in LoreCore). Sign-up has your face beside your name, optional, with no Skip and no second ask. Without one, your own letter has a small plus where a tap on it does nothing else: your profile, the middle of your people, a night's page. Only you see the plus. No push, no badge, no pop-up, and nothing until your profile has loaded.
 - **Followers** (Noah, Dec 24 2026; `FollowersCopy`): beside Following on your own profile, as names, never a number. Remove is quiet, asks once and says what happens; the person isn't told.
 - Like counts on profile night cards: Ben hasn't decided yet (Dec 14), so they stay as they are on main for now.
 - Badges celebrate what you did ("Night owl"). They don't compare you with a named friend ("more than Sam").

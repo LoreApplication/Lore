@@ -117,6 +117,8 @@ struct LoreApp: App {
             .merge(with: NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification))) { _ in
             SupabaseAPI.shared.vault.retryFailedWrite()
             auth.recheckStoredSession()
+            // A photo from sign-up that couldn't be sent then.
+            Task { await OwnPhoto.shared.send() }
         }
         .sheet(isPresented: $auth.passwordRecoveryPending) {
             SetNewPasswordView(auth: auth)
@@ -254,6 +256,7 @@ struct LoreApp: App {
 /// - `night-friend`: the same night, as someone tagged on it sees it.
 /// - `night-public`: the same night, as someone signed in who isn't tagged and doesn't follow
 ///   its owner sees it: the public version, with a Follow button.
+/// - `first-run-name` (`-photo`, and `-dark`): your name, username and photo at sign-up.
 /// - `first-run-follow` (`-approved`, `-unsaved`, and `-dark`): "Who can follow you?" at sign-up.
 /// - `night-gone`: a night link to a night that can't be shown.
 /// - `night-held`: the login screen while it holds a night link.
@@ -830,6 +833,7 @@ struct ScreenshotHarness: View {
                 NightBriefShot(name: name)
             case let name where FirstRunIntroShot.screens.contains(name):
                 FirstRunIntroShot(name: name)
+            case let name where FirstRunNameShot.screens.contains(name): FirstRunNameShot(name: name)
             case let name where FirstRunFollowShot.screens.contains(name): FirstRunFollowShot(name: name)
             case let name where FirstStepsShot.screens.contains(name):
                 // The guide and the unlit pieces (FirstStepsViews.swift).

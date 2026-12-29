@@ -97,6 +97,8 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 
 ### Earlier checks
 
+**Adding a profile photo at sign-up (Dec 29). No new data types:** the photo was already listed (Photos or Videos). It waits on the phone until the account is made. `docs/privacy-policy.md` changed, so update the published page before this ships.
+
 **Changing your username, email and password (Dec 28). No new data types:** earlier usernames are kept with the account (Name), and a new email waits in Supabase Auth until its link is opened (Email Address). `docs/privacy-policy.md` changed, so update the published page before this ships.
 
 **Checked again Dec 9 against recently merged PRs. No new data types:**

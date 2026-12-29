@@ -51,6 +51,8 @@ struct NightRecapView: View {
     /// Share is waiting for them.
     @State private var openingShareCard = false
     @State private var showCompare = false
+    @ObservedObject private var ownPhoto = OwnPhoto.shared
+    @State private var pickingOwnPhoto = false
     @State private var showRerank = false
     @State private var showComments = false
     @State private var editing: EditNightOpen? = nil
@@ -335,6 +337,7 @@ struct NightRecapView: View {
                 await shared.load(nightId: eveningId, meId: SupabaseAPI.shared.userId)
             }
             .task(id: compareSourceId ?? "") { await loadSides() }
+            .modifier(OwnPhotoPicker(isPresented: $pickingOwnPhoto, saves: fixture == nil))
             .task { await loadComments() }
             .task {
                 guard fixture == nil, onServer else { return }
@@ -695,6 +698,14 @@ struct NightRecapView: View {
         }
     }
 
+    /// Your own face in the row. Its plus only where a tap on the row doesn't open who ranked what.
+    private var ownFace: OwnFaceState {
+        let free = compareSourceId == nil
+        let asks = fixture == nil ? free && ownPhoto.isMissing : free
+        return OwnFaceState(image: fixture == nil ? ownPhoto.image : nil, url: fixture == nil ? ownPhoto.url : nil,
+                            add: asks ? { FaceliftHaptics.play(.open); pickingOwnPhoto = true } : nil)
+    }
+
     /// Faces, "You, Sam, Ben and Maya", and the verdict when there is one. A tap shows who ranked
     /// what, once someone else could have ranked it.
     @ViewBuilder
@@ -707,7 +718,8 @@ struct NightRecapView: View {
         let content = layout {
             NightFaces(people: people, tagged: tagged,
                        myInitial: fixture?.myInitial ?? MyNightsSnapshot.shared.initial ?? "Y",
-                       myId: fixture?.myId ?? MyNightsSnapshot.shared.me ?? "me")
+                       myId: fixture?.myId ?? MyNightsSnapshot.shared.me ?? "me",
+                       own: ownFace)
             // `#nWho .t`: the names at 15 pt, then the verdict, or "who was there" in mono.
             VStack(alignment: .leading, spacing: 2) {
                 Text(line)
@@ -733,6 +745,9 @@ struct NightRecapView: View {
                 .accessibilityHint("Shows who ranked what")
         } else {
             content.accessibilityElement(children: .combine)
+                .accessibilityActions {
+                    if let add = ownFace.add { Button(AvatarTapAction.pickPhoto.accessibilityHint ?? "", action: add) }
+                }
         }
     }
 
@@ -1403,7 +1418,7 @@ extension NightRecapView {
             NightFaces(people: people, tagged: tagged,
                        myInitial: fixture?.myInitial ?? MyNightsSnapshot.shared.initial ?? "Y",
                        myId: fixture?.myId ?? MyNightsSnapshot.shared.me ?? "me",
-                       ring: skyInk(0x1B1722), scale: 34.0 / 38.0)
+                       own: ownFace, ring: skyInk(0x1B1722), scale: 34.0 / 38.0)
                 .padding(.leading, -4)
             VStack(alignment: .leading, spacing: 2) {
                 Text(line)
@@ -1429,6 +1444,9 @@ extension NightRecapView {
                 .accessibilityHint("Shows who ranked what")
         } else {
             content.accessibilityElement(children: .combine)
+                .accessibilityActions {
+                    if let add = ownFace.add { Button(AvatarTapAction.pickPhoto.accessibilityHint ?? "", action: add) }
+                }
         }
     }
 }
@@ -1606,6 +1624,7 @@ private struct NightFaces: View {
     let tagged: [SBFriend]
     let myInitial: String
     let myId: String
+    let own: OwnFaceState
     // `facesRow(…, 38)`: 38 pt faces, 8 pt overlap, a 2 pt ring in the card's color.
     /// The ring around each face: the card's color, or the sky's (#1B1722) on the sky (#367).
     var ring: Color = Theme.surface
@@ -1619,16 +1638,32 @@ private struct NightFaces: View {
             ForEach(Array(people.names.prefix(5).enumerated()), id: \.offset) { i, name in
                 face(index: i, name: name, side: side)
                     .overlay(Circle().stroke(ring, lineWidth: 2))
+                    .overlay { if i == 0, let add = own.add { addButton(add, side: side) } }
+                    .zIndex(i == 0 && own.add != nil ? 1 : 0)
             }
         }
         .accessibilityHidden(true)
+    }
+
+    /// The plus, over a tap area of 44 pt. The row reads it to VoiceOver.
+    private func addButton(_ add: @escaping () -> Void, side: CGFloat) -> some View {
+        Button(action: add) {
+            Color.clear.frame(width: side, height: side).addPhotoPlus(true, size: side)
+                .frame(width: max(44, side), height: max(44, side))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
     private func face(index: Int, name: String, side: CGFloat) -> some View {
         let initial = String(name.prefix(1)).uppercased()
         if index == 0 {
-            AvatarView(url: nil, initial: myInitial, size: side, bg: personFaceColor(myId))
+            if let image = own.image {
+                Image(uiImage: image).resizable().scaledToFill().frame(width: side, height: side).clipShape(Circle())
+            } else {
+                AvatarView(url: own.url, initial: myInitial, size: side, bg: personFaceColor(myId))
+            }
         } else if index <= people.taggedCount, let account = taggedFriend(named: name) {
             AvatarView(url: account.avatarUrl, initial: account.initial, size: side, bg: personFaceColor(account.id))
         } else {

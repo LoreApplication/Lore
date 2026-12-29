@@ -635,13 +635,14 @@ struct PeopleWebCanvas: View {
 
     /// You (or them) in the middle: 58 pt, a gradient ring 6 pt out, a deeper shadow.
     private func centerFace(_ d: CGFloat) -> some View {
-        PeopleMatteFace(id: owner.id, name: owner.firstName, initial: owner.initial, photo: owner.avatarURL,
-                        size: d, ringWidth: 2.5, shadowRadius: 13, shadowY: 10, shadowOpacity: 0.42)
-            .background {
-                Circle().strokeBorder(Facelift.Gradients.pastel, lineWidth: 2.5).padding(-6)
-            }
-            .position(point(layout.center))
-            .accessibilityHidden(true)
+        OwnCenterFace(isOwn: isOwn, size: d) {
+            PeopleMatteFace(id: owner.id, name: owner.firstName, initial: owner.initial, photo: owner.avatarURL,
+                            size: d, ringWidth: 2.5, shadowRadius: 13, shadowY: 10, shadowOpacity: 0.42)
+                .background {
+                    Circle().strokeBorder(Facelift.Gradients.pastel, lineWidth: 2.5).padding(-6)
+                }
+        }
+        .position(point(layout.center))
     }
 
     /// You and them in the middle (`.pair`): 40 pt each, overlapping down and across, or apart

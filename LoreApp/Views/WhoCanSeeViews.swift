@@ -211,7 +211,7 @@ struct WhoCanSeeView: View {
                     failure: privacy.failure) {
                 // Not while saving: a flip then is queued (`AccountPrivacyModel.set`), not dropped.
                 SettingsToggle(title: "Private account", icon: "lock",
-                               isOn: Binding(get: { privacy.isPrivate }, set: { on in Task { await privacy.set(on) } }))
+                               isOn: Binding(get: { privacy.isPrivate }, set: { on in privacy.flip(on) }))
                     .disabled(!privacy.available)
                 Button { showRequests = true } label: { FollowRequestsLabel(waiting: privacy.incomingCount) }
                     .accessibilityValue(privacy.incomingCount == 0 ? "None waiting" : "\(privacy.incomingCount) waiting")

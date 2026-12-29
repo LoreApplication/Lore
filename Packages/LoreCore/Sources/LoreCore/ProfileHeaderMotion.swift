@@ -93,4 +93,12 @@ public enum ProfileHeaderPin {
     public static func statsLine(_ stats: [(value: String, label: String)]) -> String {
         stats.map { "\($0.value) \($0.label)" }.joined(separator: " · ")
     }
+
+    /// Room under the slim card so People · Nights · Gallery stay tappable. At large text the
+    /// tabs stack, and after a scroll they sit under the card unless the page leaves this gap.
+    /// 0 while the card is away, or before it has been measured.
+    public static func tabClearance(shown: Bool, cardHeight: Double) -> Double {
+        guard shown, cardHeight.isFinite, cardHeight > 0 else { return 0 }
+        return cardHeight
+    }
 }

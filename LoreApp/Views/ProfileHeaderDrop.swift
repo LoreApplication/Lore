@@ -164,6 +164,7 @@ struct ProfileHeaderPinned: View {
             .padding(.top, 6)
             .accessibilityLabel(spokenLabel)
             .accessibilityHint("Back to the top")
+            .accessibilityIdentifier("profile.header.pinned")
     }
 
     private var spokenLabel: String {
@@ -229,6 +230,8 @@ struct ProfileHeaderPinOverlay: ViewModifier {
     let info: ProfileHeaderPinInfo?
     let reduceMotion: Bool
     let proxy: ScrollViewProxy
+    /// Room the page leaves under the card so People · Nights · Gallery stay tappable.
+    @Binding var tabClearance: CGFloat
 
     func body(content: Content) -> some View {
         content
@@ -244,8 +247,20 @@ struct ProfileHeaderPinOverlay: ViewModifier {
             let progress = ProfileHeaderPin.progress(offset: metrics.offset, tileHeight: metrics.tileHeight)
             if ProfileHeaderPin.isShown(progress) {
                 ProfileHeaderPinned(info: info, progress: progress, onTop: backToTop)
+                    .background {
+                        GeometryReader { g in
+                            Color.clear
+                                .onAppear { setClearance(g.size.height) }
+                                .onChange(of: g.size.height) { _, height in setClearance(height) }
+                        }
+                    }
+                    .onDisappear { tabClearance = 0 }
             }
         }
+    }
+
+    private func setClearance(_ height: CGFloat) {
+        tabClearance = CGFloat(ProfileHeaderPin.tabClearance(shown: true, cardHeight: Double(height)))
     }
 
     private func backToTop() {

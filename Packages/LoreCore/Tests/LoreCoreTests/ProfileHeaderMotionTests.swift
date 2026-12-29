@@ -82,4 +82,12 @@ final class ProfileHeaderMotionTests: XCTestCase {
         XCTAssertEqual(ProfileHeaderPin.statsLine([(value: "1", label: "night")]), "1 night")
         XCTAssertEqual(ProfileHeaderPin.statsLine([]), "")
     }
+
+    // PowerUserTests at ax-xl: after scrolling, Nights sat under the slim card and couldn't be tapped.
+    func testTheTabsKeepRoomUnderTheSlimCard() {
+        XCTAssertEqual(ProfileHeaderPin.tabClearance(shown: true, cardHeight: 72), 72)
+        XCTAssertEqual(ProfileHeaderPin.tabClearance(shown: false, cardHeight: 72), 0, "the card is away")
+        XCTAssertEqual(ProfileHeaderPin.tabClearance(shown: true, cardHeight: 0), 0, "not measured yet")
+        XCTAssertEqual(ProfileHeaderPin.tabClearance(shown: true, cardHeight: .nan), 0)
+    }
 }

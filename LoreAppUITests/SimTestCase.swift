@@ -283,6 +283,9 @@ class SimTestCase: XCTestCase {
             if ending == nil, button("tab.feed").exists, button("tab.feed").isHittable { return }
             if let next = steps.map({ button($0) }).first(where: isThereAndEnabled) {
                 tap(next, "a first-run step")
+            } else if button("firstRun.anyone").exists {
+                // "Who can follow you?": Anyone is picked already; Continue can take a moment to enable.
+                log("waiting on Who can follow you?")
             }
             Thread.sleep(forTimeInterval: 0.6)
         }
@@ -311,7 +314,13 @@ class SimTestCase: XCTestCase {
     enum ReactionWord: String { case legendary = "Legendary", next = "Take me next time" }
 
     func react(_ word: ReactionWord, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
-        tap(button("feed.react"), what, file: file, line: line)
+        // Monday to Wednesday the weekend recap leads. At large text it fills the screen, and the
+        // lazy feed hasn't built the first card's react button yet.
+        let reactButton = button("feed.react")
+        if !reactButton.exists || !reactButton.isHittable {
+            scrollTo(reactButton, "the first card's reactions", swipes: 30, file: file, line: line)
+        }
+        tap(reactButton, what, file: file, line: line)
         tap(app.buttons[word.rawValue].firstMatch, word.rawValue, file: file, line: line)
         _ = wait(app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "feed.react",
                                               "Your reaction: \(word.rawValue)")).firstMatch,
@@ -483,6 +492,10 @@ class SimTestCase: XCTestCase {
             }
         }
         if let root = try? app.snapshot() { walk(root) }
+        // The slim profile card sits over the top of the page: a drag that starts on it goes
+        // back to the top and never moves the tabs.
+        let pin = app.buttons["profile.header.pinned"]
+        if pin.exists { top = max(top, pin.frame.maxY + 8) }
         return (CGRect(x: 0, y: top, width: screen.width, height: max(0, bottom - top)), keyboardUp, fields)
     }
 
@@ -599,16 +612,37 @@ class SimTestCase: XCTestCase {
     /// would close it).
     func scrollToProfileNightsTab() {
         let nights = button("Nights")
-        for _ in 0..<12 {
-            if nights.isHittable { return }
-            let frame = nights.frame
-            if frame.midY > app.frame.midY {
+        for _ in 0..<16 {
+            if nightsTabIsTappable(nights) { return }
+            let frame = nights.exists ? nights.frame : .zero
+            if !nights.exists || frame.isEmpty || frame.midY > app.frame.midY {
                 app.swipeUp(velocity: .slow)
             } else {
-                // Fast while it's far off the top; slow once close, so it isn't thrown past.
-                app.swipeDown(velocity: frame.maxY < app.frame.minY ? .fast : .slow)
+                // Under the slim card, or just above the fold: pull the page down from the
+                // middle, clear of the card (a drag that starts on the card only taps it).
+                pullProfilePageDown()
             }
         }
+    }
+
+    /// Nights is on screen, hittable, and not under the slim profile card.
+    private func nightsTabIsTappable(_ nights: XCUIElement) -> Bool {
+        guard nights.exists, nights.isHittable else { return false }
+        let pin = app.buttons["profile.header.pinned"]
+        guard pin.exists else { return true }
+        return nights.frame.minY >= pin.frame.maxY - 1
+    }
+
+    /// Scrolls Profile back up a little, from below the slim header card.
+    private func pullProfilePageDown() {
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let midX = app.frame.midX
+        let from = app.frame.height * 0.48
+        let to = min(app.frame.height * 0.72, from + 160)
+        origin.withOffset(CGVector(dx: midX, dy: from))
+            .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: midX, dy: to)),
+                   withVelocity: .slow, thenHoldForDuration: 0.25)
+        log("pulled Profile down so Nights clears the slim header")
     }
 
     /// From Profile: opens Edit night on the night titled `title`. The #1 night is the card at the

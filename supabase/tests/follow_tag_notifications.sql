@@ -176,9 +176,12 @@ select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(4))),
 select is((select actor from public.push_targets_for_tag(pg_temp.t(4)) limit 1),
           null, 'asking again for that tag sends nothing');
 
--- Sam tags Alex on Maya's night. The push still names Maya.
+-- Sam tags Alex on a new night of Maya's. Alex is already on Friday dinner,
+-- and a whole-night tag is once per person. The push still names Maya.
+insert into public.nights (id, user_id, title, person, date, bucket, visibility) values
+  (pg_temp.n(7), pg_temp.u(1), 'Sam adds Alex', '', '2026-12-25', 'fine', 'public');
 insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
-  (pg_temp.t(8), pg_temp.n(1), pg_temp.u(3), pg_temp.u(2));
+  (pg_temp.t(8), pg_temp.n(7), pg_temp.u(3), pg_temp.u(2));
 select is((select actor from public.push_targets_for_tag(pg_temp.t(8)) limit 1),
           'ftn_maya', 'the tag push names the night''s creator');
 

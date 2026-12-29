@@ -1,0 +1,22 @@
+  657.9s start SignUpChoicesTests.testANightThatIsGoneGoesOnToTheSteps cell=smoke-iphone15-light-default
+  666.7s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  692.7s tap field 
+  694.5s type "Riley"
+  697.6s tap Continue
+  700.8s tap field you@email.com
+  702.4s type "riley@fake.lore"
+  705.6s tap field Password
+  707.5s type "lorefake1"
+  709.2s tap Sign up
+  711.2s tap I'm 18 or older
+  718.6s probe night-gone: 61 elements, snapshot 0.2 s
+  718.9s screenshot 01-night-gone
+  722.7s probe steps-after-a-gone-night: 55 elements, snapshot 0.9 s
+  723.1s screenshot 02-steps-after-a-gone-night
+  733.8s tap a first-run step
+  742.0s tap a first-run step
+  750.2s tap a first-run step
+  758.3s tap a first-run step
+  766.3s tap a first-run step
+  774.0s tap a first-run step
+  779.4s app_errors reported by the app: 17

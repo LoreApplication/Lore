@@ -1,0 +1,23 @@
+  781.2s start SignUpChoicesTests.testPeopleYouApproveWithNoConnection cell=smoke-iphone15-light-default
+  792.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  800.5s tap field 
+  802.6s type "Casey"
+  805.8s tap Continue
+  808.7s tap field you@email.com
+  810.4s type "casey@fake.lore"
+  813.4s tap field Password
+  815.0s type "lorefake1"
+  816.6s tap Sign up
+  818.2s tap I'm 18 or older
+  822.8s tap Looks good
+  824.5s tap Start fresh
+  827.8s tap People you approve
+  827.9s probe people-you-approve: 29 elements, snapshot 0.1 s
+  828.2s screenshot 01-people-you-approve
+  828.2s network: OFFLINE
+  830.2s tap Continue
+  831.7s probe not-saved: 33 elements, snapshot 0.1 s
+  832.0s screenshot 02-not-saved
+  832.0s network: online
+  834.2s tap Try again
+  835.8s app_errors reported by the app: 13

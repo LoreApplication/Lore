@@ -1,0 +1,90 @@
+    4.8s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=smoke-iphone15-light-default
+   51.3s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   66.5s open lore://invite/LOREFAKE
+  110.1s tap Log in, with an invite waiting
+  114.2s tap back to Sign up
+  127.1s tap field 
+  130.7s type "Riley"
+  132.1s probe sign-up-name-from-link: 92 elements, snapshot 0.1 s
+  132.6s screenshot 01-sign-up-name-from-link
+  134.4s tap Continue
+  138.0s tap field you@email.com
+  140.3s type "riley@fake.lore"
+  144.1s tap field Password
+  147.0s type "lorefake1"
+  147.2s probe sign-up-filled-from-link: 87 elements, snapshot 0.2 s
+  147.4s screenshot 02-sign-up-filled-from-link
+  149.2s tap Sign up
+  151.0s tap I'm 18 or older
+  156.0s probe onboarding-from-link: 55 elements, snapshot 0.6 s
+  156.3s screenshot 03-onboarding-from-link
+  166.0s tap a first-run step
+  177.1s tap a first-run step
+  202.6s system alert "“Lore” would like full access to your Photo Library.": tapped Allow Full Access
+  211.5s tap a first-run step
+  219.9s tap a first-run step
+  227.8s tap a first-run step
+  229.8s system alert "“Lore” would like to access your Contacts.": tapped Continue
+  236.6s contacts page: tapped Share All 6 Contacts
+  245.4s tap a first-run step
+  273.8s tap a first-run step
+  306.8s dragged from 80 to 222: it was at 274, and 60 to 774 shows
+  310.8s revealed "perm.notNow" Button after 1 swipes
+  310.8s slow: 29.8 s scrolling to "perm.notNow" Button
+  319.2s tap a first-run step
+  328.0s tap a first-run step
+  330.0s system alert "“Lore” Would Like to Send You Notifications": tapped Allow
+  339.2s tap a first-run step
+  344.3s screenshot failure
+  344.5s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 3 pages" @369,94
+  1 id= "Vertical scroll bar, 3 pages" @369,94
+  9 id= "Profile photo" @24,80
+  48 id= "@riley" @80,94
+  9 id=square.and.arrow.up "Share profile" @280,81
+  9 id=gearshape "Settings" @334,81
+  48 id= "Riley" @24,128
+  9 id= "Following" @24,187
+  9 id= "Edit profile" @120,187
+  9 id=tip.you "Your nights and your people live here. Tap + to add a night." @24,257
+  48 id= "Your nights and your people live here. Tap + to add a night." @42,272
+  43 id=xmark "Close" @347,276
+  48 id= "Add a photo and your last name" @42,356
+  48 id= "So friends know it's you" @42,376
+  9 id= "Add" @308,352
+  48 id= "Your people" @24,478
+  48 id= "Log a night and add who was there." @24,521
+  9 id=firstPerson "Log a night" @24,553
+  48 id= "Log a night" @24,553
+  48 id= "R" @194,740
+  9 id= "Maya Chen" @167,627
+  48 id= "M" @182,640
+  48 id= "Maya" @167,627
+  9 id= "Find friends" @280,678
+  9 id= "Find friends" @253,803
+  9 id= "Find friends" @98,815
+  9 id= "Find friends" @69,684
+  9 id= "People" @24,414
+  9 id= "Nights" @121,414
+  48 id= "nights" @121,414
+  9 id= "Gallery" @216,414
+  48 id= "gallery" @216,414
+  1 id= "Vertical scroll bar, 2 pages" @369,94
+  1 id= "Vertical scroll bar, 2 pages" @369,94
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @30,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @95,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @264,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "R" @335,746
+  48 id= "you" @346,801
+  9 id=tab.add "Log a night" @164,758
+  344.5s FAILED
+  344.5s app_errors reported by the app: 16
+  344.5s hangs: 2026-12-29T04:33:02.385Z main thread blocked 8.2 s
+2026-12-29T04:33:31.652Z main thread blocked 7.3 s
+2026-12-29T04:33:48.877Z main thread blocked 7.1 s
+

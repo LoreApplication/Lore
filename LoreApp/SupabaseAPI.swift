@@ -92,12 +92,21 @@ struct SBStopRow: Codable {
     var categoryRank: Int? = nil
     /// "venue" or "private" (a house party). Nil when the select didn't ask for it.
     var placeKind: String? = nil
+    /// `stops.left_minutes`: when the night's last stop ended. Nil until its migration is applied.
+    var leftMinutes: Int? = nil
+
+    /// The end shown on a night other people open. Not someone's place: when a home emptied isn't theirs
+    /// to see.
+    var shownLeft: Int? {
+        placeKind == "private" || PrivatePlace.isPrivate(subtype: subtype) ? nil : leftMinutes
+    }
     enum CodingKeys: String, CodingKey {
         case id, name, category, subtype, area, highlight, latitude, longitude, bucket
         case placeKind = "place_kind"
         case sortOrder = "sort_order"
         case timeMinutes = "time_minutes"
         case categoryRank = "category_rank"
+        case leftMinutes = "left_minutes"
     }
 }
 
@@ -239,6 +248,7 @@ struct EditedNightRow: Decodable {
         let highlight: Bool?
         let sort_order: Int?
         let time_minutes: Int?
+        let left_minutes: Int?
     }
     let title: String
     let person: String
@@ -250,11 +260,12 @@ struct EditedNightRow: Decodable {
             let sa = a.element.sort_order ?? Int.max, sb = b.element.sort_order ?? Int.max
             return sa != sb ? sa < sb : a.offset < b.offset
         }.map(\.element)
-        return NightEditSnapshot(title: title, person: person, date: date, stops: ordered.map { s in
+        return NightEditSnapshot(title: title, person: person, date: date, stops: ordered.enumerated().map { i, s in
             // An unknown category reads as `.other`, as in `buildLibraryDatabase`.
             NightEditSnapshot.Stop(id: s.id, name: s.name, category: (Category(rawValue: s.category) ?? .other).rawValue,
                                    subtype: s.subtype, area: s.area, highlight: s.highlight ?? false,
-                                   timeMinutes: s.time_minutes)
+                                   timeMinutes: s.time_minutes,
+                                   leftMinutes: i == ordered.count - 1 ? NightEnd.kept(s.left_minutes, after: s.time_minutes) : nil)
         })
     }
 }
@@ -312,6 +323,8 @@ struct SyncStop {
     /// A stop on your night that you haven't ranked ("I was there" on a shared route): saved as it
     /// is. False for one just added on Edit night, which is held until it is ranked.
     var savesUnranked = false
+    /// When the night's last stop ended. Saved on its own, or with an edit (`patchStops`).
+    var leftMinutes: Int? = nil
 }
 
 /// One stop to insert or patch, with the `sort_order` it should have on the night.
@@ -778,6 +791,8 @@ struct NightSavedStopsFailedError: LocalizedError {
 /// `reason` is a plain sentence (`plainMessage`); raw server text in it shows as "Try again."
 func nightSavedStopsMessage(saved: Int, total: Int, reason: String) -> String {
     let why = plainReason(reason)
+    // Every stop is there: only the last one's end is still to send.
+    if total > 0, saved == total { return "Your night saved, but when you left didn't. \(why)" }
     guard saved > 0, total > saved else { return "Your night saved, but its stops didn't. \(why)" }
     return "Your night saved, but \(total - saved) of its \(total) stops didn't. \(why)"
 }
@@ -883,7 +898,8 @@ func buildLibraryDatabase(_ nights: [SBNight]) -> AppDatabase {
             db.items[sid] = Venue(id: sid, name: s.name, category: category, eveningId: n.id,
                                   bucket: sBucket, subtype: s.subtype, area: s.area, price: nil,
                                   timeMinutes: s.timeMinutes,
-                                  latitude: s.latitude, longitude: s.longitude)
+                                  latitude: s.latitude, longitude: s.longitude,
+                                  leftMinutes: i == stops.count - 1 ? NightEnd.kept(s.leftMinutes, after: s.timeMinutes) : nil)
             if s.highlight { db.highlights.insert(sid) }
             perCategory[category, default: []].append(
                 StopKey(id: sid, rank: s.categoryRank, sort: s.sortOrder ?? i))
@@ -3499,6 +3515,16 @@ final class SupabaseAPI {
                     savedStopIds.formUnion(rows.compactMap { $0["id"] as? String })
                 }
             }
+            // Once every stop is there, and before the photos: a try that stops here has sent none twice.
+            if let last = stops.last, last.leftMinutes != nil {
+                do {
+                    try await saveStopEnd(last.leftMinutes, stopId: last.id, nightId: id)
+                } catch {
+                    throw NightSavedStopsFailedError(reason: plainMessage(error, fallback: "Try again."), alsoFailed: warnings,
+                                                     saved: stops.count, total: stops.count,
+                                                     kind: sendFailureKind(error))
+                }
+            }
             // Only to stops that are on the server now (saved, or already there): a tag on any
             // other stop is never sent, so it can't fail. One on a stop of this night waits for
             // it; one on a stop no longer in the night has nothing to go to and is dropped.
@@ -3640,15 +3666,21 @@ final class SupabaseAPI {
         var step = 0
         // Who can see each night (#132), asked for on its own, so a database without it loses only that.
         var asksVisibility = true
+        // When the last stop ended, the same way.
+        var asksEnds = stopEndsLive != false
         /// The columns this database has, for the pages after the first.
         var settled = ""
         var answer: Data?
         while answer == nil {
             settled = asksVisibility ? "visibility," + steps[step] : steps[step]
+            if asksEnds { settled = settled.replacingOccurrences(of: "time_minutes", with: "time_minutes," + Self.stopEnd) }
             do {
                 answer = try await call("/rest/v1/nights", params: params(settled), timeout: Self.libraryTimeout)
             } catch let error where missingColumn(error) {
-                if asksVisibility, error.localizedDescription.lowercased().contains("visibility") {
+                if asksEnds, Self.isMissingStopEnd(error) {
+                    asksEnds = false
+                    stopEndsLive = false
+                } else if asksVisibility, error.localizedDescription.lowercased().contains("visibility") {
                     asksVisibility = false
                 } else if step + 1 < steps.count {
                     step += 1
@@ -3657,6 +3689,7 @@ final class SupabaseAPI {
                 }
             }
         }
+        if asksEnds { stopEndsLive = true }
         let available = step < steps.count - 1
         let linksAsked = step == 0
         let data = answer ?? Data()
@@ -4515,10 +4548,19 @@ final class SupabaseAPI {
 
     func fetchEditedNight(nightId: String) async throws -> NightEditSnapshot? {
         guard isServerUUID(nightId) else { return nil }
-        let data = try await call("/rest/v1/nights", params: [
-            "id": "eq.\(nightId)",
-            "select": "title,person,date,stops(id,name,category,subtype,area,highlight,sort_order,time_minutes)"
-        ])
+        func read(_ columns: String) async throws -> Data {
+            try await call("/rest/v1/nights", params: [
+                "id": "eq.\(nightId)",
+                "select": "title,person,date,stops(id,name,category,subtype,area,highlight,sort_order,\(columns))"
+            ])
+        }
+        let data: Data
+        do {
+            data = try await read(stopEndsLive == true ? "time_minutes," + Self.stopEnd : "time_minutes")
+        } catch let error where Self.isMissingStopEnd(error) {
+            stopEndsLive = false
+            data = try await read("time_minutes")
+        }
         return try decode([EditedNightRow].self, data).first?.snapshot
     }
 
@@ -4575,6 +4617,14 @@ final class SupabaseAPI {
                                                  kind: sendFailureKind(error))
                 }
             }
+            for write in plan.insert {
+                do {
+                    try await saveStopEnd(write.stop.leftMinutes, stopId: write.stop.id, nightId: nightId)
+                } catch {
+                    throw EditedStopsFailedError(reason: plainMessage(error, fallback: "Try again."),
+                                                 kind: sendFailureKind(error))
+                }
+            }
             let logged = plan.insert.map { (name: $0.stop.name, placeId: nil as String?) }
             do { try await markWantToTryDone(matching: logged) } catch { /* best effort */ }
         }
@@ -4608,14 +4658,55 @@ final class SupabaseAPI {
                 if let old = before[write.stop.id.lowercased()], stopPlaceChanged(write.stop, from: old) {
                     try await setStopPlace(write.stop, from: old)
                 }
-                _ = try await call("/rest/v1/stops", method: "PATCH",
-                                   params: ["id": "eq.\(write.stop.id)", "night_id": "eq.\(nightId)"],
-                                   body: stopDetailPatch(write.stop, sortOrder: write.sortOrder),
-                                   prefer: "return=minimal")
+                var body = stopDetailPatch(write.stop, sortOrder: write.sortOrder)
+                // Also when there's none, so one taken off goes: once the server is known to keep it.
+                if stopEndsLive == true || (stopEndsLive == nil && write.stop.leftMinutes != nil) {
+                    body[Self.stopEnd] = write.stop.leftMinutes.map { $0 as Any } ?? NSNull()
+                }
+                do {
+                    try await patchStop(write.stop.id, nightId: nightId, body)
+                } catch let error where body[Self.stopEnd] != nil && Self.isMissingStopEnd(error) {
+                    stopEndsLive = false
+                    body[Self.stopEnd] = nil
+                    try await patchStop(write.stop.id, nightId: nightId, body)
+                }
             } catch {
                 throw EditedStopsFailedError(reason: plainMessage(error, fallback: "Try again."),
                                              kind: sendFailureKind(error))
             }
+        }
+    }
+
+    private func patchStop(_ id: String, nightId: String, _ body: [String: Any]) async throws {
+        _ = try await call("/rest/v1/stops", method: "PATCH",
+                           params: ["id": "eq.\(id)", "night_id": "eq.\(nightId)"],
+                           body: body, prefer: "return=minimal")
+    }
+
+    // MARK: When the night's last stop ended
+
+    static let stopEnd = "left_minutes"
+
+    /// Whether the server has `stops.left_minutes` (20261229130000_stop_left_minutes.sql). Nil until it
+    /// has answered. False: nights save and load without it, and nothing offers it. A fresh launch asks
+    /// again. Internal so tests can put it back.
+    var stopEndsLive: Bool? = nil
+
+    static func isMissingStopEnd(_ error: Error) -> Bool {
+        (error as? Err)?.isMissingColumn == true && error.localizedDescription.contains(stopEnd)
+    }
+
+    /// The end of a stop whose row has just been saved: `add_stop_with_rank` has no input for it. Throws
+    /// only what a later try can fix. A server that refuses it doesn't make the stop look unsaved.
+    private func saveStopEnd(_ left: Int?, stopId: String, nightId: String) async throws {
+        guard let left, stopEndsLive != false, isServerUUID(stopId) else { return }
+        do {
+            try await patchStop(stopId, nightId: nightId, [Self.stopEnd: left])
+        } catch let error where Self.isMissingStopEnd(error) {
+            stopEndsLive = false
+        } catch {
+            guard sendFailureKind(error) != .passing else { throw error }
+            ErrorReporter.shared.report(error, source: "stop.left")
         }
     }
 
@@ -4831,6 +4922,17 @@ final class SupabaseAPI {
     /// Someone's place always goes as that plain row: the function has no `place_kind` input, so a
     /// stop it saves is a public venue whatever its subtype says.
     func saveRankedNewStop(_ params: AddStopWithRankParams) async throws {
+        do {
+            try await insertRankedNewStop(params)
+        } catch let error where isStopAlreadySaved(error) {
+            // An earlier try saved it. That one may not have got as far as its end.
+            if let id = params.stopId { try await saveStopEnd(params.leftMinutes, stopId: id, nightId: params.nightId) }
+            throw error
+        }
+        if let id = params.stopId { try await saveStopEnd(params.leftMinutes, stopId: id, nightId: params.nightId) }
+    }
+
+    private func insertRankedNewStop(_ params: AddStopWithRankParams) async throws {
         if PrivatePlace.isPrivate(subtype: params.subtype), let row = rankedStopRow(params) {
             _ = try await call("/rest/v1/stops", method: "POST", body: row, prefer: "return=minimal")
             return

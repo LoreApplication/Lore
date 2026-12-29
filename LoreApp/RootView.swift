@@ -765,6 +765,7 @@ final class AppModel: ObservableObject {
 
     private func newNightSave(_ d: AppDatabase, nightId: String) -> NewNightSave? {
         guard let ev = d.evenings[nightId] else { return nil }
+        let last = ev.stopIds.last { d.items[$0] != nil }
         let stops: [SyncStop] = ev.stopIds.compactMap { sid in
             guard let v = d.items[sid] else { return nil }
             return SyncStop(id: sid, name: v.name, category: v.category, subtype: v.subtype,
@@ -772,7 +773,8 @@ final class AppModel: ObservableObject {
                             bucket: v.bucket,
                             categoryRank: v.bucket == nil ? nil : d.catRanks[v.category]?.firstIndex(of: sid),
                             timeMinutes: v.timeMinutes,
-                            latitude: v.latitude, longitude: v.longitude, savesUnranked: v.bucket == nil)
+                            latitude: v.latitude, longitude: v.longitude, savesUnranked: v.bucket == nil,
+                            leftMinutes: sid == last ? NightEnd.kept(v.leftMinutes, after: v.timeMinutes) : nil)
         }
         let bucket = d.eveningBucket[nightId]
         return NewNightSave(title: ev.title, person: ev.person, date: ev.date,
@@ -1799,11 +1801,15 @@ final class AppModel: ObservableObject {
         for s in server.stops {
             byId[s.id] = SyncStop(id: s.id, name: s.name, category: Category(rawValue: s.category) ?? .other,
                                   subtype: s.subtype, area: s.area, highlight: s.highlight, bucket: nil,
-                                  categoryRank: nil, timeMinutes: s.timeMinutes, latitude: nil, longitude: nil)
+                                  categoryRank: nil, timeMinutes: s.timeMinutes, latitude: nil, longitude: nil,
+                                  leftMinutes: s.leftMinutes)
         }
         for s in ordered { byId[s.id.lowercased()] = s }
-        return EditConflict.stopOrder(mine: ordered.map(\.id), server: server.stops.map(\.id), removed: removed)
+        var all = EditConflict.stopOrder(mine: ordered.map(\.id), server: server.stops.map(\.id), removed: removed)
             .compactMap { byId[$0.lowercased()] }
+        // Only the night's last stop has an end.
+        for i in all.indices.dropLast() { all[i].leftMinutes = nil }
+        return all
     }
 
     private func isHeldForConflict(_ id: String) -> Bool {
@@ -2697,6 +2703,7 @@ final class AppModel: ObservableObject {
             if s.highlight { next.highlights.insert(s.tmpId) }
             else { next.highlights.remove(s.tmpId) }
             next.items[s.tmpId]?.timeMinutes = s.savedTime
+            next.items[s.tmpId]?.leftMinutes = ordered.leftToSave(s.tmpId)
             next.items[s.tmpId]?.name = s.name
             moveStop(s.tmpId, to: s.category, in: &next)
             if s.placeChanged {
@@ -2729,7 +2736,8 @@ final class AppModel: ObservableObject {
                             bucket: bucket, categoryRank: rank,
                             timeMinutes: v == nil ? s.savedTime : v?.timeMinutes,
                             latitude: v?.latitude ?? s.latitude, longitude: v?.longitude ?? s.longitude,
-                            savesUnranked: v != nil && bucket == nil)
+                            savesUnranked: v != nil && bucket == nil,
+                            leftMinutes: ordered.leftToSave(s.tmpId))
         }
         let (nightRows, stopRows) = rankRows(next)
         let server = editNightServer

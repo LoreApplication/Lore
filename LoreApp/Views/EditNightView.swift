@@ -486,7 +486,8 @@ struct EditNightView: View {
         let held = stops.filter { added.contains($0.tmpId) }.map { s in
             UnsavedStop(id: s.tmpId, name: s.name, category: s.category, subtype: s.subtype,
                         area: s.area, price: s.price, highlight: s.highlight,
-                        timeMinutes: s.savedTime, latitude: s.latitude, longitude: s.longitude)
+                        timeMinutes: s.savedTime, latitude: s.latitude, longitude: s.longitude,
+                        leftMinutes: stops.leftToSave(s.tmpId))
         }
         guard !held.isEmpty else {
             isPresented = false

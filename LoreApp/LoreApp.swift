@@ -1465,6 +1465,8 @@ private struct ShotImportCard: View {
     /// `-photos-off`: Dante's first photo unchecked, so the card counts one fewer.
     private var shownCard: ImportCard {
         var card = Self.card
+        // The last place's end, from its last photo. `-no-end`: not known.
+        if !screen.contains("-no-end") { card.setLeft("3", 90) }
         if screen.contains("-photos-off") { card.togglePhoto("d1") }
         if screen.contains("-added") { card.add(Self.added) }
         return card
@@ -1530,7 +1532,7 @@ private struct ShotImportCard: View {
 
     private var openStop: String? {
         if screen.contains("-added") { return ImportCard.addedId(Self.added) }
-        if screen.contains("-open-end") { return "3" }
+        if screen.contains("-open-end") || screen.contains("-no-end") { return "3" }
         return screen.contains("-open") ? "2" : nil
     }
 

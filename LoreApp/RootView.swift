@@ -3218,6 +3218,9 @@ struct RootView: View {
     @ObservedObject private var logWith = LogNightWithRouter.shared
     /// Bumped each time a tab is switched to, so it reloads its data in place (`TabScrollPages`).
     @State private var feedVisits = 0
+    /// Feed or Profile: the one shown, or the one waiting under Explore, Lists or Activity. The header
+    /// keeps its shape for it, so nothing moves on coming back.
+    @State private var headerPage: AppTab = .feed
     @State private var profileVisits = 0
     @Environment(\.scenePhase) private var scenePhase
     /// Explore v1: the map's nights survive switching tabs; Activity's dot.
@@ -3256,18 +3259,17 @@ struct RootView: View {
     // with every sheet and handler inline, it was "unable to type-check this expression in
     // reasonable time". No behaviour change.
 
-    /// Rebuilds the feed when onboarding closes.
+    /// Rebuilds the feed when onboarding closes. (Never for a tab: `mainContent` keeps it.)
     private var feedIdentity: String { "\(showOnboarding)" }
 
     private var mainContent: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
             VStack(spacing: 0) {
-                if tab.isFullBleed {
-                    fullBleedTab
-                } else {
-                    // Profile v2: Activity from Feed's bell goes over the header and Feed, which
-                    // stay built underneath (hidden), so Back finds Feed where it was.
+                // Feed and Profile stay built, hidden, while Explore, Lists or Activity is over them:
+                // coming back finds the feed where it was. It used to be thrown away, and loaded from
+                // nothing every time you came back (Noah, Dec 30 2026).
+                KeptUnderFullBleed(tab: tab) {
                     VStack(spacing: 0) { headerTab }
                         .allowsHitTesting(!activityOverFeed)
                         .accessibilityHidden(activityOverFeed)
@@ -3276,6 +3278,8 @@ struct RootView: View {
                                 ActivityView(model: model, activity: activity, onBack: { activityOpen = false })
                             }
                         }
+                } over: {
+                    fullBleedTab
                 }
             }
             // The tab bar shows on every tab. Full-screen moments cover it: onboarding and
@@ -3358,12 +3362,13 @@ struct RootView: View {
     /// Feed and Profile: under the header.
     @ViewBuilder private var headerTab: some View {
         VStack(spacing: 0) { headerRows }
-            .background { TabSkyGround(tab: tab, edges: [.top, .horizontal]) }
+            // Not drawn while another tab is over it: that one has its own.
+            .background { if !tab.isFullBleed { TabSkyGround(tab: tab, edges: [.top, .horizontal]) } }
         // The ground goes inside the stack: a NavigationStack has an opaque one of its own, which
         // would cover anything behind it.
         NavigationStack {
             headerPages
-                .background { TabSkyGround(tab: tab, edges: [.bottom, .horizontal]) }
+                .background { if !tab.isFullBleed { TabSkyGround(tab: tab, edges: [.bottom, .horizontal]) } }
                 .overlay(alignment: .top) {
                     NYEPackPopup(model: model, visit: feedVisits, isFront: tab == .feed, isShowing: $newYearsPackCard)
                 }
@@ -3372,7 +3377,7 @@ struct RootView: View {
 
     /// The header, and the banners under it.
     @ViewBuilder private var headerRows: some View {
-        HeaderView(tab: tab, onProfileSheet: { profileSheet = $0 }, followRequests: followRequests,
+        HeaderView(tab: tab.isFullBleed ? headerPage : tab, onProfileSheet: { profileSheet = $0 }, followRequests: followRequests,
                    activityBell: mainNav.hasActivityBell, activityDot: activity.hasUnread,
                    onActivity: { activityOpen = true })
         if let message = model.syncMessage {
@@ -3727,7 +3732,10 @@ struct RootView: View {
                 WhatsNewEvaluator.live.recordVersion(userId: SupabaseAPI.shared.userId)
                 scheduleWhatsNew()
             }
-            .onChange(of: tab) { _, _ in scheduleWhatsNew() }
+            .onChange(of: tab) { _, now in
+                if !now.isFullBleed { headerPage = now }
+                scheduleWhatsNew()
+            }
             // The draft waits for your nights to load (`autoDraftNight`), so it can come up then.
             .onChange(of: model.serverLibraryApplied) { _, applied in
                 if applied, Onboarding.isDone { presentMorningDebriefIfNeeded() }
@@ -4677,6 +4685,24 @@ struct OrbitScrollProbe: View {
         .frame(height: 0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// Feed and Profile, and over them Explore, Lists or Activity, which come and go. What's under stays
+/// built, unseen, so it is where you left it.
+struct KeptUnderFullBleed<Under: View, Over: View>: View {
+    let tab: AppTab
+    @ViewBuilder let under: () -> Under
+    @ViewBuilder let over: () -> Over
+
+    var body: some View {
+        ZStack {
+            under()
+                .opacity(tab.isFullBleed ? 0 : 1)
+                .allowsHitTesting(!tab.isFullBleed)
+                .accessibilityHidden(tab.isFullBleed)
+            if tab.isFullBleed { over() }
+        }
     }
 }
 

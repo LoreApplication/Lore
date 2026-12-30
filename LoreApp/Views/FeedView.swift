@@ -714,7 +714,10 @@ struct FeedView: View {
         let perf = PerfSignpost.begin("feed.firstPage")
         defer { PerfSignpost.end(perf) }
         // The week's rhythm starts over with the friends' pages, and reads the seen nights again.
-        weekPaging = WeekFeedPaging()
+        // A feed already read to its end keeps its end while it loads again, instead of a loader
+        // coming back at the bottom each time.
+        let hadEnded = weekPaging.finished && !posts.isEmpty
+        if !hadEnded { weekPaging = WeekFeedPaging() }
         weekSeen = WeekSeenStore.shared.seen
         // The nights you've just scrolled past join the ones you've seen, rather than vanish.
         // (A new day's order waits for the counts instead.)
@@ -769,6 +772,7 @@ struct FeedView: View {
             Task.detached(priority: .utility) { SavedFeed.save(nights, followedIds: ids, owner: owner) }
             cursor = fresh
             hasMore = fresh.hasMore
+            if hadEnded, fresh.hasMore { weekPaging = WeekFeedPaging() }
             loadError = nil
             loadMoreFailed = false
         } catch {

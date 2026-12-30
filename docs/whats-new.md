@@ -33,7 +33,7 @@ All five are for everyone.
 
 ## 1.0.2: registered
 
-`lore-1.0.2`, version `1.0.2`, in `WhatsNewCatalog.releases`, with Xcode's Version at 1.0.2 (build 4). A small update for New Year's Eve: anyone who opened 1.0.1 or 1.0 sees this popup once. Someone going straight from 1.0 sees only this one, not 1.0.1's after it.
+`lore-1.0.2`, version `1.0.2`, in `WhatsNewCatalog.releases`, with Xcode's Version at 1.0.2 (build 5). A small update for New Year's Eve: anyone who opened 1.0.1 or 1.0 sees this popup once. Someone going straight from 1.0 sees only this one, not 1.0.1's after it.
 
 | Highlight | What it is |
 |---|---|
@@ -53,7 +53,7 @@ All three are for everyone, and none waits on a database file.
 
 ## 1.1: registered
 
-`lore-1.1`, in `WhatsNewCatalog.releases`, with Xcode's Version at 1.1 (build 4). 1.0.2 ships first, so this comes after it in the list. The `whats-new` screenshot screens show this release now. Someone going straight from 1.0 or 1.0.1 sees only this one, not 1.0.2's after it. Nothing 1.0.2 already said is said again: not the New Year's Eve pack, everyone's photos or the feed staying put.
+`lore-1.1`, in `WhatsNewCatalog.releases`, with Xcode's Version at 1.1 (build 6). 1.0.2 ships first, so this comes after it in the list. The `whats-new` screenshot screens show this release now. Someone going straight from 1.0 or 1.0.1 sees only this one, not 1.0.2's after it. Nothing 1.0.2 already said is said again: not the New Year's Eve pack, everyone's photos or the feed staying put.
 
 | Highlight | What it is |
 |---|---|

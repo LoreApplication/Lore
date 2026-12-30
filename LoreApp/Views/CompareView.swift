@@ -135,7 +135,7 @@ struct CompareView: View {
         .task { await load() }
         .shareSheet($sharing)
         .fullScreenCover(item: $openPack) { data in
-            NYEPackView(data: data, onOpened: { NYEPackStore().markDone(data.id, userId: SupabaseAPI.shared.userId) })
+            NYEPackView(data: data, onOpened: { NYEPackStore().markOpened(data.id, userId: SupabaseAPI.shared.userId) })
         }
     }
 

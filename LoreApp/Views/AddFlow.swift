@@ -3482,7 +3482,10 @@ final class LogDraftSession: ObservableObject {
         startDate = flow.date
         startPeople = WhoPeople(person: flow.person, tagged: flow.tagged)
         guard let store, Self.keepsDraft(flow) else { return }
-        if !hasContent(flow), let saved = store.load() {
+        // Only me by itself can be the typed night's own (`AddFlowView.keepsOnlyMe`): that night still comes back.
+        var typed = flow
+        typed.onlyMe = false
+        if !hasContent(typed), let saved = store.load() {
             flow.title = saved.title
             flow.date = saved.date
             flow.stops = saved.stops
@@ -3511,7 +3514,7 @@ final class LogDraftSession: ObservableObject {
     /// Whether anything has been entered (see `LogDraftRules.hasContent`).
     func hasContent(_ flow: FlowState) -> Bool {
         LogDraftRules.hasContent(title: flow.title, stopCount: flow.stops.count, date: flow.date,
-                                 startDate: startDate ?? flow.date, peopleChanged: peopleChanged(flow))
+                                 startDate: startDate ?? flow.date, peopleChanged: peopleChanged(flow), onlyMe: flow.onlyMe)
     }
 
     /// Lore put people on the night by itself (who joined your plan), or took those off again. On an

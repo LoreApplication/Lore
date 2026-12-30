@@ -100,16 +100,17 @@ public enum LogCloseAction: Equatable {
 
 public enum LogDraftRules {
     /// Whether anything has been entered on New night out: a name, a stop (and so any time, star
-    /// or photo, which all live on stops), who was there, or a date other than the one the screen opened with.
+    /// or photo, which all live on stops), who was there, Only me, or a date other than the one the screen
+    /// opened with.
     /// A name of only spaces or newlines doesn't count.
     public static func hasContent(title: String, stopCount: Int, date: String, startDate: String,
-                                  peopleChanged: Bool = false) -> Bool {
+                                  peopleChanged: Bool = false, onlyMe: Bool = false) -> Bool {
         if !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
-        if stopCount > 0 || peopleChanged { return true }
+        if stopCount > 0 || peopleChanged || onlyMe { return true }
         return date != startDate
     }
 
-    /// Whether closing would lose something. Not a new date alone: it's one tap to pick again.
+    /// Whether closing would lose something. Not a new date or Only me alone: it's one tap to pick again.
     public static func losesSomething(title: String, stopCount: Int, peopleChanged: Bool = false) -> Bool {
         hasContent(title: title, stopCount: stopCount, date: "", startDate: "", peopleChanged: peopleChanged)
     }

@@ -240,7 +240,7 @@ struct ContactPickRow: View {
                 Button(action: onFollow) {
                     Group {
                         if followBusy {
-                            ProgressView()
+                            LoreSpinner()
                         } else {
                             Text("Follow").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
                         }
@@ -259,7 +259,7 @@ struct ContactPickRow: View {
             }
         case .invite(let name):
             if inviteBusy {
-                ProgressView().minTapTarget(alignment: .leading)
+                LoreSpinner().minTapTarget(alignment: .leading)
             } else if !invited {
                 TextLinkButton(title: contactInviteTitle(name), action: onInvite)
                     .padding(.bottom, tapOverflow)

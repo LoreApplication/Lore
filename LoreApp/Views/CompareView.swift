@@ -109,6 +109,11 @@ struct CompareView: View {
     @State private var loadError: String? = nil
     /// Set by Share; presents the share sheet with the rendered comparison.
     @State private var sharing: SharedImage? = nil
+    /// A New Year's Eve's group pack, once it's ready with its pictures: its card takes the place of
+    /// "Our NYE, ranked", here and on the image. Nil: everything as it was.
+    @State private var pack: NYEPackData? = nil
+    @State private var packImages = NYEPackImages()
+    @State private var openPack: NYEPackData? = nil
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorScheme) private var colorScheme
 
@@ -117,7 +122,8 @@ struct CompareView: View {
 
     var body: some View {
         CompareLayout(title: title, subtitle: subtitle,
-                      shareTitle: ourNYEDate == nil ? "Share the comparison" : "Share the verdict",
+                      shareTitle: pack != nil ? NewYearsPack.send
+                          : ourNYEDate == nil ? "Share the comparison" : "Share the verdict",
                       onClose: { isPresented = false }, onShare: shareAction) {
             content
             rankYours
@@ -127,6 +133,9 @@ struct CompareView: View {
         .background(Theme.background.ignoresSafeArea())
         .task { await load() }
         .shareSheet($sharing)
+        .fullScreenCover(item: $openPack) { data in
+            NYEPackView(data: data, onOpened: { NYEPackStore().markOpened(data.id, userId: SupabaseAPI.shared.userId) })
+        }
     }
 
     /// The night's date when it shows as "Our NYE, ranked", else nil (the usual cards).
@@ -161,6 +170,10 @@ struct CompareView: View {
         } else if friends.isEmpty {
             Text("No one else has ranked this night yet. When a friend you tagged ranks it, you'll see both ranks here.")
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
+        } else if let pack {
+            NYEPackCard(data: pack, images: packImages)
+            TextLinkButton(title: NewYearsPack.openAgain) { openPack = pack }
+                .padding(.top, Theme.spaceSM)
         } else if let ourNYEDate {
             OurNYECard(sides: sides, nightDate: ourNYEDate)
         } else {
@@ -184,14 +197,30 @@ struct CompareView: View {
             let rows = try await fetch(sourceNightId)
             sides = compareSides(rows: compareSideRows(rows), myId: SupabaseAPI.shared.userId ?? "")
             loadError = nil
+            loading = false
+            await loadPack(rows)
         } catch {
             loadError = compareLoadFailedMessage(error)
         }
         loading = false
     }
 
+    /// Only in the January after a New Year's Eve (`NewYearsPack`); no answer leaves the usual card.
+    private func loadPack(_ rows: [SBCompareRow]) async {
+        guard let found = try? await NYEPackLoader.find(sourceNightId: sourceNightId, nightDate: ourNYEDate, rows: rows)
+        else {
+            pack = nil
+            return
+        }
+        let images = await NYEPackLoader.images(for: found)
+        guard !Task.isCancelled else { return }
+        packImages = images
+        pack = found
+    }
+
     @MainActor
     private func render() -> UIImage? {
+        if let pack { return NYEPackCard.image(data: pack, images: packImages, scale: displayScale) }
         let content = VStack(alignment: .leading, spacing: Theme.spaceMD) {
             Text(title).font(Theme.title).foregroundColor(Theme.text)
             if let ourNYEDate {

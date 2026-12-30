@@ -201,7 +201,7 @@ struct NightsView: View {
         }
         .overlay {
             if preparingShare {
-                ProgressView().padding(20).background(.ultraThinMaterial).cornerRadius(14)
+                LoreSpinner().padding(20).background(.ultraThinMaterial).cornerRadius(14)
             }
         }
         .sheet(item: Binding(

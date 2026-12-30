@@ -1140,7 +1140,7 @@ struct FriendProfileView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if model.busy {
-                ProgressView().padding(.top, Theme.spaceXS)
+                LoreSpinner().padding(.top, Theme.spaceXS)
             } else {
                 Button(action: { Task { await model.unblock() } }) {
                     Text("Unblock")

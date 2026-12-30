@@ -176,11 +176,25 @@ public enum WhatsNewCatalog {
                 WhatsNewFeature(symbol: "xmark.circle", headline: "Take a stop off",
                                 detail: "Logging a night, each stop has its own X, with Undo if you slip."),
             ]),
+        // Lore 1.0.2, a small New Year's update. The pack comes first: it's what the update is for.
+        WhatsNewRelease(
+            id: "lore-1.0.2",
+            version: "1.0.2",
+            title: "A New Year's Eve pack",
+            subtitle: "Something to open with your group, and two small changes.",
+            features: [
+                WhatsNewFeature(symbol: "sparkles", headline: "Open it together",
+                                detail: "When everyone adds New Year's Eve, your group gets a pack to open together."),
+                WhatsNewFeature(symbol: "photo.on.rectangle", headline: "Everyone's photos",
+                                detail: "Friends' photos show on nights you share."),
+                WhatsNewFeature(symbol: "pin", headline: "Keep your place",
+                                detail: "The feed stays put when you come back to it."),
+            ]),
     ]
 
     /// The 1.1 popup, still being written. NOT in `releases`, so no one can be shown it: the live
-    /// rules read only `releases`. Since 1.0.1 is registered, the `whats-new` screenshot screen
-    /// shows 1.0.1, not this draft.
+    /// rules read only `releases`. Since releases are registered, the `whats-new` screenshot screen
+    /// shows the newest one (1.0.2), not this draft.
     ///
     /// Its Lists highlights ("Your top 10, ranked", "Straight to the place") and its two 1.0.1
     /// highlights shipped in 1.0.1, and 1.0.1 now has its own popup. Before 1.1 ships, rewrite this
@@ -227,7 +241,7 @@ public enum WhatsNewCatalog {
                             detail: "A new #1 night gets the moment it deserves."),
         ])
 
-    /// What the screenshot screen and a Debug preview show: the newest registered release (1.0.1
+    /// What the screenshot screen and a Debug preview show: the newest registered release (1.0.2
     /// now), or `lore11Draft` if none is registered. Every highlight shows there, conditional ones too.
     public static var preview: WhatsNewRelease { releases.last ?? lore11Draft }
 

@@ -693,7 +693,6 @@ final class WhatsNewLore101Tests: XCTestCase {
         XCTAssertEqual(r?.features.map(\.headline), Self.headlines)
         XCTAssertTrue(r?.features.allSatisfy { $0.onlyIfLastSeenBelow == nil } ?? false,
                       "everyone coming from 1.0 sees all five")
-        XCTAssertEqual(WhatsNewCatalog.preview.id, "lore-1.0.1")
     }
 
     func testUpgradeFrom10ShowsItOnce() {
@@ -709,9 +708,9 @@ final class WhatsNewLore101Tests: XCTestCase {
         XCTAssertEqual(shown.release.appVersion?.description, "1.0.1")
         app("1.0.1").dismissed(shown, userId: existing)
         assertNothing("1.0.1", existing)
-        // Opening again, and a later patch, don't show it again.
+        // Opening again doesn't show it again, and 1.0.2 shows its own.
         assertNothing("1.0.1", existing)
-        assertNothing("1.0.2", existing)
+        XCTAssertEqual(app("1.0.2").check(userId: existing, gate: open)?.release.id, "lore-1.0.2")
     }
 
     func testUpgradeWaitsForACalmMomentAndStaysDue() {
@@ -732,5 +731,66 @@ final class WhatsNewLore101Tests: XCTestCase {
         // A tester who opened a 1.0.1 build before this popup was added.
         store.save(WhatsNewState(lastSeenVersion: "1.0.1"), userId: existing)
         assertNothing("1.0.1", existing)
+    }
+}
+
+// MARK: - 1.0.2
+
+/// 1.0.2 is a small update with a popup of its own, for the New Year's Eve pack.
+final class WhatsNewLore102Tests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suite: String!
+    private let person = "0de00000-0000-4000-8000-0000000000d1"
+    private let open = WhatsNewDecisionTests.open
+
+    override func setUp() {
+        super.setUp()
+        suite = "whats-new-102-tests-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        super.tearDown()
+    }
+
+    /// The shipped catalog, as the app builds its evaluator.
+    private func app(_ version: String) -> WhatsNewEvaluator {
+        WhatsNewEvaluator(store: WhatsNewStore(defaults: defaults), currentVersion: version)
+    }
+
+    func testCatalogRegisters102() {
+        let r = WhatsNewCatalog.releases.first { $0.id == "lore-1.0.2" }
+        XCTAssertEqual(r?.appVersion, AppVersion(1, 0, 2))
+        XCTAssertEqual(r?.title, "A New Year's Eve pack")
+        XCTAssertEqual(r?.features.map(\.detail), [
+            "When everyone adds New Year's Eve, your group gets a pack to open together.",
+            "Friends' photos show on nights you share.",
+            "The feed stays put when you come back to it.",
+        ])
+        XCTAssertTrue(r?.features.allSatisfy { $0.onlyIfLastSeenBelow == nil } ?? false)
+        XCTAssertEqual(WhatsNewCatalog.preview.id, "lore-1.0.2")
+    }
+
+    /// Coming from 1.0 too: only this one, never 1.0.1's after it.
+    func testUpgradeShowsItOnce() {
+        for from in ["1.0", "1.0.1"] {
+            defaults.removePersistentDomain(forName: suite)
+            WhatsNewStore(defaults: defaults).save(WhatsNewState(lastSeenVersion: from), userId: person)
+            app("1.0.2").recordVersion(userId: person)
+            guard let shown = app("1.0.2").check(userId: person, gate: open) else {
+                XCTFail("\(from) to 1.0.2 should show the popup")
+                continue
+            }
+            XCTAssertEqual(shown.release.id, "lore-1.0.2", from)
+            app("1.0.2").dismissed(shown, userId: person)
+            XCTAssertFalse(app("1.0.2").hasPending(userId: person), from)
+            XCTAssertNil(app("1.0.2").check(userId: person, gate: open), from)
+        }
+    }
+
+    func testFreshInstallOn102SeesNothing() {
+        app("1.0.2").recordVersion(userId: person)
+        XCTAssertNil(app("1.0.2").check(userId: person, gate: open))
     }
 }

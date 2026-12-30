@@ -81,7 +81,7 @@ struct ShareCardEditor: View {
                         .frame(width: 360 * 0.82, height: 640 * 0.82)
                         .overlay {
                             if photosAreComing {
-                                ProgressView().tint(Theme.accent)
+                                LoreSpinner().tint(Theme.accent)
                             } else if mainIsWaiting {
                                 waitingForMainNote
                             }
@@ -354,7 +354,7 @@ struct ShareCardEditor: View {
                         // The cover, kept as Main while it downloads again.
                         ZStack {
                             Theme.border
-                            ProgressView()
+                            LoreSpinner()
                         }
                     }
                 }
@@ -605,7 +605,7 @@ struct ShareCardEditor: View {
     private var libraryButtonLabel: some View {
         HStack(spacing: 6) {
             if importing {
-                ProgressView()
+                LoreSpinner()
             } else {
                 Image(systemName: "photo.on.rectangle")
                     .accessibilityHidden(true)
@@ -699,7 +699,7 @@ struct ShareCardEditor: View {
                         .font(.system(size: 16))
                         .foregroundColor(Theme.textSecondary)
                 } else {
-                    ProgressView()
+                    LoreSpinner()
                 }
             }
         }
@@ -977,7 +977,7 @@ struct ShareCardEditor: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if retryingCover {
-                ProgressView().tint(Theme.accent)
+                LoreSpinner().tint(Theme.accent)
             } else {
                 Button { coverRetryTaps += 1 } label: {
                     Text("Try again")

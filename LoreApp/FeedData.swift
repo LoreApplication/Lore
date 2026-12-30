@@ -49,6 +49,9 @@ struct FeedPost: Identifiable {
     let score: Double
     var stops: [FeedStop]
     var photoURLs: [String] = []
+    /// The others' photos of the same shared night (`SharedNightPhotos`). Shown after the night's own,
+    /// and never its cover, on its share card or counted as its owner's.
+    var friendPhotoURLs: [String] = []
     var tagged: [FeedTaggedFriend] = []
     let rankContext: String
     /// The server's comment count.
@@ -88,9 +91,15 @@ struct FeedPost: Identifiable {
     /// A night that exists on the server, so likes and comments can be saved against it.
     var isServerNight: Bool { ownerId != nil && SupabaseAPI.isServerNightId(id) }
 
-    /// Every photo of the night, each stop's in stop order then the whole-night ones, with the
-    /// cover first. What a friend's #1 hero and night cards show.
+    /// The night's photos to show: its own, cover first, then the others' from the same shared night.
     var photosCoverFirst: [String] {
+        let own = ownPhotosCoverFirst
+        return own + friendPhotoURLs.filter { !own.contains($0) }
+    }
+
+    /// Every photo its owner put on the night, each stop's in stop order then the whole-night ones,
+    /// with the cover first.
+    var ownPhotosCoverFirst: [String] {
         var all: [String] = []
         for stop in stops { all += stop.photoURLs }
         all += photoURLs
@@ -104,8 +113,19 @@ struct FeedPost: Identifiable {
 }
 
 extension Array where Element == FeedPost {
-    /// Every photo link on these cards, stop photos included.
-    var allPhotoURLs: [String] { flatMap { $0.stops.flatMap(\.photoURLs) + $0.photoURLs } }
+    /// Every photo link on these cards, stop photos and friends' included.
+    var allPhotoURLs: [String] { flatMap { $0.stops.flatMap(\.photoURLs) + $0.photoURLs + $0.friendPhotoURLs } }
+
+    /// Takes a blocked person's photos off the shared nights they were on, straight away. A photo's
+    /// path starts with who added it.
+    mutating func removeFriendPhotos(addedBy isBlocked: (String?) -> Bool) {
+        for i in indices where !self[i].friendPhotoURLs.isEmpty {
+            self[i].friendPhotoURLs.removeAll { url in
+                let path = StorageObjectRef.path(url, bucket: "night-photos")
+                return isBlocked(path?.split(separator: "/").first.map(String.init))
+            }
+        }
+    }
 
     /// Swaps photo links for newly signed ones, the cover's with them, and takes off photos
     /// Storage won't sign any more. Links it wasn't asked about stay, so cards that arrived while
@@ -113,6 +133,7 @@ extension Array where Element == FeedPost {
     mutating func replacePhotoURLs(_ links: SignedPhotoLinks) {
         for i in indices {
             self[i].photoURLs = links.links(for: self[i].photoURLs)
+            self[i].friendPhotoURLs = links.links(for: self[i].friendPhotoURLs)
             // The cover is found among the photos by its link, so it has to move with them.
             self[i].coverURL = self[i].coverURL.flatMap { links.link(for: $0) }
             for s in self[i].stops.indices {
@@ -164,6 +185,7 @@ extension SBNight {
                         rankContext: rankCtx,
                         comments: 0, ownerId: userId, nightDate: date, nightId: id)
         post.coverURL = cover?.url
+        post.friendPhotoURLs = friendPhotoURLs
         post.rankPosition = FriendRank.position(rankIndex: rankIndex)
         post.onlyMe = visibility == "private"
         return post

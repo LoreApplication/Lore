@@ -238,7 +238,7 @@ struct TextNightLinkButton: View {
             } label: {
                 HStack(spacing: Theme.spaceSM) {
                     if sharer.busy {
-                        ProgressView().accessibilityHidden(true)
+                        LoreSpinner().accessibilityHidden(true)
                     } else {
                         Image(systemName: "message").accessibilityHidden(true)
                     }
@@ -621,7 +621,7 @@ struct WhoSuggestionsView: View {
                 .opacity(sharer.busy ? 0.6 : 1)
             if sharer.busy {
                 HStack(spacing: 8) {
-                    ProgressView()
+                    LoreSpinner()
                     Text("Making the link…").font(Facelift.Fonts.label).foregroundColor(Facelift.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -1215,7 +1215,7 @@ struct WhoAddButton: View {
         Button(action: action) {
             Group {
                 if busy {
-                    ProgressView().tint(quiet ? Facelift.Colors.text : Facelift.Colors.background)
+                    LoreSpinner().tint(quiet ? Facelift.Colors.text : Facelift.Colors.background)
                 } else if done {
                     Image(systemName: "checkmark").font(.system(size: 16, weight: .heavy))
                 } else {

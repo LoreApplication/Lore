@@ -99,7 +99,7 @@ final class SeenAgainStore: ObservableObject {
             let entry = SeenAgainNight(id: night.id, ownerId: night.ownerId, nightDate: night.nightDate,
                                        isMine: night.isMine, wasThere: Self.tags(post, me),
                                        nightsTogether: together[night.ownerId.lowercased()] ?? 0,
-                                       photos: post.photosCoverFirst.count, news: news[id],
+                                       photos: post.ownPhotosCoverFirst.count, news: news[id],
                                        daysSinceSeen: marks[id]?.daysSince(day))
             nights.append(entry)
             nextLines[night.id] = SeenAgain.line(entry, day: day)
@@ -182,6 +182,6 @@ final class SeenAgainStore: ObservableObject {
         let known = counted.contains(post.id.lowercased())
         return SeenAgainCounts(comments: known ? post.comments : nil,
                                reactions: known ? max(0, post.likes - (post.likedByMe ? 1 : 0)) : nil,
-                               photos: post.photosCoverFirst.count)
+                               photos: post.ownPhotosCoverFirst.count)
     }
 }

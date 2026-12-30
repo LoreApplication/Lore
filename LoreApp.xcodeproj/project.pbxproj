@@ -54,6 +54,8 @@
 		CD448A122FF7504400395BE1 /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A0B2FF7504400395BE1 /* ShareSheet.swift */; };
 		A0B86EF5DE456C7ED4C8A051 /* CompareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95FC2A84A943C15F2E61649E /* CompareView.swift */; };
 		4E5945000000000000000001 /* NewYearsEveViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E5945000000000000000002 /* NewYearsEveViews.swift */; };
+		4E5945000000000000000003 /* NewYearsPackViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E5945000000000000000004 /* NewYearsPackViews.swift */; };
+		5449391F82330B39319FE7EA /* NYEPackOpening.swift in Sources */ = {isa = PBXBuildFile; fileRef = C42AFFDF4774CA4B2A22B050 /* NYEPackOpening.swift */; };
 		7C0C4FE473C5EFC834CE2E64 /* WeeklyRecapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35FD468A40BD89211F27FC56 /* WeeklyRecapView.swift */; };
 		5A746ABD509501083A18E91E /* ProfileV2Screenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */; };
 		5E1F00000000000000000A03 /* ProfileShelfScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */; };
@@ -308,6 +310,8 @@
 		CD448A0B2FF7504400395BE1 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
 		95FC2A84A943C15F2E61649E /* CompareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareView.swift; sourceTree = "<group>"; };
 		4E5945000000000000000002 /* NewYearsEveViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewYearsEveViews.swift; sourceTree = "<group>"; };
+		4E5945000000000000000004 /* NewYearsPackViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewYearsPackViews.swift; sourceTree = "<group>"; };
+		C42AFFDF4774CA4B2A22B050 /* NYEPackOpening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NYEPackOpening.swift; sourceTree = "<group>"; };
 		35FD468A40BD89211F27FC56 /* WeeklyRecapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyRecapView.swift; sourceTree = "<group>"; };
 		16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileV2Screenshots.swift; sourceTree = "<group>"; };
 		5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelfScreenshots.swift; sourceTree = "<group>"; };
@@ -590,6 +594,8 @@
 				CD448A0B2FF7504400395BE1 /* ShareSheet.swift */,
 				95FC2A84A943C15F2E61649E /* CompareView.swift */,
 				4E5945000000000000000002 /* NewYearsEveViews.swift */,
+				4E5945000000000000000004 /* NewYearsPackViews.swift */,
+				C42AFFDF4774CA4B2A22B050 /* NYEPackOpening.swift */,
 				35FD468A40BD89211F27FC56 /* WeeklyRecapView.swift */,
 				16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */,
 				5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */,
@@ -1067,6 +1073,8 @@
 				CD448A122FF7504400395BE1 /* ShareSheet.swift in Sources */,
 				A0B86EF5DE456C7ED4C8A051 /* CompareView.swift in Sources */,
 				4E5945000000000000000001 /* NewYearsEveViews.swift in Sources */,
+				4E5945000000000000000003 /* NewYearsPackViews.swift in Sources */,
+				5449391F82330B39319FE7EA /* NYEPackOpening.swift in Sources */,
 				7C0C4FE473C5EFC834CE2E64 /* WeeklyRecapView.swift in Sources */,
 				5A746ABD509501083A18E91E /* ProfileV2Screenshots.swift in Sources */,
 				5E1F00000000000000000A03 /* ProfileShelfScreenshots.swift in Sources */,
@@ -1258,10 +1266,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreAppUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -1275,10 +1283,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreAppUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -1350,7 +1358,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = LoreApp/LoreApp.entitlements;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreApp/Info.plist;
@@ -1370,7 +1378,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1385,7 +1393,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = LoreApp/LoreApp.entitlements;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreApp/Info.plist;
@@ -1405,7 +1413,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1469,10 +1477,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreAppTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -1487,10 +1495,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreAppTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -1507,7 +1515,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = LoreClip/LoreClip.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreClip/Info.plist;
@@ -1521,7 +1529,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp.Clip;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1537,7 +1545,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = LoreClip/LoreClip.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreClip/Info.plist;
@@ -1551,7 +1559,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp.Clip;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1565,7 +1573,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreShare/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
@@ -1575,7 +1583,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1590,7 +1598,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreShare/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
@@ -1600,7 +1608,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

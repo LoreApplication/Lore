@@ -783,7 +783,7 @@ struct ProfileV2Pill: View {
                     .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.text)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                if busy { ProgressView().scaleEffect(0.7) }
+                if busy { LoreSpinner().scaleEffect(0.7) }
             }
             .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
             .frame(maxWidth: .infinity, minHeight: Theme.minTarget)
@@ -1343,7 +1343,8 @@ struct FriendProfileV2Page: View {
         case .gallery:
             let photos = profileGallery(model.posts.map {
                 GalleryNight(nightId: $0.nightId ?? $0.id, date: $0.nightDate ?? "", title: $0.title,
-                             photoURLs: $0.photosCoverFirst)
+                             // Their own: a friend's photo isn't one of theirs.
+                             photoURLs: $0.ownPhotosCoverFirst)
             })
             ProfileGalleryView(photos: photos, isOwn: model.isMe,
                                onOpen: { openNight = ProfileV2NightID(value: $0.nightId) },

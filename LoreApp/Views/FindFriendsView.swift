@@ -68,7 +68,7 @@ struct FindFriendsView: View {
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .onChange(of: query) { _, q in runSearch(q) }
-                    if loading { ProgressView().scaleEffect(0.7).padding(.trailing, 10) }
+                    if loading { LoreSpinner().scaleEffect(0.7).padding(.trailing, 10) }
                 }
                 .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceMD).padding(.bottom, Theme.spaceMD)
 
@@ -159,7 +159,7 @@ struct FindFriendsView: View {
             Text("SUGGESTED FROM CONTACTS")
                 .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
             Spacer()
-            if syncing { ProgressView().scaleEffect(0.6) }
+            if syncing { LoreSpinner().scaleEffect(0.6) }
         }
         .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceXS)
 
@@ -280,7 +280,7 @@ struct FindFriendsView: View {
                         }
                     }
                     Spacer()
-                    if inviteBusy == Self.anyoneRow { ProgressView().scaleEffect(0.6) }
+                    if inviteBusy == Self.anyoneRow { LoreSpinner().scaleEffect(0.6) }
                 }
                 .contentShape(Rectangle())
             }
@@ -315,7 +315,7 @@ struct FindFriendsView: View {
                 }
                 Spacer()
                 if inviteBusy == contact.id {
-                    ProgressView().scaleEffect(0.6)
+                    LoreSpinner().scaleEffect(0.6)
                 } else {
                     Button(action: { invite(contact) }) {
                         Text(done ? "Invited" : "Invite")

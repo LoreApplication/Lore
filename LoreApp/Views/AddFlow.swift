@@ -929,7 +929,7 @@ struct LogNightView: View {
             if !flow.stops.isEmpty { addAStop }
             if drafting {
                 HStack(spacing: Theme.spaceSM) {
-                    ProgressView()
+                    LoreSpinner()
                     // Not "photos" when they're off: then it's from the calendar and the places Lore noticed.
                     Text(photoAccess == .allowed ? PhotoSuggestText.reading(date: flow.date)
                          : "Filling in \(PhotoSuggestText.day(flow.date))").lnMono(11.5).foregroundColor(LN.text2)
@@ -1325,11 +1325,10 @@ struct LogNightView: View {
             flow.title = model.title
             filled.title = model.title
         }
-        if model.onlyMe, !flow.onlyMe {
-            flow.onlyMe = true
-            filled.onlyMe = true
-        }
-        if filled.title != nil || filled.onlyMe { flow.filled = filled }
+        // Only me chosen on the morning draft is the person's, not Lore's, so it isn't in `filled`:
+        // another date keeps it.
+        if model.onlyMe { flow.onlyMe = true }
+        if filled.title != nil { flow.filled = filled }
         filledFrom[night] = FilledFrom(photoCount: model.stops.reduce(0) { $0 + $1.photoIds.count },
                                        eventTitle: model.stops.compactMap(\.eventTitle).first)
         dropPins(drafts)
@@ -2175,7 +2174,7 @@ struct WhoWasThereView: View {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 if matching {
                     HStack(spacing: Theme.spaceSM) {
-                        ProgressView()
+                        LoreSpinner()
                         Text("Checking who's on Lore…").font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -2440,7 +2439,7 @@ struct StopSearchField: View {
                             }
                         }
                     if searcher.isSearching {
-                        ProgressView().scaleEffect(0.7).padding(.trailing, 10)
+                        LoreSpinner().scaleEffect(0.7).padding(.trailing, 10)
                     }
                 }
                 if !name.trimmingCharacters(in: .whitespaces).isEmpty {

@@ -1399,7 +1399,8 @@ final class AutoDraftModel: ObservableObject {
         let typed = singleLineText(title)
         flow.title = typed.isEmpty ? suggestedTitle : typed
         flow.onlyMe = onlyMe
-        flow.filled = LogNightFill(night: nightDate, title: flow.title, onlyMe: onlyMe)
+        // Only me is the person's, never Lore's, so it isn't in `filled`: another date keeps it.
+        flow.filled = LogNightFill(night: nightDate, title: flow.title)
         for stop in kept {
             let subtype = stop.isPrivatePlace ? PrivatePlace.subtype : nil
             let spot = stop.savedSpot
@@ -1837,7 +1838,7 @@ struct NightDraftCard: View {
 
     private var drafting: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            ProgressView().accessibilityHidden(true)
+            LoreSpinner().accessibilityHidden(true)
             Text(Self.draftingTitle)
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)

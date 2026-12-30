@@ -1047,7 +1047,7 @@ struct AddPlaceSheet: View {
         AddStopSheet(stops: $stops, onDone: {})
             .disabled(lookingUp)
             .overlay {
-                if lookingUp { ProgressView().accessibilityLabel("Looking up the place") }
+                if lookingUp { LoreSpinner().accessibilityLabel("Looking up the place") }
             }
             .onChange(of: stops.map { "\($0.tmpId)|\($0.pending)" }) { _, _ in
                 guard !added, let place = Self.picked(from: stops, besides: known) else { return }
@@ -1328,7 +1328,7 @@ struct ImportPhotoPage: View {
                 } else if failed {
                     PhotoPagerView.couldNotLoad
                 } else {
-                    ProgressView()
+                    LoreSpinner()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1416,7 +1416,7 @@ struct ImportPlaceSearchSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if let searchField { searchField($found) } else { StopSearchField(stops: $found, city: city) }
                     if found.contains(where: \.pending) {
-                        ProgressView().frame(maxWidth: .infinity)
+                        LoreSpinner().frame(maxWidth: .infinity)
                             .accessibilityLabel("Looking up the place")
                     }
                 }

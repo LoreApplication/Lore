@@ -419,7 +419,7 @@ struct NightCommentsView: View {
                 ScreenWithActions {
                     VStack(alignment: .leading, spacing: 0) {
                         if loading {
-                            ProgressView()
+                            LoreSpinner()
                                 .frame(maxWidth: .infinity).padding(.vertical, 50)
                         } else if loadFailed {
                             loadFailedState

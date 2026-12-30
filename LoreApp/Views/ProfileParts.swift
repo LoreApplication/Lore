@@ -975,7 +975,7 @@ struct HeroNightCard: View {
                 Image(uiImage: shown).resizable().aspectRatio(contentMode: .fit)
             } else {
                 Rectangle().fill(Theme.surface).aspectRatio(Self.aspect, contentMode: .fit)
-                    .overlay(ProgressView())
+                    .overlay(LoreSpinner())
             }
         }
         .frame(maxWidth: .infinity)

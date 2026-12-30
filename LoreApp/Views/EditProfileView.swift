@@ -47,7 +47,7 @@ struct EditProfileView: View {
                                                bg: personFaceColor(SupabaseAPI.shared.userId ?? ""))
                                 }
                                 if status.showsSpinner {
-                                    ProgressView()
+                                    LoreSpinner()
                                         .frame(width: 92, height: 92)
                                         .background(Theme.scrim)
                                         .clipShape(Circle())
@@ -454,7 +454,7 @@ struct AvatarView: View {
                 AsyncImage(url: u) { phase in
                     switch phase {
                     case .success(let img): img.resizable().scaledToFill()
-                    case .empty: ProgressView()
+                    case .empty: LoreSpinner()
                     default: fallback
                     }
                 }
@@ -592,7 +592,7 @@ struct AvatarPhotoViewer: View {
                         .font(Theme.caption)
                         .foregroundStyle(.secondary)
                 default:
-                    ProgressView()
+                    LoreSpinner()
                 }
             }
         } else {

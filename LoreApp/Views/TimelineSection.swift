@@ -183,7 +183,7 @@ struct TimelineStopCard: View {
                                 .foregroundColor(Theme.text)
                                 .fixedSize(horizontal: false, vertical: true)
                             if stop.pending {
-                                ProgressView().scaleEffect(0.5)
+                                LoreSpinner().scaleEffect(0.5)
                             } else if let st = stop.subtype {
                                 Text(large ? st : "· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary)
                                     .fixedSize(horizontal: false, vertical: true)

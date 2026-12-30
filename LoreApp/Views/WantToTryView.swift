@@ -105,7 +105,7 @@ struct WantToTryView: View {
                     if !q.isEmpty { notice = nil; addError = nil }
                 }
             if searcher.isSearching || adding {
-                ProgressView().scaleEffect(0.7).padding(.trailing, 10)
+                LoreSpinner().scaleEffect(0.7).padding(.trailing, 10)
             }
         }
         .padding(.bottom, 8)
@@ -394,7 +394,7 @@ private struct WantToTryTile: View {
     @ViewBuilder
     private var options: some View {
         if busy {
-            ProgressView().scaleEffect(0.7)
+            LoreSpinner().scaleEffect(0.7)
                 .frame(width: 30, height: 30)
                 .background(Theme.surface)
                 .clipShape(Circle())
@@ -538,7 +538,7 @@ struct SaveToListButton: View {
         Button(action: save) {
             HStack(spacing: 4) {
                 if saving {
-                    ProgressView().scaleEffect(0.6).tint(foreground)
+                    LoreSpinner().scaleEffect(0.6).tint(foreground)
                         .frame(width: 14, height: 14)
                 } else {
                     Image(systemName: saved ? "bookmark.fill" : "bookmark")
@@ -649,7 +649,7 @@ struct SaveStopsMenu: View {
         } label: {
             Group {
                 if !saving.isEmpty {
-                    ProgressView().scaleEffect(0.6).tint(foreground)
+                    LoreSpinner().scaleEffect(0.6).tint(foreground)
                 } else {
                     Image(systemName: saved.isEmpty ? "bookmark" : "bookmark.fill")
                         .font(Theme.caption.weight(.semibold))

@@ -189,7 +189,7 @@ struct SettingsView: View {
                         }
                     }
             } else {
-                ProgressView()
+                LoreSpinner()
             }
         }
     }

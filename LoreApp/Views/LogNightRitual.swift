@@ -1270,7 +1270,7 @@ struct LNStopRow: View {
 
     @ViewBuilder private var status: some View {
         if stop.pending {
-            ProgressView().scaleEffect(0.8)
+            LoreSpinner().scaleEffect(0.8)
         } else if stop.bestGuess {
             Text(BestGuess.check).ln(13, .bold).foregroundColor(LN.ink)
                 .padding(.horizontal, 13).padding(.vertical, 3).frame(minHeight: 30)
@@ -1483,7 +1483,7 @@ struct LNPhotoSuggestions: View {
 
     private var reading: some View {
         HStack(spacing: Theme.spaceSM) {
-            ProgressView()
+            LoreSpinner()
             Text(PhotoSuggestText.reading(date: date)).lnMono(11.5).foregroundColor(LN.text2)
         }
         .frame(maxWidth: .infinity, minHeight: 44)

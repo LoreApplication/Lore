@@ -486,6 +486,10 @@ final class AppModel: ObservableObject {
             if StopPhotoUploads.shared.bringBack(ownerId: userId) {
                 StopPhotoUploads.shared.retryFailed(except: nightsNotYetSaved)
             }
+            // And its photos for friends' nights.
+            if SavedFriendPhoto.bringBack(owner: userId) {
+                Task { await FriendNightPhotos.shared.resume() }
+            }
             refreshEditConflicts()
             // Only now does `db` hold the server's library, so counts read from it are real.
             libraryLoaded = true

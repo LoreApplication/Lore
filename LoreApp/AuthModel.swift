@@ -759,7 +759,7 @@ final class AuthModel: ObservableObject {
         } else {
             StopPhotoUploads.shared.setAside(fallbackOwner: owner)
         }
-        // The ones on their way to a friend's night go with the session.
+        // The ones on their way to a friend's night stop. Those on the phone are set aside below.
         FriendNightPhotos.shared.removeAll()
         NightAddFinder.shared.removeAll()
         if !keepsDrafts {
@@ -794,8 +794,9 @@ final class AuthModel: ObservableObject {
         // Photos and avatars the image loader kept. The cache is large; don't leave this
         // account's photos for the next person.
         URLCache.shared.removeAllCachedResponses()
-        // The last library, feed, friends' nights and photos, kept for opening Lore offline.
-        OfflineCopies.clear()
+        // The last library, feed, friends' nights and photos, kept for opening Lore offline. Photos waiting
+        // for a friend's night are set aside for this account, as its stop photos are.
+        OfflineCopies.clear(deleted: forGood, owner: owner)
         // The feed's night photos that Explore's cards lead with.
         ExplorePhotoIndex.shared.clear()
         // The New Year's Eve pack: its friends' names, ranks and faces.

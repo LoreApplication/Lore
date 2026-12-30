@@ -159,6 +159,69 @@ final class LastNightReminderSchedulerTests: XCTestCase {
         XCTAssertEqual(LastNightReminderScheduler.debriefShownNight(defaults: defaults), "2026-12-04")
     }
 
+    // MARK: New Year's Eve
+
+    func testJanuaryFirstsReminderOpensWhatTheOrdinaryOneDoes() throws {
+        let request = LastNightReminderScheduler.makeNewYearsRequest(fire: local(2027, 1, 1, 11), calendar: calendar)
+        XCTAssertEqual(request.identifier, "lore.newYearsReminder")
+        XCTAssertEqual(request.content.title, "Out last night?")
+        XCTAssertEqual(request.content.body, "Add your New Year's Eve. Something special is waiting.")
+        XCTAssertEqual(PushRoute(userInfo: request.content.userInfo), .logLastNight(nightDate: "2026-12-31"))
+        let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertFalse(trigger.repeats)
+        XCTAssertEqual(trigger.dateComponents.year, 2027)
+        XCTAssertEqual(trigger.dateComponents.month, 1)
+        XCTAssertEqual(trigger.dateComponents.day, 1)
+        XCTAssertEqual(trigger.dateComponents.hour, 11)
+        XCTAssertEqual(EveningNudgeScheduler.lorePush(identifier: request.identifier, userInfo: request.content.userInfo,
+                                                      date: local(2027, 1, 1, 11)),
+                       LorePush(kind: .lastNightReminder, fireDate: local(2027, 1, 1, 11), nightDate: "2026-12-31"))
+    }
+
+    /// Never two that morning: the ordinary reminder isn't built for New Year's Eve, at any hour.
+    func testTheOrdinaryReminderLeavesNewYearsEveAlone() {
+        for now in [local(2026, 12, 31, 18), local(2026, 12, 31, 23), local(2027, 1, 1, 1), local(2027, 1, 1, 5)] {
+            XCTAssertNil(LastNightReminderScheduler.makeRequest(now: now, calendar: calendar, loggedNightDates: []))
+        }
+        for now in [local(2026, 12, 30, 22), local(2027, 1, 1, 20)] {
+            XCTAssertNotNil(LastNightReminderScheduler.makeRequest(now: now, calendar: calendar, loggedNightDates: []))
+        }
+    }
+
+    /// Logging that night, and log out (an account switch), drop January 1's too. Its record says so:
+    /// it goes when the notification does. A year far ahead, so it is always still to come.
+    func testLoggingTheNightAndLogOutDropIt() {
+        let id = LastNightReminderScheduler.newYearsIdentifier
+        func set() { LocalPushLog.record(id: id, fireDate: local(2037, 1, 1, 11), nightDate: "2036-12-31") }
+        defer { LocalPushLog.clear(id: id) }
+        set()
+        LastNightReminderScheduler.nightLogged(date: "2036-12-30", now: local(2036, 12, 30, 22), calendar: calendar)
+        XCTAssertNotNil(LocalPushLog.entry(id: id))
+        LastNightReminderScheduler.nightLogged(date: "2036-12-31", now: local(2036, 12, 31, 22), calendar: calendar)
+        XCTAssertNil(LocalPushLog.entry(id: id))
+        set()
+        LastNightReminderScheduler.cancel()
+        XCTAssertNil(LocalPushLog.entry(id: id))
+    }
+
+    /// The badge goes by the evening a night is about, as the card in the feed does.
+    @MainActor
+    func testNewYearsBadgeFromTheNightsOnThePhone() throws {
+        let suite = "LastNightReminderSchedulerTests.badge"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func earns(_ date: String, _ loggedAt: Date?) -> Bool {
+            ProfileView.earnsNewYearsBadge([night("2026-12-04", loggedAt: nil), night(date, loggedAt: loggedAt)],
+                                           calendar: calendar, defaults: defaults)
+        }
+        XCTAssertTrue(earns("2026-12-31", local(2027, 1, 1, 12)))
+        XCTAssertTrue(earns("2026-12-31", nil))
+        XCTAssertTrue(earns("2027-01-01", local(2027, 1, 1, 1)), "logged after midnight")
+        XCTAssertFalse(earns("2027-01-01", local(2027, 1, 1, 22)))
+        XCTAssertFalse(earns("2026-12-31", local(2026, 12, 31, 2)), "the night of the 30th")
+        XCTAssertFalse(earns("2025-12-31", nil))
+    }
+
     private func night(_ date: String, loggedAt: Date?) -> Evening {
         Evening(id: UUID().uuidString, title: "", person: "", date: date, stopIds: [], loggedAt: loggedAt)
     }

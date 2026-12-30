@@ -177,7 +177,8 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - **Evening photo nudge** (Noah and Ben, Dec 2026: "the evening photo nudge is the day's one push"). On a night you're likely out (a calendar plan at a place, one of your usual nights, or with Always location you've settled in somewhere after 9 PM), one local notification between 7 PM and midnight points you to your phone's Camera; Lore pulls the photos in the morning after through the morning draft. How it fits the one-push rule (`OnePushADay` in LoreCore):
   - It counts as that day's one push: it isn't set on a calendar day another Lore notification went off or is set to (this morning's "Out last night?", or a friend's push still in Notification Center), and one already set steps aside when a push from the server arrives while Lore is open.
   - One a night, and the night's only push: after a nudged night, the next morning's "Out last night?" doesn't fire. Opening Lore the morning after still brings the night's draft. So no calendar day ever gets two pushes from Lore, and no night gets two either.
-  - It never names a place ("Settled in somewhere good?", never the venue), never mentions other people, streaks or missing out, and never comes after midnight.
+  - New Year's Eve gets both (Noah, Dec 30, 2026): the photo nudge that evening, and "Out last night?" on January 1, set ahead of time (`NewYearsReminder`).
+  - It never names a place ("Out somewhere good?", never the venue), never mentions other people, streaks or missing out, and never comes after midnight.
   - One-tap mute: "Turn off photo nudges" on the notification itself, and Settings → Privacy and notifications → Photo nudges.
   - Known gap: a friend's or tag push the server sends after the nudge is set, while Lore is closed, can't move the nudge; the server-side daily cap (the `push_log` cap) closes it.
 - Never "you haven't logged in X days", never a count of days away, and no "we miss you".

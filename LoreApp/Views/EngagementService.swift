@@ -519,21 +519,8 @@ extension LastNightReminderScheduler {
     /// Notification Center): it was today's ask.
     static func reminderDelivered(forNight nightDate: String) async -> Bool {
         let delivered = await UNUserNotificationCenter.current().deliveredNotifications()
-        return delivered.contains { $0.request.identifier == Self.identifier
+        return delivered.contains { Self.identifiers.contains($0.request.identifier)
             && Self.covers($0.request.content.userInfo, nightDates: [nightDate]) }
-    }
-
-    /// "Were you out?" is asking about `nightDate` in the feed: its pending reminder is dropped,
-    /// so there is never a second ask that day.
-    static func dropPendingReminder(forNight nightDate: String) {
-        let id = Self.identifier
-        LocalPushLog.clearIfNotFired(id: id, nightDates: [nightDate])
-        let center = UNUserNotificationCenter.current()
-        center.getPendingNotificationRequests { requests in
-            if requests.contains(where: { $0.identifier == id && Self.covers($0.content.userInfo, nightDates: [nightDate]) }) {
-                center.removePendingNotificationRequests(withIdentifiers: [id])
-            }
-        }
     }
 }
 

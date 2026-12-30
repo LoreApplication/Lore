@@ -43,8 +43,16 @@ struct NewYearsEvePromptStore {
     }
 }
 
-/// The card at the top of the feed from January 1 to 7. It sits in the feed, not over it, so a
-/// quiet night can simply be scrolled past.
+/// The night New Year's Eve is drawn on: the card in the feed and the badge. Dark in light mode too.
+enum NYENight {
+    static let cream = PermStyle.hexColor(0xF3EEE6)
+    static let muted = PermStyle.hexColor(0xCFC7BC)
+    static let sky = LinearGradient(colors: [PermStyle.hexColor(0x0D0B1C), PermStyle.hexColor(0x1B1420)],
+                                    startPoint: .top, endPoint: .bottom)
+}
+
+/// The card at the top of the feed from January 1 to 7, in the pack's night look. It sits in the
+/// feed, not over it, so a quiet night can simply be scrolled past.
 struct NewYearsEvePromptCard: View {
     static let title = NewYearsEvePromptCopy.title
 
@@ -52,29 +60,37 @@ struct NewYearsEvePromptCard: View {
     let onLog: () -> Void
     let onRegularNight: () -> Void
     let onDismiss: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            HStack(alignment: .center, spacing: Theme.spaceSM) {
-                Text(NewYearsEvePromptCopy.overline)
-                    .font(Theme.caption).bold().foregroundColor(Theme.accent)
-                Spacer(minLength: Theme.spaceSM)
+            HStack(alignment: .top, spacing: Theme.spaceMD) {
+                // The words need the whole width at the largest text sizes.
+                if !typeSize.isAccessibilitySize {
+                    NYEEmblem().frame(width: 64, height: 64).padding(.top, Theme.spaceMD)
+                }
+                VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                    Text(NewYearsEvePromptCopy.overline)
+                        .font(Theme.caption).bold().foregroundColor(NYEFoil.pale)
+                    Text(NewYearsEvePromptCopy.title(now: now, calendar: .current))
+                        .font(Theme.title).foregroundColor(NYENight.cream)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .padding(.top, Theme.spaceMD)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
                         .font(Theme.caption).fontWeight(.semibold)
-                        .foregroundColor(Theme.textSecondary)
+                        .foregroundColor(NYENight.muted)
                         // The glyph lines up with the card's padding; the tap area is 44pt.
                         .frame(width: 44, height: 44, alignment: .trailing)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Dismiss")
             }
-            Text(NewYearsEvePromptCopy.title(now: now, calendar: .current))
-                .font(Theme.title).foregroundColor(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            Text(NewYearsEvePromptCopy.message)
-                .font(Theme.body).foregroundColor(Theme.text)
+            Text(NewYearsEvePromptCopy.message(now: now, calendar: .current))
+                .font(Theme.body).foregroundColor(NYENight.muted)
                 .fixedSize(horizontal: false, vertical: true)
             PrimaryButton(title: NewYearsEvePromptCopy.logAction, action: onLog)
                 .padding(.top, Theme.spaceXS)
@@ -85,9 +101,49 @@ struct NewYearsEvePromptCard: View {
             }
         }
         .padding(.horizontal, Theme.spaceLG)
-        .padding(.vertical, Theme.spaceSM)
-        .background(Theme.accentWash)
+        .padding(.top, Theme.spaceXS)
+        .padding(.bottom, Theme.spaceMD)
+        .background(NYENight.sky)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous).strokeBorder(NYEFoil.rim, lineWidth: 1))
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+// MARK: - The badge
+
+/// The New Year's Eve 2026 badge's medal (`NewYearsBadge`), the size of the others. Decoration:
+/// whoever shows it says what it is.
+struct NYEBadgeMedal: View {
+    @ScaledMetric(relativeTo: .title3) private var size: CGFloat = 48
+
+    var body: some View {
+        NYEEmblem(showsMinutes: false)
+            .padding(size * 0.08)
+            .frame(width: size, height: size)
+            .background(NYENight.sky, in: Circle())
+            .accessibilityHidden(true)
+    }
+}
+
+/// The badge in the sheet of every badge, across the top: the medal, its name and what it's for.
+struct NYEBadgeTile: View {
+    var body: some View {
+        VStack(spacing: Theme.spaceXS) {
+            NYEBadgeMedal().padding(.bottom, Theme.spaceXS)
+            Text(NewYearsBadge.name)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+            Text(NewYearsBadge.line)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .padding(Theme.spaceMD)
+        .background(Theme.surface)
         .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 }
 

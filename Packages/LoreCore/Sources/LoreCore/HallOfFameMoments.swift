@@ -149,10 +149,8 @@ public enum OnThisDay {
     public static let openNight = "Open the night"
     /// VoiceOver for the photo stack.
     public static let photosHint = "Tap to see the next photo"
-    /// The one-tap mute, on the notification and in Settings.
+    /// The one-tap action on a notification delivered earlier.
     public static let turnOffAction = "Turn off On this day"
-    public static let settingsTitle = "On this day"
-    public static let settingsFooter = "On this day no longer sends a note. Nights from a year ago still show in your feed."
 
     /// The names in a night's typed "with", without "you", "me" and the like, and without counts
     /// ("2 more"): "Sam and Maya" gives ["Sam", "Maya"].

@@ -1,6 +1,6 @@
 # Push notifications
 
-Lore notifies you when someone follows you, when you are tagged in a night, when someone on a night you were on ranks it, and when a night's verdict is waiting on you. A push goes out only when there's something for you to do, plus "followed you". A friend logging a night, the nightly "added to" digest, and On this day stay in the app.
+Lore notifies you when someone follows you, when you are tagged in a night, when someone on a night you were on ranks it, and when a night's verdict is waiting on you. A push goes out only when there's something for you to do, plus "followed you". A friend logging a night, the nightly "added to" digest, and On this day stay in the app. Settings has no On this day switch: Lore no longer sends that notification, and the "A year ago tonight" page and the On this day feed card are still in the app.
 
 **Status (Dec 9, 2026):** everything is built and on `main`, except the two things that need Noah: the Apple key and the secrets. Specifically:
 - `device_tokens`, `register_device_token`, `push_targets_for_night` and `push_targets_for_tag` are applied.

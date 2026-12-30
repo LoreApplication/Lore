@@ -95,13 +95,22 @@ final class NewYearsEveTests: XCTestCase {
         XCTAssertEqual(prompt("2026-12-30", loggedAt: nil), "2026-12-31")
     }
 
-    /// Once the prompt has had the morning, that night's "Out last night?" reminder isn't set again.
+    /// Once the prompt has had the morning, that night's reminder isn't set again. New Year's Eve has
+    /// its own (`NewYearsReminder`); the ordinary one leaves that night alone, asked about or not.
     func testNoReminderOnceThePromptHasAsked() {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "America/New_York")!
-        let oneAM = cal.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 1))!
-        XCTAssertNotNil(LastNightReminderScheduler.makeRequest(now: oneAM, calendar: cal, loggedNightDates: []))
-        XCTAssertNil(LastNightReminderScheduler.makeRequest(now: oneAM, calendar: cal, loggedNightDates: [],
+        func at(_ hour: Int) -> Date {
+            cal.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: hour))!
+        }
+        func decide(asked: Set<String>, pending: Date? = nil) -> NewYearsReminder.Decision {
+            NewYearsReminder.decide(now: at(1), calendar: cal, allowed: true, doneNights: asked, pending: pending)
+        }
+        XCTAssertEqual(decide(asked: []), .set(at(11)))
+        XCTAssertEqual(decide(asked: ["2026-12-31"]), .remove)
+        XCTAssertEqual(decide(asked: ["2026-12-31"], pending: at(11)), .remove)
+        XCTAssertNil(LastNightReminderScheduler.makeRequest(now: at(1), calendar: cal, loggedNightDates: []))
+        XCTAssertNil(LastNightReminderScheduler.makeRequest(now: at(1), calendar: cal, loggedNightDates: [],
                                                             debriefShownNight: "2026-12-31"))
     }
 

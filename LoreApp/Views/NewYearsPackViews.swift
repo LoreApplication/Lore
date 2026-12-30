@@ -254,6 +254,16 @@ final class NYEPackFeed: ObservableObject {
         show(nil)
     }
 
+    /// Logged out: nothing of this account's is left for the next one.
+    func clear() {
+        open = nil
+        ready = nil
+        opened = false
+        popupHeight = 0
+        asked = 0
+        answered = nil
+    }
+
     private func show(_ data: NYEPackData?) {
         let wasOpened = data.map { NYEPackStore().isOpened($0.id, userId: SupabaseAPI.shared.userId) } ?? false
         guard data != ready || wasOpened != opened else { return }
@@ -981,6 +991,8 @@ struct NYEPackView: View {
 
     private func openPack() {
         guard !torn else { return }
+        // A replay about to start on its own: this tap is it.
+        opening?.cancel()
         opening = Task { @MainActor in
             if still { await fadeOpen() } else { await playOpen() }
         }

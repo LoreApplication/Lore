@@ -732,6 +732,8 @@ final class AuthModel: ObservableObject {
         URLCache.shared.removeAllCachedResponses()
         // The feed's night photos that Explore's cards lead with.
         ExplorePhotoIndex.shared.clear()
+        // The New Year's Eve pack in the feed.
+        NYEPackFeed.shared.clear()
         // The feed's nights that Explore's week sections read.
         WeekNightIndex.shared.clear()
         // Friends' nights and photos kept for the place pages and Lists.

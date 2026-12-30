@@ -241,7 +241,8 @@ final class ActivityPromptsModel: ObservableObject {
         input.answered = store.answered(me).subtracting(settled.keys)
         input.firstShown = store.firstShown(me)
         input.copied = Set(RankedCopies.all.keys).subtracting(settled.keys.map { String($0.dropFirst("were:".count)) })
-        items = ActivityPrompts.build(input, now: now(), calendar: calendar)
+        let built = ActivityPrompts.build(input, now: now(), calendar: calendar)
+        arriveCalmly { items = built }
     }
 
     private static func places(_ stops: [(name: String, subtype: String?, kind: String?, lat: Double?, lng: Double?, time: Int?)])

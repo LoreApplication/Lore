@@ -3326,12 +3326,12 @@ struct RootView: View {
     /// Shows a line over the feed for two seconds, as Explore does. A newer one takes its place.
     private func showFeedToast(_ text: String, seconds: Double = 2) {
         let turn = feedToastTurn.begin(text)
-        withAnimation(.easeOut(duration: 0.3)) { feedToast = text }
+        withAnimation(Facelift.Motion.quick) { feedToast = text }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard feedToastTurn.isCurrent(turn) else { return }
             feedToastTurn.finish(turn)
-            withAnimation(.easeOut(duration: 0.3)) { feedToast = nil }
+            withAnimation(Facelift.Motion.quick) { feedToast = nil }
         }
     }
 
@@ -4245,7 +4245,7 @@ struct RootView: View {
         case .firstNight:
             LogNightCardStore().closeInvitation(on: today)
         }
-        withAnimation(.easeOut(duration: 0.2)) { logCardSkips += 1 }
+        withAnimation(Facelift.Motion.quick) { logCardSkips += 1 }
     }
 
     /// The morning draft for `night`, on the phone's own sources. Its guesses prefer your logged

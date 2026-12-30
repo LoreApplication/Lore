@@ -256,7 +256,7 @@ struct PeopleTabView<ListContent: View>: View {
                                             FaceliftHaptics.play(.open)
                                             select(row.id)
                                         },
-                                        onMore: { FaceliftHaptics.selection(); withAnimation(.easeInOut(duration: 0.2)) { mode = .list } },
+                                        onMore: { FaceliftHaptics.selection(); withAnimation(Facelift.Motion.quick) { mode = .list } },
                                         onPrivate: {})
                     }
                     .frame(width: CGFloat(w))
@@ -295,7 +295,7 @@ struct PeopleTabView<ListContent: View>: View {
                                                 FaceliftHaptics.play(.open)
                                                 select(row.id)
                                             },
-                                            onMore: { FaceliftHaptics.selection(); withAnimation(.easeInOut(duration: 0.2)) { mode = .list } },
+                                            onMore: { FaceliftHaptics.selection(); withAnimation(Facelift.Motion.quick) { mode = .list } },
                                             onPrivate: {
                                                 FaceliftHaptics.play(.open)
                                                 select(Self.privateBubbleId)
@@ -546,7 +546,7 @@ struct PeopleWebCanvas: View {
         .accessibilityElement(children: .contain)
         .onAppear {
             appeared = true
-            guard !reduceMotion, !MotionEnv.still else { return }
+            guard !reduceMotion, !MotionEnv.still, !MotionEnv.savesPower else { return }
             withAnimation(.easeInOut(duration: 5).repeatForever(autoreverses: true)) { breathing = true }
         }
     }
@@ -721,7 +721,7 @@ struct PeopleWebCanvas: View {
                     .frame(width: CGFloat(input.width) + 4, height: CGFloat(input.height))
                     .position(x: snapped(node.center).x + CGFloat(spot.dx), y: snapped(node.center).y + CGFloat(spot.dy))
                     .opacity(spot.hidden ? 0 : 1)
-                    .animation(.easeInOut(duration: 0.25), value: spot.hidden)
+                    .animation(Facelift.Motion.quick, value: spot.hidden)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }

@@ -1059,7 +1059,7 @@ struct LogNightView: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: confirmDiscard)
+        .animation(Facelift.Motion.quick, value: confirmDiscard)
         .sheet(item: $sheet) { which in sheetView(which) }
         .onAppear {
             // Morning debrief's date, then a saved draft (which wins) on an empty new night.

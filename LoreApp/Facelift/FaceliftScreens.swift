@@ -132,7 +132,7 @@ struct ShimmerText: View {
     let text: String
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.faceliftReduceMotion) private var reduceOverride
-    private var reduceMotion: Bool { reduceOverride ?? systemReduceMotion }
+    private var reduceMotion: Bool { reduceOverride ?? (systemReduceMotion || MotionEnv.savesPower) }
 
     /// The band's place at `time`: moving, or at rest with Reduce Motion.
     static func phase(at time: TimeInterval, reduceMotion: Bool) -> Double {
@@ -152,7 +152,7 @@ struct ShimmerText: View {
 struct FaceliftSheen: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.faceliftReduceMotion) private var reduceOverride
-    private var reduceMotion: Bool { reduceOverride ?? systemReduceMotion }
+    private var reduceMotion: Bool { reduceOverride ?? (systemReduceMotion || MotionEnv.savesPower) }
     @State private var start = Date()
 
     /// The sheen is drawn only with motion allowed.

@@ -66,7 +66,8 @@ final class NightSkyV4AppTests: XCTestCase {
     /// between the header and the tab bar, give or take the gap.
     func testAboutTwoCardsFitOnAPhone() {
         XCTAssertLessThan(fit(post()).height, 370)
-        XCTAssertLessThan(fit(post(photos: [])).height, 340)
+        // With no photo the route leads, under a strip of sky for the stars, as tall as a photo.
+        XCTAssertLessThan(fit(post(photos: [])).height, 370)
         // Hall of Fame is one line on the card, and the whole line with its faces on the page.
         var marked = post()
         marked.hallOfFame = true
@@ -74,7 +75,7 @@ final class NightSkyV4AppTests: XCTestCase {
         XCTAssertGreaterThan(fit(marked).height, fit(post()).height)
     }
 
-    /// One, five and forty stars, on the card and on the page: they fit, and a card with none is as it was.
+    /// One, five and forty stars, on the card and on the page: they fit, and the card is as tall as with none.
     func testTheStarsFitTheCardAndThePage() throws {
         func night(_ count: Int) -> FeedPost {
             var night = post()
@@ -88,7 +89,8 @@ final class NightSkyV4AppTests: XCTestCase {
                 let size = fit(night(count), text)
                 XCTAssertLessThanOrEqual(size.width, cardWidth + 1, "\(count) at \(text)")
             }
-            XCTAssertLessThan(fit(night(count)).height - fit(post()).height, 220, "\(count)")
+            // They sit over the photo: the feed never moves when they come in.
+            XCTAssertEqual(fit(night(count)).height, fit(post()).height, accuracy: 0.5, "\(count)")
             for scheme in [ColorScheme.light, .dark] {
                 let card = FeedPostCard(post: .constant(night(count))).environment(\.colorScheme, scheme).frame(width: 393)
                 XCTAssertNotNil(ImageRenderer(content: card).uiImage, "\(count)")
@@ -100,6 +102,17 @@ final class NightSkyV4AppTests: XCTestCase {
         }
         let labels = try spokenOnCard(night(2))
         XCTAssertTrue(labels.contains("Alexandra 0: Shooting star. Alexandra 1: North Star."), "\(labels)")
+    }
+
+    /// A night's page opens with the stars it was last seen with, so they don't push it down.
+    func testTheLastStarsReadAreRemembered() {
+        let id = "0de00000-0000-4000-8000-0000000000F1"
+        let star = NightReaction(userId: "ava", name: "Ava", kind: .planet)
+        XCTAssertEqual(ReactionWrites.shared.remembered(id), [])
+        ReactionWrites.shared.remember([star], on: id)
+        XCTAssertEqual(ReactionWrites.shared.remembered(id.lowercased()), [star])
+        ReactionWrites.shared.remember([], on: id)
+        XCTAssertEqual(ReactionWrites.shared.remembered(id), [])
     }
 
     private func spokenOnCard(_ night: FeedPost) throws -> [String] {

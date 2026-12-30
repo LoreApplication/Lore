@@ -307,7 +307,7 @@ struct EditNightView: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: confirmDiscard)
+        .animation(Facelift.Motion.quick, value: confirmDiscard)
         .sheet(item: $rerank, onDismiss: rankNextNewStop) { target in
             RerankView(target: target, model: model,
                        isPresented: Binding(

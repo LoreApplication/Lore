@@ -11,6 +11,19 @@ final class ReactionWrites {
     static let shared = ReactionWrites()
     private var ledger = WriteLedger<String>()
 
+    /// The stars last read for each night by whoever is signed in, so its page opens with them.
+    private var read: (by: String?, stars: [String: [NightReaction]]) = (nil, [:])
+
+    func remember(_ stars: [NightReaction], on nightId: String) {
+        let me = SupabaseAPI.shared.userId
+        if read.by != me { read = (me, [:]) }
+        read.stars[nightId.lowercased()] = stars
+    }
+
+    func remembered(_ nightId: String) -> [NightReaction] {
+        read.by == SupabaseAPI.shared.userId ? read.stars[nightId.lowercased()] ?? [] : []
+    }
+
     /// False when this night already has a write out: the tap is ignored.
     func begin(_ nightId: String) -> Bool { ledger.begin(nightId.lowercased()) }
     func end(_ nightId: String) { ledger.end(nightId.lowercased()) }
@@ -62,6 +75,7 @@ extension Array where Element == FeedPost {
                ReactionWrites.shared.isCurrent(stamps, for: key) {
                 self[i].reactions = reactions[key] ?? []
                 self[i].myReaction = self[i].reactions.first { $0.userId.lowercased() == me }?.kind
+                ReactionWrites.shared.remember(self[i].reactions, on: key)
             }
             if let flags { self[i].hallOfFame = flags.contains(key) }
             if let people { self[i].hallOfFamePeople = people[key] ?? [] }
@@ -90,6 +104,8 @@ extension Array where Element == FeedPost {
 struct NightSocialRow<Trailing: View>: View {
     @Binding var post: FeedPost
     @Binding var pick: StarPick
+    /// On a card: who reacted goes on the buttons' own row, so it can come late and nothing moves.
+    var compact = false
     @ViewBuilder let trailing: () -> Trailing
     @State private var saving = false
     @State private var saveFailed = false
@@ -107,6 +123,9 @@ struct NightSocialRow<Trailing: View>: View {
                     reactButton
                     commentsButton
                 }
+                if onRow {
+                    whoReacted.frame(minHeight: 44)
+                }
                 Spacer(minLength: 0)
                 trailing()
             }
@@ -115,7 +134,7 @@ struct NightSocialRow<Trailing: View>: View {
                     .padding(.trailing, Theme.spaceSM)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .topLeading)))
             }
-            whoReacted
+            if !onRow { whoReacted }
             if saveFailed {
                 Text(Reactions.saveFailed)
                     .font(Theme.meta).foregroundColor(Theme.textSecondary)
@@ -126,6 +145,8 @@ struct NightSocialRow<Trailing: View>: View {
             NightCommentsView(post: $post, isPresented: $showComments)
         }
     }
+
+    private var onRow: Bool { compact && !typeSize.isAccessibilitySize }
 
     private var reactButton: some View {
         Button {
@@ -159,7 +180,7 @@ struct NightSocialRow<Trailing: View>: View {
                 Image(systemName: "bubble.left")
                 if post.comments > 0 {
                     Text("\(post.comments)")
-                } else if post.myReaction == nil, !typeSize.isAccessibilitySize {
+                } else if post.myReaction == nil, !typeSize.isAccessibilitySize, !(onRow && !post.stars.isEmpty) {
                     Text(Reactions.comment).font(Theme.caption.weight(.semibold)).lineLimit(1)
                 }
             }
@@ -183,10 +204,12 @@ struct NightSocialRow<Trailing: View>: View {
                         AvatarView(url: tapped.avatarURL, initial: String(tapped.name.prefix(1)).uppercased(), size: 24,
                                    bg: personFaceColor(tapped.userId))
                         Text(tapped.name).fontWeight(.semibold).foregroundColor(Theme.text)
+                            .lineLimit(onRow ? 1 : nil)
                         StarIcon(kind: tapped.kind, size: 28)
                     }
                 } else {
                     Text(line).foregroundColor(Theme.textSecondary)
+                        .lineLimit(onRow ? 1 : nil)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -251,6 +274,7 @@ struct NightSocialRow<Trailing: View>: View {
         if let kind { post.reactions.insert(NightReaction(userId: me, name: "You", kind: kind), at: 0) }
         post.myReaction = kind
         post.likedByMe = kind != nil
+        ReactionWrites.shared.remember(post.reactions, on: post.id)
     }
 }
 

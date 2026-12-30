@@ -92,6 +92,8 @@ struct FeedView: View {
     /// Whether people you might know, and who reacted to what, have been asked for.
     @State private var suggestionsKnown = false
     @State private var reactionsKnown = false
+    /// The first page's nights that came with theirs (`addMarks`): not asked for twice.
+    @State private var cameWithMarks: Set<String> = []
     /// The week whose recap was closed here, and your week in numbers, open from it.
     @State private var closedRecap: String? = nil
     @State private var showWeekNumbers = false
@@ -740,11 +742,19 @@ struct FeedView: View {
                 })
             guard gen == generation else { return }
             let previous = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            posts = nights.map { night in
+            var page = nights.map { night in
                 var post = night.toFeedPost()
                 if let old = previous[post.id] { post.keepSocial(of: old) }
                 return post
             }
+            // The first page waits a moment for its stars and Hall of Fame lines, so its cards don't
+            // grow once they're on screen. Slower than that, they come in on their own.
+            if previous.isEmpty || showsSaved {
+                let known = await Self.addMarks(to: &page, within: Self.marksWait)
+                guard gen == generation else { return }
+                cameWithMarks = known
+            }
+            posts = page
             followedIds = ids
             onFollowing(ids.count)
             showsSaved = false
@@ -828,6 +838,8 @@ struct FeedView: View {
             reactionsKnown = true
             settleMix()
         }
+        let ids = ids.filter { !cameWithMarks.contains($0) }
+        cameWithMarks = []
         guard !ids.isEmpty else { return }
         let api = SupabaseAPI.shared
         let mineBefore = Dictionary(posts.map { ($0.id, $0.myReaction) }, uniquingKeysWith: { first, _ in first })
@@ -837,6 +849,40 @@ struct FeedView: View {
         async let people = api.fetchHallOfFamePeople(nightIds: ids)
         let (r, f, p) = await (reactions, flags, people)
         posts.apply(reactions: r, flags: f, people: p, asked: ids, mineBefore: mineBefore, stamps: stamps, me: api.userId)
+    }
+
+    /// The longest the first page waits for its marks.
+    private static let marksWait: Double = 0.6
+
+    /// Who reacted and the Hall of Fame marks, on cards that aren't on screen yet. Left as they are when
+    /// the answer takes longer than `seconds`. The nights it has all of them for.
+    @MainActor
+    private static func addMarks(to page: inout [FeedPost], within seconds: Double) async -> Set<String> {
+        let ids = page.filter { $0.isServerNight }.map(\.id)
+        guard !ids.isEmpty else { return [] }
+        let api = SupabaseAPI.shared
+        let mineBefore = Dictionary(page.map { ($0.id, $0.myReaction) }, uniquingKeysWith: { first, _ in first })
+        let stamps = ReactionWrites.shared.stamps(ids)
+        typealias Marks = (reactions: [String: [NightReaction]]?, flags: Set<String>?, people: [String: [HallOfFamePerson]]?)
+        let marks = await withTaskGroup(of: Marks?.self) { group in
+            group.addTask {
+                async let reactions = api.fetchReactions(nightIds: ids)
+                async let flags = api.fetchHallOfFameFlags(nightIds: ids)
+                async let people = api.fetchHallOfFamePeople(nightIds: ids)
+                return await (reactions, flags, people)
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(seconds))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        guard let marks else { return [] }
+        page.apply(reactions: marks.reactions, flags: marks.flags, people: marks.people, asked: ids,
+                   mineBefore: mineBefore, stamps: stamps, me: api.userId)
+        return marks.reactions != nil && marks.flags != nil && marks.people != nil ? Set(ids) : []
     }
 
     /// Your own nights as they'd show in the feed. One still being saved, or edited, reads as different
@@ -988,7 +1034,7 @@ extension FeedView {
     private func closeRecap() {
         guard let week = WeekRhythm.recapWeek(at: Date(), calendar: .current) else { return }
         WeeklyRecapStore.dismiss(week.start, userId: weekMeId)
-        withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.2)) { closedRecap = week.start }
+        withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : Facelift.Motion.quick) { closedRecap = week.start }
     }
 
     /// A night's cover, from the loaded cards or your own nights.
@@ -1125,7 +1171,7 @@ extension FeedView {
             }
         case .people:
             SuggestedRow(suggested: mixPeople, following: $followingSuggested, reasons: suggestionReasons, onPutAway: {
-                withAnimation(.easeOut(duration: 0.2)) { feedMix.putAwayPeople(me: weekMeId) }
+                withAnimation(Facelift.Motion.quick) { feedMix.putAwayPeople(me: weekMeId) }
             })
         case .trending:
             if case .trending(let route)? = feedMix.extra?.content {
@@ -1312,7 +1358,7 @@ extension FeedView {
 
     private func dismissHint(_ hint: EngagementHint) {
         HintDismissalStore.dismiss(hint.id)
-        _ = withAnimation(.easeOut(duration: 0.2)) { dismissedHints.insert(hint.id) }
+        _ = withAnimation(Facelift.Motion.quick) { dismissedHints.insert(hint.id) }
     }
 
     /// Hints, "Were you out?" and the trends setting, after the first page. Each falls back to
@@ -1367,7 +1413,7 @@ extension FeedView {
             wereYouOut = nil
             return
         }
-        wereYouOut = WereYouOutPromptInfo(show: true, friendCount: info.friendCount, nightDate: night)
+        arriveCalmly { wereYouOut = WereYouOutPromptInfo(show: true, friendCount: info.friendCount, nightDate: night) }
         MorningPromptLog.markWereYouOutShown(today: today)
         LastNightReminderScheduler.dropPendingReminder(forNight: night)
     }
@@ -1376,7 +1422,7 @@ extension FeedView {
     /// the debrief don't ask again) and tells the server.
     fileprivate func answerWereYouOut(_ answer: WereYouOutAnswer) {
         guard let night = wereYouOut?.nightDate else { return }
-        withAnimation(.easeOut(duration: 0.2)) { wereYouOut = nil }
+        withAnimation(Facelift.Motion.quick) { wereYouOut = nil }
         MorningPromptLog.answered(nightDate: night,
                                   today: morningPromptDay(now: Date(), calendar: .current))
         let service = engagement
@@ -1835,7 +1881,7 @@ struct FeedNightFooter: View {
         let top = compact ? Theme.spaceXS : Theme.spaceSM
         return Group {
             if post.isServerNight {
-                NightSocialRow(post: $post, pick: $pick) { menu }
+                NightSocialRow(post: $post, pick: $pick, compact: compact) { menu }
             } else {
                 menu.frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -2363,18 +2409,23 @@ private struct FeedNightSkyHeader: View {
     @Binding var pick: StarPick
     let onPhoto: (String) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         let sky = NightSkyCache.sky(moment)
         NightSkyPageBlock(sky: sky, safeTop: safeTop, drift: post.nightId ?? post.id) {
             if post.isServerNight, !post.stars.isEmpty {
                 NightStars(stars: post.stars, night: post.id, onPage: true, moves: !paused, pick: $pick)
                     .onNightSky(shadow: false)
+                    .transition(.opacity)
             }
             printBlock
             words(sky)
                 .padding(.horizontal, 8)
                 .padding(.top, 20)
         }
+        .animation(MotionEnv.still ? nil : Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion),
+                   value: post.stars.isEmpty)
     }
 
     @ViewBuilder private var printBlock: some View {
@@ -2636,7 +2687,7 @@ struct FeedTopTenChip: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(FriendRank.feedChipSpoken(position: position, score: score) ?? "#\(position)")
         .onAppear {
-            guard position == 1, !reduceMotion, !MotionEnv.still else { return }
+            guard position == 1, !reduceMotion, !MotionEnv.still, !MotionEnv.savesPower else { return }
             withAnimation(.linear(duration: 3.4).repeatForever(autoreverses: false)) { phase = true }
         }
     }

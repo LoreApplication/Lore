@@ -184,7 +184,7 @@ struct ListsHomeView: View {
                                                               categories: shown.count)), alignment: .top)
             .background(alignment: .top) { ListsScrollProbe(scroll: scroll).frame(height: 0).accessibilityHidden(true) }
             // Another category's menu can be shorter: what's under it slides rather than jumps.
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: selected?.kind)
+            .animation(reduceMotion ? nil : Facelift.Motion.quick, value: selected?.kind)
         }
         .overlay(alignment: .top) { ListsStatusBarGround(scroll: scroll, safeTop: safeTop, overMap: scene != nil) }
         .background { Theme.background.ignoresSafeArea() }
@@ -284,9 +284,9 @@ struct ListsHomeView: View {
             mapVeil = 1
             pinnedId = nil
             mapOpen.toggle()
-            DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.3)) { mapVeil = 0 } }
+            DispatchQueue.main.async { withAnimation(Facelift.Motion.quick) { mapVeil = 0 } }
         } else {
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) {
+            withAnimation(Facelift.Motion.push) {
                 pinnedId = nil
                 mapOpen.toggle()
             }
@@ -884,7 +884,7 @@ struct ListsMenuPanel: View {
     private func pick(_ kind: ListShelfKind) {
         guard kind != selected else { return }
         FaceliftHaptics.play(.chip)
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { picked = kind }
+        withAnimation(reduceMotion ? nil : Facelift.Motion.quick) { picked = kind }
     }
 
     private var menus: some View {
@@ -1309,7 +1309,7 @@ struct ListsMapStage: View {
 
     private func tapped(_ pin: ListsMapPin) {
         FaceliftHaptics.play(.chip)
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { pinnedId = pin.venueId }
+        withAnimation(reduceMotion ? nil : Facelift.Motion.quick) { pinnedId = pin.venueId }
     }
 }
 

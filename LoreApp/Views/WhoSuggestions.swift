@@ -1310,12 +1310,10 @@ struct WhoShareButton: View {
 /// The mockups' press: a small scale-in, none with Reduce Motion.
 struct WhoPressStyle: ButtonStyle {
     let scale: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
-            .animation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion), value: configuration.isPressed)
+            .pressFeel(configuration.isPressed, scale: scale)
     }
 }
 

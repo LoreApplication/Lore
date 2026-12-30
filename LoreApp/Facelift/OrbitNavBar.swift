@@ -360,7 +360,7 @@ struct OrbitMoon: View {
     @State private var began = Date()
     @State private var restedAt: Date?
 
-    private var still: Bool { !OrbitNav.moonMoves(reduceMotion: reduceMotion) || MotionEnv.still }
+    private var still: Bool { !OrbitNav.moonMoves(reduceMotion: reduceMotion) || MotionEnv.still || MotionEnv.savesPower }
 
     var body: some View {
         ZStack {
@@ -699,12 +699,9 @@ struct FeedBellButton: View {
 }
 
 private struct FeedBellPressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.92 : 1)
-            .animation(.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.15), value: configuration.isPressed)
+            .pressFeel(configuration.isPressed, scale: 0.92)
     }
 }
 

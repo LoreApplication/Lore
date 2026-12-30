@@ -143,7 +143,7 @@ struct HallOfFameOrb: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var breathe = false
 
-    private var still: Bool { reduceMotion || !breathes || MotionEnv.still }
+    private var still: Bool { reduceMotion || !breathes || MotionEnv.still || MotionEnv.savesPower }
 
     var body: some View {
         ZStack {

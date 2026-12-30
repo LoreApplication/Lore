@@ -488,7 +488,7 @@ public enum NightAskRules {
 
     /// Under the ask: what happens, and that nothing shows before it does.
     public static func askNote(owner: String?) -> String {
-        "Nothing about you shows on the night until \(owner.map(inviteFirstName) ?? "they") \(owner == nil ? "add" : "adds") you."
+        "This asks \(owner.map(inviteFirstName) ?? "them") to add you. Nothing about you shows on the night until then."
     }
 
     /// "Asked Noah."

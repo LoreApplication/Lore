@@ -430,7 +430,7 @@ private struct NYEPackThumb: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if moves, !reduceMotion, !MotionEnv.still {
+        if moves, !reduceMotion, !MotionEnv.still, !MotionEnv.savesPower {
             pack.phaseAnimator([0.0, -7, 6, -4, 2]) { view, degrees in
                 view.rotationEffect(.degrees(degrees))
             } animation: { degrees in

@@ -276,7 +276,7 @@ struct CircleWebView: View {
 
     private func privateBubble(_ placement: CircleNodePlacement) -> some View {
         let side = CGFloat(placement.radius * 2)
-        return Button { withAnimation { showsPrivateNote.toggle() } } label: {
+        return Button { withAnimation(Facelift.Motion.quick) { showsPrivateNote.toggle() } } label: {
             Text("+\(circle.privateCount)")
                 .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
                 .lineLimit(1).minimumScaleFactor(0.6)
@@ -487,7 +487,7 @@ struct CircleNightsSheet: View {
             for start in stride(from: 0, to: nights.count, by: 12) {
                 let ids = nights[start..<min(start + 12, nights.count)].map(\.id)
                 guard let more = try? await SupabaseAPI.shared.fetchFeedNights(ids: ids) else { return }
-                withAnimation(.easeInOut(duration: 0.25)) { posts += more.map { $0.toFeedPost() } }
+                withAnimation(Facelift.Motion.quick) { posts += more.map { $0.toFeedPost() } }
             }
         } catch {
             if phase == .loading { phase = .failed }

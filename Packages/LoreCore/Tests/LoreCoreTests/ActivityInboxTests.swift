@@ -191,7 +191,7 @@ final class ActivityInboxTests: XCTestCase {
         """#
         let row = try XCTUnwrap(ActivityInbox.rows(try ActivityEvent.decodeList(Data(json.utf8))).first)
         let t = ActivityInbox.text(row, me: "jo")
-        XCTAssertEqual(t.lead + (t.title ?? "") + t.tail, "Sam ranked WV Holiday Bar Crawl", "never where it landed, whatever was sent")
+        XCTAssertEqual(t.lead + (t.title ?? "") + t.tail, "Sam ranked WV Holiday Bar Crawl too", "never where it landed, whatever was sent")
         XCTAssertEqual(t.title, "WV Holiday Bar Crawl", "the night's name is set apart, as on the other rows")
         XCTAssertEqual(row.target, .night(id: "n1", isYours: false))
         XCTAssertFalse(row.nightIsMine(me: "jo"), "opens as a friend's night")

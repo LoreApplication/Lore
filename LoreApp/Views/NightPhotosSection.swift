@@ -430,6 +430,10 @@ private struct SignedPhotoReload<Key: Equatable>: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: NightPhotoDeletion.deleted)) { _ in
                 round &+= 1
             }
+            // Yours made it onto a friend's night, so onto your copy of it.
+            .onReceive(NotificationCenter.default.publisher(for: FriendNightPhotos.didLand)) { _ in
+                round &+= 1
+            }
             .onReceive(NotificationCenter.default.publisher(for: SignedPhotoFailure.notification)) { _ in
                 Task { @MainActor in
                     guard inFront(),
@@ -828,7 +832,7 @@ struct PhotoPagerView: View {
     /// The pages' URLs when they are uploaded photos; empty for other pages (no cover controls).
     private let urls: [String]
     private let cover: NightCoverControl?
-    /// On a friend's night: the ones you added to it have "Delete photo".
+    /// A friend's night, or the one yours was made from: the ones you added to it have "Delete photo".
     private let friendsNightId: String?
     /// On your own night: friends' photos can be taken off.
     private let friends: FriendsPhotosControl?
@@ -889,6 +893,11 @@ struct PhotoPagerView: View {
         deleted.insert(url)
     }
 
+    /// You added it to that friend's night.
+    private func isMine(_ url: String, on nightId: String) -> Bool {
+        SupabaseAPI.shared.userId.map { SupabaseAPI.ownNightPhotoPath(url, uid: $0, nightId: nightId) != nil } ?? false
+    }
+
     /// Your own night's photos, when there's more than one.
     private var showsStrip: Bool { cover?.isOwner == true && !urls.isEmpty && pages.count > 1 }
 
@@ -935,6 +944,8 @@ struct PhotoPagerView: View {
                     if friends?.failed == true { pagerNotice(NightAddPhotos.theirsNotRemoved).padding(.horizontal, Theme.spaceLG) }
                     if let friends, friends.canRemove(urls[index]) {
                         FriendsPhotoBar(control: friends, url: urls[index], onBlocked: { dismiss() })
+                    } else if let friendsNightId, isMine(urls[index], on: friendsNightId) {
+                        AddedPhotoBar(url: urls[index], nightId: friendsNightId, onDeleted: photoDeleted)
                     } else if let cover {
                         CoverPagerBar(cover: cover, url: urls[index], onDeleted: photoDeleted)
                     }
@@ -948,9 +959,7 @@ struct PhotoPagerView: View {
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 // Above the page dots, when they show.
                 .padding(.bottom, showsStrip || pages.count < 2 ? Theme.spaceLG : Theme.spaceXL * 2)
-            } else if let friendsNightId, urls.indices.contains(index),
-                      let me = SupabaseAPI.shared.userId,
-                      SupabaseAPI.ownNightPhotoPath(urls[index], uid: me, nightId: friendsNightId) != nil {
+            } else if let friendsNightId, urls.indices.contains(index), isMine(urls[index], on: friendsNightId) {
                 AddedPhotoBar(url: urls[index], nightId: friendsNightId, onDeleted: photoDeleted)
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     // Above the page dots.

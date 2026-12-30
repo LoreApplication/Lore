@@ -3174,6 +3174,8 @@ struct RootView: View {
     @State private var firstNightLook: FirstRunNightLook?
     /// "Rank it too" is finding out whether it's ranked already.
     @State private var openingRankToo = false
+    /// "Add your side" on a night you have a copy of already.
+    @State private var sideEdit: SideEdit?
     /// Onboarding's "Log last night" was picked: once that night is logged or skipped, the
     /// past-nights step (connect calendar and photos) comes next, whatever happened (OnboardingPath).
     @State private var pastNightsAfterFirstNight = false
@@ -3312,7 +3314,7 @@ struct RootView: View {
     private var tipsCovered: Bool {
         if !firstRunOver || showOnboarding || showDebrief || showPastNights || activityOverFeed { return true }
         if openNight != nil || auth.pendingNightId != nil || profileSheet != nil { return true }
-        return compareSource != nil || debriefEditId != nil || whatsNew != nil || addedNight.shown != nil || ambassador.isPresenting
+        return compareSource != nil || debriefEditId != nil || sideEdit != nil || whatsNew != nil || addedNight.shown != nil || ambassador.isPresenting
     }
 
     /// Shows a line over the feed for two seconds, as Explore does. A newer one takes its place.
@@ -3434,7 +3436,7 @@ struct RootView: View {
             .addedNightSheet(addedNight, auth: auth,
                              isBusy: { somethingOnScreen || openNight != nil || pushedNight != nil }) { night in
                 switch AddYoursRoute.route(nightId: night.nightId, knownCopy: RankedCopies.copy(of: night.nightId)) {
-                case .edit(let copyId): debriefEditId = copyId
+                case .edit(let copyId): sideEdit = SideEdit(copyId: copyId, post: night.rankPost)
                 case .rankIt: rankToo.request = night.rankPost
                 }
             }
@@ -3524,6 +3526,7 @@ struct RootView: View {
                                 get: { debriefEditId != nil },
                                 set: { if !$0 { debriefEditId = nil } }))
             }
+            .modifier(SideEditSheet(side: $sideEdit, model: model, onDismiss: scheduleWhatsNew))
             .fullScreenCover(isPresented: $showOnboarding, onDismiss: firstRunFinished) {
                 FirstRunFlowView(name: FirstRunName.kept, handle: auth.currentUsername,
                                  loggedDates: { loggedNightDates }) { back in
@@ -4053,7 +4056,7 @@ struct RootView: View {
     /// you to a night" waits for it to close.
     private var somethingOnScreen: Bool {
         showOnboarding || showPastNights || showDebrief || showAddFlow
-            || compareSource != nil || debriefEditId != nil || whatsNew != nil || ambassador.isPresenting
+            || compareSource != nil || debriefEditId != nil || sideEdit != nil || whatsNew != nil || ambassador.isPresenting
             || Self.windowIsPresenting()
     }
 
@@ -4459,6 +4462,8 @@ struct RootView: View {
         guard let source = post.nightId else { return }
         openingRankToo = true
         defer { openingRankToo = false }
+        // Looking for your photos of it meanwhile.
+        let photos = NightAddFinder.shared.start(post)
         let me = SupabaseAPI.shared.userId?.lowercased()
         let lookup: RankTooLookup
         do {
@@ -4480,7 +4485,9 @@ struct RootView: View {
         case .compare:
             compareSource = post
         case .rank:
-            addPrefill = FlowState(rankingTaggedNight: post)
+            var flow = FlowState(rankingTaggedNight: post)
+            if await NightAddFinder.shared.asks(source, photos) { flow.phase = "photos" }
+            addPrefill = flow
             showAddFlow = true
         case .cantCheck:
             model.report([rankTooCantCheckMessage])

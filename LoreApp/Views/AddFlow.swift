@@ -127,6 +127,14 @@ struct AddFlowView: View {
         _draft = StateObject(wrappedValue: LogDraftSession.opening(start, store: store))
     }
 
+    /// Adding your side of a friend's night: your photos of it first.
+    @ViewBuilder private var sidePhotos: some View {
+        if let night = flow.taggedFrom {
+            SidePhotosPage(post: night, thenRanks: true, model: NightAddFinder.shared.model(night.nightId ?? night.id),
+                           onNext: { flow.phase = "rank" }, onClose: closeFlow)
+        }
+    }
+
     /// Your plan for that night, now that it's over (`PlanMorning`).
     static func lastNightsPlan(for nightDate: String, plans: [SentPlan]? = nil,
                                me: String? = SupabaseAPI.shared.userId, now: Date = Date()) -> SentPlan? {
@@ -145,6 +153,8 @@ struct AddFlowView: View {
                              // Only once your nights are known (`rankGate`).
                              firstNight: model.rankGate == .rank && model.db.evenings.isEmpty,
                              memory: $logMemory)
+            case "photos":
+                sidePhotos
             case "rank":
                 if let session = rankSession {
                     // "Rank it too" and a suggested past night open straight on ranking, so they

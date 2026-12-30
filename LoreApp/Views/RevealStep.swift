@@ -207,7 +207,9 @@ struct RankStepView: View {
                      writtenPhotos: writtenPhotos, taggedFromNightId: flow.taggedFromNightId)
         // The share card on the reveal uses the photos on the phone: they upload a moment
         // after the night saves, so the server doesn't have them yet (BB-40).
-        result.photos = revealPhotos(matched, nightPhotos: flow.photos)
+        // On your side of a friend's night, the ones you just added to it.
+        let added = NightAddFinder.shared.known(flow.taggedFromNightId)?.lastAdded ?? []
+        result.photos = revealPhotos(matched, nightPhotos: flow.photos + added)
         flow.result = result
         flow.phase = "reveal"
     }

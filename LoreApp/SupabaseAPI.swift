@@ -3923,8 +3923,11 @@ final class SupabaseAPI {
         async let more = fetchSharedSides(originals: originals)
         let own = await links
         // Signed after the page's own, so one that is on the page too keeps the same link.
-        let friendPhotos = await signedFriendPhotos(for: sides, known: await more + sides)
-        Self.fillFeed(&nights, profiles: await profiles, covers: await covers, links: own, friendPhotos: friendPhotos)
+        let known = await more + sides
+        let friendPhotos = await signedFriendPhotos(for: sides, known: known)
+        let added = await signedPhotos(SharedNightPhotos.addedByOwner(for: sides.map(byPath), known: known.map(byPath)))
+        Self.fillFeed(&nights, profiles: await profiles, covers: await covers, links: own, friendPhotos: friendPhotos,
+                      addedPhotos: added)
     }
 
     /// A night and its copies, as far as you can read them: the feed's own read of `nights` with their
@@ -3965,23 +3968,28 @@ final class SupabaseAPI {
 
     /// `storedFriendPhotos` with their links. One that can't be shown is left out.
     private func signedFriendPhotos(for nights: [SharedNight], known: [SharedNight]) async -> [String: [String]] {
-        let stored = storedFriendPhotos(for: nights, known: known)
+        await signedPhotos(storedFriendPhotos(for: nights, known: known))
+    }
+
+    /// By lowercased night id.
+    private func signedPhotos(_ stored: [String: [String]]) async -> [String: [String]] {
         guard !stored.isEmpty else { return [:] }
         let links = await resolveNightPhotoURLs(stored.values.flatMap { $0 })
         return stored.mapValues { $0.compactMap { links[$0] } }
     }
 
-    /// `SharedNightPhotos.others`, on each photo's path in our bucket (an older row holds the whole
-    /// address), without photos added by someone you've blocked (a path starts with who added it).
-    private func storedFriendPhotos(for nights: [SharedNight], known: [SharedNight]) -> [String: [String]] {
+    private func byPath(_ night: SharedNight) -> SharedNight {
         func paths(_ stored: [String]) -> [String] {
             stored.compactMap { StorageObjectRef.ownedPath($0, bucket: nightPhotoBucket, base: base) }
         }
-        func byPath(_ night: SharedNight) -> SharedNight {
-            SharedNight(id: night.id, sourceId: night.sourceId, isPrivate: night.isPrivate,
-                        photos: paths(night.photos), guests: paths(night.guests))
-        }
-        return SharedNightPhotos.others(for: nights.map(byPath), known: known.map(byPath)).mapValues { paths in
+        return SharedNight(id: night.id, ownerId: night.ownerId, sourceId: night.sourceId, isPrivate: night.isPrivate,
+                           photos: paths(night.photos), guests: paths(night.guests))
+    }
+
+    /// `SharedNightPhotos.others`, on each photo's path in our bucket (an older row holds the whole
+    /// address), without photos added by someone you've blocked (a path starts with who added it).
+    private func storedFriendPhotos(for nights: [SharedNight], known: [SharedNight]) -> [String: [String]] {
+        SharedNightPhotos.others(for: nights.map(byPath), known: known.map(byPath)).mapValues { paths in
             paths.filter { !isBlocked($0.split(separator: "/").first.map(String.init)) }
         }
     }
@@ -4029,9 +4037,11 @@ final class SupabaseAPI {
     }
 
     /// Covers are matched on the stored URLs, so before the signed links take their place. `friendPhotos`:
-    /// the others' photos by lowercased night id, signed. Pure, for tests.
+    /// the others' photos by lowercased night id, signed. `addedPhotos`: the ones a copy's owner added to
+    /// the original, which are theirs but on another night, so with no id: never a chosen cover. Pure, for tests.
     static func fillFeed(_ nights: inout [SBNight], profiles: [String: SBProfile], covers: ChosenCovers,
-                         links: [String: String], friendPhotos: [String: [String]] = [:]) {
+                         links: [String: String], friendPhotos: [String: [String]] = [:],
+                         addedPhotos: [String: [String]] = [:]) {
         for i in nights.indices {
             if let profile = profiles[nights[i].userId.lowercased()] {
                 nights[i].users = SBProfileSlim(username: profile.username, avatarUrl: profile.avatarUrl)
@@ -4054,6 +4064,9 @@ final class SupabaseAPI {
             let owner = nights[i].userId
             nights[i].nightPhotos = nights[i].nightPhotos?.filter { StorageObjectRef.isNightPhoto($0.url, of: owner) }.compactMap { row in
                 links[row.url].map { SBPhotoRow(url: $0, stopId: row.stopId, id: row.id) }
+            }
+            if let added = addedPhotos[nights[i].id.lowercased()] {
+                nights[i].nightPhotos = (nights[i].nightPhotos ?? []) + added.map { SBPhotoRow(url: $0, stopId: nil) }
             }
             nights[i].friendPhotoURLs = friendPhotos[nights[i].id.lowercased()] ?? []
         }
@@ -5039,6 +5052,22 @@ final class SupabaseAPI {
                                body: ["p_night_id": nightId.lowercased(), "p_url": url])
         }
         return await resolveNightPhotoURLs([path])[path] ?? StorageObjectRef.publicURL(path, bucket: nightPhotoBucket, base: base)
+    }
+
+    /// Whether photos of yours are on a friend's night, or on your copy of it, and when it was posted.
+    func fetchMyPhotosOn(nightId: String, copyId: String?) async throws -> (hasMine: Bool, postedAt: Date?) {
+        struct Row: Decodable {
+            struct Photo: Decodable { let user_id: String? }
+            let id: String
+            let created_at: String?
+            let night_photos: [Photo]?
+        }
+        guard let me = userId?.lowercased(), isServerUUID(nightId) else { return (false, nil) }
+        let ids = [nightId, copyId].compactMap { $0?.lowercased() }.filter(isServerUUID)
+        let rows = try decode([Row].self, try await call("/rest/v1/nights", params: [
+            "id": "in.(\(ids.joined(separator: ",")))", "select": "id,created_at,night_photos(user_id)"]))
+        return (rows.contains { ($0.night_photos ?? []).contains { $0.user_id?.lowercased() == me } },
+                rows.first { $0.id.lowercased() == ids[0] }?.created_at.flatMap(ActivityEvent.parseTimestamp))
     }
 
     /// Lowercased: the server compares these letter for letter.
@@ -6087,6 +6116,7 @@ final class SupabaseAPI {
     /// URL in `byNight`, `byStop`, `unattached` and `refsByNight`, and views can still de-duplicate
     /// by URL.
     ///
+    /// On your copy of a friend's night, the photos you added to theirs are in too, after the copy's own.
     /// Only your own photos: one a friend added to your night can't be its cover or go on your share
     /// card (`fetchFriendPhotos` has those).
     ///
@@ -6108,7 +6138,14 @@ final class SupabaseAPI {
 
         var venueForStop: [String: String] = [:]   // lowercased stops.id -> local venue id
         // Asked for together: neither needs the other's answer.
-        async let askedRows = try? fetchNightPhotoRows(nightIds: ids, withStops: perStop || covers)
+        // The nights your copies were made from, for the photos you added there.
+        let copyOf = Dictionary(ids.compactMap { id in
+            RankedCopies.source(of: id).flatMap { source -> (String, String)? in
+                isServerUUID(source) && localNightId[source.lowercased()] == nil ? (source.lowercased(), id) : nil
+            }
+        }, uniquingKeysWith: { first, _ in first })
+        let asked = ids + copyOf.keys
+        async let askedRows = try? fetchNightPhotoRows(nightIds: asked, withStops: perStop || covers)
         if perStop || covers { freshStops = try? await fetchStopRefs(nightIds: ids) }
         if perStop || covers, let refs = freshStops ?? (orSaved ? SavedNightPhotos.stops(for: ids) : nil) {
             index.stopsLoaded = true
@@ -6134,7 +6171,7 @@ final class SupabaseAPI {
             }
         }
 
-        let freshRows = await askedRows
+        let freshRows = (await askedRows).map { Self.withPhotosAdded($0, copyOf: copyOf, by: owner) }
         if let freshRows, perStop || covers, !Task.isCancelled {
             SavedNightPhotos.keep(rows: freshRows, stops: freshStops, for: ids, owner: owner)
         }
@@ -6154,6 +6191,18 @@ final class SupabaseAPI {
             }
         }
         return index
+    }
+
+    /// Photo rows with the ones `owner` added to a friend's night moved to their own copy of it (`copyOf`:
+    /// friend's night id → copy's id), last and with no id, and the rest of that night's left out.
+    static func withPhotosAdded(_ rows: [SBNightPhotoRow], copyOf: [String: String], by owner: String?) -> [SBNightPhotoRow] {
+        guard !copyOf.isEmpty else { return rows }
+        let added = rows.compactMap { row -> SBNightPhotoRow? in
+            guard let copy = copyOf[row.nightId.lowercased()], let owner,
+                  StorageObjectRef.nightPhotoAdder(row.url) == owner.lowercased() else { return nil }
+            return SBNightPhotoRow(nightId: copy, url: row.url, stopId: nil)
+        }
+        return rows.filter { copyOf[$0.nightId.lowercased()] == nil } + added
     }
 
     // MARK: Share cards

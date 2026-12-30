@@ -260,6 +260,7 @@ struct LoreApp: App {
 /// - `first-run-follow` (`-approved`, `-unsaved`, and `-dark`): "Who can follow you?" at sign-up.
 /// - `night-gone`: a night link to a night that can't be shown.
 /// - `night-held`: the login screen while it holds a night link.
+/// - `side-photos-found`, `-ask`, `-none`, each `-dark` too: your photos, first in adding your side.
 /// - `added-night`, `added-night-dark`, `added-night-noshots`: "Noah added you to a night".
 /// - `invite-who` (`-dark`, `-light`), `invite-who-added`, `invite-who-new` (`-dark`),
 ///   `invite-who-new-picked`, `invite-who-story-hint`: "Who was there?" after ranking, as in the
@@ -644,6 +645,8 @@ struct ScreenshotHarness: View {
             // "Noah added you to a night" and sign-up first (AddedNightSheet.swift).
             case let name where AddedNightShots.screens.contains(name):
                 AddedNightShotScreen(name: name, auth: auth)
+            // Adding your side's first page (SidePhotosViews.swift).
+            case let name where SidePhotosShotScreen.screens.contains(name): SidePhotosShotScreen(name: name)
             case let name where NightTakeShotScreen.screens.contains(name): NightTakeShotScreen(name: name)
             // Year in review's lines about you and your friends (YearInReviewView.swift).
             case let name where YearAwardsShot.screens.contains(name): YearAwardsShot(name: name)
@@ -1318,7 +1321,7 @@ struct ScreenshotHarness: View {
         UserDefaults.standard.set(appearance.rawValue, forKey: AppearancePreference.storageKey)
     }
 
-    fileprivate static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
+    static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
         let size = CGSize(width: 600, height: 600)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

@@ -14,6 +14,7 @@ import Foundation
 /// A night as this rule sees it.
 public struct SharedNight: Equatable, Sendable {
     public let id: String
+    public let ownerId: String?
     /// The night this one was made from. Nil for an original.
     public let sourceId: String?
     /// Only me. Its photos never leave it, not even onto a friend's card on its owner's own phone.
@@ -23,8 +24,10 @@ public struct SharedNight: Equatable, Sendable {
     /// The ones people tagged on it added, oldest first.
     public let guests: [String]
 
-    public init(id: String, sourceId: String?, isPrivate: Bool, photos: [String], guests: [String] = []) {
+    public init(id: String, ownerId: String? = nil, sourceId: String?, isPrivate: Bool, photos: [String],
+                guests: [String] = []) {
         self.id = id
+        self.ownerId = ownerId
         self.sourceId = sourceId
         self.isPrivate = isPrivate
         self.photos = photos
@@ -33,13 +36,19 @@ public struct SharedNight: Equatable, Sendable {
 
     /// `stored`: every photo on the night, whoever added it.
     public init(id: String, ownerId: String, sourceId: String?, isPrivate: Bool, stored: [String]) {
-        self.init(id: id, sourceId: sourceId, isPrivate: isPrivate,
+        self.init(id: id, ownerId: ownerId, sourceId: sourceId, isPrivate: isPrivate,
                   photos: stored.filter { StorageObjectRef.isNightPhoto($0, of: ownerId) },
                   guests: stored.filter { !StorageObjectRef.isNightPhoto($0, of: ownerId) })
     }
 
     /// The original's id, for the original and every copy.
     var key: String { (sourceId ?? id).lowercased() }
+
+    /// The photos `owner` added to this night of a friend's.
+    func added(by owner: String?) -> [String] {
+        guard let owner = owner?.lowercased() else { return [] }
+        return guests.filter { StorageObjectRef.nightPhotoAdder($0) == owner }
+    }
 }
 
 public enum SharedNightPhotos {
@@ -49,6 +58,21 @@ public enum SharedNightPhotos {
         var seen = Set<String>()
         return nights.filter { $0.sourceId != nil && $0.photos.isEmpty }
             .map(\.key).filter { seen.insert($0).inserted }
+    }
+
+    /// The photos a copy's owner added to the original, by the copy's lowercased id: theirs, so the copy
+    /// shows them as its own. They're kept once, on the original.
+    public static func addedByOwner(for nights: [SharedNight], known: [SharedNight]) -> [String: [String]] {
+        let originals = Dictionary(known.filter { $0.sourceId == nil }.map { ($0.id.lowercased(), $0) },
+                                   uniquingKeysWith: { first, _ in first })
+        var out: [String: [String]] = [:]
+        for night in nights where night.sourceId != nil {
+            guard let original = originals[night.key], !original.isPrivate else { continue }
+            let own = Set(night.photos)
+            let mine = original.added(by: night.ownerId).filter { !own.contains($0) }
+            if !mine.isEmpty { out[night.id.lowercased()] = mine }
+        }
+        return out
     }
 
     /// The others' photos for each of `nights`, by lowercased night id: the ones added to it, then the
@@ -65,7 +89,8 @@ public enum SharedNightPhotos {
         }
         var out: [String: [String]] = [:]
         for night in nights {
-            var seen = Set(night.photos)
+            // What its owner added to the original is theirs (`addedByOwner`).
+            var seen = Set(night.photos + (groups[night.key] ?? []).flatMap { $0.added(by: night.ownerId) })
             var photos = night.guests.filter { seen.insert($0).inserted }
             if let group = groups[night.key],
                let original = group.first(where: { $0.id.lowercased() == night.key }), !original.isPrivate {

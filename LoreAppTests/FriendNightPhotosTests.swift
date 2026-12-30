@@ -257,7 +257,7 @@ final class FriendNightPhotosTests: XCTestCase {
         var found: [ImportPhoto] = []
         func requestAccess() async -> ImportAccess { XCTFail("never asked for here"); return access }
         func photos(from start: Date, to end: Date) async -> [ImportPhoto] {
-            XCTAssertEqual(access, .allowed, "read only with the whole library")
+            XCTAssertTrue(access.canRead, "never read without access")
             return found
         }
     }
@@ -285,7 +285,7 @@ final class FriendNightPhotosTests: XCTestCase {
         for access in [ImportAccess.notAsked, .limited, .denied] {
             let model = NightAddModel(library: Library(access: access, found: try taken(["a"])), images: Pictures(), visits: { [] })
             await model.look(for: post())
-            XCTAssertEqual(model.found, [], "\(access)")
+            XCTAssertFalse(model.offersOnPage, "\(access)")
         }
     }
 

@@ -47,6 +47,8 @@ struct NightRecapView: View {
     /// The ones you took off, by their path: gone at once, and back if the server didn't.
     @State private var takenOff: Set<String> = []
     @State private var takeOffFailed = false
+    /// On your copy of a friend's night: yours on their way to it.
+    @ObservedObject private var myPhotos = FriendNightPhotos.shared
     /// `stops.id` of the starred stops, for the default cover.
     @State private var starredStopIds: [String] = []
     /// Lowercased `stops.id` → this phone's venue id, so the share card knows each photo's stop.
@@ -209,6 +211,10 @@ struct NightRecapView: View {
         guard photosTried || !own.isEmpty else { return own }
         return own + othersPhotos.filter { !own.contains($0) }
     }
+
+    /// The friend's night this is your copy of.
+    private var sourceId: String? { fixture == nil ? RankedCopies.source(of: eveningId) : nil }
+    private var adding: [FriendNightPhotos.Item] { sourceId.map(myPhotos.items(on:)) ?? [] }
 
     private var othersPhotos: [String] {
         friendPhotos.filter { !takenOff.contains(StorageObjectRef.path($0, bucket: "night-photos") ?? "") }
@@ -480,7 +486,8 @@ struct NightRecapView: View {
                 NightCommentsView(post: $commentsPost, isPresented: $showComments)
             }
             .fullScreenCover(item: $pager) { page in
-                PhotoPagerView(urls: shownPhotos, startIndex: page.index, cover: coverControl, friends: friendsControl)
+                PhotoPagerView(urls: shownPhotos, startIndex: page.index, cover: coverControl, friendsNightId: sourceId,
+                               friends: friendsControl)
             }
         }
     }
@@ -614,7 +621,7 @@ struct NightRecapView: View {
                     .background(alignment: .top) { scrollMarker(NightPageAnchor.details, barBottom: barBottom) }
             }
             // One photo is the cover itself; the grid starts at two.
-            if shownPhotos.count > (othersPhotos.isEmpty ? 1 : 0) {
+            if shownPhotos.count > (othersPhotos.isEmpty ? 1 : 0) || !adding.isEmpty {
                 photos
                     .padding(.top, Theme.spaceXL)
                     .background(alignment: .top) { scrollMarker(NightPageAnchor.photos, barBottom: barBottom) }
@@ -886,7 +893,10 @@ struct NightRecapView: View {
     private var photos: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
             NightPhotosGrid(urls: shownPhotos, includesOthers: !othersPhotos.isEmpty, known: knownPeople,
-                            onAdd: onServer ? { run(.addPhotos) } : nil, onOpen: open(photo:))
+                            onAdd: onServer ? { run(.addPhotos) } : nil, adding: adding, onOpen: open(photo:))
+            if let sourceId, adding.contains(where: { $0.problem != nil }) {
+                PhotosNotAdded(nightId: sourceId, uploads: myPhotos)
+            }
             if takeOffFailed {
                 Text(NightAddPhotos.theirsNotRemoved)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)

@@ -761,6 +761,7 @@ final class AuthModel: ObservableObject {
         }
         // The ones on their way to a friend's night go with the session.
         FriendNightPhotos.shared.removeAll()
+        NightAddFinder.shared.removeAll()
         if !keepsDrafts {
             // A half-logged night on New night out, and its photos.
             LogDraftStore.shared.clear()

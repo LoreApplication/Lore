@@ -65,6 +65,36 @@ final class NightAddPhotosTests: XCTestCase {
         XCTAssertEqual(NightAddPhotos.removeTheirsMessage(nil), "This photo comes off your night. Whoever added it isn't told.")
     }
 
+    func testAddingYourSideSaysWhatTheButtonDoes() {
+        XCTAssertEqual(NightAddPhotos.sideAction(6, thenRanks: true), "Add 6 photos and rank")
+        XCTAssertEqual(NightAddPhotos.sideAction(1, thenRanks: true), "Add 1 photo and rank")
+        XCTAssertEqual(NightAddPhotos.sideAction(0, thenRanks: true), "Rank it")
+        XCTAssertEqual(NightAddPhotos.sideAction(6, thenRanks: false), "Add 6 photos")
+        XCTAssertEqual(NightAddPhotos.sideAction(0, thenRanks: false), "Continue")
+    }
+
+    func testTheLineByAddYourSide() {
+        XCTAssertEqual(NightAddPhotos.teaser(found: 6, hasMine: false, ranked: false), "You have 6 photos from this night")
+        for none in [nil, 0] {
+            XCTAssertEqual(NightAddPhotos.teaser(found: none, hasMine: false, ranked: false), "Add your photos and where it ranks for you")
+        }
+        XCTAssertEqual(NightAddPhotos.teaser(found: 6, hasMine: true, ranked: false), "Add where it ranks for you")
+        XCTAssertNil(NightAddPhotos.teaser(found: 6, hasMine: true, ranked: true))
+    }
+
+    /// Ava added two to Sam's night while adding her side: they're hers on her copy, and Sam's friends' on his.
+    func testWhatACopysOwnerAddedIsTheirsOnTheCopy() {
+        let a = "\(sam)/n/a.jpg", b = "\(ava)/n/b.jpg", j = "54545454-5454-4454-8454-545454545454/n/j.jpg"
+        let original = SharedNight(id: "n", ownerId: sam, sourceId: nil, isPrivate: false, stored: [a, b, j])
+        let copy = SharedNight(id: "C", ownerId: ava.uppercased(), sourceId: "N", isPrivate: false, stored: [])
+        let known = [original, copy]
+        XCTAssertEqual(SharedNightPhotos.addedByOwner(for: known, known: known), ["c": [b]])
+        XCTAssertEqual(SharedNightPhotos.others(for: known, known: known), ["n": [b, j], "c": [a, j]])
+        XCTAssertEqual(SharedNightPhotos.addedByOwner(for: [copy], known: [copy]), [:], "the original can't be read")
+        let hidden = SharedNight(id: "n", ownerId: sam, sourceId: nil, isPrivate: true, stored: [b])
+        XCTAssertEqual(SharedNightPhotos.addedByOwner(for: [copy], known: [copy, hidden]), [:])
+    }
+
     // MARK: Whose a photo is
 
     private let sam = "52525252-5252-4252-8252-525252525252"

@@ -12,7 +12,8 @@ import XCTest
 ///    (open sign-up: no code box; the link's code is sent with the sign-up).
 /// 3. Sam signs up and answers the 18+ check. The night is claimed (he's tagged on it, by Noah) and opens
 ///    at once; first run's steps follow when he closes it.
-/// 4. Sam sees the night in his feed as one he was at, adds it, and finds it in his Nights.
+/// 4. Sam sees the night in his feed as one he was at and adds his side: his photos come first (skipped),
+///    then ranking, and it's in his Nights.
 /// 5. Noah opens Lore again: Sam is tagged on the night, and is in Your people.
 ///
 /// It takes several minutes (three launches, two rankings), so it runs in the nightly matrix,
@@ -185,14 +186,24 @@ final class InvitedFriendJourneyTests: SimTestCase {
         // "+ Add to my night" opens the night; with nothing to add from it, Rank it too takes over.
         let deadline = Date().addingTimeInterval(30)
         var names = Set<String>()
+        var photosFirst = false
         while Date() < deadline {
             names = buttonNames()
+            // His photos come first (`SidePhotosPage`). A fresh phone hasn't been asked for them.
+            if !photosFirst, let onward = ["side.skip", "side.next"].map({ button($0) }).first(where: isThereAndEnabled) {
+                photosFirst = true
+                shot("sam-photos-first")
+                XCTAssertTrue(text(containing: "Your photos from this night").exists, "adding your side begins with your photos")
+                tap(onward, "on without photos")
+                continue
+            }
             if names.contains("rank.bucket.loved") || names.contains("rank.compare.new") || names.contains("reveal.done") { break }
             if text(containing: "New night out").exists { break }
             handleSystemAlerts()
             Thread.sleep(forTimeInterval: 1)
         }
         shot("sam-after-add")
+        XCTAssertTrue(photosFirst, "the photos page came up once, before the stops or ranking")
         let ranking = names.contains("rank.bucket.loved") || names.contains("rank.compare.new") || names.contains("reveal.done")
         guard ranking else {
             describeScreen("after + Add to my night")

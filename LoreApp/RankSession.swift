@@ -123,7 +123,7 @@ extension Array where Element == StopDraft {
 }
 
 struct FlowState {
-    var phase: String = "log" // log, rank, reveal, who
+    var phase: String = "log" // photos, log, rank, reveal, who
     var title: String = ""
     var person: String = ""
     var date: String = todayLabel()
@@ -132,6 +132,8 @@ struct FlowState {
     var result: RevealResult? = nil
     /// Set when ranking a night a friend tagged you in ("Rank it too"): the original night's id.
     var taggedFromNightId: String? = nil
+    /// That night, for its first page, your photos ("photos").
+    var taggedFrom: FeedPost? = nil
     /// A suggested past night from "Add past nights" (`FlowState.init(importing:)`).
     var isImport: Bool = false
     /// "Only me": the night is saved private from the start. Shared unless it's turned on.

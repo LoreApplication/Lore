@@ -90,6 +90,7 @@ extension FlowState {
                       latitude: s.latitude, longitude: s.longitude)
         }
         taggedFromNightId = post.nightId
+        taggedFrom = post
     }
 }
 

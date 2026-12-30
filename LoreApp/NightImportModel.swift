@@ -164,11 +164,21 @@ struct PhotoLibraryReader: ImportPhotoReading {
 protocol ImportPhotoImages {
     /// A small square picture for a map pin.
     func thumbnail(_ id: String) async -> UIImage?
+    /// A square picture for a tile in a grid.
+    func tile(_ id: String) async -> UIImage?
     /// A screen-sized picture for the pager.
     func image(_ id: String) async -> UIImage?
 }
 
+extension ImportPhotoImages {
+    func tile(_ id: String) async -> UIImage? { await thumbnail(id) }
+}
+
 struct PhotoLibraryImages: ImportPhotoImages {
+    func tile(_ id: String) async -> UIImage? {
+        await image(id, size: CGSize(width: 400, height: 400), mode: .aspectFill)
+    }
+
     func thumbnail(_ id: String) async -> UIImage? {
         await image(id, size: CGSize(width: 180, height: 180), mode: .aspectFill)
     }

@@ -83,6 +83,35 @@ public enum NightAddPhotos {
         }
     }
 
+    // The first page of adding your side.
+    public static let sideTitle = "Your photos from this night"
+    public static let sideFound = "Tap one to leave it out. Anyone who can see this night can see the ones you add."
+    public static let sideLooking = "Looking on your phone…"
+    public static let sideAsk = "Lore finds your photos from this night. You choose which ones to add."
+    public static let sideNone = "No photos found from this night."
+    /// Lore may see only some photos.
+    public static let sideNoneOfSome = "None of the photos Lore can see are from this night."
+    public static let sideChoose = "Choose the ones you want to add. Anyone who can see this night can see them."
+    public static let sideFind = "Find my photos"
+    public static let sideThemselves = "Choose them myself"
+    public static let sideMore = "Choose more"
+    public static let choosePhotos = "Choose photos"
+    public static let skip = "Skip"
+
+    /// "Add 6 photos and rank", or with something else next, "Add 6 photos". None: "Rank it", "Continue".
+    public static func sideAction(_ picked: Int, thenRanks: Bool) -> String {
+        guard picked > 0 else { return thenRanks ? "Rank it" : "Continue" }
+        return "Add \(photos(picked))" + (thenRanks ? " and rank" : "")
+    }
+
+    /// By "Add your side", before the tap. `found` is nil until it's known, `hasMine` when yours are on the
+    /// night already. Nil when there's nothing true to say.
+    public static func teaser(found: Int?, hasMine: Bool, ranked: Bool) -> String? {
+        if hasMine { return ranked ? nil : "Add where it ranks for you" }
+        if let found, found > 0 { return Self.found(found, room: limit) }
+        return ranked ? "Add your photos" : "Add your photos and where it ranks for you"
+    }
+
     // Taking a friend's photo off your own night. `name` is nil when the page has none for them.
     public static let removeTheirs = "Remove from this night"
     public static let removeTheirsTitle = "Remove from this night?"

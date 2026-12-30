@@ -1790,16 +1790,20 @@ struct FeedNightFooter: View {
                         dateLabel: post.dateLabel ?? "", nightDate: post.nightDate, isPresented: $showCompare)
         }
         .sheet(isPresented: $showAddToMyNight) {
-            AddToMyNightView(model: AddToMyNightModel(sourceNightId: post.nightId ?? "",
-                                                      ownerName: post.who == "someone" ? "" : post.who),
-                             onFallback: {
-                                 // The server can't add stops yet: Rank it too, once this sheet is gone.
-                                 let night = post
-                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                                     RankTooRouter.shared.request = night
-                                 }
-                             },
-                             onAdded: { NotificationCenter.default.post(name: .overlapAddedToNight, object: nil) })
+            SidePhotosFirst(post: post, onClose: { showAddToMyNight = false }) {
+                AddToMyNightView(model: AddToMyNightModel(sourceNightId: post.nightId ?? "",
+                                                          ownerName: post.who == "someone" ? "" : post.who),
+                                 onFallback: {
+                                     // The server can't add stops yet: Rank it too, once this sheet is gone. The
+                                     // photos have had their turn here.
+                                     let night = post
+                                     NightAddFinder.shared.answer(night.nightId)
+                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                                         RankTooRouter.shared.request = night
+                                     }
+                                 },
+                                 onAdded: { NotificationCenter.default.post(name: .overlapAddedToNight, object: nil) })
+            }
         }
         .leaveNight(post.nightId ?? "", isPresented: $confirmLeave) { showMeTagged(false) }
         .onlyMeSwitch($onlyMe)
@@ -1986,7 +1990,7 @@ struct FeedNightSkyPage: View {
     @State private var showShareCard = false
     /// The night as a plan of yours, over the page.
     @State private var trying: WeekDraft?
-    @StateObject private var addYours = NightAddModel()
+    @StateObject private var addYours: NightAddModel
     @ObservedObject private var myPhotos = FriendNightPhotos.shared
     @State private var pickingPhotos = false
     /// You gave your take here with none of your photos on the night: the way to add them is under the
@@ -2014,6 +2018,8 @@ struct FeedNightSkyPage: View {
         self.link = link
         self.onClose = onClose
         _shown = State(initialValue: NightSkyV4Expand.startsVisible(style))
+        let nightId = post.wrappedValue.nightId ?? post.wrappedValue.id
+        _addYours = StateObject(wrappedValue: NightAddFinder.shared.model(nightId))
         _openedWithoutPrint = State(initialValue: post.wrappedValue.topPhotos.isEmpty)
     }
 
@@ -2212,7 +2218,7 @@ struct FeedNightSkyPage: View {
             && (noneAreMine || !adding.isEmpty || addYours.getting || addYours.missed > 0)
         let addsHere = isAbove ? nil : addsTo
         // The row says it when there's nothing else here.
-        let rowOnly = shown.isEmpty && adding.isEmpty && addYours.found.isEmpty
+        let rowOnly = shown.isEmpty && adding.isEmpty && !addYours.offersOnPage
         let hasLink = !rowOnly && !addYours.getting && (addsHere.map { room($0) > 0 } ?? false)
         if !shown.isEmpty || !adding.isEmpty || addsHere != nil {
             VStack(alignment: .leading, spacing: Theme.spaceLG) {

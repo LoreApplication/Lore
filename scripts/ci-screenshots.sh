@@ -81,6 +81,7 @@ feed-quiet feed-quiet-own empty-profile-nights empty-profile-gallery empty-profi
 empty-activity empty-contacts-none empty-contacts-off
 share-end share-end-dark share-end-solo profile-v2-nights-untagged night-page-solo
 added-night added-night-dark added-night-noshots added-last-night added-last-night-dark
+side-photos-found side-photos-found-dark side-photos-ask side-photos-ask-dark side-photos-none side-photos-none-dark
 night-take night-take-dark night-take-in night-take-in-dark night-takes-own night-takes-own-dark
 signup-first-launch signup-invited signup-invited-dark
 signup-apple signup-apple-dark signup-apple-form signup-apple-form-dark

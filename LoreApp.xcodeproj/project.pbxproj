@@ -56,6 +56,7 @@
 		A0B86EF5DE456C7ED4C8A051 /* CompareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95FC2A84A943C15F2E61649E /* CompareView.swift */; };
 		4E5945000000000000000001 /* NewYearsEveViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E5945000000000000000002 /* NewYearsEveViews.swift */; };
 		4E5945000000000000000003 /* NewYearsPackViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E5945000000000000000004 /* NewYearsPackViews.swift */; };
+		5449391F82330B39319FE7EA /* NYEPackOpening.swift in Sources */ = {isa = PBXBuildFile; fileRef = C42AFFDF4774CA4B2A22B050 /* NYEPackOpening.swift */; };
 		7C0C4FE473C5EFC834CE2E64 /* WeeklyRecapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35FD468A40BD89211F27FC56 /* WeeklyRecapView.swift */; };
 		5A746ABD509501083A18E91E /* ProfileV2Screenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */; };
 		5E1F00000000000000000A03 /* ProfileShelfScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */; };
@@ -169,6 +170,7 @@
 		CD448A182FF7504400395BE1 /* SpotsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A0C2FF7504400395BE1 /* SpotsView.swift */; };
 		CD448A192FF7504400395BE1 /* FeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A022FF7504400395BE1 /* FeedView.swift */; };
 		CD448A1A2FF7504400395BE1 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A042FF7504400395BE1 /* LoginView.swift */; };
+		57A2510000000000000000A1 /* NightStars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57A2510000000000000000A2 /* NightStars.swift */; };
 		CDC240010000000000000001 /* NightSocial.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDC240020000000000000001 /* NightSocial.swift */; };
 		CDF360010000000000000001 /* FriendProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDF360020000000000000001 /* FriendProfileView.swift */; };
 		7A0F1E010000000000000001 /* ProfileParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0F1E020000000000000001 /* ProfileParts.swift */; };
@@ -340,6 +342,7 @@
 		95FC2A84A943C15F2E61649E /* CompareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareView.swift; sourceTree = "<group>"; };
 		4E5945000000000000000002 /* NewYearsEveViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewYearsEveViews.swift; sourceTree = "<group>"; };
 		4E5945000000000000000004 /* NewYearsPackViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewYearsPackViews.swift; sourceTree = "<group>"; };
+		C42AFFDF4774CA4B2A22B050 /* NYEPackOpening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NYEPackOpening.swift; sourceTree = "<group>"; };
 		35FD468A40BD89211F27FC56 /* WeeklyRecapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyRecapView.swift; sourceTree = "<group>"; };
 		16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileV2Screenshots.swift; sourceTree = "<group>"; };
 		5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelfScreenshots.swift; sourceTree = "<group>"; };
@@ -445,6 +448,7 @@
 		CB3700020000000000000002 /* FriendLeaderboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendLeaderboardView.swift; sourceTree = "<group>"; };
 		CB2500020000000000000002 /* YearInReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YearInReviewView.swift; sourceTree = "<group>"; };
 		CD448A0C2FF7504400395BE1 /* SpotsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotsView.swift; sourceTree = "<group>"; };
+		57A2510000000000000000A2 /* NightStars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightStars.swift; sourceTree = "<group>"; };
 		CDC240020000000000000001 /* NightSocial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightSocial.swift; sourceTree = "<group>"; };
 		CDF360020000000000000001 /* FriendProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendProfileView.swift; sourceTree = "<group>"; };
 		7A0F1E020000000000000001 /* ProfileParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileParts.swift; sourceTree = "<group>"; };
@@ -666,6 +670,7 @@
 				95FC2A84A943C15F2E61649E /* CompareView.swift */,
 				4E5945000000000000000002 /* NewYearsEveViews.swift */,
 				4E5945000000000000000004 /* NewYearsPackViews.swift */,
+				C42AFFDF4774CA4B2A22B050 /* NYEPackOpening.swift */,
 				35FD468A40BD89211F27FC56 /* WeeklyRecapView.swift */,
 				16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */,
 				5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */,
@@ -759,6 +764,7 @@
 				31D6E70000000000000000B2 /* HomeWidgetView.swift */,
 				CD448A0C2FF7504400395BE1 /* SpotsView.swift */,
 				CB2500020000000000000002 /* YearInReviewView.swift */,
+				57A2510000000000000000A2 /* NightStars.swift */,
 				CDC240020000000000000001 /* NightSocial.swift */,
 				CDF360020000000000000001 /* FriendProfileView.swift */,
 				7A0F1E020000000000000001 /* ProfileParts.swift */,
@@ -1197,6 +1203,7 @@
 				A0B86EF5DE456C7ED4C8A051 /* CompareView.swift in Sources */,
 				4E5945000000000000000001 /* NewYearsEveViews.swift in Sources */,
 				4E5945000000000000000003 /* NewYearsPackViews.swift in Sources */,
+				5449391F82330B39319FE7EA /* NYEPackOpening.swift in Sources */,
 				7C0C4FE473C5EFC834CE2E64 /* WeeklyRecapView.swift in Sources */,
 				5A746ABD509501083A18E91E /* ProfileV2Screenshots.swift in Sources */,
 				5E1F00000000000000000A03 /* ProfileShelfScreenshots.swift in Sources */,
@@ -1300,6 +1307,7 @@
 				CD448A162FF7504400395BE1 /* RevealStep.swift in Sources */,
 				CD448A172FF7504400395BE1 /* ProfileView.swift in Sources */,
 				CD448A182FF7504400395BE1 /* SpotsView.swift in Sources */,
+				57A2510000000000000000A1 /* NightStars.swift in Sources */,
 				CDC240010000000000000001 /* NightSocial.swift in Sources */,
 				CDF360010000000000000001 /* FriendProfileView.swift in Sources */,
 				7A0F1E010000000000000001 /* ProfileParts.swift in Sources */,

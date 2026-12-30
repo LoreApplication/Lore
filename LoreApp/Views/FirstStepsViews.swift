@@ -41,7 +41,7 @@ private struct Breathing: ViewModifier {
     @State private var up = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var moves: Bool { on && !reduceMotion && !MotionEnv.still }
+    private var moves: Bool { on && !reduceMotion && !MotionEnv.still && !MotionEnv.savesPower }
 
     func body(content: Content) -> some View {
         content

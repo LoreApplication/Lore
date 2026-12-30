@@ -213,7 +213,7 @@ public func routeStartTime(_ minutes: Int) -> String {
 
 /// The strip under a friend's night you were tagged on.
 public enum TaggedNightStrip: Equatable {
-    /// "You were there." with "Rank it too →".
+    /// "You're on this night." with "I was there →".
     case rankIt
     /// "You ranked it #2 · 9.1" with "Compare your ranks →". Rank and score are nil when this
     /// phone doesn't have your copy loaded (or scores are locked, for the score).
@@ -222,7 +222,7 @@ public enum TaggedNightStrip: Equatable {
     public var lead: String {
         switch self {
         case .rankIt:
-            return "You were there."
+            return "You\u{2019}re on this night."
         case .ranked(let rank, let score):
             let detail = [rank.map { "#\($0)" }, score].compactMap { $0 }.joined(separator: " · ")
             return detail.isEmpty ? "You ranked it." : "You ranked it \(detail)"
@@ -231,7 +231,7 @@ public enum TaggedNightStrip: Equatable {
 
     public var action: String {
         switch self {
-        case .rankIt: return "Rank it too"
+        case .rankIt: return NightAskRules.wasThere
         case .ranked: return "Compare your ranks"
         }
     }

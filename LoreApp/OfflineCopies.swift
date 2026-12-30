@@ -4,7 +4,7 @@ import LoreCore
 // Lore with no connection, or a bad one: the last library, feed and friends' nights the server sent
 // are kept on the phone (`SavedCopies`, LoreCore), shown at once, and replaced when it answers.
 // Copies are only ever shown. What still has to be sent is in `NightOutbox`, except a profile photo
-// that hasn't uploaded (`ownPhoto`, OwnPhoto.swift).
+// that hasn't uploaded (`ownPhoto`, OwnPhoto.swift) and photos for friends' nights (`SavedFriendPhoto`).
 
 // MARK: - The copies
 
@@ -271,6 +271,38 @@ struct SavedNightPhotos: Codable {
                 if let stopsByNight { saved.stops[id] = stopsByNight[id] }
             }
         }
+    }
+}
+
+/// A photo you added to a friend's night, from the tap until it's there (`FriendNightPhotos`). As it is
+/// sent: resized, with nothing about where it was taken. A file each. Like every copy, it goes at log out.
+struct SavedFriendPhoto: Codable {
+    let id: String
+    let nightId: String
+    let addedAt: Date
+    let jpeg: Data
+
+    private static let prefix = "friendPhoto-"
+
+    /// Done when this returns. `turn` is the store's from when it was added: a log out since keeps nothing.
+    func keep(owner: String, turn: Int) {
+        guard let store = OfflineCopies.store, SupabaseAPI.shared.isLoggedIn, isStillSignedIn(as: owner) else { return }
+        store.save(self, Self.prefix + id, for: owner, turn: turn)
+        store.flush()
+    }
+
+    /// The account's, oldest first.
+    static func waiting(for owner: String, except known: Set<String>) -> [SavedFriendPhoto] {
+        guard let store = OfflineCopies.store else { return [] }
+        return store.names(startingWith: prefix, for: owner)
+            .filter { !known.contains(String($0.dropFirst(prefix.count))) }
+            .compactMap { store.load(SavedFriendPhoto.self, $0, for: owner) }
+            .sorted { $0.addedAt < $1.addedAt }
+    }
+
+    static func remove(_ id: String, owner: String?) {
+        guard let owner else { return }
+        OfflineCopies.store?.remove(prefix + id, for: owner)
     }
 }
 

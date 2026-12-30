@@ -121,6 +121,17 @@ final class NightBriefTests: XCTestCase {
         XCTAssertTrue(NightBriefMap.points([], width: width, height: height).isEmpty)
     }
 
+    /// The map leading alone keeps its pins under the stars.
+    func testTheRouteStaysUnderTheStars() {
+        for foot in [NightBriefMap.margin, NightBriefMap.foot] {
+            for p in NightBriefMap.points(night(stops: [dante, smalls]).pins, width: 341, height: NightBriefLayout.mapHeight,
+                                          head: Constellation.cardHeight, foot: foot) {
+                XCTAssertGreaterThanOrEqual(p.y, Constellation.cardHeight - 0.01)
+                XCTAssertLessThanOrEqual(p.y, NightBriefLayout.mapHeight - foot + 0.01)
+            }
+        }
+    }
+
     /// Next door stays next door: about 11 m apart is a few points, not the tile's whole height.
     func testNeighboursAreNotBlownUp() {
         let pins = [NightBriefPin(number: 1, latitude: 40.7330, longitude: -74.0033),

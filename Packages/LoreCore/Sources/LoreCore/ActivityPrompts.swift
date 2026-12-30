@@ -589,8 +589,8 @@ public enum ActivityPromptCopy {
     /// The buttons under a question: yes, then the way out. Nil for a row you just tap.
     public static func buttons(_ kind: ActivityPrompt.Kind) -> (yes: String, no: String)? {
         switch kind {
-        case .wereYouThere: return ("I was there", "Not me")
-        case .addYourSide: return ("Add your side", "Not now")
+        case .wereYouThere: return (NightAskRules.wasThere, "Not me")
+        case .addYourSide: return (NightAskRules.wasThere, "Not now")
         case .anyoneElse: return (UntaggedNight.action, "Just me")
         case .take, .added, .yearAgo, .movedCloser, .savedPlace: return nil
         }

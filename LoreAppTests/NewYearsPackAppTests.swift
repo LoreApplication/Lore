@@ -129,6 +129,40 @@ final class NewYearsPackAppTests: XCTestCase {
         XCTAssertFalse(store.isDone("n1", userId: nil))
     }
 
+    /// Opening it keeps its card, to open it again. Only the X ends it.
+    func testOpeningKeepsTheCard() {
+        let suite = "NewYearsPackAppTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = NYEPackStore(defaults: defaults)
+        store.markOpened("N1", userId: "A1")
+        XCTAssertTrue(store.isOpened("n1", userId: "a1"))
+        XCTAssertFalse(store.isDone("n1", userId: "a1"))
+        XCTAssertFalse(store.isOpened("n1", userId: "b2"))
+        XCTAssertTrue(NYEPackSlot.floats(opened: false, typeSize: .large))
+        XCTAssertFalse(NYEPackSlot.floats(opened: true, typeSize: .large))
+        XCTAssertFalse(NYEPackSlot.floats(opened: false, typeSize: .accessibility1))
+    }
+
+    /// The next account on this phone never sees the last one's pack.
+    func testSigningOutTakesThePack() {
+        let feed = NYEPackFeed()
+        feed.open = NYEPackDemo.data
+        feed.popupHeight = 180
+        feed.clear()
+        XCTAssertNil(feed.open)
+        XCTAssertNil(feed.ready)
+        XCTAssertFalse(feed.opened)
+        XCTAssertEqual(feed.popupHeight, 0)
+    }
+
+    func testEveryoneIsUpWithinASecondOrSo() {
+        for count in 1...12 { XCTAssertLessThanOrEqual(NYEOpening.betweenPeople(count) * Double(count), 1.11) }
+        XCTAssertEqual(NYEOpening.skyTurn(sinceBurst: nil), 0)
+        XCTAssertEqual(NYEPackMotion.landed.angle, 0)
+        XCTAssertEqual(NYEPackMotion.landed.cardScale, 1)
+    }
+
     // MARK: Drawing it
 
     private let many = NYEPackDemo.make(["Maximiliana_Featherstonehaugh": 2, "Sam": 1, "Ava": 14, "Jo": 9, "Lee": 3],
@@ -159,7 +193,8 @@ final class NewYearsPackAppTests: XCTestCase {
     }
 
     func testNothingShowsInTheFeedWithoutAPack() {
-        let slot = NYEPackSlot(model: AppModel(), visit: 0, isShowing: .constant(false))
-        XCTAssertEqual(XLLayoutProbe.fittingSize(slot, width: 393, size: .large).height, 0, accuracy: 0.5)
+        XCTAssertEqual(XLLayoutProbe.fittingSize(NYEPackSlot(), width: 393, size: .large).height, 0, accuracy: 0.5)
+        let popup = NYEPackPopup(model: AppModel(), visit: 0, isFront: true, isShowing: .constant(false))
+        XCTAssertEqual(XLLayoutProbe.fittingSize(popup, width: 393, size: .large).height, 0, accuracy: 0.5)
     }
 }

@@ -62,7 +62,11 @@ public struct NewYearsPack: Equatable, Sendable {
     public static let title = "Our New Year's Eve"
     public static let send = "Send to the group"
     public static let done = "Done"
-    /// On the comparison, for the pack once more.
+    /// The opening once more.
+    public static let replay = "Replay"
+    /// Its card in the feed, once it was opened.
+    public static let openedTitle = "Your New Year's Eve pack"
+    /// On that card and on the comparison, for the pack once more.
     public static let openAgain = "Open the pack"
 
     /// "2026 → 2027".

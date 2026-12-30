@@ -154,8 +154,11 @@ public struct NightBrief: Equatable, Identifiable {
 public enum NightBriefLayout {
     /// The top row with a photo in it.
     public static let photoHeight = 150.0
-    /// The map leading alone.
-    public static let mapHeight = 120.0
+    /// The map leading alone: its pins sit under the strip of sky the stars go in (`Constellation`).
+    public static let mapHeight = 150.0
+    /// The sky leading alone: the stars, with the moon at the end of them.
+    public static let skyHeight = Constellation.cardHeight
+    public static let moonRoom = 72.0
     /// The map, or the second photo, beside the cover.
     public static let sideWidth = 126.0
     public static let gap = 8.0
@@ -167,7 +170,7 @@ public enum NightBriefLayout {
     /// Where the sky's moon hangs. Behind a photo or a map it is out of the words' way; with
     /// neither it has the top of the card to itself.
     public static func moonSlot(leadsWithSky: Bool) -> NightSkySlot {
-        leadsWithSky ? NightSkyV4Layout.cardSlot : NightSkySlot(x: 0.35, y: 70, xIsFraction: true)
+        leadsWithSky ? NightSkySlot(x: -40, y: NightSkyV4Layout.cardPrintInset + skyHeight / 2) : NightSkySlot(x: 0.35, y: 70, xIsFraction: true)
     }
 }
 
@@ -198,35 +201,35 @@ public enum NightBriefMap {
 
     /// Each pin's centre in a `width` x `height` tile, in the pins' order.
     public static func points(_ pins: [NightBriefPin], width: Double, height: Double,
-                              foot: Double = NightBriefMap.foot) -> [NightSkyPoint] {
-        guard let fit = fit(pins, width: width, height: height, foot: foot) else { return [] }
+                              head: Double = NightBriefMap.margin, foot: Double = NightBriefMap.foot) -> [NightSkyPoint] {
+        guard let fit = fit(pins, width: width, height: height, head: head, foot: foot) else { return [] }
         return fit.places.map { NightSkyPoint(x: ($0.x - fit.left) * fit.scale, y: ($0.y - fit.top) * fit.scale) }
     }
 
     /// The ground the tile covers, as fractions of the whole Mercator world from its top left: a real
     /// map of it lies exactly under `points`. Nil with no pins.
     public static func ground(_ pins: [NightBriefPin], width: Double, height: Double,
-                              foot: Double = NightBriefMap.foot) -> NightBriefGround? {
-        fit(pins, width: width, height: height, foot: foot).map {
+                              head: Double = NightBriefMap.margin, foot: Double = NightBriefMap.foot) -> NightBriefGround? {
+        fit(pins, width: width, height: height, head: head, foot: foot).map {
             NightBriefGround(x: $0.left, y: $0.top, width: width / $0.scale, height: height / $0.scale)
         }
     }
 
-    private static func fit(_ pins: [NightBriefPin], width: Double, height: Double, foot: Double)
+    private static func fit(_ pins: [NightBriefPin], width: Double, height: Double, head: Double, foot: Double)
         -> (places: [(x: Double, y: Double)], left: Double, top: Double, scale: Double)? {
         guard !pins.isEmpty else { return nil }
         let places = pins.map { mercator(latitude: $0.latitude, longitude: $0.longitude) }
         let xs = places.map(\.x), ys = places.map(\.y)
         let minX = xs.min() ?? 0, maxX = xs.max() ?? 0
         let minY = ys.min() ?? 0, maxY = ys.max() ?? 0
-        let roomX = max(1, width - 2 * margin), roomY = max(1, height - margin - foot)
+        let roomX = max(1, width - 2 * margin), roomY = max(1, height - head - foot)
         let latitude = pins.map(\.latitude).reduce(0, +) / Double(pins.count)
         let metersAcross = 40_075_017 * max(0.01, cos(latitude * .pi / 180))
         var scale = min(roomX, roomY) * metersAcross / leastMeters
         if maxX > minX { scale = min(scale, roomX / (maxX - minX)) }
         if maxY > minY { scale = min(scale, roomY / (maxY - minY)) }
         let midX = (minX + maxX) / 2, midY = (minY + maxY) / 2
-        return (places, midX - (margin + roomX / 2) / scale, midY - (margin + roomY / 2) / scale, scale)
+        return (places, midX - (margin + roomX / 2) / scale, midY - (head + roomY / 2) / scale, scale)
     }
 
     /// Web Mercator, the whole world as 1 x 1 with north at the top.

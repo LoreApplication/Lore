@@ -639,7 +639,7 @@ struct ReportSheet: View {
         }
         guard let target else { return }
         if animated, !reduceMotion {
-            withAnimation { proxy.scrollTo(target.id, anchor: target.anchor) }
+            withAnimation(Facelift.Motion.push) { proxy.scrollTo(target.id, anchor: target.anchor) }
         } else {
             proxy.scrollTo(target.id, anchor: target.anchor)
         }

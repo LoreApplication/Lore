@@ -384,7 +384,7 @@ struct NightsYoureOnView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .leaveNight(leaving, isPresented: $confirmLeave) { [leaving] in
-            withAnimation { nights?.removeAll { $0.id == leaving } }
+            withAnimation(Facelift.Motion.quick) { nights?.removeAll { $0.id == leaving } }
         }
     }
 

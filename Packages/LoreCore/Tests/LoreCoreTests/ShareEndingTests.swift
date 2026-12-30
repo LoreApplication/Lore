@@ -56,6 +56,8 @@ final class ShareEndingTests: XCTestCase {
 
     func testCopy() {
         XCTAssertEqual(ShareEnding.share, "Share this night")
+        XCTAssertEqual(ShareEnding.sendSub(["Theo"]), "Isn\u{2019}t on Lore yet")
+        XCTAssertEqual(ShareEnding.sendSub(["Theo", "Nia"]), "Aren\u{2019}t on Lore yet")
         XCTAssertEqual(ShareEnding.whoSub(joinedPlan: []), "Add people")
         XCTAssertEqual(ShareEnding.whoSub(joinedPlan: ["Ava"]), "Ava joined your plan")
         XCTAssertEqual(ShareEnding.whoSub(joinedPlan: ["Ava", "Leo", "Mia"]), "Ava, Leo and Mia joined your plan")

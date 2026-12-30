@@ -798,6 +798,8 @@ final class AuthModel: ObservableObject {
         OfflineCopies.clear()
         // The feed's night photos that Explore's cards lead with.
         ExplorePhotoIndex.shared.clear()
+        // The New Year's Eve pack: its friends' names, ranks and faces.
+        NYEPackFeed.shared.clear()
         // The feed's nights that Explore's week sections read.
         WeekNightIndex.shared.clear()
         // Friends' nights and photos kept for the place pages and Lists.

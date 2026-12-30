@@ -205,13 +205,10 @@ struct PermLater: View {
 /// A press: a quick squeeze; Reduce Motion dims instead of moving.
 struct PermPress: ButtonStyle {
     let scale: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
-            .opacity(configuration.isPressed && reduceMotion && scale < 1 ? 0.7 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .pressFeel(configuration.isPressed, scale: scale)
     }
 }
 
@@ -913,7 +910,7 @@ struct PermOrbit: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .onAppear {
-            guard !reduceMotion, !MotionEnv.still, glow > 0 else { return }
+            guard !reduceMotion, !MotionEnv.still, !MotionEnv.savesPower, glow > 0 else { return }
             withAnimation(.easeInOut(duration: 5).repeatForever(autoreverses: true)) { breathe = true }
         }
     }
@@ -1211,9 +1208,9 @@ struct PermissionStepsView: View {
     var body: some View {
         stage
         .background(PermStyle.bg.ignoresSafeArea())
-        .animation(reduceMotion ? .easeOut(duration: 0.25) : .timingCurve(0.2, 0.9, 0.25, 1, duration: 0.42),
+        .animation(Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion),
                    value: screenKey)
-        .animation(.easeOut(duration: 0.3), value: model.toast)
+        .animation(Facelift.Motion.quick, value: model.toast)
         .task(id: screenKey) { await play() }
         .onChange(of: location.authorizationAnswers) { _, _ in model.locationAnswered() }
         .onChange(of: scenePhase) { _, phase in

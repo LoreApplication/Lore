@@ -215,7 +215,7 @@ final class SidePhotosTests: XCTestCase {
         }
         let known = try labels(found)
         XCTAssertTrue(known.contains("You have 6 photos from this night"), "\(known)")
-        XCTAssertTrue(known.contains("Add your side"))
+        XCTAssertTrue(known.contains("I was there"))
         let unknown = try labels(model(Library(access: .notAsked)))
         XCTAssertTrue(unknown.contains("Add your photos and where it ranks for you"), "\(unknown)")
     }

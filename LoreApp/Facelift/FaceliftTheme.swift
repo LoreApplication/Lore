@@ -134,6 +134,9 @@ enum Facelift {
         static let push = Animation.timingCurve(0.2, 0.9, 0.25, 1, duration: 0.42)
         /// Things easing to rest (`OUT`, cubic-bezier(.2, .8, .2, 1), 0.52 s).
         static let settle = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.52)
+        /// Something small showing, going or changing where it is: a toast, a dialog, a row put away,
+        /// a photo coming in. A fade already, so Reduce Motion keeps it.
+        static let quick = Animation.easeOut(duration: 0.25)
         /// The glowing period's breathing (3.2 s each way).
         static let breathe = Animation.easeInOut(duration: 3.2).repeatForever(autoreverses: true)
         /// What every motion becomes with Reduce Motion on.

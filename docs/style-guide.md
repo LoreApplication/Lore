@@ -304,7 +304,7 @@ Listed from most to least prominent. A screen has at most one primary.
 
 - Disabled: `border` fill, `textSecondary` label. Pass `disabled:` rather than hiding the button.
 - Busy: swap the title and disable, e.g. `title: saving ? "Saving…" : "Save changes", disabled: saving`.
-- A button that advances a flow ends in an arrow: "Add the stops →", "Rank this night →".
+- A button that advances a flow ends in an arrow: "Add the stops →".
 
 **Text link.** `accent`, semibold, `body` or `caption`, no background: "Log out", "Don't have an account? Sign up".
 
@@ -535,7 +535,7 @@ One symbol, one meaning is the aim. Reuse these before choosing a new one.
 | `hand.raised` | Block, and the Blocked people list |
 | `person.crop.circle.badge.minus` | Leave a night you're tagged on |
 
-The arrows in "Rank this night →" and "Ippudo  →  Westlight" are text characters, not symbols.
+The arrows in "Add the stops →" and "Ippudo  →  Westlight" are text characters, not symbols.
 
 ### Accessibility
 

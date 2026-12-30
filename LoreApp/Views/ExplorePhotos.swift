@@ -3,12 +3,12 @@ import MapKit
 import UIKit
 import LoreCore
 
-// Explore's pictures. A night has its own post photos, the ones the feed already loaded and signed (no
-// new server call), else a Look Around picture of its first place (`ExploreNightPhoto`). A place has its
-// own, cached. While either loads, or when there's none, Lore's night sky stands in (`LNSkyArt`).
+// Explore's pictures. A night has its post photos (the ones the feed already loaded and signed, else
+// read once after Explore is on screen: `ExplorePhotoIndex.load`), else a Look Around picture of its
+// first place (`ExploreNightPhoto`). A place has its own, cached. While either loads, or when there's none, Lore's night sky stands in (`LNSkyArt`).
 
-/// The night photos the app already has, by night id: the feed records its cards' photos here
-/// as it loads them, so Explore's card for the same night can lead with them.
+/// The night photos the app has, by night id: the feed records its cards' photos here as it loads
+/// them, and Explore reads the rest of the nights it shows (`load`).
 @MainActor
 final class ExplorePhotoIndex: ObservableObject {
     static let shared = ExplorePhotoIndex()
@@ -16,7 +16,68 @@ final class ExplorePhotoIndex: ObservableObject {
     /// Night id (lowercased) → its photo links, cover first.
     @Published private(set) var photos: [String: [String]] = [:]
 
+    /// How many nights one read asks about.
+    static let batch = 40
+    /// Nights already asked about, with photos or not: not asked again until you sign out.
+    private var asked = Set<String>()
+    /// Nights whose photos here are all friends'. The feed doesn't read those for an original with
+    /// none of its own, so its empty card says nothing about them.
+    private var borrowed = Set<String>()
+    private var waiting: [String] = []
+    private var loading: Task<Void, Never>?
+    /// Goes up on sign-out: an answer from before it is dropped.
+    private var session = 0
+
     init() {}
+
+    /// Reads the photos of these nights that have none here, `batch` at a time, as a night's own page
+    /// does (`fetchFeedNights`, every side), so what you may see is decided as it is there. One that
+    /// fails leaves those nights as they look and they're asked about next time.
+    func load(_ routes: [ExploreRoute]) async {
+        for route in routes where route.kind == .friend || route.kind == .mine {
+            guard let id = route.nightId?.lowercased(), SupabaseAPI.isUUID(id), photos[id] == nil,
+                  asked.insert(id).inserted else { continue }
+            waiting.append(id)
+        }
+        // Our own task: the screen changing under it cancels nothing that is out.
+        if loading == nil, !waiting.isEmpty {
+            let started = session
+            loading = Task { await drain(started) }
+        }
+        await loading?.value
+    }
+
+    private func drain(_ started: Int) async {
+        while started == session, !waiting.isEmpty {
+            let ids = Array(waiting.prefix(Self.batch))
+            waiting.removeFirst(ids.count)
+            do {
+                let nights = try await SupabaseAPI.shared.fetchFeedNights(ids: ids, asksForEverySide: true)
+                guard started == session else { return }
+                add(nights.map { $0.toFeedPost() })
+            } catch {
+                guard started == session else { return }
+                asked.subtract(ids + waiting)
+                waiting = []
+            }
+        }
+        if started == session { loading = nil }
+    }
+
+    private func add(_ posts: [FeedPost]) {
+        var next = photos
+        for post in posts {
+            let id = post.id.lowercased()
+            var urls = post.photosCoverFirst
+            // A block made while the read was out.
+            urls.removeNightPhotos(addedBy: SupabaseAPI.shared.blockedIds)
+            // The feed may have got there meanwhile.
+            guard next[id] == nil, !urls.isEmpty else { continue }
+            next[id] = urls
+            if post.ownPhotosCoverFirst.isEmpty { borrowed.insert(id) }
+        }
+        if next != photos { withAnimation(.easeOut(duration: 0.25)) { photos = next } }
+    }
 
     /// The feed's loaded cards: their photos, cover first (`FeedPost.photosCoverFirst`).
     func record(_ posts: [FeedPost]) {
@@ -24,7 +85,11 @@ final class ExplorePhotoIndex: ObservableObject {
         for post in posts {
             guard let id = post.nightId ?? (SupabaseAPI.isServerNightId(post.id) ? post.id : nil) else { continue }
             let urls = post.photosCoverFirst
-            if urls.isEmpty { next.removeValue(forKey: id.lowercased()) } else { next[id.lowercased()] = urls }
+            if !urls.isEmpty {
+                next[id.lowercased()] = urls
+            } else if !borrowed.contains(id.lowercased()) {
+                next.removeValue(forKey: id.lowercased())
+            }
         }
         if next != photos { photos = next }
     }
@@ -60,7 +125,14 @@ final class ExplorePhotoIndex: ObservableObject {
     }
 
     /// Clears everything (signing out).
-    func clear() { photos = [:] }
+    func clear() {
+        session += 1
+        loading = nil
+        waiting = []
+        asked = []
+        borrowed = []
+        photos = [:]
+    }
 }
 
 /// Look Around pictures of places, made once and kept: in memory, and on disk in Caches so a
@@ -226,6 +298,12 @@ struct ExploreNightPhoto: View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
                 LNSkyArt(night: route)
+                if let lookAround {
+                    Image(uiImage: lookAround).resizable().scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .transition(.opacity)
+                    if geo.size.width >= 120 { ExploreAppleMapsTag() }
+                }
                 if let url = index.cover(nightId: route.nightId), let u = URL(string: url) {
                     CachedImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
                         if let image = phase.image {
@@ -238,11 +316,6 @@ struct ExploreNightPhoto: View {
                         }
                     }
                     .frame(width: geo.size.width, height: geo.size.height)
-                } else if let lookAround {
-                    Image(uiImage: lookAround).resizable().scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .transition(.opacity)
-                    if geo.size.width >= 120 { ExploreAppleMapsTag() }
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)

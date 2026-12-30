@@ -41,8 +41,9 @@ final class InviteInboxModel: ObservableObject {
     func load() async {
         guard let own = try? await fetchOwn() else { return }
         let sections = PeopleList.sections(own: own, hidden: hidden())
-        entries = InviteInbox.removing(InviteInbox.entries(sections: sections, nights: nights(), onlyMe: onlyMe()),
-                                       names: sentNames)
+        let fresh = InviteInbox.removing(InviteInbox.entries(sections: sections, nights: nights(), onlyMe: onlyMe()),
+                                         names: sentNames)
+        arriveCalmly { entries = fresh }
     }
 
     /// Their invite went out: they leave the list at once.

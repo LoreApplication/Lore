@@ -83,7 +83,7 @@ enum OverlapHaptics {
 
 /// Overlapping nights' motion: fast and small, none with Reduce Motion.
 enum OverlapMotion {
-    static func animation(_ reduceMotion: Bool) -> Animation? { reduceMotion ? nil : .easeOut(duration: 0.2) }
+    static func animation(_ reduceMotion: Bool) -> Animation? { reduceMotion ? nil : Facelift.Motion.quick }
 }
 
 // MARK: - Logging: "New group from here"

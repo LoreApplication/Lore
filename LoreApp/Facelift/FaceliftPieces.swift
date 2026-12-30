@@ -147,7 +147,7 @@ struct GlowDot: View {
             }
             .accessibilityHidden(true)
             .onAppear {
-                guard !reduceMotion, !MotionEnv.still else { return }
+                guard !reduceMotion, !MotionEnv.still, !MotionEnv.savesPower else { return }
                 withAnimation(Facelift.Motion.breathe) { breathing = true }
             }
             .onChange(of: reduceMotion) { _, reduce in
@@ -248,8 +248,19 @@ enum MotionEnv {
         return ProcessInfo.processInfo.arguments.contains("-LoreMotionStill")
     }()
 
+    /// Low Power Mode: what only moves to look alive (a glow breathing, a sky drifting) holds still.
+    static var savesPower: Bool { ProcessInfo.processInfo.isLowPowerModeEnabled }
+
     /// Which screens' entrances are still playing (`RiseInGate`).
     @MainActor static var gate = RiseInGate()
+}
+
+/// Something that came late to a page already on screen: what's under it moves down in one calm go
+/// instead of jumping. `reduceMotion` nil: the system's.
+@MainActor
+func arriveCalmly(reduceMotion: Bool? = nil, _ change: () -> Void) {
+    let still = MotionEnv.still || (reduceMotion ?? UIAccessibility.isReduceMotionEnabled)
+    withAnimation(still ? nil : Facelift.Motion.push, change)
 }
 
 /// A card or row rising into place as its screen opens (`RiseIn`): later for a later `index`,
@@ -300,18 +311,36 @@ extension View {
     }
 }
 
+/// How everything gives under a finger: down to `scale` and back with a small overshoot. Reduce Motion
+/// dims instead of moving. Every press style is made of this, so a button feels the same on every screen.
+private struct PressFeel: ViewModifier {
+    let pressed: Bool
+    let scale: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(pressed && !reduceMotion ? scale : 1)
+            // One that never moves (scale 1) never dims either.
+            .opacity(pressed && reduceMotion && scale < 1 ? 0.7 : 1)
+            .animation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion), value: pressed)
+    }
+}
+
+extension View {
+    func pressFeel(_ pressed: Bool, scale: CGFloat) -> some View {
+        modifier(PressFeel(pressed: pressed, scale: scale))
+    }
+}
+
 /// A card or tile that gives under a finger: it dips to 0.97 with a small overshoot back (the
 /// mockups' `transition: transform .15s` on every card). Reduce Motion dims instead of moving.
 struct PressResponseStyle: ButtonStyle {
     var scale: CGFloat = 0.97
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
-            .opacity(configuration.isPressed && reduceMotion ? 0.7 : 1)
-            .animation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion),
-                       value: configuration.isPressed)
+            .pressFeel(configuration.isPressed, scale: scale)
     }
 }
 
@@ -325,14 +354,11 @@ extension ButtonStyle where Self == PressResponseStyle {
 /// completes, so the card's own tap and its inner buttons still win, and a scroll cancels it.
 private struct PressDipModifier: ViewModifier {
     var scale: CGFloat = 0.97
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pressed = false
 
     func body(content: Content) -> some View {
         content
-            .scaleEffect(pressed && !reduceMotion ? scale : 1)
-            .opacity(pressed && reduceMotion ? 0.7 : 1)
-            .animation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion), value: pressed)
+            .pressFeel(pressed, scale: scale)
             .onLongPressGesture(minimumDuration: .infinity, maximumDistance: 10, perform: {},
                                 onPressingChanged: { pressed = $0 })
     }
@@ -353,13 +379,10 @@ struct PressReportingStyle: ButtonStyle {
 private struct PressDipWhileModifier: ViewModifier {
     let pressed: Bool
     var scale: CGFloat = 0.97
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
-            .scaleEffect(pressed && !reduceMotion ? scale : 1)
-            .opacity(pressed && reduceMotion ? 0.7 : 1)
-            .animation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion), value: pressed)
+            .pressFeel(pressed, scale: scale)
     }
 }
 

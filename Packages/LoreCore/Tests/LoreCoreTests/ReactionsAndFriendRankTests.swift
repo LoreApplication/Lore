@@ -1,54 +1,174 @@
 import XCTest
 @testable import LoreCore
 
-/// Reactions as faces and words (no stickers, no counts) and the feed's top-10 rank chip.
+/// Reactions as stars (no visible names, no counts) and the feed's top-10 rank chip.
 final class ReactionsTests: XCTestCase {
     private func r(_ id: String, _ name: String, _ kind: ReactionKind) -> NightReaction {
         NightReaction(userId: id, name: name, kind: kind)
     }
 
-    func testTheWords() {
-        XCTAssertEqual(ReactionKind.allCases.map(\.word), ["Legendary", "I was there", "Take me next time"])
-        XCTAssertEqual(ReactionKind(server: nil), .legendary, "a like from before the column is a Legendary")
-        XCTAssertEqual(ReactionKind(server: "next"), .next)
-        XCTAssertNil(ReactionKind(server: "core"), "a word this build doesn't know is left out")
+    func testTheFiveAndTheirSpokenNames() {
+        XCTAssertEqual(ReactionKind.five.map(\.spoken),
+                       ["Shooting star", "North Star", "Ringed planet", "Eclipse", "Supernova"])
     }
 
-    func testIWasThereIsOnlyForPeopleOnTheNight() {
-        XCTAssertEqual(Reactions.trayKinds(viewerTagged: true), [.legendary, .there, .next])
-        XCTAssertEqual(Reactions.trayKinds(viewerTagged: false), [.legendary, .next])
+    func testTheOldWordsComeBackAsStars() {
+        XCTAssertEqual(ReactionKind(server: nil), .supernova, "a like from before the column")
+        XCTAssertEqual(ReactionKind(server: "legendary"), .supernova)
+        XCTAssertEqual(ReactionKind(server: "next"), .shootingStar)
+        XCTAssertEqual(ReactionKind(server: "there"), .eclipse)
     }
 
-    func testPickingYourWordAgainTakesItBack() {
-        XCTAssertEqual(Reactions.toggled(current: nil, picked: .legendary), .legendary)
-        XCTAssertNil(Reactions.toggled(current: .legendary, picked: .legendary))
-        XCTAssertEqual(Reactions.toggled(current: .legendary, picked: .next), .next)
+    func testWhatIsSavedComesBackTheSame() {
+        for kind in ReactionKind.five {
+            XCTAssertEqual(ReactionKind(server: kind.saved), kind)
+            XCTAssertEqual(ReactionKind(server: kind.rawValue), kind)
+        }
+        XCTAssertEqual(ReactionKind.standIn.saved, "legendary", "every server, and 1.0.1, knows this one")
     }
 
-    func testFacesAndWordsNeverACount() {
-        let s = Reactions.summary([r("sam", "Sam", .legendary), r("jo", "Jo", .next)], viewerId: "me")
-        XCTAssertEqual(s.faces.map(\.name), ["Sam", "Jo"])
-        XCTAssertEqual(s.line, "Sam Legendary · Jo Take me next time")
-        XCTAssertEqual(s.spoken, "Sam: Legendary. Jo: Take me next time.")
-        let many = Reactions.summary([r("a", "Ava", .legendary), r("b", "Ben", .legendary), r("c", "Cal", .next),
-                                      r("d", "Dee", .legendary)], viewerId: nil)
-        XCTAssertEqual(many.faces.count, 3, "at most three faces")
-        XCTAssertEqual(many.line, "Ava Legendary · Ben Legendary and others")
-        XCTAssertNil(many.line.range(of: #"\d"#, options: .regularExpression), "no number anywhere")
+    /// It used to be left out, and the person with it.
+    func testAKindFromANewerLoreIsStillTheirStar() {
+        for kind in ["comet", "", "Planet"] { XCTAssertEqual(ReactionKind(server: kind), .other, kind) }
+        XCTAssertFalse(ReactionKind.five.contains(.other), "never offered")
+        let shown = Reactions.shown([r("jo", "Jo", ReactionKind(server: "comet"))], viewerId: "me")
+        XCTAssertEqual(Reactions.line(shown), "Jo reacted")
+        XCTAssertEqual(Reactions.spoken(shown), "Jo: Star.")
+    }
+
+    func testTheMigrationTakesEveryKindTheAppSavesAndTheOldOnes() throws {
+        let sql = try String(contentsOf: CopyLintTests.repoRoot.appendingPathComponent(
+            "supabase/migrations/20261229172000_star_reactions.sql"), encoding: .utf8)
+        let check = try XCTUnwrap(sql.components(separatedBy: "add constraint night_likes_kind_check\n").last?
+            .components(separatedBy: ";").first)
+        for kind in ReactionKind.five.flatMap({ [$0.saved, $0.rawValue] }) + ["legendary", "there", "next"] {
+            XCTAssertTrue(check.contains("'\(kind)'"), "\(kind) isn't in \(check)")
+        }
+    }
+
+    func testPickingYoursAgainTakesItBack() {
+        XCTAssertEqual(Reactions.toggled(current: nil, picked: .planet), .planet)
+        XCTAssertNil(Reactions.toggled(current: .planet, picked: .planet))
+        XCTAssertEqual(Reactions.toggled(current: .planet, picked: .eclipse), .eclipse)
+        XCTAssertEqual(Reactions.toggled(current: .other, picked: .eclipse), .eclipse)
+    }
+
+    func testTheLineNamesPeopleAndNeverCounts() {
+        let all = ["Jo", "Mia", "Leo", "Ava", "Sam"].map { r($0, $0, .planet) }
+        XCTAssertNil(Reactions.line([]))
+        XCTAssertEqual(Reactions.line(Array(all.prefix(1))), "Jo reacted")
+        XCTAssertEqual(Reactions.line(Array(all.prefix(2))), "Jo and Mia reacted")
+        XCTAssertEqual(Reactions.line(Array(all.prefix(3))), "Jo, Mia and Leo reacted")
+        XCTAssertEqual(Reactions.line(all), "Jo, Mia, Leo and others reacted")
+        let crowd = (0..<40).map { r("\($0)", "Sam", .planet) }
+        for words in [Reactions.line(crowd) ?? "", Reactions.spoken(crowd)] {
+            XCTAssertNil(words.range(of: #"\d"#, options: .regularExpression), "no number anywhere")
+        }
+        XCTAssertTrue(Reactions.spoken(crowd).hasSuffix("Sam: Ringed planet. And others."))
     }
 
     func testYoursSaysYouAndBlockedOrNamelessPeopleAreLeftOut() {
-        let s = Reactions.summary([r("ME", "riley", .there), r("x", "Xavier", .legendary), r("anon", "", .next),
-                                   r("sam", "Sam", .next), r("sam", "Sam", .legendary)],
-                                  viewerId: "me", blockedIds: ["X"])
-        XCTAssertEqual(s.line, "You I was there · Sam Take me next time")
-        XCTAssertEqual(s.faces.map(\.userId), ["ME", "sam"], "each person once")
-        XCTAssertTrue(Reactions.summary([], viewerId: "me").isEmpty)
+        let shown = Reactions.shown([r("ME", "riley", .northStar), r("x", "Xavier", .planet), r("anon", "", .planet),
+                                     r("sam", "Sam", .shootingStar), r("sam", "Sam", .planet)],
+                                    viewerId: "me", blockedIds: ["X"])
+        XCTAssertEqual(shown.map(\.userId), ["ME", "sam"], "each person once")
+        XCTAssertEqual(Reactions.line(shown), "You and Sam reacted")
+        XCTAssertEqual(Reactions.spoken(shown), "You: North Star. Sam: Shooting star.")
     }
 
     func testTheButtonsLabel() {
         XCTAssertEqual(Reactions.buttonLabel(mine: nil), "React")
-        XCTAssertEqual(Reactions.buttonLabel(mine: .next), "Your reaction: Take me next time")
+        XCTAssertEqual(Reactions.buttonLabel(mine: .supernova), "Your reaction: Supernova")
+    }
+}
+
+/// Where the stars go: with 1, 5 and 40, and everything between.
+final class ConstellationTests: XCTestCase {
+    private let night = "0de00000-0000-4000-8000-000000000041"
+
+    /// Every star is whole, inside the sky and off its neighbours, on a small phone and a big one.
+    func testEveryStarHasRoom() {
+        for count in 1...Constellation.most {
+            for width in [130.0, 207, 264, 341, 408] {
+                for (onPage, named) in [(false, false), (true, false), (true, true)] {
+                    let sky = Constellation(count: count, onPage: onPage, named: named)
+                    let at = sky.points(width: width, night: night)
+                    let label = "\(count) in \(width), page \(onPage), named \(named)"
+                    XCTAssertEqual(at.count, count, label)
+                    let reach = Constellation.reach * sky.scale(in: width)
+                    for p in at {
+                        XCTAssertGreaterThanOrEqual(p.x, reach - 0.01, label)
+                        XCTAssertLessThanOrEqual(p.x, width - reach + 0.01, label)
+                        XCTAssertGreaterThanOrEqual(p.y, reach - 0.01, label)
+                        XCTAssertLessThanOrEqual(p.y + reach + (sky.named ? Constellation.nameHeight : 0), sky.height + 0.01, label)
+                    }
+                    for i in at.indices {
+                        for j in at.indices where j > i {
+                            XCTAssertTrue(abs(at[i].x - at[j].x) >= 2 * reach - 0.01 || abs(at[i].y - at[j].y) >= 2 * reach - 0.01,
+                                          "\(label): \(i) is on \(j)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testOneFiveAndForty() {
+        let one = Constellation(count: 1), five = Constellation(count: 5), forty = Constellation(count: 40)
+        XCTAssertEqual([one.rows, five.rows, forty.rows], [1, 1, 4])
+        XCTAssertEqual(Constellation(count: 0).height, 0)
+        XCTAssertEqual(Constellation(count: 600), forty, "the newest 40 are drawn")
+    }
+
+    /// A card is as tall with forty stars as with one.
+    func testOnACardTheyAlwaysTakeTheSameStrip() {
+        for count in 1...Constellation.most {
+            XCTAssertEqual(Constellation(count: count).height, Constellation.cardHeight, accuracy: 0.001, "\(count)")
+        }
+    }
+
+    func testTheyOnlyShrinkWhereThereIsNoRoom() {
+        let five = Constellation(count: 5)
+        XCTAssertEqual(five.scale(in: 341), 1)
+        XCTAssertEqual(five.scale(in: 130), 0.65, accuracy: 0.001)
+    }
+
+    func testANewStarLeavesTheOthersWhereTheyAre() {
+        for (few, more) in [(1, 5), (6, 10), (11, 21), (22, 40)] {
+            let before = Constellation(count: few).points(width: 341, night: night)
+            XCTAssertEqual(before, Array(Constellation(count: more).points(width: 341, night: night).prefix(few)))
+        }
+    }
+
+    func testEachNightHasItsOwnShapeAndKeepsIt() {
+        let sky = Constellation(count: 5)
+        XCTAssertEqual(sky.points(width: 341, night: night), sky.points(width: 341, night: night.uppercased()))
+        XCTAssertNotEqual(sky.points(width: 341, night: night), sky.points(width: 341, night: "another"))
+    }
+
+    func testNamesShowWhileTheyFit() {
+        XCTAssertTrue(Constellation(count: 10, onPage: true, named: true).named)
+        XCTAssertFalse(Constellation(count: 11, onPage: true, named: true).named)
+    }
+
+    func testATapFindsTheNearestStarOrTheNight() {
+        let at = [NightSkyPoint(x: 40, y: 40), NightSkyPoint(x: 100, y: 40)]
+        XCTAssertEqual(Constellation.nearest(at, x: 58, y: 48), 0)
+        XCTAssertEqual(Constellation.nearest(at, x: 84, y: 40), 1)
+        XCTAssertNil(Constellation.nearest(at, x: 70, y: 80))
+        XCTAssertNil(Constellation.nearest([], x: 0, y: 0))
+    }
+
+    func testTheBlinkIsSlowAndNeverGoesDark() {
+        for i in 0..<5 {
+            for step in 0..<600 {
+                let t = Double(step) / 15
+                let now = Constellation.glow(i, at: t, amount: 1)
+                XCTAssertTrue((0.61...1).contains(now))
+                XCTAssertLessThan(abs(now - Constellation.glow(i, at: t + 1 / 15, amount: 1)), 0.03, "no flicker")
+                XCTAssertEqual(Constellation.glow(i, at: t, amount: 0), 1, "still")
+            }
+        }
     }
 }
 

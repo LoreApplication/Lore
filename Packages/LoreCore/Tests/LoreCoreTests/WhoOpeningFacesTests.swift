@@ -20,6 +20,18 @@ final class WhoOpeningFacesTests: XCTestCase {
 
     // MARK: The faces
 
+    /// On the night's own page a tap puts someone on it and a second takes them off, account or name.
+    func testAFaceTogglesOnAndOff() {
+        let faces = [WhoFaceSuggestion(friend: sam), WhoFaceSuggestion(person: past("Leo", nights: 2))]
+        var people = nobody
+        faces.forEach { people.toggle($0) }
+        XCTAssertEqual(people.tagged, [sam])
+        XCTAssertEqual(people.pending, ["Leo"])
+        XCTAssertTrue(faces.allSatisfy { $0.isOn(people) })
+        faces.forEach { people.toggle($0) }
+        XCTAssertEqual(people, nobody)
+    }
+
     func testUsualThenOverlapThenContactsOnLoreThenAnyoneElse() {
         let faces = whoOpeningFaces(planJoiners: [ben], usual: [past("Sam", sam, nights: 3), past("Dev", nights: 2)],
                                     overlap: [atSmalls], contactsOnLore: [maya, sam],

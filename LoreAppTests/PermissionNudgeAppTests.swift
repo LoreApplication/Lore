@@ -71,7 +71,7 @@ final class PermissionNudgeAppTests: XCTestCase {
         }
         try ScreenElements.read(logScreen(from)) { elements in
             XCTAssertNil(ScreenElements.button("Open Settings", in: elements))
-            XCTAssertNotNil(ScreenElements.button("Add a stop", in: elements), "the screen is otherwise as it was")
+            XCTAssertNotNil(ScreenElements.button("Add a place", in: elements), "the screen is otherwise as it was")
         }
     }
 

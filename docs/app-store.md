@@ -125,7 +125,7 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 
 **Checked again Dec 19 for Hall of Fame and reactions (PR "Hall of Fame (the orb), Good company, Top 10 chip"). New data types, both in a category already declared:**
 - `nights.hall_of_fame_at`: when you put your own night in your Hall of Fame. Readable only by people who can read the night (row level security on nights), owner-only to set, deleted with the night or the account. Other User Content, already declared.
-- `night_likes.kind`: the word of a reaction (legendary, there, next). Every like from before is a Legendary. Other User Content, already declared.
+- `night_likes.kind`: which star a reaction is (shooting_star, north_star, planet, eclipse, supernova, or legendary, there and next from 1.0). Every like from before is a supernova. Other User Content, already declared.
 - So `PrivacyInfo.xcprivacy` doesn't change. `docs/privacy-policy.md` changed: update the published page before this ships (needs the migration applied first).
 **Checked Dec 19 for the invite loop (Who was there? suggestions, the night as the invite, asks, Story share). New data type: "asked to be added to a night" requests.**
 - `night_asks` (who asked, which night, when, where the link was shared, the owner's answer) and `night_share_links` (a random share token per night and kind of share). Both are **Other User Content**, already declared; RLS on with no direct grants, only the owner sees an ask (7 days), deleted with the night or either account. `PrivacyInfo.xcprivacy` doesn't change. `docs/privacy-policy.md` changed, so update the published page before this ships.
@@ -220,7 +220,7 @@ Lore is an iPhone app for logging nights out with friends. One person adds each 
 
 FIRST SIGN-IN: tap "Already on Lore? Log in". The first time on a phone, a short setup follows: profile look, photos, who can follow you, contacts, location (While Using), notifications. Each explains itself, then iOS asks. Everything works after Don't Allow. A new account gets one small tip card the first time it opens Feed, Explore, Lists, its profile or the log; a tap closes it. From January 1 to 7 it ends on logging New Year's Eve; X closes that.
 
-SUGGESTED PATH: 1) Tap + > Add a stop, search a bar, add a second. 2) Rank this night: a gut take per stop, then "Which was better?". 3) On the page after it, Done opens Who was there? Tap Done. 4) Feed: open a friend's night. 5) Explore: open a night > Try this night makes a plan to send. Scores and Year in review show from 10 nights.
+SUGGESTED PATH: 1) Tap +, name the night, then Add a place: search a bar, add a second. 2) Rank it: a gut take per stop, then "Which was better?". 3) On the page after it, tap Done. 4) Feed: open a friend's night. 5) Explore: open a night > Try this night makes a plan to send. Scores and Year in review show from 10 nights.
 
 PERMISSIONS (all optional)
 - Photos: setup looks at when and where recent photos were taken to find past nights, on the phone; Apple Maps is asked if some spots were bars or restaurants. Add past nights and the morning draft also read signs and scenes in a few (Apple Vision, on the phone). A photo uploads only if the person adds it.

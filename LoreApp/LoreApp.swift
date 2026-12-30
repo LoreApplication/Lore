@@ -119,6 +119,8 @@ struct LoreApp: App {
             auth.recheckStoredSession()
             // A photo from sign-up that couldn't be sent then.
             Task { await OwnPhoto.shared.send() }
+            // Photos for friends' nights that were still on their way when Lore was left.
+            Task { await FriendNightPhotos.shared.resume() }
         }
         .sheet(isPresented: $auth.passwordRecoveryPending) {
             SetNewPasswordView(auth: auth)
@@ -2138,7 +2140,7 @@ private struct ShotTapTargets: View {
                     TextLinkButton(title: "Search everyone you follow") {}
                 }
                 ShotTapRow(label: "Feed · tagged night") {
-                    TextLinkButton(title: "You were there. Rank it too →") {}
+                    TextLinkButton(title: "I was there →") {}
                 }
                 ShotTapRow(label: "Feed · tagged night, ranked") { TextLinkButton(title: "Compare your ranks →") {} }
                 ShotTapRow(label: "Night recap") { TextLinkButton(title: "Compare with friends") {} }

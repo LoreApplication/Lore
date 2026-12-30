@@ -2,18 +2,34 @@ import SwiftUI
 import MapKit
 import LoreCore
 
-/// Logging a night: one screen (name + stops), ranking, then one page (`RevealStepView`): where the
-/// night and each place came, Share this night and Done (Noah, Dec 29 2026; it replaces a stop after
-/// every place and a share card at the end). "Who was there?" opens from its row and comes back to it, or
-/// from its Done, once, when nobody is on the night (`ShareEnding.doneAsksWho`).
+/// Logging a night: one page (its name, who was there, where you went), ranking, then one page
+/// (`RevealStepView`): where the night and each place came, Share this night and Done (Noah, Dec 29 2026).
+/// A night that opens straight on ranking (the morning's draft, a past night) never had the first page, so
+/// "Who was there?" is a row on the last one, and its Done opens it, once, when nobody is on the night
+/// (`ShareEnding.doneAsksWho`).
 struct AddFlowView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var auth: AuthModel
     @Binding var isPresented: Bool
     @Binding var didLogNight: Bool
     @State private var flow: FlowState
-    /// Lore accounts tagged on this night. Picked after the reveal, so the night is saved by then.
-    @State private var tagged: [SBFriend] = []
+    /// Lore accounts on this night. They're tagged once it's ranked and saved.
+    private var tagged: [SBFriend] {
+        get { flow.tagged }
+        nonmutating set { flow.tagged = newValue }
+    }
+    /// The night was made on the page, which asked who was there: nothing asks again after ranking.
+    @State private var whoOnPage = false
+    /// Who the page put on the night because they joined your plan for that date, and the date.
+    @State private var pagePicks: (date: String, ids: Set<String>) = ("", [])
+    /// The people from the page are on the saved night.
+    @State private var whoKept = false
+    /// The page's search for someone is open.
+    @State private var findingPeople = false
+    /// "New group from here" in that search, until the night is saved. Only while the stops and the people
+    /// are still the ones it was made for.
+    @State private var pageGroups: (writes: [StopPeopleWrite], stops: [StopPeopleDraft], people: WhoPeople)?
+    @ObservedObject private var whoBook = WhoContactBook.shared
     /// What "Who was there?" has saved on the night so far, so its next save takes off anyone who
     /// was removed since.
     @State private var whoSaved: WhoSaved?
@@ -145,14 +161,7 @@ struct AddFlowView: View {
         VStack {
             switch flow.phase {
             case "log":
-                LogNightView(flow: $flow, auth: auth, draft: draft, newYearsEve: newYearsEve,
-                             onClose: { isPresented = false },
-                             photoSource: flow.isImport || flow.taggedFromNightId != nil ? nil : DeviceNightDraftSources.shared,
-                             makeDraft: { AutoDraftModel.onThisPhone($0, model: model) },
-                             pastPlaces: pastPlaces,
-                             // Only once your nights are known (`rankGate`).
-                             firstNight: model.rankGate == .rank && model.db.evenings.isEmpty,
-                             memory: $logMemory)
+                nightPage
             case "photos":
                 sidePhotos
             case "rank":
@@ -178,7 +187,7 @@ struct AddFlowView: View {
             case "who":
                 // Faces first (Dec 23), one tap each, and Done always works.
                 if let result = flow.result {
-                    WhoSuggestionsView(person: $flow.person, tagged: $tagged,
+                    WhoSuggestionsView(person: $flow.person, tagged: $flow.tagged,
                                        header: WhoNightHeader.from(result),
                                        history: whoHistory, book: .shared, overlap: overlapSuggestions, planJoiners: planJoiners,
                                        card: shareEndData(result), sharer: sharer,
@@ -203,7 +212,7 @@ struct AddFlowView: View {
             case "who-search":
                 // The full search, from "Search for someone". Save or Skip comes back to
                 // "Who was there?", whose Done goes on.
-                WhoWasThereView(person: $flow.person, tagged: $tagged,
+                WhoWasThereView(person: $flow.person, tagged: $flow.tagged,
                                 onSave: { person, friends, invitees in
                                     if let id = flow.result?.nightId {
                                         savePeople(nightId: id, person: person, friends: friends)
@@ -216,10 +225,7 @@ struct AddFlowView: View {
                                     }
                                 },
                                 onSkip: {
-                                    if let before = whoBeforeSearch {
-                                        flow.person = before.person
-                                        tagged = before.tagged
-                                    }
+                                    leavePeopleSearch()
                                     flow.phase = "who"
                                 },
                                 nightTitle: flow.result?.title ?? "",
@@ -255,7 +261,7 @@ struct AddFlowView: View {
                 }
             case "invite":
                 BatchInviteView(invitees: invitees, nightTitle: flow.result?.title ?? "",
-                                tokenMaker: tokenMaker, onDone: { flow.phase = "who" },
+                                tokenMaker: tokenMaker, onDone: { flow.phase = whoOnPage ? "reveal" : "who" },
                                 askFriends: askFriends,
                                 preview: InviteNightPreview(title: flow.result?.title ?? "",
                                                             date: flow.result?.date ?? flow.date,
@@ -273,13 +279,15 @@ struct AddFlowView: View {
                                      flipsPlus: sunFolded != nil))
         .interactiveDismissDisabled()
         // Ranking commits the night just before the reveal, so the draft has done its job.
-        .onChange(of: flow.phase) { _, phase in
+        .onChange(of: flow.phase) { old, phase in
+            if old == "log", phase == "rank" { whoOnPage = true }
             if phase == "reveal" {
                 draft.nightSaved()
+                keepPagePeople()
                 if opensDraftOnRanking { draftStore.nightLogged(date: flow.date) }
             }
             // Read during the reveal, so they're usually in when "Who was there?" opens.
-            if phase == "reveal", asksWhoWasThere, planJoinersRead == nil {
+            if phase == "reveal", asksWhoWasThere, !whoOnPage, planJoinersRead == nil {
                 let date = flow.result.map { $0.date.isEmpty ? flow.date : $0.date } ?? flow.date
                 let read = Task { await PlanJoinersFetch.load(nightDate: date) }
                 planJoinersRead = read
@@ -298,7 +306,7 @@ struct AddFlowView: View {
                 tokenMaker = PendingTokenMaker(nightId: flow.result?.nightId)
             }
             // From the reveal on, so its row has faces and they're in when "Who was there?" opens.
-            if phase == "reveal", asksWhoWasThere, sharer.nightId != flow.result?.nightId {
+            if phase == "reveal", asksWhoWasThere, !whoOnPage, sharer.nightId != flow.result?.nightId {
                 startWhoSuggestions()
             }
             if phase == "reveal" { loadRewards() }
@@ -324,15 +332,146 @@ struct AddFlowView: View {
         .onChange(of: model.rankGate) { _, _ in startRankingIfReady() }
     }
 
+    /// The night, on one page.
+    private var nightPage: some View {
+        LogNightView(flow: $flow, auth: auth, draft: draft, newYearsEve: newYearsEve,
+                     onClose: { isPresented = false },
+                     photoSource: flow.isImport || flow.taggedFromNightId != nil ? nil : DeviceNightDraftSources.shared,
+                     makeDraft: { AutoDraftModel.onThisPhone($0, model: model) },
+                     pastPlaces: pastPlaces,
+                     // Only once your nights are known (`rankGate`).
+                     firstNight: model.rankGate == .rank && model.db.evenings.isEmpty,
+                     memory: $logMemory,
+                     whoFaces: whoFaces, onFindPeople: findPeople)
+            .task { await whoBook.load() }
+            .task(id: PageWhoAsk(date: flow.date, ready: model.rankGate == .rank)) { await loadPageHistory() }
+            .task(id: flow.date) { await loadPageJoiners() }
+            .sheet(isPresented: $findingPeople) { peopleSearch }
+    }
+
+    // MARK: Who was there, on the page
+
+    /// What your usual people go by: the night's date, and your nights being in.
+    private struct PageWhoAsk: Equatable { let date: String; let ready: Bool }
+
+    /// Nil leaves "Who was there?" off the page: an Only me night has nobody on it.
+    private var whoFaces: [WhoFaceSuggestion]? {
+        guard asksWhoWasThere else { return nil }
+        return WhoSuggestionsView.faces(history: whoHistory, book: whoBook, overlap: overlapSuggestions,
+                                        planJoiners: planJoiners)
+    }
+
+    @MainActor
+    private func loadPageHistory() async {
+        await whoHistory.load(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags,
+                              excludingNight: nil, nightDate: flow.date)
+    }
+
+    /// Who joined your plan for that night.
+    @MainActor
+    private func loadPageJoiners() async {
+        let date = flow.date
+        // Another night: whoever joined the plan for the last one goes with it.
+        if pagePicks.date != date {
+            let before = WhoPeople(person: flow.person, tagged: tagged)
+            var people = before
+            pagePicks.ids.forEach { people.untag(id: $0) }
+            draft.peopleFilledIn(people, before: before)
+            tagged = people.tagged
+            flow.person = people.person
+            pagePicks = (date, [])
+            planJoiners = []
+        }
+        let found = await PlanJoinersFetch.load(nightDate: date)
+        if !Task.isCancelled, flow.date == date, let found {
+            planJoiners = found.joiners
+            // The ones you follow are ticked already, as on any "Who was there?". A draft has your own ticks.
+            if asksWhoWasThere, !draft.restored {
+                let before = WhoPeople(person: flow.person, tagged: tagged)
+                var people = before
+                for f in planPicks.picks(from: found.joiners, tagged: tagged, followedIds: found.followedIds) where people.tag(f) {
+                    pagePicks.ids.insert(f.id)
+                }
+                draft.peopleFilledIn(people, before: before)
+                tagged = people.tagged
+                flow.person = people.person
+            }
+        }
+    }
+
+    private func findPeople() {
+        whoBeforeSearch = (flow.person, tagged)
+        findingPeople = true
+    }
+
+    /// Skip or Cancel on the search: who was on the night before it.
+    private func leavePeopleSearch() {
+        guard let before = whoBeforeSearch else { return }
+        flow.person = before.person
+        tagged = before.tagged
+    }
+
+    /// Find: the full search over the page. The night isn't saved yet, so nobody is sent anything from it.
+    private var peopleSearch: some View {
+        let stops = StopPeopleDraft.from(flow.stops)
+        return WhoWasThereView(person: $flow.person, tagged: $flow.tagged,
+                               onSave: { _, _, _ in findingPeople = false },
+                               onSkip: {
+                                   leavePeopleSearch()
+                                   findingPeople = false
+                               },
+                               nightTitle: flow.title, tokenMaker: tokenMaker,
+                               past: whoHistory.past, usual: whoHistory.usual, planJoiners: planJoiners,
+                               pendingPeople: whoPending, onPending: keepPending,
+                               skipTitle: "Cancel", stops: stops,
+                               onStopPeople: { writes in
+                                   pageGroups = (writes, stops, WhoPeople(person: flow.person, tagged: tagged))
+                               },
+                               nights: model.nightsWithKnownTags, nightTags: model.allTags,
+                               onLink: { plan, target, hash in model.linkNameOnly(plan, to: target, phoneHash: hash) },
+                               onUndoLink: { model.undoLinkNameOnly($0) },
+                               sendsNow: false)
+            .padding(Self.edgePadding)
+            .background(Theme.background.ignoresSafeArea())
+            .interactiveDismissDisabled()
+    }
+
+    /// Ranked and saved: the people from the page go on the night, once.
+    private func keepPagePeople() {
+        guard whoOnPage, !whoKept, asksWhoWasThere, let id = flow.result?.nightId else { return }
+        whoKept = true
+        tokenMaker = PendingTokenMaker(nightId: id)
+        let people = WhoPeople(person: flow.person, tagged: tagged)
+        guard !people.icons().isEmpty else { return }
+        saveWho(id)
+        if let groups = pageGroups, groups.people == people, groups.stops == StopPeopleDraft.from(flow.stops) {
+            model.setStopPeople(nightId: id, writes: groups.writes)
+        }
+    }
+
+    /// Whoever is on the night from the page, isn't on Lore and hasn't been sent it.
+    private var toSend: [PendingPerson] {
+        guard whoOnPage, asksWhoWasThere else { return [] }
+        return WhoPeople(person: flow.person, tagged: tagged).pending
+            .map { name in whoPicked.first { $0.key == whoKey(name) } ?? PendingPerson(name: name) }
+            .filter { !whoSender.sent.contains($0.key) }
+    }
+
     /// The page after ranking. A friend's night you ranked already says who you were with, and an Only me
     /// night has nobody to ask about, invite or send it to.
     private func revealPage(_ result: RevealResult) -> some View {
         let onNight = WhoPeople(person: flow.person, tagged: tagged)
-        let faces = asksWhoWasThere ? whoFacesToAdd(WhoSuggestionsView.faces(
+        let asks = asksWhoWasThere && !whoOnPage
+        let toSend = self.toSend
+        let openRow: (() -> Void)? = asks ? { openWho(thenFinish: false) } : toSend.isEmpty ? nil : {
+            revealSeen = true
+            startInvites(friends: tagged, invitees: toSend)
+        }
+        let faces = asks ? whoFacesToAdd(WhoSuggestionsView.faces(
             history: whoHistory, book: .shared, overlap: overlapSuggestions, planJoiners: planJoiners), people: onNight) : []
         return RevealStepView(result: result, person: joinedPersonNames(onNight.icons().map(\.name)),
                               onDone: revealDone,
-                              onWho: asksWhoWasThere ? { openWho(thenFinish: false) } : nil,
+                              onWho: openRow, sendTo: toSend.map(\.name),
                               joinedPlan: joinedPlan, faces: faces, moment: endMoment, offersShare: !flow.onlyMe,
                               nightTitle: { id in model.db.evenings[id]?.title },
                               cardScene: placed, animatesIn: !revealSeen)
@@ -350,6 +489,11 @@ struct AddFlowView: View {
     /// The page's Done. With nobody on the night, or someone from your plan still to confirm, the first
     /// one opens "Who was there?", and Done there ends the flow. It never asks twice.
     private func revealDone() {
+        if whoOnPage, asksWhoWasThere {
+            finishesAfterWho = true
+            whoDone()
+            return
+        }
         let onNight = WhoPeople(person: flow.person, tagged: tagged).icons().count
         if ShareEnding.doneAsksWho(offered: asksWhoWasThere, opened: whoOpened, onNight: onNight,
                                    joinersWaiting: !joinedPlan.isEmpty || planJoinersUnread) {
@@ -478,7 +622,7 @@ struct AddFlowView: View {
     }
 
     /// Back to the night's details, kept as they were: from the rank step's wait, or from a
-    /// drafted night's ranking. Ranking starts over when "Rank this night" is tapped again.
+    /// drafted night's ranking. Ranking starts over when "Rank it" is tapped again.
     private func backToDetails() {
         rankSession = nil
         flow.phase = "log"
@@ -699,13 +843,12 @@ struct LogNightMemory {
     var awayFills: [String: LogNightFill] = [:]
 }
 
-/// Log a night, top to bottom: which night (`LNNightChoices`), where you went, the night's name and who
-/// sees it. The night's photos become stops with nothing to type: the pins drop in time order on a muted
-/// map, the route draws, and the ribbon over it fills in from the real times. A best guess ("Smalls?")
-/// never blocks Rank. "Add a stop" opens the search, and near it are the places the photos of that date
+/// Log a night, one page (Noah, Dec 29 2026): which night (`LNNightChoices`), its name, who was there, where
+/// you went and who sees it. The night's photos become stops with nothing to type: they come in one after
+/// the other, in time order, as the ribbon over them fills in from the real times. A best guess says so and
+/// never blocks Rank. "Add a place" opens the search, and near it are the places the photos of that date
 /// were taken (`LNPhotoSuggestions`), read again when the date changes; with nothing from the photos, a
-/// quiet line and a few of your own past places as chips. The auto name is already set, with
-/// suggestions as chips while it's being changed.
+/// quiet line and a few of your own past places as chips. You name it: suggestions show as chips while you do.
 struct LogNightView: View {
     @Binding var flow: FlowState
     @ObservedObject var auth: AuthModel
@@ -742,6 +885,10 @@ struct LogNightView: View {
     /// What the form remembers about each night. The add flow holds it, as this screen is made again on
     /// the way back from ranking. Nil (tests, screenshots): held here.
     var memory: Binding<LogNightMemory>? = nil
+    /// "Who was there?": the faces to tap, best first. Nil leaves it off the page (an Only me night).
+    var whoFaces: [WhoFaceSuggestion]? = nil
+    /// Find: the search for anyone else.
+    var onFindPeople: () -> Void = {}
     @State private var ownMemory = LogNightMemory()
     /// Each night's draft, made once: going back to a date while it's still being read waits for the
     /// same one instead of looking everything up again.
@@ -765,8 +912,6 @@ struct LogNightView: View {
     @FocusState private var nameFocused: Bool
     /// The name is being changed, so its suggestions show.
     @State private var naming = false
-    /// The tallest the page has been (the keyboard makes it shorter for a while).
-    @State private var pageHeight: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -820,6 +965,7 @@ struct LogNightView: View {
     }
     private var isNYE: Bool { Self.asksAboutNewYearsEve(openedFromPrompt: newYearsEve, date: flow.date) }
 
+    static let rankTitle = "Rank it"
     static let newYearsEveNote = "Same as any night."
     static let newYearsEveName = "New Year's Eve"
 
@@ -859,12 +1005,8 @@ struct LogNightView: View {
 
     private var now: Date { clock?() ?? (newYearsEve ? NewYearsClock.now() : Date()) }
 
-    private var showsMap: Bool {
-        !typeSize.isAccessibilitySize && flow.stops.contains { $0.latitude != nil && $0.longitude != nil }
-    }
-
     private var page: some View {
-        LNScreen(hidesActionsWithKeyboard: true, onViewportHeight: { pageHeight = max(pageHeight, $0) }) {
+        LNScreen(hidesActionsWithKeyboard: true) {
             VStack(alignment: .leading, spacing: 0) {
                 LNTopBar(label: "log a night", spoken: isNYE ? NewYearsEvePromptCard.title : "New night out") {
                     LNCircleButton(systemName: "xmark", label: "Close", action: closeTapped)
@@ -872,32 +1014,32 @@ struct LogNightView: View {
                     // As wide as the X, so the label is centred.
                     Color.clear.frame(width: 44, height: 44)
                 }
-                // Which night, where you went, its name, who sees it.
+                // Which night, its name, who was there, where you went, who sees it.
                 VStack(alignment: .leading, spacing: 9) {
                     // The first time someone new adds a night, until it's tapped away.
                     FirstTipSlot(.log)
                     LNNightChoices(date: $flow.date, now: now, openedOn: openedOn, firstNight: firstNight && !newYearsEve)
+                    if let whichNight { heading(whichNight, size: 28) }
+                    nameBlock
+                    if let whoFaces {
+                        heading(WhoQuick.title, size: 21).padding(.top, Theme.spaceMD)
+                        LNWhoFaces(person: $flow.person, tagged: $flow.tagged, faces: whoFaces, onFind: onFindPeople)
+                    }
+                    heading(whereTitle, size: 21).padding(.top, Theme.spaceMD)
                     if let note { Text(note).lnMono(11.5).foregroundColor(LN.text2) }
                     if !flow.stops.isEmpty {
                         LogNightRibbon(stops: $flow.stops, shown: shownPins)
                             .padding(.horizontal, -LN.edge)
                             .padding(.top, typeSize.isAccessibilitySize ? NightRibbonView.labelOverhang : 0)
-                        if showsMap {
-                            LogStopsMap(stops: ordered, shown: shownPins,
-                                        height: LogNightLayout.mapHeight(page: pageHeight))
-                        }
-                    } else if !drafting {
-                        headline
                     }
                     stopsSection
-                    nameBlock
                     onlyMeRow
                 }
                 .padding(.horizontal, LN.edge)
                 .padding(.bottom, Theme.spaceLG)
             }
         } actions: {
-            LNButton(title: "Rank this night\u{00A0}→", disabled: !ready, glow: ready) { FaceliftHaptics.answer(); rank() }
+            LNButton(title: Self.rankTitle, disabled: !ready, glow: ready) { FaceliftHaptics.answer(); rank() }
         }
         .background(LN.bg)
         .scrollDismissesKeyboard(.interactively)
@@ -917,7 +1059,7 @@ struct LogNightView: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: confirmDiscard)
+        .animation(Facelift.Motion.quick, value: confirmDiscard)
         .sheet(item: $sheet) { which in sheetView(which) }
         .onAppear {
             // Morning debrief's date, then a saved draft (which wins) on an empty new night.
@@ -960,7 +1102,7 @@ struct LogNightView: View {
         #endif
     }
 
-    // MARK: The name: the auto name as the default, chips while naming
+    // MARK: The name, with chips while naming
 
     /// The night's name on one line, and its suggestions while it's being changed.
     private var nameBlock: some View {
@@ -1005,26 +1147,14 @@ struct LogNightView: View {
 
     // MARK: The stops
 
-    /// "Add a stop" first on an empty night, under the stops once there's one. Then the day's photos;
+    /// "Add a place" first on an empty night, under the stops once there's one. Then the day's photos;
     /// with no stops, the permission that would have helped and, last, your own past places when the
     /// photos have nothing.
     private var stopsSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             if flow.stops.isEmpty { addAStop }
-            ForEach(Array(ordered.enumerated()), id: \.element.tmpId) { i, stop in
-                if removedRow == i { removedLine }
-                if shownPins.map({ i < $0 }) ?? true {
-                    LNStopRow(stop: stop, number: i + 1, left: flow.stops.leftToSave(stop.tmpId), action: {
-                        sheet = stop.bestGuess ? LogStopsSheet.guess(stop.tmpId) : LogStopsSheet.edit(stop.tmpId)
-                    }, onRemove: {
-                        FaceliftHaptics.answer(adds: false)
-                        remove(stop.tmpId)
-                    })
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            if let removedRow, removedRow >= flow.stops.count { removedLine }
-            if !flow.stops.isEmpty { addAStop }
+            if !flow.stops.isEmpty || removedRow != nil { stopsCard }
+            if !flow.stops.isEmpty { LNAddPlaceLink { sheet = .add } }
             if drafting {
                 HStack(spacing: Theme.spaceSM) {
                     ProgressView()
@@ -1044,6 +1174,28 @@ struct LogNightView: View {
         .id(Self.stopsSectionID)
     }
 
+    /// The night's places in order, in one card.
+    private var stopsCard: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(ordered.enumerated()), id: \.element.tmpId) { i, stop in
+                if removedRow == i { removedLine }
+                if shownPins.map({ i < $0 }) ?? true {
+                    LNStopRow(stop: stop, number: i + 1, left: flow.stops.leftToSave(stop.tmpId),
+                              isFirst: i == 0, action: {
+                        sheet = stop.bestGuess ? LogStopsSheet.guess(stop.tmpId) : LogStopsSheet.edit(stop.tmpId)
+                    }, onRemove: {
+                        FaceliftHaptics.answer(adds: false)
+                        remove(stop.tmpId)
+                    })
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            if let removedRow, removedRow >= flow.stops.count { removedLine }
+        }
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(LN.card))
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
     private var addAStop: some View {
         LNAddStopButton { sheet = .add }.padding(.vertical, 3)
     }
@@ -1058,12 +1210,24 @@ struct LogNightView: View {
         .padding(.top, Theme.spaceSM)
     }
 
-    /// An empty night's question.
-    private var headline: some View {
-        Text(isNYE ? NewYearsEvePromptCard.title
-             : firstNight && flow.date == (openedOn ?? flow.date) ? LogNightDates.firstHeadline
-             : PhotoSuggestText.headline(date: flow.date, now: now, calendar: .current))
-            .lnSerif(28).tracking(-0.56).foregroundColor(LN.text)
+    /// An empty night's question about the night itself: New Year's Eve, or a first night, which can be any.
+    private var whichNight: String? {
+        guard flow.stops.isEmpty, !drafting else { return nil }
+        if isNYE { return NewYearsEvePromptCard.title }
+        return firstNight && flow.date == (openedOn ?? flow.date) ? LogNightDates.firstHeadline : nil
+    }
+
+    /// Over the places: "Where did last night take you?" until there's one.
+    private var whereTitle: String {
+        guard flow.stops.isEmpty, !drafting, whichNight == nil else { return Self.stopsTitle }
+        return PhotoSuggestText.headline(date: flow.date, now: now, calendar: .current)
+    }
+
+    static let stopsTitle = "Where you went"
+
+    private func heading(_ title: String, size: CGFloat) -> some View {
+        Text(title)
+            .lnSerif(size).tracking(-0.02 * size).foregroundColor(LN.text)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
     }
@@ -1174,6 +1338,11 @@ struct LogNightView: View {
         // A night name is one line: no newline is ever saved (see `singleLineText`).
         flow.title = singleLineText(flow.title)
         if flow.title.isEmpty, isNYE { flow.title = autoName }
+        // Nobody is on an Only me night: "Who was there?" isn't on its page.
+        if flow.onlyMe {
+            flow.person = ""
+            flow.tagged = []
+        }
         // A name you typed is what you'll know the night by when you compare it with others.
         guard !flow.title.isEmpty else {
             naming = true
@@ -1660,6 +1829,8 @@ struct WhoWasThereView: View {
     @StateObject private var book: WhoContactBook
     /// A night already saved, for "Text the link" at the end of the list. Nil leaves it out.
     let textLinkNightId: String?
+    /// False while the night isn't saved: there's nothing to send yet.
+    let sendsNow: Bool
     @State private var query: String
     @FocusState private var searchFocused: Bool
 
@@ -1705,8 +1876,10 @@ struct WhoWasThereView: View {
          onLink: @escaping (NameOnlyLinkPlan, NameOnlyTarget, String?) -> NameOnlyLinkUndo? = { _, _, _ in nil },
          onUndoLink: @escaping (NameOnlyLinkUndo) -> Void = { _ in },
          linkOffer: WhoLinkOffer? = nil, linked: WhoLinked? = nil,
-         contactsOnLore: [SBFriend] = [], preview: InviteNightPreview? = nil, textLinkNightId: String? = nil) {
+         contactsOnLore: [SBFriend] = [], preview: InviteNightPreview? = nil, textLinkNightId: String? = nil,
+         sendsNow: Bool = true) {
         self.textLinkNightId = textLinkNightId
+        self.sendsNow = sendsNow
         _person = person
         _tagged = tagged
         _openedWithPeople = State(initialValue: !person.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1879,8 +2052,10 @@ struct WhoWasThereView: View {
                     }
 
                     // Faster tagging (growth F1): one tap texts each person their invite.
-                    WhoNotOnLoreSection(people: state.waiting, nightTitle: nightTitle, tokenMaker: tokenMaker,
-                                        preview: preview, onSent: markInvited)
+                    if sendsNow {
+                        WhoNotOnLoreSection(people: state.waiting, nightTitle: nightTitle, tokenMaker: tokenMaker,
+                                            preview: preview, onSent: markInvited)
+                    }
 
                     followSection
 
@@ -3092,7 +3267,8 @@ final class LogDraftStore {
                          leftMinutes: s.leftMinutes)
         }
         let draft = LogDraft(ownerId: ownerId(), title: flow.title, date: flow.date, stops: stops,
-                             savedAt: now(), onlyMe: flow.onlyMe ? true : nil, filled: flow.filled)
+                             savedAt: now(), onlyMe: flow.onlyMe ? true : nil, filled: flow.filled,
+                             person: flow.person.isEmpty ? nil : flow.person, tagged: flow.tagged.isEmpty ? nil : flow.tagged)
         do {
             try JSONEncoder().encode(draft).write(to: draftURL, options: .atomic)
         } catch {
@@ -3132,6 +3308,8 @@ final class LogDraftStore {
         flow.date = draft.date
         flow.onlyMe = draft.onlyMe ?? false
         flow.filled = draft.filled
+        flow.person = draft.person ?? ""
+        flow.tagged = draft.tagged ?? []
         flow.stops = draft.stops.map { s in
             var stop = StopDraft(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
                                  subtype: s.subtype, area: s.area, price: s.price, pending: false,
@@ -3206,6 +3384,8 @@ final class LogDraftSession: ObservableObject {
     @Published private(set) var restored = false
     /// The date the empty form opened with (today, or Morning debrief's day). Set by `begin`.
     private(set) var startDate: String? = nil
+    /// Who was on it then ("Log a night with Ava").
+    private var startPeople = WhoPeople(person: "", tagged: [])
     /// Discarded, closed or saved: nothing after this writes the draft again (a photo that
     /// finishes loading as the sheet slides away, say).
     private(set) var ended = false
@@ -3249,6 +3429,7 @@ final class LogDraftSession: ObservableObject {
         guard startDate == nil else { return }
         if let prefillDate { flow.date = prefillDate }
         startDate = flow.date
+        startPeople = WhoPeople(person: flow.person, tagged: flow.tagged)
         guard let store, Self.keepsDraft(flow) else { return }
         if !hasContent(flow), let saved = store.load() {
             flow.title = saved.title
@@ -3256,6 +3437,12 @@ final class LogDraftSession: ObservableObject {
             flow.stops = saved.stops
             flow.onlyMe = saved.onlyMe
             flow.filled = saved.filled
+            // Whoever this opening is for, and whoever was on it.
+            var people = startPeople
+            saved.tagged.forEach { people.tag($0) }
+            WhoPeople(person: saved.person, tagged: saved.tagged).pending.forEach { people.addPending($0) }
+            flow.person = people.person
+            flow.tagged = people.tagged
             restored = hasContent(flow)
             // Already on disk as it is: saving it again would restart its 7 days without an edit.
             if restored {
@@ -3273,7 +3460,17 @@ final class LogDraftSession: ObservableObject {
     /// Whether anything has been entered (see `LogDraftRules.hasContent`).
     func hasContent(_ flow: FlowState) -> Bool {
         LogDraftRules.hasContent(title: flow.title, stopCount: flow.stops.count, date: flow.date,
-                                 startDate: startDate ?? flow.date)
+                                 startDate: startDate ?? flow.date, peopleChanged: peopleChanged(flow))
+    }
+
+    /// Lore put people on the night by itself (who joined your plan), or took those off again. On an
+    /// untouched page that's how it opened, not something typed to keep or to ask about.
+    func peopleFilledIn(_ people: WhoPeople, before: WhoPeople) {
+        if before == startPeople { startPeople = people }
+    }
+
+    private func peopleChanged(_ flow: FlowState) -> Bool {
+        WhoPeople(person: flow.person, tagged: flow.tagged) != startPeople
     }
 
     /// Saves the draft if it differs from the one on disk, or deletes it once the form is empty
@@ -3320,7 +3517,8 @@ final class LogDraftSession: ObservableObject {
     }
 
     func closeAction(for flow: FlowState) -> LogCloseAction {
-        LogDraftRules.closeAction(hasContent: LogDraftRules.losesSomething(title: flow.title, stopCount: flow.stops.count))
+        LogDraftRules.closeAction(hasContent: LogDraftRules.losesSomething(title: flow.title, stopCount: flow.stops.count,
+                                                                          peopleChanged: peopleChanged(flow)))
     }
 
     /// The X closed the screen (empty form, or Discard): the draft goes for good.
@@ -3361,12 +3559,14 @@ struct LogDraftSignature: Equatable {
     let date: String
     let onlyMe: Bool
     let filled: LogNightFill?
+    let people: WhoPeople
     let stops: [Stop]
 
     init(_ flow: FlowState) {
         title = flow.title
         onlyMe = flow.onlyMe
         filled = flow.filled
+        people = WhoPeople(person: flow.person, tagged: flow.tagged)
         date = flow.date
         stops = flow.stops.map { s in
             Stop(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,

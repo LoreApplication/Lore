@@ -103,7 +103,7 @@ struct ExploreView: View {
     @ObservedObject private var blocks = BlockList.shared
     /// Whether your own nights are private, for "Try this night" on a night of yours.
     @ObservedObject private var ownVisibility = OwnNightVisibility.shared
-    /// The photos the feed already loaded, for the cards' photo counts.
+    /// The nights' photos, for the cards' pictures and photo counts.
     @ObservedObject private var photoIndex = ExplorePhotoIndex.shared
     /// The map was sent to a place (not an area or a night): a load landing leaves it there.
     @State private var atPlace = false
@@ -220,6 +220,12 @@ struct ExploreView: View {
         // Room around the area, so a tap near its edge doesn't close it.
         return ExploreMapFocus(areaId: focusArea?.id, center: middle,
                                radiusMeters: max(h?.radiusMeters ?? 0, reach) + 500, venues: venues)
+    }
+
+    /// The nights on screen, once the server's are in. Nil: nothing to read yet (and screenshots).
+    private var photoKey: [String]? {
+        guard !skipsLoad, explore.hasLoaded, !explore.loading else { return nil }
+        return lists.allIds + [selectedId ?? ""]
     }
 
     /// Where the first load stands. Screenshots hand their nights in, so they're loaded.
@@ -469,6 +475,11 @@ struct ExploreView: View {
                                     openPlan: $weekOpenPlan, onBack: { closeWeekDraft() }))
         .task { if LaunchFlags.weekRhythm && !skipsLoad { await weekPlans.refresh() } }
         .task { if LaunchFlags.weekRhythm && !skipsLoad { await weekSaved.refresh() } }
+        // The photos the feed didn't bring, once the nights are on screen.
+        .task(id: photoKey) {
+            guard photoKey != nil else { return }
+            await photoIndex.load(lists.browse + lists.people + allRoutes)
+        }
         // Saving there changes the same Want to try as the bookmark here.
         .sheet(item: $placePage, onDismiss: { if !skipsLoad { Task { await weekSaved.refresh() } } }) { place in
             PlaceSheet(place: place, model: model,
@@ -521,7 +532,7 @@ struct ExploreView: View {
     private var searchBar: some View {
         Button(action: {
             FaceliftHaptics.play(.open)
-            withAnimation(.easeOut(duration: reduceMotion ? 0 : 0.2)) { searchOpen = true }
+            withAnimation(Facelift.Motion.quick) { searchOpen = true }
         }) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
@@ -706,7 +717,7 @@ struct ExploreView: View {
         .onChange(of: focusOpen) { _, open in if !open { focusHeight = nil } }
         .onReceive(panel.events) { event in
             switch event {
-            case .settling(let new): withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { detent = new }
+            case .settling(let new): withAnimation(reduceMotion ? nil : Facelift.Motion.quick) { detent = new }
             case .pulledClosed: backToCity()
             case .grabbed: if !listReady { listReady = true }
             }
@@ -1009,6 +1020,12 @@ struct ExploreView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 30).padding(.horizontal, 40)
         }
+        // What's popular comes after your friends' nights: the sections under it slide down for it.
+        .animation(MotionEnv.still || reduceMotion ? nil : Facelift.Motion.push, value: showsNearby)
+    }
+
+    private var showsNearby: Bool {
+        !explore.modules.listedHotPlaces().isEmpty || !lists.crowd.isEmpty || explore.modules.loved != nil
     }
 
     @ViewBuilder private func listSection(_ which: ExploreSection) -> some View {
@@ -1047,7 +1064,7 @@ struct ExploreView: View {
     @ViewBuilder private var nearbySection: some View {
         let spots = explore.modules.listedHotPlaces()
         let loved = explore.modules.loved
-        if !spots.isEmpty || !lists.crowd.isEmpty || loved != nil {
+        if showsNearby {
             section(ExploreSection.nearby.title)
             if !spots.isEmpty {
                 placeTiles(spots, id: \.id) { spot in
@@ -1380,12 +1397,12 @@ struct ExploreView: View {
         // Each toast has its own turn: an older toast's timer used to hide a newer one with the
         // same words early.
         let turn = toastTurn.begin(text)
-        withAnimation(.easeOut(duration: 0.3)) { weekToast = text }
+        withAnimation(Facelift.Motion.quick) { weekToast = text }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             guard toastTurn.isCurrent(turn) else { return }
             toastTurn.finish(turn)
-            withAnimation(.easeOut(duration: 0.3)) { weekToast = nil }
+            withAnimation(Facelift.Motion.quick) { weekToast = nil }
         }
     }
 

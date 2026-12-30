@@ -246,10 +246,16 @@ final class InviteLoopTests: XCTestCase {
     }
 
     func testAskCopyNeverSaysItWasIgnored() {
+        XCTAssertEqual(NightAskRules.wasThere, "I was there")
         XCTAssertEqual(NightAskRules.askTitle(owner: "Noah Butler"), "Ask Noah to add you")
+        XCTAssertEqual(NightAskRules.askedLine(.asked, owner: "Noah Butler"), "Asked Noah.")
+        XCTAssertEqual(NightAskRules.askedLine(.onNight, owner: "Noah"), "You\u{2019}re on it already.")
+        for closed in [NightAskRules.AskResult.own, .expired, .invalid] {
+            XCTAssertEqual(NightAskRules.askedLine(closed, owner: "Noah"), "That night can\u{2019}t be joined.", "never why")
+        }
         XCTAssertEqual(NightAskRules.sharedLine(owner: "Noah Butler"), "noah shared this night")
         XCTAssertEqual(NightAskRules.askedTitle(owner: "Noah"), "Asked Noah.")
-        XCTAssertEqual(NightAskRules.askNote(owner: "Noah"), "Nothing about you shows on the night until Noah adds you.")
+        XCTAssertEqual(NightAskRules.askNote(owner: "Noah"), "This asks Noah to add you. Nothing about you shows on the night until then.")
         XCTAssertEqual(NightAskRules.askedNote(owner: nil), "If they add you, the night shows up on your Lore.")
         for line in [NightAskRules.askedNote(owner: "Noah"), NightAskRules.askedTitle(owner: "Noah")] {
             XCTAssertFalse(line.lowercased().contains("ignore"))

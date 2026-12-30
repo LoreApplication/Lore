@@ -6,12 +6,13 @@ import LoreCore
 // feed and in your nights"). One card for both, fed by LoreCore's `NightBrief`:
 //
 //   the photo | the route on its map      side by side on the night's own sky
+//     everyone's stars (`NightStars`) over the top of the first, once someone reacted
 //   the name                    the score
 //   who, and when
 //   Dante → Bar Pisellino → Smalls
 //   whatever the screen puts under it (the feed's reactions, comments and •••)
 //
-// A tap anywhere on the sky opens the night; the photo count opens the photos.
+// A tap anywhere on the sky opens the night; one on a star says whose it is; the photo count opens the photos.
 //
 // It is made for a list you scroll fast: every tile's height is fixed before anything loads, the
 // sky holds still, only the feed card nearest the middle moves (`NightCardStage`: its photos take
@@ -30,16 +31,22 @@ struct NightBriefCard<Footer: View>: View {
     let onPhotos: (() -> Void)?
     /// In the feed, with nothing open over it: it may move when it's the card nearest the middle.
     let takesTurns: Bool
+    /// Who reacted, newest first: a constellation over the top of the photo. It never changes the card's height.
+    let stars: [NightReaction]
+    @Binding var pick: StarPick
     let footer: () -> Footer
 
     init(night: NightBrief, face: NightCardFace? = nil, ownerRef: FriendRef? = nil, onOpen: (() -> Void)? = nil,
-         onPhotos: (() -> Void)? = nil, takesTurns: Bool = false, @ViewBuilder footer: @escaping () -> Footer) {
+         onPhotos: (() -> Void)? = nil, takesTurns: Bool = false, stars: [NightReaction] = [],
+         pick: Binding<StarPick> = .constant(StarPick()), @ViewBuilder footer: @escaping () -> Footer) {
         self.night = night
         self.face = face
         self.ownerRef = ownerRef
         self.onOpen = onOpen
         self.onPhotos = onPhotos
         self.takesTurns = takesTurns
+        self.stars = stars
+        _pick = pick
         self.footer = footer
     }
 
@@ -74,7 +81,7 @@ struct NightBriefCard<Footer: View>: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            NightBriefTiles(night: night, onPhotos: onPhotos, takesTurns: takesTurns)
+            NightBriefTiles(night: night, onPhotos: onPhotos, takesTurns: takesTurns, stars: stars, pick: $pick)
             NightBriefWords(night: night, face: face, ownerRef: ownerRef, onOpen: onOpen)
                 .padding(.horizontal, CGFloat(NightSkyV4Layout.cardWordsInset - NightSkyV4Layout.cardPrintInset))
                 .padding(.top, Theme.spaceMD)
@@ -102,6 +109,10 @@ private enum NightBriefInk {
     static let photoGround = LinearGradient(colors: [skyInk(0x3A2B40), skyInk(0x221A28)],
                                             startPoint: .topLeading, endPoint: .bottomTrailing)
     static let map = skyInk(0x262031)
+    /// Dusk behind the stars, over a photo or a map.
+    static let dusk = LinearGradient(stops: [(0.8, 0), (0.62, 0.55), (0, 1)].map {
+        .init(color: skyInk(NightSkyInk.gradient[0].0).opacity($0.0), location: $0.1)
+    }, startPoint: .top, endPoint: .bottom)
     static let edge = Color.white.opacity(0.08)
     static let street = Color.white.opacity(0.06)
     static let pin = Gradient(stops: FaceliftPalette.pastel.map {
@@ -116,6 +127,8 @@ private struct NightBriefTiles: View {
     let night: NightBrief
     let onPhotos: (() -> Void)?
     let takesTurns: Bool
+    let stars: [NightReaction]
+    @Binding var pick: StarPick
 
     @ObservedObject private var stage = NightCardStage.shared
     /// Which of `night.turns` is up.
@@ -184,14 +197,35 @@ private struct NightBriefTiles: View {
             }
             .frame(height: CGFloat(NightBriefLayout.photoHeight))
         case .map?:
-            map.frame(height: CGFloat(NightBriefLayout.mapHeight))
+            NightBriefMapView(pins: night.pins, area: night.area, line: line, head: Constellation.cardHeight)
+                .overlay(alignment: .top) { inSky(dusk: true) }
+                .modifier(NightBriefTileShape())
+                .frame(height: CGFloat(NightBriefLayout.mapHeight))
         case .sky?:
             Color.clear
-                .frame(height: CGFloat(NightSkyV4Layout.cardMoonRoom - NightSkyV4Layout.cardPrintInset))
+                .frame(height: CGFloat(NightBriefLayout.skyHeight))
+                .overlay(alignment: .top) { inSky(dusk: false).padding(.trailing, CGFloat(NightBriefLayout.moonRoom)) }
                 .accessibilityHidden(true)
         case nil:
             EmptyView()
         }
+    }
+
+    /// Everyone's stars, over the top of what leads the card: they come and go without moving anything.
+    private func inSky(dusk: Bool) -> some View {
+        ZStack(alignment: .top) {
+            if !stars.isEmpty {
+                if dusk {
+                    NightBriefInk.dusk
+                        .frame(height: CGFloat(Constellation.cardHeight) * 1.5)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+                NightStars(stars: stars, night: night.id, moves: takesTurns, pick: $pick)
+                    .transition(.opacity)
+            }
+        }
+        .animation(Facelift.Motion.crossfade, value: stars.isEmpty)
     }
 
     /// The photo that's up, over the ones before it, so each fades in over the last and the first is
@@ -204,21 +238,22 @@ private struct NightBriefTiles: View {
                     .transition(.opacity)
             }
         }
+        .overlay(alignment: .top) { inSky(dusk: true) }
         .modifier(NightBriefTileShape())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(night.photos.count == 1 ? "Photo" : "Photos, \(night.photos.count)")
         .modifier(NightBriefPhotosAction(onPhotos: onPhotos))
-        .overlay(alignment: .topTrailing) { countChip }
+        .overlay(alignment: .bottomTrailing) { countChip }
     }
 
-    /// The photo count, in a 44 pt tap area of its own when it opens the photos. VoiceOver opens
+    /// The photo count, under the stars, in a 44 pt tap area of its own when it opens the photos. VoiceOver opens
     /// them from the photo itself.
     @ViewBuilder private var countChip: some View {
         if let count = night.photoCount {
             let chip = FeedPhotoCountChip(count: count).padding(Theme.spaceSM)
             if let onPhotos {
                 Button(action: onPhotos) {
-                    chip.frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget, alignment: .topTrailing)
+                    chip.frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget, alignment: .bottomTrailing)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -350,6 +385,8 @@ struct NightBriefMapView: View {
     let area: String?
     /// How much of the route is drawn, 0 to 1. The rest of it is there, faint.
     var line: Double = 1
+    /// Kept clear of pins at the top.
+    var head = NightBriefMap.margin
 
     /// The picture, and the ground it's of: never under another night's pins.
     @State private var map: (of: NightBriefMapImages.Wanted, image: UIImage)?
@@ -359,7 +396,7 @@ struct NightBriefMapView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let wanted = NightBriefMapImages.Wanted(pins: pins, size: geo.size, foot: foot, scale: displayScale)
+            let wanted = NightBriefMapImages.Wanted(pins: pins, size: geo.size, head: head, foot: foot, scale: displayScale)
             // One already made is there on the first frame, so a card scrolled back to never blinks.
             let picture = map.flatMap { $0.of == wanted ? $0.image : nil }
                 ?? wanted.flatMap { NightBriefMapImages.shared.ready($0) }
@@ -369,7 +406,7 @@ struct NightBriefMapView: View {
                 } else {
                     Canvas { context, size in Self.drawGround(&context, size: size) }
                 }
-                NightBriefRoute(pins: pins, foot: foot, line: line)
+                NightBriefRoute(pins: pins, head: head, foot: foot, line: line)
             }
             // The map names its own streets, and Apple's mark sits at its foot.
             .overlay(alignment: .bottomLeading) { if picture == nil { areaLabel } }
@@ -417,6 +454,7 @@ struct NightBriefMapView: View {
 /// The pins and the dots between them. Animatable, so the dots run from stop to stop as `line` grows.
 private struct NightBriefRoute: View, Animatable {
     let pins: [NightBriefPin]
+    let head: Double
     let foot: Double
     var line: Double
 
@@ -433,7 +471,7 @@ private struct NightBriefRoute: View, Animatable {
     }
 
     private func drawRoute(_ context: inout GraphicsContext, size: CGSize) {
-        let at = NightBriefMap.points(pins, width: Double(size.width), height: Double(size.height), foot: foot)
+        let at = NightBriefMap.points(pins, width: Double(size.width), height: Double(size.height), head: head, foot: foot)
             .map { CGPoint(x: $0.x, y: $0.y) }
         if at.count > 1 {
             let ink = faceliftRGB(FaceliftPalette.pastel[0].hex)
@@ -480,9 +518,9 @@ final class NightBriefMapImages {
         let size: CGSize
         let scale: CGFloat
 
-        init?(pins: [NightBriefPin], size: CGSize, foot: Double, scale: CGFloat) {
+        init?(pins: [NightBriefPin], size: CGSize, head: Double = NightBriefMap.margin, foot: Double, scale: CGFloat) {
             guard size.width > 1, size.height > 1,
-                  let ground = NightBriefMap.ground(pins, width: Double(size.width), height: Double(size.height), foot: foot)
+                  let ground = NightBriefMap.ground(pins, width: Double(size.width), height: Double(size.height), head: head, foot: foot)
             else { return nil }
             self.ground = ground
             self.size = size

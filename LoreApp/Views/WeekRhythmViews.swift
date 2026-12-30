@@ -262,11 +262,9 @@ struct WeekPill: View {
 /// The mockup's press-in (`:active{transform:scale(...)}`), with none under Reduce Motion.
 struct WeekPressStyle: ButtonStyle {
     var scale: CGFloat = 0.98
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
-            .animation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion), value: configuration.isPressed)
+            .pressFeel(configuration.isPressed, scale: scale)
     }
 }
 

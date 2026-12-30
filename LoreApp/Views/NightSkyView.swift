@@ -94,7 +94,7 @@ struct NightSkyLiveBackdrop: View {
     }
 
     var body: some View {
-        if Self.isLive(drift: drift, size: size, reduceMotion: reduceOverride ?? systemReduceMotion) {
+        if Self.isLive(drift: drift, size: size, reduceMotion: (reduceOverride ?? systemReduceMotion) || MotionEnv.savesPower) {
             NightSkyLiveLayers(sky: sky, slot: slot, pockets: pockets, size: size,
                                seed: NightSkyDrift.seed(drift ?? ""))
         } else {

@@ -47,6 +47,20 @@ extension OverlapFriendSuggestion {
     }
 }
 
+extension WhoPeople {
+    /// A tap on a face: on the night, or off it again.
+    public mutating func toggle(_ face: WhoFaceSuggestion) {
+        let on = face.isOn(self)
+        if let friend = face.person.friend {
+            if on { untag(id: friend.id) } else { tag(friend) }
+        } else if on {
+            removePending(face.person.name)
+        } else {
+            addPending(face.person.name)
+        }
+    }
+}
+
 /// How many faces "Who was there?" opens with: two rows on a phone.
 public let whoOpeningFaceLimit = 8
 

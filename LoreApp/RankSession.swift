@@ -124,6 +124,8 @@ extension Array where Element == StopDraft {
 
 struct FlowState {
     var phase: String = "log" // photos, log, rank, reveal, who
+    /// The accounts on the night. `person` has everyone else.
+    var tagged: [SBFriend] = []
     var title: String = ""
     var person: String = ""
     var date: String = todayLabel()

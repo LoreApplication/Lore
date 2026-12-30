@@ -119,4 +119,25 @@ final class LogDraftTests: XCTestCase {
         XCTAssertNil(stop.bestGuess)
         XCTAssertNil(stop.photosInLibrary)
     }
+
+    /// Who was there is on the same page (Dec 29 2026): it's kept with the rest, and older drafts still open.
+    func testADraftKeepsWhoWasThere() throws {
+        let sam = SBFriend(id: "sam", username: "sam", displayName: "Sam", avatarUrl: nil)
+        let draft = LogDraft(ownerId: "me", title: "", date: "2026-12-19", stops: [], person: "Sam and Leo", tagged: [sam])
+        let back = try JSONDecoder().decode(LogDraft.self, from: JSONEncoder().encode(draft))
+        XCTAssertEqual(back.person, "Sam and Leo")
+        XCTAssertEqual(back.tagged, [sam])
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(draft)) as? [String: Any])
+        old["person"] = nil
+        old["tagged"] = nil
+        let older = try JSONDecoder().decode(LogDraft.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(older.person)
+        XCTAssertNil(older.tagged)
+    }
+
+    func testPeopleAloneAreSomethingToLose() {
+        XCTAssertTrue(LogDraftRules.hasContent(title: "", stopCount: 0, date: "d", startDate: "d", peopleChanged: true))
+        XCTAssertTrue(LogDraftRules.losesSomething(title: "", stopCount: 0, peopleChanged: true))
+        XCTAssertFalse(LogDraftRules.losesSomething(title: "", stopCount: 0))
+    }
 }

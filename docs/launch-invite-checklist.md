@@ -59,7 +59,7 @@ new account.
 15. **The claim.** *Check:* within about 10 seconds, before any other question, you see "You were
     added to WV Holiday Bar Crawl" (or a "Noah added you to a night" card). If nothing shows, write that down and go on.
 16. **Add yours.** Tap **Add yours** on the card. With only an OK alert: tap OK, open the
-    Feed, find the night and tap **+ Add to my night** (or "You were there. Rank it too →").
+    Feed, find the night and tap **I was there**.
     Rank it. *Check:* the ranking works and ends on the reveal.
 17. Go to **Profile**. *Check:* WV Holiday Bar Crawl is in your nights, and Noah's night is in
     your Feed.

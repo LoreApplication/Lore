@@ -44,6 +44,10 @@ struct NightRecapView: View {
     /// The others' photos of the same shared night, signed: the tapped card's, then the server's. Kept apart from `photoRefs`: nothing on this
     /// page can set one as the cover, delete it or put it on your share card.
     @State private var friendPhotos: [String] = []
+    /// Who reacted: their stars in the night's sky. Asked for again when the page opens.
+    @State private var reactions: [NightReaction]
+    @State private var reactionsRead = false
+    @State private var pick = StarPick()
     /// The ones you took off, by their path: gone at once, and back if the server didn't.
     @State private var takenOff: Set<String> = []
     @State private var takeOffFailed = false
@@ -127,9 +131,11 @@ struct NightRecapView: View {
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
          sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false,
-         wereThere: RouteWereYouThereModel? = nil, openingPhoto: String? = nil, friendPhotos: [String] = []) {
+         wereThere: RouteWereYouThereModel? = nil, openingPhoto: String? = nil, friendPhotos: [String] = [],
+         reactions: [NightReaction] = []) {
         self.eveningId = eveningId
         _friendPhotos = State(initialValue: friendPhotos)
+        _reactions = State(initialValue: reactions)
         self.openingPhoto = openingPhoto
         self.opensShareCard = opensShareCard
         self._model = ObservedObject(wrappedValue: model)
@@ -423,8 +429,8 @@ struct NightRecapView: View {
             }
             .task {
                 guard fixture == nil, SupabaseAPI.isUUID(eveningId) else { tagsChecked = true; return }
-                tagFetch = await NightTagFetch.load(nightIds: [eveningId])
-                tagsChecked = true
+                let tags = await NightTagFetch.load(nightIds: [eveningId])
+                arriveCalmly(reduceMotion: reduceMotion) { (tagFetch, tagsChecked) = (tags, true) }
             }
             // Overlapping nights: does nothing with the flag off.
             .task {
@@ -435,10 +441,17 @@ struct NightRecapView: View {
             .modifier(OwnPhotoPicker(isPresented: $pickingOwnPhoto, saves: fixture == nil))
             .task { await loadComments() }
             .task {
+                if let found = await SupabaseAPI.shared.fetchReactions(nightIds: [eveningId]) {
+                    let stars = found[eveningId.lowercased()] ?? []
+                    ReactionWrites.shared.remember(stars, on: eveningId)
+                    arriveCalmly(reduceMotion: reduceMotion) { (reactions, reactionsRead) = (stars, true) }
+                }
+            }
+            .task {
                 guard fixture == nil, onServer else { return }
                 await hallOfFame.load()
                 if let found = await SupabaseAPI.shared.fetchHallOfFamePeople(nightIds: [eveningId]) {
-                    hallOfFamePeople = found[eveningId.lowercased()] ?? []
+                    arriveCalmly(reduceMotion: reduceMotion) { hallOfFamePeople = found[eveningId.lowercased()] ?? [] }
                 }
             }
             .hallOfFameSend($hallOfFameSend)
@@ -1276,6 +1289,12 @@ extension NightRecapView {
         return String(format: "%.1f", score)
     }
 
+    /// Everyone's stars but anyone blocked's.
+    private var stars: [NightReaction] {
+        Reactions.shown(reactions.isEmpty && !reactionsRead ? ReactionWrites.shared.remembered(eveningId) : reactions,
+                        viewerId: SupabaseAPI.shared.userId, blockedIds: SupabaseAPI.shared.blockedIds)
+    }
+
     // MARK: V4 · the print
 
     private func skyPrint(_ ev: Evening, sky: NightSkySnapshot, moment: NightSkyMoment) -> some View {
@@ -1284,6 +1303,11 @@ extension NightRecapView {
             VStack(alignment: .leading, spacing: 0) {
                 skyButtons(glass: true)
                     .padding(.top, skyTop)
+                if !stars.isEmpty {
+                    NightStars(stars: stars, night: eveningId, onPage: true, moves: pager == nil, pick: $pick)
+                        .onNightSky(shadow: false)
+                        .transition(.opacity)
+                }
                 if topPhoto != nil {
                     skyPhoto(aspect: 361.0 / 276.0, radius: 22)
                         .padding(.top, 8)

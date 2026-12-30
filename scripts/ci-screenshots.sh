@@ -32,7 +32,7 @@ SIZES="${SIZES:-large accessibility-extra-large}"
 # Every harness screen, in an order that works: log-reopen puts back the draft log-draft saved.
 DEFAULT_SCREENS="log-draft log-reopen log-discard log-keep-editing log-discard-reopen log-empty
 log-empty-close log-discard-close tap-targets tap-targets-plain who who-search who-add who-selected
-who-contacts who-match who-contact-match who-contact-match-dark who-contacts-ask who-contacts-limited edit-night-people edit-night-people-dark
+who-contacts who-match who-contact-match who-contact-match-dark who-contacts-ask who-contacts-limited edit-night-people edit-night-people-dark edit-night-faces-dark
 night-only-me night-only-me-dark edit-only-me edit-only-me-dark
 who-faster who-faster-dark who-invite-batch autodraft-card autodraft-photo-ask autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
@@ -107,8 +107,8 @@ perm-people-limited-dark perm-places-dark
 perm-places-later-dark
 perm-notify-dark perm-notify-on-dark perm-notify-off-dark
 nudge-location nudge-location-off nudge-motion nudge-notifications nudge-always nudge-location-dark nudge-location-off-dark nudge-motion-dark nudge-notifications-dark nudge-always-dark
-lognight-first-dark lognight-first lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-evening-dark lognight-earlier-dark lognight-drag-dark lognight-time-dark lognight-time-drag-dark lognight-left-dark lognight-left-add-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-photos-dark lognight-photos-added-dark lognight-photos-empty-dark lognight-photos-off-dark lognight-gut-dark lognight-gut-guess-dark
-lognight-showdown-dark lognight-faceoff-dark lognight-faceoff-plain-dark lognight-landed-dark lognight-night-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-first-dark lognight-reveal-many-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-drag lognight-time lognight-time-drag lognight-left lognight-left-add lognight-photos lognight-gut lognight-reveal lognight-end
+lognight-first-dark lognight-first lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-faces-dark lognight-evening-dark lognight-earlier-dark lognight-drag-dark lognight-time-dark lognight-time-drag-dark lognight-left-dark lognight-left-add-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-photos-dark lognight-photos-added-dark lognight-photos-empty-dark lognight-photos-off-dark lognight-gut-dark lognight-gut-guess-dark
+lognight-showdown-dark lognight-faceoff-dark lognight-faceoff-plain-dark lognight-landed-dark lognight-night-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-first-dark lognight-reveal-many-dark lognight-reveal-reduce-dark lognight-reveal-faces-dark lognight-end-dark lognight-stops lognight-drag lognight-time lognight-time-drag lognight-left lognight-left-add lognight-photos lognight-gut lognight-reveal lognight-end
 rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
 rank-profile-top10 rank-board-top10 rank-board-top10-dark rank-reveal rank-reveal-dark
 rank-gut rank-showdown rank-compare rank-night rank-night-dark
@@ -116,7 +116,7 @@ profile-v2-people@2 profile-v2-nights@2 profile-v2-nights@3 profile-v2-nights@4 
 profile-v2-nights-untagged@3 profile-v2-gallery@2 people-web-8@2 people-web-40@2 people-web-follows@2
 people-web-friend@2 people-web-xl@2 people-web-xl@3 people-list@2 people-list-empty@2 shelf-own-hidden@2
 empty-profile-gallery-solo@2 explore-friends-up@2 explore-friends-up@3 explore-friends-up@4 explore-no-friends-up@2 import-card-open@2
-invite-who invite-who-dark invite-who-light invite-who-added invite-who-new invite-who-new-picked invite-who-new-dark invite-who-new-contacts invite-who-new-contacts-dark invite-who-story-hint invite-card
+invite-who invite-who-dark invite-who-light invite-who-added invite-who-new invite-who-new-picked invite-who-new-dark invite-who-new-contacts invite-who-new-contacts-dark invite-who-story-hint invite-who-faces-dark invite-card
 motion-trails motion-trails-dark motion-strings motion-strings-dark motion-count-mid
 invite-activity-ask invite-activity-ask-light invite-night-ask invite-night-asked invite-night-ask-light
 prompts-activity prompts-activity-dark prompts-activity-more prompts-activity-more-dark

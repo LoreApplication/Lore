@@ -144,6 +144,18 @@ final class NewYearsPackAppTests: XCTestCase {
         XCTAssertFalse(NYEPackSlot.floats(opened: false, typeSize: .accessibility1))
     }
 
+    /// The next account on this phone never sees the last one's pack.
+    func testSigningOutTakesThePack() {
+        let feed = NYEPackFeed()
+        feed.open = NYEPackDemo.data
+        feed.popupHeight = 180
+        feed.clear()
+        XCTAssertNil(feed.open)
+        XCTAssertNil(feed.ready)
+        XCTAssertFalse(feed.opened)
+        XCTAssertEqual(feed.popupHeight, 0)
+    }
+
     func testEveryoneIsUpWithinASecondOrSo() {
         for count in 1...12 { XCTAssertLessThanOrEqual(NYEOpening.betweenPeople(count) * Double(count), 1.11) }
         XCTAssertEqual(NYEOpening.skyTurn(sinceBurst: nil), 0)

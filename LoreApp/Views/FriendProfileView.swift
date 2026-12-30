@@ -130,11 +130,14 @@ struct FriendProfileSheet: View {
     }
 
     var body: some View {
-        if LaunchFlags.profileV2 {
-            ProfilePopupFrame(popup: popup) { context in v2Body(context) }
-        } else {
-            legacyBody
+        Group {
+            if LaunchFlags.profileV2 {
+                ProfilePopupFrame(popup: popup) { context in v2Body(context) }
+            } else {
+                legacyBody
+            }
         }
+        .closesForRanking()
     }
 
     // MARK: Profile v2

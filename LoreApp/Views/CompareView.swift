@@ -74,6 +74,21 @@ final class RankTooRouter: ObservableObject {
     @Published var request: FeedPost? = nil
 }
 
+/// The root view opens ranking, and SwiftUI can't present it over a sheet: one that a friend's night can
+/// be open over closes when ranking is asked for.
+private struct ClosesForRanking: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content.onReceive(RankTooRouter.shared.$request) { if $0 != nil { dismiss() } }
+    }
+}
+
+extension View {
+    /// On a sheet's own root view.
+    func closesForRanking() -> some View { modifier(ClosesForRanking()) }
+}
+
 extension FlowState {
     /// Starts ranking a friend's night as your own: same title, date and stops, linked back to it.
     /// Goes straight to ranking; there is nothing to log.

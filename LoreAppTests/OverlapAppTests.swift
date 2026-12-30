@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 import LoreCore
 @testable import LoreApp
@@ -1169,5 +1170,37 @@ final class OverlapAppTests: XCTestCase {
         let off = morning(service, seen: freshSeen())
         await off.load(myNightId: "m", myStopNames: ["Pacha"], meId: me, autoLink: false, flag: true)
         XCTAssertEqual(off.suggestions.map(\.text), ["Sam logged Pacha. You too?"])
+    }
+
+    // MARK: "I was there" from a night opened over a sheet
+
+    private final class SheetBox: ObservableObject { @Published var shown = true }
+
+    private struct SheetHost: View {
+        @ObservedObject var box: SheetBox
+        var body: some View {
+            Color.clear.sheet(isPresented: $box.shown) { Text("Sam's profile").closesForRanking() }
+        }
+    }
+
+    /// Regression: from a night opened in Sam's profile, on a place or in a list, the button closed the night
+    /// and then nothing came up: ranking can't be presented over the sheet that was still there.
+    func testASheetClosesWhenRankingIsAskedFor() throws {
+        let box = SheetBox()
+        defer { RankTooRouter.shared.request = nil }
+        try ScreenElements.onScreen(SheetHost(box: box)) { view in
+            func spin(until done: () -> Bool) {
+                let end = Date().addingTimeInterval(5)
+                while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+            }
+            let root = try XCTUnwrap(view.window?.rootViewController)
+            spin { root.presentedViewController?.isBeingPresented == false }
+            XCTAssertNotNil(root.presentedViewController, "the sheet is up")
+            XCTAssertTrue(box.shown)
+            RankTooRouter.shared.request = AddedNightShots.demo.rankPost
+            spin { !box.shown && root.presentedViewController == nil }
+            XCTAssertFalse(box.shown)
+            XCTAssertNil(root.presentedViewController)
+        }
     }
 }

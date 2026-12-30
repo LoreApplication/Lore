@@ -2926,6 +2926,7 @@ final class AppModel: ObservableObject {
         StopPhotoUploads.shared.discard(nightId: id)
         if let source = RankedCopies.source(of: id) { RankedCopies.forget(source: source, copy: id) }
         hallOfFame.forget(nightId: id)
+        OfflineCopies.drop(night: id)
     }
 
     /// Where a deleted night's Hall of Fame mark is dropped. Tests swap it.

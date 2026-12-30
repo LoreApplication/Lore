@@ -755,6 +755,8 @@ struct FeedView: View {
                 cameWithMarks = known
             }
             posts = page
+            // Someone blocked while this loaded.
+            hideBlocked()
             followedIds = ids
             onFollowing(ids.count)
             showsSaved = false
@@ -920,6 +922,7 @@ struct FeedView: View {
     private func reloadOwnNight(_ id: String) async {
         if MyNightsSnapshot.shared.db.ownNightId(id) == nil, OnlyMeHost.model?.serverLibraryApplied == true {
             posts.removeAll { $0.nightId == id }
+            OfflineCopies.drop(night: id)
         } else if let night = try? await SupabaseAPI.shared.fetchFeedNight(id: id),
                   let i = posts.firstIndex(where: { $0.nightId == id }) {
             var fresh = night.toFeedPost()

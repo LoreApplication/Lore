@@ -85,6 +85,12 @@ enum OfflineCopies {
         PhotoLoader.forgetAll()
     }
 
+    /// A night of yours that was deleted: the next offline opening doesn't bring its card back.
+    static func drop(night id: String) {
+        guard let owner = SupabaseAPI.shared.userId, let store else { return }
+        store.change(SavedFeed.self, Name.feed.rawValue, for: owner) { $0.leaveOut(night: id) }
+    }
+
     /// Followed again.
     static func welcome(person id: String) {
         lock.withLock { _ = left.remove(id.lowercased()) }
@@ -156,6 +162,10 @@ struct SavedFeed: Codable {
         nights.removeAll { isGone($0.ownerId) }
         for i in nights.indices { nights[i].leaveOutPeople(isGone) }
         followedIds.removeAll { isGone($0) }
+    }
+
+    mutating func leaveOut(night id: String) {
+        nights.removeAll { $0.id == id.lowercased() }
     }
 
     static func load() -> SavedFeed? {

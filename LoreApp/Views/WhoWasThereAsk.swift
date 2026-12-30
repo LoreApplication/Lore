@@ -1,5 +1,7 @@
 import SwiftUI
+import UIKit
 import LoreCore
+import DeepvisionVision
 
 /// E1 (Noah, Dec 17; on every night since Dec 23): one quiet row on a night of yours, on its card in
 /// Nights, on its page and on Edit night: "Who was there? · Add people", or "Anyone else? · Add
@@ -7,6 +9,8 @@ import LoreCore
 /// no reminder.
 struct WhoWasThereAskRow: View {
     let hasPeople: Bool
+    /// Photos just added to the night have at least two faces in them and nobody is on it (`FacesAsk`).
+    var faces = false
     let action: () -> Void
     @ScaledMetric(relativeTo: .body) private var circle: CGFloat = 30
 
@@ -34,7 +38,7 @@ struct WhoWasThereAskRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(UntaggedNight.title(hasPeople: hasPeople)) \(UntaggedNight.action)")
+        .accessibilityLabel("\(words) \(UntaggedNight.action)")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("night.addPeople")
     }
@@ -49,8 +53,10 @@ struct WhoWasThereAskRow: View {
                                            style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
     }
 
+    private var words: String { faces && !hasPeople ? FacesAsk.title : UntaggedNight.title(hasPeople: hasPeople) }
+
     private var title: some View {
-        Text(UntaggedNight.title(hasPeople: hasPeople))
+        Text(words)
             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -59,6 +65,90 @@ struct WhoWasThereAskRow: View {
         Text(UntaggedNight.action)
             .font(Theme.caption).foregroundColor(Theme.textSecondary)
             .fixedSize()
+    }
+}
+
+// MARK: - Faces in the night's photos
+
+/// Whether a night's photos have at least two faces in them, looked for on the phone with Apple's Vision
+/// (`DeepvisionFaceCount`: a count, never who). Nothing is kept, logged or sent.
+struct NightFaceFinder: Sendable {
+    /// How many faces are in one photo. Throws when the phone can't look.
+    var count: @Sendable (UIImage) throws -> Int = NightFaceFinder.vision
+
+    /// One photo at a time, behind everything else the phone is doing: never the main thread.
+    private static let queue = DispatchQueue(label: "lore.night-faces", qos: .utility)
+
+    /// The faces found, stopping as soon as there are enough to ask about. A photo that can't be looked at
+    /// counts as having none, so a failure leaves the question as it always was.
+    func faces(in photos: [UIImage]) async -> Int {
+        var found = 0
+        for photo in photos {
+            guard found < FacesAsk.minFaces, !Task.isCancelled else { break }
+            let count = self.count
+            found += await withCheckedContinuation { (done: CheckedContinuation<Int, Never>) in
+                Self.queue.async { done.resume(returning: autoreleasepool { (try? count(photo)) ?? 0 }) }
+            }
+        }
+        return found
+    }
+
+    @Sendable static func vision(_ photo: UIImage) throws -> Int {
+        guard let picture = photo.cgImage else { return 0 }
+        return try DeepvisionFaceCount.faces(in: picture, orientation: .init(photo.imageOrientation))
+    }
+}
+
+/// Whether "Who was there?" is asked as "Looks like you were out with people. Who were they?" on the screen
+/// holding this. In memory only, and gone with the screen: opened again, the photos are looked at again.
+@MainActor
+final class NightFacesAsk: ObservableObject {
+    /// What there is to look at. The photos count as the same while they're the same pictures.
+    struct Look: Equatable {
+        let photos: [UIImage]
+        let wanted: Bool
+        static func == (a: Look, b: Look) -> Bool {
+            a.wanted == b.wanted && a.photos.elementsEqual(b.photos, by: ===)
+        }
+    }
+
+    @Published private(set) var shows = false
+    private let finder: NightFaceFinder
+    /// Photos come in one after the other: they're looked at once they've stopped.
+    private let settle: TimeInterval
+
+    init(finder: NightFaceFinder = NightFaceFinder(), settle: TimeInterval = 0.3) {
+        self.finder = finder
+        self.settle = settle
+    }
+
+    /// Photos are only looked at while the night asks and nobody is on it. Once it's asked this way it stays
+    /// while you answer, so nothing moves under a tap.
+    func look(_ photos: [UIImage], offered: Bool, onNight: Int) -> Look {
+        let wanted = !photos.isEmpty && offered && (onNight == 0 || shows)
+        return Look(photos: wanted ? photos : [], wanted: wanted)
+    }
+
+    func run(_ look: Look) async {
+        guard look.wanted else {
+            if shows { shows = false }
+            return
+        }
+        if settle > 0 { try? await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000)) }
+        guard !Task.isCancelled else { return }
+        let found = await finder.faces(in: look.photos)
+        guard !Task.isCancelled else { return }
+        // Someone put on the night meanwhile changes `Look`, which cancels this.
+        let asks = FacesAsk.asks(faces: found, offered: true, onNight: 0)
+        if shows != asks { shows = asks }
+    }
+}
+
+extension View {
+    /// Keeps `ask` up to date with the night's photos and who is on it.
+    func looksForFaces(_ ask: NightFacesAsk, in photos: [UIImage], offered: Bool, onNight: Int) -> some View {
+        let look = ask.look(photos, offered: offered, onNight: onNight)
+        return task(id: look) { await ask.run(look) }
     }
 }
 

@@ -10,14 +10,16 @@ import Foundation
 /// The words of the page after ranking.
 public enum ShareEnding {
     public static let share = "Share this night"
-    /// The row to "Who was there?": that, until someone is on the night.
-    public static func who(person: String) -> String {
-        UntaggedNight.title(hasPeople: !UntaggedNight.isUntagged(taggedCount: 0, person: person))
+    /// The row to "Who was there?": that, until someone is on the night. `faces`: its photos have at least two faces in
+    /// them (`FacesAsk`).
+    public static func who(person: String, faces: Bool = false) -> String {
+        let nobody = UntaggedNight.isUntagged(taggedCount: 0, person: person)
+        return faces && nobody ? FacesAsk.lead : UntaggedNight.title(hasPeople: !nobody)
     }
 
     /// Under it: who joined the plan you sent for this evening, or what the row does.
-    public static func whoSub(joinedPlan names: [String]) -> String {
-        guard !names.isEmpty else { return UntaggedNight.action }
+    public static func whoSub(joinedPlan names: [String], faces: Bool = false) -> String {
+        guard !names.isEmpty else { return faces ? FacesAsk.question : UntaggedNight.action }
         let shown = names.count > 3 ? Array(names.prefix(2)) + ["\(names.count - 2) more"] : names
         return "\(WhoQuick.andList(shown)) joined your plan"
     }

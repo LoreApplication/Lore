@@ -162,7 +162,7 @@ struct EditNightView: View {
                     EditNightPeople(model: model, nightId: eveningId,
                                     tagged: model.friendsOn(eveningId, fetch: tagFetch),
                                     tagsKnown: tagsChecked || !SupabaseAPI.isUUID(eveningId),
-                                    nightTitle: title, preview: invitePreview)
+                                    nightTitle: title, preview: invitePreview, newPhotos: stops.flatMap(\.photos))
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "When?")
                         // Like the logging screen's pill: no future days, and VoiceOver says "When".

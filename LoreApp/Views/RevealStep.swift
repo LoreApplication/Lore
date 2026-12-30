@@ -809,6 +809,8 @@ struct RevealStepView: View {
     var sendTo: [String] = []
     /// Who joined the plan you sent for this evening and isn't on the night yet, by first name.
     var joinedPlan: [String] = []
+    /// The night's photos have at least two faces in them and nobody is on it: the row asks who they were (`FacesAsk`).
+    var asksAboutFaces: Bool = false
     /// Faces for the row to "Who was there?", as far as they're loaded.
     var faces: [WhoFaceSuggestion] = []
     /// One more thing tonight changed: "You're up to 5 nights with Ava".
@@ -1040,10 +1042,10 @@ struct RevealStepView: View {
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(sendTo.isEmpty ? ShareEnding.who(person: people) : batchInviteTitle(sendTo)).ln(16, .semibold).foregroundColor(LN.text)
+                    Text(sendTo.isEmpty ? ShareEnding.who(person: people, faces: asksAboutFaces) : batchInviteTitle(sendTo)).ln(16, .semibold).foregroundColor(LN.text)
                         .fixedSize(horizontal: false, vertical: true)
                     // The same height whoever turns up: names that arrive late move nothing.
-                    Text(sendTo.isEmpty ? ShareEnding.whoSub(joinedPlan: joinedPlan) : ShareEnding.sendSub(sendTo)).ln(14).foregroundColor(LN.text2)
+                    Text(sendTo.isEmpty ? ShareEnding.whoSub(joinedPlan: joinedPlan, faces: asksAboutFaces) : ShareEnding.sendSub(sendTo)).ln(14).foregroundColor(LN.text2)
                         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1, reservesSpace: true)
                 }
                 .multilineTextAlignment(.leading)
@@ -1261,16 +1263,18 @@ struct RankCountUpText: View, Animatable {
 
 #if DEBUG
 /// `share-end`: the page after ranking, back from "Who was there?", for WV Holiday Bar Crawl with Sam and Maya and two
-/// photos on the phone. `share-end-dark` in Dark mode. `share-end-solo`: nobody added. Made-up data, no network.
+/// photos on the phone. `share-end-dark` in Dark mode. `share-end-solo`: nobody added, and `share-end-faces-dark`
+/// the same with faces in its photos. Made-up data, no network.
 struct ShareEndShotScreen: View {
-    static let screens = ["share-end", "share-end-dark", "share-end-solo"]
+    static let screens = ["share-end", "share-end-dark", "share-end-solo", "share-end-faces-dark"]
     let name: String
 
-    private var solo: Bool { name == "share-end-solo" }
+    private var asksAboutFaces: Bool { name == "share-end-faces-dark" }
+    private var solo: Bool { name == "share-end-solo" || asksAboutFaces }
 
     var body: some View {
         RevealStepView(result: Self.result, person: solo ? nil : "Sam and Maya", onDone: {}, onWho: {},
-                       faces: solo ? ["Sam", "Ava", "Jo"].map(Self.face) : [Self.face("Ava")],
+                       asksAboutFaces: asksAboutFaces, faces: solo ? ["Sam", "Ava", "Jo"].map(Self.face) : [Self.face("Ava")],
                        moment: solo ? nil : LogEnd.nightsWith("Sam", 5), animatesIn: false)
             .background(Theme.background.ignoresSafeArea())
             .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)

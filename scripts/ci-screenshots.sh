@@ -32,7 +32,7 @@ SIZES="${SIZES:-large accessibility-extra-large}"
 # Every harness screen, in an order that works: log-reopen puts back the draft log-draft saved.
 DEFAULT_SCREENS="log-draft log-reopen log-discard log-keep-editing log-discard-reopen log-empty
 log-empty-close log-discard-close tap-targets tap-targets-plain who who-search who-add who-selected
-who-contacts who-match who-contact-match who-contact-match-dark who-contacts-ask who-contacts-limited edit-night-people edit-night-people-dark
+who-contacts who-match who-contact-match who-contact-match-dark who-contacts-ask who-contacts-limited edit-night-people edit-night-people-dark edit-night-faces-dark who-page-faces-dark
 night-only-me night-only-me-dark edit-only-me edit-only-me-dark
 who-faster who-faster-dark who-invite-batch autodraft-card autodraft-photo-ask autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
@@ -79,7 +79,7 @@ import-one-page-added import-one-page-added-dark import-one-page-gap import-one-
 forgot-password forgot-password-sent new-password new-password-link-retry new-password-link-expired
 feed-quiet feed-quiet-own empty-profile-nights empty-profile-gallery empty-profile-gallery-solo
 empty-activity empty-contacts-none empty-contacts-off
-share-end share-end-dark share-end-solo profile-v2-nights-untagged night-page-solo
+share-end share-end-dark share-end-solo share-end-faces-dark profile-v2-nights-untagged night-page-solo
 added-night added-night-dark added-night-noshots added-last-night added-last-night-dark
 side-photos-found side-photos-found-dark side-photos-ask side-photos-ask-dark side-photos-none side-photos-none-dark
 night-take night-take-dark night-take-in night-take-in-dark night-takes-own night-takes-own-dark
@@ -116,7 +116,7 @@ profile-v2-people@2 profile-v2-nights@2 profile-v2-nights@3 profile-v2-nights@4 
 profile-v2-nights-untagged@3 profile-v2-gallery@2 people-web-8@2 people-web-40@2 people-web-follows@2
 people-web-friend@2 people-web-xl@2 people-web-xl@3 people-list@2 people-list-empty@2 shelf-own-hidden@2
 empty-profile-gallery-solo@2 explore-friends-up@2 explore-friends-up@3 explore-friends-up@4 explore-no-friends-up@2 import-card-open@2
-invite-who invite-who-dark invite-who-light invite-who-added invite-who-new invite-who-new-picked invite-who-new-dark invite-who-new-contacts invite-who-new-contacts-dark invite-who-story-hint invite-card
+invite-who invite-who-dark invite-who-light invite-who-added invite-who-new invite-who-new-picked invite-who-new-dark invite-who-new-contacts invite-who-new-contacts-dark invite-who-story-hint invite-who-faces-dark invite-card
 motion-trails motion-trails-dark motion-strings motion-strings-dark motion-count-mid
 invite-activity-ask invite-activity-ask-light invite-night-ask invite-night-asked invite-night-ask-light
 prompts-activity prompts-activity-dark prompts-activity-more prompts-activity-more-dark

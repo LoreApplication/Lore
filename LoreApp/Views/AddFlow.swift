@@ -6,7 +6,8 @@ import LoreCore
 /// (`RevealStepView`): where the night and each place came, Share this night and Done (Noah, Dec 29 2026).
 /// A night that opens straight on ranking (the morning's draft, a past night) never had the first page, so
 /// "Who was there?" is a row on the last one, and its Done opens it, once, when nobody is on the night
-/// (`ShareEnding.doneAsksWho`).
+/// (`ShareEnding.doneAsksWho`). Wherever it asks, two or more faces in the night's photos change its words and nothing
+/// else (`FacesAsk`).
 struct AddFlowView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var auth: AuthModel
@@ -95,6 +96,11 @@ struct AddFlowView: View {
     @State private var whoOpened = false
     /// It was opened by the page's Done: its own Done then ends the flow.
     @State private var finishesAfterWho = false
+    /// Whether the night's photos have at least two faces in them, while nobody is on it.
+    @StateObject private var facesAsk: NightFacesAsk
+    /// The page after ranking, or "Who was there?", came up asking about them. Set as it opens: a look that
+    /// ends later never changes words you're reading, and nothing waits for one.
+    @State private var asksAboutFaces = false
     /// Your own past places, for the stops screen when the photos have nothing to offer. Read once.
     @State private var pastPlaces: [LogPastPlace] = []
     /// The log form's, kept through ranking and back.
@@ -104,10 +110,10 @@ struct AddFlowView: View {
     static let edgePadding: CGFloat = 18
 
     /// `prefill` starts somewhere other than the logging screen ("Rank it too" starts at ranking).
-    /// `draftStore` is the phone's own store unless a test passes one.
+    /// `draftStore` is the phone's own store unless a test passes one, as is `faceFinder` the phone's Vision.
     init(model: AppModel, auth: AuthModel, isPresented: Binding<Bool>, didLogNight: Binding<Bool>,
          prefill: FlowState? = nil, newYearsEve: Bool = false, draftStore: LogDraftStore? = nil,
-         sunFolded: Bool? = nil) {
+         sunFolded: Bool? = nil, faceFinder: NightFaceFinder = NightFaceFinder()) {
         self.model = model
         self.auth = auth
         self.newYearsEve = newYearsEve
@@ -141,6 +147,7 @@ struct AddFlowView: View {
                                 && !UIAccessibility.isReduceMotionEnabled)
         self.draftStore = store
         _draft = StateObject(wrappedValue: LogDraftSession.opening(start, store: store))
+        _facesAsk = StateObject(wrappedValue: NightFacesAsk(finder: faceFinder))
     }
 
     /// Adding your side of a friend's night: your photos of it first.
@@ -207,7 +214,8 @@ struct AddFlowView: View {
                                        onDone: {
                                            saveWho(result.nightId)
                                            whoDone()
-                                       })
+                                       },
+                                       asksAboutFaces: asksAboutFaces)
                 }
             case "who-search":
                 // The full search, from "Search for someone". Save or Skip comes back to
@@ -298,6 +306,11 @@ struct AddFlowView: View {
                     if let found, planJoiners.isEmpty { planJoiners = found.joiners }
                 }
             }
+            if phase == "reveal" || (phase == "who" && old == "reveal") {
+                asksAboutFaces = FacesAsk.asks(faces: facesAsk.shows ? FacesAsk.minFaces : 0,
+                                               offered: asksWhoWasThere && !whoOnPage, opened: whoOpened,
+                                               onNight: onNightCount)
+            }
             if phase == "who", !whoOpened {
                 whoOpened = true
                 pickPlanJoiners()
@@ -330,7 +343,11 @@ struct AddFlowView: View {
             if flow.phase == "rank" && rankSession == nil { model.loadLibraryForRanking() }
         }
         .onChange(of: model.rankGate) { _, _ in startRankingIfReady() }
+        .looksForFaces(facesAsk, in: flow.stops.flatMap(\.photos) + flow.photos, offered: asksWhoWasThere,
+                       onNight: onNightCount)
     }
+
+    private var onNightCount: Int { WhoPeople(person: flow.person, tagged: tagged).icons().count }
 
     /// The night, on one page.
     private var nightPage: some View {
@@ -342,7 +359,7 @@ struct AddFlowView: View {
                      // Only once your nights are known (`rankGate`).
                      firstNight: model.rankGate == .rank && model.db.evenings.isEmpty,
                      memory: $logMemory,
-                     whoFaces: whoFaces, onFindPeople: findPeople)
+                     whoFaces: whoFaces, asksAboutFaces: facesAsk.shows, onFindPeople: findPeople)
             .task { await whoBook.load() }
             .task(id: PageWhoAsk(date: flow.date, ready: model.rankGate == .rank)) { await loadPageHistory() }
             .task(id: flow.date) { await loadPageJoiners() }
@@ -472,7 +489,7 @@ struct AddFlowView: View {
         return RevealStepView(result: result, person: joinedPersonNames(onNight.icons().map(\.name)),
                               onDone: revealDone,
                               onWho: openRow, sendTo: toSend.map(\.name),
-                              joinedPlan: joinedPlan, faces: faces, moment: endMoment, offersShare: !flow.onlyMe,
+                              joinedPlan: joinedPlan, asksAboutFaces: asksAboutFaces, faces: faces, moment: endMoment, offersShare: !flow.onlyMe,
                               nightTitle: { id in model.db.evenings[id]?.title },
                               cardScene: placed, animatesIn: !revealSeen)
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -494,8 +511,7 @@ struct AddFlowView: View {
             whoDone()
             return
         }
-        let onNight = WhoPeople(person: flow.person, tagged: tagged).icons().count
-        if ShareEnding.doneAsksWho(offered: asksWhoWasThere, opened: whoOpened, onNight: onNight,
+        if ShareEnding.doneAsksWho(offered: asksWhoWasThere, opened: whoOpened, onNight: onNightCount,
                                    joinersWaiting: !joinedPlan.isEmpty || planJoinersUnread) {
             openWho(thenFinish: true)
             return
@@ -887,6 +903,8 @@ struct LogNightView: View {
     var memory: Binding<LogNightMemory>? = nil
     /// "Who was there?": the faces to tap, best first. Nil leaves it off the page (an Only me night).
     var whoFaces: [WhoFaceSuggestion]? = nil
+    /// The photos have at least two faces in them and nobody was on the night: it asks who they were (`FacesAsk`).
+    var asksAboutFaces = false
     /// Find: the search for anyone else.
     var onFindPeople: () -> Void = {}
     @State private var ownMemory = LogNightMemory()
@@ -1022,7 +1040,7 @@ struct LogNightView: View {
                     if let whichNight { heading(whichNight, size: 28) }
                     nameBlock
                     if let whoFaces {
-                        heading(WhoQuick.title, size: 21).padding(.top, Theme.spaceMD)
+                        heading(asksAboutFaces ? FacesAsk.title : WhoQuick.title, size: 21).padding(.top, Theme.spaceMD)
                         LNWhoFaces(person: $flow.person, tagged: $flow.tagged, faces: whoFaces, onFind: onFindPeople)
                     }
                     heading(whereTitle, size: 21).padding(.top, Theme.spaceMD)

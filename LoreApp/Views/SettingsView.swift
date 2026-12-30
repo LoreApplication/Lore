@@ -474,9 +474,9 @@ struct SettingsView: View {
         case .off:
             return "Notifications are off for Lore. Turn them on in the Settings app."
         case .on:
-            return "Lore tells you when someone you follow logs a night or tags you in one. Turn this off in the Settings app."
+            return "Hear when someone follows you, tags you, or ranks a night you were on, and when friends log nights. Turn this off in the Settings app."
         case .ask, .checking:
-            return "Hear when someone you follow logs a night or tags you in one."
+            return "Hear when someone follows you, tags you, or ranks a night you were on, and when friends log nights."
         }
     }
 

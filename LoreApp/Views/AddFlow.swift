@@ -857,6 +857,8 @@ struct LogNightMemory {
     /// What Lore had filled in on a night the date has since left: it comes back with it.
     var awayStops: [String: [StopDraft]] = [:]
     var awayFills: [String: LogNightFill] = [:]
+    /// The nights whose morning draft's own answers are on the form (`LogNightView.carryAnswers`).
+    var carried: Set<String> = []
 }
 
 /// Log a night, one page (Noah, Dec 29 2026): which night (`LNNightChoices`), its name, who was there, where
@@ -881,6 +883,8 @@ struct LogNightView: View {
     /// The night's draft, with what this account knows: its places, and what was answered on the
     /// morning's draft. Nil (tests): from `photoSource` alone.
     var makeDraft: ((String) -> AutoDraftModel)? = nil
+    /// What was chosen on the morning's draft, and is still on this phone.
+    var answers = NightDraftEditStore()
     /// Your own past places, for when there's nothing from the photos.
     var pastPlaces: [LogPastPlace] = []
     /// No night is logged yet, so any night will do.
@@ -1085,6 +1089,7 @@ struct LogNightView: View {
             // Only when set: writing nil again still publishes, re-rendering the whole app.
             if auth.prefillNightDate != nil { auth.prefillNightDate = nil }
             openedOn = flow.date
+            carryAnswers()
             readPhotoAccess()
         }
         // Before the draft's own `onChange` below, so it never saves the last night's stops under this one.
@@ -1224,6 +1229,8 @@ struct LogNightView: View {
             // The switch taps by itself. It's the person's choice from here on, on any date.
             flow.onlyMe = on
             flow.filled?.onlyMe = false
+            // Or the morning draft's would turn it back on the next time this opens.
+            if !on { answers.shareAgain(flow.date) }
         }))
         .padding(.top, Theme.spaceSM)
     }
@@ -1534,6 +1541,24 @@ struct LogNightView: View {
 
     // MARK: Filling a night in
 
+    /// The name and Only me chosen on the morning's draft of this night, before anything is read: saving
+    /// the night forgets them there, however far the photos got. Once for each night.
+    private func carryAnswers() {
+        guard flow.taggedFromNightId == nil, !flow.isImport, !held.wrappedValue.carried.contains(flow.date),
+              let left = answers.load(flow.date) else { return }
+        held.wrappedValue.carried.insert(flow.date)
+        flow = Self.carrying(left, on: flow, restored: draft.restored)
+    }
+
+    /// Only me is only ever turned on. The name only fills an empty one, and not on a night picked up
+    /// where it was left, which had it already.
+    static func carrying(_ left: NightDraftEdits, on flow: FlowState, restored: Bool) -> FlowState {
+        var next = flow
+        if left.onlyMe { next.onlyMe = true }
+        if !restored, next.title.isEmpty { next.title = left.title }
+        return next
+    }
+
     private struct FillAsk: Equatable { let date: String; let round: Int }
 
     /// The night's draft, built once. Its own task, so leaving the date doesn't cut it off half way.
@@ -1560,12 +1585,13 @@ struct LogNightView: View {
         let night = flow.date
         draftingNight = nil
         guard !tried.contains(night) else { return }
-        guard flow.stops.isEmpty else { tried.insert(night); return }
         // Spinning the calendar's wheels goes through dates nobody means.
         if night != openedOn {
             try? await Task.sleep(for: .seconds(0.35))
             guard !Task.isCancelled else { return }
         }
+        carryAnswers()
+        guard flow.stops.isEmpty else { tried.insert(night); return }
         readPhotoAccess()
         // A night you said wasn't a night out stays empty here too, unless new photos came (#370).
         guard !dismissals.isDismissed(nightDate: night, sources: source, calendar: .current) else {
@@ -1576,7 +1602,11 @@ struct LogNightView: View {
         if photoAccess != .allowed && !isNYE {
             let found = await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: source, dismissals: dismissals)
             guard !Task.isCancelled, flow.date == night else { return }
-            guard found, flow.stops.isEmpty else { tried.insert(night); return }
+            // The stops answered for on the morning's draft are enough by themselves.
+            guard found || answers.load(night)?.stops.isEmpty == false, flow.stops.isEmpty else {
+                tried.insert(night)
+                return
+            }
         }
         draftingNight = night
         let model = await builtDraft(night, from: source)
@@ -1616,8 +1646,11 @@ struct LogNightView: View {
         guard flow.stops.isEmpty, !drafts.isEmpty else { return }
         // What was already typed or chosen on the morning's draft. It's the person's, not Lore's, so it
         // isn't in `filled`: another date keeps it.
-        if flow.title.isEmpty, !model.title.isEmpty { flow.title = model.title }
-        if model.onlyMe { flow.onlyMe = true }
+        // Already on the form when it came from this phone (`carryAnswers`): changed since, it stays changed.
+        if !held.wrappedValue.carried.contains(night) {
+            if flow.title.isEmpty, !model.title.isEmpty { flow.title = model.title }
+            if model.onlyMe { flow.onlyMe = true }
+        }
         filledFrom[night] = LogNightMemory.FilledFrom(photoCount: model.stops.reduce(0) { $0 + $1.photoIds.count },
                                                       eventTitle: model.stops.compactMap(\.eventTitle).first)
         dropPins(drafts)

@@ -267,18 +267,42 @@ final class OfflineResilienceFollowupTests: XCTestCase {
 
     /// The bug: the old reaction was deleted first, so a connection that dropped left neither.
     func testChangingAReactionIsOneRequest() async throws {
-        try await SupabaseAPI.shared.setReaction(nightId: ferry, ReactionKind.allCases[0])
+        let saved = try await SupabaseAPI.shared.setReaction(nightId: ferry, .planet)
+        XCTAssertEqual(saved, .planet)
         let body = sent("POST", "/rest/v1/rpc/set_reaction").first?.json as? [String: Any]
         XCTAssertEqual(body?["p_night_id"] as? String, ferry)
-        XCTAssertEqual(body?["p_kind"] as? String, ReactionKind.allCases[0].rawValue)
+        XCTAssertEqual(body?["p_kind"] as? String, "planet")
         XCTAssertTrue(StubNetwork.requests.filter { $0.path == "/rest/v1/night_likes" }.isEmpty)
     }
 
     func testAReactionStillSavesBeforeTheMigration() async throws {
         let missing = missingFunction
         StubNetwork.start { $0.url?.path == "/rest/v1/rpc/set_reaction" ? (404, missing) : (200, "[]") }
-        try await SupabaseAPI.shared.setReaction(nightId: ferry, ReactionKind.allCases[0])
+        try await SupabaseAPI.shared.setReaction(nightId: ferry, .planet)
         XCTAssertEqual(StubNetwork.requests.filter { $0.path == "/rest/v1/night_likes" }.map(\.method), ["DELETE", "POST"])
+    }
+
+    /// A server without 20261229172000_star_reactions.sql refuses a new star: a supernova is saved, and
+    /// that's what the card is told.
+    func testANewStarBeforeItsMigrationIsSavedAsASupernova() async throws {
+        let refused = #"{"code":"23514","message":"violates check constraint \"night_likes_kind_check\""}"#
+        StubNetwork.start { _ in (400, refused) }
+        do {
+            try await SupabaseAPI.shared.setReaction(nightId: ferry, .planet)
+            XCTFail("refused twice")
+        } catch {}
+        let sentKinds = sent("POST", "/rest/v1/rpc/set_reaction").map { ($0.json as? [String: Any])?["p_kind"] as? String }
+        XCTAssertEqual(sentKinds, ["planet", "legendary"])
+
+        // One without the column at all: a plain like.
+        let missing = missingFunction
+        StubNetwork.start { request in
+            if request.url?.path == "/rest/v1/rpc/set_reaction" { return (404, missing) }
+            let names = request.httpBody.map { String(decoding: $0, as: UTF8.self) }?.contains("\"kind\"") ?? false
+            return names ? (400, #"{"code":"PGRST204","message":"no kind"}"#) : (200, "[]")
+        }
+        let saved = try await SupabaseAPI.shared.setReaction(nightId: ferry, .planet)
+        XCTAssertEqual(saved, .supernova)
     }
 
     // MARK: Comments

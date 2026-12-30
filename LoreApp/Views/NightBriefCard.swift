@@ -5,6 +5,7 @@ import LoreCore
 // The night page, abbreviated (Noah, Dec 23 2026: "a little abbreviated version of that, in the
 // feed and in your nights"). One card for both, fed by LoreCore's `NightBrief`:
 //
+//   everyone's stars (`NightStars`), once someone reacted
 //   the photo | the route on its map      side by side on the night's own sky
 //   the name                    the score
 //   who, and when
@@ -30,20 +31,28 @@ struct NightBriefCard<Footer: View>: View {
     let onPhotos: (() -> Void)?
     /// In the feed, with nothing open over it: it may move when it's the card nearest the middle.
     let takesTurns: Bool
+    /// Who reacted, newest first: a constellation over the photo.
+    let stars: [NightReaction]
+    @Binding var pick: StarPick
     let footer: () -> Footer
 
     init(night: NightBrief, face: NightCardFace? = nil, ownerRef: FriendRef? = nil, onOpen: (() -> Void)? = nil,
-         onPhotos: (() -> Void)? = nil, takesTurns: Bool = false, @ViewBuilder footer: @escaping () -> Footer) {
+         onPhotos: (() -> Void)? = nil, takesTurns: Bool = false, stars: [NightReaction] = [],
+         pick: Binding<StarPick> = .constant(StarPick()), @ViewBuilder footer: @escaping () -> Footer) {
         self.night = night
         self.face = face
         self.ownerRef = ownerRef
         self.onOpen = onOpen
         self.onPhotos = onPhotos
         self.takesTurns = takesTurns
+        self.stars = stars
+        _pick = pick
         self.footer = footer
     }
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var shape: RoundedRectangle {
         RoundedRectangle(cornerRadius: CGFloat(NightSkyV4Layout.cardSkyRadius), style: .continuous)
@@ -66,14 +75,26 @@ struct NightBriefCard<Footer: View>: View {
     @ViewBuilder private var front: some View {
         if let moment = night.moment {
             NightSkyPanel(sky: NightSkyCache.sky(moment),
-                          slot: NightBriefLayout.moonSlot(leadsWithSky: night.tiles == [.sky])) { content }
+                          slot: moonSlot) { content }
         } else {
             content.background(NightBriefInk.ground)
         }
     }
 
+    /// Under the stars, where it always is without them.
+    private var moonSlot: NightSkySlot {
+        var slot = NightBriefLayout.moonSlot(leadsWithSky: night.tiles == [.sky])
+        slot.y += NightStars.plan(stars.count, onPage: false, typeSize: typeSize).height
+        return slot
+    }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if !stars.isEmpty {
+                NightStars(stars: stars, night: night.id, moves: takesTurns, pick: $pick, onElse: onOpen)
+                    .onNightSky(shadow: false)
+                    .transition(.opacity)
+            }
             NightBriefTiles(night: night, onPhotos: onPhotos, takesTurns: takesTurns)
             NightBriefWords(night: night, face: face, ownerRef: ownerRef, onOpen: onOpen)
                 .padding(.horizontal, CGFloat(NightSkyV4Layout.cardWordsInset - NightSkyV4Layout.cardPrintInset))
@@ -82,6 +103,8 @@ struct NightBriefCard<Footer: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(CGFloat(NightSkyV4Layout.cardPrintInset))
         .padding(.bottom, 2)
+        // The first star makes room for itself.
+        .animation(Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion), value: stars.isEmpty)
     }
 }
 

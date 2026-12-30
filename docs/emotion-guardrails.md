@@ -38,7 +38,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Feed
 - **Evoke:** warm belonging. **Avoid:** envy and FOMO.
-- Reactions are faces and words, never a count and never a sticker (Ben and Noah, Dec 19 2026, replacing the like and its count): up to 3 faces, then who said what ("Sam Legendary · Jo Take me next time", then "and others"). The words are Legendary, Take me next time and, only for people tagged on the night, I was there. Naming who is always fine.
+- Reactions are stars, never a count (Noah and Ben, Dec 29 2026, replacing the words from Dec 19): a shooting star, the North Star, a ringed planet, an eclipse or a supernova. Each person's joins the constellation in the night's sky, the names under the night say who reacted ("You, Jo and Mia reacted", then "and others"), and a tap on a star says whose it is. The stars have no visible names; VoiceOver says plain ones. They glow and blink slowly, and hold still with Reduce Motion or Low Power Mode. Naming who is always fine.
 - The rank chip on a friend's night shows their place only inside their top 10 ("#4 · 8.9"; Noah, Dec 19 2026). Outside it, the card shows the score alone, so a friend's place only ever flatters the night. The same rule as a shared night (`FriendRank.showMax`).
 - No "everyone's out but you", no "your friends went out without you", and no count of friends who went out paired with a question about you.
 - Only posted nights show, never live activity. A night appears once its owner posts it.

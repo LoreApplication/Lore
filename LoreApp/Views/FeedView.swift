@@ -819,7 +819,7 @@ struct FeedView: View {
         seenAgain.received(posts, ids: Set(rows.map { $0.nightId.lowercased() }))
     }
 
-    /// Who reacted with which word, and the Hall of Fame marks, in their own requests after the
+    /// Who reacted with which star, and the Hall of Fame marks, in their own requests after the
     /// counts. A failed one leaves the cards as they are. A reaction tapped while this was out
     /// is newer than the answer, so that card keeps yours.
     @MainActor
@@ -1550,6 +1550,7 @@ struct FeedPostCard: View {
     @State private var showPhotos = false
     /// The card open as the full night.
     @State private var expanded = false
+    @State private var pick = StarPick()
     /// The card is where the full night grows from, and shrinks back to.
     @Namespace private var zoom
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -1579,8 +1580,8 @@ struct FeedPostCard: View {
                        ownerRef: Self.authorRef(post),
                        onOpen: night.moment == nil ? nil : { setExpanded(true, haptic: true) },
                        onPhotos: { FaceliftHaptics.play(.open); showPhotos = true },
-                       takesTurns: !expanded && !showPhotos) {
-            FeedNightFooter(post: $post, showScore: showScore, compact: true)
+                       takesTurns: !expanded && !showPhotos, stars: post.isServerNight ? post.stars : [], pick: $pick) {
+            FeedNightFooter(post: $post, showScore: showScore, compact: true, pick: $pick)
         }
         .modifier(NightSkyZoomSource(id: post.id, namespace: zoom))
         .fullScreenCover(isPresented: $showPhotos) {
@@ -1734,7 +1735,7 @@ struct FeedPostCard: View {
 }
 
 /// Under a feed night, on its card and on its full page: what only the feed has. Hall of Fame,
-/// the tagged link, the heart, comments and one ••• (Try this night, Share, Leave, Report,
+/// the tagged link, reactions, comments and one ••• (Try this night, Share, Leave, Report,
 /// Block). It owns its own sheets, so it works the same wherever it is put: a page in a
 /// full-screen cover can't present from the card under it.
 struct FeedNightFooter: View {
@@ -1748,6 +1749,8 @@ struct FeedNightFooter: View {
     var triesInMenu = true
     /// False on a page opened from the owner's share link, which asks from there (`NightLinkAsk`).
     var asks = true
+    /// Shared with the night's stars.
+    @Binding var pick: StarPick
     @State private var showShareCard = false
     @State private var showCompare = false
     @State private var confirmLeave = false
@@ -1826,29 +1829,33 @@ struct FeedNightFooter: View {
         if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
     }
 
-    /// The heart and comments, and the ••• at the card's edge.
+    /// React and comments, and the ••• at the card's edge.
     private var socialRow: some View {
         let textInset = CGFloat(SpruceCard.textInset)
         let top = compact ? Theme.spaceXS : Theme.spaceSM
-        return HStack(alignment: .top, spacing: Theme.spaceSM) {
+        return Group {
             if post.isServerNight {
-                NightSocialRow(post: $post, simple: true)
+                NightSocialRow(post: $post, pick: $pick) { menu }
+            } else {
+                menu.frame(maxWidth: .infinity, alignment: .trailing)
             }
-            Spacer(minLength: 0)
-            // Leave this night too, on a night you're tagged on.
-            // Nothing to send from a night of yours that is Only me.
-            ModerationMenu(target: moderationTarget, circled: false,
-                           onShare: FeedPostCard.hidesSharing(post) ? nil : { FaceliftHaptics.play(.open); showShareCard = true },
-                           onTry: tryAction,
-                           onOnlyMe: isOwnPost && post.isServerNight ? { onlyMe = $0 } : nil,
-                           confirmLeave: taggedSourceId == nil ? nil : $confirmLeave)
-                // The dots, not their 44 pt tap area, end at the card's edge. Large dots
-                // already fill the area.
-                .padding(.trailing, typeSize.isAccessibilitySize ? 0 : -Self.menuInset)
         }
         .padding(.top, typeSize.isAccessibilitySize ? Theme.spaceLG : top)
         // The ••• sits nearer the card's edge than the text, as its 44 pt target is wide.
         .padding(.leading, textInset).padding(.trailing, textInset / 2)
+    }
+
+    /// Leave this night too, on a night you're tagged on. Nothing to send from a night of yours that
+    /// is Only me.
+    private var menu: some View {
+        ModerationMenu(target: moderationTarget, circled: false,
+                       onShare: FeedPostCard.hidesSharing(post) ? nil : { FaceliftHaptics.play(.open); showShareCard = true },
+                       onTry: tryAction,
+                       onOnlyMe: isOwnPost && post.isServerNight ? { onlyMe = $0 } : nil,
+                       confirmLeave: taggedSourceId == nil ? nil : $confirmLeave)
+            // The dots, not their 44 pt tap area, end at the card's edge. Large dots
+            // already fill the area.
+            .padding(.trailing, typeSize.isAccessibilitySize ? 0 : -Self.menuInset)
     }
 
     /// Takes you off the card's tagged friends after Leave, and puts you back after Undo or Rejoin.
@@ -1954,7 +1961,8 @@ struct OpenedFeedNight: View {
         if let ownId, let model {
             NightRecapView(eveningId: ownId, model: model,
                            isPresented: Binding(get: { true }, set: { if !$0 { onClose() } }),
-                           openingPhoto: post.photosCoverFirst.first, friendPhotos: post.friendPhotoURLs)
+                           openingPhoto: post.photosCoverFirst.first, friendPhotos: post.friendPhotoURLs,
+                           reactions: post.reactions)
         } else {
             FeedNightSkyPage(post: $post, showScore: showScore, moment: moment, style: style, onClose: onClose)
         }
@@ -1963,7 +1971,7 @@ struct OpenedFeedNight: View {
 
 /// A feed night open as the full V4 night view (Noah, Launch 1.1): the sky block with the photo
 /// on it as a print, the date, the name, the score and who; then everything the card's footer
-/// has (Hall of Fame, the tagged link, the heart, comments, the •••); then the route's map, the
+/// has (Hall of Fame, the tagged link, reactions, comments, the •••); then the route's map, the
 /// stops on their timeline and the night's photos. It grows out of its card
 /// (`NightSkyV4Expand`): a fade with Reduce Motion, simply there on a held-still screen.
 struct FeedNightSkyPage: View {
@@ -1976,6 +1984,7 @@ struct FeedNightSkyPage: View {
     let onClose: () -> Void
 
     @State private var pager: PhotoPage?
+    @State private var pick = StarPick()
     /// The others' takes show, so what everyone agrees on may too.
     @State private var takesOpen = false
     /// The stop picked in the list and shown on the map, by its place in the night.
@@ -2152,7 +2161,7 @@ struct FeedNightSkyPage: View {
         VStack(alignment: .leading, spacing: 0) {
             FeedNightSkyHeader(post: post, showScore: showScore, moment: moment,
                                safeTop: safeTop, showsPrint: !openedWithoutPrint,
-                               paused: pager != nil, onPhoto: open(photo:))
+                               paused: pager != nil, pick: $pick, onPhoto: open(photo:))
             // Tagged on it: your take in one tap, before any scrolling. Your own: your friends' takes.
             if let nightId = post.nightId, post.isServerNight {
                 NightTakesPanel(nightId: nightId, role: role,
@@ -2173,7 +2182,7 @@ struct FeedNightSkyPage: View {
                     .padding(.top, Theme.spaceLG)
             }
             FeedNightFooter(post: $post, showScore: showScore, triesInMenu: FeedPostCard.isOwn(post),
-                            asks: link?.shareToken == nil)
+                            asks: link?.shareToken == nil, pick: $pick)
                 .padding(.horizontal, Self.textEdge - CGFloat(SpruceCard.textInset))
                 .padding(.top, Theme.spaceXS)
             // The route on its map, as your own night's page has it.
@@ -2352,11 +2361,16 @@ private struct FeedNightSkyHeader: View {
     let safeTop: CGFloat
     let showsPrint: Bool
     let paused: Bool
+    @Binding var pick: StarPick
     let onPhoto: (String) -> Void
 
     var body: some View {
         let sky = NightSkyCache.sky(moment)
         NightSkyPageBlock(sky: sky, safeTop: safeTop, drift: post.nightId ?? post.id) {
+            if post.isServerNight, !post.stars.isEmpty {
+                NightStars(stars: post.stars, night: post.id, onPage: true, moves: !paused, pick: $pick)
+                    .onNightSky(shadow: false)
+            }
             printBlock
             words(sky)
                 .padding(.horizontal, 8)

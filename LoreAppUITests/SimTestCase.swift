@@ -308,12 +308,11 @@ class SimTestCase: XCTestCase {
         app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", text, text)).firstMatch
     }
 
-    /// Reactions (faces and words, Dec 19 2026, in place of the heart): opens the top card's
-    /// react button, picks `word`, and waits for the card to say it's yours. Fails if the save
+    /// Reactions: opens the top card's react button, picks a star by its spoken name, and waits for the card to say it's yours. Fails if the save
     /// didn't stick ("Couldn't save your reaction").
-    enum ReactionWord: String { case legendary = "Legendary", next = "Take me next time" }
+    enum Star: String { case supernova = "Supernova" }
 
-    func react(_ word: ReactionWord, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+    func react(_ star: Star, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         // Monday to Wednesday the weekend recap leads. At large text it fills the screen, and the
         // lazy feed hasn't built the first card's react button yet.
         let reactButton = button("feed.react")
@@ -321,9 +320,9 @@ class SimTestCase: XCTestCase {
             scrollTo(reactButton, "the first card's reactions", swipes: 30, file: file, line: line)
         }
         tap(reactButton, what, file: file, line: line)
-        tap(app.buttons[word.rawValue].firstMatch, word.rawValue, file: file, line: line)
+        tap(app.buttons[star.rawValue].firstMatch, star.rawValue, file: file, line: line)
         _ = wait(app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "feed.react",
-                                              "Your reaction: \(word.rawValue)")).firstMatch,
+                                              "Your reaction: \(star.rawValue)")).firstMatch,
              "the reaction to stick", file: file, line: line)
         XCTAssertFalse(text(containing: "Couldn't save your reaction").exists, "the reaction saved", file: file, line: line)
     }

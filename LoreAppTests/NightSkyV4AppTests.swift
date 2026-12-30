@@ -74,6 +74,40 @@ final class NightSkyV4AppTests: XCTestCase {
         XCTAssertGreaterThan(fit(marked).height, fit(post()).height)
     }
 
+    /// One, five and forty stars, on the card and on the page: they fit, and a card with none is as it was.
+    func testTheStarsFitTheCardAndThePage() throws {
+        func night(_ count: Int) -> FeedPost {
+            var night = post()
+            night.reactions = (0..<count).map {
+                NightReaction(userId: "star-\($0)", name: "Alexandra \($0)", kind: ReactionKind.five[$0 % 5])
+            }
+            return night
+        }
+        for count in [1, 5, 40] {
+            for text in [DynamicTypeSize.large, .accessibility3] {
+                let size = fit(night(count), text)
+                XCTAssertLessThanOrEqual(size.width, cardWidth + 1, "\(count) at \(text)")
+            }
+            XCTAssertLessThan(fit(night(count)).height - fit(post()).height, 220, "\(count)")
+            for scheme in [ColorScheme.light, .dark] {
+                let card = FeedPostCard(post: .constant(night(count))).environment(\.colorScheme, scheme).frame(width: 393)
+                XCTAssertNotNil(ImageRenderer(content: card).uiImage, "\(count)")
+            }
+            let moment = try XCTUnwrap(FeedPostCard.skyMoment(post()))
+            let page = FeedNightSkyPage(post: .constant(night(count)), showScore: true, moment: moment, style: .instant, onClose: {})
+            let scroll = try XCTUnwrap(XLLayoutProbe.scrollViews(page, size: .large).first)
+            XCTAssertEqual(scroll.frame.width, 393, accuracy: 1)
+        }
+        let labels = try spokenOnCard(night(2))
+        XCTAssertTrue(labels.contains("Alexandra 0: Shooting star. Alexandra 1: North Star."), "\(labels)")
+    }
+
+    private func spokenOnCard(_ night: FeedPost) throws -> [String] {
+        var labels: [String] = []
+        try ScreenElements.read(FeedPostCard(post: .constant(night))) { labels = ScreenElements.labels($0) }
+        return labels
+    }
+
     func testHallOfFameInOneLine() {
         let jake = HallOfFamePerson(userId: "jake", name: "Jake")
         func words(_ people: [HallOfFamePerson] = [], mine: Bool = false, owner: String? = nil, youToo: Bool = false) -> String? {

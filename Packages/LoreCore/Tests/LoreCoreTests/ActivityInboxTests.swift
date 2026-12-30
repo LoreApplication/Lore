@@ -181,8 +181,31 @@ final class ActivityInboxTests: XCTestCase {
         XCTAssertEqual(rows[2].target, .profile(userId: "jo"))
     }
 
+    // MARK: Someone ranked a night you ranked too (20261229170000_activity_ranked.sql)
+
+    func testARankedRowDecodesAndSaysOnlyThatTheyRankedIt() throws {
+        let json = #"""
+        [{"id":"ranked:n1:u2","kind":"ranked","created_at":"2026-12-29T19:04:05+00:00","actor_id":"u2",
+          "actor_username":"samokafor","actor_display_name":"Sam Okafor","actor_avatar_url":null,
+          "night_id":"n1","night_owner_id":"ava","night_title":"WV Holiday Bar Crawl","detail":"loved"}]
+        """#
+        let row = try XCTUnwrap(ActivityInbox.rows(try ActivityEvent.decodeList(Data(json.utf8))).first)
+        let t = ActivityInbox.text(row, me: "jo")
+        XCTAssertEqual(t.lead + (t.title ?? "") + t.tail, "Sam ranked WV Holiday Bar Crawl", "never where it landed, whatever was sent")
+        XCTAssertEqual(t.title, "WV Holiday Bar Crawl", "the night's name is set apart, as on the other rows")
+        XCTAssertEqual(row.target, .night(id: "n1", isYours: false))
+        XCTAssertFalse(row.nightIsMine(me: "jo"), "opens as a friend's night")
+        XCTAssertFalse(row.offersFollowBack)
+    }
+
+    func testARankedNightWithNoNameStillReads() {
+        let row = ActivityInbox.rows([ActivityEvent(id: "ranked:n1:sam", kind: .ranked, createdAt: now, actorId: "sam",
+                                                    actorUsername: "sam", nightId: "n1", nightOwnerId: "ava", nightTitle: " ")])[0]
+        XCTAssertEqual(ActivityInbox.text(row, me: "jo").title, "a night you were on")
+    }
+
     func testTheNewRowsKeepToTheCopyRules() {
-        for kind: ActivityEvent.Kind in [.joined, .take] {
+        for kind: ActivityEvent.Kind in [.joined, .take, .ranked] {
             let t = ActivityInbox.text(ActivityInbox.rows([ev("k", kind, ago: 60)])[0])
             let all = (t.lead + (t.title ?? "") + t.tail).lowercased()
             for banned in ["crew", "!", "missed", "finally", "loved", "fine", "meh"] {

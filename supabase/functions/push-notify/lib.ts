@@ -6,7 +6,16 @@
 
 import { secretMatches } from "../_shared/secret.ts";
 
-export type Kind = "friend_night" | "night_tag" | "verdict_nudge" | "night_digest" | "report_alert" | "test";
+export type Kind =
+  | "friend_night"
+  | "night_tag"
+  | "verdict_nudge"
+  | "night_digest"
+  | "report_alert"
+  | "follow"
+  | "follow_request"
+  | "rank_take"
+  | "test";
 export type Alert = { title: string; body?: string };
 
 /** One device to notify, as the push_targets functions return it. */
@@ -14,11 +23,15 @@ export type Target = {
   user_id: string;
   token: string;
   environment: string; // "sandbox" | "production"
-  actor: string; // username of whoever logged the night or did the tagging
+  actor: string; // username of whoever logged the night, tagged, or followed
   night_id: string;
   night_title: string;
+  /** Follow / follow request: the person who followed or asked. */
+  actor_id?: string;
   /** Verdict nudge: first names of who ranked the night (push_targets_for_verdict_nudge). */
   ranked_by?: string[] | null;
+  /** Rank take: whether this recipient has already ranked the night. */
+  has_ranked?: boolean;
   /** Daily digest (push_targets_for_shared_night_digest): what others added to the night. */
   photos?: number;
   lines?: number;
@@ -55,7 +68,10 @@ export type Parsed =
   | { kind: "test"; userId: string }
   | { kind: "night"; id: string }
   | { kind: "tag"; id: string }
+  | { kind: "follow"; followerId: string; followingId: string }
+  | { kind: "follow_request"; requesterId: string; targetId: string }
   | { kind: "nudge"; id: string }
+  | { kind: "rank_take"; id: string }
   | { kind: "digest"; since: string; until: string }
   | { kind: "report" }
   | { kind: "ignore"; reason: string }
@@ -104,15 +120,37 @@ export function parsePayload(payload: unknown): Parsed {
   }
   // A new report. Its id isn't read: nothing about it leaves the database.
   if (p.table === "reports") return { kind: "report" };
-  if (p.table !== "nights" && p.table !== "night_tags" && p.table !== "verdict_nudges") {
+  if (
+    p.table !== "nights" && p.table !== "night_tags" && p.table !== "verdict_nudges" &&
+    p.table !== "follows" && p.table !== "follow_requests" && p.table !== "rank_takes"
+  ) {
     return { kind: "ignore", reason: "table not handled" };
   }
   const record = p.record as Record<string, unknown> | null | undefined;
+  if (p.table === "follows") {
+    const followerId = typeof record === "object" && record !== null ? record.follower_id : undefined;
+    const followingId = typeof record === "object" && record !== null ? record.following_id : undefined;
+    if (typeof followerId !== "string" || !UUID.test(followerId) ||
+      typeof followingId !== "string" || !UUID.test(followingId)) {
+      return { kind: "invalid", reason: "follower_id and following_id must be uuids" };
+    }
+    return { kind: "follow", followerId, followingId };
+  }
+  if (p.table === "follow_requests") {
+    const requesterId = typeof record === "object" && record !== null ? record.requester_id : undefined;
+    const targetId = typeof record === "object" && record !== null ? record.target_id : undefined;
+    if (typeof requesterId !== "string" || !UUID.test(requesterId) ||
+      typeof targetId !== "string" || !UUID.test(targetId)) {
+      return { kind: "invalid", reason: "requester_id and target_id must be uuids" };
+    }
+    return { kind: "follow_request", requesterId, targetId };
+  }
   const id = typeof record === "object" && record !== null ? record.id : undefined;
   if (typeof id !== "string" || !UUID.test(id)) {
     return { kind: "invalid", reason: "record.id must be a uuid" };
   }
   if (p.table === "verdict_nudges") return { kind: "nudge", id };
+  if (p.table === "rank_takes") return { kind: "rank_take", id };
   return p.table === "nights" ? { kind: "night", id } : { kind: "tag", id };
 }
 
@@ -124,7 +162,10 @@ export type Handlers = {
   sendTest: (userId: string) => Promise<Summary>;
   notifyNight: (id: string) => Promise<Summary>;
   notifyTag: (id: string) => Promise<Summary>;
+  notifyFollow: (followerId: string, followingId: string) => Promise<Summary>;
+  notifyFollowRequest: (requesterId: string, targetId: string) => Promise<Summary>;
   notifyNudge: (id: string) => Promise<Summary>;
+  notifyRankTake: (id: string) => Promise<Summary>;
   notifyDigest: (since: string, until: string) => Promise<Summary>;
   notifyReport: () => Promise<Summary>;
   /** Keeps background work alive after the response (EdgeRuntime.waitUntil). */
@@ -168,16 +209,37 @@ export async function handleRequest(req: Request, h: Handlers): Promise<Response
         );
         return json({ accepted: true }, 202);
       }
+      case "follow":
+      case "follow_request": {
+        const work = parsed.kind === "follow"
+          ? h.notifyFollow(parsed.followerId, parsed.followingId)
+          : h.notifyFollowRequest(parsed.requesterId, parsed.targetId);
+        const what = parsed.kind === "follow"
+          ? { table: "follows", follower_id: parsed.followerId, following_id: parsed.followingId }
+          : { table: "follow_requests", requester_id: parsed.requesterId, target_id: parsed.targetId };
+        const log = h.log ?? console.log;
+        h.background(
+          work
+            .then((summary) => log(JSON.stringify({ ...what, ...summary })))
+            .catch((e) => logError("push-notify failed", e)),
+        );
+        return json({ accepted: true }, 202);
+      }
       case "nudge":
+      case "rank_take":
       case "digest":
       case "report": {
         const work = parsed.kind === "nudge"
           ? h.notifyNudge(parsed.id)
+          : parsed.kind === "rank_take"
+          ? h.notifyRankTake(parsed.id)
           : parsed.kind === "digest"
           ? h.notifyDigest(parsed.since, parsed.until)
           : h.notifyReport();
         const what = parsed.kind === "nudge"
           ? { table: "verdict_nudges", id: parsed.id }
+          : parsed.kind === "rank_take"
+          ? { table: "rank_takes", id: parsed.id }
           : parsed.kind === "digest"
           ? { digest: { since: parsed.since, until: parsed.until } }
           : { table: "reports" };
@@ -219,6 +281,24 @@ export function nightAlert(t: Target): Alert {
 
 export function tagAlert(t: Target): Alert {
   return { title: `${who(t)} tagged you in a night`, body: clip(t.night_title) };
+}
+
+/** Someone on a shared night ranked it. Only people who have not ranked it are asked. */
+export function rankTakeAlert(t: Target): Alert {
+  return { title: `${who(t)} gave their take, what's yours?`, body: clip(t.night_title) };
+}
+
+/** Drop a target the database marked as already ranked. SQL already omits them. */
+export function rankTakeTargets(targets: Target[]): Target[] {
+  return targets.filter((t) => t.has_ranked !== true);
+}
+
+export function followAlert(t: Target): Alert {
+  return { title: `${who(t)} followed you` };
+}
+
+export function followRequestAlert(t: Target): Alert {
+  return { title: `${who(t)} asked to follow you` };
 }
 
 /** "Sam", "Sam and Ben", "Sam, Ben and Maya". */
@@ -322,10 +402,16 @@ export function buildApnsRequest(
   if (kind === "verdict_nudge") aps.category = "VERDICT_NUDGE";
   const body: Record<string, unknown> = { aps, type: kind };
   if (t.night_id) {
-    // One visible notification per night: if two ever do arrive for the same
-    // night, the later replaces the earlier.
-    headers["apns-collapse-id"] = `night-${t.night_id}`;
+    // A rank take stays beside the tag or friend-night push for the same
+    // night. A later take for that night replaces the earlier take.
+    headers["apns-collapse-id"] = kind === "rank_take"
+      ? `take-${t.night_id}`
+      : `night-${t.night_id}`;
     body.night_id = t.night_id;
+  }
+  if ((kind === "follow" || kind === "follow_request") && t.actor_id && UUID.test(t.actor_id)) {
+    headers["apns-collapse-id"] = `follow-${t.actor_id}`;
+    body.actor_id = t.actor_id;
   }
   // Two reports close together, or the reminder after the first push: one on the phone at a time.
   if (kind === "report_alert") headers["apns-collapse-id"] = "report-alert";

@@ -4,7 +4,7 @@ import UserNotifications
 import EventKit
 import LoreCore
 
-// Push notifications: someone you follow logs a night, or tags you in one.
+// Push notifications: someone follows you, someone you follow logs a night, you are tagged in a night, or someone on a night you were on ranks it.
 // Plus one local notification, the "Out last night?" reminder, at the end of this file.
 //
 // This file is the device's half: ask for permission, get the APNs token, hand
@@ -374,6 +374,8 @@ enum PushRoute: Equatable {
     /// A friend logged a night, tagged you in one, or added to one you were on (the nightly
     /// digest): that night opens over the feed.
     case feedNight(nightId: String)
+    /// Someone followed you, or asked to follow a private account: their profile opens.
+    case person(userId: String)
     /// The "Out last night?" reminder for that night (yyyy-MM-dd, nil when the payload has
     /// no usable date). `LastNightReminderScheduler.destination` decides where it opens: the
     /// morning debrief when a detected visit belongs to that night, otherwise the add flow
@@ -395,12 +397,30 @@ enum PushRoute: Equatable {
             self = .logLastNight(nightDate: valid ? date : nil)
             return
         }
+        if let type = userInfo["type"] as? String, ["follow", "follow_request"].contains(type) {
+            guard let raw = userInfo["actor_id"] as? String,
+                  UUID(uuidString: raw) != nil else { return nil }
+            self = .person(userId: raw.lowercased())
+            return
+        }
         guard let type = userInfo["type"] as? String,
-              ["friend_night", "night_tag", "night_digest"].contains(type),
+              ["friend_night", "night_tag", "night_digest", "rank_take"].contains(type),
               let raw = userInfo["night_id"] as? String,
               UUID(uuidString: raw) != nil
         else { return nil }
         self = .feedNight(nightId: raw.lowercased())
+    }
+}
+
+/// A follow tap opens that person the way a night link opens a night: SwiftUI
+/// drops a sheet presented over another one, so the tap waits until the add
+/// flow, a night, or any other sheet is gone. A person already on screen can
+/// be replaced.
+enum PushPersonOpen {
+    static func canOpen(personAlreadyOpen: Bool, somethingOnScreen: Bool,
+                        nightOpen: Bool, nightWaiting: Bool, appActive: Bool) -> Bool {
+        if personAlreadyOpen { return true }
+        return !somethingOnScreen && !nightOpen && !nightWaiting && appActive
     }
 }
 

@@ -341,11 +341,11 @@ public enum PermissionStepsCopy {
     public static let placesLaterSubtitle = "You'd search for each stop yourself."
 
     // 6 · The morning after. iOS's prompt comes next, so it names everything Lore sends: the morning
-    // reminder, the evening photo one, and friends' nights (`push-notify`, one each). It used to say
-    // "One a day, at most", which friends' nights break.
+    // reminder, the evening photo one, follows, tags, ranks, and friends' nights.
+    // It used to say "One a day, at most", which friends' nights break.
     public static let notifyTitle = "The morning"
     public static let notifyTitleEmphasis = "after."
-    public static let notifySubtitle = "A reminder or two, and your friends' nights. Turn them off any time."
+    public static let notifySubtitle = "Reminders, friends' nights, and when someone follows or tags you or ranks your night. Turn them off any time."
     public static let notifyTime = "11:00"
     /// The preview shows what Lore really sends: the morning reminder, and a friend's night as
     /// `push-notify` words it (their username).

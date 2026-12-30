@@ -775,7 +775,7 @@ struct ScreenshotHarness: View {
             case let name where PasswordResetShot(rawValue: name) != nil:
                 PasswordResetShotScreen(shot: PasswordResetShot(rawValue: name) ?? .forgot, auth: auth)
             case let name where WhoCanSeeShotScreen.screens.contains(name): WhoCanSeeShotScreen(name: name)
-            case "settings", "settings-privacy":
+            case "settings", "settings-dark", "settings-privacy":
                 SettingsView(model: model, auth: auth, profile: profile, privacy: accountPrivacy,
                              isPresented: .constant(true),
                              scrollsToPrivacy: screen == "settings-privacy")

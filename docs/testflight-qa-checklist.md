@@ -58,7 +58,7 @@ A manual pass on a real iPhone before each external TestFlight build and before 
   - Expected: "ranked #N of T" matches the night's place in Profile → Nights logged after a refresh, with no duplicate night. With scores hidden it shows "#N" and the band. With scores on, the score and the stop-average line show.
   - Also try: a new #1, a new last place, and a list of one or two.
 - [ ] **06 Tag friends.**
-  - Expected: only people you follow appear in **Tag friends on Lore**. The tag shows on the night. The tagged person gets "{username} tagged you in a night" only if they follow you and have notifications on.
+  - Expected: only people you follow appear in **Tag friends on Lore**. The tag shows on the night. The tagged person gets "{username} tagged you in a night" if they can open the night and have notifications on, even if they do not follow you. The night title is on that push only if they follow the night's creator.
   - Also try:
     - tagging the same person on the night and a stop (one notification)
     - a blocked person (not in the list)

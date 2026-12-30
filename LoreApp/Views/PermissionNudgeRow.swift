@@ -220,9 +220,9 @@ struct PermissionNudgeRow: View {
     }
 }
 
-/// "Want to know when Sam adds to this night?", right after people on Lore were added to a night. Takes no
+/// "Want to know when Sam tags you?", right after people on Lore were added to a night. Takes no
 /// room when there's nobody to hear from, or notifications are on. A name that was only typed can't
-/// add anything, so it isn't one of `people`.
+/// tag anyone, so it isn't one of `people`.
 struct AddedPeopleNudge: View {
     let people: [SBFriend]
     var services: PermissionNudgeServices = .notifications

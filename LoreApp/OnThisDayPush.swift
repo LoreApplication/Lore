@@ -7,6 +7,10 @@ import LoreCore
 // 6 PM on the anniversary), which opens a short memory screen (HallOfFameMoments.swift). Rules and
 // copy are in LoreCore (`OnThisDay`, HallOfFameMoments.swift). Nothing goes to a server.
 //
+// The note is OFF: a push goes out only when there's something to do. `refresh` sets nothing and
+// takes out one already set. The memory screen stays, for a note already delivered. The rules
+// below (`OnThisDay.next`) are kept for turning it back on.
+//
 // The day's one push (`OnePushADay`, docs/emotion-guardrails.md): it isn't set on a day another
 // Lore notification went off or is set to; once it's set, the evening photo nudge sees it and
 // steps aside that day; it's worked out again after the "Out last night?" reminder is set, and

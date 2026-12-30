@@ -53,18 +53,29 @@ All three are for everyone, and none waits on a database file.
 
 ## 1.1: registered
 
-`lore-1.1`, in `WhatsNewCatalog.releases`, with Xcode's Version at 1.1 (build 4). The `whats-new` screenshot screens show this release now. Four highlights, all for everyone, none waiting on a database file: rankings (up to five face-offs), past nights (swipe, photos, somewhere else), the Home Screen widget and opening Lore with no signal. Someone going straight from 1.0 or 1.0.1 sees only this one, not 1.0.2's after it. Nothing 1.0.2 already said is said again: not the feed staying put, the New Year's Eve pack or everyone's photos.
+`lore-1.1`, in `WhatsNewCatalog.releases`, with Xcode's Version at 1.1 (build 4). 1.0.2 ships first, so this comes after it in the list. The `whats-new` screenshot screens show this release now. Someone going straight from 1.0 or 1.0.1 sees only this one, not 1.0.2's after it. Nothing 1.0.2 already said is said again: not the New Year's Eve pack, everyone's photos or the feed staying put.
+
+| Highlight | What it is |
+|---|---|
+| **Reactions are stars** | Your reaction joins the constellation in the night's sky (`NightStars`). Without `20261229172000_star_reactions.sql` a new star is saved, and shown, as a supernova, so the copy doesn't promise a choice of five. |
+| **Add a night on one page** | The name, who was there and where you went, then Rank it |
+| **Rankings that feel right** | Up to five face-offs |
+| **Lore on your Home Screen** | The widget |
+| **Works with no signal** | Opening Lore and logging a night offline |
+
+All five are for everyone, and none waits on a database file. Left out because they do: "Sam ranked your friend's night too" in Activity, and picking your night's top 3 photos.
 
 **App Store, "What's New in This Version":**
 
-> Better at finding your nights, and at ranking them.
+> Quicker to add a night, and better at ranking it.
 >
+> • Reactions are stars: react to a friend's night and your star joins its sky.
+> • Adding a night is one page: its name, who was there and where you went. Then you rank it.
 > • Rankings feel right: up to five face-offs, so your favorite night and bar land where they belong.
 > • Past nights are easier: swipe off a place, tap a photo to leave it out, and name the night yourself.
-> • Photos from a game show the stadium, not a stand inside it.
 > • Lore on your Home Screen, with one of your best nights and what's coming up.
 > • Works with no signal: log a night in a basement bar and it saves when you're back.
-> • Clearer choices about who can follow you and who sees your nights.
+> • Smoother all over: the feed holds still while it loads.
 > • Lots of small fixes.
 
 ---

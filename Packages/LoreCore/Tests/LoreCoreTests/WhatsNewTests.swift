@@ -570,6 +570,14 @@ final class WhatsNewLore11Tests: XCTestCase {
         // 1.0.2 shipped these.
         let words = registered.features.map { "\($0.headline) \($0.detail)".lowercased() }.joined(separator: " ")
         for said in ["stays put", "new year", "friends' photos"] { XCTAssertFalse(words.contains(said), said) }
+        // These wait on database files that may not be there on the day.
+        for waits in ["five stars", "planet", "eclipse", "top 3", "ranked too"] { XCTAssertFalse(words.contains(waits), waits) }
+    }
+
+    func testThe11PopupSaysWhatIsNewInOrder() {
+        XCTAssertEqual(registered.features.map(\.headline),
+                       ["Reactions are stars", "Add a night on one page", "Rankings that feel right",
+                        "Lore on your Home Screen", "Works with no signal"])
     }
 
     /// The shipped catalog, whichever version someone comes from: 1.1's popup alone, once, with

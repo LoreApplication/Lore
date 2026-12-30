@@ -195,12 +195,16 @@ public enum WhatsNewCatalog {
             id: "lore-1.1",
             version: "1.1",
             title: "What's new in Lore",
-            subtitle: "Better at finding your nights, and at ranking them.",
+            subtitle: "Quicker to add a night, and better at ranking it.",
             features: [
+                // Any reaction draws a star; which five there are to pick from waits on the server, so
+                // that isn't said.
+                WhatsNewFeature(symbol: "sparkles", headline: "Reactions are stars",
+                                detail: "React to a friend's night and your star joins its sky."),
+                WhatsNewFeature(symbol: "square.and.pencil", headline: "Add a night on one page",
+                                detail: "Its name, who was there and where you went, together. Then you rank it."),
                 WhatsNewFeature(symbol: "arrow.up.arrow.down", headline: "Rankings that feel right",
                                 detail: "Up to five face-offs, so your favorite night and bar land where they belong."),
-                WhatsNewFeature(symbol: "photo.on.rectangle", headline: "Past nights, easier",
-                                detail: "Swipe off a place, tap a photo to leave it out, or pick somewhere else."),
                 WhatsNewFeature(symbol: "rectangle.stack", headline: "Lore on your Home Screen",
                                 detail: "Add the widget to see one of your best nights, and what's coming up."),
                 WhatsNewFeature(symbol: "wifi.slash", headline: "Works with no signal",

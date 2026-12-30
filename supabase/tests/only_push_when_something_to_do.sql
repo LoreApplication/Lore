@@ -101,6 +101,11 @@ select is((select count(*)::int from lore_private.night_push_log where night_id 
 insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
   (pg_temp.t(1), pg_temp.n(1), pg_temp.u(3), pg_temp.u(1)),
   (pg_temp.t(2), pg_temp.n(1), pg_temp.u(2), pg_temp.u(1));
+-- Kai is on the night before the rank ask, so a later digest check does not
+-- add a new person the second rank ask would still notify.
+insert into public.night_tags (night_id, tagged_user_id, tagged_by)
+values (pg_temp.n(1), pg_temp.u(4), pg_temp.u(1));
+insert into public.follows (follower_id, following_id) values (pg_temp.u(1), pg_temp.u(4));
 select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(1))
            where user_id = pg_temp.u(3)),
           1, 'Alex still gets the tag push');
@@ -137,9 +142,6 @@ select is((select count(*)::int from public.push_targets_for_verdict_nudge(
 
 -- 3. The nightly digest sends nothing, including the two old bugs.
 -- A private contributor on a night someone else can read used to be named.
-insert into public.night_tags (night_id, tagged_user_id, tagged_by)
-values (pg_temp.n(1), pg_temp.u(4), pg_temp.u(1));
-insert into public.follows (follower_id, following_id) values (pg_temp.u(1), pg_temp.u(4));
 insert into public.night_photos (night_id, user_id, url)
 values (pg_temp.n(1), pg_temp.u(4), 'https://example.invalid/kai.jpg');
 select is((select count(*)::int from public.push_targets_for_shared_night_digest(

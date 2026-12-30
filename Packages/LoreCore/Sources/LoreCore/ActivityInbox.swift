@@ -18,6 +18,9 @@ public struct ActivityEvent: Decodable, Equatable, Identifiable {
         /// And someone's take on your night, never which take it was. Both from
         /// 20261229140000_activity_invites.sql; a server without it sends neither.
         case joined, take
+        /// Someone ranked a friend's night you were both on and had ranked too, never where it landed
+        /// (20261229170000_activity_ranked.sql). A server without it doesn't send any.
+        case ranked
     }
 
     public let id: String
@@ -120,7 +123,7 @@ public struct ActivityEvent: Decodable, Equatable, Identifiable {
 /// One row of the inbox: one event, or several folded together ("Nia and 3 others liked …").
 public struct ActivityRow: Equatable, Identifiable {
     public enum Target: Equatable {
-        /// A night: yours (likes, comments, contributions) or someone else's (tags, nudges).
+        /// A night: yours (likes, comments, contributions) or someone else's (tags, nudges, ranks).
         case night(id: String, isYours: Bool)
         /// The comments under a night.
         case comments(nightId: String)
@@ -161,7 +164,7 @@ public struct ActivityRow: Equatable, Identifiable {
         case .follower, .joined: return .profile(userId: lead.actorId)
         case .followRequest: return .followRequests
         case .comment: return nightId.map { .comments(nightId: $0) } ?? .profile(userId: lead.actorId)
-        case .tag, .nudge: return nightId.map { .night(id: $0, isYours: false) } ?? .profile(userId: lead.actorId)
+        case .tag, .nudge, .ranked: return nightId.map { .night(id: $0, isYours: false) } ?? .profile(userId: lead.actorId)
         case .like, .photos, .line, .stop, .take:
             return nightId.map { .night(id: $0, isYours: true) } ?? .profile(userId: lead.actorId)
         }
@@ -296,6 +299,9 @@ public enum ActivityInbox {
         case .take:
             // Never which take: a Fine or Meh is its author's alone.
             return ("\(who) gave their take on ", night ?? "your night", "")
+        case .ranked:
+            // Only that they did: the night's page decides what you see of their rank.
+            return ("\(who) ranked ", night ?? "a night you were on", "")
         case .followRequest:
             return ("Follow requests", nil, "")
         }

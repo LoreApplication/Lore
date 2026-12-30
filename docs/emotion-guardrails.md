@@ -140,6 +140,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - **Evoke:** togetherness. **Avoid:** exclusion and awkwardness.
 - Every night of yours keeps one quiet row (Dec 23): "Who was there?" with nobody on it, "Anyone else?" once someone is. No badge, no count, no reminder.
 - It opens with faces to tap: who you usually go out with, friends whose own logged night overlaps, then contacts on Lore. Lore asks for contacts with a single row, and only when access is missing and fewer than three people show. Never a pop-up. Blocked people never show.
+- **Faces in the photos** (Ben, Dec 30 2026; `FacesAsk` in LoreCore): with nobody on the night and faces in its photos, the same question says "Looks like you were out with people. Who were they?", wherever it was already asked: the night's page, the row and the one ask after ranking, and Edit night when photos are added later. It never adds an ask, nothing waits for it, and once opened it's "Who was there?" again. Lore only counts faces, on the phone, and keeps nothing: it never says or guesses who, picks nobody, and doesn't look at an Only me night.
 - Untagging is silent. Nobody sees "X removed you", and nothing tells someone they lost access to a night.
 - Nobody is told they weren't tagged, or who else was.
 - When someone removes another person's photo, line or stop, that person isn't told ("Sam isn't told").

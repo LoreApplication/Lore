@@ -94,7 +94,7 @@ struct EditNightPeople: View {
 
 enum WhoPeopleShots {
     static let screens = ["who-match", "who-contact-match", "who-contact-match-dark", "who-contacts-ask", "who-contacts-limited", "edit-night-people",
-                          "edit-night-people-dark", "edit-night-faces-dark"]
+                          "edit-night-people-dark", "edit-night-faces-dark", "who-page-faces-dark"]
     static let nightId = "shot-people"
     static let sam = SBFriend(id: "0de00000-0000-4000-8000-0000000000b1", username: "samokafor",
                               displayName: "Sam Okafor", avatarUrl: nil)
@@ -145,6 +145,12 @@ struct WhoPeopleShotScreen: View {
                             book: WhoContactBook(fixed: [], access: name == "who-contacts-ask" ? .notDetermined : .limited),
                             friends: [WhoPeopleShots.sam])
                 .padding(18)
+        case "who-page-faces-dark":
+            // The night's own page, its photos with faces in them and nobody on it yet.
+            LogNightView(flow: .constant(LogNightShotScreen.flow(named: false)), auth: AuthModel(), onClose: {}, animatesIn: false,
+                         clock: { Date(timeIntervalSince1970: 1797782400) },
+                         whoFaces: ["Ava", "Leo", "Mia", "Jo"].map(ShareEndShotScreen.face), asksAboutFaces: true)
+                .preferredColorScheme(.dark)
         case "edit-night-faces-dark":
             // Edit night's row once photos with faces are added to a night with nobody on it, over the usual one.
             VStack(alignment: .leading, spacing: Theme.spaceXL) {

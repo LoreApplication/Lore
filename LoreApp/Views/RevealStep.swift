@@ -1263,16 +1263,18 @@ struct RankCountUpText: View, Animatable {
 
 #if DEBUG
 /// `share-end`: the page after ranking, back from "Who was there?", for WV Holiday Bar Crawl with Sam and Maya and two
-/// photos on the phone. `share-end-dark` in Dark mode. `share-end-solo`: nobody added. Made-up data, no network.
+/// photos on the phone. `share-end-dark` in Dark mode. `share-end-solo`: nobody added, and `share-end-faces-dark`
+/// the same with faces in its photos. Made-up data, no network.
 struct ShareEndShotScreen: View {
-    static let screens = ["share-end", "share-end-dark", "share-end-solo"]
+    static let screens = ["share-end", "share-end-dark", "share-end-solo", "share-end-faces-dark"]
     let name: String
 
-    private var solo: Bool { name == "share-end-solo" }
+    private var asksAboutFaces: Bool { name == "share-end-faces-dark" }
+    private var solo: Bool { name == "share-end-solo" || asksAboutFaces }
 
     var body: some View {
         RevealStepView(result: Self.result, person: solo ? nil : "Sam and Maya", onDone: {}, onWho: {},
-                       faces: solo ? ["Sam", "Ava", "Jo"].map(Self.face) : [Self.face("Ava")],
+                       asksAboutFaces: asksAboutFaces, faces: solo ? ["Sam", "Ava", "Jo"].map(Self.face) : [Self.face("Ava")],
                        moment: solo ? nil : LogEnd.nightsWith("Sam", 5), animatesIn: false)
             .background(Theme.background.ignoresSafeArea())
             .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)

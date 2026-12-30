@@ -418,7 +418,7 @@ final class PowerUserTests: SimTestCase {
         launch("power")
         waitForFeed()
         shot("feed")
-        react(.legendary, "React Legendary on the top night")
+        react(.supernova, "React with a supernova on the top night")
         for _ in 0..<6 { app.swipeUp(velocity: .fast) }
         log("scrolled the feed")
         shot("feed-scrolled")
@@ -598,7 +598,7 @@ final class OfflineMidLogTests: SimTestCase {
         tap(button("Dismiss"), "dismiss the banner")
         goToTab("feed")
         waitForFeed()
-        react(.legendary, "React Legendary, back online")
+        react(.supernova, "React with a supernova, back online")
         Thread.sleep(forTimeInterval: 2)
         XCTAssertFalse(text(containing: "Couldn't save your reaction").exists, "Back online, writes work")
         shot("back-online")

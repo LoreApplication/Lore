@@ -97,12 +97,12 @@ enum HallOfFameShots {
                      date: "2026-12-18")
         a.hallOfFame = true
         a.hallOfFamePeople = [HallOfFamePerson(userId: maya, name: "Maya"), HallOfFamePerson(userId: jake, name: "Jake")]
-        a.reactions = [NightReaction(userId: jake, name: "Jake", kind: .legendary),
-                       NightReaction(userId: leo, name: "Leo", kind: .next),
-                       NightReaction(userId: nia, name: "Nia", kind: .legendary)]
+        a.reactions = [NightReaction(userId: jake, name: "Jake", kind: .planet),
+                       NightReaction(userId: leo, name: "Leo", kind: .shootingStar),
+                       NightReaction(userId: nia, name: "Nia", kind: .northStar)]
         var b = post(2, who: "jake", owner: jake, title: "Jazz, then a late slice", person: "Leo", score: 8.9, rank: 4,
                      photo: "lucien", stops: ["Smalls", "Joe's Pizza"], date: "2026-12-16")
-        b.reactions = [NightReaction(userId: nia, name: "Nia", kind: .next)]
+        b.reactions = [NightReaction(userId: nia, name: "Nia", kind: .eclipse)]
         let c = post(3, who: "leo", owner: leo, title: "Dumplings, then dancing", person: "", score: 7.8, rank: 14,
                      photo: "neon", stops: ["Nom Wah", "Le Bain"], date: "2026-12-12")
         return [a, b, c]

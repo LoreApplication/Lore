@@ -1627,6 +1627,11 @@ final class SupabaseAPI {
             if case .http(_, let code, _) = self { return code == "42703" || code == "PGRST204" }
             return false
         }
+        /// A value the table's own check doesn't take (23514), such as a kind it doesn't know yet.
+        var isUnknownValue: Bool {
+            if case .http(_, let code, _) = self { return code == "23514" }
+            return false
+        }
         /// The database said no to a write (42501): a row level security policy, or the
         /// trigger that stops a follow across a block.
         var isRefused: Bool {
@@ -6581,14 +6586,6 @@ extension SupabaseAPI {
                            prefer: "resolution=ignore-duplicates,return=minimal")
     }
 
-    func unlikeNight(_ nightId: String) async throws {
-        guard let uid = userId, SupabaseAPI.isServerNightId(nightId) else {
-            throw Err.api("Couldn't save your like.")
-        }
-        _ = try await call("/rest/v1/night_likes", method: "DELETE",
-                           params: ["night_id": "eq.\(nightId)", "user_id": "eq.\(uid)"])
-    }
-
     /// A night's comments, oldest first, each with its author's username.
     func fetchComments(nightId: String) async throws -> [SBNightComment] {
         guard isLoggedIn, SupabaseAPI.isServerNightId(nightId) else { return [] }
@@ -8794,7 +8791,7 @@ struct SBHallOfFameNight: Decodable, Equatable {
     var mark: HallOfFameMark { HallOfFameMark(nightId: id, day: date) }
 }
 
-/// One `night_likes` row with its word.
+/// One `night_likes` row with its kind.
 struct SBReactionRow: Decodable {
     let nightId: String
     let userId: String
@@ -8883,7 +8880,7 @@ extension SupabaseAPI {
     }
 
     /// Everyone's reaction to these nights that you can read, newest first. A server without
-    /// `night_likes.kind` yet answers with plain likes, which are Legendary.
+    /// `night_likes.kind` yet answers with plain likes, which are supernovas.
     /// Nil when the answer couldn't be read (the cards keep what they show).
     func fetchReactions(nightIds: [String]) async -> [String: [NightReaction]]? {
         let ids = Array(Set(nightIds.filter { SupabaseAPI.isServerNightId($0) }.map { $0.lowercased() })).sorted()
@@ -8904,10 +8901,10 @@ extension SupabaseAPI {
         let profiles = await reactionProfiles(Set(rows.map { $0.userId.lowercased() }))
         var out: [String: [NightReaction]] = [:]
         for row in rows {
-            guard let kind = ReactionKind(server: row.kind) else { continue }
             let p = profiles[row.userId.lowercased()]
             out[row.nightId.lowercased(), default: []].append(
-                NightReaction(userId: row.userId, name: p?.name ?? "", avatarURL: p?.avatar, kind: kind))
+                NightReaction(userId: row.userId, name: p?.name ?? "", avatarURL: p?.avatar,
+                              kind: ReactionKind(server: row.kind)))
         }
         return out
     }
@@ -8924,32 +8921,46 @@ extension SupabaseAPI {
         return out
     }
 
-    /// Saves your reaction (nil takes it back). One per person per night. `set_reaction` swaps the old
-    /// word for the new one in one go, so a connection that drops never leaves you with neither
+    /// Saves your reaction (nil takes it back), and says which one the server has now. One that hasn't
+    /// had 20261229170000_star_reactions.sql takes only the old kinds, so a new star is saved as
+    /// `ReactionKind.standIn`.
+    @discardableResult
+    func setReaction(nightId: String, _ kind: ReactionKind?) async throws -> ReactionKind? {
+        do {
+            return try await saveReaction(nightId: nightId, kind)
+        } catch let error as Err where error.isUnknownValue && kind != nil && kind != .standIn {
+            return try await saveReaction(nightId: nightId, .standIn)
+        }
+    }
+
+    /// One per person per night. `set_reaction` swaps the old one for the new one in one go, so a
+    /// connection that drops never leaves you with neither
     /// (20261222160000_resilience_idempotency_rpcs.sql). A server without it takes two requests, the
     /// old row first, and one without `night_likes.kind` saves a plain like.
-    func setReaction(nightId: String, _ kind: ReactionKind?) async throws {
+    private func saveReaction(nightId: String, _ kind: ReactionKind?) async throws -> ReactionKind? {
         guard let uid = userId, SupabaseAPI.isServerNightId(nightId) else {
             throw Err.api(Reactions.saveFailed)
         }
         var swap: [String: Any] = ["p_night_id": nightId, "p_kind": NSNull()]
-        if let kind { swap["p_kind"] = kind.rawValue }
+        if let kind { swap["p_kind"] = kind.saved }
         do {
             _ = try await call("/rest/v1/rpc/set_reaction", method: "POST", body: swap)
-            return
+            return kind
         } catch let error as Err where error.isMissingFunction {
             // The two requests, below.
         }
         _ = try await call("/rest/v1/night_likes", method: "DELETE",
                            params: ["night_id": "eq.\(nightId)", "user_id": "eq.\(uid)"])
-        guard let kind else { return }
+        guard let kind else { return nil }
         do {
             _ = try await call("/rest/v1/night_likes", method: "POST",
                                params: ["on_conflict": "night_id,user_id"],
-                               body: ["night_id": nightId, "user_id": uid, "kind": kind.rawValue],
+                               body: ["night_id": nightId, "user_id": uid, "kind": kind.saved],
                                prefer: "resolution=ignore-duplicates,return=minimal")
+            return kind
         } catch let error as Err where error.isMissingColumn {
             try await likeNight(nightId)
+            return .standIn
         }
     }
 }

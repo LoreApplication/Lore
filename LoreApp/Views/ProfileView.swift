@@ -361,6 +361,12 @@ struct ProfileView: View {
             if foundNightsWaiting > 0, let onAddPastNights {
                 FoundNightsRow(count: foundNightsWaiting, action: onAddPastNights)
             }
+            // The New Year's Eve 2026 badge, once that night is logged. The other badges aren't on this page.
+            if hasNewYearsBadge {
+                ProfileBadgesRow(badges: [], newYears: true)
+                    .padding(.horizontal, -Theme.spaceLG)
+                    .tabSkyScrim()
+            }
             // Year in review (and its longest-streak tile) once earned. Its only way in was the
             // Stats tab's card, which the v2 profile doesn't have, so it couldn't be opened at all.
             if unlocks.yearInReview,

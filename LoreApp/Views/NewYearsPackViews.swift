@@ -501,7 +501,7 @@ struct NYETrails: View {
 }
 
 /// The full screen's night: dark, a little lighter behind the pack, with a few faint stars.
-private struct NYENight: View {
+private struct NYEBackdrop: View {
     var body: some View {
         Canvas { context, size in
             let middle = CGPoint(x: size.width / 2, y: size.height * 0.38)
@@ -882,7 +882,7 @@ struct NYEPackView: View {
         .background {
             ZStack {
                 NYEInk.page
-                NYENight()
+                NYEBackdrop()
             }
             .ignoresSafeArea()
         }

@@ -64,8 +64,8 @@ final class NewYearsReminderTests: XCTestCase {
         XCTAssertEqual(decide(at(2026, 12, 31, 23), allowed: false, done: ["2026-12-31"]), .remove)
     }
 
-    /// The photo nudge gives way that night, and only that night.
-    func testNewYearsEveIsTheRemindersNight() {
+    /// "Take a picture!" that night and the reminder on January 1. Any other night has one of them.
+    func testNewYearsEveGetsBoth() {
         func decision(_ day: Int, reminder: Date?) -> EveningNudgeDecision {
             let night = String(format: "2026-12-%02d", day)
             return eveningNudgeDecision(EveningNudgeState(
@@ -74,10 +74,11 @@ final class NewYearsReminderTests: XCTestCase {
                 otherPushes: reminder.map { [LorePush(kind: .lastNightReminder, fireDate: $0, nightDate: night)] } ?? []),
                 calendar: calendar())
         }
-        XCTAssertEqual(decision(31, reminder: at(2027, 1, 1, 11)), .none)
-        XCTAssertEqual(decision(31, reminder: nil),
-                       .schedule(trigger: .settledIn, fireDate: at(2026, 12, 31, 22), nightDate: "2026-12-31",
-                                 dropsLastNightReminder: false))
+        for reminder in [at(2027, 1, 1, 11), nil] {
+            XCTAssertEqual(decision(31, reminder: reminder),
+                           .schedule(trigger: .settledIn, fireDate: at(2026, 12, 31, 22), nightDate: "2026-12-31",
+                                     dropsLastNightReminder: false))
+        }
         XCTAssertEqual(decision(30, reminder: at(2026, 12, 31, 11)),
                        .schedule(trigger: .settledIn, fireDate: at(2026, 12, 30, 22), nightDate: "2026-12-30",
                                  dropsLastNightReminder: true))

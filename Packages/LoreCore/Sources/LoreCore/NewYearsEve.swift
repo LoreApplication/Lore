@@ -140,8 +140,7 @@ public enum NewYearsReminder {
         case set(Date)
     }
 
-    /// - Parameter doneNights: nights with nothing left to ask: logged, asked about already, or
-    ///   given their one push by the evening photo nudge.
+    /// - Parameter doneNights: nights with nothing left to ask: logged, or asked about already.
     /// - Parameter pending: when the one already set goes off. A later hour is kept.
     public static func decide(now: Date, calendar: Calendar, allowed: Bool, doneNights: Set<String>,
                               pending: Date?) -> Decision {

@@ -562,8 +562,8 @@ enum LastNightReminderScheduler {
     }
 
     /// Sets, keeps or takes out January 1's reminder (`NewYearsReminder`). Run whenever Lore comes
-    /// forward, leaves the screen or has loaded your nights, before `EveningNudgeScheduler.refresh`,
-    /// which leaves New Year's Eve to it.
+    /// forward, leaves the screen or has loaded your nights, and never in the way of that
+    /// evening's photo nudge: New Year's Eve gets both.
     static func refreshNewYears(loggedNightDates: Set<String>, now: Date = Date()) async {
         let calendar = Calendar.current
         guard let account = SupabaseAPI.shared.userId,
@@ -577,13 +577,10 @@ enum LastNightReminderScheduler {
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
         let pending = await center.pendingNotificationRequests()
-        // A photo nudge that went off was that night's one push.
-        let nudged = EveningNudgeScheduler.nudges(pending: [], delivered: await center.deliveredNotifications())
-            + LocalPushLog.fired(now: now).filter { $0.kind == .eveningNudge }
         let decision = NewYearsReminder.decide(
             now: now, calendar: calendar,
             allowed: status == .authorized || status == .provisional || status == .ephemeral,
-            doneNights: loggedNightDates.union(nudged.compactMap(\.nightDate)).union([debriefShownNight()].compactMap { $0 }),
+            doneNights: loggedNightDates.union([debriefShownNight()].compactMap { $0 }),
             pending: pending.first { $0.identifier == newYearsIdentifier }
                 .flatMap { ($0.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() })
         switch decision {
@@ -603,7 +600,6 @@ enum LastNightReminderScheduler {
                 center.removePendingNotificationRequests(withIdentifiers: [identifier])
                 LocalPushLog.clearIfNotFired(id: identifier, nightDates: [night])
             }
-            EveningNudgeScheduler.removePending(forNight: night)
         }
     }
 
@@ -1059,7 +1055,7 @@ enum EveningNudgeScheduler {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
     }
 
-    static func removePending(forNight night: String) {
+    private static func removePending(forNight night: String) {
         let center = UNUserNotificationCenter.current()
         let id = identifier
         LocalPushLog.clearIfNotFired(id: id, nightDates: [night])

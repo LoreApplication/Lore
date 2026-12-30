@@ -234,7 +234,8 @@ public enum OnePushADay {
     public static func allows(_ candidate: LorePush, alongside others: [LorePush], calendar: Calendar) -> Bool {
         let day = calendar.startOfDay(for: candidate.fireDate)
         if others.contains(where: { calendar.startOfDay(for: $0.fireDate) == day }) { return false }
-        if let night = candidate.nightDate,
+        // New Year's Eve gets both (Noah, Dec 30, 2026): a picture that night, the night on January 1.
+        if let night = candidate.nightDate, !isNewYearsEve(night),
            others.contains(where: { $0.nightDate == night && sameNightPair(candidate.kind, $0.kind) }) {
             return false
         }
@@ -301,7 +302,7 @@ public enum EveningNudgeDecision: Equatable {
 /// 4. It's the night's only push, and the day's (`OnePushADay`): nothing else from Lore went off
 ///    or is set to go off today, and no nudge went off for that night already. A pending
 ///    "Out last night?" for the same night (it would come tomorrow morning) gives way. New Year's
-///    Eve is the other way round: its January 1 reminder (`NewYearsReminder`) is the night's one push.
+///    Eve gets both: this, and its January 1 reminder (`NewYearsReminder`).
 public func eveningNudgeDecision(_ state: EveningNudgeState, calendar: Calendar) -> EveningNudgeDecision {
     guard state.enabled else { return .none }
     let today = calendar.startOfDay(for: state.now)

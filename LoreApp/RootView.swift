@@ -3493,7 +3493,7 @@ struct RootView: View {
             LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
             let logged = knownLoggedNightDates
             let nights = eveningNudgeNights
-            // January 1's reminder first: the nudge leaves New Year's Eve to it.
+            // January 1's reminder, whatever the nudge does: New Year's Eve gets both.
             // Then "On this day", which sees the nudge and gives way to it (one push a day).
             let hallOfFameNights = OnThisDayScheduler.knownNights(model: model)
             Task {

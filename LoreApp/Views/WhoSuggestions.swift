@@ -394,7 +394,7 @@ struct WhoSuggestionsView: View {
     var onBack: (() -> Void)? = nil
     let onSearch: () -> Void
     let onDone: () -> Void
-    /// The night's photos have faces in them: "Looks like you were out with people. Who were they?"
+    /// The night's photos have at least two faces in them: "Looks like you were out with people. Who were they?"
     var asksAboutFaces = false
     /// False draws everything in place at once (screenshots).
     var animatesIn = true

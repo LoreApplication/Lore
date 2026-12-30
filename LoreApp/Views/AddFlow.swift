@@ -6,7 +6,7 @@ import LoreCore
 /// (`RevealStepView`): where the night and each place came, Share this night and Done (Noah, Dec 29 2026).
 /// A night that opens straight on ranking (the morning's draft, a past night) never had the first page, so
 /// "Who was there?" is a row on the last one, and its Done opens it, once, when nobody is on the night
-/// (`ShareEnding.doneAsksWho`). Wherever it asks, faces in the night's photos change its words and nothing
+/// (`ShareEnding.doneAsksWho`). Wherever it asks, two or more faces in the night's photos change its words and nothing
 /// else (`FacesAsk`).
 struct AddFlowView: View {
     @ObservedObject var model: AppModel
@@ -96,7 +96,7 @@ struct AddFlowView: View {
     @State private var whoOpened = false
     /// It was opened by the page's Done: its own Done then ends the flow.
     @State private var finishesAfterWho = false
-    /// Whether the night's photos have faces in them, while nobody is on it.
+    /// Whether the night's photos have at least two faces in them, while nobody is on it.
     @StateObject private var facesAsk: NightFacesAsk
     /// The page after ranking, or "Who was there?", came up asking about them. Set as it opens: a look that
     /// ends later never changes words you're reading, and nothing waits for one.
@@ -903,7 +903,7 @@ struct LogNightView: View {
     var memory: Binding<LogNightMemory>? = nil
     /// "Who was there?": the faces to tap, best first. Nil leaves it off the page (an Only me night).
     var whoFaces: [WhoFaceSuggestion]? = nil
-    /// The photos have faces in them and nobody was on the night: it asks who they were (`FacesAsk`).
+    /// The photos have at least two faces in them and nobody was on the night: it asks who they were (`FacesAsk`).
     var asksAboutFaces = false
     /// Find: the search for anyone else.
     var onFindPeople: () -> Void = {}

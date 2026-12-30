@@ -13,7 +13,7 @@ struct EditNightPeople: View {
     let tagsKnown: Bool
     var nightTitle: String = ""
     var preview: InviteNightPreview? = nil
-    /// Photos picked here that aren't saved yet: faces in them change what the row asks.
+    /// Photos picked here that aren't saved yet: two or more faces in them change what the row asks.
     var newPhotos: [UIImage] = []
     @StateObject private var facesAsk = NightFacesAsk()
 
@@ -146,7 +146,7 @@ struct WhoPeopleShotScreen: View {
                             friends: [WhoPeopleShots.sam])
                 .padding(18)
         case "who-page-faces-dark":
-            // The night's own page, its photos with faces in them and nobody on it yet.
+            // The night's own page, its photos with two or more faces in them and nobody on it yet.
             LogNightView(flow: .constant(LogNightShotScreen.flow(named: false)), auth: AuthModel(), onClose: {}, animatesIn: false,
                          clock: { Date(timeIntervalSince1970: 1797782400) },
                          whoFaces: ["Ava", "Leo", "Mia", "Jo"].map(ShareEndShotScreen.face), asksAboutFaces: true)

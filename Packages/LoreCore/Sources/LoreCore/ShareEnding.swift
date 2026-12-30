@@ -10,7 +10,7 @@ import Foundation
 /// The words of the page after ranking.
 public enum ShareEnding {
     public static let share = "Share this night"
-    /// The row to "Who was there?": that, until someone is on the night. `faces`: its photos have faces in
+    /// The row to "Who was there?": that, until someone is on the night. `faces`: its photos have at least two faces in
     /// them (`FacesAsk`).
     public static func who(person: String, faces: Bool = false) -> String {
         let nobody = UntaggedNight.isUntagged(taggedCount: 0, person: person)

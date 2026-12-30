@@ -4,7 +4,7 @@ import UIKit
 import LoreCore
 @testable import LoreApp
 
-/// Faces in a night's photos change what "Who was there?" says, and nothing else: it isn't asked more often,
+/// Two or more faces in a night's photos change what "Who was there?" says, and nothing else: it isn't asked more often,
 /// nobody is put on the night, and an Only me night isn't looked at. Offline, with a stand-in for Vision.
 @MainActor
 final class FacesAskAppTests: XCTestCase {
@@ -70,8 +70,20 @@ final class FacesAskAppTests: XCTestCase {
         let eyes = Eyes(), group = photo()
         let shows = await looked(ask(finder(eyes, faces: 3, inOnly: group)), [photo(), photo(), group, photo()])
         XCTAssertTrue(shows)
-        XCTAssertEqual(eyes.looks, 3, "it stops at the first photo with someone in it")
+        XCTAssertEqual(eyes.looks, 3, "it stops at the first photo with enough faces in it")
         XCTAssertFalse(eyes.lookedOnMain, "never on the main thread")
+    }
+
+    func testOneFaceKeepsThePlainQuestionAndTwoFacesGiveTheNewWords() throws {
+        for faces in [1, 2] {
+            let shown = Shown()
+            try onScreen(ranked(photos: [photo()]), savedModel(), finder(Eyes(), faces: faces), shown: shown) { root in
+                try tap("Done", in: root)
+                let seen = labels(root)
+                XCTAssertEqual(seen.contains(FacesAsk.title), faces == 2, "face count: " + String(faces) + ", " + String(describing: seen))
+                XCTAssertEqual(seen.contains("Who was there?"), faces == 1, "face count: " + String(faces) + ", " + String(describing: seen))
+            }
+        }
     }
 
     func testNoFacesNoPhotosAndAFailureLeaveTheUsualQuestion() async {

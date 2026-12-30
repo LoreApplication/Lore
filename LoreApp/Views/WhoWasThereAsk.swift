@@ -9,7 +9,7 @@ import DeepvisionVision
 /// no reminder.
 struct WhoWasThereAskRow: View {
     let hasPeople: Bool
-    /// Photos just added to the night have faces in them and nobody is on it (`FacesAsk`).
+    /// Photos just added to the night have at least two faces in them and nobody is on it (`FacesAsk`).
     var faces = false
     let action: () -> Void
     @ScaledMetric(relativeTo: .body) private var circle: CGFloat = 30
@@ -70,7 +70,7 @@ struct WhoWasThereAskRow: View {
 
 // MARK: - Faces in the night's photos
 
-/// Whether a night's photos have faces in them, looked for on the phone with Apple's Vision
+/// Whether a night's photos have at least two faces in them, looked for on the phone with Apple's Vision
 /// (`DeepvisionFaceCount`: a count, never who). Nothing is kept, logged or sent.
 struct NightFaceFinder: Sendable {
     /// How many faces are in one photo. Throws when the phone can't look.

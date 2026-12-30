@@ -1,15 +1,16 @@
 import Foundation
 
 /// "Looks like you were out with people. Who were they?": what "Who was there?" says when the night's
-/// photos have faces in them and nobody is on it yet. The same question in other words, in the same places:
+/// photos have at least two faces in them and nobody is on it yet. The same question in other words, in the same places:
 /// it never adds an ask, and it never says or guesses who anyone is.
 public enum FacesAsk {
     public static let lead = "Looks like you were out with people."
     public static let question = "Who were they?"
     public static let title = "\(lead) \(question)"
 
-    /// The faces a night's photos need, all together.
-    public static let minFaces = 1
+    /// The faces a night's photos need, all together (Ben, Dec 30 2026). One face, as in a solo selfie or a
+    /// photo of just one person, keeps the usual "Who was there?".
+    public static let minFaces = 2
 
     /// Whether the question is asked this way.
     /// - faces: how many were found. Zero when there were none, no photos, or the phone couldn't look.

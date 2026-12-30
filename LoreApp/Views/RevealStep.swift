@@ -809,7 +809,7 @@ struct RevealStepView: View {
     var sendTo: [String] = []
     /// Who joined the plan you sent for this evening and isn't on the night yet, by first name.
     var joinedPlan: [String] = []
-    /// The night's photos have faces in them and nobody is on it: the row asks who they were (`FacesAsk`).
+    /// The night's photos have at least two faces in them and nobody is on it: the row asks who they were (`FacesAsk`).
     var asksAboutFaces: Bool = false
     /// Faces for the row to "Who was there?", as far as they're loaded.
     var faces: [WhoFaceSuggestion] = []

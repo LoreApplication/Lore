@@ -161,7 +161,7 @@ struct FeedView: View {
         return followed + [me]
     }
 
-    static func newPager() -> FeedPager<SBNight> {
+    nonisolated static func newPager() -> FeedPager<SBNight> {
         EngagementFeedLoader.newestPager()
     }
 

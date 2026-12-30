@@ -1,6 +1,6 @@
 -- supabase/tests/follow_tag_notifications.sql
 --
--- pgTAP tests for supabase/migrations/20261229130000_follow_tag_notifications.sql.
+-- pgTAP tests for supabase/migrations/20261229160000_follow_tag_notifications.sql.
 -- Never live: a local stack or a branch DB, as postgres (`supabase test db`).
 -- One transaction, undone by the final ROLLBACK. Push triggers are switched
 -- off so nothing is sent.
@@ -16,7 +16,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local lock_timeout = '5s';
 
-select plan(50);
+select plan(52);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('00000000-0000-4000-a000-000000f1' || lpad(n::text, 4, '0'))::uuid;
@@ -299,8 +299,15 @@ select is((select count(*)::int from rank_push
           1, 'Alex, who has not ranked it, gets the ask');
 select is((select night_title from rank_push where user_id = pg_temp.u(3) limit 1),
           '', 'a rank push omits the title when the recipient does not follow the creator');
-select is((select night_title from rank_push where user_id = pg_temp.u(1) limit 1),
-          'Friday dinner', 'the creator still sees the night title on the rank push');
+select is((select count(*)::int from rank_push where user_id = pg_temp.u(1)),
+          0, 'Maya, who already ranked it, gets no rank push');
+select is((select count(*)::int from public.push_targets_for_shared_night_digest(
+             now() - interval '1 hour', now() + interval '1 hour')
+           where night_id = pg_temp.n(5) and user_id = pg_temp.u(1)),
+          0, 'the digest skips the ranked copy for someone who already ranked');
+select is((select count(*)::int from lore_private.verdict_nudge_candidates(pg_temp.n(1), pg_temp.u(2))
+           where user_id = pg_temp.u(1)),
+          0, 'a manual nudge skips someone who already ranked');
 select is((select count(*)::int from public.push_targets_for_rank_take(
              (select id from public.rank_takes where night_id = pg_temp.n(1) and ranker_id = pg_temp.u(2)))),
           0, 'asking again for the same take sends nothing');
@@ -314,12 +321,11 @@ select is((select count(*)::int from lore_private.verdict_nudge_candidates(pg_te
            where user_id = pg_temp.u(3)),
           0, 'a manual nudge skips someone the rank push already asked');
 
--- Maya already ranked Friday dinner, so her push is the lighter one.
--- The first ask already consumed the take, so check the log instead:
--- Maya was recorded, and she was not asked.
+-- Maya already ranked Friday dinner. The take is still recorded for her,
+-- and she was not asked, so a later nudge has the same record as before.
 select ok((select not asked from lore_private.rank_take_push_log
            where night_id = pg_temp.n(1) and ranker_id = pg_temp.u(2) and recipient_id = pg_temp.u(1)),
-          'Maya, who already ranked it, was not sent the ask');
+          'Maya, who already ranked it, was recorded and not asked');
 
 select is((select count(*)::int from public.push_targets_for_follow(pg_temp.u(2), pg_temp.u(1))
            where night_id <> ''),

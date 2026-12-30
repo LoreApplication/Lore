@@ -283,12 +283,14 @@ export function tagAlert(t: Target): Alert {
   return { title: `${who(t)} tagged you in a night`, body: clip(t.night_title) };
 }
 
-/** Someone on a shared night ranked it. The ask is only for people who have not. */
+/** Someone on a shared night ranked it. Only people who have not ranked it are asked. */
 export function rankTakeAlert(t: Target): Alert {
-  const title = t.has_ranked
-    ? `${who(t)} gave their take`
-    : `${who(t)} gave their take, what's yours?`;
-  return { title, body: clip(t.night_title) };
+  return { title: `${who(t)} gave their take, what's yours?`, body: clip(t.night_title) };
+}
+
+/** Drop a target the database marked as already ranked. SQL already omits them. */
+export function rankTakeTargets(targets: Target[]): Target[] {
+  return targets.filter((t) => t.has_ranked !== true);
 }
 
 export function followAlert(t: Target): Alert {

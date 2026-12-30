@@ -47,6 +47,7 @@ import {
   nudgeAlert,
   ProviderTokenCache,
   rankTakeAlert,
+  rankTakeTargets,
   readApnsError,
   reportAlert,
   sendReportAlert,
@@ -130,7 +131,7 @@ async function notifyNudge(nudgeId: string): Promise<Summary> {
 
 async function notifyRankTake(takeId: string): Promise<Summary> {
   const targets = await targetsFrom("push_targets_for_rank_take", { p_take_id: takeId });
-  return send(targets, "rank_take", rankTakeAlert);
+  return send(rankTakeTargets(targets), "rank_take", rankTakeAlert);
 }
 
 // One push per person per day for everything others added to nights they were on

@@ -21,14 +21,15 @@
 --     creator. Tags added after the night was saved still notify. A later
 --     tag of the same person on the same night does not.
 --   * Rank pushes: only when another participant ranks the shared night,
---     not when the creator ranks their own night. The other people on
---     that night hear once. Re-ranking stays quiet. A person who has
---     not ranked it is asked once; the manual verdict nudge then skips
---     them, so the same ask is not sent twice. The night title follows
---     the same rule as a tag push.
+--     not when the creator ranks their own night. Someone on that night
+--     who has not ranked it is asked once. Someone who already ranked it
+--     gets no rank push. Re-ranking stays quiet. The manual verdict nudge
+--     then skips anyone the rank push already asked, so the same ask is
+--     not sent twice. The night title follows the same rule as a tag push.
 --   * A ranked copy still sends the usual friend-night push to followers
 --     who are not on that shared night. People who are on the night get
---     the rank push only, and the nightly digest skips that copy for them.
+--     no friend-night push and no digest for that copy, including someone
+--     who already ranked it and gets no rank push.
 --   * Blocks: a follow or a tag across a block never happens, and the
 --     target functions also refuse a pair that is blocked.
 --
@@ -547,7 +548,9 @@ create trigger note_rank_take
   after insert or update of rank_index, bucket, tagged_from_night_id on public.nights
   for each row execute function lore_private.note_rank_take();
 
--- Other people on the shared night. has_ranked picks the lighter copy.
+-- Other people on the shared night who have not ranked it. Someone who
+-- already ranked gets no row. has_ranked stays in the result so the
+-- function signature does not change; a returned row has it false.
 -- Signature is new; 1.0 never calls it.
 create or replace function public.push_targets_for_rank_take(p_take_id uuid)
 returns table (user_id uuid, token text, environment text,
@@ -611,18 +614,14 @@ begin
       and lore_private.shared_night_can_read(n.id, p.uid)
       and not lore_private.push_blocked(p.uid, v_ranker)
       and not lore_private.push_blocked(p.uid, n.user_id)
-      and (
-        lore_private.shared_night_has_ranked(n.id, p.uid)
-        or (
-          not exists (select 1 from public.verdict_nudges v
+      and not lore_private.shared_night_has_ranked(n.id, p.uid)
+      and not exists (select 1 from public.verdict_nudges v
                       where v.night_id = n.id and v.to_user = p.uid)
-          and not exists (select 1 from public.verdict_nudge_mutes m
-                          where m.user_id = p.uid
-                            and (m.night_id is null or m.night_id = n.id))
-          and not exists (select 1 from lore_private.rank_take_push_log a
-                          where a.night_id = n.id and a.recipient_id = p.uid and a.asked)
-        )
-      );
+      and not exists (select 1 from public.verdict_nudge_mutes m
+                      where m.user_id = p.uid
+                        and (m.night_id is null or m.night_id = n.id))
+      and not exists (select 1 from lore_private.rank_take_push_log a
+                      where a.night_id = n.id and a.recipient_id = p.uid and a.asked);
 
   insert into lore_private.rank_take_push_log (night_id, ranker_id, recipient_id, asked)
   select v_night, v_ranker, p.uid,
@@ -689,7 +688,8 @@ begin
 end $$;
 
 -- Same friend-night push as 20261222140000, except a ranked copy does not
--- go to someone who is on the shared night. Those people get the rank push.
+-- go to someone who is on the shared night. Someone who has not ranked
+-- gets the rank ask. Someone who already ranked gets no push for that copy.
 -- Followers who are not on the night still hear "logged a night".
 create or replace function public.push_targets_for_night(p_night_id uuid)
 returns table (user_id uuid, token text, environment text,
@@ -769,7 +769,7 @@ revoke execute on function public.push_targets_for_night(uuid) from public, anon
 grant execute on function public.push_targets_for_night(uuid) to service_role;
 
 -- Same digest as 20261214142805, except a ranked copy is not digested to
--- someone who is on the shared night. They already get the rank push.
+-- someone who is on the shared night, whether or not they already ranked.
 create or replace function public.push_targets_for_shared_night_digest(p_since timestamptz,
                                                                       p_until timestamptz)
 returns table (user_id uuid, token text, environment text, actor text, night_id uuid,

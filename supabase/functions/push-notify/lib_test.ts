@@ -25,6 +25,7 @@ import {
   nudgeAlert,
   parsePayload,
   rankTakeAlert,
+  rankTakeTargets,
   pemToDer,
   ProviderTokenCache,
   readApnsError,
@@ -395,14 +396,13 @@ Deno.test("nightAlert and tagAlert wording", () => {
     title: "maya gave their take, what's yours?",
     body: "Rooftop then karaoke",
   });
-  assert.deepEqual(rankTakeAlert(target({ has_ranked: true })), {
-    title: "maya gave their take",
-    body: "Rooftop then karaoke",
-  });
   assert.equal(nightAlert(target({ night_title: "" })).body, undefined);
   assert.equal(tagAlert(target({ night_title: "" })).body, undefined);
   assert.equal(rankTakeAlert(target({ night_title: "" })).body, undefined);
-  assert.equal(rankTakeAlert(target({ night_title: "", has_ranked: true })).title, "maya gave their take");
+  assert.deepEqual(
+    rankTakeTargets([target(), target({ has_ranked: true })]).map((t) => t.has_ranked === true),
+    [false],
+  );
 });
 
 Deno.test("alerts clip a huge username so the payload stays under 4 KB", async () => {

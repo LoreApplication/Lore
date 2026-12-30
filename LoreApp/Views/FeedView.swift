@@ -488,7 +488,8 @@ struct FeedView: View {
         return above == nil && firstSteps.wantsSetup ? .ready : .nothing
     }
 
-    private var setupIsUp: Bool { feedMix.isSetupTurn && (tipIsUp || topCard == .guide) }
+    /// Seen, not only up: the guide behind first run would use up the turn, and the tip would lose its place.
+    private var setupIsUp: Bool { tips.feedInSight && feedMix.isSetupTurn && (tipIsUp || topCard == .guide) }
 
     private var tipIsUp: Bool { tips.showing == .feed }
 

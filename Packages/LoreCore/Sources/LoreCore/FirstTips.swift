@@ -73,6 +73,12 @@ public enum FirstTips {
         isLogging ? .log : FirstTip(tab: tab)
     }
 
+    /// The feed is what they're looking at. It loads behind first run and other tabs too, and what's up
+    /// there hasn't been seen, so it hasn't had its turn (`FeedExtras`).
+    public static func feedIsInSight(tab: MainTab, isLogging: Bool, covered: Bool) -> Bool {
+        !covered && place(tab: tab, isLogging: isLogging) == .feed
+    }
+
     /// Whether the feed's tip can go up, given the card that's waiting at the top of the feed. The
     /// guide and the invitation to log a first night wait for it; anything about a real night or
     /// person goes first.

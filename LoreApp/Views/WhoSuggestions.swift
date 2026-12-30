@@ -1193,11 +1193,9 @@ struct WhoToggleFace: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(WhoPressStyle(scale: 0.94))
-        .accessibilityElement(children: .ignore)
+        // The label alone: ignoring the children would drop the button's own action for VoiceOver.
         .accessibilityLabel(face.label(added: on))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-        // The element above replaces the button's own, and its action with it.
-        .accessibilityAction(.default, action)
     }
 }
 

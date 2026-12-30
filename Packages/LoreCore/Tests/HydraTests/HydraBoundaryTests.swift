@@ -97,7 +97,12 @@ final class HydraBoundaryTests: XCTestCase {
     /// Everything that talks to a server, reports an error or hands Deepvision its hints never names the
     /// face count, nor the question it words.
     func testNothingThatSendsKnowsAboutTheCount() {
-        let sending = Self.sources.filter { !Self.sends($0.value).isEmpty || $0.value.contains("Deepvision") }
+        // Talks to a server itself, or hands things to what does (`SupabaseAPI`) from outside a screen: the error
+        // reports, the queues. The screens that do both are read line by line in the next test.
+        let sending = Self.sources.filter { path, code in
+            !Self.sends(code).isEmpty || code.contains("Deepvision")
+                || (code.contains("SupabaseAPI") && !path.hasPrefix("LoreApp/Views/"))
+        }
         for path in ["LoreApp/SupabaseAPI.swift", "LoreApp/ErrorReporter.swift", "LoreApp/DeepvisionDevice.swift",
                      "LoreApp/NightImportModel.swift", "LoreApp/Views/MorningDebriefView.swift"] {
             XCTAssertNotNil(sending[path], "\(path) should be one of the files checked here")

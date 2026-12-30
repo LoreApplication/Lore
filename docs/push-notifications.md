@@ -169,6 +169,8 @@ Added Dec 9 from the Consultant's push library, checked against `supabase/functi
 
 ### Rules for any push copy
 
+The card, footer and "maya logged a night" quoted in the first two rules below are from Dec 9, 2026. From 1.1, a friend logging a night sends no push and shows in the feed.
+
 - **The promise.** The in-app card says "Only about people you follow. Nothing else." The Settings footer says "Lore tells you when someone you follow logs a night or tags you in one." A push that isn't about someone the person follows (reminders, recaps, weekend prompts) breaks that promise. Change the card and the footer first, and give those pushes their own switch. There is no in-app switch today, only iOS Settings.
 - **Names.** Lore has no first name. Use `{username}`, as typed and lowercase, like today's "maya logged a night". `display_name` is optional and often empty. The Consultant's `{firstName}` is written as `{username}` below.
 - **Only real events.** The Consultant's own rule, and the right one: a push can only claim something the database recorded.

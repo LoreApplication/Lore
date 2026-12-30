@@ -111,6 +111,11 @@ struct ListsHomeView: View {
                                     openCount: open, knownCount: saved.items.count)
     }
 
+    /// Want to try is for what's already on it: nobody is offered an empty one.
+    private var showsSaved: Bool {
+        ListsSaved.isShown(rows: saved.items.count, failed: saved.loadError != nil, inReview: MapsImportStore().reviewCount)
+    }
+
     /// The newest open rows on Want to try, for the card.
     private var savedShown: [SBWantToTry] {
         Array(saved.openItems(sortedBy: .added).prefix(ListsSavedCard.shownCount))
@@ -176,7 +181,7 @@ struct ListsHomeView: View {
             VStack(alignment: .leading, spacing: Theme.spaceXL) {
                 header
                 FirstTipSlot(.lists).padding(.horizontal, Self.cardEdge)
-                savedSection(index)
+                if showsSaved { savedSection(index) }
                 if LaunchFlags.listsV2 { userListsSection(index) }
             }
             .padding(.bottom, 90)
@@ -1540,6 +1545,11 @@ final class UserListsModel: ObservableObject {
         loaded = true
     }
 
+    /// The places on any of them, as `WeekPlace.key` names them.
+    var placeKeys: Set<String> {
+        Set(items.filter { UserLists.nightId($0.sourceNightId) == nil }.map { WeekPlace.key($0.placeName) })
+    }
+
     var entries: [ListEntry] {
         items.map { ListEntry(listId: $0.listId, placeName: $0.placeName, sourceNightId: $0.sourceNightId) }
     }
@@ -2076,8 +2086,22 @@ struct AddPlacesToListSheet: View {
     }
 }
 
-/// Save, the same from every screen that shows a place: Want to try first, then your lists, then a
-/// new one. A tap saves (a tick, and the haptic); another takes it off. A screen that already has
+/// Opens the Save sheet from a bookmark that isn't on the place's own page.
+struct SaveSheetHost: ViewModifier {
+    @Binding var place: PlaceRef?
+    let lists: UserListsModel
+    let onClose: () -> Void
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $place, onDismiss: onClose) { shown in
+            SaveToListSheet(placeName: shown.name, placeId: shown.placeId, lat: shown.latitude, lng: shown.longitude,
+                            isPresented: Binding(get: { place != nil }, set: { if !$0 { place = nil } }), lists: lists)
+        }
+    }
+}
+
+/// Save, the same from every screen that shows a place: your lists, then a new one, with Want to try
+/// first for a place that's already on it. A tap saves (a tick, and the haptic); another takes it off. A screen that already has
 /// the lists passes its own, so what changes here shows there at once.
 struct SaveToListSheet: View {
     let placeName: String
@@ -2124,7 +2148,7 @@ struct SaveToListSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                saveRow(PlacePage.wantToTry, isOn: savedRow != nil) { toggleWantToTry() }
+                if let savedRow { saveRow(PlacePage.wantToTry, isOn: true) { takeOffWantToTry(savedRow) } }
                 listRows
                 HStack {
                     TextField("New list", text: $newName).font(Theme.body)
@@ -2211,32 +2235,14 @@ struct SaveToListSheet: View {
         }
     }
 
-    private func toggleWantToTry() {
+    private func takeOffWantToTry(_ row: SBWantToTry) {
         run {
-            if let row = savedRow {
-                // Taking it off here would lose what was written on it.
-                guard (row.note ?? "").isEmpty else {
-                    message = PlacePage.hasNoteLine
-                    return
-                }
-                if let error = await wantToTry.delete(row) { failure = "Couldn't take it off. \(error)" }
+            // Taking it off here would lose what was written on it.
+            guard (row.note ?? "").isEmpty else {
+                message = PlacePage.hasNoteLine
                 return
             }
-            let draft = WantToTryDraft(placeName: placeName, placeId: placeId, lat: lat, lng: lng,
-                                       sourceNightId: sourceNightId)
-            switch await wantToTry.add(draft) {
-            case .added:
-                saved(to: PlacePage.wantToTry)
-            case .alreadyOpen(let row):
-                // The server keeps one open place per name: this can be the other bar called that.
-                if UserLists.nightId(sourceNightId) != nil || PlaceMatch.same(place, row.placeRef) {
-                    saved(to: PlacePage.wantToTry)
-                } else {
-                    failure = PlacePage.otherPlaceLine(placeName)
-                }
-            case .failed(let error):
-                failure = "\(placeName) wasn't saved. \(error)"
-            }
+            if let error = await wantToTry.delete(row) { failure = "Couldn't take it off. \(error)" }
         }
     }
 

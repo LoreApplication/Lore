@@ -151,7 +151,7 @@ The app's second local notification (`EveningNudgeScheduler` in `LoreApp/PushNot
 - **One push a day (`OnePushADay`):** not on a calendar day any other Lore notification went off or is set to; a pending nudge is dropped when a server push arrives while Lore is open. The night's "Out last night?" doesn't also fire the next morning, and a pending one for the same night gives way when the nudge is set.
 - **When it's set:** Lore comes forward or goes to the background (that day), or is woken for a visit with Always location. Same identifier `lore.eveningNudge`, so a newer one replaces it. Only when notifications are already allowed.
 - **Copy:** no place names. Calendar: "Enjoy tonight's plans"; usual night: "Fridays tend to be good to you"; location: "Settled in somewhere good?". Bodies point to the Camera and say Lore finds the photos in the morning.
-- **Mute:** "Turn off photo nudges" on the notification (category `lore.evening`), or Settings → Notifications → Photo nudges (`lore.photoNudges.on`, on by default). Log out drops it.
+- **Mute:** "Turn off photo nudges" on the notification (category `lore.evening`), or Settings → Privacy and notifications → Photo nudges (`lore.photoNudges.on`, on by default). Log out drops it.
 - **Payload:** `{"type": "evening_nudge", "night_date": "yyyy-MM-dd", "trigger": "calendar|usual|location"}`. Tapping it just opens Lore.
 - **Known gap:** a server push sent while Lore is closed, after the nudge was set, can't move it. The planned server-side daily cap (`push_log`) closes that; nothing on the server changes in this PR.
 

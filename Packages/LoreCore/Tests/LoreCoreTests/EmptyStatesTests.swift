@@ -64,7 +64,7 @@ final class EmptyStatesTests: XCTestCase {
         XCTAssertEqual(EmptyStates.profileGallery.action, .logNight)
         XCTAssertEqual(EmptyStates.activity.action, .inviteFriends)
         XCTAssertEqual(EmptyStates.feedInvite.action, .inviteFriends)
-        XCTAssertEqual(EmptyStateAction.logNight.buttonTitle, "Log a night")
+        XCTAssertEqual(EmptyStateAction.logNight.buttonTitle, "Add a night")
         XCTAssertEqual(EmptyStateAction.inviteFriends.buttonTitle, "Invite friends")
     }
 

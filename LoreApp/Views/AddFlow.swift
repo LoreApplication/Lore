@@ -1026,7 +1026,7 @@ struct LogNightView: View {
     private var page: some View {
         LNScreen(hidesActionsWithKeyboard: true) {
             VStack(alignment: .leading, spacing: 0) {
-                LNTopBar(label: "log a night", spoken: isNYE ? NewYearsEvePromptCard.title : "New night out") {
+                LNTopBar(label: "add a night", spoken: isNYE ? NewYearsEvePromptCard.title : EmptyStateAction.logNight.buttonTitle) {
                     LNCircleButton(systemName: "xmark", label: "Close", action: closeTapped)
                 } right: {
                     // As wide as the X, so the label is centred.

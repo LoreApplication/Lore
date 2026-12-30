@@ -56,7 +56,7 @@ enum OverlapUI {
     static func showsAutoLinkSetting(flag: Bool = LaunchFlags.overlappingNights) -> Bool { flag }
 
     /// The line under "You've been added to a night" after an invite link is claimed.
-    static let claimedNightMessage = "It's in your feed. Add your side when you're ready."
+    static let claimedNightMessage = "It's in your feed. Tap \(NightAskRules.wasThere) when you're ready."
 }
 
 extension Notification.Name {

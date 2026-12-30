@@ -261,7 +261,7 @@ struct OrbitNavBar: View {
     }
 
     /// What VoiceOver says for the sun, and the UI tests' identifier (the same as the old +).
-    static let sunLabel = "Log a night"
+    static let sunLabel = "Add a night"
     static let sunIdentifier = "tab.add"
 }
 

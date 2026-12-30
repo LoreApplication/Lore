@@ -3,7 +3,7 @@ import XCTest
 // MARK: - 9. Saving a place and going back to it
 
 final class ListsPlaceJourneyTests: SimTestCase {
-    /// Lists > Want to try: save a place, open it, see a friend's night there and that it's saved,
+    /// Lists > Want to try: open a place saved earlier (`FakeServerSeed`), see a friend's night there and that it's saved,
     /// then back to the list and to Lists, where its picture opens the same page.
     func testASavedPlaceOpensItsPageAndGoesBack() {
         launch("regular")
@@ -12,11 +12,8 @@ final class ListsPlaceJourneyTests: SimTestCase {
         tap(button("lists.wantToTry"), "the Want to try card")
 
         // In Maya's headline night (FakeSeed.addHeadline).
-        type("Corner Bar", into: field("Search or type a name…"))
-        tap(button("Add to list"))
         let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Corner Bar, Place")).firstMatch
         wait(tile, "Corner Bar on Want to try")
-        dismissKeyboard()
         tap(tile, "Corner Bar on Want to try")
 
         wait(app.navigationBars["Place"], "the place page")

@@ -253,8 +253,8 @@ public enum FirstSteps {
 
 // MARK: - One card at a time
 
-/// The cards that ask for something at the top of the feed, most pressing first. Only the first
-/// one that's waiting shows.
+/// The cards above the feed's nights, most pressing first. Only the first one that's waiting shows,
+/// so there's never more than one (Noah, Dec 30 2026).
 public enum FeedTopCard: CaseIterable, Sendable {
     /// January 1's "Log your New Year's Eve".
     case newYears
@@ -262,9 +262,15 @@ public enum FeedTopCard: CaseIterable, Sendable {
     case joined
     /// "Were you out?" and the friends-went-out card.
     case lastNight
+    /// The feed's first-open tip (`FirstTip`). It only comes up when it may (`FirstTips.feedIsFree`).
+    case tip
     /// "Out last night?", or the invitation to log a first night (`LogNightCard`).
     case logNight
     case guide
+    /// Last week's recap, or somewhere to go this week.
+    case week
+    /// Find friends and invite them.
+    case invite
 
     public static func pick(_ waiting: Set<FeedTopCard>) -> FeedTopCard? {
         allCases.first { waiting.contains($0) }
@@ -343,7 +349,7 @@ public enum FirstStepsCopy {
     public static func person(hasNight: Bool, hasSomeone: Bool) -> (line: String, action: String) {
         findsFriends(hasNight: hasNight, hasSomeone: hasSomeone)
             ? ("The people you go out with show up here.", yes(.people))
-            : ("Log a night and add who was there.", EmptyStateAction.logNight.buttonTitle)
+            : ("Add a night and who was there.", EmptyStateAction.logNight.buttonTitle)
     }
 
     /// Whether that button finds friends. If not, it logs a night, and a star finds friends.

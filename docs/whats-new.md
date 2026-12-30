@@ -74,7 +74,7 @@ All five are for everyone, and none waits on a database file. Left out because t
 > • Rankings feel right: up to five face-offs, so your favorite night and bar land where they belong.
 > • Past nights are easier: swipe off a place, tap a photo to leave it out, and name the night yourself.
 > • Lore on your Home Screen, with one of your best nights and what's coming up.
-> • Works with no signal: log a night in a basement bar and it saves when you're back.
+> • Works with no signal: add a night in a basement bar and it saves when you're back.
 > • Smoother all over: the feed holds still while it loads.
 > • Lots of small fixes.
 

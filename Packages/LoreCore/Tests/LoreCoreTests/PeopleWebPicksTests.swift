@@ -517,7 +517,7 @@ final class PeopleWebPicksTests: XCTestCase {
         XCTAssertEqual(PeopleSharedCopy.andList(["Ben", "Jake", "Ava"]), "Ben, Jake and Ava")
         XCTAssertEqual(PeopleSharedCopy.andList(["Ben", "Jake", "Ava", "Eli", " "]), "Ben, Jake, Ava and more")
         XCTAssertEqual(PeopleSharedCopy.zeroBody(friendFirstName: "Dana"), "Your nights with Dana will show up here.")
-        XCTAssertEqual(PeopleSharedCopy.logWith(friendFirstName: "Dana"), "Log a night with Dana")
+        XCTAssertEqual(PeopleSharedCopy.logWith(friendFirstName: "Dana"), "Add a night with Dana")
         XCTAssertEqual(PeopleSharedCopy.firstWith(friendFirstName: "Jules", date: "2026-12-19"), "Dec 19 · your first with Jules")
         XCTAssertEqual(PeopleSharedCopy.firstWith(friendFirstName: "Jules", date: nil), "your first with Jules")
         XCTAssertEqual(PeopleSharedCopy.accessibilityLabel(lore("Ben", 6), friendFirstName: "Sam", apart: false),

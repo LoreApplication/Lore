@@ -506,7 +506,7 @@ public enum ClipCopy {
     public static func addedTitle(owner: String) -> String {
         owner.isEmpty ? "You were added to this night" : "\(owner) added you to this night"
     }
-    public static let addedDetail = "add your take · no app needed"
+    public static let addedDetail = "say how it was · no app needed"
     public static let sharedTitle = "Were you here?"
     public static func sharedDetail(owner: String) -> String {
         owner.isEmpty ? "shared with you" : "\(owner.lowercased()) shared this night"

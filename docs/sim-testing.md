@@ -97,11 +97,11 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
    panel to the whole screen, scroll its list, pull it back down with one finger, then the handle
    and the Map button. A second journey opens the search and checks the nav bar stays behind the
    keyboard. Nightly, or by name with Run workflow.
-10. **Saving a place** (`ListsPlaceJourneyTests.swift`): Lists → Want to try, saves a place, opens its
+10. **Saving a place** (`ListsPlaceJourneyTests.swift`): Lists → Want to try, opens a saved place's
    page (a friend's night there, Apple Maps, Saved), goes back, and opens it again from Lists.
    Then the map: opens it, taps the #1 pin, opens that place and folds the map back.
 11. **New Year's** (`NewYearsJourneyTests.swift`): joining on December 31 at 8 PM ends on the tabs;
-   joining on January 1 with every permission refused ends on "Log your New Year's Eve"; opening Lore on
+   joining on January 1 with every permission refused ends on "Add your New Year's Eve"; opening Lore on
    January 1 opens it by itself, five stops across midnight (one with no place) and six friends (two on
    Lore) go all the way to Profile; and when a friend already built the night, theirs opens instead.
    The clock is `-LoreNewYearsNow` (the year is 2028, so a run on a real January 1 is the same).

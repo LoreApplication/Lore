@@ -66,10 +66,10 @@ final class WeekRhythmAppTests: XCTestCase {
         guard case .night = plan.items[i - 1] else { return XCTFail("\(plan.items[i - 1])") }
     }
 
-    func testAQuietMondayOffersAddItAndTheTrend() throws {
+    func testAQuietMondayShowsTheFriendsWeekAndTheTrend() throws {
         let plan = feedPlan("mon", quiet: true)
         let recap = try XCTUnwrap(plan.recap)
-        XCTAssertTrue(recap.showsAddRow)
+        XCTAssertFalse(recap.hasYourNight)
         XCTAssertEqual(recap.title, "Last week")
         XCTAssertEqual(recap.line, "Ava, Ben, Sam and Jake posted eight nights.")
         XCTAssertEqual(plan.dayRow?.title, "The Lower East Side was up")
@@ -116,17 +116,21 @@ final class WeekRhythmAppTests: XCTestCase {
 
     // MARK: - Saved places, dots, the seen store and the draft
 
-    func testSavingAndRemovingAPlaceOffline() async {
+    func testSavedPlacesAreTheBookmarksAndTheDots() {
         let saved = WeekSavedPlaces(rows: WeekShots.savedRows("sat"), live: false)
         XCTAssertEqual(saved.dots.count, 9)
         XCTAssertTrue(saved.keys.contains("bar pisellino"))
-        let removed = await saved.toggle(name: "Bar Pisellino")
-        XCTAssertEqual(removed, "Removed from Want to try")
-        XCTAssertFalse(saved.keys.contains("bar pisellino"))
-        let added = await saved.toggle(name: "Smalls", latitude: 40.7344, longitude: -74.0027)
-        XCTAssertEqual(added, "Saved Smalls to Want to try")
-        XCTAssertTrue(saved.keys.contains("smalls"))
-        XCTAssertTrue(saved.dots.contains { $0.name == "Smalls" })
+        XCTAssertTrue(saved.dots.contains { $0.name == "Bar Pisellino" })
+    }
+
+    /// A bookmark is filled for a place on any of your lists. A saved night titled like a bar isn't that bar.
+    func testAPlaceOnAListFillsItsBookmark() {
+        let lists = UserListsModel()
+        lists.items = [("Smalls", nil), ("Dante", "f1f1f1f1-0000-4000-8000-000000000009")].map { name, night in
+            SBListItem(id: UUID().uuidString, listId: "l", userId: "me", placeName: name, placeId: nil, lat: nil, lng: nil,
+                       sourceNightId: night, createdAt: "2026-12-19T12:00:00Z")
+        }
+        XCTAssertEqual(lists.placeKeys, [WeekPlace.key("Smalls")])
     }
 
     func testTheSeenStoreKeepsTheLatestAndLowercases() {
@@ -252,7 +256,6 @@ final class WeekRhythmAppTests: XCTestCase {
                                                   line: "Joe's Pub, then Jake's favorite, Amor y Amargo", photos: [nil, nil],
                                                   action: {}).frame(width: 369), size: size).height, 76)
             XCTAssertGreaterThan(fits(WeekCaughtUp(onExplore: {}).frame(width: 345), size: size).height, 46 + 56)
-            XCTAssertGreaterThan(fits(WeekAddRow(meName: "you", onAdd: {}).frame(width: 369), size: size).height, 44)
         }
     }
 

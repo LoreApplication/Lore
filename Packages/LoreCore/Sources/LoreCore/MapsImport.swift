@@ -430,7 +430,6 @@ public enum MapsImportCopy {
     public static let cardText = "Move your Google Maps saves into Want to try. It only takes a few minutes."
     public static let cardAction = "Import from Google Maps"
     public static let cardAppleLine = "On Apple Maps? Share any place and pick Lore."
-    public static let cardDismissed = "Got it. You can import later in Settings."
 
     // The import sheet.
     public static let sheetTitle = "Bring your Google Maps saves"
@@ -453,7 +452,7 @@ public enum MapsImportCopy {
     public static let pasteNotALink = "That isn't a Maps link. Copy the place's link in Maps and try again."
     public static let openTakeout = "Open Google Takeout"
     public static let chooseDownload = "Choose the download"
-    public static let settingsRow = "Import from Maps"
+    public static let linkTitle = "Import from Maps"
 
     // Matching and the result.
     public static let matching = "Matching your spots"

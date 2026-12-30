@@ -22,7 +22,7 @@ final class LastNightReminderSchedulerTests: XCTestCase {
             now: local(2026, 12, 4, 21), calendar: calendar, loggedNightDates: []))
         XCTAssertEqual(request.identifier, "lore.lastNightReminder")
         XCTAssertEqual(request.content.title, "Out last night?")
-        XCTAssertEqual(request.content.body, "Log it while it's fresh.")
+        XCTAssertEqual(request.content.body, "Add it while it's fresh.")
         let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
         XCTAssertFalse(trigger.repeats)
         XCTAssertEqual(trigger.dateComponents.year, 2026)

@@ -68,11 +68,11 @@ public func newYearsEveToOpenOn(now: Date, calendar: Calendar, libraryLoaded: Bo
 /// The card's words. January 1 it's last night; later in the week it's a question about it.
 public enum NewYearsEvePromptCopy {
     public static let overline = "DEC 31"
-    public static let title = "Log your New Year's Eve"
+    public static let title = "Add your New Year's Eve"
     public static let laterTitle = "What did you do on New Year's?"
     public static let message = "Big night or a quiet one, it's a story."
-    public static let logAction = "Log it"
-    public static let regularAction = "Log a regular night instead"
+    public static let logAction = "Add it"
+    public static let regularAction = "Add another night instead"
 
     public static func title(now: Date, calendar: Calendar) -> String {
         newYearsEveLastNight(now: now, calendar: calendar) == nil ? laterTitle : title

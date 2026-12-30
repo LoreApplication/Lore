@@ -198,7 +198,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
                 continue
             }
             if names.contains("rank.bucket.loved") || names.contains("rank.compare.new") || names.contains("reveal.done") { break }
-            if text(containing: "New night out").exists { break }
+            if button("log.addAStop").exists { break }
             handleSystemAlerts()
             Thread.sleep(forTimeInterval: 1)
         }
@@ -207,9 +207,9 @@ final class InvitedFriendJourneyTests: SimTestCase {
         let ranking = names.contains("rank.bucket.loved") || names.contains("rank.compare.new") || names.contains("reveal.done")
         guard ranking else {
             describeScreen("after I was there")
-            let blank = text(containing: "New night out").exists
+            let blank = button("log.addAStop").exists
             let problem = blank
-                ? "I was there opened an empty New night out, not ranking \(Self.nightTitle)"
+                ? "I was there opened an empty night, not ranking \(Self.nightTitle)"
                 : "I was there didn't lead to ranking \(Self.nightTitle) within 30 s"
             log("FINDING: \(problem)")
             return problem
@@ -319,7 +319,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
 
     /// There, with its middle on the screen. Not `isHittable`: XCTest fails the test outright
     /// when it can't work out an element's activation point (a button on another tab, say: the
-    /// new account's empty Profile has its own "Log last night →").
+    /// new account's empty Profile has its own "Add a night").
     private func isUsable(_ element: XCUIElement) -> Bool {
         guard element.exists else { return false }
         let f = element.frame
@@ -387,7 +387,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
             }
             let close = button("Close")
             if isUsable(close) {
-                tap(close, "Close (\(text(containing: "New night out").exists ? "New night out" : "first-run step"))")
+                tap(close, "Close (\(button("log.addAStop").exists ? "the page to add a night" : "first-run step"))")
                 Thread.sleep(forTimeInterval: 1)
                 continue
             }

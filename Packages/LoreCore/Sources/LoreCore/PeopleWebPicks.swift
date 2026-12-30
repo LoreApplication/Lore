@@ -544,7 +544,7 @@ public enum PeopleSharedCopy {
     }
 
     /// The button with no nights yet: opens Log with them already tagged.
-    public static func logWith(friendFirstName: String) -> String { "Log a night with \(friendFirstName)" }
+    public static func logWith(friendFirstName: String) -> String { "Add a night with \(friendFirstName)" }
 
     /// Your one night: "Dec 19 · your first with Jules".
     public static func firstWith(friendFirstName: String, date: String?) -> String {

@@ -10,7 +10,7 @@ enum Onboarding {
 
 struct OnboardingView: View {
     @Binding var isPresented: Bool
-    /// Runs before the screen closes when the person picks "Log last night →".
+    /// Runs before the screen closes when the person picks EmptyStateAction.logNight.buttonTitle.
     /// The presenter opens the add flow (prefilled to yesterday) once this cover is gone.
     var onLogLastNight: () -> Void = {}
     /// Runs when Find friends closes, to go on to the past-nights step (`ImportNightsView`). The
@@ -19,8 +19,8 @@ struct OnboardingView: View {
     @State private var showFindFriends = false
 
     static let headline = "Your nights out, ranked"
-    static let subhead = "Log where you went. Rank it against your other nights. See where friends go."
-    static let primaryAction = "Log last night →"
+    static let subhead = "Add where you went. Rank it against your other nights. See where friends go."
+    static let primaryAction = EmptyStateAction.logNight.buttonTitle
     static let friendsAction = "Find friends first"
 
     var body: some View {
@@ -49,7 +49,7 @@ struct OnboardingView: View {
                     .padding(.top, Theme.spaceMD).padding(.bottom, Theme.spaceXL)
 
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                    OnboardingRow(icon: "plus", title: "Log it the morning after",
+                    OnboardingRow(icon: "plus", title: "Add it the morning after",
                                   detail: "Who you were with and where you stopped.")
                     OnboardingRow(icon: "sparkle", title: "Rank it, don't rate it",
                                   detail: "Give your gut take, then pick between two nights.")

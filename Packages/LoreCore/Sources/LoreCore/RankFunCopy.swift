@@ -109,7 +109,7 @@ public enum RankFunCopy {
         (p.total <= 1 ? "first in your " : "in your ") + places(p.category)
     }
 
-    public static let sharpen = "We'll sharpen this as you log more"
+    public static let sharpen = "We'll sharpen this as you add more"
 
     /// In place of the scores card, on the first reveal only.
     public static let firstLogNext = "Your next night gets ranked against this one."

@@ -14,7 +14,7 @@ struct MorningDebriefView: View {
     /// "The night writes itself": last night drafted from the phone's visits and photos. When
     /// set, the debrief shows the draft instead of a recap.
     var draft: AutoDraftModel? = nil
-    /// "Rank it →" (the flow opens on ranking) or "Log another night" (New night out, empty).
+    /// "Rank it →" (the flow opens on ranking) or "Add another night" (New night out, empty).
     var onOpenDraft: (FlowState) -> Void = { _ in }
     /// The draft came to nothing: the debrief has closed.
     var onNothing: () -> Void = {}
@@ -1807,7 +1807,7 @@ final class ResumeOnce: @unchecked Sendable {
 /// The morning draft in the debrief: drafting, then the night to check and edit in one place: its name,
 /// its stops ("Change", "Were you here?"), "Add a place", its photos, the permission row when one
 /// would help (`PermissionNudgeRule`) and "Only me". Then "Rank it →" goes straight to ranking, so the
-/// rank is part of the post. "Log another night" is for when last night isn't the one to log. With
+/// rank is part of the post. "Add another night" is for when last night isn't the one to log. With
 /// nothing to offer it says so to `onNothing`, and never asks about the night itself.
 struct NightDraftCard: View {
     @ObservedObject var draft: AutoDraftModel
@@ -1827,8 +1827,8 @@ struct NightDraftCard: View {
     static var privacyNote: String { "Drafted on your phone. Nothing is shared until you post." }
     /// A non-breaking space, so at XL the arrow never wraps onto a line of its own.
     static var rankAction: String { "Rank it\u{00A0}→" }
-    static var anotherAction: String { "Log another night" }
-    /// The gap between "Not a night out" and "Log another night" when they stack at accessibility
+    static var anotherAction: String { "Add another night" }
+    /// The gap between "Not a night out" and "Add another night" when they stack at accessibility
     /// sizes (it was 0, and the two read as one block).
     static var stackedActionSpacing: CGFloat { Theme.spaceMD }
 

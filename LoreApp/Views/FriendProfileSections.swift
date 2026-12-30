@@ -571,7 +571,7 @@ struct FriendNightRow: View {
             row
                 .onTapGesture { open(source) }
                 .accessibilityAddTraits(.isButton)
-                .accessibilityHint(ranked ? "Compares your ranks" : "I was there. Adds your side of it")
+                .accessibilityHint(ranked ? "Compares your ranks" : "I was there. Adds it to your nights")
                 .contextMenu {
                     tryButton
                     Button { open(source) } label: {

@@ -565,7 +565,7 @@ Lore sounds like a friend with good taste going over last night with you: warm, 
 | spot | venue, location | A place in your all-time rankings |
 | place | venue, business | The real-world thing you search for, before it is a stop or a spot: "Search a place…", "Each stop is a place." |
 | highlight | favorite, best | The starred stop: "Star the one that made the night." |
-| log | post, create, submit | "Log last night", "Nights logged" |
+| add a night (your own); I was there (a friend's); rank it | log, post, create, submit, add your side | "Add a night", "I was there", "Rank it". "Logged" stays for counts: "Nights logged" |
 | rank, ranked | rate, rated, review | There are no ratings, only rankings. |
 | with Maya | and Maya, w/ Maya | Always "with" |
 | Log in / Sign up / Log out | Sign in, Register, Sign out | Two words as verbs |
@@ -577,7 +577,7 @@ The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It wa
 
 | Style | Where | Examples |
 |---|---|---|
-| Sentence case | Buttons, field labels, sheet titles, step titles, taglines. This is the default for everything. | "Save changes", "Phone (optional)", "Edit night", "New night out", "See it in your rankings" |
+| Sentence case | Buttons, field labels, sheet titles, step titles, taglines. This is the default for everything. | "Save changes", "Phone (optional)", "Edit night", "Add a night", "See it in your rankings" |
 | ALL CAPS | Overline labels only, in `caption` bold or semibold, `textSecondary` (`onAccent` on the throwback card) | "THIS MONTH", "ON THIS DAY", "WHERE YOU GO", "THE STOPS", "3 NIGHTS" |
 | lowercase | Tiny inline status tags and rank-context fragments | "new", "suggested", "vs", "a standout night", "your nights, ranked" |
 | Title Case | Nowhere new. "Find Friends" is the one outlier on `main`; new strings use sentence case. | |
@@ -611,7 +611,7 @@ The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It wa
 
 **Headlines** name the moment, not the feature.
 
-> "New night out" · "The itinerary" · "How did it stack up?" · "Good morning, noah"
+> "Add a night" · "The itinerary" · "How did it stack up?" · "Good morning, noah"
 
 **Subtitles** give the one instruction that matters.
 
@@ -662,7 +662,7 @@ The shape is "Couldn't *verb* *thing*." plus a next step. The fallback is "Somet
 | Instead of | Write |
 |---|---|
 | "Submit" | "Save changes" |
-| "Create New Evening" | "New night out" |
+| "Create New Evening" | "Add a night" |
 | "Oops! Something went wrong!" | "Couldn't save your night. Try again." |
 | "No Data Available" | "No stops yet. Add where the night took you." |
 | "Rate this venue" | "Your gut take?" |

@@ -488,7 +488,7 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(r.stopTaps["dante"], 2, "1 gut take + 1 face-off")
         if let p = p { XCTAssertEqual(RankFunCopy.rankText(p), "~#16") }
         XCTAssertTrue(r.anyEstimated)
-        XCTAssertEqual(RankFunCopy.sharpen, "We'll sharpen this as you log more")
+        XCTAssertEqual(RankFunCopy.sharpen, "We'll sharpen this as you add more")
         // No other nights: the night is placed without a question.
         XCTAssertTrue(r.isDone)
         XCTAssertEqual(r.night?.position, 1)

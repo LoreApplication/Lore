@@ -3389,13 +3389,11 @@ struct RootView: View {
                              explore.open(route)
                              tapTab(.explore)
                          },
-                         onAddWeekend: { openAddFlowForLastNight() },
                          weekNumbers: {
                              lastWeekNumbers.value(for: "\(model.dbRevision)|\(currentNightDate(now: Date(), calendar: .current))") {
                                  model.weekNumbers()
                              }
                          },
-                         onToast: { showFeedToast($0) },
                          onFollowing: { skyFollowing = $0 })
                     .id(feedIdentity)
             }

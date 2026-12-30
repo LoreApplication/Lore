@@ -386,7 +386,7 @@ final class AutoDraftTests: XCTestCase {
                                   onNothing: { told += 1 })
         try ScreenElements.read(card) { elements in
             let labels = ScreenElements.labels(elements)
-            XCTAssertFalse(labels.contains { $0.contains("Log last night") || $0.contains("Nothing to log") }, "\(labels)")
+            XCTAssertFalse(labels.contains { $0.contains("Add a night") || $0.contains("Nothing to log") }, "\(labels)")
         }
         XCTAssertGreaterThan(told, 0)
     }

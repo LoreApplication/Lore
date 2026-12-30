@@ -16,7 +16,7 @@ final class GetStartedTests: XCTestCase {
         XCTAssertEqual(s.map(\.kind), [.account, .firstNight, .follow, .rank])
         XCTAssertEqual(s.map(\.done), [true, false, false, false])
         XCTAssertEqual(s.map(\.title),
-                       ["Make your account", "Log your first night", "Follow 3 friends", "Rank \(unlockAt) nights"])
+                       ["Make your account", "Add your first night", "Follow 3 friends", "Rank \(unlockAt) nights"])
         XCTAssertEqual(s.map(\.detail), [nil, "It becomes your #1", nil, "Then your scores show up"])
         XCTAssertEqual(s.map(\.progressLabel), [nil, nil, "0 of 3", "0 of \(unlockAt)"])
         XCTAssertEqual(getStartedDoneCount(s), 1)

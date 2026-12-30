@@ -99,11 +99,11 @@ public enum NightTakes {
 
     // MARK: Words
 
-    /// "Sam and Ava ranked this night. Add your take to see theirs."
+    /// "Sam and Ava ranked this night. Say how it was to see theirs."
     public static func waiting(_ names: [String]) -> String? {
         let shown = names.count > 3 ? Array(names.prefix(2)) : names
         return NightLink.list(NightLink.People(names: shown, others: names.count - shown.count)).map {
-            "\($0) ranked this night. Add your take to see theirs."
+            "\($0) ranked this night. Say how it was to see theirs."
         }
     }
 
@@ -115,7 +115,7 @@ public enum NightTakes {
     /// Before `night_takes` is on the server.
     public static let ownNote = "One tap saves it. You can rank the night later."
     public static let failed = "Couldn't save that. Try again."
-    public static let refused = "Couldn't add your side to this night."
+    public static let refused = "Couldn't add that to this night."
 
     // The morning after.
     /// "Noah added you to last night"

@@ -42,8 +42,9 @@ extension SimTestCase {
 
     /// "+" to New night out, always, with nothing before it.
     func openNewNight() {
-        tap(button("tab.add"), "+ Log a night")
-        wait(text(containing: "New night out"), "New night out")
+        tap(button("tab.add"), "Add a night")
+        // Not its title: the + button says the same words.
+        wait(button("log.addAStop"), "the page to add a night")
     }
 
     /// Picks `count` photos for the `index`th stop with the system photo picker (no library
@@ -320,7 +321,7 @@ final class NewUserFirstNightTests: SimTestCase {
         tap(button("tab.feed"), "Feed")
         tap(button("tab.add"), "+")
 
-        wait(text(containing: "New night out"), "New night out")
+        wait(button("log.addAStop"), "the page to add a night")
         wait(text(containing: "Which night comes to mind?"), "a first night can be any night")
         addStop("Taco Spot")
         type("First night out", into: field("night.name"))

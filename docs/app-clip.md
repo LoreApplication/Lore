@@ -113,16 +113,16 @@ On the app's version page, under **App Clip**, once a build with the clip is upl
 
 1. **Default App Clip experience**
    - **Header image: 1800 × 1200 px** (3:2), PNG or JPEG, no transparency, no text. Use Lore's sky with no words (the mockup's card, screen 13): it's set once per experience, not per night, so it can't be a night's photo. The night's photo and name come through the link preview instead.
-   - **Subtitle:** `Add your take on this night` (at most 56 characters).
+   - **Subtitle:** `Say how this night was` (at most 56 characters).
    - **Action:** Open.
 2. **Advanced App Clip experience** (Messages and Safari need this for these URLs): App Clip → **Edit Advanced Experiences** → **Add**:
    - **App Clip experience URL:** `https://loreapplication.github.io/Lore/invite` (a prefix: it covers `invite.html`, `invite`, `invite/` and every query string).
-   - **Title:** `Lore` (at most 30 characters). **Subtitle:** `Add your take on this night`. **Header image:** the same 1800 × 1200 image. **Action:** Open.
+   - **Title:** `Lore` (at most 30 characters). **Subtitle:** `Say how this night was`. **Header image:** the same 1800 × 1200 image. **Action:** Open.
    - Not tied to a place (no location, no business). Language: English.
    - It shows as valid only once the site file above has the `appclips` key.
 3. The clip goes live with that app version.
 
-Before that, test on a phone: install a development build, then **Settings → Developer → Local Experiences → Register Local Experience** with the URL prefix `https://loreapplication.github.io/Lore/invite`, bundle ID `com.noahbutler.LoreApp.Clip`, title `Lore`, subtitle `Add your take on this night`, action Open. Opening such a link in Messages then shows the card. In Xcode, the **LoreClip** scheme has a `_XCAppClipURL` environment variable (off) to launch the clip with a link. TestFlight can also run App Clip invocations for testers.
+Before that, test on a phone: install a development build, then **Settings → Developer → Local Experiences → Register Local Experience** with the URL prefix `https://loreapplication.github.io/Lore/invite`, bundle ID `com.noahbutler.LoreApp.Clip`, title `Lore`, subtitle `Say how this night was`, action Open. Opening such a link in Messages then shows the card. In Xcode, the **LoreClip** scheme has a `_XCAppClipURL` environment variable (off) to launch the clip with a link. TestFlight can also run App Clip invocations for testers.
 
 ## Size
 

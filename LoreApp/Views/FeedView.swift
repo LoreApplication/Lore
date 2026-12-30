@@ -84,6 +84,9 @@ struct FeedView: View {
     @ObservedObject private var seenAgain = SeenAgainStore.shared
     @State private var countsLoading = false
     @StateObject private var weekSaved = WeekSavedPlaces()
+    /// Your lists, for the bookmarks on Lore's picks, and the place being saved to one.
+    @StateObject private var userLists = UserListsModel()
+    @State private var savingPlace: PlaceRef?
     @State private var weekShare: FeedPost? = nil
     /// Today's plan, made again only when something it's made from is different.
     @State private var lastWeekPlan = LastAnswer<WeekFeedInputs, WeekFeedPlan>()
@@ -107,12 +110,8 @@ struct FeedView: View {
     var onOpenPlace: (WeekPlace) -> Void = { _ in }
     /// Opens Explore on a whole night (the trending one).
     var onOpenRoute: (ExploreRoute) -> Void = { _ in }
-    /// The recap's "Out last week? Add it": opens Log, set to last night.
-    var onAddWeekend: () -> Void = {}
     /// Your last week in numbers, for the recap's sheet. Nil when you logged nothing.
     var weekNumbers: () -> WeekNumbers? = { nil }
-    /// One line over the feed for a moment: a pick saved or taken off, or why it wasn't.
-    var onToast: (String) -> Void = { _ in }
     /// How many people you follow, each time the feed loads: the star trails behind the tabs.
     var onFollowing: (Int) -> Void = { _ in }
 
@@ -132,9 +131,7 @@ struct FeedView: View {
          onCloseLogCard: @escaping (LogNightCard) -> Void = { _ in },
          onOpenExplore: @escaping () -> Void = {}, onOpenPlace: @escaping (WeekPlace) -> Void = { _ in },
          onOpenRoute: @escaping (ExploreRoute) -> Void = { _ in },
-         onAddWeekend: @escaping () -> Void = {},
          weekNumbers: @escaping () -> WeekNumbers? = { nil },
-         onToast: @escaping (String) -> Void = { _ in },
          onFollowing: @escaping (Int) -> Void = { _ in }) {
         self.showScores = showScores
         self.visit = visit
@@ -146,9 +143,7 @@ struct FeedView: View {
         self.onOpenExplore = onOpenExplore
         self.onOpenPlace = onOpenPlace
         self.onOpenRoute = onOpenRoute
-        self.onAddWeekend = onAddWeekend
         self.weekNumbers = weekNumbers
-        self.onToast = onToast
         self.onFollowing = onFollowing
     }
 
@@ -192,38 +187,32 @@ struct FeedView: View {
         // The week's rhythm: what leads today, and the feed's order to its end.
         let today: WeekFeedPlan? = LaunchFlags.weekRhythm ? weekPlan : nil
         let week = showsFirstRun ? nil : today
+        let top = topCard(today)
         VStack(spacing: Theme.spaceMD) {
             if showsRefresh {
                 LineLoader().frame(maxWidth: .infinity).padding(.vertical, 4)
             }
-            FirstTipSlot(.feed)
+            // One card at most. New Year's is RootView's, over the feed.
+            switch top {
             // Only you see this, about your own nights, and only you decide.
-            if topCard == .joined { JoinedLinkCards(offers: joinedOffers, onAnswer: onAnswerJoined) }
-            if topCard == .logNight, !tipIsUp, let logCard {
-                LogNightCardView(card: logCard, onLog: { onLogCard(logCard) }, onClose: { onCloseLogCard(logCard) })
-                    .transition(.opacity)
+            case .joined: JoinedLinkCards(offers: joinedOffers, onAnswer: onAnswerJoined)
+            // "Were you out?" or the friends-went-out card.
+            case .lastNight: leadCard
+            case .tip: FirstTipSlot(.feed)
+            case .logNight:
+                if let logCard {
+                    LogNightCardView(card: logCard, onLog: { onLogCard(logCard) }, onClose: { onCloseLogCard(logCard) })
+                        .transition(.opacity)
+                }
+            case .week: if let today { weekLead(today) }
+            case .invite: if !showsFirstRun { inviteButtons }
+            // The guide's is in `FirstStepsFeed`.
+            case .guide, .newYears, nil: EmptyView()
             }
-            FirstStepsFeed(showsGuide: topCard == .guide && !tipIsUp, showsNight: emptyState != .none,
+            // The outline is where your first night goes, so it stays with a card above it.
+            FirstStepsFeed(showsGuide: top == .guide, showsNight: emptyState != .none,
                            suggested: suggested, following: followingSuggested)
-            if showsFirstRun {
-                // Your own nights make a recap before you follow anyone.
-                if let today, today.recap?.hasYourNight == true { weekLead(today) }
-                firstRun(today)
-            } else if !isLoading {
-                // All of the page fades in together: Invite used to be there first, then the lead
-                // came in over it and pushed it down.
-                // The week's lead: last week's recap from Monday, a plan from a saved place later.
-                if let week { weekLead(week) }
-                // "Were you out?" or the friends-went-out card, at the very top.
-                if topCard == .lastNight { leadCard }
-
-                // Inviting is an ask too: it waits until no card above is asking.
-                if topCard == nil, !tipIsUp { inviteAndFindFriends }
-
-                // "People you might know" lives in Find Friends now (round 3, #214), not in the
-                // feed. Only the flag-gated hint layout (`FeatureFlags.hintCards`, off) places it
-                // among the nights.
-            }
+            if showsFirstRun { firstRun(today, top: top) }
 
             if isLoading {
                 ScreenLoading(screen: .nights, padding: 110)
@@ -320,6 +309,7 @@ struct FeedView: View {
             try? await Task.sleep(nanoseconds: UInt64((FeedExtras.patience + 0.1) * 1_000_000_000))
             if !Task.isCancelled { settleMix() }
         }
+        .modifier(SaveSheetHost(place: $savingPlace, lists: userLists, onClose: { Task { await weekSaved.refresh() } }))
         .sheet(isPresented: $showWeekNumbers) {
             if let week = weekNumbers() {
                 WeeklyRecapView(recap: week.recap, streak: week.streak, isPresented: $showWeekNumbers, toShare: week.toShare)
@@ -466,8 +456,24 @@ struct FeedView: View {
         #endif
     }
 
-    /// The one card that may ask for something at the top of the feed now.
-    private var topCard: FeedTopCard? { FeedTopCard.pick(waitingCards.union(firstSteps.card == nil ? [] : [.guide])) }
+    /// The one card above the nights.
+    private func topCard(_ plan: WeekFeedPlan?) -> FeedTopCard? {
+        var waiting = waitingCards
+        if firstSteps.card != nil { waiting.insert(.guide) }
+        if tipIsUp { waiting.insert(.tip) }
+        if !isLoading {
+            // Inviting needs a connection, so not over last time's feed. With no friend's night yet it goes
+            // before an idea for the week, and after your own week.
+            if showsFirstRun || !showsSaved { waiting.insert(.invite) }
+            if plan?.recap?.hasYourNight == true || (emptyState == .none && (plan?.recap != nil || plan?.lead != nil)) {
+                waiting.insert(.week)
+            }
+        }
+        return FeedTopCard.pick(waiting)
+    }
+
+    /// What's waiting to ask something, whether the tip is up or not.
+    private var asking: FeedTopCard? { FeedTopCard.pick(waitingCards.union(firstSteps.card == nil ? [] : [.guide])) }
 
     /// The ones that go before the guide.
     private var waitingCards: Set<FeedTopCard> {
@@ -489,14 +495,14 @@ struct FeedView: View {
     }
 
     /// Seen, not only up: the guide behind first run would use up the turn, and the tip would lose its place.
-    private var setupIsUp: Bool { tips.feedInSight && feedMix.isSetupTurn && (tipIsUp || topCard == .guide) }
+    private var setupIsUp: Bool { tips.feedInSight && feedMix.isSetupTurn && (tipIsUp || asking == .guide) }
 
     private var tipIsUp: Bool { tips.showing == .feed }
 
     /// The feed is in, and what's waiting at its top isn't about a real night or person.
     private var tipFits: Bool {
         let isLoaded = !isLoading && loadError == nil && (firstSteps.ready || firstSteps.record.retired)
-        return FirstTips.feedIsFree(isLoaded: isLoaded, topCard: topCard, logCard: logCard)
+        return FirstTips.feedIsFree(isLoaded: isLoaded, topCard: asking, logCard: logCard)
     }
 
     /// The feed is in and the guide has had its say, so the card never comes up only to be replaced.
@@ -505,11 +511,6 @@ struct FeedView: View {
         return logCard.shows(besideGuide: firstSteps.card?.question, record: firstSteps.record,
                              outlineShown: emptyState != .none && firstSteps.isDrawn(.night),
                              now: Date(), calendar: .current)
-    }
-
-    /// Not over last time's feed: inviting needs a connection, and what the refresh brings would push it down.
-    @ViewBuilder private var inviteAndFindFriends: some View {
-        if !showsSaved { inviteButtons }
     }
 
     /// The invite button and Find Friends, once the user follows someone.
@@ -565,20 +566,21 @@ struct FeedView: View {
 
     /// Following nobody: two ways to find friends, and "Invite friends" as the screen's one primary
     /// button. While a card above is asking something, that's the one thing to do, and all of this
-    /// waits.
-    @ViewBuilder private func firstRun(_ plan: WeekFeedPlan?) -> some View {
+    /// waits. Under your week, only people you might know.
+    @ViewBuilder private func firstRun(_ plan: WeekFeedPlan?, top: FeedTopCard?) -> some View {
         // Your first follows, made right here: the page waits for you, not the other way round.
         if followsChanged {
             PrimaryButton(title: "See their nights") { Task { await refresh() } }
         }
-        if topCard == nil, !tipIsUp {
+        if top == .invite {
             FeedFirstRunCard(
                 onSync: { findFriends = .syncContacts },
                 onSearch: { findFriends = .browse })
-            // One extra here too: people you might know, a trending night or Lore's picks.
-            if let plan, let item = feedMix.extra?.item, plan.items.contains(item) { extraRow(item, plan) }
         }
-        if topCard == nil, !tipIsUp {
+        if top == .invite || top == .week, let plan, let item = feedMix.extra?.item, plan.items.contains(item) {
+            extraRow(item, plan)
+        }
+        if top == .invite {
             PrimaryButton(title: "Invite friends", disabled: preparingInvite, busy: preparingInvite) { Task { await prepareInviteAndShare() } }
                 .padding(.top, Theme.spaceSM)
             inviteErrorLine
@@ -1056,38 +1058,33 @@ extension FeedView {
         onOpenPlace(place)
     }
 
-    /// The lead: last week's recap (with "Out last week? Add it" when you logged nothing), or
-    /// Thursday's and Saturday's plan from a saved place. 12 pt from the screen's edge.
+    /// The lead: last week's recap, or Thursday's and Saturday's plan from a saved place. 12 pt from the screen's edge.
     @ViewBuilder fileprivate func weekLead(_ week: WeekFeedPlan) -> some View {
         Group {
             if let recap = week.recap {
-                VStack(spacing: 12) {
-                    // The guide asks about the weekend itself, and another card's question comes first.
-                    if recap.showsAddRow, !firstSteps.isActive, topCard == nil, !tipIsUp { WeekAddRow(meName: "you", onAdd: onAddWeekend) }
-                    WeekRecapCard(recap: recap,
-                                  photos: Dictionary(recap.tiles.map { ($0.id, weekCover($0.id) ?? "") }.filter { !$0.1.isEmpty },
-                                                     uniquingKeysWith: { a, _ in a }),
-                                  onOpen: { n in
-                                      // A tile opens its night, the way the Last night sheet shows one.
-                                      if let post = posts.first(where: { $0.id == n.id }) ?? weekMine.first(where: { $0.id == n.id }) {
-                                          FaceliftHaptics.play(.open)
-                                          lastNight = LastNightRequest(nightDate: post.nightDate ?? n.nightDate, posts: [post])
-                                      }
-                                  },
-                                  onAll: {
+                WeekRecapCard(recap: recap,
+                              photos: Dictionary(recap.tiles.map { ($0.id, weekCover($0.id) ?? "") }.filter { !$0.1.isEmpty },
+                                                 uniquingKeysWith: { a, _ in a }),
+                              onOpen: { n in
+                                  // A tile opens its night, the way the Last night sheet shows one.
+                                  if let post = posts.first(where: { $0.id == n.id }) ?? weekMine.first(where: { $0.id == n.id }) {
                                       FaceliftHaptics.play(.open)
-                                      let ids = Set(week.recap?.tiles.map(\.id) ?? [])
-                                      guard let last = WeekRhythm.recapWeek(at: Date(), calendar: .current) else { return }
-                                      let all = LastNightRequest.weekNights(posts: posts, mine: weekMine, week: last, tiles: ids)
-                                      lastNight = LastNightRequest(nightDate: last.start, posts: all)
-                                  },
-                                  // Your phone's own library counts it: nothing to open until it has loaded.
-                                  onNumbers: recap.hasYourNight && weekNumbers() != nil ? {
-                                      FaceliftHaptics.play(.open)
-                                      showWeekNumbers = true
-                                  } : nil,
-                                  onClose: closeRecap)
-                }
+                                      lastNight = LastNightRequest(nightDate: post.nightDate ?? n.nightDate, posts: [post])
+                                  }
+                              },
+                              onAll: {
+                                  FaceliftHaptics.play(.open)
+                                  let ids = Set(week.recap?.tiles.map(\.id) ?? [])
+                                  guard let last = WeekRhythm.recapWeek(at: Date(), calendar: .current) else { return }
+                                  let all = LastNightRequest.weekNights(posts: posts, mine: weekMine, week: last, tiles: ids)
+                                  lastNight = LastNightRequest(nightDate: last.start, posts: all)
+                              },
+                              // Your phone's own library counts it: nothing to open until it has loaded.
+                              onNumbers: recap.hasYourNight && weekNumbers() != nil ? {
+                                  FaceliftHaptics.play(.open)
+                                  showWeekNumbers = true
+                              } : nil,
+                              onClose: closeRecap)
             } else if let lead = week.lead {
                 WeekLeadRow(kicker: lead.kicker, title: lead.title, line: lead.line, photos: weekPhotos(lead),
                             place: lead.showsStart ? lead.plan?.start : nil,
@@ -1188,13 +1185,9 @@ extension FeedView {
                     let why = week.pickWhy[p.key] ?? WeekCopy.pickLine
                     return WeekShelfPlace(name: p.name, area: p.area, why: why, whyIsPersonal: why != WeekCopy.pickLine,
                                           photoURL: WeekNightIndex.shared.placePhotos[p.key])
-                }, saved: weekSaved.keys, onOpen: { openOnMap($0.place) }, onSave: { place in
-                    Task { @MainActor in
-                        guard let line = await weekSaved.toggle(name: place.name) else { return }
-                        if line == WeekCopy.saveFailedToast || line == WeekCopy.removeFailedToast { FaceliftHaptics.error() }
-                        onToast(line)
-                    }
-                })
+                }, saved: weekSaved.keys.union(userLists.placeKeys), onOpen: { openOnMap($0.place) },
+                   onSave: { savingPlace = PlaceRef(name: $0.name, area: $0.area) })
+                .task { await userLists.refresh() }
                 .padding(.bottom, 6)
             }
             .padding(.horizontal, -Theme.pageEdge)
@@ -1254,7 +1247,7 @@ extension FeedView {
         }, now: Date(), calendar: .current)
         let trending = FeedMix.trending(feedMix.crowd ?? [])
         func state(_ known: Bool, _ has: Bool) -> FeedExtraState { has ? .ready : known ? .nothing : .waiting }
-        feedMix.choose([
+        feedMix.choose(FeedExtras.allowed([
             .setup: setupState,
             .people: feedMix.isResting(me: me) ? .nothing : state(suggestionsKnown, !people.isEmpty),
             .popular: showsFirstRun ? .nothing : state(reactionsKnown, popular != nil),
@@ -1262,7 +1255,7 @@ extension FeedView {
             // Made from your own nights or saved places: not "nothing" before those are in.
             .day: showsFirstRun ? .nothing : state(weekOwn.loaded, plan.dayRow != nil),
             .picks: state(true, !plan.picks.isEmpty),
-        ], items: plan.items, finished: weekPaging.finished, me: me) { kind in
+        ], following: followed.union(followingSuggested).count), items: plan.items, finished: weekPaging.finished, me: me) { kind in
             switch kind {
             case .setup: return .setup
             case .people: return .people(people)

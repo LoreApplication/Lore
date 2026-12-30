@@ -1,7 +1,7 @@
 import SwiftUI
 import LoreCore
 
-// New Year's Eve: the feed's "Log your New Year's Eve" card and the "Our NYE, ranked" card.
+// New Year's Eve: the feed's "Add your New Year's Eve" card and the "Our NYE, ranked" card.
 // When each shows, and what it says, is decided in LoreCore (NewYearsEve.swift).
 
 // MARK: - The card

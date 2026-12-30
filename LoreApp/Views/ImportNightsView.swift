@@ -360,7 +360,7 @@ struct ImportNightsView: View {
         case 0:
             lines.append(hasSkipped ? "No more past nights to suggest."
                 : "Lore looked through \(lookbackLabel(months: NightImportConfig.standard.maxLookbackMonths)) and didn't find any nights out.")
-            lines.append("You can log any night yourself with the + button.")
+            lines.append("You can add any night yourself with the + button.")
         case 1: lines.append("You added 1 night. It's in your rankings.")
         default: lines.append("You added \(saved) nights. They're in your rankings.")
         }

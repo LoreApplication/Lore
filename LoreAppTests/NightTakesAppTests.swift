@@ -98,7 +98,7 @@ final class NightTakesAppTests: XCTestCase {
             return found
         }
         let before = try labels(mine: nil)
-        XCTAssertTrue(before.contains("Ben ranked this night. Add your take to see theirs."), "\(before)")
+        XCTAssertTrue(before.contains("Ben ranked this night. Say how it was to see theirs."), "\(before)")
         XCTAssertFalse(before.contains { $0.contains("Smalls") || $0.contains("Loved it") }, "\(before)")
         let after = try labels(mine: .meh)
         XCTAssertTrue(after.contains { $0.contains("Loved it · Smalls") }, "\(after)")

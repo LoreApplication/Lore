@@ -57,7 +57,7 @@ final class FirstRunTests: XCTestCase {
         XCTAssertEqual(p.countLabel, "1 of \(n)")
         XCTAssertEqual(p.title, "Scores unlock at \(n) nights")
         XCTAssertEqual(p.explanation,
-                       "Each night you log is compared with the ones before. At \(n) nights, Lore turns your rankings into scores.")
+                       "Each night you add is compared with the ones before. At \(n) nights, Lore turns your rankings into scores.")
         XCTAssertEqual(p.fraction, 1.0 / Double(n), accuracy: 1e-9)
     }
 

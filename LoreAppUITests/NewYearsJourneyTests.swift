@@ -5,7 +5,7 @@ import XCTest
 /// The night Lore launches on, and the morning after (`-LoreNewYearsNow` sets the clock everything New
 /// Year's reads). January 1, 2028, so the made-up nights, dated from the real today, are never on it.
 class NewYearsJourney: SimTestCase {
-    static let cardTitle = "Log your New Year's Eve"
+    static let cardTitle = "Add your New Year's Eve"
     static let nightName = "New Year's Eve"
 
     func clock(_ time: String) -> [String] { ["-LoreNewYearsNow", time] }

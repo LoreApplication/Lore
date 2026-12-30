@@ -781,7 +781,7 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(ImportNightsView.doneTitle(kept: 0, hasSkipped: true), "All caught up")
         XCTAssertNotEqual(ImportNightsView.doneDetail(kept: 0), ImportNightsView.doneDetail(kept: 0, hasSkipped: true))
         XCTAssertEqual(ImportNightsView.doneDetail(kept: 0),
-                       "Lore looked through the past 2 years and didn't find any nights out. You can log any night yourself with the + button.")
+                       "Lore looked through the past 2 years and didn't find any nights out. You can add any night yourself with the + button.")
         // Stopped with older nights left: never "All caught up".
         XCTAssertEqual(ImportNightsView.doneTitle(kept: 2, hasOlder: true), "Want to look further back?")
         XCTAssertEqual(ImportNightsView.doneDetail(kept: 2, hasOlder: true),

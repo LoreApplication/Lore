@@ -88,7 +88,7 @@ public enum FirstTips {
         switch topCard {
         case .newYears, .joined, .lastNight: return false
         case .logNight: return logCard == .firstNight
-        case .guide: return true
+        case .tip, .guide, .week, .invite: return true
         }
     }
 }

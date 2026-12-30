@@ -54,7 +54,8 @@ final class FirstStepsStore: ObservableObject {
     init(defaults: UserDefaults = .standard, now: @escaping () -> Date = { Date() }, calendar: Calendar = .current,
          askedNight: @escaping () -> String? = { LastNightReminderScheduler.debriefShownNight() },
          fetchHasPlace: @escaping () async -> Bool? = {
-             (try? await SupabaseAPI.shared.fetchWantToTry()).map { !$0.isEmpty }
+             if let saved = try? await SupabaseAPI.shared.fetchWantToTry(), !saved.isEmpty { return true }
+             return (try? await SupabaseAPI.shared.fetchUserListItems()).map { !$0.isEmpty }
          }) {
         self.defaults = defaults
         self.now = now

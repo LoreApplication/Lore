@@ -43,9 +43,9 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - No "everyone's out but you", no "your friends went out without you", and no count of friends who went out paired with a question about you.
 - Only posted nights show, never live activity. A night appears once its owner posts it.
 - Trend and hot-place hints name places and neighborhoods, never people, and never an exact stranger count below the thresholds in "Map / Tonight / explore".
-- **"Out last night?"** (Noah, Dec 24 2026; `LogNightCard` in LoreCore): one card at the top while last night isn't logged, 7 AM to 5 PM, with "Log it" and an X. The X is an answer ("not a night out"): nothing asks about that night again. It never shows beside another card that asks, about a night a friend already built with you on it, or on New Year's Eve's morning, and no push comes from it. With no nights yet it's an invitation instead ("Been out lately?"), at any hour, unless the guide or the first night's outline already says so; closed, it rests 3 days.
+- **"Out last night?"** (Noah, Dec 24 2026; `LogNightCard` in LoreCore): one card at the top while last night isn't logged, 7 AM to 5 PM, with "Add a night" and an X. The X is an answer ("not a night out"): nothing asks about that night again. It never shows beside another card that asks, about a night a friend already built with you on it, or on New Year's Eve's morning, and no push comes from it. With no nights yet it's an invitation instead ("Been out lately?"), at any hour, unless the guide or the first night's outline already says so; closed, it rests 3 days.
 - **"+" always opens the log** (same day), with nothing before it. No full screen asks whether you went out: the morning's cover only comes up with a night that's drafted, or one that's logged.
-- **One extra at a time** (Noah and Ben, Dec 28 2026; `FeedExtras` in LoreCore, over Noah's Dec 23 "we need to have trending nights and friend recommendations mixed in the feed"). Friends' nights first: the one extra comes after the 2nd night, or below what you've already read, and at the end of a shorter feed. It never changes while the feed is open: the next one comes the next time you open Lore, pull to refresh, or come back to the top after half an hour. Put away with its X, its spot stays empty until then. The one shown longest ago is next; on a tie, in this order. One you never scrolled to keeps its turn.
+- **One extra at a time** (Noah and Ben, Dec 28 2026; `FeedExtras` in LoreCore, over Noah's Dec 23 "we need to have trending nights and friend recommendations mixed in the feed"). Following fewer than 3 people, the only extra is people you might know, and "On this day" is never a second extra in the first five nights (Dec 30). Friends' nights first: the one extra comes after the 2nd night, or below what you've already read, and at the end of a shorter feed. It never changes while the feed is open: the next one comes the next time you open Lore, pull to refresh, or come back to the top after half an hour. Put away with its X, its spot stays empty until then. The one shown longest ago is next; on a tie, in this order. One you never scrolled to keeps its turn.
   - **Setup tips**: the guide asking who you go out with or about a plan, or the feed's first-open tip. At the top, where the guide always is.
   - **"People you might know"**: who and why, Follow, and an X that puts it away for a week on this phone. Never someone you follow or blocked.
   - **"Popular with your friends"**: the friend's night of the last 7 days with the most reactions and comments (at least 3, and two of your friends reacted) comes up to the spot. Never your own, never a count.
@@ -62,7 +62,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - The button under the stars on People logs the first night, then finds friends. A star always finds friends.
 - It asks in the order a night happens: going out, who with, then a plan. While it (or any card at the top of the feed) asks, Invite and Find friends wait.
 - It's gone for good after 3 nights and one person, or after a month (`FirstSteps` in LoreCore).
-- Only one card asks for something at the top of the feed (`FeedTopCard`).
+- Never more than one card above the feed's nights: the first-open tip, the week's recap or idea and Invite are among them (`FeedTopCard`; Noah, Dec 30 2026).
 
 ### Past nights at sign-up
 - **Evoke:** choice ("a blank page is fine"). **Avoid:** nights you didn't pick, and a door that shuts.
@@ -178,7 +178,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
   - It counts as that day's one push: it isn't set on a calendar day another Lore notification went off or is set to (this morning's "Out last night?", or a friend's push still in Notification Center), and one already set steps aside when a push from the server arrives while Lore is open.
   - One a night, and the night's only push: after a nudged night, the next morning's "Out last night?" doesn't fire. Opening Lore the morning after still brings the night's draft. So no calendar day ever gets two pushes from Lore, and no night gets two either.
   - It never names a place ("Settled in somewhere good?", never the venue), never mentions other people, streaks or missing out, and never comes after midnight.
-  - One-tap mute: "Turn off photo nudges" on the notification itself, and Settings → Notifications → Photo nudges.
+  - One-tap mute: "Turn off photo nudges" on the notification itself, and Settings → Privacy and notifications → Photo nudges.
   - Known gap: a friend's or tag push the server sends after the nudge is set, while Lore is closed, can't move the nudge; the server-side daily cap (the `push_log` cap) closes it.
 - Never "you haven't logged in X days", never a count of days away, and no "we miss you".
 - One-tap mute on every kind of push, from the notification itself and from Settings.
@@ -192,7 +192,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Home Screen widget (Dec 28 2026; `WidgetContent` in LoreCore)
 - **Evoke:** a smile at a night you had. **Avoid:** a nag, and anything private on show.
-- One night you Loved over its own sky, the next one each day at 5 AM. The name, the date and the stops as a constellation: no score, rank, count, streak or "log a night".
+- One night you Loved over its own sky, the next one each day at 5 AM. The name, the date and the stops as a constellation: no score, rank, count, streak or "add a night".
 - A plan you sent or joined takes its place the day before and the day of, and never says who's coming. Its stars are open rings: nobody has been yet.
 - Anyone who sees the phone sees it. Never an Only me night, never someone's place or a night named after one, never another person's name.
 - Signed out, or nothing to show: a quiet sky and "Your best nights will show here."

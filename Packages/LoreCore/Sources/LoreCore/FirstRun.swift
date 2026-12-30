@@ -59,7 +59,7 @@ public struct ScoreUnlockProgress: Equatable {
 
     /// The one sentence under the bar.
     public var explanation: String {
-        "Each night you log is compared with the ones before. At \(nightsPhrase), Lore turns your rankings into scores."
+        "Each night you add is compared with the ones before. At \(nightsPhrase), Lore turns your rankings into scores."
     }
 
     private var nightsPhrase: String { threshold == 1 ? "1 night" : "\(threshold) nights" }

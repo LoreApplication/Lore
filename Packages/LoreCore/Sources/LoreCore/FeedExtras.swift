@@ -7,6 +7,7 @@ import Foundation
 // - Friends' nights first: the spot is after the 2nd night, or lower when you've already read on.
 // - The next one comes the next time you open the feed, never in place of the one on screen. Put
 //   away, or done with, its spot stays empty until then.
+// - Following fewer than 3 people, only people you might know comes between the nights.
 // - Everyone gets a turn: the one shown longest ago is next, and on a tie the order here decides. One
 //   you never scrolled to keeps its turn.
 //
@@ -126,6 +127,15 @@ public struct FeedExtra: Equatable {
 public enum FeedExtras {
     /// After this many nights.
     public static let spot = 2
+    /// "On this day" stays out of a feed shorter than this when an extra is in it.
+    public static let nightsForTwo = 5
+    /// Following fewer people than this, who to follow is the only extra between the nights.
+    public static let followsForAll = 3
+
+    /// Leaves out what this account is too new for. The setup tips are above the nights, not between them.
+    public static func allowed(_ states: [FeedExtraKind: FeedExtraState], following: Int) -> [FeedExtraKind: FeedExtraState] {
+        following >= followsForAll ? states : states.filter { $0.key == .people || $0.key == .setup }
+    }
 
     /// How long the first in line may keep the others waiting.
     public static let patience: TimeInterval = 6

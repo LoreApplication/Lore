@@ -86,7 +86,7 @@ struct ClipRoot: View {
     @ViewBuilder private var screen: some View {
         switch model.step {
         case .waiting:
-            ClipMessageScreen(title: "Lore", detail: "Open a night a friend shared with you to add your take.")
+            ClipMessageScreen(title: "Lore", detail: "Open a night a friend shared with you to say how it was.")
         case .loading:
             ProgressView().progressViewStyle(ClipRouteStyle(size: .page, inTint: false))
         case .unavailable:

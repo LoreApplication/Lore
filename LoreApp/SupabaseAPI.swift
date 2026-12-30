@@ -5042,10 +5042,14 @@ final class SupabaseAPI {
         guard isServerUUID(nightId), let path = friendsNightPhotoPath(nightId: nightId, photoId: photoId) else {
             throw Err.api("Not signed in.")
         }
+        let me = userId
         // Its row may have gone in last time even though the reply never arrived.
         let isIn = isRetry ? try await photoRowExists(path) : false
         if !isIn {
+            // Never with another account's session.
+            guard isStillSignedIn(as: me) else { throw CancellationError() }
             _ = try await putStopPhotoObject(jpeg, path: path)
+            guard isStillSignedIn(as: me) else { throw CancellationError() }
             // The server takes only the file's full address in Lore's own Storage.
             let url = StorageObjectRef.publicURL(path, bucket: nightPhotoBucket, base: base)
             _ = try await call("/rest/v1/rpc/add_shared_night_photo", method: "POST",

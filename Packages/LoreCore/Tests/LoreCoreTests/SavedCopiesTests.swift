@@ -47,6 +47,20 @@ final class SavedCopiesTests: XCTestCase {
         XCTAssertEqual(copies.load([String].self, "feed", for: me), ["c"], "the next sign-in keeps its own")
     }
 
+    func testCopiesAreFoundByNameAndGoOneByOne() {
+        copies.save(["a"], "friendPhoto-1", for: me)
+        copies.save(["b"], "friendPhoto-2", for: me)
+        copies.save(["c"], "feed", for: me)
+        copies.save(["d"], "friendPhoto-3", for: other)
+        XCTAssertEqual(copies.names(startingWith: "friendPhoto-", for: me).sorted(), ["friendPhoto-1", "friendPhoto-2"])
+        copies.remove("friendPhoto-1", for: me)
+        copies.save(["late"], "friendPhoto-2", for: me)
+        copies.remove("friendPhoto-2", for: me)
+        XCTAssertEqual(copies.names(startingWith: "friendPhoto-", for: me), [])
+        XCTAssertEqual(copies.load([String].self, "feed", for: me), ["c"])
+        XCTAssertEqual(copies.names(startingWith: "friendPhoto-", for: other), ["friendPhoto-3"])
+    }
+
     func testAWriteThatStartedBeforeAClearIsDroppedHoweverLate() {
         let turn = copies.turn
         copies.clear()

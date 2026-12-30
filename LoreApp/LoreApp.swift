@@ -119,6 +119,8 @@ struct LoreApp: App {
             auth.recheckStoredSession()
             // A photo from sign-up that couldn't be sent then.
             Task { await OwnPhoto.shared.send() }
+            // Photos for friends' nights that were still on their way when Lore was left.
+            Task { await FriendNightPhotos.shared.resume() }
         }
         .sheet(isPresented: $auth.passwordRecoveryPending) {
             SetNewPasswordView(auth: auth)

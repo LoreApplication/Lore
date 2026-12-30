@@ -72,6 +72,15 @@ public final class SavedCopies: @unchecked Sendable {
         return found
     }
 
+    /// The account's copies whose names start with `prefix`.
+    public func names(startingWith prefix: String, for ownerId: String) -> [String] {
+        guard let folder = file(prefix, ownerId)?.deletingLastPathComponent() else { return [] }
+        flush()
+        return queue.sync { (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] }
+            .filter { $0.hasPrefix(prefix) && $0.hasSuffix(".json") }
+            .map { String($0.dropLast(".json".count)) }
+    }
+
     // MARK: Writing
 
     /// Taken before checking who is signed in, and handed to a write: one that `clear` came before
@@ -109,6 +118,13 @@ public final class SavedCopies: @unchecked Sendable {
             guard let data = try? JSONEncoder().encode(found) else { return }
             write(data, to: url, started: started)
         }
+    }
+
+    /// One copy goes, and so does a write of it that was on its way.
+    public func remove(_ name: String, for ownerId: String) {
+        guard let url = file(name, ownerId) else { return }
+        lock.withLock { waiting[url] = nil }
+        queue.sync { _ = try? FileManager.default.removeItem(at: url) }
     }
 
     /// On `queue`. The lock is held through the write, so `clear` either stops it or removes it.

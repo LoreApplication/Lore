@@ -1,4 +1,5 @@
 import XCTest
+import ImageIO
 import SwiftUI
 import LoreCore
 @testable import LoreApp
@@ -8,6 +9,7 @@ import LoreCore
 @MainActor
 final class FriendNightPhotosTests: XCTestCase {
     private var session: TestSession!
+    private var folder: URL!
     private let api = SupabaseAPI.shared
     private let base = "https://uuvmkntzriiwnrqbjdtg.supabase.co"
     private let me = "11111111-1111-4111-8111-111111111111"
@@ -18,10 +20,15 @@ final class FriendNightPhotosTests: XCTestCase {
 
     override func setUp() async throws {
         session = .signedIn(me)
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("FriendNightPhotos-\(UUID().uuidString)")
+        OfflineCopies.store = SavedCopies(root: folder)
         api.clearSignedURLCache()
     }
 
     override func tearDown() async throws {
+        OfflineCopies.clear()
+        OfflineCopies.store = nil
+        try? FileManager.default.removeItem(at: folder)
         session.end()
         StubNetwork.stop()
         api.clearSignedURLCache()
@@ -248,6 +255,213 @@ final class FriendNightPhotosTests: XCTestCase {
         XCTAssertTrue(store.items.isEmpty)
         await settle(store) { !undone.isEmpty }
         XCTAssertEqual(undone, ["\(night)/\(id)"])
+    }
+
+    // MARK: Lore closed, or offline
+
+    private var kept: [SavedFriendPhoto] { SavedFriendPhoto.waiting(for: me, except: []) }
+
+    /// One that was on its way when Lore was closed: its answer never comes.
+    private func closedMidWay(_ count: Int) async -> [String] {
+        let store = FriendNightPhotos(send: { _, _, _, _ in try await Task.sleep(for: .seconds(600)); return "" }, undo: { _, _ in })
+        for _ in 0..<count { store.add(picture(), to: night) }
+        await settle(store) { self.kept.count == count }
+        XCTAssertEqual(store.items.count, count)
+        store.removeAll()
+        return kept.map(\.id)
+    }
+
+    /// Closed mid-way: the next run sends what's left under the same names, and nothing after that.
+    func testClosedMidWayTheyGoOnWhenLoreOpens() async {
+        let ids = await closedMidWay(3)
+        XCTAssertEqual(ids.count, 3)
+        var sent: [(id: String, night: String, isRetry: Bool, bytes: Int)] = []
+        let next = FriendNightPhotos(send: { jpeg, night, id, isRetry in
+            sent.append((id, night, isRetry, jpeg.count))
+            return "https://x/\(id)"
+        }, undo: { _, _ in XCTFail("nothing to take back") })
+        await next.resume()
+        await settle(next) { next.items.isEmpty && !sent.isEmpty }
+        XCTAssertEqual(sent.map(\.id), ids)
+        XCTAssertEqual(Set(sent.map(\.night)), [night])
+        XCTAssertTrue(sent.allSatisfy { $0.isRetry && $0.bytes > 0 }, "each may be on the night already")
+        XCTAssertTrue(kept.isEmpty)
+        await next.resume()
+        await FriendNightPhotos(send: { _, _, _, _ in XCTFail("sent twice"); return "" }, undo: { _, _ in }).resume()
+        XCTAssertEqual(sent.count, 3)
+        XCTAssertEqual(next.landed[night]?.count, 3)
+    }
+
+    /// It's on the phone before its upload starts, as it's sent and with nothing about where it was taken.
+    func testItIsKeptBeforeItIsSent() async throws {
+        var keptWhenSent: [SavedFriendPhoto] = []
+        let store = FriendNightPhotos(send: { [me] jpeg, _, id, _ in
+            keptWhenSent = SavedFriendPhoto.waiting(for: me, except: []).filter { $0.jpeg == jpeg }
+            return "https://x/\(id)"
+        }, undo: { _, _ in })
+        store.add(picture(), to: night)
+        let id = store.items[0].id
+        await settle(store) { store.items.isEmpty }
+        XCTAssertEqual(keptWhenSent.map(\.id), [id])
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(XCTUnwrap(keptWhenSent.first).jpeg as CFData, nil))
+        let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        XCTAssertNil(about?[kCGImagePropertyGPSDictionary])
+        XCTAssertTrue(kept.isEmpty)
+    }
+
+    /// It landed and Lore was closed before the answer came: the next run finds it there and adds nothing.
+    func testAnAnswerThatWasLostAddsNothingTwice() async {
+        let ids = await closedMidWay(1)
+        let path = "\(me)/\(night)/\(ids[0]).jpg"
+        serve { $0.url?.path == "/rest/v1/night_photos" ? (200, Self.json([["url": path]])) : nil }
+        let next = FriendNightPhotos()
+        await next.resume()
+        await settle(next) { next.items.isEmpty }
+        XCTAssertEqual(next.landed[night], [signed(me, ids[0])])
+        XCTAssertFalse(StubNetwork.requests.contains { $0.path.contains("/rpc/") || $0.path.hasPrefix("/storage/v1/object/night-photos/") })
+        XCTAssertTrue(kept.isEmpty)
+    }
+
+    /// Signed out, then someone else signs in: theirs are never sent, and none are left on the phone.
+    func testAnotherAccountNeverSendsThem() async {
+        let store = FriendNightPhotos(send: { _, _, _, _ in throw URLError(.notConnectedToInternet) }, undo: { _, _ in })
+        store.add(picture(), to: night)
+        await settle(store) { store.items.first?.problem != nil }
+        XCTAssertEqual(kept.count, 1)
+
+        // Even with the copy still there.
+        session.signIn(sam)
+        let theirs = FriendNightPhotos(send: { _, _, _, _ in XCTFail("not theirs to send"); return "" }, undo: { _, _ in })
+        await theirs.resume()
+        XCTAssertTrue(theirs.items.isEmpty)
+        await store.resume()
+        store.retry(night)
+        await settle(store) { store.items.isEmpty }
+        XCTAssertTrue(store.items.isEmpty)
+
+        store.removeAll()
+        OfflineCopies.clear()
+        session.signIn(me)
+        XCTAssertTrue(kept.isEmpty)
+        await theirs.resume()
+        XCTAssertTrue(theirs.items.isEmpty)
+    }
+
+    /// The account changes between the file and the row: the row isn't asked for with the next one's session.
+    func testAnAccountSwitchMidUploadStopsIt() async {
+        let session = session!, sam = sam
+        serve { rq in
+            if rq.url?.path.hasPrefix("/storage/v1/object/night-photos/") == true { session.signIn(sam) }
+            return (200, "{}")
+        }
+        do {
+            _ = try await api.addPhotoToFriendsNight(Data([1]), nightId: night, photoId: photoId, isRetry: false)
+            XCTFail("it was the last account's")
+        } catch {}
+        XCTAssertFalse(StubNetwork.requests.contains { $0.path.contains("/rpc/") })
+    }
+
+    /// One added as someone logs out isn't written after their copies were cleared.
+    func testLogOutAsOneIsKeptLeavesNothing() async {
+        let store = FriendNightPhotos(send: { _, _, _, _ in XCTFail("signed out"); return "" }, undo: { _, _ in })
+        store.add(picture(), to: night)
+        store.removeAll()
+        OfflineCopies.clear()
+        try? await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(kept.isEmpty)
+        XCTAssertTrue(store.items.isEmpty)
+    }
+
+    /// The night is gone, or you're off it: tried once, said once, and nothing is left on the phone.
+    func testANightThatIsGoneIsGivenUpOn() async {
+        let ids = await closedMidWay(2)
+        var lines: [String] = [], tries = 0, undone: Set<String> = []
+        let said = NotificationCenter.default.addObserver(forName: FriendNightPhotos.gaveUp, object: nil, queue: nil) {
+            lines.append($0.object as? String ?? "")
+        }
+        defer { NotificationCenter.default.removeObserver(said) }
+        let next = FriendNightPhotos(send: { _, _, _, _ in
+            tries += 1
+            throw SupabaseAPI.Err.http(status: 403, code: "42501", message: "not_on_this_night")
+        }, undo: { undone.insert($1) })
+        await next.resume()
+        await settle(next) { next.items.isEmpty && undone.count == 2 }
+        XCTAssertEqual(tries, 1)
+        XCTAssertEqual(lines, [NightAddPhotos.gaveUp(2, .refused)])
+        XCTAssertEqual(undone, Set(ids), "a file that did go up comes down")
+        XCTAssertTrue(kept.isEmpty)
+        await next.resume()
+        XCTAssertEqual(tries, 1)
+    }
+
+    /// From a tap just now it's said on the page, and isn't kept for later either.
+    func testRefusedOnThePageIsSaidThere() async {
+        let store = FriendNightPhotos(send: { _, _, _, _ in
+            throw SupabaseAPI.Err.http(status: 403, code: "42501", message: "not_on_this_night")
+        }, undo: { _, _ in })
+        store.add(picture(), to: night)
+        await settle(store) { store.items.first?.problem != nil }
+        XCTAssertEqual(store.items.map(\.problem), [.refused])
+        XCTAssertTrue(kept.isEmpty)
+    }
+
+    /// Offline they wait on the phone, and go by themselves when it's back: once, however often that's said.
+    func testTheyGoWhenTheConnectionIsBack() async {
+        var offline = true, tries = 0
+        let store = FriendNightPhotos(send: { _, _, id, _ in
+            tries += 1
+            if offline { throw URLError(.notConnectedToInternet) }
+            return "https://x/\(id)"
+        }, undo: { _, _ in }, gap: 0.5)
+        store.add(picture(), to: night)
+        store.add(picture(), to: night)
+        await settle(store) { store.items.allSatisfy { $0.problem == .offline } && self.kept.count == 2 }
+        XCTAssertEqual(kept.count, 2)
+        // It only seemed to be back. Said again at once, it waits its turn.
+        store.connectionCameBack()
+        await settle(store) { tries == 2 && store.items.allSatisfy { $0.problem != nil } }
+        store.connectionCameBack()
+        store.connectionCameBack()
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(tries, 2)
+        offline = false
+        await settle(store) { store.items.isEmpty }
+        XCTAssertEqual(tries, 4)
+        XCTAssertEqual(store.landed[night]?.count, 2)
+        XCTAssertTrue(kept.isEmpty)
+    }
+
+    /// Cut off while Lore was away: it was back before the failure was known.
+    func testOneCutOffWhileAwayIsTriedAgain() async {
+        var answer: CheckedContinuation<Void, Never>?
+        var tries: [Bool] = []
+        let store = FriendNightPhotos(send: { _, _, id, isRetry in
+            tries.append(isRetry)
+            if tries.count > 1 { return "https://x/\(id)" }
+            await withCheckedContinuation { answer = $0 }
+            throw URLError(.networkConnectionLost)
+        }, undo: { _, _ in })
+        store.add(picture(), to: night)
+        await settle(store) { answer != nil }
+        await store.resume()
+        answer?.resume()
+        await settle(store) { store.items.isEmpty }
+        XCTAssertEqual(tries, [false, true])
+    }
+
+    /// Left out, or taken off the night, it's off the phone too.
+    func testLeftOutOrTakenOffItIsNotSentLater() async {
+        let store = FriendNightPhotos(send: { _, _, _, _ in throw URLError(.timedOut) }, undo: { _, _ in })
+        store.add(picture(), to: night)
+        store.add(picture(), to: night)
+        await settle(store) { self.kept.count == 2 && store.items.allSatisfy { $0.problem != nil } }
+        store.removed(signed(me, store.items[0].id))
+        XCTAssertEqual(store.items.count, 1)
+        XCTAssertEqual(kept.map(\.id), store.items.map(\.id))
+        store.drop(night)
+        XCTAssertTrue(kept.isEmpty)
+        await store.resume()
+        XCTAssertTrue(store.items.isEmpty)
     }
 
     // MARK: The ones on the phone

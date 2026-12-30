@@ -226,7 +226,7 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         }
     }
 
-    /// The evening photo nudge's "Settled in somewhere good?" (`EveningNudgeScheduler`): only with
+    /// The evening photo nudge's "Out somewhere good?" (`EveningNudgeScheduler`): only with
     /// Always location and someone signed in. Only the arrival time is kept, on the phone; the
     /// nudge never names the place.
     func photoNudgeVisit(arrival: Date, departure: Date?) {

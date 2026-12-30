@@ -182,9 +182,11 @@ final class NewYearsEveTests: XCTestCase {
         let width = XLLayoutProbe.phone.width - 2 * XLLayoutProbe.pagePadding
         let prompt = NewYearsEvePromptCard(onLog: {}, onRegularNight: {}, onDismiss: {})
         let card = OurNYECard(sides: sides, nightDate: "2026-12-31")
+        let badge = NYEBadgeTile()
         for size in [DynamicTypeSize.large, .accessibility1, .accessibility3, .accessibility5] {
             XCTAssertLessThanOrEqual(XLLayoutProbe.fittingSize(prompt, width: width, size: size).width, width + 0.5, "\(size)")
             XCTAssertLessThanOrEqual(XLLayoutProbe.fittingSize(card, width: width, size: size).width, width + 0.5, "\(size)")
+            XCTAssertLessThanOrEqual(XLLayoutProbe.fittingSize(badge, width: width, size: size).width, width + 0.5, "\(size)")
         }
         XCTAssertGreaterThan(XLLayoutProbe.fittingSize(card, width: width, size: .accessibility3).height,
                              XLLayoutProbe.fittingSize(card, width: width, size: .large).height)

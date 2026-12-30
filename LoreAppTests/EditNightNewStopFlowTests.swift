@@ -38,6 +38,8 @@ final class EditNightNewStopFlowTests: XCTestCase {
             if failSaveTogether { throw URLError(.notConnectedToInternet) }
             savedTogether.append(params)
         }
+        var endsCleared: [String] = []
+        func clearStopEnd(stopId: String, nightId: String) async throws { endsCleared.append(stopId) }
         var wantToTryDone: [String] = []
         func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws {
             calls.append("markWantToTryDone")
@@ -331,5 +333,58 @@ final class EditNightNewStopFlowTests: XCTestCase {
         XCTAssertTrue(server.savedTogether.isEmpty)
         XCTAssertTrue(server.wantToTryDone.isEmpty, "nothing was logged, so nothing is ticked off")
         XCTAssertEqual(m.syncMessage, "Your stop changes didn't save. No connection. Try again.")
+    }
+
+    // MARK: When the night ended
+
+    private let late = "ffffffff-ffff-ffff-ffff-ffffffffffff"    // added in Edit Night: Drinks, 23:30
+
+    /// The night ends at the bar around 1 AM, and a place after it is added in Edit Night and saved.
+    private func addingAPlaceAfterTheEnd() async -> (AppModel, FakeServer, EditNightNewStops) {
+        let (m, server) = model()
+        m.db.items[bar]?.leftMinutes = 60
+        let added = StopDraft(tmpId: late, name: "Smalls", category: .drinks, timeMinutes: 23 * 60 + 30)
+        let all = StopDraft.saved([m.db.items[tacos]!, m.db.items[bar]!], highlights: []) + [added]
+        let timeline = m.updateNight(eveningId: night, title: "Tacos night", person: "Sam", date: "2026-12-01",
+                                     stops: all, opened: [tacos, bar])
+        await serverWritesDone(m)
+        return (m, server, EditNightNewStops(nightId: night, timeline: timeline, stops: [unsaved(added)]))
+    }
+
+    /// Regression: "Left around 1 AM" went as soon as a later place was saved, and stayed gone when that
+    /// place was removed instead of ranked.
+    func testAPlaceAddedThenRemovedLeavesWhenTheNightEnded() async {
+        var (m, server, q) = await addingAPlaceAfterTheEnd()
+        q.remove(late)
+        XCTAssertTrue(q.isDone)
+        XCTAssertEqual(m.db.items[bar]?.leftMinutes, 60)
+        XCTAssertEqual(server.editedStops.last?.map(\.id), [tacos, bar, late])
+        XCTAssertEqual(server.editedStops.last?.map(\.leftMinutes), [nil, 60, nil])
+        XCTAssertEqual(server.endsCleared, [])
+    }
+
+    /// Ranked, it's where the night ends: the bar's end goes, here and on the server.
+    func testAPlaceRankedAfterTheEndTakesItOver() async throws {
+        var (m, server, q) = await addingAPlaceAfterTheEnd()
+        let sheet = rankSheet(q, late, m)
+        sheet.beginSearch(.meh)
+        let result = try XCTUnwrap(q.finishRanking(late, ranked: sheet.work, into: m.db))
+        await m.saveRankedNewStop(result.db, params: result.params).value
+        XCTAssertNotNil(m.db.items[late])
+        XCTAssertNil(m.db.items[bar]?.leftMinutes)
+        XCTAssertEqual(server.endsCleared, [bar])
+    }
+
+    /// One before it changes nothing about the end.
+    func testAPlaceRankedBeforeTheEndLeavesIt() async throws {
+        let (m, server) = model()
+        m.db.items[bar]?.leftMinutes = 60
+        var q = EditNightNewStops(nightId: night, timeline: [tacos, cafe, bar], stops: [unsaved(cafeDraft)])
+        let sheet = rankSheet(q, cafe, m)
+        sheet.beginSearch(.fine)
+        let result = try XCTUnwrap(q.finishRanking(cafe, ranked: sheet.work, into: m.db))
+        await m.saveRankedNewStop(result.db, params: result.params).value
+        XCTAssertEqual(m.db.items[bar]?.leftMinutes, 60)
+        XCTAssertEqual(server.endsCleared, [])
     }
 }

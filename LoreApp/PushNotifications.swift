@@ -463,7 +463,7 @@ extension PushManager: UNUserNotificationCenterDelegate {
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         // A push from the server is today's one push: a photo nudge set for later today steps aside.
         let id = notification.request.identifier
-        if id != EveningNudgeScheduler.identifier, id != LastNightReminderScheduler.identifier,
+        if id != EveningNudgeScheduler.identifier, !LastNightReminderScheduler.identifiers.contains(id),
            id != OnThisDayScheduler.identifier {
             EveningNudgeScheduler.anotherPushArrived(at: notification.date)
             OnThisDayScheduler.anotherPushArrived(at: notification.date)
@@ -488,8 +488,13 @@ extension PushManager: UNUserNotificationCenterDelegate {
 /// a night at most once: when it does (from the tap, or from opening Lore that morning),
 /// `debriefAsked(nightDate:)` records the night and drops the reminder for it, pending or
 /// already in Notification Center, and the debrief cover doesn't come up for it again.
+///
+/// New Year's Eve has its own, set ahead of time (`refreshNewYears`), in place of the ordinary one.
 enum LastNightReminderScheduler {
     static let identifier = "lore.lastNightReminder"
+    /// January 1's, for New Year's Eve. Its own identifier, so December's ordinary ones don't replace it.
+    static let newYearsIdentifier = "lore.newYearsReminder"
+    static let identifiers = [identifier, newYearsIdentifier]
     /// `type` in the payload, which `PushRoute` reads when the reminder is tapped.
     static let payloadType = "last_night"
     /// The evening the reminder asks about (yyyy-MM-dd); the add flow is dated to it.
@@ -522,24 +527,80 @@ enum LastNightReminderScheduler {
     /// that night is already in `loggedNightDates` (from `loggedNightDates(_:calendar:)`), or
     /// the morning debrief already asked about it (`debriefShownNight`). A detected visit
     /// doesn't stop it: where the reminder goes is decided when it's tapped (`destination`).
+    /// Nil for New Year's Eve too, which has its own (`refreshNewYears`).
     static func makeRequest(now: Date, calendar: Calendar,
                             loggedNightDates: Set<String>,
                             debriefShownNight: String? = nil) -> UNNotificationRequest? {
         guard let fire = lastNightReminderDate(now: now, calendar: calendar) else { return nil }
         let nightDate = lastNightReminderNightDate(fireDate: fire, calendar: calendar)
         // The visit inputs only choose between the debrief and the add flow; either sets it.
-        guard lastNightPrompt(nightDate: nightDate, nightLogged: loggedNightDates.contains(nightDate),
+        guard !isNewYearsEve(nightDate), lastNightPrompt(nightDate: nightDate, nightLogged: loggedNightDates.contains(nightDate),
                               debriefShown: debriefShownNight == nightDate,
                               locationAuthorized: false, visitNightDate: nil).setsReminder else { return nil }
 
+        return request(id: identifier, title: "Out last night?", body: "Log it while it's fresh.",
+                       fire: fire, nightDate: nightDate, calendar: calendar)
+    }
+
+    /// January 1's reminder. Tapped, it goes where the ordinary one does.
+    static func makeNewYearsRequest(fire: Date, calendar: Calendar) -> UNNotificationRequest {
+        let night = lastNightReminderNightDate(fireDate: fire, calendar: calendar)
+        return request(id: newYearsIdentifier, title: NewYearsReminder.title, body: NewYearsReminder.body(night: night),
+                       fire: fire, nightDate: night, calendar: calendar)
+    }
+
+    private static func request(id: String, title: String, body: String, fire: Date, nightDate: String,
+                                calendar: Calendar) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
-        content.title = "Out last night?"
-        content.body = "Log it while it's fresh."
+        content.title = title
+        content.body = body
         content.sound = .default
         content.userInfo = ["type": payloadType, nightDateKey: nightDate]
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
         let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
-        return UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+        return UNNotificationRequest(identifier: id, content: content, trigger: trigger)
+    }
+
+    /// Sets, keeps or takes out January 1's reminder (`NewYearsReminder`). Run whenever Lore comes
+    /// forward, leaves the screen or has loaded your nights, and never in the way of that
+    /// evening's photo nudge: New Year's Eve gets both.
+    static func refreshNewYears(loggedNightDates: Set<String>, now: Date = Date()) async {
+        let calendar = Calendar.current
+        guard let account = SupabaseAPI.shared.userId,
+              let due = NewYearsReminder.fireDate(now: now, calendar: calendar) else { return }
+        let night = lastNightReminderNightDate(fireDate: due, calendar: calendar)
+        /// Logged or asked about, as far as this phone knows. Either can happen while iOS is answering.
+        func answers() -> [Bool] {
+            [debriefShownNight() == night, EveningNudgeScheduler.loadNights()[night] != nil]
+        }
+        let before = answers()
+        let center = UNUserNotificationCenter.current()
+        let status = await center.notificationSettings().authorizationStatus
+        let pending = await center.pendingNotificationRequests()
+        let decision = NewYearsReminder.decide(
+            now: now, calendar: calendar,
+            allowed: status == .authorized || status == .provisional || status == .ephemeral,
+            doneNights: loggedNightDates.union([debriefShownNight()].compactMap { $0 }),
+            pending: pending.first { $0.identifier == newYearsIdentifier }
+                .flatMap { ($0.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() })
+        switch decision {
+        case .leave: break
+        case .remove: dropPendingReminder(forNight: night)
+        case .set(let fire):
+            guard SupabaseAPI.shared.userId == account, answers() == before,
+                  (try? await center.add(makeNewYearsRequest(fire: fire, calendar: calendar))) != nil else { return }
+            LocalPushLog.record(id: newYearsIdentifier, fireDate: fire, nightDate: night)
+            // Logged, asked about or signed out meanwhile: what took it out then came too early.
+            guard SupabaseAPI.shared.userId == account, answers() == before else {
+                dropPendingReminder(forNight: night)
+                return
+            }
+            // An ordinary one for that night, set by the version before this one.
+            if pending.contains(where: { $0.identifier == identifier && covers($0.content.userInfo, nightDates: [night]) }) {
+                center.removePendingNotificationRequests(withIdentifiers: [identifier])
+                LocalPushLog.clearIfNotFired(id: identifier, nightDates: [night])
+            }
+        }
     }
 
     /// Where tapping the reminder for `nightDate` (from `PushRoute.logLastNight`) goes:
@@ -600,18 +661,18 @@ enum LastNightReminderScheduler {
     /// the debrief cover then asks (and drops it through `debriefAsked`) or, if the cover
     /// can't come up, the reminder still goes off and opens the debrief when tapped.
     static func appDidBecomeActive(loggedNightDates: Set<String>, now: Date = Date()) {
-        let id = identifier
         var asked: Set<String> = loggedNightDates
         if let night = debriefShownNight() { asked.insert(night) }
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { requests in
-            guard let request = requests.first(where: { $0.identifier == id }) else { return }
-            let fire = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() ?? now
-            let nightAsked = Self.covers(request.content.userInfo, nightDates: asked)
-            guard lastNightReminderShouldCancelOnOpen(now: now, fireDate: fire, nightLogged: nightAsked)
-            else { return }
-            LocalPushLog.clearIfNotFired(id: id, now: now, nightDates: asked)
-            center.removePendingNotificationRequests(withIdentifiers: [id])
+            for request in requests where identifiers.contains(request.identifier) {
+                let fire = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() ?? now
+                let nightAsked = Self.covers(request.content.userInfo, nightDates: asked)
+                guard lastNightReminderShouldCancelOnOpen(now: now, fireDate: fire, nightLogged: nightAsked)
+                else { continue }
+                LocalPushLog.clearIfNotFired(id: request.identifier, now: now, nightDates: asked)
+                center.removePendingNotificationRequests(withIdentifiers: [request.identifier])
+            }
         }
     }
 
@@ -676,30 +737,42 @@ enum LastNightReminderScheduler {
 
     /// Takes the reminder out, pending or already delivered, when it asks about one of `nights`.
     private static func remove(forNights nights: Set<String>) {
-        let id = identifier
-        LocalPushLog.clearIfNotFired(id: id, nightDates: nights)
+        removePending(forNights: nights)
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { delivered in
+            let ids = delivered.map(\.request)
+                .filter { identifiers.contains($0.identifier) && Self.covers($0.content.userInfo, nightDates: nights) }
+                .map(\.identifier)
+            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+        }
+    }
+
+    /// Takes the reminder out before it goes off, when it asks about one of `nights`.
+    private static func removePending(forNights nights: Set<String>) {
+        for id in identifiers { LocalPushLog.clearIfNotFired(id: id, nightDates: nights) }
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { requests in
-            if requests.contains(where: { $0.identifier == id && Self.covers($0.content.userInfo, nightDates: nights) }) {
-                center.removePendingNotificationRequests(withIdentifiers: [id])
-            }
+            let ids = requests
+                .filter { identifiers.contains($0.identifier) && Self.covers($0.content.userInfo, nightDates: nights) }
+                .map(\.identifier)
+            if !ids.isEmpty { center.removePendingNotificationRequests(withIdentifiers: ids) }
         }
-        center.getDeliveredNotifications { delivered in
-            if delivered.contains(where: { $0.request.identifier == id
-                                           && Self.covers($0.request.content.userInfo, nightDates: nights) }) {
-                center.removeDeliveredNotifications(withIdentifiers: [id])
-            }
-        }
+    }
+
+    /// "Were you out?" is asking about `nightDate` in the feed: its pending reminder is dropped,
+    /// so there is never a second ask that day.
+    static func dropPendingReminder(forNight nightDate: String) {
+        removePending(forNights: [nightDate])
     }
 
     /// Log out and account deletion: the reminder belongs to the account that left.
     static func cancel() {
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [identifier])
-        center.removeDeliveredNotifications(withIdentifiers: [identifier])
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
         UserDefaults.standard.removeObject(forKey: debriefNightKey)
         UserDefaults.standard.removeObject(forKey: loggedNightsKey)
-        LocalPushLog.clear(id: identifier)
+        for id in identifiers { LocalPushLog.clear(id: id) }
     }
 }
 
@@ -802,7 +875,7 @@ enum EveningNudgeScheduler {
         let night = userInfo[nightDateKey] as? String
         switch identifier {
         case Self.identifier: return LorePush(kind: .eveningNudge, fireDate: date, nightDate: night)
-        case LastNightReminderScheduler.identifier:
+        case LastNightReminderScheduler.identifier, LastNightReminderScheduler.newYearsIdentifier:
             return LorePush(kind: .lastNightReminder, fireDate: date,
                             nightDate: userInfo[LastNightReminderScheduler.nightDateKey] as? String)
         case OnThisDayScheduler.identifier: return LorePush(kind: .onThisDay, fireDate: date)
@@ -1041,6 +1114,7 @@ enum LocalPushLog {
     static func fired(now: Date, defaults: UserDefaults = .standard) -> [LorePush] {
         [(EveningNudgeScheduler.identifier, LorePushKind.eveningNudge),
          (LastNightReminderScheduler.identifier, LorePushKind.lastNightReminder),
+         (LastNightReminderScheduler.newYearsIdentifier, LorePushKind.lastNightReminder),
          (OnThisDayScheduler.identifier, LorePushKind.onThisDay)].compactMap { id, kind in
             guard let e = entry(id: id, defaults: defaults), e.fireDate <= now else { return nil }
             return LorePush(kind: kind, fireDate: e.fireDate, nightDate: e.nightDate)

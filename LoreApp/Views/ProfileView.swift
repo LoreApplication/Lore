@@ -220,7 +220,7 @@ struct ProfileView: View {
             }
         }
         .sheet(isPresented: $showBadges) {
-            BadgesGridSheet(badges: earnedBadges, isPresented: $showBadges)
+            BadgesGridSheet(badges: earnedBadges, newYears: hasNewYearsBadge, isPresented: $showBadges)
         }
         .sheet(item: $personSheet) { person in
             NightsWithPersonSheet(person: person, model: model, photosByNight: photos,
@@ -361,6 +361,12 @@ struct ProfileView: View {
             if foundNightsWaiting > 0, let onAddPastNights {
                 FoundNightsRow(count: foundNightsWaiting, action: onAddPastNights)
             }
+            // The New Year's Eve 2026 badge, once that night is logged. The other badges aren't on this page.
+            if hasNewYearsBadge {
+                ProfileBadgesRow(badges: [], newYears: true)
+                    .padding(.horizontal, -Theme.spaceLG)
+                    .tabSkyScrim()
+            }
             // Year in review (and its longest-streak tile) once earned. Its only way in was the
             // Stats tab's card, which the v2 profile doesn't have, so it couldn't be opened at all.
             if unlocks.yearInReview,
@@ -498,7 +504,8 @@ struct ProfileView: View {
         let layout = large
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceLG))
             : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceLG))
-        let line = profileHeaderLine(nights: nightTotal, people: shownPeople.count, badges: earnedBadges.count)
+        let line = profileHeaderLine(nights: nightTotal, people: shownPeople.count,
+                                     badges: earnedBadges.count + (hasNewYearsBadge ? 1 : 0))
         return VStack(alignment: .leading, spacing: Theme.spaceSM) {
             layout {
                 simpleAvatarButton
@@ -593,8 +600,8 @@ struct ProfileView: View {
                   onOpen: { heroRecapId = first.id })
             .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceLG)
             .id(ProfileScrollID.night(first.id))
-        if !earnedBadges.isEmpty {
-            ProfileBadgesRow(badges: earnedBadges).padding(.top, Theme.spaceLG)
+        if hasNewYearsBadge || !earnedBadges.isEmpty {
+            ProfileBadgesRow(badges: earnedBadges, newYears: hasNewYearsBadge).padding(.top, Theme.spaceLG)
         }
         Section {
             tabContent(st: st, nights: nights, unlocks: unlocks, photos: photos)
@@ -654,6 +661,19 @@ struct ProfileView: View {
     }
 
     private var earnedBadges: [BadgeProgress] { fixture?.badges ?? badges.earned }
+
+    /// The New Year's Eve 2026 badge, from the nights on this phone.
+    private var hasNewYearsBadge: Bool {
+        fixture == nil && Self.earnsNewYearsBadge(model.db.evenings.values, calendar: .current)
+    }
+
+    static func earnsNewYearsBadge<C: Collection>(_ evenings: C, calendar: Calendar,
+                                                  defaults: UserDefaults = .standard) -> Bool where C.Element == Evening {
+        let near = evenings.filter { NewYearsBadge.mayBe($0.date) }
+        guard !near.isEmpty else { return false }
+        return NewYearsBadge.isEarned(nightDates: LastNightReminderScheduler.loggedNightDates(
+            near, calendar: calendar, defaults: defaults))
+    }
 
     private var tabCounts: [ProfileTab: Int] {
         [.nights: fixture?.nightCount ?? ranked.count,

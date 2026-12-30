@@ -159,9 +159,10 @@ final class NewYearsPackAppTests: XCTestCase {
 
     func testEveryoneIsUpWithinASecondOrSo() {
         for count in 1...12 { XCTAssertLessThanOrEqual(NYEOpening.betweenPeople(count) * Double(count), 1.11) }
-        XCTAssertEqual(NYEOpening.skyTurn(sinceBurst: nil), 0)
+        XCTAssertEqual(NYEOpening.eased(0), 0)
+        XCTAssertEqual(NYEOpening.eased(1), 1, accuracy: 0.0001)
         XCTAssertEqual(NYEPackMotion.landed.angle, 0)
-        XCTAssertEqual(NYEPackMotion.landed.cardScale, 1)
+        XCTAssertEqual(NYEPackMotion.landed.pose, .landed)
     }
 
     // MARK: Drawing it

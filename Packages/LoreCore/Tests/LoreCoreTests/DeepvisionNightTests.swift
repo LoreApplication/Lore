@@ -77,8 +77,7 @@ final class DeepvisionNightTests: XCTestCase {
             return DeepvisionNight.resolve(
                 stop, candidates: nearby, events: events, altitudes: altitudes,
                 photoText: stop.photoIds.contains("b1") ? [["DANTE", "Negroni Sbagliato 16"]] : [],
-                crowd: DeepvisionFixtures.crowd(for: stop, in: crowdAreas),
-                companions: stop.photoIds.contains("l0") ? 2 : 0)
+                crowd: DeepvisionFixtures.crowd(for: stop, in: crowdAreas))
         })
     }
 
@@ -170,8 +169,7 @@ final class DeepvisionNightTests: XCTestCase {
         // (v2, on purpose: "sequence" joins it, 70 minutes at a bar around midnight, the last stop.)
         XCTAssertEqual(report.stops[2].signals, ["gps", "hour", "crowd", "colocation", "sequence"])
         XCTAssertEqual(report.stops[2].decision, "confident")
-        XCTAssertEqual(report.stops[2].friendTags, ["@mia (likely)", "@kai (likely)"])
-        XCTAssertEqual(report.stops[2].companions, 2)
+        XCTAssertEqual(report.stops[2].friendTags, ["@mia", "@kai"])
         XCTAssertEqual(report.stops[2].timeRange, "11:40 PM – 12:50 AM")
 
         let plain = DeepvisionReport(run(hints: false), photoCount: taken.count, truth: truth)

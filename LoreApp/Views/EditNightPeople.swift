@@ -13,6 +13,9 @@ struct EditNightPeople: View {
     let tagsKnown: Bool
     var nightTitle: String = ""
     var preview: InviteNightPreview? = nil
+    /// Photos picked here that aren't saved yet: two or more faces in them change what the row asks.
+    var newPhotos: [UIImage] = []
+    @StateObject private var facesAsk = NightFacesAsk()
 
     struct Opening: Identifiable {
         let id = UUID()
@@ -44,13 +47,14 @@ struct EditNightPeople: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if !isHidden { WhoWasThereAskRow(hasPeople: !icons.isEmpty) { opening = Opening() } }
+            if !isHidden { WhoWasThereAskRow(hasPeople: !icons.isEmpty, faces: facesAsk.shows) { opening = Opening() } }
             // People who haven't joined yet: their invite.
             if isServerUUID(nightId), !isHidden {
                 PendingInvitesSection(nightId: nightId, nightTitle: nightTitle, preview: preview).id(edits)
             }
         }
         .disabled(!tagsKnown)
+        .looksForFaces(facesAsk, in: newPhotos, offered: !isHidden && tagsKnown, onNight: icons.count)
         .sheet(item: $opening, onDismiss: { edits += 1 }) { opened in
             WhoWasThereSheet(model: model, nightId: nightId, tagged: tagged, matching: opened.matching,
                              isPresented: Binding(get: { opening != nil }, set: { if !$0 { opening = nil } }))
@@ -89,8 +93,8 @@ struct EditNightPeople: View {
 // MARK: - Screenshots
 
 enum WhoPeopleShots {
-    static let screens = ["who-match", "who-contacts-ask", "who-contacts-limited", "edit-night-people",
-                          "edit-night-people-dark"]
+    static let screens = ["who-match", "who-contact-match", "who-contact-match-dark", "who-contacts-ask", "who-contacts-limited", "edit-night-people",
+                          "edit-night-people-dark", "edit-night-faces-dark", "who-page-faces-dark"]
     static let nightId = "shot-people"
     static let sam = SBFriend(id: "0de00000-0000-4000-8000-0000000000b1", username: "samokafor",
                               displayName: "Sam Okafor", avatarUrl: nil)
@@ -124,12 +128,40 @@ struct WhoPeopleShotScreen: View {
                             friends: [WhoPeopleShots.sam, WhoPeopleShots.theo],
                             contacts: [WhoContact(id: "c1", name: "Theo Park", phone: "(555) 201-0144")])
                 .padding(18)
+        case "who-contact-match", "who-contact-match-dark":
+            // Jo's card has a number that is on an account you don't follow.
+            WhoWasThereView(person: $nobody, tagged: $none, onSave: { _, _, _ in }, onSkip: {},
+                            nightTitle: "WV Holiday Bar Crawl",
+                            contactResults: [ContactPickResult(
+                                contact: PickedContact(id: "c2", givenName: "Jo", phones: ["(555) 201-0145"]),
+                                outcome: .confirm(SBFriend(id: "0de00000-0000-4000-8000-0000000000d4", username: "jo_r",
+                                                           displayName: "Jo Reyes", avatarUrl: nil), name: "Jo"))],
+                            book: WhoContactBook(fixed: []), friends: [WhoPeopleShots.sam])
+                .padding(18)
+                .preferredColorScheme(name.hasSuffix("-dark") ? .dark : .light)
         case "who-contacts-ask", "who-contacts-limited":
             WhoWasThereView(person: $nobody, tagged: $none, onSave: { _, _, _ in }, onSkip: {},
                             nightTitle: "WV Holiday Bar Crawl",
                             book: WhoContactBook(fixed: [], access: name == "who-contacts-ask" ? .notDetermined : .limited),
                             friends: [WhoPeopleShots.sam])
                 .padding(18)
+        case "who-page-faces-dark":
+            // The night's own page, its photos with two or more faces in them and nobody on it yet.
+            LogNightView(flow: .constant(LogNightShotScreen.flow(named: false)), auth: AuthModel(), onClose: {}, animatesIn: false,
+                         clock: { Date(timeIntervalSince1970: 1797782400) },
+                         whoFaces: ["Ava", "Leo", "Mia", "Jo"].map(ShareEndShotScreen.face), asksAboutFaces: true)
+                .preferredColorScheme(.dark)
+        case "edit-night-faces-dark":
+            // Edit night's row once photos with faces are added to a night with nobody on it, over the usual one.
+            VStack(alignment: .leading, spacing: Theme.spaceXL) {
+                WhoWasThereAskRow(hasPeople: false, faces: true) {}
+                WhoWasThereAskRow(hasPeople: false) {}
+                Spacer()
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.background.ignoresSafeArea())
+            .preferredColorScheme(.dark)
         default:
             editNight.preferredColorScheme(name.hasSuffix("-dark") ? .dark : .light)
         }

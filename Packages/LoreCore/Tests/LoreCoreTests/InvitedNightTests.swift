@@ -35,7 +35,7 @@ final class InvitedNightTests: XCTestCase {
     }
 
     func testAPastedInviteCarriesTheNight() {
-        let text = "Noah just logged it 👀 https://loreapplication.github.io/Lore/invite.html?code=AB12CD&t=\(token)#\(fragment)"
+        let text = "Your spot is saved: https://loreapplication.github.io/Lore/invite.html?code=AB12CD&t=\(token)#\(fragment)"
         XCTAssertEqual(InvitedNight.pasted(text)?.title, "WV Holiday Bar Crawl")
         XCTAssertNil(InvitedNight.pasted("AB12CD"), "a typed code")
         XCTAssertNil(InvitedNight.pasted("https://example.com/#title=Hi"), "not an invite link")

@@ -6,14 +6,15 @@ import Foundation
 // 1. A gut take per stop, in route order (Loved it / Good / Meh). One tap each.
 // 2. Tonight's showdown: tonight's stops that share a list (category) and a band face off,
 //    by binary insertion among themselves. Each answer counts toward the log's cap.
-// 3. Each stop is placed in its list against your history, in route order, with at most one
-//    face-off. A showdown result is a constraint: the winner's window ends above the loser, and
+// 3. Each stop is placed in its list against your history, in route order, with up to five
+//    face-offs, which place it exactly among 31. A showdown result is a constraint: the winner's window ends above the loser, and
 //    the other way round.
 // 4. The night: its band is pre-filled from the stops (no tap), then it is placed exactly among
 //    your nights by halving inside the band (about log2 of the nights in the band).
 //
-// Caps: one gut take and one history face-off per stop, and 10 taps for the whole log (tonight's
-// showdowns count toward it). The night is never capped: its exact place always completes, even
+// Caps: one gut take and up to five history face-offs per stop, and 16 taps for the whole log
+// (tonight's showdowns count toward it), shared out so the last stop gets its turn too. It was one
+// face-off and 10, which put favorites a few places off (Noah, Dec 28 2026). The night is never capped: its exact place always completes, even
 // past 10. Every answer is a tap (Skip and Too tough too; Undo is not). A stop placement left open
 // is estimated (the middle of the open window) and marked, so the UI can say "~#12" and "We'll
 // sharpen this as you log more".
@@ -21,9 +22,9 @@ import Foundation
 /// The tap caps of the log flow.
 public struct LogRankCaps: Equatable {
     /// Gut take plus history face-offs for one stop (tonight's showdowns don't count here).
-    public var perStop: Int = 2
+    public var perStop: Int = 6
     /// Every tap of the whole log before the night's placement, which always completes.
-    public var perLog: Int = 10
+    public var perLog: Int = 16
 
     public init() {}
     public static let standard = LogRankCaps()
@@ -84,7 +85,7 @@ public struct SpotPlacement: Equatable {
     }
 
     public var position: Int { index + 1 }
-    /// A new #1 of a list that already had spots. Only this gets confetti.
+    /// A new #1 of a list that already had spots.
     public var isNewNumberOne: Bool { index == 0 && !firstInList }
 }
 
@@ -120,10 +121,10 @@ public struct LogRanker {
     public let caps: LogRankCaps
     public let config: RankingConfig
     /// Tonight's stops in route order.
-    public let stops: [LogRankStop]
+    public private(set) var stops: [LogRankStop]
     public let nightId: String
     /// No ranked spots and no ranked nights before tonight: the first log. Nothing to compare
-    /// against, so only tonight's showdown asks anything, and the log ends on "Your first #1!".
+    /// against, so only tonight's showdown asks anything, and the log ends on "Your first night".
     public let isFirstLog: Bool
 
     /// Gut takes so far, by stop id.
@@ -297,6 +298,15 @@ public struct LogRanker {
         }
     }
 
+    /// The stop turned out to be another kind of place ("Change" on its gut card): it's ranked in that
+    /// kind's list instead. Only while the gut takes go on, before anything is compared. Going back
+    /// keeps the change: it's about where you were, not an answer.
+    public mutating func changeKind(of stopId: String, to category: Category) {
+        guard case .gut = step, let i = stops.firstIndex(where: { $0.id == stopId }) else { return }
+        stops[i] = LogRankStop(id: stopId, category: category)
+        for k in undoStack.indices { undoStack[k].stops[i] = stops[i] }
+    }
+
     /// Takes back the last tap, whatever step it was on.
     public mutating func undo() {
         guard let previous = undoStack.popLast() else { return }
@@ -404,7 +414,7 @@ public struct LogRanker {
         var limits = InsertLimits(estimateWhenCapped: true)
         limits.below = placedTonight.filter { beat($0, stop.id) }
         limits.above = placedTonight.filter { beat(stop.id, $0) }
-        limits.maxAnswers = min(stopTapsLeft(stop.id), stopBudgetLeft)
+        limits.maxAnswers = min(stopTapsLeft(stop.id), evenShare(of: stopBudgetLeft, among: stops.count - placing))
         var e = RankingEngine(items: list, config: config)
         let s = e.beginInsert(id: stop.id, bucket: bucket, limits: limits)
         engine = e
@@ -485,6 +495,36 @@ public struct LogRanker {
         engine = e
         step = .night(opponentId: "")
         handle(s)
+    }
+}
+
+extension LogRanker {
+    /// What a face-off can be answered with.
+    public enum Answer: Equatable, Sendable {
+        case choose(newIsBetter: Bool), skip, tooTough
+    }
+
+    public mutating func answer(_ answer: Answer) {
+        switch answer {
+        case .choose(let newIsBetter): choose(newIsBetter: newIsBetter)
+        case .skip: skip()
+        case .tooTough: tooTough()
+        }
+    }
+
+    /// The stops this answer would place, each with the rank it takes ("#2"), without answering. Never
+    /// for a stop alone in its list, or on the first log: there's nothing it came in ahead of.
+    public func landings(after answer: Answer) -> [String: String] {
+        guard !isFirstLog else { return [:] }
+        var next = self
+        next.answer(answer)
+        var out: [String: String] = [:]
+        for p in next.placements.dropFirst(placements.count) {
+            let list = next.lists[p.category] ?? []
+            guard list.count > 1, let at = list.firstIndex(where: { $0.id == p.stopId }) else { continue }
+            out[p.stopId] = RankFunCopy.rankText(position: at + 1, estimated: p.estimated)
+        }
+        return out
     }
 }
 

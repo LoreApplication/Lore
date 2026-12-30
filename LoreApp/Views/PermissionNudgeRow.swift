@@ -143,7 +143,7 @@ struct PermissionNudgeSlot: View {
 
     private func close(_ nudge: PermissionNudge) {
         LNHaptics.selection()
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+        withAnimation(reduceMotion ? nil : Facelift.Motion.quick) {
             log.close(nudge.permission, in: moment, at: services.now())
         }
         services.store.save(log)
@@ -220,9 +220,9 @@ struct PermissionNudgeRow: View {
     }
 }
 
-/// "Want to know when Sam adds to this night?", right after people on Lore were added to a night. Takes no
+/// "Want to know when Sam tags you?", right after people on Lore were added to a night. Takes no
 /// room when there's nobody to hear from, or notifications are on. A name that was only typed can't
-/// add anything, so it isn't one of `people`.
+/// tag anyone, so it isn't one of `people`.
 struct AddedPeopleNudge: View {
     let people: [SBFriend]
     var services: PermissionNudgeServices = .notifications
@@ -284,12 +284,8 @@ struct PermissionNudgeShotScreen: View {
                            displayName: "Sam Park", avatarUrl: nil)
         let services = PermissionNudgeServices(answers: { PermissionNudgeAnswers(notifications: .notAsked) },
                                                ask: { _ in }, store: PermissionNudgeStore(userId: { nil }))
-        return ShareEndView(data: ShareEndShotScreen.data,
-                            headline: ShareEnding.headline(position: 2, total: 12, bucket: .loved,
-                                                           passed: "Dinner at Dante", moment: nil),
-                            onClose: {}, onWho: {}, animatesIn: false)
-            .safeAreaInset(edge: .bottom, spacing: 0) { AddedPeopleNudge(people: [sam], services: services) }
-            .padding(.horizontal, LN.edge).padding(.top, 6).padding(.bottom, 8)
+        return RevealStepView(result: ShareEndShotScreen.result, person: "Sam", onDone: {}, onWho: {}, animatesIn: false)
+            .safeAreaInset(edge: .bottom, spacing: 0) { AddedPeopleNudge(people: [sam], services: services).padding(.horizontal, LN.edge) }
     }
 }
 #endif

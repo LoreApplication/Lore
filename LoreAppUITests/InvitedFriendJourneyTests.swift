@@ -10,8 +10,10 @@ import XCTest
 /// 2. A fresh install (every launch wipes the phone) opens that link as `lore://invite/CODE?t=TOKEN`,
 ///    which is what the invite page's "Open in Lore" opens. Sign up comes up holding the night
 ///    (open sign-up: no code box; the link's code is sent with the sign-up).
-/// 3. Sam signs up and answers the 18+ check. The night is claimed: he's tagged on it, by Noah.
-/// 4. Sam sees the night in his feed as one he was at, adds it, and finds it in his Nights.
+/// 3. Sam signs up and answers the 18+ check. The night is claimed (he's tagged on it, by Noah) and opens
+///    at once; first run's steps follow when he closes it.
+/// 4. Sam sees the night in his feed as one he was at and adds his side: his photos come first (skipped),
+///    then ranking, and it's in his Nights.
 /// 5. Noah opens Lore again: Sam is tagged on the night, and is in Your people.
 ///
 /// It takes several minutes (three launches, two rankings), so it runs in the nightly matrix,
@@ -40,9 +42,6 @@ final class InvitedFriendJourneyTests: SimTestCase {
         dismissKeyboard()
         addStop("Bar Pisellino")
         shot("noah-night")
-        _ = rankAndReveal()
-        tap(button("reveal.done"), "Done")
-        wait(text(containing: "Who was there?"), "Who was there?")
         openWhoSearch()
 
         type("Sam", into: field("Search people"))
@@ -56,6 +55,9 @@ final class InvitedFriendJourneyTests: SimTestCase {
         shot("noah-who-was-there")
         tap(button("Save"))
 
+        // He isn't on Lore, so the page after ranking offers to send him the night.
+        _ = rankAndReveal()
+        tap(wait(button("reveal.who"), "the row that sends the night"), "Send the night")
         let send = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Send the night to")).firstMatch
         wait(send, "Send the night to Sam", timeout: 20)
         shot("noah-send-the-night")
@@ -64,7 +66,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
         log("invite text: \(message.replacingOccurrences(of: "\n", with: " / "))")
         XCTAssertTrue(message.contains(Self.nightTitle), "The text names the night: \(message)")
         XCTAssertTrue(message.contains("Noah"), "The text says who it's from: \(message)")
-        XCTAssertTrue(message.contains("Your spot on the night is saved"), "The link holds Sam's spot: \(message)")
+        XCTAssertTrue(message.contains("Your spot is saved"), "The link holds Sam's spot: \(message)")
         let invite = try XCTUnwrap(Self.inviteLink(in: message),
                                    "No invite link with a code and a claim token in: \(message)")
         log("invite link: code \(invite.code), token \(invite.token.prefix(6))…")
@@ -109,12 +111,16 @@ final class InvitedFriendJourneyTests: SimTestCase {
             tap(signUp, "Sign up")
         }
         tap(adult, "I'm 18 or older")
-        let claimLine = settleNewAccount()
-        if let claimLine {
-            log("claim shown: \(claimLine)")
-        } else {
-            log("FINDING: no \"You were added to …\" after sign-up (the first-run screens may have covered it)")
-        }
+        // The night first, the moment the account exists: no step and no permission before it.
+        let later = button("Later")
+        wait(later, "Noah's night, before anything else", timeout: 40)
+        XCTAssertFalse(button("firstRun.next").exists, "first run's steps come after the night")
+        XCTAssertTrue(text(containing: Self.nightTitle).exists, "the night itself")
+        shot("sam-night-first")
+        tap(later, "Later")
+        wait(button("firstRun.next"), "then first run's steps", timeout: 20)
+        let claimLine = settleNewAccount() ?? "Noah added you to a night (sheet)"
+        log("claim shown: \(claimLine)")
 
         // 4. The night is in Sam's feed as one he was at; he adds it and it's in his Nights.
         goToTab("feed")
@@ -122,8 +128,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
         // lazy feed has built.
         let night = text(containing: Self.nightTitle)
         if !night.waitForExistence(timeout: 20) { scrollTo(night, "Noah's night in Sam's feed") }
-        let wasThere = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
-                                                        "+ Add to my night", "You were there.")).firstMatch
+        let wasThere = app.buttons.matching(NSPredicate(format: "identifier == %@", "night.wasThere")).firstMatch
         // Monday to Wednesday the night is also a recap tile, and its card sits under the recap,
         // where the lazy feed may not have built it yet.
         scrollTo(wasThere, "the night marked as one Sam was at (he's tagged on it)")
@@ -142,11 +147,27 @@ final class InvitedFriendJourneyTests: SimTestCase {
         let face = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@",
                                                     "\(Self.samName), ", "together")).firstMatch
         wait(face, "Sam (his account) in Your people", timeout: 30)
+        // `exists` is not enough: at large text his row can sit below the fold.
+        if !isSamOnScreen(face) { scrollTo(face, "Sam (his account) in Your people") }
         shot("noah-your-people")
-        // His account and no other Sam's: his card's "View full profile" opens the profile he made.
+        // His account and no other Sam's. On the web a tap opens his card, then "View full
+        // profile". At large text People opens on the list, and a row opens his whole profile
+        // (the small sheet never fits accessibility sizes).
         tap(face, "Sam in Your people")
-        wait(text(containing: "1 night together"), "Sam's card, with the night they share", timeout: 20)
-        tapWhenSettled(button("View full profile"), "View full profile")
+        // Web: his card, with the night they share and "View full profile". List / large text:
+        // his whole profile straight away ("More options for @samokafor"), and no card.
+        let viewFull = button("View full profile")
+        let samMenu = app.buttons.matching(NSPredicate(format: "label CONTAINS %@",
+                                                       "More options for @\(Self.samUsername)")).firstMatch
+        let opened = Date().addingTimeInterval(20)
+        while Date() < opened && !viewFull.exists && !samMenu.exists {
+            handleSystemAlerts()
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        if viewFull.exists {
+            wait(text(containing: "1 night together"), "Sam's card, with the night they share", timeout: 20)
+            tapWhenSettled(viewFull, "View full profile")
+        }
         wait(text(containing: "@\(Self.samUsername)"), "Sam's own profile", timeout: 30)
         shot("noah-sams-profile")
         tap(button("Done"), "Done on Sam's profile")
@@ -162,24 +183,34 @@ final class InvitedFriendJourneyTests: SimTestCase {
     /// Sam's "Add yours" on the night he was added to: ranking it as his own, so it's in his
     /// Nights. Nil when it worked, else what went wrong (with screenshots).
     private func addTheNightToSamsNights() -> String? {
-        // "+ Add to my night" opens the night; with nothing to add from it, Rank it too takes over.
+        // "I was there": his photos of it, then ranking.
         let deadline = Date().addingTimeInterval(30)
         var names = Set<String>()
+        var photosFirst = false
         while Date() < deadline {
             names = buttonNames()
+            // His photos come first (`SidePhotosPage`). A fresh phone hasn't been asked for them.
+            if !photosFirst, let onward = ["side.skip", "side.next"].map({ button($0) }).first(where: isThereAndEnabled) {
+                photosFirst = true
+                shot("sam-photos-first")
+                XCTAssertTrue(text(containing: "Your photos from this night").exists, "adding your side begins with your photos")
+                tap(onward, "on without photos")
+                continue
+            }
             if names.contains("rank.bucket.loved") || names.contains("rank.compare.new") || names.contains("reveal.done") { break }
             if text(containing: "New night out").exists { break }
             handleSystemAlerts()
             Thread.sleep(forTimeInterval: 1)
         }
         shot("sam-after-add")
+        XCTAssertTrue(photosFirst, "the photos page came up once, before ranking")
         let ranking = names.contains("rank.bucket.loved") || names.contains("rank.compare.new") || names.contains("reveal.done")
         guard ranking else {
-            describeScreen("after + Add to my night")
+            describeScreen("after I was there")
             let blank = text(containing: "New night out").exists
             let problem = blank
-                ? "Add to my night → Rank it too opened an empty New night out, not ranking \(Self.nightTitle)"
-                : "Add to my night didn't lead to ranking \(Self.nightTitle) within 30 s"
+                ? "I was there opened an empty New night out, not ranking \(Self.nightTitle)"
+                : "I was there didn't lead to ranking \(Self.nightTitle) within 30 s"
             log("FINDING: \(problem)")
             return problem
         }
@@ -260,14 +291,15 @@ final class InvitedFriendJourneyTests: SimTestCase {
         }
     }
 
-    /// After the last invite, the add flow closes by itself.
+    /// After the last invite: out of "Who was there?" and the page after ranking.
     private func waitForAddFlowToClose(timeout: TimeInterval = 30) {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if isUsable(button("tab.profile")) && !text(containing: "Send the night").exists { return }
-            // Back on "Who was there?" after the invite step: Done closes the flow.
-            if button("who.done").exists && !text(containing: "Send the night").exists {
-                tap(button("who.done"), "Done on Who was there?")
+            if button("moment.done").exists { tap(button("moment.done"), "Done on the new tier's page"); continue }
+            // The page after ranking, whose Done closes it.
+            if button("reveal.done").exists {
+                closeReveal()
                 continue
             }
             handleSystemAlerts()
@@ -276,6 +308,13 @@ final class InvitedFriendJourneyTests: SimTestCase {
         // Still on "Send the night to Sam" (the share sheet didn't report back): leave it.
         if button("Skip").exists { tap(button("Skip"), "Skip the rest") }
         wait(button("tab.profile"), "the add flow to close")
+    }
+
+    /// Sam's row is on this screen, so a tap lands on him.
+    private func isSamOnScreen(_ element: XCUIElement) -> Bool {
+        guard element.exists else { return false }
+        let f = element.frame
+        return !f.isEmpty && app.frame.contains(CGPoint(x: f.midX, y: f.midY))
     }
 
     /// There, with its middle on the screen. Not `isHittable`: XCTest fails the test outright
@@ -338,6 +377,12 @@ final class InvitedFriendJourneyTests: SimTestCase {
             if let step = ["firstRun.quiet", "perm.notNow", "perm.next", "perm.cta", "firstRun.next"]
                 .map({ button($0) }).first(where: isThereAndEnabled) {
                 tap(step, "a first-run step")
+                continue
+            }
+            // "Who can follow you?": Anyone on Lore is already picked, and Continue is firstRun.next.
+            // If that button is still coming up, wait rather than treating the tabs as ready.
+            if button("firstRun.anyone").exists {
+                Thread.sleep(forTimeInterval: 0.5)
                 continue
             }
             let close = button("Close")

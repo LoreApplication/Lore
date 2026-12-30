@@ -51,7 +51,7 @@ struct ContactPickResult: Identifiable {
     /// Their Lore account, when they have one.
     var account: SBFriend? {
         switch outcome {
-        case .tag(let friend, _), .follow(let friend, _): return friend
+        case .tag(let friend, _), .confirm(let friend, _), .follow(let friend, _): return friend
         case .invite: return nil
         }
     }
@@ -86,8 +86,10 @@ enum ContactPickResolver {
         async throws -> [ContactPickResult] {
         let kept = notMine(picks, myPhone: myPhone)
         let numbers = phones(of: kept)
-        let matches = numbers.isEmpty ? [] : try await match(numbers)
         let followedIds = Set(followed.map(\.id))
+        let found = numbers.isEmpty ? [] : try await match(numbers)
+        // Two accounts can have one number: the one you follow is your friend.
+        let matches = found.filter { followedIds.contains($0.id) } + found.filter { !followedIds.contains($0.id) }
         return kept.map { pick in
             // Someone you follow keeps the record their chip already shows.
             let account = self.account(for: pick, in: matches, picks: kept).map { found in
@@ -205,6 +207,8 @@ struct ContactPickRow: View {
         switch result.outcome {
         case .tag(let friend, _):
             return "On Lore as @\(friend.username). Tagged on this night."
+        case .confirm(let friend, _):
+            return contactMatchDetail(friend)
         case .follow(let friend, _):
             return "On Lore as @\(friend.username). Follow them to tag them. Their name is on the night for now."
         case .invite:
@@ -232,7 +236,7 @@ struct ContactPickRow: View {
 
     @ViewBuilder private var action: some View {
         switch result.outcome {
-        case .tag(_, following: true):
+        case .tag(_, following: true), .confirm:
             EmptyView()
         case .tag, .follow:
             if followState == .none {
@@ -240,7 +244,7 @@ struct ContactPickRow: View {
                 Button(action: onFollow) {
                     Group {
                         if followBusy {
-                            LoreSpinner()
+                            ProgressView()
                         } else {
                             Text("Follow").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
                         }
@@ -259,7 +263,7 @@ struct ContactPickRow: View {
             }
         case .invite(let name):
             if inviteBusy {
-                LoreSpinner().minTapTarget(alignment: .leading)
+                ProgressView().minTapTarget(alignment: .leading)
             } else if !invited {
                 TextLinkButton(title: contactInviteTitle(name), action: onInvite)
                     .padding(.bottom, tapOverflow)

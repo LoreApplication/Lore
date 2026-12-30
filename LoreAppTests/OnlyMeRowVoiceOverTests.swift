@@ -33,7 +33,9 @@ final class OnlyMeRowVoiceOverTests: XCTestCase {
                     .flatMap(\.windows).first { !$0.isHidden && $0.rootViewController is UIHostingController<AnyView> })
                 let found = stops(in: try XCTUnwrap(window.rootViewController?.view))
                 XCTAssertEqual(found.map { $0.accessibilityLabel ?? "(no name)" }, [OnlyMeCopy.title], "\(size)")
-                XCTAssertEqual(found.first?.accessibilityHint, OnlyMeCopy.line, "\(size)")
+                // Off: who will see it, not what the switch would do (it said "Nobody else can see this").
+                XCTAssertEqual(found.first?.accessibilityHint,
+                               NightAudience.logLine(onlyMe: false, isPrivateAccount: MyAccountPrivacy.shared.isPrivate), "\(size)")
             }
         }
     }

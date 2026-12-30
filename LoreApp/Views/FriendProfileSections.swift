@@ -178,7 +178,7 @@ struct FriendNightsTabContent: View {
                     }
             }
             if model.loadingMore {
-                LoreSpinner().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
+                LineLoader().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
             } else if model.loadMoreFailed {
                 Button("Couldn't load more nights. Tap to retry.") { model.loadMore() }
                     .font(Theme.caption)
@@ -475,7 +475,7 @@ struct FriendSimpleNights: View {
                             }
                     }
                     if model.loadingMore {
-                        LoreSpinner().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
+                        LineLoader().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
                     } else if model.loadMoreFailed {
                         Button("Couldn't load more nights. Tap to retry.") { model.loadMore() }
                             .font(Theme.meta)
@@ -571,11 +571,11 @@ struct FriendNightRow: View {
             row
                 .onTapGesture { open(source) }
                 .accessibilityAddTraits(.isButton)
-                .accessibilityHint(ranked ? "Compares your ranks" : "You were there. Ranks it as your own night")
+                .accessibilityHint(ranked ? "Compares your ranks" : "I was there. Adds your side of it")
                 .contextMenu {
                     tryButton
                     Button { open(source) } label: {
-                        Label(ranked ? "Compare your ranks" : "Rank it too", systemImage: "arrow.up.arrow.down")
+                        Label(ranked ? "Compare your ranks" : NightAskRules.wasThere, systemImage: "arrow.up.arrow.down")
                     }
                 }
                 .accessibilityActions { tryButton }

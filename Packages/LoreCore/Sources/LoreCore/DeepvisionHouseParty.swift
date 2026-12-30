@@ -53,6 +53,7 @@ public enum DeepvisionHouseParty {
                            topOptions: [DeepvisionOption(place: place, distance: spot == nil ? nil : 0,
                                                          confidence: confidence)])
         match.endsAt = stop.departedAt
+        match.leftAt = NightEnd.moment(lastSeen: stop.departedAt, arrived: stop.arrivedAt)
         return match
     }
 

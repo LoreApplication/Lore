@@ -111,19 +111,33 @@ public enum LogNightDates {
     /// Opens the calendar. Two lines, as every choice has.
     public static let another = "Another\nnight"
     public static let spokenAnother = "Another night"
+    /// Over an empty form with no night logged yet, until a date is picked: any night will do.
+    public static let firstHeadline = "Which night comes to mind?"
 
     /// Last night and the two nights before it. A night runs to 7 AM (`currentNightDate`), so at 1 AM on
     /// Sunday it's still Saturday night and last night was Friday. While Lore opens on tonight
     /// (`defaultLogNightDate`: from 5 PM, until 7 AM, or once last night is logged, `openedOn`), tonight
-    /// leads. Never a date still to come.
-    public static func quick(now: Date, calendar: Calendar, openedOn: String? = nil) -> [LogNightChoice] {
+    /// leads. Never a date still to come. `firstNight`: nothing is logged yet, so last Friday and last
+    /// Saturday are there too.
+    public static func quick(now: Date, calendar: Calendar, openedOn: String? = nil,
+                             firstNight: Bool = false) -> [LogNightChoice] {
         let night = currentNightDate(now: now, calendar: calendar)
         guard let start = storedDayDate(night, timeZone: calendar.timeZone) else { return [] }
         let gregorian = storedDayCalendar(timeZone: calendar.timeZone)
         let pastMidnight = night != todayLabel(now: now, timeZone: calendar.timeZone)
         let evening = gregorian.component(.hour, from: now) >= logLastNightUntilHour
         let first = pastMidnight || evening || openedOn == night ? 0 : 1
-        return (first...3).compactMap { back in
+        var backs = Array(first...3)
+        if firstNight {
+            let weekday = gregorian.component(.weekday, from: start)
+            // 6 is Friday, 7 is Saturday. A week back when tonight is one.
+            for day in [6, 7] {
+                let back = (weekday - day + 7) % 7
+                backs.append(back == 0 ? 7 : back)
+            }
+            backs = Array(Set(backs)).sorted()
+        }
+        return backs.compactMap { back in
             guard let day = gregorian.date(byAdding: .day, value: -back, to: start) else { return nil }
             let date = storedDayString(day, timeZone: calendar.timeZone)
             let name: String? = back == 0 ? tonight : (back == 1 ? lastNight : nil)
@@ -147,10 +161,4 @@ public enum LogNightDates {
         return LogNightChoice(date: date, label: label ?? text("EEE"), spoken: label ?? text("EEEE"),
                               day: text(withYear ? "MMM d, yyyy" : "MMM d").lowercased())
     }
-}
-
-public enum LogNightLayout {
-    /// The map over the stops: a quarter of the page, so the first stops are on screen under it on a small
-    /// phone too. `page` is the height that scrolls, 0 until it's known.
-    public static func mapHeight(page: Double) -> Double { min(206, max(110, page * 0.25)) }
 }

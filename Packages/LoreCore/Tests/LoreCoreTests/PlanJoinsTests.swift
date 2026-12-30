@@ -89,19 +89,58 @@ final class PlanJoinsTests: XCTestCase {
         XCTAssertEqual(joiners([p]), ["ava"])
     }
 
+    // MARK: - Only people you follow are pre-picked
+
+    private static let followed: Set<String> = ["SAM", "ava", "ben"]
+
+    private func picked(_ from: [SBFriend], tagged: [SBFriend] = [], follows: Set<String>?) -> [String] {
+        var picks = PlanJoinPreselection()
+        return picks.picks(from: from, tagged: tagged, followedIds: follows).map(\.id)
+    }
+
+    func testOnlyJoinersYouFollowArePrePicked() {
+        XCTAssertEqual(picked([sam, ava], follows: ["SAM"]), ["sam"], "ava came by a forwarded link")
+        XCTAssertEqual(picked([sam, ava], follows: []), [])
+        XCTAssertEqual(picked([sam, ava], follows: nil), [], "not known: treated as not followed")
+        XCTAssertEqual(picked([sam, ava], tagged: [sam], follows: ["sam", "ava"]), ["ava"], "already tagged")
+    }
+
+    func testSomeoneBlockedIsNeitherPickedNorOffered() {
+        let found = PlanJoinPreselection.joiners(of: [plan([sam, ava])], nightDate: "2026-12-19", ownerId: "me", blockedIds: ["sam"],
+                                                 now: Self.sunday, timeZone: Self.zone)
+        XCTAssertEqual(found.map(\.id), ["ava"])
+        XCTAssertEqual(picked(found, follows: ["sam", "ava"]), ["ava"])
+    }
+
+    func testAStrangerYouTapIsYoursAndOneYouTakeOffStaysOff() {
+        var picks = PlanJoinPreselection()
+        XCTAssertEqual(picks.picks(from: [sam], tagged: [], followedIds: nil), [])
+        picks.tagsChanged(from: [], to: ["sam"])
+        picks.tagsChanged(from: ["sam"], to: [])
+        XCTAssertEqual(picks.picks(from: [sam], tagged: [], followedIds: ["sam"]), [], "taken off stays off")
+    }
+
+    func testEveryJoinerIsOfferedPickedOrNot() {
+        let many = (0..<12).map { SBFriend(id: "j\($0)", username: "j\($0)", displayName: nil, avatarUrl: nil) }
+        let faces = whoOpeningFaces(planJoiners: many, usual: [], overlap: [], contactsOnLore: [sam], past: [])
+        XCTAssertEqual(faces.compactMap(\.person.friend?.id), many.map(\.id))
+        XCTAssertEqual(whoOpeningFaces(planJoiners: [ava, sam], usual: [], overlap: [], contactsOnLore: [], past: [],
+                                       blockedIds: ["sam"]).count, 1)
+    }
+
     // MARK: - The pre-pick respects your choices
 
     func testPicksLeaveOutWhoeverIsOnTheNightAlready() {
         var picks = PlanJoinPreselection()
-        XCTAssertEqual(picks.picks(from: [sam, ava], tagged: [sam]).map(\.id), ["ava"])
+        XCTAssertEqual(picks.picks(from: [sam, ava], tagged: [sam], followedIds: Self.followed).map(\.id), ["ava"])
     }
 
     func testSomeoneYouTookOffIsNeverPickedAgain() {
         var picks = PlanJoinPreselection()
-        XCTAssertEqual(picks.picks(from: [sam, ava], tagged: []).map(\.id), ["sam", "ava"])
+        XCTAssertEqual(picks.picks(from: [sam, ava], tagged: [], followedIds: Self.followed).map(\.id), ["sam", "ava"])
         picks.tagsChanged(from: ["sam", "ava"], to: ["ava"])
-        XCTAssertEqual(picks.picks(from: [sam, ava], tagged: [ava]), [])
-        XCTAssertEqual(picks.picks(from: [sam, ava, ben], tagged: [ava]).map(\.id), ["ben"], "someone new can still be picked")
+        XCTAssertEqual(picks.picks(from: [sam, ava], tagged: [ava], followedIds: Self.followed), [])
+        XCTAssertEqual(picks.picks(from: [sam, ava, ben], tagged: [ava], followedIds: Self.followed).map(\.id), ["ben"], "someone new can still be picked")
     }
 
     func testSomeoneTakenOffBeforeTheJoinersArriveStaysOff() {
@@ -109,13 +148,13 @@ final class PlanJoinsTests: XCTestCase {
         // Added from your usual people, then taken off, while the plan was still loading.
         picks.tagsChanged(from: [], to: ["Sam"])
         picks.tagsChanged(from: ["Sam"], to: [])
-        XCTAssertEqual(picks.picks(from: [sam, ava], tagged: []).map(\.id), ["ava"])
+        XCTAssertEqual(picks.picks(from: [sam, ava], tagged: [], followedIds: Self.followed).map(\.id), ["ava"])
     }
 
     func testSomeoneOnTheNightWhenOfferedStaysOffOnceRemoved() {
         var picks = PlanJoinPreselection()
-        XCTAssertEqual(picks.picks(from: [sam], tagged: [sam]), [])
-        XCTAssertEqual(picks.picks(from: [sam], tagged: []), [], "offered once, even without hearing about the change")
+        XCTAssertEqual(picks.picks(from: [sam], tagged: [sam], followedIds: Self.followed), [])
+        XCTAssertEqual(picks.picks(from: [sam], tagged: [], followedIds: Self.followed), [], "offered once, even without hearing about the change")
     }
 
     // MARK: - The server's rows

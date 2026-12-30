@@ -394,6 +394,7 @@ struct ReportSheet: View {
     @StateObject private var model: ReportSheetModel
     @FocusState private var noteFocused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // Where the page scrolls when the state changes, so the answer is on screen at XL too.
     private static let sendID = "report.send"
@@ -585,7 +586,7 @@ struct ReportSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             Button(action: { model.askToBlock() }) {
                 HStack(spacing: Theme.spaceSM) {
-                    if flow.isBlocking { LoreSpinner().tint(Theme.textSecondary) }
+                    if flow.isBlocking { ProgressView().tint(Theme.textSecondary) }
                     Text(flow.isBlocking ? "Blocking…" : BlockCopy.button(handle: target.handle, accessibility: big))
                 }
                 .font(Theme.body).fontWeight(.semibold)
@@ -637,8 +638,8 @@ struct ReportSheet: View {
             target = nil
         }
         guard let target else { return }
-        if animated {
-            withAnimation { proxy.scrollTo(target.id, anchor: target.anchor) }
+        if animated, !reduceMotion {
+            withAnimation(Facelift.Motion.push) { proxy.scrollTo(target.id, anchor: target.anchor) }
         } else {
             proxy.scrollTo(target.id, anchor: target.anchor)
         }
@@ -766,7 +767,7 @@ struct BlockedUsersView: View {
                 }
                 Spacer()
                 if busy.contains(user.id) {
-                    LoreSpinner()
+                    ProgressView()
                 } else {
                     Button(action: { unblock(user) }) {
                         Text("Unblock")

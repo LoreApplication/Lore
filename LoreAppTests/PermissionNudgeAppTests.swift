@@ -71,7 +71,7 @@ final class PermissionNudgeAppTests: XCTestCase {
         }
         try ScreenElements.read(logScreen(from)) { elements in
             XCTAssertNil(ScreenElements.button("Open Settings", in: elements))
-            XCTAssertNotNil(ScreenElements.button("Add a stop", in: elements), "the screen is otherwise as it was")
+            XCTAssertNotNil(ScreenElements.button("Add a place", in: elements), "the screen is otherwise as it was")
         }
     }
 
@@ -83,7 +83,7 @@ final class PermissionNudgeAppTests: XCTestCase {
                                                ask: { _ in }, store: store())
         try ScreenElements.read(AddedPeopleNudge(people: [sam], services: services)) { elements in
             let labels = ScreenElements.labels(elements)
-            XCTAssertTrue(labels.contains { $0.contains("Want to know when Sam adds to this night?") }, "\(labels)")
+            XCTAssertTrue(labels.contains { $0.contains("Want to know when Sam tags you?") }, "\(labels)")
         }
         try ScreenElements.read(AddedPeopleNudge(people: [], services: services)) { elements in
             XCTAssertNil(ScreenElements.button(PermissionNudgeCopy.notificationsButton, in: elements))

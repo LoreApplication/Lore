@@ -44,6 +44,19 @@ public enum StorageObjectRef {
         return "\(base)/storage/v1/object/public/\(bucket)/\(p)"
     }
 
+    /// Who added a night photo (lowercased id): its path starts with their folder. Nil when it doesn't say.
+    public static func nightPhotoAdder(_ stored: String) -> String? {
+        guard let first = path(stored, bucket: "night-photos")?.split(separator: "/").first.map(String.init),
+              UUID(uuidString: first) != nil else { return nil }
+        return first.lowercased()
+    }
+
+    /// False only for a photo that says someone else added it.
+    public static func isNightPhoto(_ stored: String, of ownerId: String?) -> Bool {
+        guard let ownerId, let adder = nightPhotoAdder(stored) else { return true }
+        return adder == ownerId.lowercased()
+    }
+
     // MARK: Only our own Storage (security audit L4)
 
     /// Characters an object path may hold, besides the "/" between folders. Every name the app

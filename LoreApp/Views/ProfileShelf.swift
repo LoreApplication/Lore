@@ -9,10 +9,11 @@ import LoreCore
 //    "Your #1 night is hidden · Show it" (that's the Undo too). Friends see nothing at all.
 // 2. Lately: your last 3 nights as photo cards you swipe, newest first, without the #1 and never
 //    a private night. One alone is as wide as the page; at accessibility sizes they stack.
-// 3. The next few of your ranked nights (the short night card, drawn by NightsView), then one "All nights" row that
+// 3. The calendar (it was last; Noah, Dec 28 2026).
+// 4. The next couple of your ranked nights (the short night card, drawn by NightsView), then one "All nights" row that
 //    opens the whole list, with its sort, search and filters, in a sheet. So the page stays short
-//    however many nights there are, and the calendar is always just under it.
-// 4. Your Hall of Fame, and the calendar last.
+//    however many nights there are.
+// 5. Your Hall of Fame.
 //
 // A friend's Nights tab has the same pieces: their #1 when they show it and you may see it
 // (`profile_shelf`), and the nights you can already see, "With you" on the ones you were at. No
@@ -54,7 +55,7 @@ struct ShelfNight: Identifiable, Equatable {
 
 // MARK: - Your profile
 
-/// Your Nights tab, from your #1 down to the calendar.
+/// Your Nights tab, from your #1 down to your Hall of Fame.
 struct OwnNightsTab: View {
     @ObservedObject var model: AppModel
     let photosByNight: [String: [String]]
@@ -136,16 +137,16 @@ struct OwnNightsTab: View {
             if let error { problemLine(error) }
             LatelySection(nights: lately, landed: rows.nightIds.isEmpty ? landed : nil, onOpen: open)
             uploadLines(besides: rows.nightIds, shown: [top?.id].compactMap { $0 } + lately.map(\.id))
-            // The next few in the ranking. NightsView draws them, so each card keeps its share,
-            // edit, re-rank and "Who was there?".
-            NightsView(model: model, photosByNight: photosByNight, coverControls: coverControls, social: social,
-                       showsWeekRecap: !isPreview, timeline: true,
-                       topRows: NightsTopRows(nightIds: rows.nightIds, total: rankedIds.count,
-                                              hasMore: rows.hasMore, onAll: { showsAll = true }))
-            OwnHallOfFameShelf(model: model, photosByNight: photosByNight, isPreview: isPreview, visit: visit)
             NightsTabLabel(title: ProfileShelf.calendarHeading())
             NightsCalendarView(nights: calendarNights, onOpen: open)
                 .padding(.horizontal, Theme.pageEdge)
+            // The next few in the ranking. NightsView draws them, so each card keeps its share,
+            // edit, re-rank and "Who was there?".
+            NightsView(model: model, photosByNight: photosByNight, coverControls: coverControls, social: social,
+                       timeline: true,
+                       topRows: NightsTopRows(nightIds: rows.nightIds, total: rankedIds.count,
+                                              hasMore: rows.hasMore, onAll: { showsAll = true }))
+            OwnHallOfFameShelf(model: model, photosByNight: photosByNight, isPreview: isPreview, visit: visit)
         }
         .padding(.top, Theme.spaceMD)
         .task(id: visit) {
@@ -158,19 +159,20 @@ struct OwnNightsTab: View {
         }
         .sheet(item: $recap) { item in
             NightRecapView(eveningId: item.value, model: model,
-                           isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } }))
+                           isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } }),
+                           openingPhoto: photosByNight[item.value]?.first)
         }
         .sheet(item: $share) { item in
             NightRecapView(eveningId: item.value, model: model,
                            isPresented: Binding(get: { share != nil }, set: { if !$0 { share = nil } }),
-                           opensShareCard: true)
+                           opensShareCard: true, openingPhoto: photosByNight[item.value]?.first)
         }
         .onlyMeSwitch($onlyMe, model: model)
         .sheet(isPresented: $showsAll) {
             // NightsView has its own heading ("every night", 42 nights).
             AllNightsSheet(title: "") {
                 NightsView(model: model, photosByNight: photosByNight, coverControls: coverControls, social: social,
-                           showsWeekRecap: false, timeline: true)
+                           timeline: true)
             }
         }
         .failureHaptic(error)
@@ -203,7 +205,7 @@ struct OwnNightsTab: View {
         guard !isPreview else { return }
         error = nil
         let problem = await store.set(value)
-        withAnimation { error = problem }
+        withAnimation(Facelift.Motion.quick) { error = problem }
         UIAccessibility.post(notification: .announcement,
                              argument: problem ?? (value ? "Your #1 night is back" : ProfileShelf.hiddenLine))
     }
@@ -342,6 +344,12 @@ struct FriendNightsTab: View {
             if model.nightsLoading && model.posts.isEmpty {
                 ScreenLoading(screen: .nights, padding: Theme.spaceXL)
             }
+            if !model.nights.isEmpty {
+                NightsTabLabel(title: ProfileShelf.calendarHeading(friendFirstName: firstName))
+                NightsCalendarView(nights: model.nights.map { CalendarNight(id: $0.id, day: $0.date, title: $0.title) },
+                                   onOpen: open)
+                    .padding(.horizontal, Theme.pageEdge)
+            }
             if !rows.nightIds.isEmpty {
                 NightsTabLabel(title: ProfileShelf.topRowsHeading)
                 VStack(alignment: .leading, spacing: Theme.spaceMD) {
@@ -358,12 +366,6 @@ struct FriendNightsTab: View {
             }
             // Their marked nights you can read (#358).
             FriendHallOfFameShelf(model: model, preview: hallOfFame)
-            if !model.nights.isEmpty {
-                NightsTabLabel(title: ProfileShelf.calendarHeading(friendFirstName: firstName))
-                NightsCalendarView(nights: model.nights.map { CalendarNight(id: $0.id, day: $0.date, title: $0.title) },
-                                   onOpen: open)
-                    .padding(.horizontal, Theme.pageEdge)
-            }
         }
         .loaderFades(model.nightsLoading && model.posts.isEmpty)
         .padding(.top, Theme.spaceMD)
@@ -405,7 +407,7 @@ struct FriendNightsTab: View {
                     .onAppear { model.loadMoreIfNeeded(after: post) }
             }
             if model.loadingMore {
-                LoreSpinner().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
+                LineLoader().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
             } else if model.loadMoreFailed {
                 Button("Couldn't load more nights. Tap to retry.") { model.loadMore() }
                     .font(Theme.caption)

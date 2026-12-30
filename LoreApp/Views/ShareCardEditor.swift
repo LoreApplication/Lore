@@ -81,7 +81,7 @@ struct ShareCardEditor: View {
                         .frame(width: 360 * 0.82, height: 640 * 0.82)
                         .overlay {
                             if photosAreComing {
-                                LoreSpinner().tint(Theme.accent)
+                                ProgressView().tint(Theme.accent)
                             } else if mainIsWaiting {
                                 waitingForMainNote
                             }
@@ -354,7 +354,7 @@ struct ShareCardEditor: View {
                         // The cover, kept as Main while it downloads again.
                         ZStack {
                             Theme.border
-                            LoreSpinner()
+                            ProgressView()
                         }
                     }
                 }
@@ -605,7 +605,7 @@ struct ShareCardEditor: View {
     private var libraryButtonLabel: some View {
         HStack(spacing: 6) {
             if importing {
-                LoreSpinner()
+                ProgressView()
             } else {
                 Image(systemName: "photo.on.rectangle")
                     .accessibilityHidden(true)
@@ -699,7 +699,7 @@ struct ShareCardEditor: View {
                         .font(.system(size: 16))
                         .foregroundColor(Theme.textSecondary)
                 } else {
-                    LoreSpinner()
+                    ProgressView()
                 }
             }
         }
@@ -977,7 +977,7 @@ struct ShareCardEditor: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if retryingCover {
-                LoreSpinner().tint(Theme.accent)
+                ProgressView().tint(Theme.accent)
             } else {
                 Button { coverRetryTaps += 1 } label: {
                     Text("Try again")
@@ -1091,7 +1091,7 @@ private let cardPhotoMaxPixels: CGFloat = 1600
 /// photo, so a big original shouldn't sit in memory at full size. Nil if it didn't come.
 func downloadCardPhoto(_ url: String) async -> UIImage? {
     guard let u = URL(string: url),
-          let (d, _) = try? await URLSession.shared.data(from: u) else { return nil }
+          let d = try? await PhotoLoader.data(u) else { return nil }
     return downsampledImage(d, maxPixels: cardPhotoMaxPixels)
 }
 
@@ -1225,5 +1225,14 @@ struct TileCaption: View {
             .allowsTightening(true)
             .fixedSize(horizontal: false, vertical: true)
             .frame(width: ShareCardEditor.tileWidth, alignment: .leading)
+    }
+}
+
+extension ShareCardEditor {
+    /// The photos the card opens with when they're all on the phone (a night just logged): the cover
+    /// first, then the others spread across the stops.
+    static func startingPicks(_ data: ShareCardData) -> [String] {
+        startingPicks(urls: data.photoURLs, loaded: Set(data.localImages.keys), stops: data.photoStops,
+                      cover: data.coverURL, cap: ShareCardView.maxPhotos).ids
     }
 }

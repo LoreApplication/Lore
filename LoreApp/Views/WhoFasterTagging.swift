@@ -173,7 +173,7 @@ struct WhoNotOnLoreRow: View {
         Button(action: onText) {
             Group {
                 if busy {
-                    LoreSpinner()
+                    ProgressView()
                 } else {
                     Text(whoTextButtonTitle(invited: person.invited))
                         .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)

@@ -17,6 +17,12 @@ public let lastNightReminderLateNightHour = 4
 /// ...so the reminder waits until this hour (1 PM) instead of pinging someone who just got to bed.
 public let lastNightReminderLateHour = 13
 
+/// What the reminder says. First run shows the same words before iOS asks.
+public enum LastNightReminderCopy {
+    public static let title = "Out last night?"
+    public static let body = "Log it while it's fresh."
+}
+
 /// When to remind someone who leaves the app at `now` to log last night, or nil when
 /// `now` isn't during a night out.
 ///

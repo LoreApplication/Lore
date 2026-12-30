@@ -37,8 +37,8 @@ final class GuardrailRegressionTests: XCTestCase {
 
     // MARK: Weekly recap
 
-    /// The recap card's footer draws the streak line, the sheet and the share image pass the
-    /// streak into the card, and the Nights card shows it too.
+    /// The recap card's footer draws the streak line, and the sheet and the share image pass the
+    /// streak into it.
     func testWeeklyRecapShowsTheStreak() throws {
         let recap = try code("LoreApp/Views/WeeklyRecapView.swift")
         XCTAssertTrue(recap.contains("RankFunCopy.streak(weeks:"), "the recap card's streak line is gone")
@@ -47,14 +47,19 @@ final class GuardrailRegressionTests: XCTestCase {
                       "the sheet or the share image doesn't pass the streak to the card")
         XCTAssertTrue(recap.contains("static func shareImage(recap: WeeklyRecap, streak: Int?"),
                       "the share image doesn't take the streak")
-        XCTAssertTrue(recap.contains("WeeklyRecapCard.streakLine(streak)"), "the card on Nights doesn't show the streak")
-
-        let nights = try code("LoreApp/Views/NightsView.swift")
-        XCTAssertTrue(nights.contains("model.recapStreak(for: recap)"), "Nights doesn't compute the recap's streak")
-        XCTAssertTrue(nights.contains("WeeklyRecapBanner(recap: recap, streak: streak"),
-                      "the card on Nights doesn't get the streak")
-        XCTAssertTrue(nights.contains("WeeklyRecapView(recap: recap, streak: streak"),
+        XCTAssertTrue(recap.contains("streak: recapStreak(for: $0)"), "the week's numbers don't count the streak")
+        XCTAssertTrue(try code("LoreApp/Views/FeedView.swift").contains("WeeklyRecapView(recap: week.recap, streak: week.streak"),
                       "the recap sheet doesn't get the streak")
+    }
+
+    /// One recap a week, on the feed (Noah and Ben, Dec 28 2026), and no streak there: it's in the sheet.
+    func testThereIsOneRecapAndNoStreakOnTheFeed() throws {
+        let nights = try code("LoreApp/Views/NightsView.swift")
+        XCTAssertFalse(nights.contains("WeeklyRecapView(") || nights.contains("lastWeekRecap"), "a second recap on Nights")
+        let feed = try code("LoreApp/Views/FeedView.swift")
+        XCTAssertEqual(feed.components(separatedBy: "WeekRecapCard(").count, 2, "the feed has one recap")
+        let card = try code("LoreApp/Views/WeekRhythmViews.swift")
+        XCTAssertFalse(card.lowercased().contains("streak"), "no streak on the feed")
     }
 
     /// The recap and the reveal count the streak the same way, from the nights in the library

@@ -64,7 +64,7 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
 ## The journeys (`LoreAppUITests/PersonaJourneyTests.swift`)
 
 1. **New user's first night**: sign up with an invite, the intro, log a 2-stop night, rank it, the
-   reveal says #1, "Who was there?" offers the inviter, the night is on Profile → Nights.
+   page after it says "Your first night", "Who was there?" offers the inviter, the night is on Profile → Nights.
 2. **Power user** (60 nights): feed, like, scroll several pages, Profile counts 60, edit the #1
    night's name, re-rank it, the list shows the new name.
 3. **Four-stop night**: 4 stops, photos on two of them (system photo picker), rank, tag Maya plus
@@ -73,6 +73,9 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
    accepted), goes private again.
 5. **Offline mid-log**: the connection drops while logging; ranking still works, the banner says
    the night didn't save and why, the night stays on the phone; back online, the feed and likes work.
+   **Opened offline** (`OfflineOpenTests`, with the personas): Lore is used once, closed, and opened with no
+   connection. Your nights and the feed are there under "No connection. Showing your last update.",
+   a night is logged and ranked, and it is sent once the connection is back.
 6. **Permissions denied**: location and contacts denied; the feed loads, Find Friends says contact
    access is off, and a night with a photo still logs (Lore uses the out-of-process photo picker,
    which needs no library permission, so there is no photos prompt to deny). iOS keeps its answers
@@ -86,7 +89,8 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
 8. **A friend joins from an invite** (`InvitedFriendJourneyTests.swift`): Noah logs a night and
    adds Sam from his contacts (not on Lore); the invite text has the link with Noah's code and
    Sam's claim token. A fresh install opens `lore://invite/CODE?t=TOKEN`, Sign up carries the code
-   filled in, Sam signs up (18+) and the night is claimed. Sam sees it in his feed as a night he
+   filled in, Sam signs up (18+), the night is claimed and opens at once, before first run's
+   steps. Sam sees it in his feed as a night he
    was at, adds it and finds it in his Nights. Noah opens Lore again: Sam is tagged on the night
    and in Your people. Three launches and two rankings, several minutes: nightly only.
 9. **Explore's panel** (`ExplorePanelJourneyTests.swift`): swipe the night cards sideways, raise the
@@ -102,6 +106,9 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
    Lore) go all the way to Profile; and when a friend already built the night, theirs opens instead.
    The clock is `-LoreNewYearsNow` (the year is 2028, so a run on a real January 1 is the same).
    Nightly, or by name with Run workflow.
+12. **Sign-up's choices** (`SignUpChoicesTests`, with the personas): a night link to a night that isn't
+   there says so in one line and goes on to the steps; "People you approve" with no connection says it
+   isn't saved, stays on the question, and goes on once it is. Nightly, or by name with Run workflow.
 
 Each journey saves screenshots at its key steps and a `steps.log`.
 

@@ -317,20 +317,14 @@ insert into public.device_tokens (token, user_id, environment) values
 create temp table digest on commit drop as
   select * from public.push_targets_for_shared_night_digest(now() - interval '1 hour', now() + interval '1 hour');
 
-select is((select d.photos || '/' || d.lines || '/' || d.stops || ' ' || d.actor || ' +' || d.others
-           from digest d where d.user_id = '00000000-0000-4000-a000-000000000901'),
-          '1/1/0 Pri +1',
-          '4: Ana (owner, doesn''t follow Pri): Pri''s line counts and Pri is named (she came first)');
-select is((select d.photos || '/' || d.lines || '/' || d.stops || ' ' || d.actor || ' +' || d.others
-           from digest d where d.user_id = '00000000-0000-4000-a000-000000000904'),
-          '0/1/0 Pri +0',
-          '4: Fen (tagged, doesn''t follow Pri): Pri''s line counts and Pri is named (Fen''s own photo never counts)');
-select is((select d.photos || '/' || d.lines || '/' || d.stops || ' ' || d.actor || ' +' || d.others
-           from digest d where d.user_id = '00000000-0000-4000-a000-00000000090a'),
-          '1/1/0 Pri +1', '4: Kai (follows Pri): Pri''s line counts and Pri is named');
-select is((select d.photos || '/' || d.lines || '/' || d.stops || ' ' || d.actor || ' +' || d.others
-           from digest d where d.user_id = '00000000-0000-4000-a000-000000000909'),
-          '1/0/0 Fen +0', '4: Pri: Fen''s photo only (her own line never counts for her)');
+select is((select count(*)::int from digest d where d.user_id = '00000000-0000-4000-a000-000000000901'),
+          0, '4: Ana (owner, doesn''t follow Pri) gets no digest, so Pri is not named');
+select is((select count(*)::int from digest d where d.user_id = '00000000-0000-4000-a000-000000000904'),
+          0, '4: Fen (tagged, doesn''t follow Pri) gets no digest, so Pri is not named');
+select is((select count(*)::int from digest d where d.user_id = '00000000-0000-4000-a000-00000000090a'),
+          0, '4: Kai (follows Pri) gets no digest');
+select is((select count(*)::int from digest d where d.user_id = '00000000-0000-4000-a000-000000000909'),
+          0, '4: Pri gets no digest');
 
 select * from finish();
 rollback;

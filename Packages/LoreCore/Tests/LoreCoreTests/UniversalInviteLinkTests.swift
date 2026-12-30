@@ -184,7 +184,7 @@ final class UniversalInviteLinkTests: XCTestCase {
         let message = Invite.message(code: "K7QM4P")
         XCTAssertEqual(InviteLink.parse(pasted: message)?.code, "K7QM4P")
         let night = nightInviteMessage(senderName: "Nia", nightTitle: "Friday",
-                                       link: Invite.link(code: "K7QM4P", claimToken: token))
+                                       link: Invite.link(code: "K7QM4P", claimToken: token), holdsSpot: true)
         XCTAssertEqual(InviteLink.parse(pasted: night), InviteLink(code: "K7QM4P", claimToken: token, nightId: nil))
     }
 

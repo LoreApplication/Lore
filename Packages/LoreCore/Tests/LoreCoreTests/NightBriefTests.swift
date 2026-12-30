@@ -31,6 +31,13 @@ final class NightBriefTests: XCTestCase {
         XCTAssertEqual(night(photos: ["a", "a"]).tiles, [.photo("a")], "the cover never sits beside itself")
     }
 
+    func testThePhotosThatTakeTurnsAreNeverTheOneBesideThem() {
+        XCTAssertEqual(night(stops: [dante, smalls], photos: ["a", "b", "c", "d"]).turns, ["a", "b", "c"])
+        XCTAssertEqual(night(stops: [unplaced], photos: ["a", "b", "c", "d"]).turns, ["a", "c", "d"], "b is beside it")
+        XCTAssertEqual(night(stops: [unplaced], photos: ["a", "b"]).turns, ["a"])
+        XCTAssertEqual(night().turns, [])
+    }
+
     func testWithNoPhotoTheMapOrTheSkyLeads() {
         XCTAssertEqual(night(stops: [dante, smalls]).tiles, [.map])
         XCTAssertEqual(night(stops: [unplaced]).tiles, [.sky])
@@ -112,6 +119,17 @@ final class NightBriefTests: XCTestCase {
         XCTAssertEqual(points[0].y, NightBriefMap.margin + (height - NightBriefMap.margin - NightBriefMap.foot) / 2,
                        accuracy: 0.01)
         XCTAssertTrue(NightBriefMap.points([], width: width, height: height).isEmpty)
+    }
+
+    /// The map leading alone keeps its pins under the stars.
+    func testTheRouteStaysUnderTheStars() {
+        for foot in [NightBriefMap.margin, NightBriefMap.foot] {
+            for p in NightBriefMap.points(night(stops: [dante, smalls]).pins, width: 341, height: NightBriefLayout.mapHeight,
+                                          head: Constellation.cardHeight, foot: foot) {
+                XCTAssertGreaterThanOrEqual(p.y, Constellation.cardHeight - 0.01)
+                XCTAssertLessThanOrEqual(p.y, NightBriefLayout.mapHeight - foot + 0.01)
+            }
+        }
     }
 
     /// Next door stays next door: about 11 m apart is a few points, not the tile's whole height.

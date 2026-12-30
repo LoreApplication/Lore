@@ -132,12 +132,25 @@ final class OnThisDayTests: XCTestCase {
     }
 
     func testCopyStaysWarm() {
-        for line in [OnThisDay.title, OnThisDay.body(title: "A night", person: "Sam"), OnThisDay.settingsFooter,
+        for line in [OnThisDay.title, OnThisDay.body(title: "A night", person: "Sam"),
                      OnThisDay.turnOffAction] {
             XCTAssertFalse(line.contains("!"), line)
             XCTAssertFalse(line.lowercased().contains("miss"), line)
             XCTAssertFalse(line.lowercased().contains("streak"), line)
         }
+    }
+
+    /// The note is off, so Settings no longer has its switch or its footer.
+    func testSettingsHasNoOnThisDaySwitchOrFooter() throws {
+        var root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let source = try String(contentsOf: root.appendingPathComponent("LoreApp/Views/SettingsView.swift"), encoding: .utf8)
+        let settings = source.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
+        XCTAssertFalse(settings.localizedCaseInsensitiveContains("On this day"))
+        XCTAssertFalse(settings.contains("OnThisDay"))
+        XCTAssertFalse(settings.contains("onThisDay"))
+        XCTAssertTrue(settings.contains("photoNudgesToggle"))
+        XCTAssertTrue(settings.contains("EveningNudgeCopy.settingsFooter"))
     }
 
     // MARK: Dates

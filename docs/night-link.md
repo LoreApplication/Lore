@@ -76,7 +76,7 @@ A link is a copy. One already sent keeps what it carries if the night later chan
 - **The public version (Ben's option B, Dec 15):** anyone else signed in to Lore. The same content as the public page: the title (without the owner's username), the date, the stops in order with their times ("A private place" for a private place), and who was there by the rules above. **No ratings, takes or photos**, no areas, no highlight and no Share link. It has a Follow button for the owner ("Follow Maya", or just "Follow" for a private account). Once the follow goes through, the whole night loads.
 - **How it looks (Dec 24):** both versions are laid out like the feed's full night: the date, name and who was there on the night's sky, then the stops on their timeline. The real sky is drawn only on the whole night, over its last stop with a known place (never someone's place). The public version, which isn't told where the night was, and any night with no known date or place, get the same calm stars every time, with no moon. Stops open in Maps only on the whole night.
 - A night that is private, blocked (either way), deleted or never existed gets one message, the same every time: "This night isn't available. Ask your friend to tell you about it." Never add a reason to it.
-- Signed out, the app keeps the id and opens the night after login or sign-up, the way it keeps an invite code. It is kept in memory, so closing the app loses it.
+- Signed out, the app keeps the id for a day (`HeldNight`), closed or not, and opens the night as soon as they have signed up or logged in. A new account sees it before first run's steps (name font, photos, contacts, location, notifications), which start when they close it (`NightFirst`). If the night can't be shown (deleted, Only me, a private account's) one line says so and the steps start. With no connection the steps start and it opens after them. An invite that carries a claim token goes the same way, on "Noah added you to a night".
 - Over another sheet (a half-logged night, Settings), the night opens once that sheet is closed.
 - The https link opens the web page, not the app: there is no Universal Link set up. The page's "Open in Lore" button uses `lore://`.
 
@@ -118,7 +118,7 @@ Build `night` from a fresh read of the night and its tags, as `LinkedNight.share
 https://loreapplication.github.io/Lore/invite.html?code=<invite code>&t=<claim token>#from=<first name>&title=<title>&when=<YYYY-MM-DD>&stop=<name>&stop=<name>
 ```
 
-- Built by `Invite.link(code:claimToken:preview:senderName:)` and `InviteNightPreview` in `Packages/LoreCore/Sources/LoreCore/InviteNightPreview.swift`. The text is `nightInviteMessage(senderName:preview:link:holdsSpot:)`.
+- Built by `Invite.link(code:claimToken:preview:senderName:)` and `InviteNightPreview` in `Packages/LoreCore/Sources/LoreCore/InviteNightPreview.swift`. The text is `nightInviteMessage(senderName:preview:link:holdsSpot:)`, three lines at most: "Noah added you to WV Holiday Bar Crawl. 12 photos, and you were there.", the route, "Your spot is saved: …". The photo count is yours that have reached the server, and only when the link holds their spot; with none it reads "…, a night you were at."
 - `t` is 32 hex characters. The page passes it on: "Open in Lore" is `lore://invite/<code>?t=<token>`, and the app keeps it until sign-up or log-in, then claims the night.
 - With no `t` there is no `#` part: the page only shows a night when the link holds the person's spot on it.
 - Values are encoded as on a night link. Stops are names only (no `~` pieces), at most 6.

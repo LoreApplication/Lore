@@ -40,8 +40,6 @@ public enum PermissionScreen: Equatable, Sendable {
     case peopleLater
     /// "Already on Lore", with Follow all.
     case peopleFound
-    /// "Who'd you go out with last weekend?"
-    case peopleGoTo
     /// "Lore can fill in your night for you."
     case placesPrime
     /// Don't Allow on location.
@@ -55,7 +53,7 @@ public enum PermissionScreen: Equatable, Sendable {
 
     public var step: PermissionStep? {
         switch self {
-        case .peoplePrime, .peopleLater, .peopleFound, .peopleGoTo: return .people
+        case .peoplePrime, .peopleLater, .peopleFound: return .people
         case .placesPrime, .placesLater: return .places
         case .notifyPrime, .notifyDone: return .notifications
         case .finished: return nil
@@ -67,11 +65,8 @@ public enum PermissionScreen: Equatable, Sendable {
 public enum PermissionEvent: Equatable, Sendable {
     /// On from a screen that asks for nothing ("Next", "Go on without it", "Open my profile").
     case next
-    /// iOS answered the contacts ask (or had answered already). `onLore`: accounts matched;
-    /// `contacts`: contacts with a number Lore can see.
-    case contactsAnswered(PermissionAnswer, onLore: Int, contacts: Int)
-    /// Done or Skip on the go-to pick.
-    case goToDone
+    /// iOS answered the contacts ask (or had answered already). `onLore`: accounts matched.
+    case contactsAnswered(PermissionAnswer, onLore: Int)
     /// iOS answered the location ask, or it was changed in Settings.
     case locationAnswered(granted: Bool)
     /// iOS answered the notifications ask.
@@ -116,23 +111,18 @@ public struct PermissionStepsFlow: Equatable, Sendable {
     public func next(after screen: PermissionScreen, _ event: PermissionEvent) -> PermissionScreen {
         switch (screen, event) {
         // From the later screen too: they changed their mind in Settings.
-        case (.peoplePrime, .contactsAnswered(let answer, let onLore, let contacts)),
-             (.peopleLater, .contactsAnswered(let answer, let onLore, let contacts)):
+        case (.peoplePrime, .contactsAnswered(let answer, let onLore)),
+             (.peopleLater, .contactsAnswered(let answer, let onLore)):
             switch answer {
             case .limited:
                 // The ones they shared, plus Add more, even when none of them is on Lore yet.
                 return .peopleFound
             case .allowed:
-                if onLore > 0 { return .peopleFound }
-                return contacts > 0 ? .peopleGoTo : afterPeople
+                return onLore > 0 ? .peopleFound : afterPeople
             case .denied, .notAsked:
                 return .peopleLater
             }
-        case (.peopleLater, .next):
-            return afterPeople
-        case (.peopleFound, .next):
-            return .peopleGoTo
-        case (.peopleGoTo, .goToDone):
+        case (.peopleLater, .next), (.peopleFound, .next):
             return afterPeople
         case (.placesPrime, .locationAnswered(let granted)), (.placesLater, .locationAnswered(let granted)):
             return granted ? afterPlaces : .placesLater
@@ -179,136 +169,6 @@ public struct FoundOnLore: Equatable, Sendable {
 
     public mutating func markUnfollowed(_ id: String) {
         followed.remove(id.lowercased())
-    }
-}
-
-// MARK: - Who'd you go out with last weekend?
-
-/// The pick: up to five people, searched for by name, for last weekend's night (`WeekendPicks`).
-/// Nobody is a fine answer too (Skip). Kept on the phone, and nobody is told.
-public struct GoToPick: Equatable, Sendable {
-    public static let maxPicks = 5
-
-    /// Picked keys, in the order they were tapped.
-    public private(set) var picked: [String]
-
-    public init(picked: [String] = []) {
-        var seen = Set<String>()
-        self.picked = Array(picked.filter { seen.insert($0).inserted }.prefix(Self.maxPicks))
-    }
-
-    public enum Toggle: Equatable, Sendable {
-        /// Picked, as number `position` (1-based).
-        case added(position: Int)
-        case removed
-        /// Already five: nothing changed.
-        case full
-    }
-
-    /// A tap on a face: picks it, or takes it back off.
-    @discardableResult
-    public mutating func toggle(_ key: String) -> Toggle {
-        if let i = picked.firstIndex(of: key) {
-            picked.remove(at: i)
-            return .removed
-        }
-        guard picked.count < Self.maxPicks else { return .full }
-        picked.append(key)
-        return .added(position: picked.count)
-    }
-
-    /// 1-based, or nil when not picked.
-    public func position(of key: String) -> Int? {
-        picked.firstIndex(of: key).map { $0 + 1 }
-    }
-
-    public var canFinish: Bool { !picked.isEmpty }
-}
-
-/// The go-to pick's search, on the phone only. Names are folded once, so typing stays quick with a
-/// big address book. Contacts are only ever listed for a name someone typed.
-public struct GoToSearch: Sendable {
-    /// Fewer letters than this lists nobody.
-    public static let minimumLetters = 2
-    /// The most people listed; another letter narrows it.
-    public static let limit = 20
-
-    private struct Entry: Sendable {
-        let key: String
-        let name: String
-        let words: [String]
-    }
-
-    private let entries: [Entry]
-
-    public init(people: [(key: String, name: String)] = []) {
-        entries = people.map { person in
-            let name = Self.folded(person.name)
-            return Entry(key: person.key, name: name, words: name.split(separator: " ").map(String.init))
-        }
-    }
-
-    /// Lowercased, accents and apostrophes dropped, hyphens as spaces: "José O'Brien-Diaz" is
-    /// "jose obrien diaz".
-    public static func folded(_ text: String) -> String {
-        let plain = text.filter { $0 != "'" && $0 != "\u{2019}" }
-        return PeopleSearch.folded(String(plain.map { $0 == "-" ? " " : $0 }))
-    }
-
-    /// Whether enough is typed to list anyone.
-    public static func searches(_ query: String) -> Bool {
-        folded(query).filter { $0 != " " }.count >= minimumLetters
-    }
-
-    /// The keys of the people whose name matches: first names that start with it, then last (or
-    /// middle) names, each by name. Nobody until two letters are typed.
-    public func matches(_ query: String) -> [String] {
-        guard Self.searches(query) else { return [] }
-        let q = Self.folded(query)
-        let typed = q.split(separator: " ").map(String.init)
-        var first: [Entry] = []
-        var last: [Entry] = []
-        for entry in entries {
-            switch Self.tier(entry, q, typed) {
-            case 0?: first.append(entry)
-            case 1?: last.append(entry)
-            default: break
-            }
-        }
-        let ranked = first.sorted(by: Self.inOrder) + last.sorted(by: Self.inOrder)
-        return ranked.prefix(Self.limit).map(\.key)
-    }
-
-    private static func inOrder(_ a: Entry, _ b: Entry) -> Bool {
-        a.name != b.name ? a.name < b.name : a.key < b.key
-    }
-
-    /// 0: the name starts with it, or "sam p" for Samantha Park. 1: a later name does ("van b" for
-    /// Eva Van Buren). Nil: no match.
-    private static func tier(_ entry: Entry, _ query: String, _ typed: [String]) -> Int? {
-        if entry.name.hasPrefix(query) { return 0 }
-        let later = entry.words.dropFirst()
-        if typed.count > 1, let firstName = entry.words.first, firstName.hasPrefix(typed[0]),
-           typed.dropFirst().allSatisfy({ part in later.contains { $0.hasPrefix(part) } }) {
-            return 0
-        }
-        for start in later.indices where entry.words[start...].joined(separator: " ").hasPrefix(query) {
-            return 1
-        }
-        return nil
-    }
-}
-
-/// How much of the steps' 852-point canvas shows above the keyboard. The canvas is scaled to the
-/// phone and never moves, so the go-to pick lays itself out in what's left.
-public enum GoToRoom {
-    public static let canvasHeight = 852.0
-
-    /// The lowest visible point, in canvas points. `top` and `height` are where the canvas is on
-    /// the screen; `keyboardTop` is nil while the keyboard is down.
-    public static func visibleBottom(top: Double, height: Double, keyboardTop: Double?) -> Double {
-        guard let keyboardTop, height > 0 else { return canvasHeight }
-        return min(canvasHeight, max(0, (keyboardTop - top) * canvasHeight / height))
     }
 }
 
@@ -445,6 +305,8 @@ public enum PermissionStepsCopy {
     public static let peopleTitleEmphasis = "your people."
     public static let peopleSubtitle = "See which friends are already here. Nobody gets a message."
     public static let peopleAction = "Continue"
+    /// On the button once iOS has said yes, while Lore looks for them.
+    public static let peopleChecking = "Checking your contacts…"
 
     public static let laterTitle = "Without contacts"
     public static let laterSubtitle = "You'd look friends up one at a time."
@@ -463,26 +325,12 @@ public enum PermissionStepsCopy {
     public static let addMore = "Add more"
     public static let foundNone = "Nobody from the contacts you shared yet."
 
-    public static let goToTitle = "Who'd you go out with"
-    public static let goToTitleEmphasis = "last weekend?"
-    public static let goToSubtitle = "Nobody gets a message. It's just to build your night."
-    /// The same promise in one line, while the keyboard is up.
-    public static let goToSubtitleShort = "Nobody gets a message."
-    public static let goToSearch = "Search your contacts"
-    public static let goToOnLore = "already on Lore"
-    public static let goToNoMatch = "Nobody by that name in your contacts."
-    public static let goToNoMatchLimited = "Nobody by that name in the contacts you shared."
-    public static let goToDone = "Done"
-    public static let goToNobodyYet = "Type a name to pick someone"
-    public static let goToSkip = "Skip"
-    public static let goToFull = "Five is plenty. Tap one to swap."
-    public static let goToKept = "Kept for your night"
-
     // 5 · Your places
     public static let placesTitle = "Find the bar"
     public static let placesTitleEmphasis = "you're at."
     /// While Using only. Always and motion come after the first night (`AlwaysLocationPage`).
-    public static let placesSubtitle = "Places near you come up when you log. Friends never see where you are."
+    /// The search starts around you when no stop says where the night was (`PlaceSearchScope`).
+    public static let placesSubtitle = "Look up a bar and Lore starts near you. Friends never see where you are."
     public static let placesAction = "Continue"
     /// The three stops on the map, in the night's order.
     public static let placesStops: [(name: String, time: String)] = [
@@ -493,18 +341,21 @@ public enum PermissionStepsCopy {
     public static let placesLaterSubtitle = "You'd search for each stop yourself."
 
     // 6 · The morning after. iOS's prompt comes next, so it names everything Lore sends: the morning
-    // reminder, the evening photo one, and friends' nights (`push-notify`, one each). It used to say
-    // "One a day, at most", which friends' nights break.
+    // reminder, the evening photo one, follows, tags, and ranks.
+    // It used to say "One a day, at most", which friends' nights break.
     public static let notifyTitle = "The morning"
     public static let notifyTitleEmphasis = "after."
-    public static let notifySubtitle = "A reminder or two, and your friends' nights. Turn them off any time."
+    public static let notifySubtitle = "Reminders, and when someone follows or tags you or ranks your night. Turn them off any time."
     public static let notifyTime = "11:00"
-    public static let pushTitle = "Out last night?"
-    public static let pushBody = "Your night's ready to log: Bar Pisellino, Employees Only, Smalls."
-    public static let pushAlso = "Sam added his take: 9.4"
+    /// The preview shows what Lore really sends: the morning reminder, and a tag as
+    /// `push-notify` words it (their username).
+    public static let pushTitle = LastNightReminderCopy.title
+    public static let pushBody = LastNightReminderCopy.body
+    public static let pushAlso = "sam tagged you in a night"
     public static let notifyAction = "Continue"
     public static let notifyOnTitle = "You're set."
-    public static let notifyOnSubtitle = "See you the morning after a night out."
+    /// The reminder is set when Lore is used that night (`lastNightReminderDate`). One line: the preview is right under it.
+    public static let notifyOnSubtitle = "Open Lore while you're out for a reminder."
     public static let notifyOffTitle = "Without notifications"
     public static let notifyOffSubtitle = "Your nights wait on the feed instead."
     public static let openProfile = "Open my profile"

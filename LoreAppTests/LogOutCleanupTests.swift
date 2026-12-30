@@ -34,7 +34,9 @@ final class LogOutCleanupTests: XCTestCase {
     override func setUp() async throws {
         // No push token (cleared here): log out then has nothing to delete on the server.
         session = .signedIn(uid, access: "old-access", refresh: "refresh-1",
-                            also: ["push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"])
+                            also: ["push.deviceToken", "lore.rankedCopies", "lore.pendingVisit",
+                                   SupabaseAPI.signOutUnfinishedKey, SupabaseAPI.signOutUnfinishedUserKey,
+                                   AuthModel.accountDeleteUnfinishedKey])
         // Anything that still tried the network gets a stub, never a real server.
         StubNetwork.start { _ in (500, "") }
         realVisits = LocationManager.shared.visits
@@ -125,6 +127,62 @@ final class LogOutCleanupTests: XCTestCase {
         _ = stagePhotos()
         StopPhotoUploads.shared.setAside(fallbackOwner: uid)
         StopPhotoUploads.shared.forgetKept(ownerId: uid)
+        XCTAssertFalse(StopPhotoUploads.shared.bringBack(ownerId: uid))
+    }
+
+    /// Regression: a kill mid-delete left `signOutUnfinished` set, and the next launch finished
+    /// like a sign-out, so this account's stop photos were set aside instead of erased.
+    func testInterruptedAccountDeletionErasesStopPhotosOnNextLaunch() {
+        // Another account signed out earlier: its kept photos must stay.
+        session.signIn(other)
+        StopPhotoUploads.shared.stage([StopPhotoGroup(localStopId: "local-2", stopName: "Club", sortOrder: 0,
+                                                      stopId: stopId, jpegs: [Data([0xFF, 0xD8, 0xFF, 0xD9])])],
+                                      nightId: nightId)
+        let otherStaged = StopPhotoUploads.shared.pending(for: nightId)
+        XCTAssertEqual(otherStaged.count, 1)
+        StopPhotoUploads.shared.setAside(fallbackOwner: other)
+        XCTAssertTrue(StopPhotoUploads.shared.items.isEmpty)
+
+        // This account still has photos in the upload queue, and some kept from an earlier
+        // sign-out that have not been brought back yet.
+        session.signIn(uid)
+        let keptThenQueued = stagePhotos(1)
+        StopPhotoUploads.shared.setAside(fallbackOwner: uid)
+        let queued = stagePhotos(2)
+        XCTAssertEqual(queued.count, 2)
+
+        // The server delete succeeded and the session came off the phone. The kill hit before
+        // local cleanup.
+        SupabaseAPI.shared.clearSession()
+        UserDefaults.standard.set(true, forKey: SupabaseAPI.signOutUnfinishedKey)
+        UserDefaults.standard.set(uid, forKey: SupabaseAPI.signOutUnfinishedUserKey)
+        UserDefaults.standard.set(true, forKey: AuthModel.accountDeleteUnfinishedKey)
+
+        AuthModel().finishInterruptedSignOut()
+
+        XCTAssertTrue(StopPhotoUploads.shared.items.isEmpty)
+        for photo in queued + keptThenQueued {
+            XCTAssertNil(StopPhotoUploads.shared.jpeg(for: photo.id), "deleted account photo left")
+        }
+        XCTAssertFalse(StopPhotoUploads.shared.bringBack(ownerId: uid),
+                       "the deleted account's photos must not wait for a sign-in")
+        XCTAssertTrue(StopPhotoUploads.shared.bringBack(ownerId: other),
+                      "another account's kept photos stay")
+        XCTAssertEqual(StopPhotoUploads.shared.pending(for: nightId).map(\.id), otherStaged.map(\.id))
+        XCTAssertNil(UserDefaults.standard.object(forKey: AuthModel.accountDeleteUnfinishedKey))
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey))
+    }
+
+    /// The same finish, from a delete that never wrote the user key (builds before this fix).
+    func testInterruptedAccountDeletionWithoutAUserKeyStillErasesStopPhotos() {
+        let staged = stagePhotos()
+        SupabaseAPI.shared.clearSession()
+        UserDefaults.standard.set(true, forKey: SupabaseAPI.signOutUnfinishedKey)
+
+        AuthModel().finishInterruptedSignOut()
+
+        XCTAssertTrue(StopPhotoUploads.shared.items.isEmpty)
+        for photo in staged { XCTAssertNil(StopPhotoUploads.shared.jpeg(for: photo.id)) }
         XCTAssertFalse(StopPhotoUploads.shared.bringBack(ownerId: uid))
     }
 

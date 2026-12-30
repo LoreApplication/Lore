@@ -193,7 +193,7 @@ final class PendingNightTagsTests: XCTestCase {
         guard case .share(let message) = pendingInviteAction(code: "AB12CD", senderName: "Noah", nightTitle: "Friday",
                                                              claimToken: made) else { return XCTFail() }
         XCTAssertEqual(message, nightInviteMessage(senderName: "Noah", nightTitle: "Friday",
-                                                   link: Invite.link(code: "AB12CD")),
+                                                   link: Invite.link(code: "AB12CD"), holdsSpot: false),
                        "the night's text with the plain link, no token")
     }
 
@@ -325,13 +325,15 @@ final class PendingNightTagsTests: XCTestCase {
         XCTAssertEqual(found.contacts, [])
     }
 
-    func testANumberThatIsOnLoreIsTaggedLikeAContact() async throws {
+    func testANumberThatIsOnLoreIsTaggedOnceYouSaySo() async throws {
         let jo = SBProfile(id: "jo-id", username: "jo_r", phone: nil, displayName: "Jo", bio: nil,
                            avatarUrl: nil, tasteTags: nil, inviteCode: nil, matchedPhone: "+15552010003")
         var state = WhoNightState(people: WhoPeople(person: "", tagged: []))
         let results = try await ContactPickResolver.resolve([phoneCard("Jordan", "+15552010003")], followed: [],
                                                             match: { _ in [jo] })
         state.apply(results)
+        XCTAssertEqual(state.people.tagged, [])
+        state.confirm(try XCTUnwrap(state.unconfirmed.first))
         XCTAssertEqual(state.people.tagged.map(\.id), ["jo-id"])
         XCTAssertEqual(state.people.pending, [])
         XCTAssertEqual(state.invitees, [], "nobody to text: they're on Lore")

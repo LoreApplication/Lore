@@ -25,6 +25,22 @@ final class AppClipPackagingTests: XCTestCase {
         }
     }
 
+    /// The Home Screen widget reads the app's file from the same group, and asks for nothing else.
+    func testTheWidgetSharesOnlyTheGroup() throws {
+        let all = try entitlements("LoreWidget/LoreWidget.entitlements")
+        XCTAssertEqual(Array(all.keys), ["com.apple.security.application-groups"])
+        XCTAssertEqual(all["com.apple.security.application-groups"] as? [String], [ClipHandoff.appGroup])
+        let info = try entitlements("LoreWidget/Info.plist")
+        XCTAssertEqual((info["NSExtension"] as? [String: String])?["NSExtensionPointIdentifier"], "com.apple.widgetkit-extension")
+        let fonts = try XCTUnwrap(info["UIAppFonts"] as? [String])
+        for font in fonts {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: try root().appendingPathComponent("LoreWidget/Fonts/" + font).path), font)
+        }
+        // An extension's id has to sit under its app's.
+        let project = try String(contentsOf: try root().appendingPathComponent("LoreApp.xcodeproj/project.pbxproj"), encoding: .utf8)
+        XCTAssertEqual(project.components(separatedBy: "PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp.Widget;").count, 3)
+    }
+
     /// App Store Connect refuses a clip or an extension whose version or build isn't the app's.
     func testEveryTargetHasTheSameVersionAndBuild() throws {
         let project = try String(contentsOf: try root().appendingPathComponent("LoreApp.xcodeproj/project.pbxproj"),

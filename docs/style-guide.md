@@ -304,7 +304,7 @@ Listed from most to least prominent. A screen has at most one primary.
 
 - Disabled: `border` fill, `textSecondary` label. Pass `disabled:` rather than hiding the button.
 - Busy: swap the title and disable, e.g. `title: saving ? "Saving…" : "Save changes", disabled: saving`.
-- A button that advances a flow ends in an arrow: "Add the stops →", "Rank this night →".
+- A button that advances a flow ends in an arrow: "Add the stops →".
 
 **Text link.** `accent`, semibold, `body` or `caption`, no background: "Log out", "Don't have an account? Sign up".
 
@@ -434,7 +434,7 @@ NavigationStack {
 
 - Title is inline, sentence case, and names the task: "Edit night", "Edit profile", "Share card".
 - The primary button is the last item in the scroll content, not a toolbar item and not pinned.
-- A read-only field is `border` at low opacity, `textSecondary` text, no stroke, with help text under it ("Username can't be changed.").
+- A read-only field is `border` at low opacity, `textSecondary` text, no stroke, with a line under it when there is something to say ("You can change it again after January 27.").
 
 **Flow sheet** (`AddFlowView`): no nav bar. The early steps start with `StepHeader` (`display` title, `caption` subtitle in `textSecondary`). The first step passes `onClose`, the second passes `onBack`, and the rank step passes neither, so ranking cannot be backed out of once it starts. `.padding(18)`, `Theme.background`, and `.interactiveDismissDisabled()` so a swipe cannot throw away a half-logged night. Ranking steps show `ProgressDots` under the header. A step that advances by button puts it at the bottom with a trailing "→"; the last step's button names where you land ("See it in your rankings").
 
@@ -473,9 +473,9 @@ VStack(spacing: Theme.spaceSM) {
 
 - The best loading screen is none: keep what was there last time, and show nothing new for the first 0.35 s (`LoaderTiming`).
 - Loading a page: `ScreenLoading(screen:)`, a route drawing itself, with its line of words after 2 s. Put `.loaderFades(_:)` on the scroll view or stack that holds both it and the content, so it's held briefly and cross-fades.
-- A small wait in a row or a button: `ProgressView()`.
+- A small wait in a row, a button or a search box: `ProgressView()`. The app draws it as the page's own route, small (`RouteProgressStyle`, set once in LoreApp.swift): the pastels, the glowing dot, the changing routes. On a pastel button it's in the button's ink (`inTint: true`). On a line, a photo or a card of its own: `LineLoader()`. Never `.progressViewStyle(.circular)` or a UIKit spinner.
 - A busy button changes its title ("Saving…") and disables.
-- An item being enriched in the background shows a small spinner in place of its metadata until the data arrives.
+- An item being enriched in the background shows the small loader (`ProgressView()`) in place of its metadata until the data arrives.
 - Errors that block the task: `caption` in `Theme.accent`, inline, directly above the primary button or below the field. Use `.fixedSize(horizontal: false, vertical: true)` so it wraps, as `LoginView` does.
 - Soft failures and confirmations: `caption` in `Theme.textSecondary`, inline. A failure is soft when the person can carry on without it.
 
@@ -535,7 +535,7 @@ One symbol, one meaning is the aim. Reuse these before choosing a new one.
 | `hand.raised` | Block, and the Blocked people list |
 | `person.crop.circle.badge.minus` | Leave a night you're tagged on |
 
-The arrows in "Rank this night →" and "Ippudo  →  Westlight" are text characters, not symbols.
+The arrows in "Add the stops →" and "Ippudo  →  Westlight" are text characters, not symbols.
 
 ### Accessibility
 
@@ -584,7 +584,7 @@ The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It wa
 
 ### Punctuation
 
-- **Periods on sentences, even short ones:** "Welcome back." "You're all caught up." "Username can't be changed."
+- **Periods on sentences, even short ones:** "Welcome back." "You're all caught up." "Enter your new email."
 - **No period** on buttons, labels, titles, taglines, the greeting headline, or lowercase fragments.
 - **Questions make good labels:** "Who with?" "When?" "What was the night?" "Which was better?"
 - **Ellipsis is one character, `…`,** and means in progress or keep typing: "Saving…", "Please wait…", "Search a place…".

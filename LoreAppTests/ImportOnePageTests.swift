@@ -85,10 +85,11 @@ final class ImportOnePageTests: XCTestCase {
         StopDraft(tmpId: p.name, name: p.name, category: p.category, area: p.area, timeMinutes: minutes,
                   latitude: p.latitude, longitude: p.longitude)
     }
-    private func view(_ card: ImportCard, open: String? = nil, onTime: @escaping (String, Int) -> Void = { _, _ in },
-                      onKeep: @escaping () -> Void = {}) -> ImportCardView {
-        ImportCardView(card: card, defaultTitle: "Sam's Saturday night", title: .constant(""), onChangeStop: { _, _ in },
-                       onRemoveStop: { _ in }, onTake: { _, _ in }, onTime: onTime, onKeep: onKeep, onSkip: {},
+    private func view(_ card: ImportCard, open: String? = nil, onPutAwayGap: @escaping (NightGap) -> Void = { _ in }, onTime: @escaping (String, Int) -> Void = { _, _ in },
+                      name: String = "", onKeep: @escaping () -> Void = {}) -> ImportCardView {
+        ImportCardView(card: card, title: .constant(name), onChangeStop: { _, _ in },
+                       onRemoveStop: { _ in }, onTake: { _, _ in }, onTime: onTime,
+                       onPutAwayGap: onPutAwayGap, onKeep: onKeep, onSkip: {},
                        onClose: {}, photos: NoImages(), expandedStop: open)
     }
 
@@ -98,7 +99,7 @@ final class ImportOnePageTests: XCTestCase {
     func testAgreeingIsOneTapWithoutScrolling() async throws {
         let m = try await saturday()
         var kept = 0
-        try ScreenElements.read(view(try card(m), onKeep: { kept += 1 }), height: 667) { elements in
+        try ScreenElements.read(view(try card(m), name: "WV Holiday Bar Crawl", onKeep: { kept += 1 }), height: 667) { elements in
             let keep = try XCTUnwrap(ScreenElements.button(ImportCardView.keepAction, in: elements),
                                      "\(ScreenElements.labels(elements))")
             XCTAssertLessThanOrEqual(keep.accessibilityFrame.maxY, 667)
@@ -109,6 +110,39 @@ final class ImportOnePageTests: XCTestCase {
         XCTAssertEqual(flow.phase, "rank")
         XCTAssertEqual(flow.stops.map(\.name), ["Dante", "Employees Only"])
         XCTAssertFalse(flow.onlyMe)
+    }
+
+    /// A night is ranked by its name, so Keep asks for one first.
+    func testANightWithNoNameIsNotRankedYet() async throws {
+        let m = try await saturday()
+        for blank in ["", "  "] {
+            try ScreenElements.read(view(try card(m), name: blank, onKeep: { XCTFail("ranked with no name") }), height: 667) { elements in
+                let labels = ScreenElements.labels(elements)
+                XCTAssertTrue(labels.contains(NightNameField.question), "\(labels)")
+                XCTAssertTrue(try XCTUnwrap(ScreenElements.button(ImportCardView.keepAction, in: elements)).accessibilityActivate())
+            }
+        }
+    }
+
+    /// Sign-up ends here with the nights it found: how many, that none is logged, and who sees one.
+    func testTheFirstOfTheFoundNightsSaysNothingIsLoggedYet() async throws {
+        let shown = try card(try await saturday())
+        func labels(_ left: Int?) throws -> String {
+            var found: [String] = []
+            let page = ImportCardView(card: shown, title: .constant(""), onChangeStop: { _, _ in },
+                                      onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {}, onSkip: {}, onClose: {},
+                                      photos: NoImages(), toRank: left)
+            try ScreenElements.read(page, height: 667) {
+                found = ScreenElements.labels($0)
+                XCTAssertNotNil(ScreenElements.button(ImportCardView.keepAction, in: $0))
+            }
+            return found.joined(separator: " | ")
+        }
+        let first = try labels(11)
+        for words in ["11 nights to rank", FirstRunCopy.waitingLine, ImportCardView.title] {
+            XCTAssertTrue(first.contains(words), first)
+        }
+        XCTAssertFalse(try labels(nil).contains("to rank"))
     }
 
     func testEverythingToEditIsOnThePage() async throws {
@@ -158,6 +192,62 @@ final class ImportOnePageTests: XCTestCase {
         XCTAssertNil(AddPlaceSheet.picked(from: night + [new], besides: ["Dante"]))
         new.pending = false
         XCTAssertEqual(AddPlaceSheet.picked(from: night + [new], besides: ["Dante"])?.name, "Smalls")
+    }
+
+    // MARK: Anywhere in between?
+
+    /// Dante's last photo is at 9:30 and Employees Only's first at 11: one row, between them.
+    func testALongGapAsksOnceInPlace() async throws {
+        let m = try await saturday()
+        let gap = try XCTUnwrap(try card(m).gaps.first)
+        var closed: [NightGap] = []
+        for size in [DynamicTypeSize.large, .accessibility3] {
+            try ScreenElements.read(view(try card(m), onPutAwayGap: { closed.append($0) }), size: size, height: 5_000) { elements in
+                let labels = ScreenElements.labels(elements)
+                XCTAssertEqual(labels.filter { $0 == ImportGapRow.addLabel(gap) }.count, 1, "\(labels)")
+                let row = try XCTUnwrap(ScreenElements.button(ImportGapRow.addLabel(gap), in: elements)).accessibilityFrame
+                let before = try XCTUnwrap(ScreenElements.button("Change Dante", in: elements)).accessibilityFrame
+                let after = try XCTUnwrap(ScreenElements.button("Change Employees Only", in: elements)).accessibilityFrame
+                XCTAssertGreaterThanOrEqual(row.minY, before.maxY)
+                XCTAssertLessThanOrEqual(row.maxY, after.minY)
+                XCTAssertTrue(try XCTUnwrap(ScreenElements.button(ImportGapRow.putAwayLabel(gap), in: elements)).accessibilityActivate())
+                let keep = try XCTUnwrap(ScreenElements.button(ImportCardView.keepAction, in: elements))
+                XCTAssertFalse(keep.accessibilityTraits.contains(.notEnabled))
+            }
+        }
+        XCTAssertEqual(closed, [gap, gap])
+    }
+
+    /// Whatever time the sheet gave the place, it goes in the middle of the gap, and the row is gone.
+    func testAPlaceAddedThereGoesInTheMiddle() async throws {
+        let m = try await saturday()
+        let gap = try XCTUnwrap(try card(m).gaps.first)
+        let night = try card(m).placesSoFar
+        let picked = try XCTUnwrap(AddPlaceSheet.picked(from: night + [place(smalls, 90)],
+                                                        besides: Set(night.map(\.tmpId)), between: gap))
+        m.addPlace(picked)
+        XCTAssertEqual(try card(m).stops.map(\.place.name), ["Dante", "Smalls", "Employees Only"])
+        XCTAssertEqual(try card(m).stops[1].arrivedAt, at(5, 22, 15))
+        XCTAssertTrue(try card(m).gaps.isEmpty)
+    }
+
+    func testAClosedGapStaysClosedAfterComingBack() async throws {
+        let first = try await saturday()
+        first.putAway(try XCTUnwrap(try card(first).gaps.first))
+        XCTAssertTrue(try card(first).gaps.isEmpty)
+        let second = model()
+        await second.scan()
+        XCTAssertEqual(try card(second).date, "2026-12-05")
+        XCTAssertTrue(try card(second).gaps.isEmpty)
+    }
+
+    /// Edits kept by the version before this one still open.
+    func testEditsFromBeforeGapsAreStillRead() throws {
+        var old = ImportCardEdits()
+        old.title = "WV Holiday Bar Crawl"
+        let data = try JSONEncoder().encode(old)
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("gapsPutAway"))
+        XCTAssertEqual(try JSONDecoder().decode(ImportCardEdits.self, from: data), old)
     }
 
     // MARK: Changing and removing

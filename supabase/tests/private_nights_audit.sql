@@ -293,7 +293,7 @@ select case
     then skip('push_targets_for_night is not installed (20261208070100_device_tokens.sql)', 1)
   else is(private_nights_test.count_of(
             $$ select * from public.push_targets_for_night('b0000000-0000-4000-8000-000000000002') $$),
-          1::bigint, 'push: a new public night still notifies the follower (control)')
+          0::bigint, 'push: a new public night sends no friend-night push')
 end;
 
 

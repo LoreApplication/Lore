@@ -13,12 +13,10 @@ struct SettingsView: View {
     /// Profile's own model, so the Private account switch agrees in both places.
     @ObservedObject var privacy: AccountPrivacyModel
     @Binding var isPresented: Bool
-    /// Screenshots: open with Data and privacy pushed.
-    var opensDataPrivacy = false
     /// Screenshots: open scrolled down so the Privacy section, header first, is on screen.
     var scrollsToPrivacy = false
     static let displayRowID = "settings-display-row"
-    static let dataPrivacyRowID = "settings-data-privacy-row"
+    static let whoCanSeeRowID = "settings-who-can-see-row"
     /// Everyone on your nights, hidden or not (`profilePeople` with nothing hidden), so
     /// Hidden from your people can name them.
     var everyone: [ProfilePerson] = []
@@ -26,10 +24,6 @@ struct SettingsView: View {
     @ObservedObject private var push = PushManager.shared
     /// The Photo nudges switch (`PhotoNudgePreference`), on unless turned off.
     @AppStorage(PhotoNudgePreference.key) private var photoNudgesOn = true
-    /// The On this day switch (`OnThisDayPreference`), on unless turned off.
-    @AppStorage(OnThisDayPreference.key) private var onThisDayOn = true
-    /// Overlapping nights (flag on): "Link my nights with friends automatically".
-    @StateObject private var autoLink = AutoLinkNightsModel()
     @AppStorage(AppearancePreference.storageKey)
     private var appearanceRaw = AppearancePreference.defaultValue.rawValue
     @Environment(\.openURL) private var openURL
@@ -37,16 +31,21 @@ struct SettingsView: View {
     /// squeezing it, and nothing is cut to one line.
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    @State private var email: String?
+    /// Screenshots: how the account logs in, without asking the server.
+    var demoLogIn: AccountLogIn? = nil
+
+    /// How the account logs in. Nil until it's known, and when it couldn't be read.
+    @State private var logIn: AccountLogIn?
     @State private var emailLoaded = false
+    @State private var showChangeEmail = false
+    @State private var showChangePassword = false
+    @Environment(\.scenePhase) private var scenePhase
+    private var email: String? { logIn?.email }
     @State private var showEdit = false
     @State private var showPastNights = false
     /// Maps import: Google Maps saves into Want to try (MapsImportViews.swift).
     @State private var showMapsImport = false
-    @State private var showBlocked = false
-    @State private var showDataPrivacy = false
-    @State private var showHiddenPeople = false
-    @State private var showRequests = false
+    @State private var showWhoCanSee = false
     @State private var showDeleteAccount = false
     @State private var confirmLogOut = false
     @State private var showFeedbackFallback = false
@@ -66,7 +65,7 @@ struct SettingsView: View {
                     nightsSection
                     mapsSection
                     displaySection
-                    privacySections
+                    privacySection
                     notificationsSection
                     helpSection
                     logOutSection
@@ -76,15 +75,15 @@ struct SettingsView: View {
                 .scrollContentBackground(.hidden)
                 .background(Theme.background.ignoresSafeArea())
                 .task {
-                    // Screenshots: bring the Privacy section, down to its Data and privacy row,
+                    // Screenshots: bring the Privacy section, down to its row,
                     // into view. At the accessibility sizes it's well below the first screen.
                     // Standard text: the row above Privacy to the top. (A List scrolls a section's
                     // header to just above the top, so asking for the header itself left it
-                    // under the bar.) Accessibility sizes: the Data and privacy row at the bottom.
+                    // under the bar.) Accessibility sizes: its row at the bottom.
                     guard scrollsToPrivacy else { return }
                     try? await Task.sleep(for: .milliseconds(400))
                     if typeSize.isAccessibilitySize {
-                        proxy.scrollTo(Self.dataPrivacyRowID, anchor: .bottom)
+                        proxy.scrollTo(Self.whoCanSeeRowID, anchor: .bottom)
                     } else {
                         proxy.scrollTo(Self.displayRowID, anchor: .top)
                     }
@@ -100,18 +99,28 @@ struct SettingsView: View {
                     Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
                 }
             }
-            .navigationDestination(isPresented: $showDataPrivacy) { DataPrivacyView() }
+            .navigationDestination(isPresented: $showWhoCanSee) {
+                WhoCanSeeView(privacy: privacy, everyone: everyone, trends: AnonymousTrendsModel(),
+                              autoLink: AutoLinkNightsModel(), findable: FindableByNumberModel())
+            }
+            .navigationDestination(isPresented: $showChangeEmail) {
+                ChangeEmailView(auth: auth, logIn: logIn ?? AccountLogIn(), onSent: { logIn = $0 })
+            }
+            .navigationDestination(isPresented: $showChangePassword) {
+                ChangePasswordView(auth: auth, email: email)
+            }
         }
-        .onAppear { if opensDataPrivacy { showDataPrivacy = true } }
         .task { await loadEmail() }
+        .onChange(of: auth.emailLinksOpened) { _, _ in Task { await loadEmail() } }
+        // The link may have been opened in a browser or on another phone.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, logIn?.pendingEmail != nil { Task { await loadEmail() } }
+        }
         .task {
             // Profile loads this too. Only try again here if that load didn't get an answer.
             if !privacy.available { await privacy.load() }
         }
         .task { await push.refresh() }
-        .task {
-            if OverlapUI.showsAutoLinkSetting() { await autoLink.load() }
-        }
         // A swipe down is a Cancel: unsaved edits leave the profile (a no-op after Save).
         .sheet(isPresented: $showEdit, onDismiss: { profile.cancelEditing() }) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
@@ -121,15 +130,6 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showMapsImport) {
             MapsImportSheet(knownSpots: Array(model.db.items.values), isPresented: $showMapsImport)
-        }
-        .sheet(isPresented: $showBlocked) {
-            BlockedUsersView(isPresented: $showBlocked)
-        }
-        .sheet(isPresented: $showHiddenPeople) {
-            HiddenPeopleView(everyone: everyone, isPresented: $showHiddenPeople)
-        }
-        .sheet(isPresented: $showRequests, onDismiss: { Task { await privacy.load() } }) {
-            FollowRequestsView(isPresented: $showRequests)
         }
         .sheet(isPresented: $showDeleteAccount) {
             DeleteAccountView(auth: auth, isPresented: $showDeleteAccount, closeSheets: {
@@ -163,17 +163,36 @@ struct SettingsView: View {
         Section {
             navRow("Edit profile", icon: "person.crop.circle") { showEdit = true }
             if !emailLoaded || SettingsInfo.hasAccountLine(email: email, username: auth.currentUsername) {
-                identityRow
+                // Continue with Apple only: the email is Apple's to change, so the row only shows it.
+                if email != nil, logIn?.onlyApple == false {
+                    Button(action: { showChangeEmail = true }) { identityRow(opens: true) }
+                        .accessibilityHint(EmailChange.title)
+                } else {
+                    identityRow(opens: false)
+                }
+            }
+            if let logIn {
+                if logIn.onlyApple {
+                    valueRow("Log in with", icon: "apple.logo") {
+                        Text("Apple").foregroundColor(Theme.textSecondary)
+                    }
+                } else {
+                    navRow(PasswordChange.title, icon: "key") { showChangePassword = true }
+                }
             }
         } header: {
             header("Account")
+        } footer: {
+            if let line = logIn?.footer {
+                WrappingText(line).font(.footnote).foregroundColor(Theme.textSecondary)
+            }
         }
         .listRowBackground(Theme.surface)
     }
 
     /// Who is logged in. Left out when neither the email nor the username is known.
-    private var identityRow: some View {
-        valueRow(email == nil && emailLoaded ? "Logged in as" : "Email", icon: "envelope") {
+    private func identityRow(opens: Bool) -> some View {
+        valueRow(email == nil && emailLoaded ? "Logged in as" : "Email", icon: "envelope", opens: opens) {
             if emailLoaded {
                 let line = SettingsInfo.accountLine(email: email, username: auth.currentUsername)
                 // The whole address at every size: it wraps at "@" and "." when it doesn't
@@ -189,7 +208,7 @@ struct SettingsView: View {
                         }
                     }
             } else {
-                LoreSpinner()
+                ProgressView()
             }
         }
     }
@@ -234,42 +253,23 @@ struct SettingsView: View {
         .listRowBackground(Theme.surface)
     }
 
-    @ViewBuilder
-    private var privacySections: some View {
+    /// One row: everything about who sees what, and what changes it, is on its page.
+    private var privacySection: some View {
         Section {
-            privateAccountToggle
-            followRequestsRow
-        } header: {
-            header("Privacy")
-        } footer: {
-            // What the switch does, and why it couldn't change if it didn't.
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                footer(privacy.note ?? privacy.explanation)
-                if let failure = privacy.failure {
-                    Text(failure).font(.footnote).foregroundColor(Theme.accent)
+            Button { showWhoCanSee = true } label: {
+                HStack {
+                    rowLabel(WhoCanSeeCopy.title, icon: "eye")
+                    Spacer(minLength: Theme.spaceSM)
+                    // Follow requests are on that page.
+                    WaitingCount(count: privacy.incomingCount)
+                    chevron
                 }
             }
-        }
-        .listRowBackground(Theme.surface)
-
-        if OverlapUI.showsAutoLinkSetting() {
-            AutoLinkNightsSection(model: autoLink)
-        }
-
-        Section {
-            navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
-            navRow("Hidden from your people", icon: "eye.slash") { showHiddenPeople = true }
-        } footer: {
-            // Right under the row it's about.
-            footer("Hiding someone only changes Your people on your profile. No one is told.")
-        }
-        .listRowBackground(Theme.surface)
-
-        Section {
-            // Anonymous trends is inside Data and privacy, not here (Ben, Dec 15: buried, nothing
-            // points to it). #198's flag-gated row here was replaced by that one.
-            navRow("Data and privacy", icon: "lock.shield") { showDataPrivacy = true }
-                .id(Self.dataPrivacyRowID)
+            .accessibilityValue(privacy.incomingCount == 0 ? ""
+                : countWord(privacy.incomingCount, "follow request") + " waiting")
+            .id(Self.whoCanSeeRowID)
+        } header: {
+            header("Privacy")
         }
         .listRowBackground(Theme.surface)
     }
@@ -295,7 +295,6 @@ struct SettingsView: View {
             .accessibilityHint(state.opensSystemSettings ? "Opens Lore in the Settings app" : "")
             if state == .on {
                 photoNudgesToggle
-                onThisDayToggle
             }
         } header: {
             header("Notifications")
@@ -352,29 +351,6 @@ struct SettingsView: View {
     /// switch beside the title left "Private account" one word per line.
     static func toggleStacks(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
-    @ViewBuilder
-    private var privateAccountToggle: some View {
-        let isOn = Binding(get: { privacy.isPrivate },
-                           set: { on in Task { await privacy.set(on) } })
-        Group {
-            if SettingsView.toggleStacks(at: typeSize) {
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    rowLabel("Private account", icon: "lock")
-                        .accessibilityHidden(true)
-                    Toggle("Private account", isOn: isOn)
-                        .labelsHidden()
-                }
-            } else {
-                Toggle(isOn: isOn) {
-                    rowLabel("Private account", icon: "lock")
-                }
-            }
-        }
-        .tint(Theme.accent)
-        // Not while saving: a flip then is queued (`AccountPrivacyModel.set`), not dropped.
-        .disabled(!privacy.available)
-    }
-
     /// Photo nudges: one gentle reminder on a night you're likely out (`EveningNudgeScheduler`).
     @ViewBuilder
     private var photoNudgesToggle: some View {
@@ -405,55 +381,6 @@ struct SettingsView: View {
         .tint(Theme.accent)
     }
 
-    /// On this day: one note a year after a Hall of Fame night (`OnThisDayScheduler`).
-    @ViewBuilder
-    private var onThisDayToggle: some View {
-        let title = OnThisDay.settingsTitle
-        let isOn = Binding(get: { onThisDayOn }, set: { on in
-            if on {
-                OnThisDayPreference.set(true)
-                Task { await OnThisDayScheduler.refresh() }
-            } else {
-                OnThisDayScheduler.turnOff()
-            }
-            onThisDayOn = on
-        })
-        Group {
-            if SettingsView.toggleStacks(at: typeSize) {
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    rowLabel(title, icon: "sparkles")
-                        .accessibilityHidden(true)
-                    Toggle(title, isOn: isOn)
-                        .labelsHidden()
-                }
-            } else {
-                Toggle(isOn: isOn) {
-                    rowLabel(title, icon: "sparkles")
-                }
-            }
-        }
-        .tint(Theme.accent)
-    }
-
-    /// Follow requests (moved here from Profile), with how many are waiting.
-    private var followRequestsRow: some View {
-        Button(action: { showRequests = true }) {
-            HStack {
-                rowLabel("Follow requests", icon: "person.badge.plus")
-                Spacer(minLength: Theme.spaceSM)
-                if privacy.incomingCount > 0 {
-                    Text("\(privacy.incomingCount)")
-                        .font(Theme.caption).fontWeight(.semibold)
-                        .foregroundColor(Theme.onAccent)
-                        .padding(.horizontal, Theme.spaceSM).padding(.vertical, 3)
-                        .background(Theme.accent).clipShape(Capsule())
-                }
-                chevron
-            }
-        }
-        .accessibilityValue(privacy.incomingCount == 0 ? "None waiting" : "\(privacy.incomingCount) waiting")
-    }
-
     private func rowLabel(_ title: String, icon: String) -> some View {
         SettingsRowLabel(title: title, icon: icon)
     }
@@ -470,14 +397,17 @@ struct SettingsView: View {
 
     /// A label with a read-only value: on the trailing edge, or under the label at the
     /// accessibility sizes.
-    private func valueRow<Value: View>(_ title: String, icon: String,
+    private func valueRow<Value: View>(_ title: String, icon: String, opens: Bool = false,
                                        @ViewBuilder value: () -> Value) -> some View {
-        stackedIfLarge {
-            rowLabel(title, icon: icon)
-            if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
-            value()
+        HStack {
+            stackedIfLarge {
+                rowLabel(title, icon: icon)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
+                value()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if opens { chevron }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 
@@ -502,7 +432,7 @@ struct SettingsView: View {
     /// The section's footer: with notifications on, what Photo nudges and On this day do too.
     private func notificationsSectionFooter(_ state: NotificationRowState) -> String {
         guard state == .on else { return notificationsFooter(state) }
-        return [notificationsFooter(state), EveningNudgeCopy.settingsFooter, OnThisDay.settingsFooter]
+        return [notificationsFooter(state), EveningNudgeCopy.settingsFooter]
             .joined(separator: "\n\n")
     }
 
@@ -511,9 +441,9 @@ struct SettingsView: View {
         case .off:
             return "Notifications are off for Lore. Turn them on in the Settings app."
         case .on:
-            return "Lore tells you when someone you follow logs a night or tags you in one. Turn this off in the Settings app."
+            return "Hear when someone follows you, tags you, or ranks a night you were on. Turn this off in the Settings app."
         case .ask, .checking:
-            return "Hear when someone you follow logs a night or tags you in one."
+            return "Hear when someone follows you, tags you, or ranks a night you were on."
         }
     }
 
@@ -521,8 +451,12 @@ struct SettingsView: View {
 
     @MainActor
     private func loadEmail() async {
-        // Any failure falls back to the @username; never an error here.
-        email = try? await SupabaseAPI.shared.fetchSignedInEmail()
+        if let demoLogIn {
+            logIn = demoLogIn
+        } else if let now = try? await SupabaseAPI.shared.fetchAccountLogIn() {
+            logIn = now
+        }
+        // Any failure keeps what was shown, or falls back to the @username; never an error here.
         emailLoaded = true
     }
 
@@ -565,7 +499,7 @@ enum SheetsClosed {
     }
 }
 
-/// Settings > Privacy > "Link my nights with friends automatically" (overlapping nights, Ben's pick
+/// Settings > Privacy > Who can see what > "Link my nights with friends automatically" (overlapping nights, Ben's pick
 /// Dec 13): default on; off, nothing links on its own and the morning asks first. Its own view so
 /// the PR screenshots can show it on fakes, whatever the flag is set to.
 struct AutoLinkNightsSection: View {
@@ -672,64 +606,7 @@ struct SettingsNavLabel: View {
     }
 }
 
-// MARK: - Settings → Privacy → Data and privacy
-
-/// Settings → Privacy → Data and privacy: the Privacy Policy, then Anonymous trends, last. Ben
-/// (Dec 15): trends stay on by default and anyone can turn them off, but the switch isn't on the
-/// main Settings screen and nothing points to it (no banner, no prompt). Ben (Dec 16): where it
-/// sits is right, but its rows look like every other Settings row, not muted.
-struct DataPrivacyView: View {
-    /// The rows, top to bottom. Anonymous trends stays last.
-    static let rows = ["Privacy Policy", AnonymousTrendsView.rowTitle]
-    /// Each row's icon, in the same order as `rows`. Every row has one, as on Settings.
-    static let rowIcons = ["hand.raised.square", AnonymousTrendsView.icon]
-
-    /// Row `index` as it shows: the same label as every other Settings row.
-    static func rowLabel(_ index: Int) -> SettingsNavLabel {
-        SettingsNavLabel(title: rows[index], icon: rowIcons[index])
-    }
-
-    /// Whether the Anonymous trends row shows: `FeatureFlags.anonymousTrends`, on in `shipped`.
-    static func showsTrends(_ flags: FeatureFlags = .current) -> Bool { flags.anonymousTrends }
-
-    /// Screenshots: open with Anonymous trends pushed.
-    var opensTrends = false
-    /// The model Anonymous trends opens with. Screenshots pass a fixed one.
-    var makeTrendsModel: @MainActor () -> AnonymousTrendsModel = { AnonymousTrendsModel() }
-
-    @State private var showTrends = false
-
-    var body: some View {
-        List {
-            Section {
-                Link(destination: SettingsInfo.privacyPolicyURL) { Self.rowLabel(0) }
-            } footer: {
-                Text("What Lore collects, how it's used, and your choices.")
-                    .font(.footnote).foregroundColor(Theme.textSecondary)
-            }
-            .listRowBackground(Theme.surface)
-
-            // On in `FeatureFlags.shipped` (launching Dec 17); the flag stays as a switch to pull it.
-            if Self.showsTrends() {
-                Section {
-                    Button(action: { showTrends = true }) { Self.rowLabel(1) }
-                }
-                .listRowBackground(Theme.surface)
-            }
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(Theme.background.ignoresSafeArea())
-        .navigationTitle("Data and privacy")
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(isPresented: $showTrends) {
-            AnonymousTrendsView(model: makeTrendsModel())
-        }
-        .onAppear { if opensTrends { showTrends = true } }
-    }
-}
-
-// MARK: - Settings → Privacy → Data and privacy → Anonymous trends
+// MARK: - Anonymous trends
 
 /// The one switch behind `users.share_in_trends`: whether your nights count toward Explore's
 /// anonymous trends (popular spots, heat, crowd routes, trend lines). On unless you turn it off.
@@ -748,6 +625,10 @@ final class AnonymousTrendsModel: ObservableObject {
     /// Where the setting is read and written. Tests and screenshots swap these.
     var fetch: () async throws -> Bool? = { try await SupabaseAPI.shared.fetchShareInTrends() }
     var save: (Bool) async throws -> Bool = { try await SupabaseAPI.shared.setShareInTrends($0) }
+
+    /// Its row on Who can see what.
+    static let title = "Anonymous trends"
+    static let icon = "chart.line.uptrend.xyaxis"
 
     static let unavailable = "This setting isn't available yet."
     static let loadFailed = "Couldn't load this setting. Check your connection and try again."
@@ -789,75 +670,9 @@ final class AnonymousTrendsModel: ObservableObject {
     }
 }
 
-/// One switch and what it means. Ported from #198's screen, without its preview card, impact line
-/// and "Turn off?" sheet: Ben asked for a plain switch with no prompts.
-struct AnonymousTrendsView: View {
-    static let rowTitle = "Anonymous trends"
-    /// On its Data and privacy row and on its switch.
-    static let icon = "chart.line.uptrend.xyaxis"
-    static let toggleTitle = "Include my nights"
-    static let explanation = "Explore shows popular spots and busy areas, built from people's public nights. It never names anyone. Turn this off and your nights won't count toward it, and friends won't see your Top %."
-    /// With the switch already off.
-    static let explanationOff = "Explore shows popular spots and busy areas, built from people's public nights. It never names anyone. This is off, so your nights don't count toward it, and friends don't see your Top %."
-
-    static func explanation(isOn: Bool) -> String { isOn ? explanation : explanationOff }
-
-    @StateObject private var model: AnonymousTrendsModel
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    init(model: AnonymousTrendsModel) {
-        _model = StateObject(wrappedValue: model)
-    }
-
-    var body: some View {
-        List {
-            Section {
-                toggleRow
-            } footer: {
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    Text(Self.explanation(isOn: model.isOn))
-                    if let note = model.note { Text(note) }
-                    if let failure = model.failure { Text(failure).foregroundColor(Theme.accent) }
-                }
-                .font(.footnote)
-                .foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .listRowBackground(Theme.surface)
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(Theme.background.ignoresSafeArea())
-        .navigationTitle(Self.rowTitle)
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await model.load() }
-    }
-
-    /// As Private account: the switch goes under its title at the accessibility sizes.
-    @ViewBuilder private var toggleRow: some View {
-        let isOn = Binding(get: { model.isOn }, set: { on in Task { await model.set(on) } })
-        Group {
-            if SettingsView.toggleStacks(at: typeSize) {
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    SettingsRowLabel(title: Self.toggleTitle, icon: Self.icon)
-                        .accessibilityHidden(true)
-                    Toggle(Self.toggleTitle, isOn: isOn)
-                        .labelsHidden()
-                }
-            } else {
-                Toggle(isOn: isOn) {
-                    SettingsRowLabel(title: Self.toggleTitle, icon: Self.icon)
-                }
-            }
-        }
-        .tint(Theme.accent)
-        .disabled(!model.available || model.saving)
-    }
-}
-
 // MARK: - Hidden from your people
 
-/// Settings → Privacy → Hidden from your people: everyone hidden with a long press on Your
+/// Settings → Privacy → Who can see what → Hidden from your people: everyone hidden with a long press on Your
 /// people, each with Unhide. Hiding is kept on this phone per account (`HiddenPeopleStore`) and
 /// is silent: no one is told either way.
 struct HiddenPeopleView: View {
@@ -887,7 +702,7 @@ struct HiddenPeopleView: View {
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 40)
                     } else {
-                        Text("They don't show in Your people on your profile. No one is told.")
+                        Text(WhoCanSeeCopy.hiddenNote)
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.bottom, Theme.spaceSM)
@@ -953,10 +768,10 @@ struct HiddenPeopleView: View {
     private func unhide(_ person: HiddenPersonRow) {
         FaceliftHaptics.answer(adds: false)
         if fixture != nil {
-            withAnimation { hidden.remove(person.id) }
+            withAnimation(Facelift.Motion.quick) { hidden.remove(person.id) }
             return
         }
         store.unhide(person.id)
-        withAnimation { hidden = store.hidden() }
+        withAnimation(Facelift.Motion.quick) { hidden = store.hidden() }
     }
 }

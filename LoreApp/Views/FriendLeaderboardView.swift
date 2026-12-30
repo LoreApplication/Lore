@@ -2,7 +2,7 @@ import SwiftUI
 import LoreCore
 
 /// The friend leaderboard sheet: the signed-in user and the people they follow, ranked by
-/// nights logged or by average night score. Opened from Profile.
+/// nights logged or by average night score this month. Opened from Profile v2.
 struct FriendLeaderboardView: View {
     @Binding var isPresented: Bool
     /// Whether the signed-in user's own night scores have unlocked. Until they have, no night
@@ -117,8 +117,15 @@ struct FriendLeaderboardView: View {
             ScoreUnlockHint(remaining: nightsToUnlock, unit: "nights")
                 .padding(.top, Theme.spaceLG)
         } else {
+            let rows = board.standings(metric)
+            if rows.allSatisfy({ $0.nights == 0 }) {
+                Text("No nights logged in \(Leaderboard.monthName(for: Date())) yet.")
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Theme.spaceLG)
+            }
             VStack(spacing: 0) {
-                ForEach(board.standings(metric)) { entry in
+                ForEach(rows) { entry in
                     LeaderboardRow(entry: entry, metric: metric)
                 }
             }
@@ -135,12 +142,13 @@ struct FriendLeaderboardView: View {
     }
 
     private var caption: String {
+        let month = Leaderboard.monthName(for: Date())
         switch metric {
         case .nights:
-            return "Every night logged, all time. You and the people you follow."
+            return "Nights logged in \(month). You and the people you follow."
         case .average:
             let needed = Leaderboard.scoredNightsToPlace()
-            return "Average night score, all time. It takes \(countLabel(needed, "ranked night")) to place."
+            return "Average night score in \(month). It takes \(countLabel(needed, "ranked night")) to place."
         }
     }
 

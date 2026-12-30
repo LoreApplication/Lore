@@ -157,4 +157,28 @@ final class RouteLoaderTests: XCTestCase {
         let hex = try ["red", "green", "blue"].map { try XCTUnwrap(parts[$0]).replacingOccurrences(of: "0x", with: "") }.joined()
         XCTAssertEqual(UInt32(hex, radix: 16), Palette.background.dark)
     }
+
+    // MARK: Its sizes
+
+    /// Every stop and its dot stay inside the drawing at every size.
+    func testEverySizeKeepsItsStopsInside() {
+        for size in [RouteLoaderSize.page, .line, .inline] {
+            for point in RouteLoader.routes.flatMap({ $0 }) {
+                let at = size.place(point, width: size.width, height: size.height)
+                XCTAssertGreaterThanOrEqual(Double(at.x), size.litDot)
+                XCTAssertLessThanOrEqual(Double(at.x), size.width - size.litDot)
+                XCTAssertGreaterThanOrEqual(Double(at.y), size.litDot)
+                XCTAssertLessThanOrEqual(Double(at.y), size.height - size.litDot)
+            }
+        }
+    }
+
+    /// A page fades in from nothing. A small wait may be over in half a second, so it starts showing.
+    func testASmallWaitShowsAtOnce() {
+        XCTAssertEqual(RouteLoader.frame(at: RouteLoaderSize.page.time(0)).opacity, 0)
+        for size in [RouteLoaderSize.line, .inline] {
+            XCTAssertGreaterThanOrEqual(RouteLoader.frame(at: size.time(0)).opacity, 0.45)
+            XCTAssertGreaterThan(RouteLoader.frame(at: size.time(0.4)).opacity, 0.9)
+        }
+    }
 }

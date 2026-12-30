@@ -358,14 +358,14 @@ update public.night_photos set created_at = now() - interval '10 minutes'
 where id = pg_temp.val('sam photo')::uuid;
 select pg_temp.as_user('ben line', '00000000-0000-4000-a000-00000005e003',
   $q$select public.set_shared_night_line('00000000-0000-4000-b000-00000005e001', 'pizza was the best stop')$q$);
-select is((select d.photos || '/' || d.lines || '/' || d.stops || ' ' || d.actor || ' +' || d.others
+select is((select count(*)::int
            from public.push_targets_for_shared_night_digest(now() - interval '1 hour', now() + interval '1 hour') d
            where d.user_id = '00000000-0000-4000-a000-00000005e001'),
-          '1/1/0 Sam +1', '8: the owner''s digest: 1 photo and 1 line, from Sam and one other');
-select is((select d.photos || '/' || d.lines
+          0, '8: the owner gets no nightly digest');
+select is((select count(*)::int
            from public.push_targets_for_shared_night_digest(now() - interval '1 hour', now() + interval '1 hour') d
            where d.user_id = '00000000-0000-4000-a000-00000005e002'),
-          '0/1', '8: Sam''s digest has Ben''s line, not his own photo');
+          0, '8: Sam gets no nightly digest');
 select is((select count(*)::int
            from public.push_targets_for_shared_night_digest(now() + interval '1 hour', now() + interval '2 hours')),
           0, '8: nothing outside the window');
@@ -507,13 +507,13 @@ select ok(not exists (select 1 from public.push_targets_for_shared_night_digest(
                       where d.night_title in ('Quiet one', 'Pip''s birthday')
                         and d.user_id not in ('00000000-0000-4000-a000-00000005e001', '00000000-0000-4000-a000-00000005e008')),
           '9d: no one but the owners gets the private night''s or the private account''s title');
-select is((select d.more_nights from public.push_targets_for_shared_night_digest(now() - interval '1 hour', now() + interval '1 hour') d
+select is((select count(*)::int from public.push_targets_for_shared_night_digest(now() - interval '1 hour', now() + interval '1 hour') d
            where d.user_id = '00000000-0000-4000-a000-00000005e002'),
-          0, '9d: Sam''s digest doesn''t count Pip''s night either (more_nights 0)');
-select is((select d.night_title from public.push_targets_for_shared_night_digest(now() - interval '1 hour', now() + interval '1 hour') d
+          0, '9d: Sam gets no digest, so Pip''s night is not named');
+select is((select count(*)::int from public.push_targets_for_shared_night_digest(now() - interval '1 hour', now() + interval '1 hour') d
            where d.user_id = '00000000-0000-4000-a000-00000005e008'),
-          'Pip''s birthday', '9d: Pip, the owner, gets Maya''s line');
-select is((select d.more_nights from public.push_targets_for_shared_night_digest(now() - interval '1 hour', now() + interval '1 hour') d
+          0, '9d: Pip, the owner, gets no nightly digest');
+select is((select count(*)::int from public.push_targets_for_shared_night_digest(now() - interval '1 hour', now() + interval '1 hour') d
            where d.user_id = '00000000-0000-4000-a000-00000005e004'),
           0, '9d: Maya (tagged on the private night) isn''t told about it');
 

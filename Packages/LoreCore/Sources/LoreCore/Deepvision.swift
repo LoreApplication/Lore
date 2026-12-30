@@ -494,6 +494,8 @@ public enum Deepvision {
             crowd.first { $0.isSame(name: place.name, latitude: place.latitude, longitude: place.longitude) }
         }
 
+        // In a stadium, it's the stadium: never one of its stands (StadiumGrounds.swift).
+        let stadium = StadiumGrounds.around(latitude: fix.latitude, longitude: fix.longitude, in: candidates)
         // Your own places join what Apple found, once each. Then the crowd's.
         var pool = candidates
         var fromHistory: [P] = []
@@ -521,7 +523,12 @@ public enum Deepvision {
             let known = logged.first { PlaceGuess.same(place, $0) }
             let crowdOnly = fromCrowd.contains(place)
             let kind = place.kind
-            if corrected == nil {
+            // A place you've been to or picked here before still counts: you know which it was.
+            if let stadium, corrected == nil, known == nil, StadiumGrounds.isStand(place, in: stadium) { continue }
+            let isHere = stadium == place
+            if isHere {
+                // Its pin is on the field; you're on its grounds wherever you sit.
+            } else if corrected == nil {
                 // A block-sized place (a landmark, a cathedral) may be further from its pin.
                 guard d <= radius + kind.extraReachMeters + (crowdOnly ? crowdPinMeters : 0) else { continue }
                 guard place.category != .other || allowsOther || known != nil || kind.isVisitable else { continue }
@@ -530,7 +537,7 @@ public enum Deepvision {
             }
             // A crowd place's pin is rounded, so it may be further than it looks: counted as half
             // the rounding further away, never nearer.
-            let reach = corrected.map { away($0.latitude, $0.longitude) } ?? (crowdOnly ? d + crowdPinMeters / 2 : d)
+            let reach = isHere ? 0 : corrected.map { away($0.latitude, $0.longitude) } ?? (crowdOnly ? d + crowdPinMeters / 2 : d)
             // A big place (a hotel, a landmark) has more room around its pin than a bar.
             let width = PlaceGuess.spread(fix.accuracy, pin: kind.pinMeters)
             var parts: [DeepvisionSignal: Double] = [
@@ -544,6 +551,7 @@ public enum Deepvision {
                 let sharing = candidates.firstIndex(of: place).map { tenants[$0] } ?? 1
                 parts[.kind] = kind.prior - (sharing >= sharedPinCount ? log(Double(sharing)) : 0)
             }
+            if isHere { parts[.kind, default: 0] += StadiumGrounds.boost }
             var own = corrected != nil ? PlaceGuess.correctionBoost : 0
             if let known {
                 own += min(PlaceGuess.loggedMaxBoost,
@@ -587,7 +595,7 @@ public enum Deepvision {
             parts = parts.filter { $0.value != 0 || $0.key == .gps }
             // Summed in a fixed order, so the same hints always give the same score.
             let score = DeepvisionSignal.allCases.reduce(0.0) { $0 + (parts[$1] ?? 0) }
-            scored.append((place, d, score, parts))
+            scored.append((place, isHere ? 0 : d, score, parts))
         }
         // Every tie is broken the same way whatever order Apple Maps answered in: by name, then the
         // nearer listing of that name, then where it is.

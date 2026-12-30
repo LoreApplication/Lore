@@ -5,7 +5,7 @@ import LoreCore
 @testable import LoreApp
 
 /// Log a night's places from the day's photos (`PhotoSuggestModel`, `LNPhotoSuggestions`), its
-/// "Add a stop" and its dates, on fixture photos and places. No PhotoKit or MapKit. Which photos
+/// "Add a place" and its dates, on fixture photos and places. No PhotoKit or MapKit. Which photos
 /// are a day's and which are one place is tested in LoreCore (PhotoPlaceSuggestTests).
 @MainActor
 final class PhotoSuggestTests: XCTestCase {
@@ -165,12 +165,12 @@ final class PhotoSuggestTests: XCTestCase {
         return box
     }
 
-    /// "Add a stop" leads, then the day's places, labeled as from your photos. The places you've
+    /// "Add a place" leads, then the day's places, labeled as from your photos. The places you've
     /// already been aren't on it.
     func testAddAStopLeadsAndThePhotosPlacesFollow() throws {
         try ScreenElements.read(screen(night(), sources())) { elements in
             let labels = ScreenElements.labels(elements)
-            let add = try XCTUnwrap(ScreenElements.button("Add a stop", in: elements), "\(labels)")
+            let add = try XCTUnwrap(ScreenElements.button("Add a place", in: elements), "\(labels)")
             let title = try XCTUnwrap(elements.first { $0.accessibilityLabel == "from your photos" }, "\(labels)")
             let first = try XCTUnwrap(ScreenElements.button("Add Bar Pisellino, 9:10 PM, 2 photos", in: elements), "\(labels)")
             let last = try XCTUnwrap(ScreenElements.button("Add Pacha, 1 AM, 1 photo", in: elements), "\(labels)")
@@ -205,7 +205,7 @@ final class PhotoSuggestTests: XCTestCase {
                              latitude: pisellino.lat, longitude: pisellino.lon)
         try ScreenElements.read(screen(night([stop]), sources()), height: 2_400) { elements in
             let labels = ScreenElements.labels(elements)
-            XCTAssertNotNil(ScreenElements.button("Add a stop", in: elements), "\(labels)")
+            XCTAssertNotNil(ScreenElements.button("Add a place", in: elements), "\(labels)")
             XCTAssertTrue(labels.contains("also from your photos"), "\(labels)")
             XCTAssertNotNil(ScreenElements.button("Add Pacha, 1 AM, 1 photo", in: elements), "\(labels)")
             XCTAssertFalse(labels.contains { $0.hasPrefix("Add Bar Pisellino") }, "\(labels)")
@@ -235,7 +235,7 @@ final class PhotoSuggestTests: XCTestCase {
             let wait = Date().addingTimeInterval(5)
             while !slow.isHolding, Date() < wait { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
             XCTAssertTrue(slow.isHolding, "the places are still being looked up")
-            let rank = try XCTUnwrap(ScreenElements.button("Rank this night\u{00A0}→", in: elements),
+            let rank = try XCTUnwrap(ScreenElements.button(LogNightView.rankTitle, in: elements),
                                      "\(ScreenElements.labels(elements))")
             XCTAssertFalse(rank.accessibilityTraits.contains(.notEnabled))
         }
@@ -382,23 +382,28 @@ final class PhotoSuggestTests: XCTestCase {
         }
     }
 
-    /// Regression (#412 review): Only me turned on earlier on the morning's draft fills the log in
-    /// too, and counted as Lore's: a new date turned it off, so a private night could be saved shared.
-    func testOnlyMeOnTheMorningsDraftStaysWhenTheDateChanges() throws {
+    /// Regression (#412 review): the name typed and Only me turned on earlier on the morning's draft
+    /// fill the log in too, and counted as Lore's: a new date cleared both.
+    func testWhatYouSetOnTheMorningsDraftStaysWhenTheDateChanges() throws {
         let box = saturdayBox()
         let from = try fillsSaturday()
         let night = saturday
         let screen = DraftedScreen(box: box, from: from) { date in
             let model = AutoDraftModel(nightDate: date, sources: from)
-            if date == night { model.onlyMe = true }
+            if date == night {
+                model.title = "Maya's birthday"
+                model.onlyMe = true
+            }
             return model
         }
         try ScreenElements.onScreen(XLLayoutProbe.flowPage(screen)) { _ in
             spin { !box.flow.stops.isEmpty }
+            XCTAssertEqual(box.flow.title, "Maya's birthday")
             XCTAssertTrue(box.flow.onlyMe)
             box.flow.date = earlier
             spin(1) { box.flow.stops.isEmpty }
             XCTAssertEqual(box.flow.stops.count, 0, "Lore's stop leaves")
+            XCTAssertEqual(box.flow.title, "Maya's birthday")
             XCTAssertTrue(box.flow.onlyMe, "a night kept to yourself would be shared")
         }
     }
@@ -435,6 +440,51 @@ final class PhotoSuggestTests: XCTestCase {
         }
     }
 
+    private final class Steps: ObservableObject { @Published var ranking = false }
+    /// The form, gone while ranking and made again after it, as in the add flow.
+    private struct RankAndBack: View {
+        @ObservedObject var box: LiveBox
+        @ObservedObject var steps: Steps
+        let from: NightDraftSources
+        @State private var memory = LogNightMemory()
+        var body: some View {
+            VStack {
+                if steps.ranking {
+                    Text("Ranking")
+                } else {
+                    LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, photoSource: from, animatesIn: false,
+                                 memory: $memory)
+                }
+            }
+        }
+    }
+
+    /// Regression (#412 review): the form forgot which stops you took off once you'd been to ranking
+    /// and back, and a look at another date put them on the night again.
+    func testAStopTakenOffStaysOffAfterRankingAndBack() throws {
+        let box = saturdayBox()
+        let steps = Steps()
+        try ScreenElements.onScreen(XLLayoutProbe.flowPage(RankAndBack(box: box, steps: steps, from: try fillsSaturday()))) { root in
+            spin { !box.flow.stops.isEmpty }
+            spin(0.5) { false }
+            let on = ScreenElements.elements(in: root)
+            let x = try XCTUnwrap(ScreenElements.button("Remove Employees Only", in: on), "\(ScreenElements.labels(on))")
+            XCTAssertTrue(x.accessibilityActivate())
+            spin(0.5) { false }
+            XCTAssertEqual(box.flow.stops.count, 0)
+
+            steps.ranking = true
+            spin(0.5) { false }
+            steps.ranking = false
+            spin(0.5) { false }
+            box.flow.date = earlier
+            spin(1) { false }
+            box.flow.date = saturday
+            spin(2) { false }
+            XCTAssertEqual(box.flow.stops.count, 0, "taken off, and it came back after ranking")
+        }
+    }
+
     /// A stop stays Lore's until something about it is the person's.
     func testChangingAFilledInStopMakesItYours() {
         func changed(_ change: (inout StopDraft) -> Void) -> Bool? {
@@ -455,7 +505,7 @@ final class PhotoSuggestTests: XCTestCase {
     }
 
     /// No photos that day, photos off, or not asked yet: it says so, offers your own places under
-    /// their own name, and "Add a stop" is there every time.
+    /// their own name, and "Add a place" is there every time.
     func testWithNothingFromThePhotosYouCanStillLog() throws {
         let cases: [(NightDraftSources, String, String?)] = [
             (FixtureNightDraftSources(), "No photos from Sat, Dec 19.", nil),
@@ -466,7 +516,7 @@ final class PhotoSuggestTests: XCTestCase {
             try ScreenElements.read(screen(night(), from)) { elements in
                 let labels = ScreenElements.labels(elements)
                 XCTAssertTrue(labels.contains { $0.contains(line) }, "\(line): \(labels)")
-                XCTAssertNotNil(ScreenElements.button("Add a stop", in: elements), "\(line): \(labels)")
+                XCTAssertNotNil(ScreenElements.button("Add a place", in: elements), "\(line): \(labels)")
                 XCTAssertTrue(labels.contains("places you've been"), "\(line): \(labels)")
                 XCTAssertNotNil(ScreenElements.button("Add Via Carota, dinner · 2 nights", in: elements), "\(line): \(labels)")
                 if let button { XCTAssertNotNil(ScreenElements.button(button, in: elements), "\(line): \(labels)") }
@@ -551,7 +601,7 @@ final class PhotoSuggestTests: XCTestCase {
         try ScreenElements.read(screen(night(stops), nil), height: 667) { elements in
             let labels = ScreenElements.labels(elements)
             let second = try XCTUnwrap(elements.first { ($0.accessibilityLabel ?? "").hasPrefix("Stop 2: Pacha") }, "\(labels)")
-            let rank = try XCTUnwrap(ScreenElements.button("Rank this night\u{00A0}→", in: elements), "\(labels)")
+            let rank = try XCTUnwrap(ScreenElements.button(LogNightView.rankTitle, in: elements), "\(labels)")
             XCTAssertLessThanOrEqual(second.accessibilityFrame.maxY, rank.accessibilityFrame.minY)
         }
     }
@@ -564,9 +614,9 @@ final class PhotoSuggestTests: XCTestCase {
                 let labels = ScreenElements.labels(elements)
                 XCTAssertFalse(labels.contains { $0.contains("dec 19") }, "\(labels)")
                 XCTAssertEqual(labels.filter { $0 == "Name the night" }.count, 1, "\(labels)")
-                let add = try XCTUnwrap(ScreenElements.button("Add a stop", in: elements), "\(labels)")
+                let add = try XCTUnwrap(ScreenElements.button("Add a place", in: elements), "\(labels)")
                 let name = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Name the night" })
-                XCTAssertLessThan(add.accessibilityFrame.minY, name.accessibilityFrame.minY)
+                XCTAssertLessThan(name.accessibilityFrame.minY, add.accessibilityFrame.minY, "the name comes first")
                 if let row = elements.first(where: { ($0.accessibilityLabel ?? "").hasPrefix("Stop 1:") }) {
                     XCTAssertLessThan(row.accessibilityFrame.minY, add.accessibilityFrame.minY, "under the stops")
                 }

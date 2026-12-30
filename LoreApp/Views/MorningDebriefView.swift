@@ -630,6 +630,12 @@ final class AutoDraftModel: ObservableObject {
         /// Still asking "Were you here?".
         var asking: Bool { !isSure && !confirmed }
 
+        /// The stop's `StopDraft.fill` in the log. One the person added isn't Lore's; one they said Yes
+        /// to, changed or moved is theirs by now, so it stays when the night's date changes.
+        func fill(night: String) -> LogStopFill? {
+            isAdded ? nil : LogStopFill(night: night, checked: confirmed)
+        }
+
         /// The map spot the stop keeps on a night. Someone's place, and a street with no place on it
         /// (often a friend's home), keep none.
         var savedSpot: (latitude: Double?, longitude: Double?) {
@@ -1123,6 +1129,12 @@ final class AutoDraftModel: ObservableObject {
     /// A stop's time on the timeline, on the night's own clock (`NightDraftRules.nightCalendar`).
     func timelineMinutes(of stop: ReviewStop) -> Int { NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar) }
 
+    /// When the phone left it, or its last photo was taken. Nil for a place the person added.
+    func leftMinutes(of stop: ReviewStop) -> Int? {
+        stop.isAdded ? nil : NightEnd.minutes(lastSeen: stop.departure, arrived: stop.arrival,
+                                              start: timelineMinutes(of: stop), calendar: calendar)
+    }
+
     /// "11 PM" for a stop.
     func time(of stop: ReviewStop) -> String { NightDraftText.time(stop.arrival, calendar: calendar) }
 
@@ -1363,6 +1375,11 @@ final class AutoDraftModel: ObservableObject {
 
     // MARK: Into the log flow
 
+    /// Its calendar event's name, the one name that isn't made up for you. Nil: the card asks for one.
+    var eventName: String? {
+        includedStops.contains { !($0.eventTitle ?? "").trimmingCharacters(in: .whitespaces).isEmpty } ? suggestedTitle : nil
+    }
+
     /// The night's name unless one is typed: its calendar event's, else its places ("Le Bain, then
     /// Pacha"). An event names the night only through a stop that's kept (sure, or "Were you here?"
     /// answered Yes): a plan the person said No to doesn't title the night.
@@ -1399,8 +1416,9 @@ final class AutoDraftModel: ObservableObject {
         let typed = singleLineText(title)
         flow.title = typed.isEmpty ? suggestedTitle : typed
         flow.onlyMe = onlyMe
-        // Only me is the person's, never Lore's, so it isn't in `filled`: another date keeps it.
-        flow.filled = LogNightFill(night: nightDate, title: flow.title)
+        // Only the name Lore made up goes if the date is changed. A typed one, and Only me, are the
+        // person's: they stay on any date.
+        flow.filled = typed.isEmpty ? LogNightFill(night: nightDate, title: flow.title) : nil
         for stop in kept {
             let subtype = stop.isPrivatePlace ? PrivatePlace.subtype : nil
             let spot = stop.savedSpot
@@ -1410,10 +1428,10 @@ final class AutoDraftModel: ObservableObject {
             let unread = picked.count - photos.count
             var draft = StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
                                   subtype: subtype, area: stop.area, pending: false,
-                                  timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),
+                                  timeMinutes: timelineMinutes(of: stop), leftMinutes: leftMinutes(of: stop),
                                   latitude: spot.latitude, longitude: spot.longitude, photos: photos,
                                   photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count) + unread)
-            draft.fill = stop.isAdded ? nil : LogStopFill(night: nightDate)
+            draft.fill = stop.fill(night: nightDate)
             flow.stops.append(draft)
         }
         return flow
@@ -1802,6 +1820,7 @@ struct NightDraftCard: View {
     /// "Rank it", while its photos load.
     @State private var openTask: Task<Void, Never>?
     @State private var addingPlace = false
+    @FocusState private var naming: Bool
 
     static var title: String { "Your night's ready ✨" }
     static var draftingTitle: String { "Drafting last night…" }
@@ -1838,7 +1857,7 @@ struct NightDraftCard: View {
 
     private var drafting: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            LoreSpinner().accessibilityHidden(true)
+            LineLoader().accessibilityHidden(true)
             Text(Self.draftingTitle)
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1871,7 +1890,7 @@ struct NightDraftCard: View {
         }
         .padding(.top, Theme.spaceMD)
 
-        NightNameField(title: $draft.title, placeholder: draft.suggestedTitle)
+        NightNameField(title: $draft.title, givenName: draft.eventName, focused: $naming)
             .padding(.top, Theme.spaceSM)
 
         VStack(spacing: Theme.spaceSM) {
@@ -1926,6 +1945,12 @@ struct NightDraftCard: View {
     /// The add flow for the draft, on ranking.
     private func rank() {
         guard !draft.opening else { return }
+        // Named by you, or by your own calendar: it's what you'll know the night by in the ranking.
+        guard draft.eventName != nil || NightNameField.isNamed(draft.title) else {
+            FaceliftHaptics.selection()
+            naming = true
+            return
+        }
         openTask = Task {
             guard let made = await draft.makeFlow(), !Task.isCancelled else { return }
             onReview(Self.ranked(made))
@@ -2016,10 +2041,18 @@ struct DraftStopRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // Its time is a dot dragged sideways: no swipe while that's open.
+        SwipeToRemove(name: stop.name, enabled: !editingTime, onRemove: {
+            FaceliftHaptics.answer(adds: false)
+            draft.remove(stop.id)
+        }) { row }
+    }
+
+    private var row: some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.spaceMD))
-        layout {
+        return layout {
             Text(draft.time(of: stop))
                 .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
                 .frame(minWidth: typeSize.isAccessibilitySize ? nil : 58, alignment: .leading)

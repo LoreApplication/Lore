@@ -17,6 +17,38 @@ final class PushRouteTests: XCTestCase {
         XCTAssertEqual(route, .feedNight(nightId: nightId.lowercased()))
     }
 
+    func testRankTakeOpensThatNight() {
+        let route = PushRoute(userInfo: ["type": "rank_take", "night_id": nightId])
+        XCTAssertEqual(route, .feedNight(nightId: nightId.lowercased()))
+    }
+
+    func testFollowOpensThatPerson() {
+        let actor = "0B7E3C2A-1D4F-4A9B-8C6E-2F1A3B4C5D6E"
+        XCTAssertEqual(PushRoute(userInfo: ["type": "follow", "actor_id": actor]),
+                       .person(userId: actor.lowercased()))
+        XCTAssertEqual(PushRoute(userInfo: ["type": "follow_request", "actor_id": actor.lowercased()]),
+                       .person(userId: actor.lowercased()))
+        XCTAssertNil(PushRoute(userInfo: ["type": "follow"]))
+        XCTAssertNil(PushRoute(userInfo: ["type": "follow", "actor_id": "maya"]))
+    }
+
+    /// A follow tap waits the way a night link does. Opening the person over
+    /// the add flow or a night would show nothing.
+    func testFollowTapWaitsWhileANightOrTheAddFlowIsOpen() {
+        XCTAssertFalse(PushPersonOpen.canOpen(personAlreadyOpen: false, somethingOnScreen: true,
+                                              nightOpen: false, nightWaiting: false, appActive: true))
+        XCTAssertFalse(PushPersonOpen.canOpen(personAlreadyOpen: false, somethingOnScreen: false,
+                                              nightOpen: true, nightWaiting: false, appActive: true))
+        XCTAssertFalse(PushPersonOpen.canOpen(personAlreadyOpen: false, somethingOnScreen: false,
+                                              nightOpen: false, nightWaiting: true, appActive: true))
+        XCTAssertFalse(PushPersonOpen.canOpen(personAlreadyOpen: false, somethingOnScreen: false,
+                                              nightOpen: false, nightWaiting: false, appActive: false))
+        XCTAssertTrue(PushPersonOpen.canOpen(personAlreadyOpen: false, somethingOnScreen: false,
+                                             nightOpen: false, nightWaiting: false, appActive: true))
+        XCTAssertTrue(PushPersonOpen.canOpen(personAlreadyOpen: true, somethingOnScreen: true,
+                                             nightOpen: false, nightWaiting: false, appActive: true))
+    }
+
     /// The nightly "Maya and 1 other added to Dante" had no route: tapping it only opened Lore.
     func testTheNightlyDigestOpensThatNight() {
         XCTAssertEqual(PushRoute(userInfo: ["type": "night_digest", "night_id": nightId]),

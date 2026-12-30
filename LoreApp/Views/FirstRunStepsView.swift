@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import UIKit
 import LoreCore
 
@@ -11,7 +12,8 @@ import LoreCore
 /// How far this account's first run got on this phone. iOS closes an app whose photo or contacts
 /// access changes in Settings, so "I changed my mind" has to come back to the same step.
 enum FirstRunStage: String {
-    case style, nights, permissions
+    /// `follow`: "Who can follow you?" (FirstRunFollowView.swift).
+    case style, nights, follow, permissions
 
     private static var key: String { "lore.firstRunStage.\(SupabaseAPI.shared.userId ?? "")" }
     static var saved: FirstRunStage {
@@ -135,7 +137,7 @@ private struct FirstRunTopBar: View {
 }
 
 /// The gradient button, as wide as the page, with type that grows.
-private struct FirstRunButton: View {
+struct FirstRunButton: View {
     let title: String
     var disabled = false
     var identifier = "firstRun.next"
@@ -164,7 +166,7 @@ private struct FirstRunButton: View {
     }
 }
 
-private struct FirstRunQuietButton: View {
+struct FirstRunQuietButton: View {
     let title: String
     var identifier = "firstRun.quiet"
     let action: () -> Void
@@ -179,7 +181,7 @@ private struct FirstRunQuietButton: View {
     }
 }
 
-private struct FirstRunHeader: View {
+struct FirstRunHeader: View {
     var overline: String? = nil
     let title: String
     /// One line under the title, over `detail`.
@@ -209,7 +211,7 @@ private struct FirstRunHeader: View {
 
 /// A step's page: the dots, the content, and its buttons under it (after it, scrolling, at the
 /// accessibility sizes, so a button never covers a word).
-private struct FirstRunPage<Content: View, Actions: View>: View {
+struct FirstRunPage<Content: View, Actions: View>: View {
     let step: Int?
     var onBack: (() -> Void)? = nil
     var onClose: (() -> Void)? = nil
@@ -261,9 +263,13 @@ final class FirstRunHandleModel: ObservableObject {
     /// True, false, or nil when it couldn't ask.
     private let isFree: (String) async -> Bool?
     private let pause: UInt64
+    /// Edit profile only says whether a name is free: no others to tap, no buzz.
+    private let suggests: Bool
     private var check: Task<Void, Never>?
 
-    init(handle: String = "", pause: UInt64 = 380_000_000, isFree: @escaping (String) async -> Bool?) {
+    init(handle: String = "", pause: UInt64 = 380_000_000, suggests: Bool = true,
+         isFree: @escaping (String) async -> Bool?) {
+        self.suggests = suggests
         self.handle = handle
         self.pause = pause
         self.isFree = isFree
@@ -313,9 +319,10 @@ final class FirstRunHandleModel: ObservableObject {
     }
 
     private func lookUp(_ next: String) {
-        run { [isFree] in
+        run { [isFree, suggests] in
             guard let free = await isFree(next) else { return (next, .unknown, []) }
             if free { return (next, .free(insteadOf: nil), []) }
+            guard suggests else { return (next, .taken, []) }
             var others: [String] = []
             for option in FirstRunHandle.candidates(for: next).dropFirst() where others.count < 3 {
                 if await isFree(option) == true { others.append(option) }
@@ -336,7 +343,7 @@ final class FirstRunHandleModel: ObservableObject {
             self.handle = handle
             self.state = state
             self.suggestions = suggestions
-            if case .free = state { OnboardingHaptics.play(.saved) }
+            if case .free = state, self.suggests { OnboardingHaptics.play(.saved) }
         }
     }
 
@@ -348,6 +355,7 @@ final class FirstRunHandleModel: ObservableObject {
 struct FirstRunNameView: View {
     @Binding var name: String
     @ObservedObject var model: FirstRunHandleModel
+    @ObservedObject var photo: SignUpPhoto
     /// "Noah added you to WV Holiday Bar Crawl", from an invite link.
     var invited: InvitedNight? = nil
     /// Signed in with Apple, and Lore has no account for it: asks about one first (`HaveAccountCard`),
@@ -356,6 +364,9 @@ struct FirstRunNameView: View {
     let onContinue: () -> Void
     let onLogIn: () -> Void
     @FocusState private var focused: Bool
+    @State private var picking = false
+    @State private var photoItem: PhotosPickerItem?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var ready: Bool {
         FirstRunHandle.canGoOn(name: name, needsName: !asksAboutAccount, state: model.state)
@@ -366,9 +377,7 @@ struct FirstRunNameView: View {
             if asksAboutAccount { HaveAccountCard(onLogIn: onLogIn) }
             if let invited { InvitedNightCard(night: invited) }
             VStack(alignment: .leading, spacing: 8) {
-                Text(asksAboutAccount ? FirstRunCopy.namePromptOptional : FirstRunCopy.namePrompt)
-                    .font(Facelift.Fonts.mono(13, relativeTo: .footnote)).foregroundColor(PermStyle.text2)
-                    .accessibilityAddTraits(.isHeader)
+                question
                 TextField(FirstRunCopy.namePlaceholder, text: $name)
                     .font(Facelift.Fonts.serif(44, relativeTo: .largeTitle))
                     .foregroundColor(PermStyle.text)
@@ -402,6 +411,12 @@ struct FirstRunNameView: View {
                 FirstRunQuietButton(title: AccountForm.switchTitle(.signUp), identifier: "firstRun.logIn", action: onLogIn)
             }
         }
+        .photosPicker(isPresented: $picking, selection: $photoItem, matching: .images)
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            photoItem = nil
+            photo.pick { try? await item.loadTransferable(type: Data.self) }
+        }
         .onChange(of: name) { _, next in
             if next.count > 40 { name = String(next.prefix(40)) }
             model.nameChanged(next)
@@ -411,7 +426,37 @@ struct FirstRunNameView: View {
             // while the page is still being placed can come up over Continue without moving it.
             guard name.isEmpty else { return }
             try? await Task.sleep(nanoseconds: 500_000_000)
-            if !Task.isCancelled { focused = true }
+            if !Task.isCancelled, !picking { focused = true }
+        }
+    }
+
+    /// Your face beside the question, where it was one line: with the keyboard up the name and the
+    /// username still fit under it.
+    private var question: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 16))
+        let action = FirstRunCopy.photoAction(hasPhoto: photo.image != nil, failed: photo.failed)
+        return layout {
+            Button { picking = true } label: {
+                SignUpFace(name: name, image: photo.image, isLoading: photo.isLoading).contentShape(Circle())
+            }
+            .buttonStyle(PermPress(scale: 0.96))
+            // The words beside it do the same.
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(asksAboutAccount ? FirstRunCopy.namePromptOptional : FirstRunCopy.namePrompt)
+                    .font(Facelift.Fonts.mono(13, relativeTo: .footnote)).foregroundColor(PermStyle.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Button { picking = true } label: {
+                    Text(action).font(.system(.subheadline, weight: .semibold)).foregroundColor(PermStyle.text)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(PermPress(scale: 0.96))
+                .accessibilityIdentifier("firstRun.photo")
+            }
         }
     }
 
@@ -441,7 +486,7 @@ struct FirstRunNameView: View {
                 .keyboardType(.asciiCapable)
                 .accessibilityLabel("Username")
             switch model.state {
-            case .checking: LoreSpinner()
+            case .checking: ProgressView()
             case .free:
                 Image(systemName: "checkmark").font(.system(size: 12, weight: .heavy)).foregroundColor(PermStyle.ink)
                     .frame(width: 24, height: 24).background(Circle().fill(PermStyle.gradient))
@@ -471,6 +516,7 @@ struct FirstRunStyleView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var bounce = false
+    @ObservedObject private var ownPhoto = OwnPhoto.shared
 
     private var font: NameFontChoice { NameFontChoice.decode(fontRaw) }
     private var accent: ProfileAccent { ProfileAccent.decode(accentRaw) }
@@ -507,6 +553,12 @@ struct FirstRunStyleView: View {
                 .font(Facelift.Fonts.name(font, size: 22, relativeTo: .title3))
                 .foregroundColor(.white)
                 .frame(width: 46, height: 46).background(Circle().fill(PermStyle.ink))
+                .overlay {
+                    if let image = ownPhoto.image {
+                        Image(uiImage: image).resizable().scaledToFill()
+                            .frame(width: 46, height: 46).clipShape(Circle())
+                    }
+                }
             Spacer(minLength: 14)
             Text(shownName)
                 .font(Facelift.Fonts.name(font, size: 48, relativeTo: .largeTitle))
@@ -735,6 +787,12 @@ final class FirstRunNightsModel: ObservableObject {
         }
     }
 
+    /// Back to step 2: the ones taken off stay off when the photos are looked at again.
+    func wentBack() {
+        guard canGoBack, phase == .found else { return }
+        store.change { $0.takeOff(list) }
+    }
+
     /// The profile's sheet closed, by its x or a swipe: the ones left wait there, the ones taken
     /// off don't come back. Closed before a look, nothing changes.
     func closed() {
@@ -770,7 +828,7 @@ struct FirstRunNightsView: View {
     }
 
     var body: some View {
-        FirstRunPage(step: model.fromProfile ? nil : 3, onBack: model.canGoBack ? onBack : nil,
+        FirstRunPage(step: model.fromProfile ? nil : 3, onBack: model.canGoBack ? goBack : nil,
                      onClose: model.fromProfile ? onDone : nil) {
             switch model.phase {
             case .ask: ask
@@ -821,6 +879,11 @@ struct FirstRunNightsView: View {
                 FirstRunQuietButton(title: PermissionStepsCopy.goOnWithout, action: startFresh)
             }
         }
+    }
+
+    private func goBack() {
+        model.wentBack()
+        onBack()
     }
 
     private func startFresh() {
@@ -1045,6 +1108,28 @@ struct FoundNightsRow: View {
     }
 }
 
+/// On your own profile while it has no photo or no last name (`ProfileMissing`).
+struct ProfileDetailsRow: View {
+    let missing: ProfileMissing
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(missing.title).font(.system(.subheadline, weight: .semibold)).foregroundColor(PermStyle.text)
+                Text(ProfileMissing.detail).font(Facelift.Fonts.mono(11.5, relativeTo: .caption))
+                    .foregroundColor(PermStyle.text2)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            PermPill(title: ProfileMissing.action, action: action)
+        }
+        .padding(.leading, 18).padding(.trailing, 10).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(PermStyle.card))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(PermStyle.glassline))
+    }
+}
+
 /// At the bottom of your own profile after "Start fresh": the nights that were found, or the look
 /// that wasn't taken. Opens the found page again. Its x puts it away for good.
 struct PastNightsRow: View {
@@ -1132,6 +1217,9 @@ struct FirstRunFlowView<Permissions: View>: View {
     /// Steps 4 to 6, given what Back on the first of them does.
     @ViewBuilder let permissions: (_ onBack: @escaping () -> Void) -> Permissions
     @State private var stage = FirstRunStage.saved
+    /// Here, not on its page: the setting is read by the time that page is up, and Back finds what was picked.
+    /// A name is kept only for an account made on this phone.
+    @StateObject private var follow = FirstRunFollowModel(isNewAccount: !FirstRunName.kept.isEmpty)
     /// The account's own name, for someone who logged in on a new phone and so typed none.
     @State private var savedName = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1142,13 +1230,16 @@ struct FirstRunFlowView<Permissions: View>: View {
             case .style:
                 FirstRunStyleView(name: name.isEmpty ? savedName : name, handle: handle) { go(.nights) }
             case .nights:
-                FirstRunNightsView(model: nightsModel(), onBack: { go(.style) }, onDone: { go(.permissions) })
+                FirstRunNightsView(model: nightsModel(), onBack: { go(.style) }, onDone: { go(.follow) })
+            case .follow:
+                FirstRunFollowView(model: follow, onBack: { go(.nights) }, onDone: { go(.permissions) })
             case .permissions:
-                permissions { go(.nights) }
+                permissions { go(.follow) }
             }
         }
         .transition(.opacity)
         .interactiveDismissDisabled()
+        .task { await follow.page.load() }
         .task {
             guard name.isEmpty, let row = try? await SupabaseAPI.shared.fetchMyProfile() else { return }
             savedName = row.displayName ?? ""
@@ -1164,7 +1255,36 @@ struct FirstRunFlowView<Permissions: View>: View {
 
     private func go(_ next: FirstRunStage) {
         next.save()
-        Task { await FirstRunName.send() }
+        Task {
+            await FirstRunName.send()
+            await FollowRuleSaver.shared.retry()
+            await OwnPhoto.shared.send()
+        }
         withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .easeInOut(duration: 0.35)) { stage = next }
     }
 }
+
+#if DEBUG
+/// `first-run-name`: a name typed, no photo. `-photo`: one picked. `-dark` for dark. No network.
+struct FirstRunNameShot: View {
+    static let bases = ["first-run-name", "first-run-name-photo"]
+    static let screens = bases + bases.map { $0 + "-dark" }
+
+    let name: String
+    @State private var typed = "Maya"
+    @StateObject private var model = FirstRunHandleModel(pause: 0) { _ in true }
+    @StateObject private var photo: SignUpPhoto
+
+    init(name: String) {
+        self.name = name
+        let file = name.contains("-photo") ? ProfileShots.avatars["riley"].flatMap(URL.init(string:)) : nil
+        _photo = StateObject(wrappedValue: SignUpPhoto(image: file.flatMap { try? Data(contentsOf: $0) }.flatMap(UIImage.init)))
+    }
+
+    var body: some View {
+        FirstRunNameView(name: $typed, model: model, photo: photo, onContinue: {}, onLogIn: {})
+            .preferredColorScheme(name.hasSuffix("-dark") ? .dark : .light)
+            .onAppear { model.nameChanged(typed) }
+    }
+}
+#endif

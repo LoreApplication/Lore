@@ -30,7 +30,7 @@ public enum FirstTip: String, CaseIterable, Codable, Sendable {
         case .lists: return "The places you rank become top 10s here. Tap New list for a private one of your own."
         case .explore: return "Your friends' nights and places to try, never anyone's live location. Tap one to open it."
         case .you: return "Your nights and your people live here. Tap + to add a night."
-        case .log: return "Add where you went, then rank it. Followers and friends you tag can see it, unless you turn on Only me."
+        case .log: return "Add where you went, then rank it. Your followers can see it, unless you turn on Only me."
         }
     }
 }

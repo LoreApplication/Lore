@@ -26,6 +26,8 @@ struct TimelineSection: View {
     var cover: NightCoverControl? = nil
     /// New night out's quieter cards: one "Photos" link until a photo is picked.
     var quiet: Bool = false
+    /// False when the night's last stop isn't in `stops` (a sheet with an earlier stop's card).
+    var holdsLast: Bool = true
     /// The times of the night's stops that aren't in `stops` (a sheet with one stop's card), so its
     /// time is still set among them.
     var otherTimes: [Int] = []
@@ -37,12 +39,14 @@ struct TimelineSection: View {
 
     var body: some View {
         let order = orderedIds
+        let last = holdsLast && SupabaseAPI.shared.stopEndsLive != false ? stops.lastStopId : nil
         VStack(spacing: 0) {
             ForEach(Array(order.enumerated()), id: \.element) { pos, id in
                 let rerankable = canRerank(id)
                 TimelineStopCard(
                     isFirst: pos == 0,
                     isLast: pos == order.count - 1,
+                    endsNight: id == last,
                     stop: binding(for: id),
                     savedPhotos: savedPhotos[id] ?? [],
                     photosEnabled: photosEnabled,
@@ -87,6 +91,8 @@ enum TimelineNodeMetrics {
 struct TimelineStopCard: View {
     let isFirst: Bool
     let isLast: Bool
+    /// The night's last stop: it also says when the person left.
+    var endsNight: Bool = false
     @Binding var stop: StopDraft
     var savedPhotos: [String] = []
     var photosEnabled: Bool = true
@@ -183,7 +189,7 @@ struct TimelineStopCard: View {
                                 .foregroundColor(Theme.text)
                                 .fixedSize(horizontal: false, vertical: true)
                             if stop.pending {
-                                LoreSpinner().scaleEffect(0.5)
+                                ProgressView().scaleEffect(0.5)
                             } else if let st = stop.subtype {
                                 Text(large ? st : "· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -243,6 +249,9 @@ struct TimelineStopCard: View {
                 .modifier(RerankMenu(onRerank: onRerank))
 
                 TimeStepper(minutes: $stop.timeMinutes, stopName: stop.name, hasTime: stop.hasTime, others: otherTimes)
+                if endsNight && stop.hasTime {
+                    StopLeftRow(left: $stop.leftMinutes, start: stop.timeMinutes, stopName: stop.name)
+                }
 
                 if !savedPhotos.isEmpty {
                     PhotoStrip(urls: savedPhotos, size: 56, cover: cover)

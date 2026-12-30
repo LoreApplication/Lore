@@ -8,7 +8,12 @@ final class ImportedNightRankingTests: XCTestCase {
     private func loved(_ n: Int) -> [RankedItem] { (0..<n).map { RankedItem(id: "n\($0)", bucket: .loved) } }
 
     /// Inserts "new" as Loved into `count` Loved nights, answering with `answers` in turn.
-    private func insert(into count: Int, config: RankingConfig = RankingConfig.standard.forImportedNight,
+    private static let twoQuestions: RankingConfig = {
+        var config = RankingConfig.standard
+        config.maxComparisonsPerImportedNight = 2
+        return config.forImportedNight
+    }()
+    private func insert(into count: Int, config: RankingConfig = ImportedNightRankingTests.twoQuestions,
                         _ answers: [(inout RankingEngine) -> RankStep]) -> (asked: Int, index: Int) {
         var engine = RankingEngine(items: loved(count), config: config)
         var step = engine.beginInsert(id: "new", bucket: .loved)
@@ -26,10 +31,10 @@ final class ImportedNightRankingTests: XCTestCase {
 
     // MARK: The cap
 
-    func testTheCapIsTwoAndOnlyForPastNights() {
+    func testTheCapIsFiveAndOnlyForPastNights() {
         let standard = RankingConfig.standard
-        XCTAssertEqual(standard.maxComparisonsPerImportedNight, 2)
-        XCTAssertEqual(standard.forImportedNight.maxComparisonsPerInsert, 2)
+        XCTAssertEqual(standard.maxComparisonsPerImportedNight, 5)
+        XCTAssertEqual(standard.forImportedNight.maxComparisonsPerInsert, 5)
         XCTAssertEqual(standard.maxComparisonsPerInsert, 0, "nights you log yourself have no cap")
         XCTAssertEqual(standard.capPlacesInMiddle, 0)
         XCTAssertTrue(standard.isReasonable && standard.forImportedNight.isReasonable)
@@ -48,6 +53,20 @@ final class ImportedNightRankingTests: XCTestCase {
             for count in 2...30 { XCTAssertLessThanOrEqual(insert(into: count, answers).asked, 2, "\(count) nights") }
             XCTAssertEqual(insert(into: 30, answers).asked, 2)
         }
+    }
+
+    /// A past night among 31 lands exactly where its answers put it, the best one at #1.
+    func testFiveQuestionsPlaceItExactly() {
+        let config = RankingConfig.standard.forImportedNight
+        XCTAssertEqual(insert(into: 31, config: config, [better]).index, 0)
+        XCTAssertEqual(insert(into: 31, config: config, [worse]).index, 31)
+        XCTAssertLessThanOrEqual(insert(into: 200, config: config, [better]).asked, 5)
+    }
+
+    /// Its stops share eight questions, five at most for one.
+    func testAPastNightsStopsShareTheirQuestions() {
+        func most(_ left: Int, _ stops: Int) -> Int { RankingConfig.standard.forImportedStop(left: left, stops: stops).maxComparisonsPerInsert }
+        XCTAssertEqual([most(8, 1), most(8, 2), most(8, 3), most(1, 4)], [5, 4, 3, 1])
     }
 
     // MARK: Where it lands

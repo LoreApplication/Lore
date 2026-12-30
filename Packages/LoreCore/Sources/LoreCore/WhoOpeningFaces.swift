@@ -12,7 +12,7 @@ import Foundation
 /// One face to tap.
 public struct WhoFaceSuggestion: Identifiable, Equatable {
     public let person: WhoPastPerson
-    /// The quiet line under the name, when there's a reason worth saying: "at Smalls too".
+    /// The quiet line under the name, when there's a reason worth saying: "at Smalls too", "@samk".
     public let caption: String?
 
     public init(person: WhoPastPerson, caption: String? = nil) {
@@ -47,14 +47,31 @@ extension OverlapFriendSuggestion {
     }
 }
 
+extension WhoPeople {
+    /// A tap on a face: on the night, or off it again.
+    public mutating func toggle(_ face: WhoFaceSuggestion) {
+        let on = face.isOn(self)
+        if let friend = face.person.friend {
+            if on { untag(id: friend.id) } else { tag(friend) }
+        } else if on {
+            removePending(face.person.name)
+        } else {
+            addPending(face.person.name)
+        }
+    }
+}
+
 /// How many faces "Who was there?" opens with: two rows on a phone.
 public let whoOpeningFaceLimit = 8
 
 /// The faces, best first. Who is already on the night doesn't change them, so a face stays where it
 /// is when it's tapped. One face a person; a name that is also an account's name shows once, as the
 /// account. Blocked people never show.
+/// - planJoiners: every one shows, past `limit` too: the ones you don't follow aren't pre-picked, so
+///   this is where you add them.
 /// - usual: `UsualPeople.people`; anyone else on two or more of your nights fills in after them.
-/// - contactsOnLore: already in order (`whoContactsOnLore`).
+/// - contactsOnLore: already in order (`whoContactsOnLore`). Each says its @username: it's there because
+///   of a number, and anyone can type a number.
 public func whoOpeningFaces(planJoiners: [SBFriend] = [], usual: [WhoPastPerson], overlap: [OverlapFriendSuggestion],
                             contactsOnLore: [SBFriend], past: [WhoPastPerson], blockedIds: Set<String> = [],
                             usualLimit: Int = 4, limit: Int = whoOpeningFaceLimit) -> [WhoFaceSuggestion] {
@@ -74,7 +91,7 @@ public func whoOpeningFaces(planJoiners: [SBFriend] = [], usual: [WhoPastPerson]
         WhoFaceSuggestion(person: p, caption: p.friend.flatMap { places[$0.id.lowercased()] })
     }
     all += overlap.map { WhoFaceSuggestion(friend: $0.friend, caption: places[$0.friendId.lowercased()]) }
-    all += contactsOnLore.map { WhoFaceSuggestion(friend: $0) }
+    all += contactsOnLore.map { WhoFaceSuggestion(friend: $0, caption: "@\($0.username)") }
     all += past.map { WhoFaceSuggestion(person: $0) }
 
     let accountNames = Set(all.compactMap { $0.person.friend.map { whoKey(whoName(of: $0)) } })
@@ -83,7 +100,7 @@ public func whoOpeningFaces(planJoiners: [SBFriend] = [], usual: [WhoPastPerson]
         guard shows(face.person), seen.insert(face.id.lowercased()).inserted else { return false }
         return face.person.friend != nil || !accountNames.contains(whoKey(face.person.name))
     }
-    return Array(faces.prefix(max(0, limit)))
+    return Array(faces.prefix(max(0, limit, planJoiners.count)))
 }
 
 /// The faces with everyone else on the night after them, so each person on it shows, lit, exactly

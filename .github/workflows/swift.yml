@@ -182,6 +182,9 @@ jobs:
           CLIP=DerivedData/Build/Products/Debug-iphonesimulator/LoreClip.app
           test -d "$CLIP"
           test -d DerivedData/Build/Products/Debug-iphonesimulator/LoreApp.app/AppClips/LoreClip.app
+          # The share extension and the Home Screen widget are inside the app too.
+          test -d DerivedData/Build/Products/Debug-iphonesimulator/LoreApp.app/PlugIns/LoreShare.appex
+          test -d DerivedData/Build/Products/Debug-iphonesimulator/LoreApp.app/PlugIns/LoreWidget.appex
           echo "LoreClip.app (Debug, simulator, not thinned): $(du -sh "$CLIP" | cut -f1)"
 
       - name: Run unit tests
@@ -200,6 +203,39 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             test-without-building
+
+      # The app runs in the test process, so a crash there ends the run with one line and no stack
+      # (Dec 28: "freed pointer was not the last allocation"). This prints where it was: the crashed
+      # thread of the newest LoreApp crash report, function names only.
+      - name: Show where the app crashed
+        if: failure()
+        run: |
+          report=$(find "$HOME/Library/Logs/DiagnosticReports" -type f -name 'LoreApp*' -mmin -90 -exec ls -t {} + 2>/dev/null | head -1)
+          if [ -z "$report" ]; then echo "No LoreApp crash report from this run."; exit 0; fi
+          echo "$(basename "$report")"
+          python3 - "$report" <<'PY' || echo "Couldn't read the crash report."
+          import json, re, sys
+          text = open(sys.argv[1], errors="replace").read()
+          try:
+              body = json.loads(text.split("\n", 1)[1])
+          except Exception:
+              # The older text form: the crashed thread's block, without addresses.
+              block = re.search(r"^Thread \d+ Crashed.*?(?=^\s*$)", text, re.M | re.S)
+              for line in (block.group(0).splitlines() if block else ["No crashed thread in it."])[:60]:
+                  print(re.sub(r"\s+0x[0-9a-f]+(?=\s)", "", line))
+              sys.exit(0)
+          print(body.get("exception", {}).get("type"), body.get("exception", {}).get("signal"), body.get("asi", ""))
+          images = [i.get("name", "?") for i in body.get("usedImages", [])]
+          threads = body.get("threads", [])
+          crashed = next((t for t in threads if t.get("triggered")), None)
+          if crashed is None and body.get("faultingThread", -1) in range(len(threads)):
+              crashed = threads[body["faultingThread"]]
+          for n, frame in enumerate((crashed or {}).get("frames", [])[:60]):
+              i = frame.get("imageIndex", -1)
+              image = images[i] if 0 <= i < len(images) else "?"
+              print(f"{n:2} {image}  {frame.get('symbol') or '(no name) +' + str(frame.get('imageOffset', '?'))}")
+          if crashed is None: print("No crashed thread in it.")
+          PY
 
       - name: Upload test results
         if: always()

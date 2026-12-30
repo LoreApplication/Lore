@@ -25,10 +25,12 @@ public struct UnsavedStop: Equatable, Identifiable {
     public var timeMinutes: Int?
     public var latitude: Double?
     public var longitude: Double?
+    public var leftMinutes: Int?
 
     public init(id: String, name: String, category: Category, subtype: String? = nil,
                 area: String? = nil, price: Int? = nil, highlight: Bool = false,
-                timeMinutes: Int? = nil, latitude: Double? = nil, longitude: Double? = nil) {
+                timeMinutes: Int? = nil, latitude: Double? = nil, longitude: Double? = nil,
+                leftMinutes: Int? = nil) {
         self.id = id
         self.name = name
         self.category = category
@@ -39,12 +41,13 @@ public struct UnsavedStop: Equatable, Identifiable {
         self.timeMinutes = timeMinutes
         self.latitude = latitude
         self.longitude = longitude
+        self.leftMinutes = leftMinutes
     }
 
     func venue(nightId: String, bucket: Bucket?) -> Venue {
         Venue(id: id, name: name, category: category, eveningId: nightId, bucket: bucket,
               subtype: subtype, area: area, price: price, timeMinutes: timeMinutes,
-              latitude: latitude, longitude: longitude)
+              latitude: latitude, longitude: longitude, leftMinutes: leftMinutes)
     }
 }
 
@@ -122,11 +125,19 @@ public struct EditNightNewStops: Equatable {
         var next = db
         next.items[id] = stop.venue(nightId: nightId, bucket: bucket)
         // The category's new order from the sheet. Ids no longer in `db` are left out.
-        let list = rankedList.filter { next.items[$0] != nil }
+        var list = rankedList.filter { next.items[$0] != nil }
+        // The library landed while the sheet was up: only this stop's place comes from it.
+        let isOld = ranked.libraryStamp != db.libraryStamp
+        if isOld {
+            let items = next.items
+            list = SavedCopyRanks.place([id], as: rankedList, into: (db.catRanks[stop.category] ?? []).filter { $0 != id } + [id]) {
+                items[$0]?.bucket
+            }
+        }
         guard let categoryRank = list.firstIndex(of: id) else { return nil }
         next.catRanks[stop.category] = list
         // Same as a re-rank: the comparisons' buckets for the rest of that category.
-        for sid in list where sid != id {
+        for sid in list where sid != id && !isOld {
             if let b = ranked.items[sid]?.bucket { next.items[sid]?.bucket = b }
         }
         if stop.highlight { next.highlights.insert(id) } else { next.highlights.remove(id) }
@@ -137,7 +148,7 @@ public struct EditNightNewStops: Equatable {
             subtype: stop.subtype, area: stop.area, highlight: stop.highlight,
             sortOrder: timeline.firstIndex(of: id), timeMinutes: stop.timeMinutes,
             latitude: stop.latitude, longitude: stop.longitude,
-            bucket: bucket, categoryRank: categoryRank)
+            bucket: bucket, categoryRank: categoryRank, leftMinutes: stop.leftMinutes)
         waiting.removeAll { $0.id == id }
         return (next, params)
     }

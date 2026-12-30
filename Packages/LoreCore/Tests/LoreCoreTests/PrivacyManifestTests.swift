@@ -23,9 +23,9 @@ final class PrivacyManifestTests: XCTestCase {
         guard FileManager.default.fileExists(atPath: root.appendingPathComponent("LoreApp").path) else {
             throw XCTSkip("The app's folders aren't reachable from this test run")
         }
-        // LoreCore is linked into all three.
+        // LoreCore is linked into all four.
         let shared = try used(in: root.appendingPathComponent("Packages/LoreCore/Sources/LoreCore"))
-        for target in ["LoreApp", "LoreClip", "LoreShare"] {
+        for target in ["LoreApp", "LoreClip", "LoreShare", "LoreWidget"] {
             let folder = root.appendingPathComponent(target)
             let data = try Data(contentsOf: folder.appendingPathComponent("PrivacyInfo.xcprivacy"))
             let plist = try XCTUnwrap(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])

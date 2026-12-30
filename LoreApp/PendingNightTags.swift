@@ -64,6 +64,10 @@ struct WhoNightState {
             case .tag(let friend, _):
                 people.tag(friend)
                 kept.append(r)
+            case .confirm(let friend, _):
+                // On the night already: there's nothing to ask.
+                let isOn = people.tagged.contains { $0.id == friend.id }
+                kept.append(isOn ? ContactPickResult(contact: r.contact, outcome: .tag(friend, following: false)) : r)
             case .follow(_, let name), .invite(let name):
                 guard let added = add(r.contact, as: name) else {
                     problem = "\(WhoIcon(pending: name).name) is already on this night."
@@ -79,6 +83,27 @@ struct WhoNightState {
         let ids = Set(new.map(\.id))
         results = results.filter { !ids.contains($0.id) } + kept
         return problem
+    }
+
+    /// Accounts with a picked card's number that you haven't said yes or no to.
+    var unconfirmed: [ContactPickResult] {
+        results.filter { r in
+            guard case .confirm(let friend, _) = r.outcome else { return false }
+            return !people.tagged.contains { $0.id == friend.id }
+        }
+    }
+
+    /// "Yes, add them".
+    mutating func confirm(_ r: ContactPickResult) {
+        guard case .confirm(let friend, _) = r.outcome else { return }
+        apply([ContactPickResult(contact: r.contact, outcome: .tag(friend, following: false))])
+    }
+
+    /// "Someone else", or saved without an answer: on the night by name, with their number.
+    @discardableResult
+    mutating func decline(_ r: ContactPickResult) -> String? {
+        guard case .confirm(_, let name) = r.outcome else { return nil }
+        return apply([ContactPickResult(contact: r.contact, outcome: .invite(name: name))])
     }
 
     /// Adds a card by the name the night calls them, and returns that name. A second Sam goes on by
@@ -331,6 +356,13 @@ struct PendingClaimStore {
         return token
     }
 
+    /// A token waits that `account` may claim.
+    func waits(for account: String?, now: Date = Date()) -> Bool {
+        guard current(now: now) != nil else { return false }
+        let owner = defaults.string(forKey: Self.accountKey) ?? ""
+        return owner.isEmpty || owner == account?.lowercased()
+    }
+
     /// Opened signed out and not yet anyone's: it is for the person signing up or in now, not for
     /// the account that was on this phone before them.
     var waitsForNextSignIn: Bool { defaults.string(forKey: Self.accountKey) == "" }
@@ -416,17 +448,23 @@ enum InvitePreviewLoader {
     /// the night isn't on the server), it stays unknown, which shows nothing either.
     @MainActor
     static func resolved(_ preview: InviteNightPreview?, nightId: String?,
-                         visibility: OwnNightVisibility = .shared) async -> InviteNightPreview? {
+                         visibility: OwnNightVisibility = .shared,
+                         photoCount: (String) async -> Int? = { await SupabaseAPI.shared.myPhotoCount(nightId: $0) })
+        async -> InviteNightPreview? {
         guard let preview else { return nil }
         var isPrivate: Bool?
+        var photos: Int?
         if let nightId, SupabaseAPI.isServerNightId(nightId) {
             // This answer only, never the shared cache: a failed read leaves the cache as it was
             // (`OwnNightVisibility.load`), and a night made private on another phone isn't in it, so
             // a night loaded as public and then made private went out with its title and stops on a
             // flaky connection.
             isPrivate = await visibility.fetch([nightId])?[nightId.lowercased()]
+            // Only what has reached the server: a photo still on this phone isn't there to see.
+            if isPrivate == false { photos = await photoCount(nightId) }
         }
-        return InviteNightPreview(title: preview.title, date: preview.date, isPrivate: isPrivate, stops: preview.stops)
+        return InviteNightPreview(title: preview.title, date: preview.date, isPrivate: isPrivate, stops: preview.stops,
+                                  photoCount: photos)
     }
 }
 

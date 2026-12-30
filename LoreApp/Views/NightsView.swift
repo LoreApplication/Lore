@@ -23,8 +23,6 @@ struct NightsView: View {
     var coverControls: [String: NightCoverControl] = [:]
     /// Likes and comments by night id (lowercased).
     var social: [String: NightSocialCounts] = [:]
-    /// False on screenshot screens, whose made-up dates would bring up last week's recap.
-    var showsWeekRecap: Bool = true
     /// The simplified Profile (round 3): "Your nights" with "Best first ▾", then one row per
     /// night (rank, cover, title, one meta line, score). Share, Edit and Re-rank are on a long
     /// press; a tap opens the night.
@@ -51,13 +49,10 @@ struct NightsView: View {
     @State private var addPeopleId: String? = nil
     @State private var rerankId: String? = nil
     @State private var showSearch = false
-    @State private var showWeekRecap = false
     @State private var order: ProfileNightsOrder = .best
     /// Profile v2's Nights tab: its own order (newest first, as the tab always was) and filter.
     @State private var timelineOrder: ProfileNightsOrder = .newest
     @State private var timelineFilter: NightsTabFilter = .all
-    /// The week closed this session, so the card hides without waiting on UserDefaults.
-    @State private var closedWeek: String? = nil
     /// Which of your nights are private: "Try this night" shows only on public ones.
     @ObservedObject private var ownVisibility = OwnNightVisibility.shared
     /// Your Hall of Fame, for the orb on a night's card and the Hall of Fame filter.
@@ -139,7 +134,6 @@ struct NightsView: View {
     var body: some View {
         let showScores = model.nightScoresVisible
         let scores = model.eveningScores
-        let weekRecap = showsWeekRecap ? model.lastWeekRecap() : nil
         // The Nights tab's header, filters and sections read these; the other lists don't.
         let tabbed = timeline && !simple && topRows == nil ? tabNights : []
         // A long history is lazy: a card is built only as it scrolls into view. With every card
@@ -147,23 +141,6 @@ struct NightsView: View {
         // sim tests). A few nights are built at once (`NightsTab.buildsWholeList`): lazy, they
         // froze Profile on a Pro Max, where the list starts just below the screen.
         NightListStack(count: topRows?.nightIds.count ?? rows.count, spacing: Theme.spaceMD) {
-            if let recap = weekRecap, closedWeek != recap.weekStart, !WeeklyRecapStore.isDismissed(recap.weekStart) {
-                // One streak for the card, the sheet and its share image (nights out only, as on
-                // the reveal).
-                let streak = model.recapStreak(for: recap)
-                WeeklyRecapBanner(recap: recap, streak: streak,
-                                  onOpen: { showWeekRecap = true },
-                                  onDismiss: {
-                                      WeeklyRecapStore.dismiss(recap.weekStart)
-                                      closedWeek = recap.weekStart
-                                  })
-                // Under Lately on Profile v2's Nights tab: a section's gap above it.
-                .padding(.top, topRows == nil ? 0 : NightsTabLook.sectionGap)
-                .sheet(isPresented: $showWeekRecap) {
-                    WeeklyRecapView(recap: recap, streak: streak, isPresented: $showWeekRecap,
-                                    toShare: model.recapToShare())
-                }
-            }
             listHeading(tabbed)
             if !showScores && !rows.isEmpty && topRows?.nightIds.isEmpty != true {
                 ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
@@ -201,7 +178,7 @@ struct NightsView: View {
         }
         .overlay {
             if preparingShare {
-                LoreSpinner().padding(20).background(.ultraThinMaterial).cornerRadius(14)
+                LineLoader().padding(20).background(.ultraThinMaterial).cornerRadius(14)
             }
         }
         .sheet(item: Binding(
@@ -229,7 +206,8 @@ struct NightsView: View {
                            isPresented: Binding(
                              get: { recapId != nil },
                              set: { if !$0 { recapId = nil } }
-                           ))
+                           ),
+                           openingPhoto: photosByNight[item.value]?.first)
         }
         .sheet(item: Binding(
             get: { rerankId.map { IdentifiableString(value: $0) } },

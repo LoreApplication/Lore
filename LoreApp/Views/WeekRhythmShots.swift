@@ -13,7 +13,7 @@ enum WeekShots {
         "week-mon-feed-dark", "week-mon-feed-quiet-dark", "week-thu-feed-dark", "week-sat-feed-dark",
         "week-sat-plan-dark", "week-sat-send-dark", "week-thu-send-dark", "week-sat-caught-up-dark",
         "week-mon-story-row-dark", "week-mon-feed", "week-sat-send", "week-sat-memory",
-        "week-sat-seen", "week-sat-seen-dark",
+        "week-sat-seen", "week-sat-seen-dark", "week-thu-feed",
     ]
 
     static var ny: Calendar = {
@@ -282,6 +282,7 @@ struct WeekShotFeed: View {
                                      trend: quiet ? WeekShots.trend : nil,
                                      seenAgain: scrollTo == "seen" ? WeekShots.seenAgain.lineup : [],
                                      seenLines: WeekShots.seenAgain.lines,
+                                     extra: FeedExtra(day == "thu" || scrollTo == "end" ? .picks : .day),
                                      finished: true, now: now, calendar: WeekShots.ny)
         return (plan, all, mineRaw)
     }
@@ -317,7 +318,7 @@ struct WeekShotFeed: View {
         case .label(let t): return t == SeenAgainCopy.label ? "seen" : "label-" + t
         case .night(let id, _): return id
         case .picks: return "picks"
-        case .people, .trending, .lorePick: return "mix"
+        case .people, .trending: return "mix"
         }
     }
 
@@ -334,9 +335,10 @@ struct WeekShotFeed: View {
             if let recap = plan.recap {
                 VStack(spacing: 12) {
                     if recap.showsAddRow { WeekAddRow(meName: "you", onAdd: {}) }
-                    WeekendRecapCard(recap: recap,
+                    WeekRecapCard(recap: recap,
                                      photos: Dictionary(recap.tiles.compactMap { t in cover(t.id, d).map { (t.id, $0) } },
-                                                        uniquingKeysWith: { a, _ in a }))
+                                                        uniquingKeysWith: { a, _ in a }),
+                                  onNumbers: recap.hasYourNight ? {} : nil, onClose: {})
                 }
             } else if let l = plan.lead {
                 WeekLeadRow(kicker: l.kicker, title: l.title, line: l.line, photos: photos(l, d), action: {})
@@ -378,7 +380,7 @@ struct WeekShotFeed: View {
                 .padding(.bottom, 6)
             }
             .padding(.horizontal, -Theme.pageEdge).padding(.top, 12)
-        case .people, .trending, .lorePick:
+        case .people, .trending:
             EmptyView()   // `feed-mix` (FeedMixViews.swift).
         case .caughtUp:
             WeekCaughtUp(onExplore: {})

@@ -58,11 +58,12 @@ public enum DeepvisionMapLookup {
         async let barItems = places(of: DeepvisionMapKinds.bars, around: center, radius: radius, timeout: timeout,
                                     partial: partial)
         async let allItems = places(of: kinds, around: center, radius: radius, timeout: timeout, partial: partial)
+        async let stadiumItems = stadiums(near: center, timeout: wordsTimeout)
         async let barAnswers = DeepvisionWordSearch.asksForBars(hour: hour)
             ? answers(to: DeepvisionWordSearch.barWords, around: center, radius: radius) : []
 
         var out: [Found] = []
-        for item in try await barItems + allItems where !out.contains(where: { $0.isSame(item) }) {
+        for item in try await barItems + allItems + stadiumItems where !out.contains(where: { $0.isSame(item) }) {
             out.append(Found(item: item, kind: DeepvisionMapKinds.visitableKind(item.pointOfInterestCategory)))
         }
         for item in await barAnswers where item.pointOfInterestCategory == .restaurant {
@@ -95,6 +96,31 @@ public enum DeepvisionMapLookup {
                 (latitude: item.placemark.coordinate.latitude, longitude: item.placemark.coordinate.longitude,
                  isNightVenue: item.pointOfInterestCategory.map(DeepvisionMapKinds.nightVenues.contains) ?? false)
             })
+        }
+    }
+
+    private struct Block: Hashable { let row: Int, column: Int }
+    private static var stadiumsKnown: [Block: [MKMapItem]] = [:]
+
+    /// The stadiums whose grounds the spot may be on. A seat can be 100 m from the stadium's pin,
+    /// further than a stop's own lookup reaches. There are few of them, so they're asked for once per
+    /// square of about a kilometer, not once per stop.
+    private static func stadiums(near center: CLLocationCoordinate2D, timeout: TimeInterval) async -> [MKMapItem] {
+        let step = 0.01
+        let block = Block(row: Int((center.latitude / step).rounded(.down)),
+                          column: Int((center.longitude / step).rounded(.down)))
+        var found = stadiumsKnown[block]
+        if found == nil {
+            let middle = CLLocationCoordinate2D(latitude: (Double(block.row) + 0.5) * step,
+                                                longitude: (Double(block.column) + 0.5) * step)
+            // Corner to middle is under 800 m, and then a stadium's own reach.
+            found = try? await places(of: [.stadium], around: middle, radius: 800 + StadiumGrounds.lookupMeters,
+                                      timeout: timeout, partial: false)
+            if let found { stadiumsKnown[block] = found }
+        }
+        return (found ?? []).filter {
+            let at = $0.placemark.coordinate
+            return distanceMeters(center.latitude, center.longitude, at.latitude, at.longitude) <= StadiumGrounds.lookupMeters
         }
     }
 

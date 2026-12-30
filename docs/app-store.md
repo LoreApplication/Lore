@@ -72,9 +72,9 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 
 | Type | What Lore collects | Proof in the code | Against the last version of this file |
 |---|---|---|---|
-| Contact Info → **Name** | Display name, username, the name Apple shares | `users`; `updateProfile`; `signInWithApple` | Same type |
-| Contact Info → **Email Address** | Sign-in email, or the one Apple shares | `/auth/v1/signup`, `/auth/v1/token` | Same type |
-| Contact Info → **Phone Number** | Your own number, optional, and a hash of it for matching | `users.phone`, `user_phone_hashes` | Same type; the hash wasn't listed |
+| Contact Info → **Name** | Display name, username (and the ones you had before a change), the name Apple shares | `users`, `lore_private.old_usernames`; `updateProfile`; `signInWithApple` | Same type |
+| Contact Info → **Email Address** | Sign-in email, or the one Apple shares; a new one waiting for its link | `/auth/v1/signup`, `/auth/v1/token`, `/auth/v1/user` | Same type |
+| Contact Info → **Phone Number** | Your own number, optional, and a hash of it for matching. Matching can be turned off (`users.findable_by_number`, 1.1) | `users.phone`, `user_phone_hashes` | Same type; the hash wasn't listed |
 | Contacts → **Contacts** | Numbers sent to find friends (hashed in setup, plain after), not stored. Stored: the name and a keyed hash of the number of someone not on Lore whom you add to a night | `match_contact_hashes`, `match_contacts`, `pending_night_tags` | Same |
 | Location → **Precise Location** | Map spots of places you log and save. The draft's stops, to about 11 m: sent, not stored. For a kept night, where its photos or visit were, stored | `stops`, `want_to_do`, `list_items`, `deepvision_signals`, `deepvision_feedback` | Same type; the stored `deepvision_feedback` was only in the notes |
 | Location → **Coarse Location** | The middle of Explore's area, to about 1 km, on opening Explore, and for the feed's trending night. Not stored | `fetchExploreModules`, `fetchCrowdRoutes` | Same |
@@ -87,15 +87,19 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 | Diagnostics → **Performance Data** | Hangs, CPU and disk limits, slow launches | `app_errors` | Same |
 | Diagnostics → **Other Diagnostic Data** | Failed requests and app errors, with tokens, emails and numbers taken out | `app_errors`, `ErrorReporter` | Same |
 
-**Not collected:** Health, Financial, Purchases, Browsing or Search History, Sensitive Info, Audio, Gameplay, Advertising Data. Read on the phone and never sent: calendar, motion, the words and scenes in photos, the 18+ answer.
+**Not collected:** Health, Financial, Purchases, Browsing or Search History, Sensitive Info, Audio, Gameplay, Advertising Data. Read on the phone and never sent: calendar, motion, the words and scenes in photos, whether a night's photos have at least two faces, the 18+ answer.
 
 **Flags**
 1. In App Store Connect, add **Usage Data → Product Interaction** and tick **Product Personalization** on Other User Content. The app's manifest already has both.
 2. The live privacy page needs two changes: its Explore paragraph is out of date (it says Explore opens on Near me and follows the map; it now opens on your usual neighborhoods, and on where you are only after a tap), and the new "last opened your feed" line is missing. `docs/privacy-policy.md` is right on both.
 3. `invite_activation_stats` (20261223120000, not applied) counts who invited whom and who became active, for payouts. If it's applied and used, tick **Analytics** on User ID and Other User Content.
-4. Night photos still sit at web addresses that open for anyone with the exact link, until `20261217220000_night_photos_bucket_private` is applied. The privacy page says so.
+4. Night photos are stored privately and open through links that last an hour (`20261217220000_night_photos_bucket_private`). Profile photos still open for anyone with the exact link. The privacy page says both.
 
 ### Earlier checks
+
+**Adding a profile photo at sign-up (Dec 29). No new data types:** the photo was already listed (Photos or Videos). It waits on the phone until the account is made. `docs/privacy-policy.md` changed, so update the published page before this ships.
+
+**Changing your username, email and password (Dec 28). No new data types:** earlier usernames are kept with the account (Name), and a new email waits in Supabase Auth until its link is opened (Email Address). `docs/privacy-policy.md` changed, so update the published page before this ships.
 
 **Checked again Dec 9 against recently merged PRs. No new data types:**
 - #37 report and block: reports are Other User Content, and blocks are Other User Content. Both are already declared.
@@ -105,6 +109,7 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 - #104 performance metrics: the timing points (`PerfSignpost`) stay on the phone. Nothing is stored or sent.
 - Add past nights (onboarding imports): calendar events and photo times and places are read on the phone and not sent to Lore, so they aren't collected. Place lookups go to Apple Maps. A kept night, whose name starts as the calendar event's, is Other User Content and Precise Location, already declared. `docs/privacy-policy.md` changed, so update the published page before this ships.
 - #288 last night's draft from the calendar: with calendar access already allowed (Add past nights asks), the morning draft reads last night's events with a place, on the phone. Not sent to Lore, so not collected; the planned place's map spot goes to Apple Maps for its name. A kept night, whose name may start as the event's, is Other User Content, already declared. `docs/privacy-policy.md` changed, so update the published page before this ships.
+- Faces in a night's photos (1.1, "Looks like you were out with people. Who were they?"): **no new data type.** Apple's Vision counts face rectangles in the photos on a night with nobody on it, on the phone, only to choose the words of "Who was there?": the new words need at least two faces, and one face keeps "Who was there?". No recognition, and no rectangles, counts or crops are stored, logged or sent. `docs/privacy-policy.md` changed, so update the published page before this ships.
 - Signs in photos (photo autofill): Add past nights and the morning draft read the words in up to three photos per stop with Apple's Vision, on the phone, to pick between places nearby. The words are used for the guess and dropped: not stored, logged or sent, so not collected. `docs/privacy-policy.md` and the photo permission text changed, so update the published page before this ships.
 - Deepvision (the place engine behind Add past nights and the morning draft): the words are now read in up to two photos per stop (the sharpest), and the phone also uses each photo's altitude and reads calendar events' titles and the start of their notes to find the place a booking names. All on the phone, used for the guess and dropped: not stored, logged or sent, so not collected. `docs/privacy-policy.md` changed, so update the published page before this ships. Two more parts were built turned off and are on since Dec 19 (Ben's call; `LaunchFlags.deepvisionCrowd`, `LaunchFlags.deepvisionMotion`):
   - **New data type: motion activity.** The morning draft reads Core Motion's record of whether the phone was still, walking or riding (iOS asks for Motion & Fitness; `NSMotionUsageDescription` is in the app already so the binary is valid). Read on the phone and dropped, so not collected. `docs/privacy-policy.md` has a Motion & Fitness line now, so update the published page before this ships. The page after the first night explains it first, with Always.
@@ -116,11 +121,12 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 - Consultant audit: the table now also names Want to try coordinates, "Who with?" names, bio, taste tags, follows, blocks and reports. All of them fall in categories that were already declared, so `PrivacyInfo.xcprivacy` doesn't change. No analytics or ad SDKs: the app has no third-party Swift packages.
 
 **Checked again Dec 17 for Lists v2 (#314). No new data types:**
+- 1.1 venue pages and "Loved this week" (supabase/migrations/20261228121000_venue_pages.sql): no new data type. `venues` holds a business's own details and photos, nothing about the people who use Lore. "Loved this week", "Goes well with" and a venue's rounded monthly total are counted from nights already declared (Other User Content), through the same opt-out as the other Explore layers. New use: a rounded total may be told to a venue, by hand. `docs/privacy-policy.md` says so now, so update the published page before this ships.
 - #314 lists you make: `lists` (the list's name) and `list_items` (a place's name, optional place id and coordinates, or a saved night's id). Owner-only RLS, never shown to anyone else, deleted with the list or the account (`on delete cascade`). List names and saved places and nights are Other User Content, and saved places' coordinates are Precise Location. Both are already declared, so `PrivacyInfo.xcprivacy` doesn't change. `docs/privacy-policy.md` changed, and the published page is updated in #336.
 
 **Checked again Dec 19 for Hall of Fame and reactions (PR "Hall of Fame (the orb), Good company, Top 10 chip"). New data types, both in a category already declared:**
 - `nights.hall_of_fame_at`: when you put your own night in your Hall of Fame. Readable only by people who can read the night (row level security on nights), owner-only to set, deleted with the night or the account. Other User Content, already declared.
-- `night_likes.kind`: the word of a reaction (legendary, there, next). Every like from before is a Legendary. Other User Content, already declared.
+- `night_likes.kind`: which star a reaction is (shooting_star, north_star, planet, eclipse, supernova, or legendary, there and next from 1.0). Every like from before is a supernova. Other User Content, already declared.
 - So `PrivacyInfo.xcprivacy` doesn't change. `docs/privacy-policy.md` changed: update the published page before this ships (needs the migration applied first).
 **Checked Dec 19 for the invite loop (Who was there? suggestions, the night as the invite, asks, Story share). New data type: "asked to be added to a night" requests.**
 - `night_asks` (who asked, which night, when, where the link was shared, the owner's answer) and `night_share_links` (a random share token per night and kind of share). Both are **Other User Content**, already declared; RLS on with no direct grants, only the owner sees an ask (7 days), deleted with the night or either account. `PrivacyInfo.xcprivacy` doesn't change. `docs/privacy-policy.md` changed, so update the published page before this ships.
@@ -128,8 +134,19 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 **Checked Dec 20 for the week's rhythm. New data type: plan joins:**
 - `night_plans` (a plan's title, start time, place names and a server-made link code, kept 3 days) and `plan_joins` (who joined a plan, and when), in supabase/migrations/20261220120100_plan_joins.sql. 20261222120000_plan_expiry_cleanup.sql deletes a plan and its joins once the 3 days are up (hourly with pg_cron, and whenever anyone makes, opens or lists plans). Owner-only plans; a join is seen only by its plan's owner and the person who joined, and only people the owner follows can join (`join_plan`). Both are Other User Content, already declared under Data Linked to You, so the label's categories and `PrivacyInfo.xcprivacy` don't change. The table above names them. `LaunchFlags.weekRhythm` is on in Release now, so before a Release build ships both migrations must be applied to the live Supabase project (until they are, plans go out as text with no link) and the published privacy page must name them too. Saved-place dots and the feed's "seen" nights (which, on what day, and how many comments, reactions and photos each had) stay on the phone and aren't collected.
 - The Maps share extension (LoreShare) keeps and sends nothing: it only opens Lore with the link. Its `PrivacyInfo.xcprivacy` declares no collected data and one required-reason API (`UserDefaults`, `CA92.1`), because LoreCore is linked into it.
+**Checked Dec 28 for nights people can join (1.1). New data type: a plan's look, stop times and stop places, and that someone was taken off:**
+- `night_plans` also keeps a look, each stop's time, kind, neighborhood and map spot, whether the link is open to whoever has it, a host's name, and who the owner took off; `plan_joins` keeps whether the person said yes on the invite (supabase/migrations/20261228123000_nights_people_can_join.sql, not applied). A plan now lives until 2 days after it starts when that's later than 3 days. All of it is Other User Content, already declared under Data Linked to You, so the label's categories and `PrivacyInfo.xcprivacy` don't change. What changes is who sees it: the web page (docs/web/plan.html) shows a plan to anyone with its link, and people who open it in Lore see who's in. A hosted plan's total goes to the place from 10 people on, never a name. `docs/privacy-policy.md` changed: publish it before the migration is applied, because 1.0.1's plans for later days live longer from then on too.
+**Checked Dec 28 for when a night ended (1.1). New data type: when you left a night's last place:**
+- `stops.left_minutes`, in supabase/migrations/20261229125000_stop_left_minutes.sql, not applied. Read with the stop by the same people as its start time, never on a night's public link; on a friend's home only by those who were there. Suggested on the phone from the last photo, a visit or the calendar event's end, and saved only with a night the person keeps. Other User Content, already declared, so `PrivacyInfo.xcprivacy` doesn't change. `docs/privacy-policy.md` changed, so update the published page before this ships.
+**Checked Dec 28 for the ambassador seal (after 1.0.1). New data type: that an account is a Lore ambassador:**
+- `lore_private.ambassadors` (that Noah or Ben gave an account the seal, when, and when its owner saw the welcome), in supabase/migrations/20261229120000_ambassador_seal.sql, not applied. Written only by the service role, except when the welcome was seen. Deleted with the account. It is Other User Content, already declared under Data Linked to You, so `PrivacyInfo.xcprivacy` doesn't change. `docs/privacy-policy.md` changed, so update the published page before this ships.
 **Checked again Dec 20 for the App Clip (LoreClip, docs/app-clip.md). New data type: a clip take:**
 - `clip_takes` (a gut, Loved / Fine / Meh, and a favorite stop, per person per night) is Other User Content, already declared. Sign in with Apple gives the name and email Apple shares: Name and Email Address, already declared. The App Clip shares the app's App Privacy answers. `LoreClip/PrivacyInfo.xcprivacy` declares the four types the clip collects and its one required-reason API (`UserDefaults`, `CA92.1`). `docs/privacy-policy.md` changed, so update the published page before the clip ships.
+**Checked Dec 28 for the Home Screen widget (LoreWidget, 1.1). Nothing new is collected:**
+- The app writes `home-widget.json` into the App Group on the phone (up to ten Loved nights' names, dates, places' names and a drawing of their shape, and open plans); the widget only reads it. Nothing leaves the phone, so the label doesn't change. `LoreWidget/PrivacyInfo.xcprivacy` declares no collected data and `UserDefaults` (`CA92.1`), because LoreCore is linked into it. `docs/privacy-policy.md` changed, so update the published page before 1.1 ships.
+**Checked Dec 28 for opening Lore offline (1.1). Nothing new is collected:**
+- The app keeps its last library, feed page, friends' nights, lists, profile and viewed photos on the phone (`Application Support/SavedCopies`, `Caches/LorePhotos`), per account, protected until first unlock and out of backups. Nothing new leaves the phone, so the label doesn't change, and no new required-reason API is used (the photo cache keeps its own list of when each was seen, not file dates). `docs/privacy-policy.md` changed, so update the published page before 1.1 ships.
+- `supabase/migrations/20261228201000_numbers_and_homes.sql` (not applied): `users.findable_by_number`, the switch for being found by number, and a count of the contact numbers an account checked each day, now kept 7 days instead of 1. A switch and a count, no number: the label and `PrivacyInfo.xcprivacy` don't change. The phone also keeps which contacts are on Lore for two days, without their numbers. `docs/privacy-policy.md` changed: publish it when the migration is applied, before the update ships.
 
 **Privacy manifest:** `LoreApp/PrivacyInfo.xcprivacy` declares no tracking, the collected types above, and the two required-reason APIs the app uses: `UserDefaults` (reason `CA92.1`) and system boot time (`ProcessInfo.systemUptime`, reason `35F9.1`: time between two events in the app). Apple rejects uploads that use required-reason APIs without it; `PrivacyManifestTests` (LoreCore) checks each target's code against its manifest.
 
@@ -150,7 +167,7 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 - [x] **Open sign-up** (`20261220050000_open_signup.sql`): applied, says Ben (Dec 22). The support page's "Joining Lore" still says invite-only; see the item above.
 - [ ] Screenshots: the seven in "Screenshots" below.
 - [ ] Age rating questionnaire: answers below, then choose 18+.
-- [ ] Someone checks `public.reports` daily: the Terms promise review within 24 hours.
+- [ ] Reports are read within 24 hours, as the Terms promise. The alert that tells you one is waiting has to be turned on: [report-block.md](report-block.md#get-told-when-a-report-arrives). Until then someone checks `public.reports` daily.
 
 ## Age rating answers (App Store Connect → App Information → Age Rating)
 Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 18+**, and the questionnaire changed. Answers for the current questions (from App Store Connect Help, "Age ratings"):
@@ -192,19 +209,19 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 | 4 | `lognight-reveal-dark` | See where the night lands. |
 | 5 | `explore-friends-dark` | See where your friends have been going. |
 | 6 | `nav-orbit-you-dark` | Your nights, all in one place. |
-| 7 | `lognight-end-dark` | One photo, ready for your story. |
+| 7 | `lognight-end-dark` | Every place ranked, and who was there. |
 
 App Store Connect has no caption field: captions have to be drawn above the picture. Plain screens are fine to submit with. Look at all seven before uploading. #5 needs the network for its map.
 
 ## Reviewer notes (paste into App Review → Notes)
-3686/4000 with the App Clip, 3321/4000 without. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [archived launch-friday.md](https://github.com/LoreApplication/Lore/blob/125d373d694b4bd0abec5bf21c7b27213853eb01/docs/launch-friday.md) does that.
+3870/4000 with the App Clip, 3562/4000 without. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [archived launch-friday.md](https://github.com/LoreApplication/Lore/blob/125d373d694b4bd0abec5bf21c7b27213853eb01/docs/launch-friday.md) does that.
 
 ```
 Lore is an iPhone app for logging nights out with friends. One person adds each stop of a night and ranks it; friends tagged on it add their side. Sign-up is open, 18+, no invite code. The demo account in Sign-in Information follows accounts with nights and has nights of its own.
 
-FIRST SIGN-IN: tap "Already on Lore? Log in". The first time on a phone, a short setup follows: profile look, photos, contacts, location (While Using), notifications. Each explains itself, then iOS asks. Everything works after Don't Allow. A new account's first profile, and its feed while empty, open for a few seconds on a made-up page marked Example. From January 1 to 7 it ends on logging New Year's Eve; X closes that.
+FIRST SIGN-IN: tap "Already on Lore? Log in". The first time on a phone, a short setup follows: profile look, photos, who can follow you, contacts, location (While Using), notifications. Each explains itself, then iOS asks. Everything works after Don't Allow. A new account gets one small tip card the first time it opens Feed, Explore, Lists, its profile or the log; a tap closes it. From January 1 to 7 it ends on logging New Year's Eve; X closes that.
 
-SUGGESTED PATH: 1) Tap + > Add a stop, search a bar, add a second. 2) Rank this night: a gut take per stop, then "Which was better?", tapping to continue. 3) After the reveal, Who was there? > Done, then Done. 4) Feed: open a friend's night. 5) Explore: open a night > Try this night makes a plan to send. Scores and Year in review show from 10 nights.
+SUGGESTED PATH: 1) Tap +, name the night, then Add a place: search a bar, add a second. 2) Rank it: a gut take per stop, then "Which was better?". 3) On the page after it, tap Done. 4) Feed: open a friend's night. 5) Explore: open a night > Try this night makes a plan to send. Scores and Year in review show from 10 nights.
 
 PERMISSIONS (all optional)
 - Photos: setup looks at when and where recent photos were taken to find past nights, on the phone; Apple Maps is asked if some spots were bars or restaurants. Add past nights and the morning draft also read signs and scenes in a few (Apple Vision, on the phone). A photo uploads only if the person adds it.
@@ -212,7 +229,7 @@ PERMISSIONS (all optional)
 - Location: While Using in setup. After the first saved night, one page explains Always and Motion & Fitness, says no to either is fine, and its one button, Continue, goes to iOS's two prompts. Always lets Lore notice places you stop (visit detection, no route, no background mode) and draft the night for the next morning. The page comes once. The draft sends each stop's spot, rounded to about 11 m, to our server to compare with places logged on Lore; that check isn't stored. If the person keeps the night, the confirmed place and rounded spot are stored to improve guesses.
 - Motion: tells a stop from the ride there. Read on the phone only.
 - Calendar: asked only from Add past nights (also in Settings); once allowed, the morning draft reads it too. Read on the phone only.
-- Notifications: the morning after a night out, friends' activity, and two optional reminders with their own switches in Settings.
+- Notifications: the morning after a night out, new followers, tags, and friends who have ranked a shared night, and an optional evening photo nudge with its own switch in Settings.
 Explore and the feed send the usual area, rounded to about 1 km. Google Places gets a place's name and pin for opening hours, nothing about the person.
 
 SAFETY

@@ -251,7 +251,7 @@ struct PlaceHintCard: View {
         return Button(action: save) {
             HStack(spacing: Theme.spaceXS) {
                 if saveState == .saving {
-                    LoreSpinner().scaleEffect(0.6).frame(width: 14, height: 14)
+                    ProgressView().scaleEffect(0.7).frame(width: 28, height: 14)
                 } else {
                     Image(systemName: saved ? "checkmark" : "bookmark").font(Theme.caption).fontWeight(.semibold)
                 }
@@ -403,7 +403,7 @@ struct LastNightSheet: View {
         self.now = now
     }
 
-    /// What the sheet says about the nights on it. The weekend recap and On this day open it too: it
+    /// What the sheet says about the nights on it. The week's recap and On this day open it too: it
     /// called your own night from last year "Last night", from "people you follow", and offered to
     /// log that date again.
     struct Words: Equatable {
@@ -428,7 +428,8 @@ struct LastNightSheet: View {
             title = "Last night"
         } else {
             let day = WeekRhythm.weekday(ofNightDate: night)
-            title = dates.count > 1 ? "The weekend" : day.isEmpty ? "Nights" : day
+            let weekend = dates.allSatisfy { ["Friday", "Saturday", "Sunday"].contains(WeekRhythm.weekday(ofNightDate: $0)) }
+            title = dates.count > 1 ? (weekend ? "The weekend" : "The week") : day.isEmpty ? "Nights" : day
         }
         var line = formatNightDate(dates.first ?? night, now: now)
         if let last = dates.last, dates.count > 1 { line += " to " + formatNightDate(last, now: now) }
@@ -476,7 +477,7 @@ struct LastNightSheet: View {
         // Blocked from a card in here: their nights go at once, as they do in the feed behind it.
         .onChange(of: blocks.ids) { _, ids in
             posts = posts.leavingOut(ids)
-            posts.removeFriendPhotos(addedBy: { id in id.map { ids.contains($0.lowercased()) } ?? false })
+            posts.removeFriendPhotos(addedBy: ids)
             if posts.isEmpty { onClose() }
         }
     }
@@ -541,5 +542,5 @@ struct SuggestedFollowsListView: View {
 }
 
 // Settings → Anonymous trends: #198's screen here (preview card, impact line, "Turn off?" sheet)
-// gave way to the plain switch in SettingsView.swift (`DataPrivacyView`, `AnonymousTrendsView`).
-// Ben (Dec 15): buried under Privacy → Data and privacy, no prompts.
+// gave way to the plain switch on Who can see what (`WhoCanSeeView`).
+// Still no prompts (Ben, Dec 15).

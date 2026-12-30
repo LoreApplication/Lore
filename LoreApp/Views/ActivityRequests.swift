@@ -105,7 +105,7 @@ struct ActivityRequestsSection: View {
             let answer = freshLoads.answer(ticket)
             if answer == .askAgain { continue }
             // Dropped: a newer load is on screen, or an answer is out and loads the list when it ends.
-            if answer == .apply { incoming = fresh }
+            if answer == .apply { arriveCalmly { incoming = fresh } }
             return
         }
     }

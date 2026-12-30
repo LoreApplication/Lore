@@ -241,7 +241,8 @@ final class ActivityPromptsModel: ObservableObject {
         input.answered = store.answered(me).subtracting(settled.keys)
         input.firstShown = store.firstShown(me)
         input.copied = Set(RankedCopies.all.keys).subtracting(settled.keys.map { String($0.dropFirst("were:".count)) })
-        items = ActivityPrompts.build(input, now: now(), calendar: calendar)
+        let built = ActivityPrompts.build(input, now: now(), calendar: calendar)
+        arriveCalmly { items = built }
     }
 
     private static func places(_ stops: [(name: String, subtype: String?, kind: String?, lat: Double?, lng: Double?, time: Int?)])
@@ -450,6 +451,13 @@ struct ActivityPromptRow: View {
 
     private var settled: String? { prompts.settled[prompt.id] }
 
+    /// "You have 6 photos from this night", only when another screen has looked already.
+    private var photos: String? {
+        guard prompt.kind == .addYourSide, settled == nil,
+              let model = NightAddFinder.shared.known(prompt.nights.first?.id), model.offersOnPage, model.hasMine == false else { return nil }
+        return NightAddPhotos.found(model.found.count, room: NightAddPhotos.limit)
+    }
+
     var body: some View {
         let hasMore = ActivityPromptCopy.buttons(prompt.kind) != nil || prompt.nights.count > 1
         HStack(alignment: hasMore || typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
@@ -465,6 +473,10 @@ struct ActivityPromptRow: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("prompt.open")
                 if prompt.nights.count > 1 { nightList }
+                if let photos {
+                    Text(photos).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 answer
             }
         }

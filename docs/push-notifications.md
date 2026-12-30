@@ -1,6 +1,6 @@
 # Push notifications
 
-Lore notifies you when someone you follow logs a night, and when someone you follow tags you in one.
+Lore notifies you when someone follows you, when you are tagged in a night, when someone on a night you were on ranks it, and when a night's verdict is waiting on you. A push goes out only when there's something for you to do, plus "followed you". A friend logging a night, the nightly "added to" digest, and On this day stay in the app. Settings has no On this day switch: Lore no longer sends that notification, and the "A year ago tonight" page and the On this day feed card are still in the app.
 
 **Status (Dec 9, 2026):** everything is built and on `main`, except the two things that need Noah: the Apple key and the secrets. Specifically:
 - `device_tokens`, `register_device_token`, `push_targets_for_night` and `push_targets_for_tag` are applied.
@@ -14,30 +14,37 @@ Lore notifies you when someone you follow logs a night, and when someone you fol
 2. **The app registers.** Once allowed, iOS gives the app a device token, and the app stores it with `register_device_token` along with the Apple environment it belongs to:
    - `sandbox`: Xcode builds and the Simulator.
    - `production`: TestFlight, App Store and ad hoc builds. It's read from the build's provisioning profile in `PushManager.apnsEnvironment`.
-3. **The database calls the function.** Triggers on `INSERT` into `nights` and `night_tags` call `push-notify` through `pg_net`. They send only the new row's id, plus the `x-push-secret` header, which they read from Vault.
-4. **The function asks the database who to notify** (`push_targets_for_night` / `push_targets_for_tag`), then sends through APNs to the right host for each token's environment.
-5. **Tapping a notification** opens that night over the Feed tab, once anything already on screen is closed. A night that's gone or private says so and stays on the Feed (`PushedNight`). The payload carries `type` (`friend_night` / `night_tag` / `night_digest`) and `night_id`, which `PushRoute` reads.
+3. **The database calls the function.** Triggers on `INSERT` into `nights`, `night_tags`, `follows`, `follow_requests` and `rank_takes` call `push-notify` through `pg_net`. They send only the new row's id (or the follow pair), plus the `x-push-secret` header, which they read from Vault.
+4. **The function asks the database who to notify** (`push_targets_for_tag` / `push_targets_for_follow` / `push_targets_for_follow_request` / `push_targets_for_rank_take` / `push_targets_for_verdict_nudge`), then sends through APNs to the right host for each token's environment. `push_targets_for_night` and `push_targets_for_shared_night_digest` stay callable and return no devices (`20261229180000_only_push_when_something_to_do.sql`).
+5. **Tapping a notification** opens that night over the Feed tab, or the person who followed you. A night that's gone or private says so and stays on the Feed (`PushedNight`). The payload carries `type` (`night_tag` / `rank_take` / `verdict_nudge`) and `night_id`, or `type` (`follow` / `follow_request`) and `actor_id`, which `PushRoute` reads.
 
 | Event | Who is notified | What they see |
 |---|---|---|
-| A night is logged | Everyone who follows the person who logged it | **maya logged a night** / WV Holiday Bar Crawl |
-| Someone is tagged | The tagged person, if they follow the person who tagged them | **maya tagged you in a night** / WV Holiday Bar Crawl |
+| A night is logged | Nobody. The night shows in the feed. | — |
+| Someone is tagged | The tagged person, if they can open the night, whether or not they follow the tagger. Once per person per night. The name is the night's creator. The night title is included only when the recipient follows the creator. | **maya tagged you in a night** / WV Holiday Bar Crawl, or the title left off |
+| Someone on a shared night ranks it | Someone on that night who has not ranked it, once, and only when another participant ranks a public copy. An Only me ranking sends nothing. A private ranker is named only to people who follow them. Someone who already ranked it gets no rank push. The creator ranking their own night sends no rank push. The title follows the same rule as a tag push. | **sam gave their take, what's yours?** |
+| Someone follows you | The person who was followed | **maya followed you** |
+| Someone asks to follow a private account | The private account | **maya asked to follow you** |
+| A report is filed (once turned on) | Only the accounts you choose, never anyone else | **Lore** / A report is waiting. [How to turn it on](report-block.md#get-told-when-a-report-arrives) |
 
 Rules (they live in the SQL functions, so a forged call can't invent a notification):
-- **Only people you follow.** A push is only ever about someone the recipient follows. This matches the card's promise ("Only about people you follow, and your own nights.") and night visibility (`can_see_night`).
+- **Who a push is about.** A tag push goes to the tagged person when they can open the night, even if they do not follow the tagger. On a private account, a tagged person who does not follow the owner cannot open the night, and gets no tag push. Night visibility is unchanged. A friend logging a night sends no push.
+- **No stranger's title on the lock screen.** Anyone can be tagged. If the recipient does not follow the night's creator, the tag push and the rank push leave the night title off. The creator still sees their own title. A follower of the creator sees it too.
+- **Requests already waiting.** Applying the follow migration records each waiting follow request as already told, and sends nothing. Going public later does not turn those requests into a burst of "followed you" pushes.
+- **One ask.** The rank push asks someone who has not ranked the night. The manual verdict nudge skips anyone that rank push already asked, so the same person is not asked twice. The nudge is still there for someone the rank push did not ask.
+- **One push for a rank.** Someone on the shared night who has not ranked it gets the ask. Someone who already ranked it gets no rank push. The creator ranking their own night sends no rank push: logging already ranks it, and tagged people already get the tag push. A later rank by the creator is the same night they were told about, so it stays quiet too. The ranker's own copy has to be public and still ranked when the push is sent, so an Only me ranking is not announced. A private ranker is named only to people who follow them, and someone skipped for that is not logged, so following later can still get the push. Activity's take row is separate: it tells only the night's owner, from `clip_takes`, and it does not depend on whether the owner has ranked.
 - **Never about yourself.** The owner is excluded from their own night, and nobody gets a notification for tagging themselves.
-- **At most 5 new-night pushes per author in an hour, and 10 in 24 hours** (`20261222140000_rate_limits_and_scaling.sql`, once applied). Later nights still show in the feed. The two numbers are `night_push_hourly_cap` and `night_push_daily_cap` in `algo_params`; tag pushes aren't part of it.
+- **Friend-night pushes are off.** Logging a night writes no `night_push_log` row and sends nothing. The old hourly and daily caps stay in `algo_params` for an undo.
 - **Blocks:**
   - Blocking removes follows in both directions (the `blocks_remove_follows` trigger), so a blocked person stops getting night notifications.
   - `blocks_no_follow` stops them re-following.
   - `blocks_no_tag` stops tags across a block, so no tag notification can happen.
 - **No duplicates.**
-  - A follower who is also tagged on a night gets only the tag notification: the function waits 8 seconds so the tags exist first.
   - Several tags of the same person on one night (night plus stops) send one notification.
   - `apns-collapse-id` = `night-<id>`, so if two do arrive for one night, the second replaces the first.
 - **One retry.** When Apple answers 429 or 5xx it took nothing, so `push-notify` waits 2 seconds and tries those devices once more. A timeout isn't retried: that push may have arrived.
-- **The nightly digest** (23:00 UTC) covers what was added since the last one that `push-notify` accepted. `lore_private.settle_shared_night_digest`, every 10 minutes from 23:05 to 23:55, reads the answer and moves the window on (`20261222150000_supabase_audit_low_fixes.sql`, once applied).
-- **What's in the payload:** the actor's username and the night's title (clipped to 140 characters). Nothing else: no places, phone numbers, emails or photos.
+- **The nightly digest is off.** Photos, lines and stops others add show in Activity. `push_targets_for_shared_night_digest` returns no rows, so the old skip (filter after the top night was picked) and naming a private contributor cannot happen. The 23:00 UTC job and the settle job can stay: they call `push-notify`, which sends nothing.
+- **What's in the payload:** the actor's username and, when the recipient may see it, the night's title (clipped to 140 characters). A tag or rank push leaves the title off when the recipient does not follow the night's creator. Nothing else: no places, phone numbers, emails or photos.
 - **Dead tokens:** when Apple answers `410 Unregistered`, the token is deleted (unless the same phone registered again since).
 - **Logging out:** deletes this device's token and calls `unregisterForRemoteNotifications`.
 
@@ -122,7 +129,7 @@ It's safe before step 4: without the Vault secret, the triggers do nothing. **Do
 | `{"error":"user_id must be a user's uuid"}` (400) | The TEST call's `user_id` isn't a uuid. |
 | `{"error":"…"}` | A secret is missing, or the `.p8` didn't paste in whole. The text says which. |
 
-3. **For real:** with two accounts where B follows A and B has notifications on, A logs a night. About 10 seconds later B gets "A logged a night", and tapping it opens that night. Then A tags B, and B gets "A tagged you in a night". The function's Logs tab shows one line per event.
+3. **For real:** with two accounts where B follows A and B has notifications on, A logs a night. B gets no "logged a night" push; the night shows in the feed. Then A tags B, and B gets "A tagged you in a night". The function's Logs tab shows one line per event.
 
 ## "Out last night?" reminder (local, no server)
 
@@ -151,16 +158,18 @@ The app's second local notification (`EveningNudgeScheduler` in `LoreApp/PushNot
 ## Things to know
 
 - **Wording** lives in `nightAlert` and `tagAlert` in `supabase/functions/push-notify/lib.ts` (tests: `deno test supabase/functions/push-notify/`). Changing it means redeploying the function (`supabase functions deploy push-notify --no-verify-jwt --project-ref uuvmkntzriiwnrqbjdtg`), not the app.
-- **Almost no rate limit.** Someone who logs five recent nights in a row sends their followers five notifications. Past nights (3 or more days old when saved) are batched once `20261214154032_batch_past_night_pushes.sql` is applied: the first goes out, and more from the same person in the next 6 hours don't. Tags on past nights work the same way for each friend. Not applied yet. No app or function change goes with it.
+- **Past-night tags.** A tag on a past night stays quiet when the same person already tagged that same friend on another public night in the previous 6 hours, so tagging one friend on a run of past nights sends one push. A night from the last couple of days still pushes the tag. Friend-night pushes are off, so logging a run of past nights sends nothing.
 - **No in-app switch.** Use Settings → Lore → Notifications, or log out.
 - **Expired sessions** are refreshed by the app (#50), so token uploads no longer fail after an hour.
-- **Private accounts** (#43, merged): notifications follow `follows`, so a pending follow request gets nothing until it's accepted.
+- **Private accounts** (#43, merged): a follow request pushes the private account once ("asked to follow you"). Accepting it, or going public, does not send a second "followed you" push. Requests that were already waiting when the follow migration runs are recorded the same way, and that backfill sends nothing.
 
 ## Copy library (for review)
 
 Added Dec 9 from the Consultant's push library, checked against `supabase/functions/push-notify/index.ts` and `20261210210002_push_webhooks.sql` on `main`. **Nothing here is wired up.** The wording that ships is still the two lines in `notifyNight` / `notifyTag`. Lines are written as **title** / body. Consultant's numbering is kept; numbers missing from it were removed before the audit.
 
 ### Rules for any push copy
+
+The card, footer and "maya logged a night" quoted in the first two rules below are from Dec 9, 2026. From 1.1, a friend logging a night sends no push and shows in the feed.
 
 - **The promise.** The in-app card says "Only about people you follow. Nothing else." The Settings footer says "Lore tells you when someone you follow logs a night or tags you in one." A push that isn't about someone the person follows (reminders, recaps, weekend prompts) breaks that promise. Change the card and the footer first, and give those pushes their own switch. There is no in-app switch today, only iOS Settings.
 - **Names.** Lore has no first name. Use `{username}`, as typed and lowercase, like today's "maya logged a night". `display_name` is optional and often empty. The Consultant's `{firstName}` is written as `{username}` below.
@@ -172,8 +181,9 @@ Added Dec 9 from the Consultant's push library, checked against `supabase/functi
 
 | Trigger | Today's copy | Alternates (Consultant, accurate) | Not used |
 |---|---|---|---|
-| Someone you follow logs a night (`friend_night`) | **{username} logged a night** / {night title} | — (the Consultant had no line for this) | |
-| Someone you follow tags you in a night (`night_tag`) | **{username} tagged you in a night** / {night title} | 05 **You were there** / {username} tagged you in a night. · 06 **A familiar story** / {username} added you to the night. · 07 **One for the group** / You've been tagged in a new night. | 08 "{username} shared a memory with you" doesn't say it's a tag. |
+| Someone you follow logs a night (`friend_night`) | Off. The night shows in the feed. | — | |
+| The night's creator tags you, or someone tags you on their night (`night_tag`) | **{username} tagged you in a night** / {night title} | 05 **You were there** / {username} tagged you in a night. · 06 **A familiar story** / {username} added you to the night. · 07 **One for the group** / You've been tagged in a new night. | 08 "{username} shared a memory with you" doesn't say it's a tag. |
+| Someone on a shared night ranks it (`rank_take`) | **{username} gave their take, what's yours?** / {night title}, and only if you have not ranked it | | |
 
 Keeping today's copy is the recommendation. The night's title as the body tells you which night it was, and the Consultant's alternates drop it. 07 is the option if lock-screen privacy matters more: it doesn't name the tagger.
 
@@ -187,7 +197,7 @@ Each of these needs new server work. None of the data or functions below exist o
 | Friend joined | 01 **A familiar face** / {username} just joined Lore. | The server can't know who has your number: contacts are matched and not stored. It could only work for the inviter (see above) or by storing contacts, which the privacy policy says Lore doesn't do. Drop 02 to 04. | Yes |
 | Friend ranked one of your spots | 11 **Taste in common** / {username} visited one of your go-to spots. | A way to match the same place across two people's stops. Stops store a name, area and coordinates, but no place id. Drop 09 "ranked one of your favorites" (it isn't known which spots are someone's favorites in a way a push can claim) and 10 "Someone in your circle" (vague). The Consultant flagged this one too. | No, if the friend is someone you follow |
 | Streak reminder (Sunday) | 13 **A week in review** / Been out this week? Add it whenever you're ready. · 16 **Before the week ends** / Anything worth remembering from this week? | A scheduler (none exists: no pg_cron, no scheduled function), each person's time zone, and an opt-out. Profile shows weekly streaks ("Weeks in a row"), so the idea fits. Drop 15 "Keep your memories up to date, if you like" (says "memories", not "nights"). | Yes |
-| Weekly recap | — | There's no weekly recap on `main`. Drop 21 to 24 until there is one. | Yes |
+| Weekly recap | — | The one recap a week is a card on the feed, Monday to Wednesday, and sends no push (Noah and Ben, Dec 28 2026). | Yes |
 | Friday / Saturday | 31 **The weekend begins** / Somewhere familiar or somewhere new? · 34 **The usual, or something new?** / See what your friends have been loving. | A scheduler and a marketing opt-in. Drop 33 and 36 (no reason to open the app). | Yes |
 | Inactive two weeks | 38 **Still here** / Your favorite nights are right where you left them. · 40 **From your circle** / See what your friends have been up to lately. | A scheduler and a last-active date (not stored today). | Yes |
 
@@ -203,6 +213,10 @@ Each of these needs new server work. None of the data or functions below exist o
 | Only claims backed by real events | Holds for the two that exist. |
 
 ## Undo
+
+To turn friend-night and digest pushes back on, restore the two function bodies from `20261229160000_follow_tag_notifications.sql` and redeploy `push-notify` with the quiet checks removed.
+
+To stop every server push:
 
 ```sql
 drop trigger if exists push_nights on public.nights;

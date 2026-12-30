@@ -130,11 +130,14 @@ struct FriendProfileSheet: View {
     }
 
     var body: some View {
-        if LaunchFlags.profileV2 {
-            ProfilePopupFrame(popup: popup) { context in v2Body(context) }
-        } else {
-            legacyBody
+        Group {
+            if LaunchFlags.profileV2 {
+                ProfilePopupFrame(popup: popup) { context in v2Body(context) }
+            } else {
+                legacyBody
+            }
         }
+        .closesForRanking()
     }
 
     // MARK: Profile v2
@@ -400,6 +403,8 @@ final class FriendProfileModel: ObservableObject {
     /// The signed-in user has blocked this account. `friend_profile` hides a blocked account
     /// (`block_between`), so its load fails; the page says they're blocked instead.
     @Published private(set) var blocked = false
+    /// They carry the ambassador seal.
+    @Published private(set) var isAmbassador = false
     @Published var posts: [FeedPost] = []
     /// The same nights as `posts`, as the server sent them: the map's pins, their spots, and
     /// the Together card read these.
@@ -502,6 +507,7 @@ final class FriendProfileModel: ObservableObject {
             state = loaded.state
             requestedMe = loaded.requestedMe
             loading = false
+            Task { await loadAmbassador() }
             if canSeeNights { await loadNights() }
         } catch {
             // The block may have been made on another device, so this phone's list doesn't
@@ -516,8 +522,15 @@ final class FriendProfileModel: ObservableObject {
         }
     }
 
+    /// On its own, so the page never waits for it. No answer: as it was.
+    private func loadAmbassador() async {
+        guard let answer = try? await SupabaseAPI.shared.fetchAmbassador(userId), !blocked else { return }
+        isAmbassador = answer.ambassador
+    }
+
     private func showBlocked() {
         blocked = true
+        isAmbassador = false
         profile = nil
         state = .none
         requestedMe = false
@@ -533,6 +546,8 @@ final class FriendProfileModel: ObservableObject {
     /// The block list changed while this page is open: blocked from a night's menu here, or
     /// unblocked somewhere else. `ids` is the new list (lowercased ids).
     func blockListChanged(_ ids: Set<String>) async {
+        // Set only when some go: this runs again each time the page draws.
+        if posts.hasFriendPhotos(addedBy: ids) { posts.removeFriendPhotos(addedBy: ids) }
         guard !busy else { return }   // `unblock` reloads by itself
         let nowBlocked = ids.contains(userId.lowercased())
         if nowBlocked && !blocked {
@@ -814,11 +829,12 @@ struct FriendProfileView: View {
     private var showsFollow: Bool { !model.isMe && model.profile != nil }
 
     /// The same colored tile as your own profile, with Following where yours has Edit profile;
-    /// then a request to answer, any error, and their bio and tastes.
+    /// their bio and tastes inside it as yours are; then a request to answer and any error.
     private func v2Header(_ stats: [ProfileTileStat], onTapRank: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             FaceliftProfileTile(name: model.shownName, username: model.username, stats: stats,
-                                onTapRank: onTapRank) {
+                                bio: model.profile?.bio ?? "", tastes: model.profile?.tasteTags ?? [],
+                                ambassador: isAmbassador, onTapRank: onTapRank) {
                 tileAvatar
             } actions: {
                 EmptyView()
@@ -839,16 +855,20 @@ struct FriendProfileView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 24)
             }
-            FriendProfileAbout(bio: model.profile?.bio, tags: model.profile?.tasteTags ?? [])
         }
         .padding(.top, Facelift.Space.xs)
         .failureHaptic(model.actionError)
     }
 
+    /// Shown to whoever can open the page, following or not and private or not: it's about the account,
+    /// like the name, photo and bio beside it, and says nothing about a night.
+    private var isAmbassador: Bool { v2Fixture?.ambassador ?? model.isAmbassador }
+
     /// Their photo on the tile. With one, a tap opens it full screen, to look at only.
     @ViewBuilder private var tileAvatar: some View {
         let action = avatarTapAction(isOwn: false, avatarURL: model.avatarURL)
         let face = FaceliftTileAvatar(initial: model.initial, photoURL: model.avatarURL)
+            .ambassadorSeal(isAmbassador)
             .frame(width: Facelift.minTarget + 2, height: Facelift.minTarget + 2)
             .contentShape(Circle())
         if action == .nothing {
@@ -1140,7 +1160,7 @@ struct FriendProfileView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if model.busy {
-                LoreSpinner().padding(.top, Theme.spaceXS)
+                ProgressView().padding(.top, Theme.spaceXS)
             } else {
                 Button(action: { Task { await model.unblock() } }) {
                     Text("Unblock")

@@ -26,6 +26,13 @@ final class LoreLoaderTests: XCTestCase {
         XCTAssertLessThan(row.height, page.height)
     }
 
+    /// It's as tall as the system's spinner, so a row or a button is no taller while it waits.
+    func testTheSmallLoaderIsNoTallerThanTheSpinner() {
+        let size = XLLayoutProbe.fittingSize(ProgressView().progressViewStyle(RouteProgressStyle()), width: 200)
+        XCTAssertEqual(size.width, CGFloat(RouteLoaderSize.inline.width), accuracy: 1)
+        XCTAssertEqual(size.height, 20, accuracy: 1)
+    }
+
     func testTheLaunchScreenIsTheAppsDarkGround() throws {
         let app = Bundle(for: AppModel.self)
         let launch = try XCTUnwrap(app.object(forInfoDictionaryKey: "UILaunchScreen") as? [String: Any])

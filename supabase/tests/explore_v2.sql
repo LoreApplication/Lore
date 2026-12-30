@@ -360,7 +360,8 @@ begin
   perform pg_temp.ask('heat flipped', 'v', 'public.heat_cells(45, -30, ''month'')');
   update public.nights set visibility = 'public' where id = v_flip;
 
-  -- The friend group rule: off at 1, stricter at 3, still 2 when its rows are gone.
+  -- The friend group rule: stricter at 3, still 2 when its rows are gone. At 1 it is off for routes;
+  -- min_outings can't go under 2 (20261228201000_numbers_and_homes.sql).
   update public.algo_params set value = 1 where key in ('min_outings', 'route_min_dates');
   perform pg_temp.ask('pop pals 1', 'v', 'public.popular_spots(45, -30, 30)');
   perform pg_temp.ask('heat pals 1', 'v', 'public.heat_cells(45, -30, ''month'')');
@@ -688,10 +689,11 @@ select is((select string_agg(x.nm, ', ' order by x.ord)
            where not lore_private.explore_homelike(x.nm)),
           'House of Yes, 230 Fifth, Pete''s Candy Store, The Rooftop at Pier 17, 169 Bar',
           '6: home-like names');
-select ok(pg_temp.shown('pop pals 1', 'Spot pals') and pg_temp.heat('heat pals 1', 'Spot pals') = 1
+select ok(not pg_temp.shown('pop pals 1', 'Spot pals') and pg_temp.shown('pop pals 1', 'Spot pals again')
+          and pg_temp.heat('heat pals 1', 'Spot pals') is null and pg_temp.heat('heat pals 1', 'Spot pals again') = 1
           and pg_temp.routes('routes pals 1', 'Pals') = 'Pals 2>Pals 3 3+'
           and pg_temp.routes('routes pals 1', 'Own') = 'Own 2>Own 3 3+',
-          '6: min_outings and route_min_dates at 1 turn the friend group rule off');
+          '6: route_min_dates at 1 turns the rule off for routes; min_outings at 1 is still 2');
 select ok(not pg_temp.shown('pop pals 3', 'Spot pals again') and pg_temp.heat('heat pals 3', 'Spot pals again') is null
           and pg_temp.routes('routes pals 3', 'Again') = 'none' and pg_temp.shown('pop pals 3', 'Spot three'),
           '6: ... and at 3 make it stricter');

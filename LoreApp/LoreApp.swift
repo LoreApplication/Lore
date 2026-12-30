@@ -41,11 +41,10 @@ struct LoreApp: App {
         // Someone who added their take in the App Clip and then installed Lore: already signed in
         // (docs/app-clip.md). Before AuthModel first reads the session.
         SupabaseAPI.shared.importClipHandoff()
-        // AsyncImage loads through URLSession.shared, whose default cache (about 512 KB in memory)
-        // is too small to hold a screen of photos, so feeds and profiles re-downloaded them on
-        // every scroll. 50 MB in memory and 200 MB on disk keeps recent photos and avatars.
-        URLCache.shared = URLCache(memoryCapacity: 50 * 1024 * 1024,
-                                   diskCapacity: 200 * 1024 * 1024)
+        // Photos and avatars have their own cache, by photo and not by link (`PhotoLoader`). This one
+        // is for what little else the server lets a phone keep.
+        URLCache.shared = URLCache(memoryCapacity: 10 * 1024 * 1024,
+                                   diskCapacity: 20 * 1024 * 1024)
     }
 
     var body: some Scene {
@@ -87,6 +86,8 @@ struct LoreApp: App {
         }
         .tint(Theme.accent)
         .foregroundColor(Theme.text)
+        // Every small wait is the feed's loading drawing (LoreLoader.swift). Sheets take it from here.
+        .progressViewStyle(RouteProgressStyle())
         #if DEBUG
         // Simulator tests (fake server): a stop's Google Maps link would open Safari and leave
         // Lore, and coming back timed out (chaos seed 101 tapped the highlight star on leo's
@@ -116,9 +117,19 @@ struct LoreApp: App {
             .merge(with: NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification))) { _ in
             SupabaseAPI.shared.vault.retryFailedWrite()
             auth.recheckStoredSession()
+            // A photo from sign-up that couldn't be sent then.
+            Task { await OwnPhoto.shared.send() }
+            // Photos for friends' nights that were still on their way when Lore was left.
+            Task { await FriendNightPhotos.shared.resume() }
         }
         .sheet(isPresented: $auth.passwordRecoveryPending) {
             SetNewPasswordView(auth: auth)
+        }
+        // A new email's link opened Lore: one line, over a sheet too (Settings may be up).
+        .onChange(of: auth.emailNotice) { _, line in
+            guard let line else { return }
+            NoticeAlert.show(line)
+            auth.emailNotice = nil
         }
         .task {
             // Before anything else can ask for a night: the one a link brought last time.
@@ -134,6 +145,8 @@ struct LoreApp: App {
                 await auth.claimPendingNight()
             } else {
                 // A log out cut short can have left this phone's push-token row on the server.
+                HomeWidget.clearIfSignedOut()
+                OfflineCopies.clearIfSignedOut()
                 await PushManager.shared.finishPendingTokenDeleteAtLaunch()
             }
         }
@@ -187,6 +200,9 @@ struct LoreApp: App {
             // A plan a friend sent: joined once signed in (`PlanJoinHost`). A link cut short on the
             // way has no token, and is answered as a plan that isn't open.
             auth.pendingPlanToken = PlanLink.parse(url)?.token ?? ""
+        } else if let plan = PlanPageLink.planId(from: url) {
+            // A plan of yours, from the Home Screen widget.
+            if auth.isLoggedIn { PlanPageRouter.shared.planId = plan }
         } else if let place = IncomingLinks.mapsPlace(url) {
             // A place shared from Maps (lore://save…): "Save to Want to try" once signed in.
             Task { @MainActor in MapsSaveRouter.shared.open(place) }
@@ -242,8 +258,11 @@ struct LoreApp: App {
 /// - `night-friend`: the same night, as someone tagged on it sees it.
 /// - `night-public`: the same night, as someone signed in who isn't tagged and doesn't follow
 ///   its owner sees it: the public version, with a Follow button.
+/// - `first-run-name` (`-photo`, and `-dark`): your name, username and photo at sign-up.
+/// - `first-run-follow` (`-approved`, `-unsaved`, and `-dark`): "Who can follow you?" at sign-up.
 /// - `night-gone`: a night link to a night that can't be shown.
 /// - `night-held`: the login screen while it holds a night link.
+/// - `side-photos-found`, `-ask`, `-none`, each `-dark` too: your photos, first in adding your side.
 /// - `added-night`, `added-night-dark`, `added-night-noshots`: "Noah added you to a night".
 /// - `invite-who` (`-dark`, `-light`), `invite-who-added`, `invite-who-new` (`-dark`),
 ///   `invite-who-new-picked`, `invite-who-story-hint`: "Who was there?" after ranking, as in the
@@ -282,6 +301,8 @@ struct LoreApp: App {
 /// - `cover-pager`: your own night's full-screen photo pager on its second photo, with
 ///   "Set as cover" (the first photo is the default cover).
 /// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".
+/// - `year-awards`, `year-awards-few`, `year-awards-image` (and `-dark`): "you and your people" in Year
+///   in review, for a full year, for someone with two nights, and the picture Share sends.
 /// - `feed-cards`: the feed's cards (the short night card with reactions, comments and •••)
 ///   for the two made-up nights, with drawn photos and their routes, under the app header.
 /// - `night-card`, `night-card-plain` (and `-dark`): the short night card on its own, with photos and
@@ -292,6 +313,8 @@ struct LoreApp: App {
 ///   the real sky over Smalls at 1:20 AM (V4, `-dark`, then `-v2` and `-v3`), and `-moonless`
 ///   (Dinner at Dante, the moon not up yet). All on a sheet, as the app opens the night.
 /// - `story-card…` (`StoryCardShotScreen.screens`): the share card, full size.
+/// - `home-widget`, `home-widget-plan`, `home-widget-quiet` (and `-dark`): the Home Screen widget's
+///   picture, small and medium (`HomeWidgetShot`).
 /// - `share-card-sky` (and `-dark`): the older share card C1, the crawl's photo then its name on the sky.
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
@@ -302,6 +325,7 @@ struct LoreApp: App {
 /// - `shelf-…`: Profile v2's Nights tab from your #1 down (`ProfileShelfShots.screens`).
 /// - `hof-…`: Hall of Fame (the orb), reactions as faces and words, and the feed's top-10 rank
 ///   chip (`HallOfFameShots.screens`).
+/// - `ambassador-…`: the ambassador seal on a profile, and its welcome (`AmbassadorShotScreen.screens`).
 /// - `people-web-…` / `people-list…`: Profile v2's People tab (`PeopleListShots.screens`): your web
 ///   with 8 and with 40 people (your closest 15 and "More"), the card over the page (Ben's, a
 ///   private account's, Sam's with the photo from your latest night together), the list, a new
@@ -342,14 +366,13 @@ struct LoreApp: App {
 ///   same after the link went out), `new-password` (a link that worked: the two password fields),
 ///   `new-password-link-retry` (a link checked with no connection: the reason and Try again) and
 ///   `new-password-link-expired` (a used link: the reason, no Try again).
-/// - `settings`: Settings, signed out (no email, nothing loaded). Privacy has Blocked people and
-///   Data and privacy.
-/// - `settings-privacy`: the same, scrolled down to the Privacy section so its Data and privacy row
-///   shows at every text size (at the accessibility sizes it's below the first screen).
-/// - `settings-data-privacy`: the same, with Data and privacy pushed: Privacy Policy, then the
-///   Anonymous trends row last.
-/// - `settings-trends`, `settings-trends-off`: Data and privacy with Anonymous trends pushed, the
-///   switch on (the default) or off. A fixed setting, never the server.
+/// - `settings`: Settings, signed out (no email, nothing loaded).
+/// - `account-…` (each `-dark`): your username in Edit profile, and Settings, Account with your email
+///   and password (`AccountShots.screens`, AccountChangeViews.swift).
+/// - `settings-privacy`: the same, scrolled down to the Privacy section so its one row shows at every
+///   text size (at the accessibility sizes it's below the first screen).
+/// - `who-can-see`, `who-can-see-private`, `nights-youre-on`, `night-audience` (each `-dark`): Who can see
+///   what, the nights you're on, and the line on your own night (WhoCanSeeViews.swift).
 /// - `import-one-page`: "Was this a night out?" (Add past nights) on a made-up night of three stops,
 ///   with drawn placeholder photos on the map's pins. Lore isn't sure of Bar Pisellino, so it shows
 ///   its three likeliest places; the other two are sure, with only Change. `import-card-open`: the
@@ -358,10 +381,13 @@ struct LoreApp: App {
 /// - `import-card-photos`: the same night with "Tap a photo" done: the pager on Dante's first
 ///   photo, "Added to the night". `import-card-photos-off`: that photo unchecked ("Not added").
 /// - `import-card-search`: "Search" on Bar Pisellino: "Where were you?", with "Via Carota" typed.
+/// - `import-card-first`: the first of the nights sign-up found, with none logged: "11 nights to rank".
 /// - `import-card-end`: the card scrolled to its end: the last stop, "Add a place", Only me and
 ///   the buttons (which scroll with the card at accessibility sizes). `import-card-open-end`: the same
 ///   with Employees Only open.
 /// - `import-one-page-added`: its end, just after Bar Goto, which has no photo, was added.
+/// - `import-one-page-gap`: the end of a night of Dante at 9:15 and Employees Only at 12:15, with
+///   "Anywhere in between?" between them.
 /// - `import-sources`: Add past nights' first screen, with the Photos row's new line.
 ///   `import-sources-end`: the same scrolled to its end.
 /// - XL follow-up (#177), on made-up data: `feed-card` (a feed card with no rank line, then
@@ -372,8 +398,8 @@ struct LoreApp: App {
 ///   Add `-end` to start scrolled to the bottom, `-mid` for the middle, and `-dark` for dark
 ///   appearance (`feed-card-end-dark`).
 /// - `whats-new`, `whats-new-dark`, `whats-new-end` (scrolled to Continue): the What's New sheet after a big update (`WhatsNewShot`), on
-///   `WhatsNewCatalog.preview`: the newest registered release (1.0.2 now), or the unshipped 1.1
-///   draft while there is none (docs/whats-new.md).
+///   `WhatsNewCatalog.preview`: the newest registered release (1.1 now;
+///   docs/whats-new.md).
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
 /// - `report-…`: the Report sheet: the form, sending, a failed send, "Report sent", the "Block
@@ -621,7 +647,11 @@ struct ScreenshotHarness: View {
             // "Noah added you to a night" and sign-up first (AddedNightSheet.swift).
             case let name where AddedNightShots.screens.contains(name):
                 AddedNightShotScreen(name: name, auth: auth)
+            // Adding your side's first page (SidePhotosViews.swift).
+            case let name where SidePhotosShotScreen.screens.contains(name): SidePhotosShotScreen(name: name)
             case let name where NightTakeShotScreen.screens.contains(name): NightTakeShotScreen(name: name)
+            // Year in review's lines about you and your friends (YearInReviewView.swift).
+            case let name where YearAwardsShot.screens.contains(name): YearAwardsShot(name: name)
             // The invite loop: "Who was there?" with its one-tap suggestions, and asks (Dec 19).
             case let name where InviteWhoShots.screens.contains(name): InviteWhoShotScreen(name: name)
             // Matching a name, the contacts row, and Edit night's people (EditNightPeople.swift).
@@ -642,6 +672,8 @@ struct ScreenshotHarness: View {
             case "feed-picks", "feed-picks-dark": PicksShelfShot()
             // The week's rhythm (WeekRhythmShots.swift): the mockup's Monday, Thursday and Saturday.
             case let name where name.hasPrefix("week-"): WeekShotScreen(name: name)
+            // Nights people can join (PlanInviteView.swift).
+            case let name where PlanShot.screens.contains(name): PlanShot(name: name)
             // What's mixed in among the feed's nights (FeedMixViews.swift).
             case let name where FeedMixShot.screens.contains(name): FeedMixShot()
             case let name where NightsTogetherShot.screens.contains(name): NightsTogetherShot()
@@ -742,18 +774,15 @@ struct ScreenshotHarness: View {
                           error: "That email and password don't match.")
             case let name where PasswordResetShot(rawValue: name) != nil:
                 PasswordResetShotScreen(shot: PasswordResetShot(rawValue: name) ?? .forgot, auth: auth)
-            case "settings", "settings-privacy", "settings-data-privacy":
+            case let name where WhoCanSeeShotScreen.screens.contains(name): WhoCanSeeShotScreen(name: name)
+            case "settings", "settings-dark", "settings-privacy":
                 SettingsView(model: model, auth: auth, profile: profile, privacy: accountPrivacy,
                              isPresented: .constant(true),
-                             opensDataPrivacy: screen == "settings-data-privacy",
                              scrollsToPrivacy: screen == "settings-privacy")
                     // Signed out there's no email, so Account shows this made-up username.
                     .onAppear { if !auth.isLoggedIn { auth.currentUsername = "mayaf" } }
-            case "settings-trends", "settings-trends-off":
-                let on = screen == "settings-trends"
-                NavigationStack {
-                    DataPrivacyView(opensTrends: true, makeTrendsModel: { Self.fixedTrends(on: on) })
-                }
+            case let name where AccountShots.screens.contains(name):
+                AccountShotScreen(name: name, model: model, auth: auth, privacy: accountPrivacy)
             case let name where Self.exploreScreens.contains(name):
                 // Over the tab bar, as RootView draws it: the sheet ends there, not at the screen's edge.
                 let base = name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
@@ -796,6 +825,7 @@ struct ScreenshotHarness: View {
             case let name where StoryCardShotScreen.screens.contains(name):
                 // The share card itself (StoryCardView.swift).
                 StoryCardShotScreen(name: name)
+            case let name where HomeWidgetShot.screens.contains(name): HomeWidgetShot(name: name)
             case let name where WebTierShots.screens.contains(name):
                 // Your web grows with you: the page after logging and the import (WebMomentViews.swift).
                 WebTierShotScreen(name: name)
@@ -808,6 +838,8 @@ struct ScreenshotHarness: View {
                 NightBriefShot(name: name)
             case let name where FirstRunIntroShot.screens.contains(name):
                 FirstRunIntroShot(name: name)
+            case let name where FirstRunNameShot.screens.contains(name): FirstRunNameShot(name: name)
+            case let name where FirstRunFollowShot.screens.contains(name): FirstRunFollowShot(name: name)
             case let name where FirstStepsShot.screens.contains(name):
                 // The guide and the unlit pieces (FirstStepsViews.swift).
                 FirstStepsShot(name: name)
@@ -819,6 +851,7 @@ struct ScreenshotHarness: View {
                 PermissionStepsShot(name: name)
             case let name where ReportShots.screens.contains(name):
                 ReportShotScreen(name: name)
+            case let name where AmbassadorShotScreen.screens.contains(name): AmbassadorShotScreen(name: name, auth: auth)
             case let name where HallOfFameShots.screens.contains(name):
                 // Hall of Fame, reactions and the feed's rank chip (HallOfFameScreenshots.swift).
                 HallOfFameShotScreen(name: name, auth: auth)
@@ -1002,14 +1035,6 @@ struct ScreenshotHarness: View {
         return privacy
     }
 
-    /// Anonymous trends with a fixed setting: read and saved on the phone only.
-    private static func fixedTrends(on: Bool) -> AnonymousTrendsModel {
-        let trends = AnonymousTrendsModel()
-        trends.fetch = { on }
-        trends.save = { $0 }
-        return trends
-    }
-
     /// Explore, on made-up people and places. `explore-friends` (as it opens on many friends' nights: the
     /// first card has a photo), `explore-friends-up` (pulled up: every section), `explore-one-night` (one
     /// friend, one night, then suggested ones), `explore-big-night` (the same night with nine people on it:
@@ -1150,7 +1175,12 @@ struct ScreenshotHarness: View {
                    .init(coordinate: at(0.011, 0.004), strength: 1), .init(coordinate: at(-0.002, -0.012), strength: 1)],
             crowdRoutes: [.init(stops: [ExploreStop(name: "Dumpling House", coordinate: dumplings),
                                         ExploreStop(name: "Corner Bar", coordinate: bar)],
-                                bucket: "10+", title: "Dinner, then a bar")])
+                                bucket: "10+", title: "Dinner, then a bar")],
+            loved: CityPulse(area: "West Village", places: [
+                .init(name: "Dante", coordinate: ExploreCoordinate(latitude: 40.7289, longitude: -74.0016)),
+                .init(name: "Bar Pisellino", coordinate: ExploreCoordinate(latitude: 40.7323, longitude: -74.0036)),
+                .init(name: "Employees Only", coordinate: ExploreCoordinate(latitude: 40.7337, longitude: -74.0060)),
+            ]))
     }
 
     /// The made-up account (`feed-own*`): its id, and its own night from last night.
@@ -1293,7 +1323,7 @@ struct ScreenshotHarness: View {
         UserDefaults.standard.set(appearance.rawValue, forKey: AppearancePreference.storageKey)
     }
 
-    fileprivate static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
+    static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
         let size = CGSize(width: 600, height: 600)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -1446,6 +1476,12 @@ private struct ShotImportCard: View {
     /// `-photos-off`: Dante's first photo unchecked, so the card counts one fewer.
     private var shownCard: ImportCard {
         var card = Self.card
+        // The last place's end, from its last photo. `-no-end`: not known.
+        if !screen.contains("-no-end") { card.setLeft("3", 90) }
+        // How long the first two lasted, so nothing asks about a gap between them.
+        card.stops[0].endsAt = Self.at(12, 22, 0)
+        card.stops[1].endsAt = Self.at(12, 23, 30)
+        if screen.contains("-gap") { card.removeStop("2") }
         if screen.contains("-photos-off") { card.togglePhoto("d1") }
         if screen.contains("-added") { card.add(Self.added) }
         return card
@@ -1511,19 +1547,20 @@ private struct ShotImportCard: View {
 
     private var openStop: String? {
         if screen.contains("-added") { return ImportCard.addedId(Self.added) }
-        if screen.contains("-open-end") { return "3" }
+        if screen.contains("-open-end") || screen.contains("-no-end") { return "3" }
         return screen.contains("-open") ? "2" : nil
     }
 
     var body: some View {
-        ImportCardView(card: shownCard, defaultTitle: "WV Holiday Bar Crawl", title: $title,
+        ImportCardView(card: shownCard, title: $title,
                        onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
-                       onSkip: {}, onClose: {}, photos: Photos(), expandedStop: openStop,
+                       onSkip: {}, onClose: {}, photos: Photos(), toRank: screen.contains("-first") ? 11 : nil,
+                       expandedStop: openStop,
                        photosOpenAt: screen.contains("-photos") ? "1" : nil,
                        searchingStop: screen.contains("-search") ? "2" : nil,
                        searchField: { Self.searchField($0) })
             // `-end`: scrolled to the bottom, where the buttons are at accessibility sizes.
-            .defaultScrollAnchor(screen.contains("-end") || screen.contains("-added") ? .bottom : .top)
+            .defaultScrollAnchor(screen.contains("-end") || screen.contains("-added") || screen.contains("-gap") ? .bottom : .top)
             .padding(AddFlowView.edgePadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(Theme.background.ignoresSafeArea())
@@ -1579,6 +1616,13 @@ private struct ActivityShotScreen: View {
                           actorUsername: "alexmw", actorDisplayName: "Alexandra Montgomery-Whitfield"),
             ActivityEvent(id: "shot-a5", kind: .follower, createdAt: ago(60 * 28), actorId: "0de00000-0000-4000-8000-0000000000b5",
                           actorUsername: "jeffdj", actorDisplayName: "DJ Marco"),
+            // 20261229140000_activity_invites.sql: a take on your night (never which), and someone who
+            // joined from your invite.
+            ActivityEvent(id: "shot-a7", kind: .take, createdAt: ago(60 * 5), actorId: "0de00000-0000-4000-8000-0000000000b6",
+                          actorUsername: "avalin", actorDisplayName: "Ava Lin", nightId: night, nightOwnerId: me,
+                          nightTitle: nightTitle),
+            ActivityEvent(id: "shot-a8", kind: .joined, createdAt: ago(60 * 50), actorId: "0de00000-0000-4000-8000-0000000000b7",
+                          actorUsername: "jo", actorDisplayName: "Jo Park"),
             // Nia's id is the one in `requests`, so her circle is one colour on both.
             ActivityEvent(id: "shot-a6", kind: .tag, createdAt: ago(60 * 24 * 9), actorId: "0de00000-0000-4000-8000-0000000000d5",
                           actorUsername: "niabrooks", actorDisplayName: "Nia Brooks",
@@ -2096,7 +2140,7 @@ private struct ShotTapTargets: View {
                     TextLinkButton(title: "Search everyone you follow") {}
                 }
                 ShotTapRow(label: "Feed · tagged night") {
-                    TextLinkButton(title: "You were there. Rank it too →") {}
+                    TextLinkButton(title: "I was there →") {}
                 }
                 ShotTapRow(label: "Feed · tagged night, ranked") { TextLinkButton(title: "Compare your ranks →") {} }
                 ShotTapRow(label: "Night recap") { TextLinkButton(title: "Compare with friends") {} }
@@ -2160,8 +2204,8 @@ struct ProfileShotData {
 ///
 /// Name: `rank-<screen>[-<rank>][-dark][@<page>]`.
 /// - screen: `profile` (Profile as the tabs show it), `board` (the friend leaderboard sheet),
-///   `reveal` (the reveal for the newest night, inside the add flow's padding), `recapcard` (last
-///   week's recap card on your nights), `recap` (the sheet it opens), `recapimage` (the picture its
+///   `reveal` (the reveal for the newest night, inside the add flow's padding), `recap` (the sheet
+///   the feed's recap opens), `recapimage` (the picture its
 ///   Share sends), `year` (Year in review), or ranking a new night: `gut` (a stop's take),
 ///   `showdown` (two of tonight's stops), `compare` (a stop against your history) and `night` (the
 ///   night against another night).
@@ -2267,11 +2311,6 @@ struct RankShotScreen: View {
                 // The streak counts nights out only, as everywhere.
                 WeeklyRecapView(recap: recap, streak: model.recapStreak(for: recap), isPresented: .constant(true))
             }
-        case "recapcard":
-            // The card at the top of your nights, over the same nights.
-            ScrollView {
-                NightsView(model: model).padding(18)
-            }
         case "recapimage":
             if let recap = model.lastWeekRecap(),
                let image = WeeklyRecapView.shareImage(recap: recap, streak: model.recapStreak(for: recap),
@@ -2316,8 +2355,6 @@ struct RankShotScreen: View {
                 if view == "compare" { return session }
                 session.answerCompare(newIsBetter: true)
             case .night:
-                // The climbs the stops earned have been and gone.
-                while !session.climbs.isEmpty { session.climbShown() }
                 return session
             case .nightGut, .done:
                 return session
@@ -2736,7 +2773,7 @@ struct PhotoShotsScreen: View {
                 if let card {
                     ShareCardEditor(data: card, isPresented: $showCard)
                 } else {
-                    LoreSpinner()
+                    ProgressView()
                 }
             }
             .task {
@@ -2749,7 +2786,7 @@ struct PhotoShotsScreen: View {
             NavigationStack {
                 // The list as Profile's Nights tab draws it: every night, the #1 included.
                 ScrollView {
-                    NightsView(model: model, photosByNight: photosByNight, showsWeekRecap: false, timeline: true)
+                    NightsView(model: model, photosByNight: photosByNight, timeline: true)
                 }
                     .navigationTitle("Nights")
                     .background(Theme.background.ignoresSafeArea())

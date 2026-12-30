@@ -23,12 +23,53 @@ enum EditNightFocus: Equatable {
     }
 }
 
+/// The night's place in the list, with "Re-rank night" beside it. At accessibility text sizes the button
+/// goes under the rank at full width and at least 44pt tall, so neither is cut off or hard to hit.
+struct NightRankingCard: View {
+    let rankLine: String
+    let bandLine: String
+    var isRanked = true
+    let onRerank: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let large = typeSize.isAccessibilitySize
+        let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
+        row {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(rankLine)
+                    .font(Theme.title)
+                    .foregroundColor(Theme.text)
+                ChoiceCardView.MetaLine(line: bandLine)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+            if !large { Spacer(minLength: 8) }
+            Button(action: onRerank) {
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.up.arrow.down").font(Theme.caption).fontWeight(.semibold)
+                    Text(isRanked ? "Re-rank night" : "Rank night").font(Theme.caption).fontWeight(.semibold)
+                }
+                .foregroundColor(Theme.onAccent)
+                .padding(.horizontal, 13).padding(.vertical, 8)
+                .frame(maxWidth: large ? .infinity : nil, minHeight: large ? 44 : nil)
+                .background(Theme.accent)
+                .clipShape(large ? AnyShape(RoundedRectangle(cornerRadius: Theme.radiusMD)) : AnyShape(Capsule()))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Theme.surface).cornerRadius(Theme.radiusMD)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+    }
+}
+
 struct EditNightView: View {
     let eveningId: String
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
     var focus: EditNightFocus = .details
-    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var title: String = ""
@@ -100,6 +141,14 @@ struct EditNightView: View {
     @State private var confirmDiscard = false
 
     var body: some View {
+        if model.isShowingSavedLibrary {
+            NeedsConnection(title: "Edit night", onClose: { isPresented = false })
+        } else {
+            editor
+        }
+    }
+
+    private var editor: some View {
         NavigationStack {
             ScrollViewReader { proxy in
             ScrollView {
@@ -113,7 +162,7 @@ struct EditNightView: View {
                     EditNightPeople(model: model, nightId: eveningId,
                                     tagged: model.friendsOn(eveningId, fetch: tagFetch),
                                     tagsKnown: tagsChecked || !SupabaseAPI.isUUID(eveningId),
-                                    nightTitle: title, preview: invitePreview)
+                                    nightTitle: title, preview: invitePreview, newPhotos: stops.flatMap(\.photos))
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "When?")
                         // Like the logging screen's pill: no future days, and VoiceOver says "When".
@@ -121,39 +170,19 @@ struct EditNightView: View {
                                    in: NightDate.pickable(), displayedComponents: .date)
                         .labelsHidden()
                     }
-                    if model.db.evenings[eveningId] != nil { EditNightOnlyMe(model: model, nightId: eveningId) }
+                    if model.db.evenings[eveningId] != nil { 
+                        EditNightOnlyMe(model: model, nightId: eveningId,
+                                        tagged: tagFetch.savedFirstNames(on: eveningId, model: model))
+                    }
 
                     if model.rerankEnabled, model.db.evenings[eveningId] != nil {
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Ranking")
-                            // At accessibility sizes the button goes under the rank, so neither is cut off.
-                            let large = typeSize.isAccessibilitySize
-                            let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-                                : AnyLayout(HStackLayout(spacing: 10))
-                            row {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(nightRankLine)
-                                        .font(Theme.title)
-                                        .foregroundColor(Theme.text)
-                                    ChoiceCardView.MetaLine(line: nightBandLine)
-                                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                }
-                                if !large { Spacer(minLength: 8) }
-                                Button(action: { FaceliftHaptics.play(.open); rerank = .night(eveningId) }) {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "arrow.up.arrow.down").font(Theme.caption).fontWeight(.semibold)
-                                        Text(model.db.eveningBucket[eveningId] == nil ? "Rank night" : "Re-rank night").font(Theme.caption).fontWeight(.semibold)
-                                    }
-                                    .foregroundColor(Theme.onAccent)
-                                    .padding(.horizontal, 13).padding(.vertical, 8)
-                                    .background(Theme.accent)
-                                    .clipShape(large ? AnyShape(RoundedRectangle(cornerRadius: Theme.radiusMD)) : AnyShape(Capsule()))
-                                }
+                            NightRankingCard(rankLine: nightRankLine, bandLine: nightBandLine,
+                                             isRanked: model.db.eveningBucket[eveningId] != nil) {
+                                FaceliftHaptics.play(.open)
+                                rerank = .night(eveningId)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
                         }
                     }
 
@@ -278,7 +307,7 @@ struct EditNightView: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: confirmDiscard)
+        .animation(Facelift.Motion.quick, value: confirmDiscard)
         .sheet(item: $rerank, onDismiss: rankNextNewStop) { target in
             RerankView(target: target, model: model,
                        isPresented: Binding(
@@ -293,7 +322,7 @@ struct EditNightView: View {
     private func openOnFocus(_ proxy: ScrollViewProxy) {
         guard let anchor = focus.anchor else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            withAnimation { proxy.scrollTo(anchor, anchor: .top) }
+            withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(anchor, anchor: .top) }
             if focus == .addStop { focusesSearch = true }
         }
     }
@@ -304,7 +333,7 @@ struct EditNightView: View {
         guard model.db.eveningBucket[eveningId] != nil, let i = list.firstIndex(of: eveningId) else {
             return "Not ranked yet"
         }
-        return "#\(i + 1) of \(list.count) nights"
+        return nightPlaceLabel(position: i + 1, of: list.count)
     }
 
     /// The night's bucket, plus its score once night scores are unlocked.
@@ -457,7 +486,8 @@ struct EditNightView: View {
         let held = stops.filter { added.contains($0.tmpId) }.map { s in
             UnsavedStop(id: s.tmpId, name: s.name, category: s.category, subtype: s.subtype,
                         area: s.area, price: s.price, highlight: s.highlight,
-                        timeMinutes: s.savedTime, latitude: s.latitude, longitude: s.longitude)
+                        timeMinutes: s.savedTime, latitude: s.latitude, longitude: s.longitude,
+                        leftMinutes: stops.leftToSave(s.tmpId))
         }
         guard !held.isEmpty else {
             isPresented = false

@@ -23,9 +23,18 @@ enum WeekType {
         Facelift.Fonts.mono(size, relativeTo: style, medium: medium)
     }
 
-    /// The system sans (Inter in the mockup) at `size` points.
-    static func sans(_ size: CGFloat, _ weight: Font.Weight = .regular, _ style: Font.TextStyle = .subheadline) -> Font {
+    /// The system sans (Inter in the mockup) at exactly `size` points, for words drawn on the plan's
+    /// sky, where the picture sets the room. Everywhere else: `scaledFont`.
+    static func sans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         Font.system(size: size, weight: weight).leading(.standard)
+    }
+
+    /// Side by side, or one under the other at accessibility text sizes, where they no longer fit.
+    static func row<Content: View>(_ typeSize: DynamicTypeSize, spacing: CGFloat,
+                                   @ViewBuilder content: () -> Content) -> some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: spacing))
+        return layout { content() }
     }
 }
 
@@ -144,8 +153,9 @@ struct WeekSeeded {
 /// A photo by link (a night's photo, or a place's), or the fill while there is none.
 struct WeekPhoto: View {
     let url: String?
+    var tile: CGFloat? = nil
     var body: some View {
-        if let url { ProfilePhoto(url: url) } else { Facelift.Colors.fill }
+        if let url { ProfilePhoto(url: url, tile: tile) } else { Facelift.Colors.fill }
     }
 }
 
@@ -180,7 +190,7 @@ struct WeekFaceStack: View {
     }
 }
 
-/// The feed's quiet band label (`.lbl2`): "from the weekend", "latest".
+/// The feed's quiet band label (`.lbl2`): "latest".
 struct WeekBandLabel: View {
     let text: String
     /// Under the label: 12 pt, or 0 in a stack that already spaces its rows.
@@ -221,14 +231,17 @@ struct WeekPill: View {
     var height: CGFloat = 44
     var horizontal: CGFloat = 16
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(WeekType.sans(13.5, .semibold))
+                .scaledFont(size: 13.5, weight: .semibold)
                 .foregroundColor(gradient ? Facelift.Colors.ink : ink)
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .multilineTextAlignment(.center)
                 .padding(.horizontal, horizontal)
+                .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 0)
                 .frame(minWidth: Facelift.minTarget, minHeight: height)
                 .background {
                     if gradient {
@@ -249,11 +262,9 @@ struct WeekPill: View {
 /// The mockup's press-in (`:active{transform:scale(...)}`), with none under Reduce Motion.
 struct WeekPressStyle: ButtonStyle {
     var scale: CGFloat = 0.98
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
-            .animation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion), value: configuration.isPressed)
+            .pressFeel(configuration.isPressed, scale: scale)
     }
 }
 
@@ -263,6 +274,7 @@ struct WeekCTA: View {
     var systemImage: String? = nil
     var trailingChevron = false
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: action) {
@@ -270,12 +282,13 @@ struct WeekCTA: View {
                 if let systemImage {
                     Image(systemName: systemImage).font(.system(size: 16, weight: .bold)).accessibilityHidden(true)
                 }
-                Text(title).font(WeekType.sans(16, .bold))
+                Text(title).scaledFont(size: 16, weight: .bold).multilineTextAlignment(.center)
                 if trailingChevron {
                     Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold)).accessibilityHidden(true)
                 }
             }
             .foregroundColor(Facelift.Colors.ink)
+            .padding(typeSize.isAccessibilitySize ? 12 : 0)
             .frame(maxWidth: .infinity, minHeight: 54)
             .background {
                 Capsule().fill(Facelift.Gradients.pastel).faceliftGrain()
@@ -298,17 +311,19 @@ struct WeekTile {
     let photoURL: String?
 }
 
-/// "Out this weekend? Add it": the one warm row when you logged nothing last weekend.
+/// "Out last week? Add it": the one warm row when you logged nothing last week.
 struct WeekAddRow: View {
     /// Your name, for your face.
     let meName: String
     let onAdd: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        HStack(spacing: 12) {
+        WeekType.row(typeSize, spacing: 12) {
             WeekFace(name: meName, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(WeekCopy.addRowTitle).font(WeekType.serif(19)).foregroundColor(Facelift.Colors.text)
-                Text(WeekCopy.addRowLine).font(WeekType.sans(13)).foregroundColor(Facelift.Colors.textSecondary)
+                Text(WeekCopy.addRowLine).scaledFont(size: 13).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -320,17 +335,26 @@ struct WeekAddRow: View {
     }
 }
 
-/// The Monday spread (`.recap`): a curated look at last weekend on the dark ground.
-struct WeekendRecapCard: View {
-    let recap: WeekendRecap
+/// The one recap of last week (`.recap`): a curated look at your nights and your friends' on the dark
+/// ground, Monday to Wednesday until its X. "See your recap" opens your own numbers and Share
+/// (`WeeklyRecapView`).
+struct WeekRecapCard: View {
+    let recap: WeekRecap
     /// Each tile's cover, by night id.
     let photos: [String: String]
     /// Your name, for your face on your tile.
     var meName: String = "you"
     var onOpen: (WeekNight) -> Void = { _ in }
     var onAll: () -> Void = {}
+    /// Your week in numbers. Nil when none of last week's nights is yours.
+    var onNumbers: (() -> Void)? = nil
+    var onClose: (() -> Void)? = nil
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    static let openWords = "See your recap"
+    static let closeLabel = "Hide last week's recap"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -349,7 +373,23 @@ struct WeekendRecapCard: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(recap.dates).font(WeekType.mono(11.5)).foregroundColor(WeekDark.label)
+            HStack(alignment: .top, spacing: 8) {
+                Text(recap.dates).font(WeekType.mono(11.5)).foregroundColor(WeekDark.label)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let onClose {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundColor(WeekDark.label)
+                            .frame(width: Facelift.minTarget, height: Facelift.minTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    // 44 pt to tap, in the header's own padding, so the line beside it stays put.
+                    .padding(.top, -15).padding(.trailing, -15).padding(.bottom, -15)
+                    .accessibilityLabel(Self.closeLabel)
+                }
+            }
+            .zIndex(1)
             Text(recap.title)
                 .font(WeekType.serif(29, .title))
                 .tracking(-0.018 * 29)
@@ -357,14 +397,29 @@ struct WeekendRecapCard: View {
                 .padding(.top, 6)
                 .accessibilityAddTraits(.isHeader)
             Text(recap.line)
-                .font(WeekType.sans(13.5))
+                .scaledFont(size: 13.5)
                 .lineSpacing(2.5)
                 .foregroundColor(WeekDark.body)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
+            if let onNumbers {
+                Button(action: onNumbers) {
+                    // The arrow is in the same Text after a no-break space, so it never wraps alone.
+                    (Text(Self.openWords + "\u{00A0}") + Text(Image(systemName: "arrow.right")))
+                        .scaledFont(size: 13.5, weight: .semibold)
+                        .foregroundColor(WeekDark.text)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: Facelift.minTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Self.openWords)
+                .accessibilityHint("Your nights, new spots and people, and Share")
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 22).padding(.horizontal, 22).padding(.bottom, 18)
+        .padding(.top, 22).padding(.horizontal, 22).padding(.bottom, onNumbers == nil ? 18 : 8)
         .background(alignment: .top) {
             WeekSky(seed: 11).frame(height: 168).accessibilityHidden(true)
         }
@@ -372,6 +427,16 @@ struct WeekendRecapCard: View {
 
     @ViewBuilder private var grid: some View {
         let tiles = recap.tiles
+        if typeSize.isAccessibilitySize {
+            VStack(spacing: 6) {
+                ForEach(tiles.prefix(3), id: \.id) { t in tile(t, big: true) }
+            }
+        } else {
+            columns(tiles)
+        }
+    }
+
+    private func columns(_ tiles: [WeekNight]) -> some View {
         GeometryReader { geo in
             let gap: CGFloat = 6
             let bigW = (geo.size.width - gap) * 1.16 / 2.16
@@ -394,50 +459,73 @@ struct WeekendRecapCard: View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: big ? 26 : 22, bottomLeadingRadius: big ? 26 : 22,
                                            bottomTrailingRadius: 22, topTrailingRadius: 22, style: .continuous)
         return Button { onOpen(n) } label: {
-            ZStack(alignment: .bottomLeading) {
-                WeekDark.tile
-                WeekPhoto(url: photos[n.id])
-                LinearGradient(stops: [.init(color: .clear, location: 0.38),
-                                       .init(color: Color(red: 10 / 255, green: 8 / 255, blue: 7 / 255).opacity(0.5), location: 0.6),
-                                       .init(color: Color(red: 10 / 255, green: 8 / 255, blue: 7 / 255).opacity(0.94), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(n.title)
-                        .font(WeekType.serif(big ? 20 : 15))
-                        .tracking(-0.01 * (big ? 20 : 15))
-                        .foregroundColor(.white)
-                        .lineLimit(3)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 6) {
-                        WeekFace(name: n.isMine ? meName : n.ownerName, id: n.isMine ? nil : n.ownerId, size: 18,
-                                 ring: Color.black.opacity(0.25), ringWidth: 1.5)
-                        Text(WeekendRecap.tileMeta(n)).font(WeekType.mono(10.5)).foregroundColor(.white.opacity(0.92))
-                            .lineLimit(1)
+            Group {
+                if typeSize.isAccessibilitySize {
+                    // As tall as its words need, with the photo above them.
+                    tileWords(n, big: big)
+                        .padding(.top, 70)
+                        .frame(maxWidth: .infinity, minHeight: 200, alignment: .bottomLeading)
+                        .background { tileArt(n) }
+                } else {
+                    ZStack(alignment: .bottomLeading) {
+                        tileArt(n)
+                        tileWords(n, big: big)
                     }
                 }
-                .shadow(color: Color(red: 8 / 255, green: 6 / 255, blue: 5 / 255).opacity(0.6), radius: 4, y: 1)
-                .padding(.leading, big ? 14 : 12).padding(.trailing, 10).padding(.bottom, big ? 14 : 11)
             }
             .clipShape(shape)
             .contentShape(shape)
         }
         .buttonStyle(WeekPressStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(WeekendRecap.tileLabel(n))
+        .accessibilityLabel(WeekRecap.tileLabel(n))
         .accessibilityHint("Opens the night")
     }
 
+    private func tileArt(_ n: WeekNight) -> some View {
+        // Larger words start higher up the photo, so the dark does too.
+        let dark: (clear: CGFloat, half: CGFloat, full: CGFloat) = typeSize.isAccessibilitySize ? (0.05, 0.3, 0.55) : (0.38, 0.6, 1)
+        return ZStack {
+            WeekDark.tile
+            WeekPhoto(url: photos[n.id])
+            LinearGradient(stops: [.init(color: .clear, location: dark.clear),
+                                   .init(color: Color(red: 10 / 255, green: 8 / 255, blue: 7 / 255).opacity(0.5), location: dark.half),
+                                   .init(color: Color(red: 10 / 255, green: 8 / 255, blue: 7 / 255).opacity(0.94), location: dark.full)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+    }
+
+    private func tileWords(_ n: WeekNight, big: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(n.title)
+                .font(WeekType.serif(big ? 20 : 15))
+                .tracking(-0.01 * (big ? 20 : 15))
+                .foregroundColor(.white)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                WeekFace(name: n.isMine ? meName : n.ownerName, id: n.isMine ? nil : n.ownerId, size: 18,
+                         ring: Color.black.opacity(0.25), ringWidth: 1.5)
+                Text(WeekRecap.tileMeta(n)).font(WeekType.mono(10.5)).foregroundColor(.white.opacity(0.92))
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+            }
+        }
+        .shadow(color: Color(red: 8 / 255, green: 6 / 255, blue: 5 / 255).opacity(0.6), radius: 4, y: 1)
+        .padding(.leading, big ? 14 : 12).padding(.trailing, 10).padding(.bottom, big ? 14 : 11)
+    }
+
     private var footer: some View {
-        HStack(spacing: 12) {
+        WeekType.row(typeSize, spacing: 12) {
             WeekFaceStack(names: recap.faces, size: 26, ring: WeekDark.ground)
             (Text(recap.footLead).fontWeight(.semibold).foregroundColor(WeekDark.text)
              + Text(recap.footRest).foregroundColor(WeekDark.label))
-                .font(WeekType.sans(13))
-                .lineLimit(2)
+                .scaledFont(size: 13)
+                .lineLimit(typeSize > .large ? nil : 2)
+                .fixedSize(horizontal: false, vertical: typeSize > .large)
                 .frame(maxWidth: .infinity, alignment: .leading)
             WeekPill(title: recap.allLabel, fill: Color.white.opacity(0.09), ink: WeekDark.text, action: onAll)
-                .accessibilityHint("Opens every night from last weekend")
+                .accessibilityHint("Opens every night from last week")
         }
         .padding(.top, 12).padding(.bottom, 12).padding(.leading, 18).padding(.trailing, 10)
     }
@@ -455,10 +543,11 @@ struct WeekLeadRow: View {
     /// One picture of this place, in place of the two thumbnails.
     var place: WeekPlace? = nil
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 14) {
+            WeekType.row(typeSize, spacing: 14) {
                 Group {
                     if let place {
                         PlacePicture(name: place.name, area: place.area, coordinate: place.coordinate, photoURL: photos.first ?? nil)
@@ -476,16 +565,18 @@ struct WeekLeadRow: View {
                     Text(kicker).font(WeekType.mono(11.5)).foregroundColor(Facelift.Colors.textSecondary)
                     Text(title).font(WeekType.serif(21)).tracking(-0.015 * 21).foregroundColor(Facelift.Colors.text)
                         .padding(.top, 2)
-                    Text(line).font(WeekType.sans(13)).lineSpacing(2).foregroundColor(Facelift.Colors.textSecondary)
+                    Text(line).scaledFont(size: 13).lineSpacing(2).foregroundColor(Facelift.Colors.textSecondary)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(Facelift.Colors.textSecondary)
-                    .accessibilityHidden(true)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Facelift.Colors.textSecondary)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.top, 14).padding(.bottom, 14).padding(.leading, 14).padding(.trailing, 12)
             .weekCard(30)
@@ -498,7 +589,7 @@ struct WeekLeadRow: View {
     }
 
     private func thumb(_ url: String?) -> some View {
-        WeekPhoto(url: url)
+        WeekPhoto(url: url, tile: 52)
             .frame(width: 52, height: 52)
             .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
             .background(RoundedRectangle(cornerRadius: 17 + 2.5, style: .continuous).fill(Facelift.Colors.card).padding(-2.5))
@@ -543,7 +634,7 @@ struct WeekOnThisDayCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 6)
                     if let rank = WeekFeed.onThisDayRank(night) {
-                        Text(rank).font(WeekType.sans(12.5)).foregroundColor(WeekDark.body).padding(.top, 6)
+                        Text(rank).scaledFont(size: 12.5).foregroundColor(WeekDark.body).padding(.top, 6)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -687,7 +778,7 @@ struct WeekCaughtUp: View {
             Text(WeekCopy.caughtUpTitle).font(WeekType.serif(22)).foregroundColor(Facelift.Colors.text)
                 .padding(.top, 12)
                 .accessibilityAddTraits(.isHeader)
-            Text(WeekCopy.caughtUpLine).font(WeekType.sans(13.5)).foregroundColor(Facelift.Colors.textSecondary)
+            Text(WeekCopy.caughtUpLine).scaledFont(size: 13.5).foregroundColor(Facelift.Colors.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .tabSkyScrim()
@@ -696,7 +787,7 @@ struct WeekCaughtUp: View {
             Button(action: onExplore) {
                 HStack(spacing: 12) {
                     Image(systemName: "map").font(.system(size: 17, weight: .medium)).accessibilityHidden(true)
-                    Text(WeekCopy.browseExplore).font(WeekType.sans(15, .semibold))
+                    Text(WeekCopy.browseExplore).scaledFont(size: 15, weight: .semibold)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).accessibilityHidden(true)
@@ -751,8 +842,8 @@ final class WeekSeenStore {
 
 // MARK: - Your own nights
 
-/// Your own nights as the feed's week cards read them (the weekend recap, On this day). Read again
-/// on every load of the feed: kept from the first one, the recap still said "Out this weekend?" after
+/// Your own nights as the feed's week cards read them (the week's recap, On this day). Read again
+/// on every load of the feed: kept from the first one, the recap still asked if you were out after
 /// you added your night, and On this day offered a night you had deleted.
 @MainActor
 final class WeekOwnNights: ObservableObject {
@@ -765,10 +856,21 @@ final class WeekOwnNights: ObservableObject {
     var fetch: () async throws -> [SBNight] = { try await SupabaseAPI.shared.fetchMyNights() }
     var details: ([SBNight]) async -> [SBNight] = { await SupabaseAPI.shared.withCardDetails($0) }
 
+    /// The read `posts` came from. Nil after one that failed.
+    private var read: OwnNightsRead?
+
+    /// Coming back to the feed: nothing to ask for while the last answer still does.
+    func refreshIfNeeded(now: Date = Date(), calendar: Calendar = .current) async {
+        if loaded, let read, read.stillDoes(for: SupabaseAPI.shared.ownNightsRead(now: now, calendar: calendar)) { return }
+        await refresh(now: now, calendar: calendar)
+    }
+
     /// A failed read keeps what was there.
     func refresh(now: Date = Date(), calendar: Calendar = .current) async {
         latest += 1
         let turn = latest
+        let asking = SupabaseAPI.shared.ownNightsRead(now: now, calendar: calendar)
+        read = nil
         guard let rows = try? await fetch() else { return }
         // Your name and the photos, only for the nights a card can show: `fetchMyNights` has neither,
         // so On this day opened your night as "someone"'s, with no photos.
@@ -777,18 +879,24 @@ final class WeekOwnNights: ObservableObject {
         let byId = Dictionary(full.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         posts = rows.map { (byId[$0.id] ?? $0).toFeedPost(now: now) }
         loaded = true
+        // Missing a name or its photos, it's asked for again next time.
+        if full.allSatisfy({ $0.users != nil && $0.nightPhotos != nil }) { read = asking }
     }
 
     /// The photos' links signed again, for the ones that run out while the feed is open.
     func replacePhotoURLs(_ links: SignedPhotoLinks) { posts.replacePhotoURLs(links) }
 
+    /// Someone was blocked: their photos leave the nights you shared.
+    func removeFriendPhotos(addedBy blocked: Set<String>) {
+        if posts.hasFriendPhotos(addedBy: blocked) { posts.removeFriendPhotos(addedBy: blocked) }
+    }
+
     /// Whether a week card can show a night of this date: one from this day in an earlier year, or,
-    /// Monday to Wednesday, last weekend's.
+    /// Monday to Wednesday, last week's.
     static func isShown(_ nightDate: String, now: Date, calendar: Calendar) -> Bool {
         let day = String(nightDate.prefix(10)), today = WeekRhythm.dayString(now, calendar: calendar)
         if day < today, day.dropFirst(5) == today.dropFirst(5) { return true }
-        return WeekRhythm.lens(at: now, calendar: calendar) == .yourWeekend
-            && WeekRhythm.lastWeekend(before: now, calendar: calendar).contains(nightDate: day)
+        return WeekRhythm.recapWeek(at: now, calendar: calendar)?.contains(nightDate: day) ?? false
     }
 }
 

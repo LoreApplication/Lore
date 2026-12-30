@@ -17,6 +17,7 @@ A new Lore account starts empty, and scores don't show until 10 nights are ranke
    - fix a stop Lore isn't sure of in one tap: its top three places are on the card. A sure stop is only its name, time and photos. On both, **Change** has the other places, **Someone's place** (`DeepvisionConfig.defaultHousePartyLabel`) and **Search**. A stop with no bar or restaurant near it is a house party already, and a night of nothing else isn't suggested;
    - open a stop with **Change**: "Was it one of these?" with the places nearby as buttons, **Search** (the logging screen's place search), its time, the stop's take ("Same take as the night" unless you give it its own, for the one bad bar on a great night), and **Remove**;
    - **Add a place** that has no photo, with Log a night's own "Anywhere else?" sheet. It goes on the night at its time, opened so the time can be set;
+   - **"Anywhere in between?"**, a quiet dashed row in its place in the list, where 90 minutes or more pass between two stops (`nightGaps` in LoreCore; the two longest at most, never beside someone's place or into the morning after). It opens the same sheet with places near and between the two stops, and the place goes in at the middle of the gap. Its x puts it away for that night, and it goes once a place is added there;
    - keep the night to yourself with **Only me**;
    - choose the photos: every photo starts checked; **Choose** (or tapping a pin) opens them full screen, each with a check to take it out;
    - **Keep and rank →**, or **Not a night out** (it isn't suggested again).
@@ -117,13 +118,13 @@ No new tables or columns. Kept nights go through `RankSession` and `AppModel.com
 
 ## Pushes and the feed
 
-Past nights behave like new ones: followers hear about them and see them in their feed. A run of them must not take over.
+Past nights behave like new ones: followers see them in their feed. From 1.1, logging a night, new or past, sends followers no push (tagged friends still get theirs). A run of them must not take over.
 
 **Feed (in the app).** The feed is newest saved first, so 20 past nights would be 20 in a row. `FeedPager` in `LoreCore` shows at most 2 in a row from one person while there are other people's nights to put between them, reading up to 3 pages at once to find some. No night is dropped. A night from another year shows its year.
 
 The ranked feed on the server (`ranked_feed`, #201) has the same limit (`feed_author_spread`, `feed_max_run`). It goes by when a night was saved, not its date, so it covers past nights too. The app doesn't call it yet, which is why the app spreads the feed itself.
 
-**Pushes (on the server).** The `push_nights` trigger asks for a push for every new night, and SQL decides who gets it, so the app can't batch them. `20261214154032_batch_past_night_pushes.sql` does:
+**Pushes (on the server).** This describes how it worked before 1.1. From 1.1, `20261229180000_only_push_when_something_to_do.sql` stops pushes for logging a night; the tag rules still apply. The `push_nights` trigger asks for a push for every new night, and SQL decides who gets it, so the app can't batch them. `20261214154032_batch_past_night_pushes.sql` does:
 - A night counts as past when its date is 3 or more days before the day it was saved.
 - A past night sends nothing if the same person saved another public night in the 6 hours before. So the first one is announced and the rest of the session is quiet.
 - Tags work the same way, for each friend tagged.

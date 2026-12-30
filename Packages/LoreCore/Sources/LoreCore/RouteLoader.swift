@@ -166,15 +166,50 @@ public enum RouteLoader {
                      head: head, opacity: ease(t / fade) * (1 - ease((t - leaves) / fade)))
     }
 
-    /// A unit point in a drawing `width` by `height`, inside the margin.
+    /// A unit point in a page's drawing `width` by `height`, inside the margin.
     public static func place(_ point: CGPoint, width: Double, height: Double) -> CGPoint {
-        CGPoint(x: margin + Double(point.x) * max(0, width - margin * 2),
-                y: margin + Double(point.y) * max(0, height - margin * 2))
+        RouteLoaderSize.page.place(point, width: width, height: height)
     }
 
     /// 0 to 1, starting and stopping gently.
     static func ease(_ x: Double) -> Double {
         let p = min(1, max(0, x))
         return p * p * (3 - 2 * p)
+    }
+}
+
+// MARK: - Its sizes
+
+/// The feed's drawing at the size of the wait: the same routes, colors, glow and travelling dot
+/// (Noah, Dec 29 2026: every loading animation is the one in the feed). Only its size changes.
+public struct RouteLoaderSize: Equatable, Sendable {
+    public let width, height, margin: Double
+    public let lineWidth, waitingDot, litDot, stopGlow, headDot, headGlow: Double
+    /// How fast it goes against the page's: a small wait is a short one.
+    public let speed: Double
+    /// How far in it starts, so a short wait isn't over before anything shows.
+    public let headStart: Double
+
+    /// A page's.
+    public static let page = RouteLoaderSize(
+        width: RouteLoader.width, height: RouteLoader.height, margin: RouteLoader.margin, lineWidth: RouteLoader.lineWidth,
+        waitingDot: RouteLoader.waitingDot, litDot: RouteLoader.litDot, stopGlow: RouteLoader.stopGlow,
+        headDot: RouteLoader.headDot, headGlow: RouteLoader.headGlow, speed: 1, headStart: 0)
+    /// On a line of its own: more of a list, a photo, a card.
+    public static let line = RouteLoaderSize(
+        width: 116, height: 46, margin: 8, lineWidth: 1.5, waitingDot: 1.9, litDot: 2.7, stopGlow: 7.5,
+        headDot: 2.4, headGlow: 9, speed: 1.3, headStart: 0.5)
+    /// Beside words, in a button or a search box: as tall as the system's spinner.
+    public static let inline = RouteLoaderSize(
+        width: 40, height: 20, margin: 3.5, lineWidth: 1.3, waitingDot: 1.3, litDot: 1.9, stopGlow: 4.5,
+        headDot: 1.8, headGlow: 5.5, speed: 1.6, headStart: 0.5)
+
+    /// The moment of the drawing `seconds` after the wait began.
+    public func time(_ seconds: Double) -> Double { headStart + max(0, seconds) * speed }
+
+    /// A unit point in this size, or in less room.
+    public func place(_ point: CGPoint, width: Double, height: Double) -> CGPoint {
+        CGPoint(x: margin + Double(point.x) * max(0, width - margin * 2),
+                y: margin + Double(point.y) * max(0, height - margin * 2))
     }
 }

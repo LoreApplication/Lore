@@ -5,8 +5,9 @@ import Foundation
 // "From contacts" on "Who was there?" lets someone add people they aren't connected with on
 // Lore yet. Each picked contact's numbers are matched with `match_contacts`, as Find Friends
 // does, and then:
-//   * on Lore: tagged on the night (see `nightTagNeedsFollow`), with Follow offered when you
-//     don't follow them yet;
+//   * on Lore, and you follow them: tagged on the night (see `nightTagNeedsFollow`);
+//   * on Lore, and you don't: asked first, with their photo, name and @username. Numbers on Lore
+//     aren't checked, so an account with your friend's number isn't always your friend;
 //   * not on Lore: their name goes in the typed person, and "Invite <Name> to Lore" is offered.
 // The numbers of the picked contacts are sent to be matched, and aren't stored. For someone not on
 // Lore, the night keeps the name and a keyed hash of the number (`pending_night_tags`).
@@ -23,6 +24,9 @@ public enum ContactPickOutcome: Equatable {
     /// On Lore: tagged on the night. `following` is false when you don't follow them yet, so
     /// their row offers Follow.
     case tag(SBFriend, following: Bool)
+    /// An account you don't follow has one of their numbers: not on the night until you say it's
+    /// them. If you don't, `name` goes on instead, like anyone not on Lore.
+    case confirm(SBFriend, name: String)
     /// On Lore, but tagging needs a follow first (only if `nightTagNeedsFollow`): their name
     /// goes in the typed person for now, and their row offers Follow.
     case follow(SBFriend, name: String)
@@ -36,9 +40,24 @@ public func contactPickOutcome(name: String, account: SBFriend?, followedIds: Se
                                tagNeedsFollow: Bool = nightTagNeedsFollow) -> ContactPickOutcome {
     guard let account else { return .invite(name: name) }
     let following = followedIds.contains(account.id)
-    if following || !tagNeedsFollow { return .tag(account, following: following) }
-    return .follow(account, name: name)
+    if following { return .tag(account, following: true) }
+    return tagNeedsFollow ? .follow(account, name: name) : .confirm(account, name: name)
 }
+
+/// The question over an account you don't follow that has a picked contact's number: "Is this Jo?".
+public func contactMatchTitle(_ name: String) -> String {
+    let n = singleSpaced(name)
+    return n.isEmpty ? "Is this them?" : "Is this \(n)?"
+}
+
+/// Who it is, beside their photo: "Jo Reyes · @jo_r has this number on Lore."
+public func contactMatchDetail(_ account: SBFriend) -> String {
+    let shown = singleSpaced(account.displayName ?? "")
+    return (shown.isEmpty ? "" : "\(shown) · ") + "@\(account.username) has this number on Lore."
+}
+
+public let contactMatchYes = "Yes, add them"
+public let contactMatchNo = "Someone else"
 
 /// The name a picked contact goes by on a night: their nickname, else their first name, else
 /// the first word of their full name, else "" (a card with only a number on it).
@@ -110,7 +129,7 @@ public func applyingContactPicks(_ outcomes: [ContactPickOutcome], person: Strin
     var person = person
     for outcome in outcomes {
         switch outcome {
-        case .tag: continue
+        case .tag, .confirm: continue
         case .follow(_, let name), .invite(let name):
             person = personAdding(name, typed: person, taggedNames: taggedNames)
         }

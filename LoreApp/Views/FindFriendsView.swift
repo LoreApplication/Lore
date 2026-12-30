@@ -16,6 +16,118 @@ private struct InviteNote {
     let blocking: Bool
 }
 
+/// One person in Find friends: avatar and name (they open the profile), the follow pill, and the
+/// "…" menu.
+///
+/// One line at normal text sizes. At accessibility sizes the pill and menu go under the person:
+/// beside them the name had about 100pt left, and broke mid-word ("Alexa" / "ndra").
+struct FindFriendRow<Menu: View>: View {
+    let user: SBProfile
+    let state: FollowState
+    var busy = false
+    let onFollow: () -> Void
+    @ViewBuilder var menu: () -> Menu
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var scaledAvatar: CGFloat = 38
+
+    private var name: String { user.displayName?.isEmpty == false ? user.displayName! : user.username }
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    ProfileLink(ref: FriendRef(user)) { largePerson }
+                    HStack(spacing: Theme.spaceMD) {
+                        FollowPill(state: state, busy: busy, name: name, action: onFollow)
+                        Spacer(minLength: 0)
+                        menu()
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: Theme.spaceMD) {
+                    // The avatar and name open their profile.
+                    ProfileLink(ref: FriendRef(user)) {
+                        HStack(spacing: Theme.spaceMD) {
+                            avatar(38)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(name)
+                                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                                Text("@\(user.username)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            }
+                        }
+                    }
+                    Spacer()
+                    FollowPill(state: state, busy: busy, name: name, action: onFollow)
+                    menu()
+                }
+            }
+        }
+        .padding(.vertical, Theme.spaceMD).padding(.horizontal, Theme.spaceLG)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+    }
+
+    private func avatar(_ size: CGFloat) -> some View {
+        AvatarView(url: user.avatarUrl, initial: String(user.username.prefix(1)).uppercased(),
+                   size: size, bg: personFaceColor(user.id))
+    }
+
+    /// The first of these whose width holds the name's longest word: avatar beside the name,
+    /// avatar above it, then above it in smaller text, for a very long word at the largest sizes.
+    private var largePerson: some View {
+        // Capped so the avatar doesn't crowd out the name at the largest sizes.
+        let face = avatar(min(scaledAvatar, 56))
+        let above = VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            face
+            UnbrokenName(name: name, username: user.username)
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.spaceMD) {
+                face
+                UnbrokenName(name: name, username: user.username)
+            }
+            above
+            above.dynamicTypeSize(...DynamicTypeSize.accessibility3)
+            above.dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            above.dynamicTypeSize(...DynamicTypeSize.xLarge)
+        }
+        .multilineTextAlignment(.leading)
+    }
+}
+
+/// A name over its @username, wrapping between words. Its ideal width is the name's longest word,
+/// so a `ViewThatFits` around it passes over any width that would break one.
+private struct UnbrokenName: View {
+    let name: String
+    let username: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(TextBreaks.nameParts(name).enumerated()), id: \.offset) { _, part in
+                    Text(part).fixedSize().frame(height: 0).hidden()
+                }
+                Text(name)
+                    .foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+            }
+            .font(Theme.body.weight(.semibold))
+            // Wraps after "_" and "." with no hyphen, like `WrappingText`. Twelve letters in a row
+            // (not ten) stay together: they fit beside the avatar at the largest size.
+            Text(verbatim: TextBreaks.wrappable("@\(username)", longRun: 12))
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel("@\(username)")
+        }
+        // Never wider than the space offered: a word longer than the screen even in the smallest
+        // text breaks, rather than pushing the row off the screen. The ideal width is unchanged.
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 struct FindFriendsView: View {
     /// Starts contact sync on open, asking for access if it hasn't been asked yet
     /// ("Sync" on the empty feed). Otherwise the screen waits for Continue.
@@ -68,7 +180,7 @@ struct FindFriendsView: View {
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .onChange(of: query) { _, q in runSearch(q) }
-                    if loading { LoreSpinner().scaleEffect(0.7).padding(.trailing, 10) }
+                    if loading { ProgressView().scaleEffect(0.7).padding(.trailing, 10) }
                 }
                 .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceMD).padding(.bottom, Theme.spaceMD)
 
@@ -159,7 +271,7 @@ struct FindFriendsView: View {
             Text("SUGGESTED FROM CONTACTS")
                 .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
             Spacer()
-            if syncing { LoreSpinner().scaleEffect(0.6) }
+            if syncing { ProgressView().scaleEffect(0.6) }
         }
         .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceXS)
 
@@ -271,16 +383,11 @@ struct FindFriendsView: View {
                         .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .frame(width: 38, height: 38)
                         .background(Theme.accentWash).clipShape(Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(canText ? "Text an invite" : "Share your invite")
-                            .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
-                        if let code = inviteCode {
-                            Text("Invite code \(code)")
-                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        }
-                    }
+                    // No code here: it travels in the link, and nobody types one.
+                    Text(canText ? "Text an invite" : "Share your invite")
+                        .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
                     Spacer()
-                    if inviteBusy == Self.anyoneRow { LoreSpinner().scaleEffect(0.6) }
+                    if inviteBusy == Self.anyoneRow { ProgressView().scaleEffect(0.6) }
                 }
                 .contentShape(Rectangle())
             }
@@ -315,7 +422,7 @@ struct FindFriendsView: View {
                 }
                 Spacer()
                 if inviteBusy == contact.id {
-                    LoreSpinner().scaleEffect(0.6)
+                    ProgressView().scaleEffect(0.6)
                 } else {
                     Button(action: { invite(contact) }) {
                         Text(done ? "Invited" : "Invite")
@@ -346,29 +453,11 @@ struct FindFriendsView: View {
 
     // MARK: Row
 
-    @ViewBuilder
     private func row(_ user: SBProfile) -> some View {
-        HStack(spacing: Theme.spaceMD) {
-            // The avatar and name open their profile.
-            ProfileLink(ref: FriendRef(user)) {
-                HStack(spacing: Theme.spaceMD) {
-                    AvatarView(url: user.avatarUrl,
-                               initial: String(user.username.prefix(1)).uppercased(),
-                               size: 38, bg: personFaceColor(user.id))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
-                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                        Text("@\(user.username)").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    }
-                }
-            }
-            Spacer()
-            FollowPill(state: state(for: user.id), busy: followBusy.contains(user.id),
-                       name: user.displayName?.isEmpty == false ? user.displayName : user.username) { toggleFollow(user) }
+        FindFriendRow(user: user, state: state(for: user.id), busy: followBusy.contains(user.id),
+                      onFollow: { toggleFollow(user) }) {
             ModerationMenu(target: .user(id: user.id, name: user.username), circled: false)
         }
-        .padding(.vertical, Theme.spaceMD).padding(.horizontal, Theme.spaceLG)
-        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
     }
 
     // MARK: Actions

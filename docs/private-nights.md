@@ -21,7 +21,7 @@ A night can be switched to **Only me**. Then only its owner can see it, and ever
 
 ## What the app does
 
-**Where it is.** One toggle, "Only me": in the ••• on your own night (feed card and page, night page, your nights) and on Edit night. While logging, one switch under the stops. Off, and shared, by default. It comes with a line saying nobody else sees the night, not even friends tagged on it.
+**Where it is.** One toggle, "Only me": in the ••• on your own night (feed card and page, night page, your nights) and on Edit night. While logging, one switch under the stops, there from the start. Off, and shared, by default. The line beside it says who can see the night the way the switch is now. Your night's page has the same line, and a tap on it asks to switch. The rules behind the words: [who-can-see-what.md](who-can-see-what.md).
 
 **Before it switches** it asks once. Going private names the friends tagged, and says when friends' takes or photos are on it. Going shared says who will see it. Offline, it says the same without names.
 
@@ -41,6 +41,10 @@ A night can be switched to **Only me**. Then only its owner can see it, and ever
 **Yours to see, not to send.** Your own counts, ranks, Year in review, Hall of Fame, On this day, place pages and Explore still have it. The weekly recap shows it to you and leaves it out of the image it shares. It is never in a plan, in an invite's text, in Activity's prompts, or in the crowd data about places.
 
 Taking someone off a private night waits until it is shared again: Edit night shows its people, but doesn't open them.
+
+Making a night Only me never waits: it works while Lore is still showing the nights kept on the phone
+from last time (every other change to a night waits for the server's library first). It writes only
+that night's `visibility`, so nothing older on the phone can go over what the server has.
 
 ## What each person sees for a private night
 
@@ -78,7 +82,7 @@ The child-table rules use one helper, `lore_private.night_hidden_from_caller(nig
 ## Known limits
 
 - **Public photo links.** `night-cards` is private; `night-photos` is still a public bucket until `20261217220000_night_photos_bucket_private.sql` is applied. Until then, anyone who already has a file's `/object/public/…` link can still open it, private night or not, because public links skip row level security. The fix is the existing manual step in `docs/security-rls.md`: make `night-photos` private once the app uses signed links.
-- **Pushes before the switch.** `push-notify` asks who to notify 8 seconds after a night is saved, and straight away after a tag is saved. A night that is saved public and then switched to private may already have gone to followers as "logged a night", with its title. Its tags will already have gone to the tagged friends as "tagged you". Choosing Only me while logging avoids both: the night's first save is private.
+- **Pushes before the switch.** From 1.1, saving a night sends no push to followers. `push-notify` asks who to notify straight away after a tag is saved. If a night is saved public and then switched to private, its tags will already have gone to the tagged friends as "tagged you". Choosing Only me while logging avoids that: the night's first save is private.
 - **Likes and comments left before the switch.** While the night is private, their authors can't see them, so they can't remove them either. They reappear, removable again, if the night goes public. The owner can still delete comments on their night.
 - **A gap in the ranks.** `rank_index` counts your private nights. If your #1 is private, a follower's best night of yours reads "#2". They can tell a night is missing, not which.
 - **Places you confirmed.** The answers behind "Places you confirm or change" (`deepvision_feedback`) are never sent for a night saved as Only me. For a night switched later, the ones sent when it was saved stay.

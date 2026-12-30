@@ -74,12 +74,43 @@ final class OnThisDayPushTests: XCTestCase {
         XCTAssertTrue(LocalPushLog.fired(now: later, defaults: defaults).contains { $0.kind == .onThisDay })
     }
 
-    func testNightsAreKeptOnThePhoneAndTheSwitchDefaultsOn() {
+    func testNightsAreKeptOnThePhone() {
         OnThisDayScheduler.saveNights([night], defaults: defaults)
         XCTAssertEqual(OnThisDayScheduler.loadNights(defaults), [night])
-        XCTAssertTrue(OnThisDayPreference.isOn(defaults))
-        OnThisDayPreference.set(false, defaults: defaults)
-        XCTAssertFalse(OnThisDayPreference.isOn(defaults))
+    }
+
+    func testRefreshTakesOutAPendingOnThisDayNoteAndSetsNone() async throws {
+        var root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
+        root.deleteLastPathComponent()
+        root.deleteLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("LoreApp/OnThisDayPush.swift"), encoding: .utf8)
+        XCTAssertTrue(source.contains("removePendingNotificationRequests(withIdentifiers: [identifier])"))
+        XCTAssertFalse(source.contains("center.add"))
+        await OnThisDayScheduler.refresh(nights: [night], now: Date(), defaults: defaults)
+        let pending = await UNUserNotificationCenter.current().pendingNotificationRequests()
+        XCTAssertFalse(pending.contains { $0.identifier == OnThisDayScheduler.identifier })
+    }
+
+    func testSettingsCopyDoesNotPromiseFriendNightPushes() throws {
+        var root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
+        root.deleteLastPathComponent()
+        root.deleteLastPathComponent()
+        let settings = try String(contentsOf: root.appendingPathComponent("LoreApp/Views/SettingsView.swift"), encoding: .utf8)
+        XCTAssertTrue(settings.contains("Hear when someone follows you, tags you, or ranks a night you were on."))
+        XCTAssertFalse(settings.contains("when friends log nights"))
+    }
+
+    func testSettingsHasNoOnThisDaySwitchOrFooter() throws {
+        var root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
+        root.deleteLastPathComponent()
+        root.deleteLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("LoreApp/Views/SettingsView.swift"), encoding: .utf8)
+        let settings = source.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
+        XCTAssertFalse(settings.localizedCaseInsensitiveContains("On this day"))
+        XCTAssertFalse(settings.contains("onThisDay"))
+        XCTAssertFalse(settings.contains("OnThisDay"))
+        XCTAssertTrue(settings.contains("photoNudgesToggle"))
+        XCTAssertTrue(settings.contains("EveningNudgeCopy.settingsFooter"))
     }
 
     @MainActor

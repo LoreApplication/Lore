@@ -236,6 +236,8 @@ final class AddedNightPresenter: ObservableObject {
     @Published private(set) var lastNightId: String?
 
     private var working = false
+    /// A claimed night is loading, or waits for its turn on screen.
+    private(set) var isOpening = false
 
     /// The morning after: a friend already built last night with you on it, so theirs opens in place
     /// of the draft of your own. False: nobody did, and the morning goes on as usual. `asked` runs
@@ -279,6 +281,8 @@ final class AddedNightPresenter: ObservableObject {
 
     /// An invite link's night was just claimed.
     func claimed(nightId: String?, notice: String?) async {
+        isOpening = true
+        defer { isOpening = false }
         let night: AddedNight?
         if let nightId { night = await load(nightId) } else { night = nil }
         guard let night else {
@@ -313,6 +317,8 @@ struct AddedNightSheet: View {
     var isLastNight = false
     var takes: NightTakesService = .live
     var meId: () -> String? = { SupabaseAPI.shared.userId }
+    /// Your photos from the night. Nil: looked for here. Tests and screenshots pass their own.
+    var side: NightAddModel?
     let onAddYours: () -> Void
     let onLater: () -> Void
     /// The photos' links signed again while the sheet is up: they were made when the night loaded,
@@ -342,9 +348,12 @@ struct AddedNightSheet: View {
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.spaceXS)
+                OnFriendsNightLine(owner: night.ownerName) { confirmLeave = true }
+                    .padding(.top, Theme.spaceMD)
                 // One tap and your take is on the night. "Add your side" below is still your own copy.
                 NightTakesPanel(nightId: night.nightId, role: .onNight,
-                                hasRanked: RankedCopies.copy(of: night.nightId) != nil, topPadding: Theme.spaceLG,
+                                hasRanked: YourSide.isRanked(copy: RankedCopies.copy(of: night.nightId), in: MyNightsSnapshot.shared.db),
+                                topPadding: Theme.spaceLG,
                                 service: takes, meId: meId, onTake: { took = true })
                 if !night.stops.isEmpty {
                     ChipFlow {
@@ -371,8 +380,10 @@ struct AddedNightSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
                     .padding(.top, Theme.spaceLG)
                 }
-                PrimaryButton(title: "Add your side", action: onAddYours)
+                SidePhotosTeaser(post: night.rankPost, model: side ?? NightAddFinder.shared.start(night.rankPost))
                     .padding(.top, Theme.spaceXL)
+                PrimaryButton(title: NightAskRules.wasThere, action: onAddYours)
+                    .padding(.top, Theme.spaceMD)
                 Button(action: onLater) {
                     Text(took ? "Done" : "Later")
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
@@ -450,7 +461,7 @@ private struct AddedNightModifier: ViewModifier {
             )) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text(OverlapUI.claimedNightMessage())
+                Text(OverlapUI.claimedNightMessage)
             }
     }
 
@@ -516,6 +527,7 @@ struct AddedNightShotScreen: View {
                 .sheet(isPresented: .constant(true)) {
                     AddedNightSheet(night: night, isLastNight: name.hasPrefix("added-last-night"),
                                     takes: NightTakeShotScreen.service(mine: nil), meId: { NightTakeShotScreen.me },
+                                    side: SidePhotosShotScreen.model(name == "added-night-noshots" ? "side-photos-ask" : "side-photos-found"),
                                     onAddYours: {}, onLater: {})
                 }
         }

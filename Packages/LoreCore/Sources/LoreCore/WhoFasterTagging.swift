@@ -4,7 +4,7 @@ import Foundation
 //
 // Three small speed-ups on "Who was there?", in the app's current look:
 //   * Contacts whose number matched a Lore account (`match_contacts`, the same check Find Friends
-//     uses) among the faces, read only when Lore already has Contacts access. One tap tags them;
+//     uses) among the faces with their @username, read only when Lore already has Contacts access. One tap tags them;
 //     Save writes the tag and the usual tag push goes out.
 //   * "Not on Lore yet": each person added who isn't on Lore gets a one-tap Text that opens
 //     Messages with their invite written (one message per person, each with their own link).

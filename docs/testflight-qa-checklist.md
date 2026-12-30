@@ -24,8 +24,10 @@ A manual pass on a real iPhone before each external TestFlight build and before 
     - an empty username ("Choose a username.")
     - a link with a wrong code, or a deleted account's code (sign-up still works; nobody is followed)
     - interrupting signup partway
+    - a friend's link to a night: the night opens right after the 18+ question, and the other steps start when you close it. Again with a night that was deleted or set to Only me: one line, then the steps
+    - "Who can follow you?" → **People you approve** in airplane mode: it says it isn't saved yet, on the page and then over the Feed, and saves by itself once you're back online (Settings → Who can see what shows Private account on)
 - [ ] **02 Profile.**
-  - Expected: display name, bio, taste tags and photo save and come back after relaunch. Username shows "Username can't be changed."
+  - Expected: display name, bio, taste tags and photo save and come back after relaunch. A new username is checked as you type; a friend's says it's taken, and after Save the new one shows on Profile and on nights Lore named after you. Before `20261229110000_change_username.sql` is applied the username only shows.
   - Also try:
     - a taken username at signup
     - long names and emoji
@@ -56,7 +58,7 @@ A manual pass on a real iPhone before each external TestFlight build and before 
   - Expected: "ranked #N of T" matches the night's place in Profile → Nights logged after a refresh, with no duplicate night. With scores hidden it shows "#N" and the band. With scores on, the score and the stop-average line show.
   - Also try: a new #1, a new last place, and a list of one or two.
 - [ ] **06 Tag friends.**
-  - Expected: only people you follow appear in **Tag friends on Lore**. The tag shows on the night. The tagged person gets "{username} tagged you in a night" only if they follow you and have notifications on.
+  - Expected: only people you follow appear in **Tag friends on Lore**. The tag shows on the night. The tagged person gets "{username} tagged you in a night" if they can open the night and have notifications on, even if they do not follow you. The night title is on that push only if they follow the night's creator.
   - Also try:
     - tagging the same person on the night and a stop (one notification)
     - a blocked person (not in the list)
@@ -96,7 +98,7 @@ A manual pass on a real iPhone before each external TestFlight build and before 
     - deleting while a photo is uploading
   - Run the leftover checks in [delete-account.md](delete-account.md).
 - [ ] **15 Notifications** (only once the push triggers are live; see [push-notifications.md](push-notifications.md)).
-  - Expected: after first run, a row under the finished night asks only when someone on Lore was added to it, and iOS's prompt comes only from the row's **Continue**. B gets "{A} logged a night" about 10 seconds after A logs one, and tapping it opens the Feed. Nothing arrives about people B doesn't follow.
+  - Expected: after first run, a row under the finished night asks only when someone on Lore was added to it, and iOS's prompt comes only from the row's **Continue**. B gets nothing when A logs a night (it shows in the feed). When A tags B on it, B gets "{A} tagged you in a night", and tapping it opens the night.
 - [ ] **16 Contacts and location.**
   - Expected: Find Friends → contacts → **Continue** asks for access, and shows matches or "None of your contacts are on Lore yet." Denied access shows the Settings path.
   - First run asks for While Using only, and never for motion. On While Using without iOS having offered Always, finishing a night's last page shows "Let the next one fill itself in" once ever; its one button, **Continue**, closes the flow and shows iOS's Always prompt, then motion's. Saying no to either is fine, and location isn't asked about again for 30 days. It never appears when location is Always or off, on New Year's, or on a night that had another ask. Nothing asks at sign-in. With a visit detected, the next morning's screen ("Good morning, …") offers to log last night. Everything works with location denied.

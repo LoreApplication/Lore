@@ -87,7 +87,25 @@ public enum NightTakes {
         return taggedIds.contains { $0.lowercased() == me } ? .onNight : .none
     }
 
+    /// Whether the others' takes show, and what is worked out from them (the night's favorite). On a
+    /// friend's night you were on they wait for yours: `given` is a take the server has, or your own
+    /// ranking of the night. `canAdd` is nil until the server has answered; false when it can't take one,
+    /// and then nothing is held back.
+    public static func areOpen(role: Role, given: Bool, canAdd: Bool?,
+                               wait: Bool = LaunchFlags.takesWaitForYours) -> Bool {
+        guard wait, role == .onNight, !given else { return true }
+        return canAdd == false
+    }
+
     // MARK: Words
+
+    /// "Sam and Ava ranked this night. Add your take to see theirs."
+    public static func waiting(_ names: [String]) -> String? {
+        let shown = names.count > 3 ? Array(names.prefix(2)) : names
+        return NightLink.list(NightLink.People(names: shown, others: names.count - shown.count)).map {
+            "\($0) ranked this night. Add your take to see theirs."
+        }
+    }
 
     public static let ask = "How was it?"
     public static let mineTitle = "Saved. Tap another to change it."

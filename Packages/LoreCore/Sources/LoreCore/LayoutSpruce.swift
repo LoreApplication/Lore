@@ -73,12 +73,15 @@ public struct NightDetailStop: Equatable {
     public let area: String?
     public let timeMinutes: Int?
     public let highlight: Bool
+    /// When it ended, on the night's last stop.
+    public let leftMinutes: Int?
 
-    public init(name: String, area: String?, timeMinutes: Int?, highlight: Bool) {
+    public init(name: String, area: String?, timeMinutes: Int?, highlight: Bool, leftMinutes: Int? = nil) {
         self.name = name
         self.area = area
         self.timeMinutes = timeMinutes
         self.highlight = highlight
+        self.leftMinutes = leftMinutes
     }
 }
 
@@ -143,7 +146,8 @@ public enum NightDetails {
     /// - where? is the neighbourhood most of the stops were in (the earlier one on a tie).
     /// - One stop: "the stop?" alone (no first, last, highlight or count).
     /// - made the night? is the starred stop, when there is one.
-    /// - out at? is the first time on the night; wrapped at? the last, when it's a later stop's.
+    /// - out at? is the first time on the night; wrapped at? when the last stop ended, or else its start
+    ///   when it's a later stop's.
     public static func rows(date: String, stops: [NightDetailStop],
                             locale: Locale = .current) -> [NightDetail] {
         var rows: [NightDetail] = []
@@ -166,7 +170,9 @@ public enum NightDetails {
         let timed = named.enumerated().compactMap { i, stop in stop.timeMinutes.map { (i, $0) } }
         if let first = timed.first {
             rows.append(NightDetail(kind: .outAt, answer: routeStartTime(first.1)))
-            if let last = timed.last, last.0 != first.0, last.1 != first.1 {
+            if let end = named.last, let left = NightEnd.kept(end.leftMinutes, after: end.timeMinutes) {
+                rows.append(NightDetail(kind: .wrappedAt, answer: routeStartTime(left)))
+            } else if let last = timed.last, last.0 != first.0, last.1 != first.1 {
                 rows.append(NightDetail(kind: .wrappedAt, answer: routeStartTime(last.1)))
             }
         }

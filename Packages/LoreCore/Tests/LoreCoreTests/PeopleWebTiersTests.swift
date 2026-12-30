@@ -154,32 +154,40 @@ final class PeopleWebTiersTests: XCTestCase {
         let l = PeopleWeb.layout(people: [row("Sam", 10), row("Ava", 3), row("Jake", 1), row("Dana", 0)],
                                  tier: .table, width: 345, pad: 16)
         XCTAssertEqual(l.nodes.map(\.id), ["u:sam", "u:ava", "u:jake"], "no one with no nights yet")
-        for n in l.nodes {
-            XCTAssertEqual(hypot(n.center.x - l.center.x, n.center.y - l.center.y), 66, accuracy: 0.001)
-            XCTAssertGreaterThanOrEqual(n.diameter, 34)
-            XCTAssertLessThanOrEqual(n.diameter, 50)
-        }
+        // More nights: nearer and bigger, each at their own distance.
+        XCTAssertEqual(l.nodes[0].center.distance(to: l.center), 64, accuracy: 0.001)
+        XCTAssertEqual(l.nodes[0].diameter, 50, accuracy: 0.001)
+        XCTAssertEqual(l.nodes[1].center.distance(to: l.center), 78, accuracy: 0.001)
+        XCTAssertEqual(l.nodes[2].center.distance(to: l.center), 82, accuracy: 0.001)
+        XCTAssertEqual(l.nodes[2].diameter, 35.6, accuracy: 0.001)
         XCTAssertEqual(l.nodes[0].angle, -60, accuracy: 0.001)
-        XCTAssertEqual(l.drawnHeight, 2 * (66 + 25 + 16), accuracy: 0.001)
+        XCTAssertEqual(l.drawnHeight, 2 * (84 + 17 + 16), accuracy: 0.001)
         XCTAssertEqual(PeopleWeb.drawnRings(.table), 0)
     }
 
-    func testYourOrbitIsOneRingFromTheTop() {
+    /// Noah, Dec 29: everyone was at one distance (128) whatever their nights.
+    func testYourOrbitPutsWhoYouGoOutWithMostClosest() {
         let people = (1...8).map { row("P\($0)", $0) }
         let l = PeopleWeb.layout(people: people, tier: .orbit, width: 377)
-        XCTAssertEqual(l.nodes.count, 8)
-        XCTAssertEqual(l.nodes[0].id, "u:p8", "closest first, at the top")
-        XCTAssertEqual(l.nodes[0].angle, -90, accuracy: 0.001)
+        XCTAssertEqual(l.nodes.map(\.id), (1...8).reversed().map { "u:p\($0)" })
+        XCTAssertEqual(l.nodes.map(\.ring), [.inner, .inner, .inner, .inner, .middle, .middle, .middle, .outer])
         for n in l.nodes {
-            XCTAssertEqual(hypot(n.center.x - l.center.x, n.center.y - l.center.y), 128, accuracy: 0.001)
-            XCTAssertLessThanOrEqual(n.diameter, 44)
-            XCTAssertGreaterThanOrEqual(n.diameter, 30)
+            XCTAssertEqual(n.center.distance(to: l.center), PeopleWeb.orbitRadii[n.ring.rawValue], accuracy: 0.001)
         }
-        XCTAssertEqual(PeopleWeb.drawnRings(.orbit), 1)
+        XCTAssertEqual(l.visibleRings, [0, 1, 2])
+        XCTAssertEqual(PeopleWeb.drawnRings(.orbit), 3)
         XCTAssertEqual(PeopleWeb.drawnRings(.sky), 3)
+        XCTAssertEqual(l.drawnHeight, 348, accuracy: 0.001, "as tall as it was")
         // Faces turn clockwise, 240 s a turn.
         let moved = l.turned(at: 60)
-        XCTAssertEqual(moved.nodes[0].angle, -90 + 90, accuracy: 0.001)
+        XCTAssertEqual(moved.nodes[0].angle, l.nodes[0].angle + 90, accuracy: 0.001)
+        // Too narrow for its size: smaller, never off the edges.
+        let narrow = PeopleWeb.layout(people: people, tier: .orbit, width: 280)
+        for n in narrow.nodes {
+            XCTAssertGreaterThanOrEqual(n.center.x - n.diameter / 2, 0)
+            XCTAssertLessThanOrEqual(n.center.x + n.diameter / 2, 280)
+        }
+        XCTAssertEqual(narrow.drawnHeight, 348, accuracy: 0.001)
     }
 
     func testYourSkyIsTodaysWeb() {
@@ -215,11 +223,11 @@ final class PeopleWebTiersTests: XCTestCase {
         XCTAssertEqual(m.joinedKeys, ["u:jake"])
     }
 
-    func testYourFirstRing() throws {
+    func testYourOrbitArrives() throws {
         let before = web([person("Sam", 10), person("Ava", 4), person("Jake", 3), person("Theo", 2)])
         let m = try XCTUnwrap(WebMoment.make(before: before, tonight: tonight(["Sam", "Ben"]), date: "2026-12-19", seen: 2))
         XCTAssertEqual(m.kind, .newTier(.orbit))
-        XCTAssertEqual(m.title, "Your first ring")
+        XCTAssertEqual(m.title, "It\u{2019}s an orbit now")
         XCTAssertEqual(m.subtitle, "Ben joined, and everyone found a place around you")
     }
 
@@ -270,11 +278,14 @@ final class PeopleWebTiersTests: XCTestCase {
     }
 
     func testSomeoneMovedCloserOnceThereAreRings() throws {
-        let before = web([person("Sam", 4), person("Ava", 3), person("Jake", 2), person("Theo", 1), person("Nina", 1)])
-        let m = try XCTUnwrap(WebMoment.make(before: before, tonight: tonight(["Sam"]), date: "2026-12-19", seen: 3))
+        // Ava has 2 of Sam's 5 nights, then 3 of 5.
+        let before = web([person("Sam", 5), person("Ava", 2), person("Jake", 2), person("Theo", 1), person("Nina", 1)])
+        let m = try XCTUnwrap(WebMoment.make(before: before, tonight: tonight(["Ava"]), date: "2026-12-19", seen: 3))
         XCTAssertEqual(m.kind, .movedCloser)
-        XCTAssertEqual(m.title, "Sam moved closer")
-        XCTAssertEqual(m.subtitle, "You and Sam: 5 nights")
+        XCTAssertEqual(m.title, "Ava moved closer")
+        XCTAssertEqual(m.subtitle, "You and Ava: 3 nights")
+        // Sam was closest already: there's nowhere nearer to go.
+        XCTAssertEqual(WebMoment.make(before: before, tonight: tonight(["Sam"]), date: "2026-12-19", seen: 3)?.kind, .same)
         // At a table there are no rings to move between: the same people again.
         let table = try XCTUnwrap(WebMoment.make(before: web([person("Sam", 1), person("Ava", 2)]), tonight: tonight(["Sam"]),
                                                  date: "2026-12-19", seen: 2))
@@ -380,16 +391,138 @@ final class PeopleWebTiersTests: XCTestCase {
         XCTAssertTrue(PeopleWeb.layout(people: [you], tier: .twoOfYou, width: 390).nodes.isEmpty, "never on your own")
     }
 
+    // MARK: People opens on the web (Noah and Ben, Dec 28)
+
+    /// Your own web always has someone on it: with only follows, they go round the sky's outer ring.
+    func testYourWebNeverDrawsYouAlone() {
+        let follows = [row("Dana", 0), row("Omar", 0)]
+        for tier in [WebTier.twoOfYou, .table, .orbit, .sky] {
+            let drawn = PeopleWeb.ownTier(tier, people: follows)
+            XCTAssertEqual(drawn, .sky)
+            XCTAssertEqual(PeopleWeb.layout(people: follows, tier: drawn, width: 377).nodes.count, 2)
+            XCTAssertEqual(PeopleWeb.ownTier(tier, people: follows + [row("Sam", 1)]), tier)
+            XCTAssertFalse(PeopleWeb.layout(people: follows + [row("Sam", 1)], tier: tier, width: 377).nodes.isEmpty)
+        }
+    }
+
+    func testTheSmallButtonSaysWhatItShows() {
+        XCTAssertEqual(PeopleWebCopy.switchTitle(showsList: false), "List")
+        XCTAssertEqual(PeopleWebCopy.switchTitle(showsList: true), "Web")
+        XCTAssertEqual(PeopleWebCopy.tierCaption(.twoOfYou), "", "one face has nothing to compare with")
+        XCTAssertEqual(PeopleWebCopy.tierCaption(.twoOfYou, privateCount: 2), "and 2 private")
+        XCTAssertEqual(PeopleWebCopy.tierCaption(.table, privateCount: 3), "closer means more nights together\nand 3 private")
+    }
+
     func testARingShowsOnlyWithSomeoneOnIt() {
         func rings(_ people: [PeopleRow], privateCount: Int = 0) -> [Int] {
             PeopleWeb.layout(people: people, privateCount: privateCount, width: 390).visibleRings
         }
         XCTAssertEqual(rings([]), [])
-        XCTAssertEqual(rings([row("Ava", 1)]), [2])
+        XCTAssertEqual(rings([row("Ava", 1)]), [0], "the only one is the closest")
         XCTAssertEqual(rings([row("Ava", 1), row("Sam", 6)]), [0, 2])
         XCTAssertEqual(rings([row("Ava", 1), row("Sam", 6), row("Jess", 3)]), [0, 1, 2])
         XCTAssertEqual(rings([row("Sam", 6)], privateCount: 2), [0, 2])
         XCTAssertEqual(PeopleWeb.layout(people: (0..<5).map { row("P\($0)", 2) }, tier: .orbit, width: 390).visibleRings, [0])
         XCTAssertEqual(PeopleWeb.layout(people: [row("Ava", 1), row("Sam", 2)], tier: .table, width: 390).visibleRings, [])
+    }
+
+    // MARK: Closer and bigger for more nights, at every size (Noah, Dec 29)
+
+    private func circles(_ l: PeopleWebLayout) -> [(id: String, center: CirclePoint, radius: Double)] {
+        l.nodes.map { ($0.id, $0.center, $0.diameter / 2) } + l.bubbles.map { ("bubble", $0.center, $0.diameter / 2) }
+    }
+
+    /// Nobody is nearer or bigger than someone with more nights; the same nights, the same size and
+    /// distance unless a full ring split them; nothing touches, still or at any moment of a turn.
+    func testMoreNightsIsNeverFartherNorSmallerAndNothingTouches() {
+        var seed: UInt64 = 29
+        func next(_ n: Int) -> Int {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Int((seed >> 33) % UInt64(n))
+        }
+        var groups: [(tier: WebTier, nights: [Int])] = [
+            (.table, [14, 1]), (.table, [2, 2, 2, 2]), (.table, [50, 1, 1, 1]), (.table, [1]), (.orbit, [1]),
+            (.orbit, [50, 1, 1, 1, 1]), (.orbit, Array(repeating: 1, count: 14)), (.orbit, [14, 9, 5, 4, 2, 2, 1, 1]),
+            (.sky, [50, 1, 1, 1]), (.sky, Array(repeating: 3, count: 15)), (.sky, Array(repeating: 1, count: 60)),
+            (.sky, [9] + Array(repeating: 8, count: 14)), (.sky, [0, 0, 0]),
+        ]
+        for i in 0..<240 {
+            let tier: WebTier = [.table, .orbit, .sky][i % 3]
+            let count = tier == .table ? 2 + next(3) : tier == .orbit ? 5 + next(10) : 1 + next(40)
+            let most = [2, 5, 12, 60][next(4)]
+            groups.append((tier, (0..<count).map { _ in tier == .sky ? next(most + 1) : 1 + next(most) }))
+        }
+        for (tier, nights) in groups {
+            let kinds: [PeopleRowKind] = [.lore, .lore, .privateAccount, .notOnLore]
+            let people = nights.enumerated().map { i, n in row("P\(i)", n, kind: n == 0 ? .lore : kinds[next(4)]) }
+            let count = Dictionary(uniqueKeysWithValues: people.map { ($0.id, $0.nightsTogether) })
+            let locked = Set(people.filter(\.isLocked).map(\.id))
+            let l = tier == .sky ? PeopleWeb.layout(people: people, privateCount: next(3), width: 377)
+                : PeopleWeb.layout(people: people, tier: tier, width: 377)
+            let context = "\(tier) \(nights)"
+            XCTAssertEqual(l.nodes.count + l.hiddenIds.count, people.count, context)
+            XCTAssertEqual(l.nodes.count, min(people.count, 15), "only the 16th on is behind More: \(context)")
+            for (a, b) in zip(l.nodes, l.nodes.dropFirst()) {
+                let da = a.center.distance(to: l.center), db = b.center.distance(to: l.center)
+                XCTAssertGreaterThanOrEqual(count[a.id]!, count[b.id]!, context)
+                XCTAssertLessThanOrEqual(da, db + 1e-6, context)
+                XCTAssertGreaterThanOrEqual(a.diameter, b.diameter - 1e-6, context)
+                if count[a.id] == count[b.id] {
+                    XCTAssertEqual(da, db, accuracy: 1e-6, "tied: \(context)")
+                    XCTAssertEqual(a.diameter, b.diameter, accuracy: 1e-6, "tied: \(context)")
+                }
+            }
+            if let far = l.nodes.last, count[far.id] == 0 {
+                XCTAssertEqual(far.ring, .outer)
+                XCTAssertEqual(far.diameter, PeopleWeb.noNightsDiameter * l.scale, accuracy: 1e-6)
+            }
+            // The rings drift past each other: a face meets its neighbours over many turns.
+            for t in [0] + (tier == .sky ? Array(stride(from: 13.0, through: 2600, by: 97)) : Array(stride(from: 15.0, through: 300, by: 45))) {
+                let now = l.turned(at: t)
+                let all = circles(now)
+                for (i, a) in all.enumerated() {
+                    // You, with the gradient ring 6 pt out.
+                    XCTAssertGreaterThan(a.center.distance(to: now.center), a.radius + 29 * l.scale + 6, "\(context) t=\(t)")
+                    for b in all[(i + 1)...] {
+                        XCTAssertGreaterThan(a.center.distance(to: b.center), a.radius + b.radius + 1, "\(context) t=\(t)")
+                    }
+                }
+                for n in now.nodes where t > 0 && locked.contains(n.id) {
+                    let lock = PeopleWeb.badgeCenter(center: n.center, diameter: n.diameter, scale: l.scale,
+                                                     webCenter: now.center, turning: true)
+                    for c in all where c.id != n.id {
+                        XCTAssertGreaterThan(lock.distance(to: c.center), PeopleWeb.badgeDiameter / 2 * l.scale + c.radius,
+                                             "a lock on a face: \(context) t=\(t)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testNoahsPeopleSpreadOutByNights() {
+        let l = PeopleWeb.layout(people: [row("Sam", 14), row("Ava", 9), row("Jo", 5), row("Mia", 4), row("Leo", 2),
+                                          row("Max", 2), row("Zoe", 1), row("Kai", 1)], tier: .orbit, width: 377)
+        XCTAssertEqual(l.nodes.map(\.ring), [.inner, .inner, .middle, .middle, .outer, .outer, .outer, .outer])
+        XCTAssertGreaterThan(l.nodes[0].diameter, l.nodes[1].diameter)
+        // Every name shows, and none runs into the ring round you.
+        let names = l.nodes.map { PeopleLabelInput(id: $0.id, width: 45, height: 15) }
+        let spots = PeopleWebLabels.place(names, on: l, locked: [], turning: false, height: l.drawnHeight)
+        for (n, name) in zip(l.nodes, names) {
+            guard let spot = spots[n.id], !spot.hidden else { XCTFail("no room for \(n.id)"); continue }
+            let box = PeopleWebLabels.rect(for: name, side: spot.side, center: n.center, diameter: n.diameter,
+                                           scale: l.scale, hasBadge: false).0
+            XCTAssertFalse(box.touches(l.center, radius: 29 + 6), n.id)
+        }
+    }
+
+    func testAZeroOrBadWidthIsSafeAtEverySize() {
+        let people = [row("Sam", 9), row("Ava", 2), row("Jo", 1), row("Mia", 1), row("Leo", 1)]
+        for tier in WebTier.allCases {
+            for width in [0.0, -4, .nan, .infinity] {
+                let l = PeopleWeb.layout(people: people, tier: tier, width: width).turned(at: 20)
+                XCTAssertTrue(l.nodes.allSatisfy { $0.center.x.isFinite && $0.center.y.isFinite && $0.diameter.isFinite })
+                XCTAssertTrue(l.drawnHeight.isFinite)
+            }
+        }
     }
 }

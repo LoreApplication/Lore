@@ -189,6 +189,82 @@ struct TimeStepper: View {
     }
 }
 
+/// Under the time of the night's last stop: "Left around 1:30 AM", or a quiet "Add when you left". A tap
+/// opens the system's time picker, which can also take it off.
+struct StopLeftRow: View {
+    @Binding var left: Int?
+    /// When the stop started: leaving is after it.
+    let start: Int
+    var stopName: String = ""
+    @State private var picking = false
+    @State private var picked = Date()
+    /// What the picker opened on. Closing it on that adds nothing, unless it's closed with Done.
+    @State private var opened = 0
+    @State private var done = false
+
+    private var shown: Int? { NightEnd.kept(left, after: start) }
+    private var choice: Int? { NightEnd.kept(NightTrackClock.minutes(picked), after: start) }
+
+    var body: some View {
+        Button(action: open) {
+            Text(shown.map(NightEnd.line) ?? NightEnd.add)
+                .font(Theme.caption).fontWeight(shown == nil ? .regular : .semibold)
+                .foregroundColor(shown == nil ? Theme.textSecondary : Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .minTapTarget(alignment: .leading)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel((shown.map(NightEnd.line) ?? NightEnd.add) + (stopName.isEmpty ? "" : ", \(stopName)"))
+        .accessibilityHint("Opens a time picker")
+        .accessibilityIdentifier("stop.left")
+        .popover(isPresented: $picking) { picker }
+        .onChange(of: picking) { _, open in
+            guard !open, done || NightTrackClock.minutes(picked) != opened, let choice else { return }
+            left = choice
+        }
+    }
+
+    private var picker: some View {
+        VStack(spacing: 0) {
+            DatePicker("When you left", selection: $picked, displayedComponents: .hourAndMinute)
+                .datePickerStyle(.wheel)
+                .labelsHidden()
+            if choice == nil {
+                Text(NightEnd.tooEarly).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+            HStack {
+                if shown != nil {
+                    Button("Clear", action: clear).foregroundColor(Theme.textSecondary)
+                        .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
+                }
+                Spacer(minLength: Theme.spaceMD)
+                Button("Done") { done = true; picking = false }
+                    .fontWeight(.semibold).foregroundColor(Theme.accent)
+                    .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
+                    .disabled(choice == nil)
+            }
+            .font(Theme.body)
+            .padding(.horizontal, Theme.spaceSM)
+        }
+        .padding(Theme.spaceSM)
+        .presentationCompactAdaptation(.popover)
+    }
+
+    private func open() {
+        opened = shown ?? steppedTime(start, by: 60)
+        picked = NightTrackClock.date(opened)
+        done = false
+        picking = true
+    }
+
+    private func clear() {
+        left = nil
+        // Closing the picker sets nothing now.
+        opened = NightTrackClock.minutes(picked)
+        picking = false
+    }
+}
+
 /// A time of day for the system's picker, on a day with no clock change.
 enum NightTrackClock {
     static func date(_ minutes: Int) -> Date {

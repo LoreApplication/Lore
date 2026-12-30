@@ -54,7 +54,7 @@ public struct PlaceRef: Equatable, Hashable, Identifiable, Sendable {
 // MARK: - Nights
 
 /// One stop of a night, as matching needs it.
-public struct PlaceStop: Equatable, Sendable {
+public struct PlaceStop: Equatable, Codable, Sendable {
     public let stopId: String?
     /// Its place in the night.
     public let order: Int
@@ -88,8 +88,8 @@ public struct PlaceStop: Equatable, Sendable {
 }
 
 /// A night, yours or a friend's.
-public struct PlaceNight: Equatable, Identifiable, Sendable {
-    public struct Owner: Equatable, Sendable {
+public struct PlaceNight: Equatable, Codable, Identifiable, Sendable {
+    public struct Owner: Equatable, Codable, Sendable {
         public let id: String
         public let name: String
         public let photoURL: String?
@@ -338,7 +338,7 @@ public enum PlacePhotos {
             for row in (rowsByNight[night] ?? []).reversed() {
                 let isHere = row.stopId.map { here.contains($0.lowercased()) } ?? visit.night.isOneStop
                 guard isHere, !row.url.isEmpty, seen.insert(row.url).inserted else { continue }
-                out.append(PlacePhoto(url: row.url, ownerId: visit.night.owner?.id))
+                out.append(PlacePhoto(url: row.url, ownerId: StorageObjectRef.nightPhotoAdder(row.url) ?? visit.night.owner?.id))
             }
         }
         return out

@@ -285,6 +285,8 @@ public struct SuggestedStop: Equatable, Identifiable, Sendable {
     /// When the calendar says the plan was over. Nil for photos only. It says which photos were
     /// taken there (`LooseNightPhotos`), never how long the stay was.
     var plannedUntil: Date? = nil
+    /// When the calendar has it ending, as written. Nil for photos only.
+    var planEndsAt: Date? = nil
 }
 
 // MARK: - What happened to each photo
@@ -535,6 +537,7 @@ public func findNights(photos: [ImportPhoto], events: [ImportEvent], excludedDat
                                  latitude: e.spot?.latitude, longitude: e.spot?.longitude,
                                  near: there ?? usual, timeZone: calendar.timeZone)
         stop.plannedUntil = max(e.endsAt, e.startsAt.addingTimeInterval(LooseNightPhotos.leastPlan))
+        stop.planEndsAt = e.endsAt
         stops[n] = adding(stop, to: stops[n] ?? tooFew[n] ?? [], config: config)
     }
 
@@ -1171,6 +1174,7 @@ func adding(_ event: SuggestedStop, to stops: [SuggestedStop], config: NightImpo
         next[i].near = event.near
         next[i].eventTitle = event.eventTitle
         next[i].plannedUntil = event.plannedUntil
+        next[i].planEndsAt = event.planEndsAt
     } else {
         next.append(event)
     }
@@ -1213,6 +1217,9 @@ public struct MatchedStop: Equatable, Identifiable, Sendable {
     /// When its last photo was taken, or the plan was over: which loose photos are its own
     /// (`LooseNightPhotos`). Never shown.
     public var endsAt: Date?
+    /// When the person left: from its last photo or the plan's end (`NightEnd.moment`), or as they set
+    /// it. Only the night's last stop shows it. Nil: not known, or taken off.
+    public var leftAt: Date?
     /// The person picked the place themselves, so there's nothing left to be unsure of.
     public private(set) var pickedByHand = false
 
@@ -1346,6 +1353,7 @@ public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace], history:
     match.friendTags = Deepvision.tagSuggestions(signals, place: best.name)
     match.onlyYours = onlyYours
     match.endsAt = [stop.departedAt, stop.plannedUntil].compactMap { $0 }.max()
+    match.leftAt = NightEnd.moment(lastSeen: [stop.departedAt, stop.planEndsAt].compactMap { $0 }.max(), arrived: stop.arrivedAt)
     return match
 }
 
@@ -1467,6 +1475,8 @@ public func mergingSamePlace(_ stops: [MatchedStop], config: NightImportConfig =
             // An event has no photos to say where it was: the photos that join it do.
             out[i].photoSpot = out[i].photoSpot ?? s.photoSpot
             out[i].endsAt = [out[i].endsAt, s.endsAt, s.arrivedAt].compactMap { $0 }.max()
+            out[i].leftAt = NightEnd.moment(lastSeen: [out[i].leftAt, s.leftAt, s.arrivedAt].compactMap { $0 }.max(),
+                                            arrived: out[i].arrivedAt)
             var others = out[i].alternatives + s.alternatives
             // The surer of the two guesses speaks for the place, with its own pin, so the guess is
             // still the one marked among its choices.

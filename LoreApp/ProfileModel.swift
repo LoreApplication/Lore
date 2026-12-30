@@ -14,7 +14,10 @@ final class ProfileModel: ObservableObject {
     @Published var bio = ""
     @Published var avatarUrl: String? = nil {
         // Profile v2: "You" in someone else's circle shows your current photo.
-        didSet { if LaunchFlags.profileV2 { MyNightsSnapshot.shared.avatarURL = avatarUrl } }
+        didSet {
+            if LaunchFlags.profileV2 { MyNightsSnapshot.shared.avatarURL = avatarUrl }
+            if loaded { OwnPhoto.shared.learned(avatarUrl, owner: SupabaseAPI.shared.userId) }
+        }
     }
     @Published var tasteTags: [String] = []
     /// True once the server has answered. Until then the fields are blanks, not the profile.
@@ -51,6 +54,15 @@ final class ProfileModel: ObservableObject {
             return
         }
         #endif
+        let owner = SupabaseAPI.shared.userId
+        // Last time's, until the server's is in. `loaded` stays false, so Save still waits for that.
+        if editStart == nil, currentEditFields == EditFields(displayName: "", bio: "", tasteTags: [], avatarUrl: nil),
+           let saved = OfflineCopies.load(SavedProfile.self, .profile) {
+            displayName = saved.displayName
+            bio = saved.bio
+            tasteTags = saved.tasteTags
+            avatarUrl = saved.avatarUrl
+        }
         let photoBefore = avatarUrl
         do {
             let row = try await SupabaseAPI.shared.fetchMyProfile()
@@ -70,8 +82,10 @@ final class ProfileModel: ObservableObject {
                 if avatarUrl == photoBefore, editUploadedAvatar == nil, editRemovedAvatar == nil { avatarUrl = server.avatarUrl }
                 // Cancel goes back to the loaded profile, not the blanks the sheet opened with.
                 if start != nil { editStart = server }
+                keep(server, owner: owner)
             }
             loaded = true
+            OwnPhoto.shared.learned(avatarUrl, owner: owner)
         } catch {
             // Fields stay as they are; `loaded` stays false so Save refuses and the next load retries.
         }
@@ -102,8 +116,15 @@ final class ProfileModel: ObservableObject {
             }
             displayName = name
             bio = about
+            keep(currentEditFields, owner: SupabaseAPI.shared.userId)
             return nil
         } catch { return Self.saveErrorMessage(error) }
+    }
+
+    /// For the next time Lore opens without a connection.
+    private func keep(_ f: EditFields, owner: String?) {
+        OfflineCopies.save(SavedProfile(displayName: f.displayName, bio: f.bio, avatarUrl: f.avatarUrl, tasteTags: f.tasteTags),
+                           .profile, owner: owner)
     }
 
     func uploadAvatar(_ image: UIImage) async -> String? {
@@ -112,6 +133,7 @@ final class ProfileModel: ObservableObject {
             // Edit profile closed while this uploaded: don't change the photo behind it.
             guard !Task.isCancelled else { return nil }
             avatarUrl = url
+            OwnPhoto.shared.drop()
             if editStart != nil { editUploadedAvatar = url }
             editRemovedAvatar = nil
             return nil
@@ -144,6 +166,15 @@ final class ProfileModel: ObservableObject {
         editUploadedAvatar = nil
         editRemovedAvatar = saved
         avatarUrl = nil
+        OwnPhoto.shared.drop()
+    }
+
+    /// The photo on this phone that shows in place of the saved one: just picked, or from sign-up.
+    var photoOnPhone: UIImage? { pendingAvatar ?? OwnPhoto.shared.image }
+
+    /// The photo from sign-up or a night's page reached the server.
+    func ownPhotoArrived(_ url: String?) {
+        if !avatarHasPhoto(avatarUrl), avatarHasPhoto(url) { avatarUrl = url }
     }
 
     var currentEditFields: EditFields {
@@ -182,14 +213,7 @@ final class ProfileModel: ObservableObject {
     /// The avatar's upload, shared by Edit profile and Change photo: the photo is shrunk, sent
     /// to Storage, and its public URL comes back.
     private func uploadedAvatarURL(_ image: UIImage) async -> Result<String, AvatarProblem> {
-        // Avatars show at 100 pt at most, so 1024 px is plenty. Full-size phone photos made
-        // 5–12 MB uploads and downloads for a thumbnail.
-        // Off the main thread: a full-size photo takes long enough to freeze the sheet.
-        let maxPixels = SupabaseAPI.avatarMaxPixels
-        let encoded = await Task.detached(priority: .userInitiated) {
-            image.preparedForUpload(maxPixels: maxPixels).jpegData(compressionQuality: 0.8)
-        }.value
-        guard let data = encoded else {
+        guard let data = await image.avatarJPEG() else {
             ErrorReporter.shared.report(message: "Avatar JPEG encoding returned no data", source: "profile.avatar_encode")
             return .failure(AvatarProblem(message: "Couldn't process image."))
         }
@@ -261,6 +285,7 @@ final class ProfileModel: ObservableObject {
     private func applyAvatarChange(_ image: UIImage, after earlier: Task<Void, Never>?) async {
         let token = avatarChanges.begin()
         pendingAvatar = image
+        OwnPhoto.shared.drop()
         avatarChangeError = nil
         await earlier?.value
         let previous = avatarUrl

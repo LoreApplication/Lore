@@ -135,7 +135,7 @@ enum LNHaptics {
     }
 
     static func selection() {
-        MainActor.assumeIsolated { FaceliftHaptics.play(.tab) }
+        MainActor.assumeIsolated { FaceliftHaptics.selection() }
     }
 }
 
@@ -247,13 +247,10 @@ struct LNPressStyle: ButtonStyle {
     var scale: CGFloat = 0.97
     /// Told as a finger lands on it and as it leaves.
     var onPress: ((Bool) -> Void)? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
-            .opacity(configuration.isPressed && reduceMotion && scale < 1 ? 0.7 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .pressFeel(configuration.isPressed, scale: scale)
             .onChange(of: configuration.isPressed) { _, down in onPress?(down) }
     }
 }
@@ -293,8 +290,11 @@ struct LNScreen<Content: View, Actions: View>: View {
                         .padding(.horizontal, LN.edge)
                         .padding(.top, actionsTop)
                         .padding(.bottom, actionsBottom)
+                        .transition(.opacity)
                 }
             }
+            // It fades with the keyboard, rather than blinking out and back.
+            .animation(MotionEnv.still ? nil : Facelift.Motion.quick, value: keyboardUp)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                 if hidesActionsWithKeyboard { keyboardUp = true }
             }
@@ -686,102 +686,6 @@ struct StarField: View {
     }
 }
 
-/// The night sky behind the night's name on the reveal (and only there): the dark ground with
-/// stars in the mockup's star colors and the moon low on the right. The mockup computes the real
-/// sky over the last stop with astronomy-engine; the app has no sky component yet, so this draws a
-/// sky seeded by the night, the same every time for the same night.
-struct NightSkyBackdrop: View {
-    let seed: String
-    /// The moon's top, or nil for where it sits with no photo over the sky.
-    var moonTop: CGFloat? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var twinkle = false
-
-    private static let starColors: [Color] = [
-        Color(red: 0xDC / 255, green: 0xCF / 255, blue: 0xFB / 255), Color(red: 0xF6 / 255, green: 0xF1 / 255, blue: 0xEA / 255),
-        Color(red: 1, green: 0xEB / 255, blue: 0xD0 / 255), Color(red: 1, green: 0xD2 / 255, blue: 0xB2 / 255),
-        Color(red: 0xFB / 255, green: 0xBC / 255, blue: 0xD4 / 255),
-    ]
-
-    var body: some View {
-        Canvas { ctx, size in
-            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(LN.nightGround))
-            var state = UInt64(seed.unicodeScalars.reduce(UInt32(17)) { ($0 &* 31) &+ $1.value })
-            func next() -> CGFloat {
-                state = state &* 6364136223846793005 &+ 1442695040888963407
-                return CGFloat((state >> 33) % 10_000) / 10_000
-            }
-            for k in 0..<70 {
-                let d = 0.8 + next() * next() * 2.6
-                let p = CGPoint(x: next() * size.width, y: next() * size.height)
-                let c = Self.starColors[k % Self.starColors.count]
-                ctx.fill(Path(ellipseIn: CGRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d)),
-                         with: .color(c.opacity(0.55 + 0.45 * Double(next()))))
-            }
-            // The moon, low on the right.
-            let m = CGRect(x: size.width - 46, y: moonTop ?? size.height * 0.18, width: 18, height: 18)
-            let halo = CGFloat(RevealSky.moonHalo)
-            ctx.fill(Path(ellipseIn: m.insetBy(dx: -halo, dy: -halo)),
-                     with: .color(Color(red: 0xFC / 255, green: 0xEB / 255, blue: 0xDC / 255).opacity(0.08)))
-            ctx.fill(Path(ellipseIn: m), with: .color(Color(red: 0xFC / 255, green: 0xEB / 255, blue: 0xDC / 255)))
-            ctx.fill(Path(ellipseIn: m.offsetBy(dx: 5, dy: -2)),
-                     with: .color(Color(red: 0x2A / 255, green: 0x24 / 255, blue: 0x30 / 255).opacity(0.55)))
-        }
-        .opacity(twinkle ? 1 : 0.92)
-        .onAppear {
-            guard !reduceMotion, !MotionEnv.still else { return }
-            withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { twinkle = true }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-// MARK: - Confetti, only for a new #1
-
-/// The mockup's confetti: 26 short strips in the pastel gradient's colors and cream, bursting up
-/// and out from the number, then falling away. Reduce Motion: none (the caller leaves it out).
-struct LNConfetti: View, Animatable {
-    var progress: Double
-    var animatableData: Double {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    private static let colors: [Color] = [LN.g1, LN.g2, LN.g3, Color(red: 0xF6 / 255, green: 0xF1 / 255, blue: 0xEA / 255)]
-
-    var body: some View {
-        Canvas { ctx, size in
-            let t = min(max(progress, 0), 1)
-            guard t > 0, t < 1 else { return }
-            let c = CGPoint(x: size.width * 0.5, y: size.height * 0.45)
-            var state: UInt64 = 0xC0FFEE
-            func next() -> Double {
-                state = state &* 6364136223846793005 &+ 1442695040888963407
-                return Double((state >> 33) % 10_000) / 10_000
-            }
-            for i in 0..<26 {
-                let a = (-160 + next() * 140) * .pi / 180
-                let d = 70 + next() * 110
-                let h = 8 + next() * 9
-                let rot = next() * 360
-                // Out to 70% of the way, then 8% further while it drops 30 pt and fades.
-                let out = min(t / 0.7, 1)
-                let fall = max(0, (t - 0.7) / 0.3)
-                let dist = d * (out + 0.08 * fall)
-                let p = CGPoint(x: c.x + cos(a) * dist, y: c.y + sin(a) * dist + 30 * fall)
-                var g = ctx
-                g.opacity = 1 - fall
-                g.translateBy(x: p.x, y: p.y)
-                g.rotate(by: .degrees(rot + 260 * t))
-                let s = 0.4 + 0.6 * out
-                g.fill(Path(roundedRect: CGRect(x: -2.5 * s, y: -h / 2 * s, width: 5 * s, height: h * s), cornerRadius: 1.5),
-                       with: .color(Self.colors[i % 4]))
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: - The flying face
 
 /// The face you tap flies up and lands on its stop's dot on the ribbon (`.flyf`: 44 pt, the
@@ -818,6 +722,8 @@ struct FlyingFace: View {
 struct LNFaceOffCard: View {
     let card: RankCardModel
     var tag: String? = nil
+    /// "#2": where the place came in, over its photo, once that's settled.
+    var rank: String? = nil
     var won = false
     var lost = false
     /// Accessibility sizes, where the cards are stacked.
@@ -841,6 +747,18 @@ struct LNFaceOffCard: View {
                             .padding(10)
                     }
                 }
+                .overlay {
+                    if let rank {
+                        ZStack {
+                            Color.black.opacity(0.5)
+                            Text(rank).lnSerif(54).foregroundStyle(LN.gradient)
+                                .lineLimit(1).minimumScaleFactor(0.4)
+                                .padding(.horizontal, 12)
+                        }
+                        .transition(.opacity)
+                    }
+                }
+                .clipped()
             VStack(alignment: .leading, spacing: 4) {
                 Text(card.title).lnSerif(19).foregroundColor(LN.text)
                     // Night cards side by side keep two lines for the title, so both stop
@@ -929,7 +847,7 @@ struct LNFaceOffCard: View {
         if let image = card.image {
             Image(uiImage: image).resizable().scaledToFill()
         } else if let url = card.url.flatMap(URL.init(string:)) {
-            AsyncImage(url: url) { phase in
+            CachedImage(url: url) { phase in
                 if let image = phase.image { image.resizable().scaledToFill() } else { fallback }
             }
         } else {
@@ -967,17 +885,7 @@ struct LNThumb: View {
     }
 }
 
-/// `.sn`: a stop's number on its thumbnail.
-struct LNStopNumber: View {
-    let number: Int
-    var body: some View {
-        Text("\(number)").ln(10, .bold).foregroundColor(.white)
-            .frame(minWidth: 16, minHeight: 16)
-            .background(Capsule().fill(LN.ink))
-    }
-}
-
-// MARK: - A · the map fills in: the stops screen's parts
+// MARK: - The night's page: its parts
 
 /// One of your own past places, for when there's nothing from the photos ("places you've been").
 struct LogPastPlace: Identifiable, Equatable {
@@ -1028,11 +936,13 @@ struct LNNightChoices: View {
     let now: Date
     /// The date the form opened on (`LogNightDates.quick`).
     var openedOn: String? = nil
+    /// Nothing is logged yet: last Friday and last Saturday too.
+    var firstNight = false
     @State private var picking = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let quick = LogNightDates.quick(now: now, calendar: .current, openedOn: openedOn)
+        let quick = LogNightDates.quick(now: now, calendar: .current, openedOn: openedOn, firstNight: firstNight)
         let large = typeSize.isAccessibilitySize
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) { choices(quick, fills: true) }
@@ -1092,22 +1002,25 @@ struct LNNightChoices: View {
     }
 }
 
-/// The night's name on Log a night: one quiet line with a pencil. A tap anywhere on it types. The
-/// night's automatic name only stands in for yours, so typing replaces it; a name of your own gets a
-/// clear button while it's being edited.
+/// The night's name, first on its page: the question over one line to type on. A tap anywhere on it types.
+/// The night isn't ranked without a name; one of yours gets a clear button while it's being edited.
 struct LNNightNameField: View {
     @Binding var title: String
-    let autoName: String
+    /// The name the night has with nothing typed ("New Year's Eve"). Nil asks for one.
+    var givenName: String? = nil
     @FocusState.Binding var focused: Bool
     /// The name is being changed: its suggestions show.
     @Binding var naming: Bool
-    private let size: CGFloat = 20
+    private let size: CGFloat = 27
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            Text(NightNameField.question.lowercased()).lnMono(12.5).foregroundColor(LN.text2)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
             HStack(spacing: 8) {
                 ZStack(alignment: .topLeading) {
-                    automaticName
+                    standIn
                     field
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1137,20 +1050,18 @@ struct LNNightNameField: View {
                 if t.contains("\n") { title = singleLineText(t); focused = false }
             }
             .accessibilityLabel("Name the night")
-            .accessibilityHint(title.isEmpty ? "Saved as \(autoName) if you leave it empty" : "")
+            .accessibilityHint(title.isEmpty && givenName == nil ? NightNameField.question : "")
             // Simulator tests find the field by this (LoreAppUITests).
             .accessibilityIdentifier("night.name")
     }
 
-    /// The automatic name where yours will go, while there's none. Not the field's own prompt: that
-    /// stays on one line and cut "Noah's Saturday night" off beside the pencil. It steps back once
-    /// you're typing, so it never looks like text to delete.
+    /// The name it has with nothing typed ("New Year's Eve").
     @ViewBuilder
-    private var automaticName: some View {
-        if title.isEmpty {
-            Text(autoName)
+    private var standIn: some View {
+        if title.isEmpty, let givenName {
+            Text(givenName)
                 .lnSerif(size).tracking(-0.02 * size)
-                .foregroundColor(focused ? LN.text2.opacity(0.6) : LN.text)
+                .foregroundColor(focused ? LN.text2 : LN.text)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .allowsHitTesting(false)
@@ -1195,7 +1106,7 @@ struct LNNameChip: View {
         Button(action: action) {
             Text(title).ln(14, .semibold).foregroundColor(on ? LN.ink : LN.text)
                 .lineLimit(1)
-                .padding(.horizontal, 16).frame(height: 44)
+                .padding(.horizontal, 16).frame(minHeight: 44)
                 .background(Capsule().fill(on ? AnyShapeStyle(LN.gradient) : AnyShapeStyle(LN.card)))
                 .overlay(Capsule().stroke(on ? Color.clear : LN.line, lineWidth: 1))
                 .contentShape(Capsule())
@@ -1205,19 +1116,32 @@ struct LNNameChip: View {
     }
 }
 
-/// `.srow`: a stop on the stops screen, 54 pt: its photo with its number, its name and a mono
-/// line ("9:10 pm · 3 photos"), or "Smalls?" with an optional Check, then an x that takes it off.
+/// A place on the night's page: when, its name over what it is ("cocktail bar · 3 photos"), and an x that
+/// takes it off. A best guess says so, with Change. A tap opens it. The rows share one card.
 struct LNStopRow: View {
     let stop: StopDraft
     let number: Int
+    /// When the person left, on the night's last stop.
+    var left: Int? = nil
+    /// The top of the card: no line over it.
+    var isFirst = true
     let action: () -> Void
     /// The x at the end of the row, a button of its own beside the row's.
     let onRemove: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var timeWidth: CGFloat = 64
+
+    private var leftLine: String { left.map { " to \(NightRibbonText.clockLabelLower($0))" } ?? "" }
 
     private var photosLine: String {
         let n = stop.photos.count + stop.photosInLibrary
         return n == 0 ? "" : " · \(n) photo\(n == 1 ? "" : "s")"
+    }
+
+    private var detail: String {
+        if stop.bestGuess { return BestGuess.bestGuessTag + photosLine }
+        let kind = stop.subtype.flatMap { $0.isEmpty ? nil : $0 } ?? stop.category.label
+        return kind.lowercased() + photosLine
     }
 
     var body: some View {
@@ -1226,9 +1150,9 @@ struct LNStopRow: View {
                 .buttonStyle(LNPressStyle(scale: 0.98))
                 .accessibilityLabel(stop.bestGuess
                     ? "Stop \(number), \(fullClockLabel(stop.timeMinutes)): best guess \(stop.name). Check where you were"
-                    : "Stop \(number): \(stop.name), \(fullClockLabel(stop.timeMinutes))\(photosLine.replacingOccurrences(of: " · ", with: ", ")). Change")
+                    : "Stop \(number): \(stop.name), \(fullClockLabel(stop.timeMinutes))\(leftLine)\(photosLine.replacingOccurrences(of: " · ", with: ", ")). Change")
             Button(action: onRemove) {
-                Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundColor(LN.text2)
+                Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundColor(LN.text2)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -1236,45 +1160,42 @@ struct LNStopRow: View {
             .accessibilityLabel(LogStopUndoText.remove(stop.name))
         }
         .padding(.trailing, 2)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(LN.card))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .strokeBorder(stop.bestGuess ? LN.g1.opacity(0.7) : LN.glassline, lineWidth: stop.bestGuess ? 1.5 : 1))
+        .overlay(alignment: .top) {
+            if !isFirst { Rectangle().fill(LN.line).frame(height: 1).padding(.horizontal, 18) }
+        }
     }
 
     private var place: some View {
         let large = typeSize.isAccessibilitySize
-        return HStack(spacing: 12) {
-            LNThumb(image: stop.photos.first, category: stop.category)
-                .overlay(alignment: .topLeading) { LNStopNumber(number: number).padding(3) }
+        let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return row {
+            Text(NightRibbonText.clockLabelLower(stop.timeMinutes) + (large ? leftLine : ""))
+                .lnMono(12.5).foregroundColor(LN.text2)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(width: large ? nil : timeWidth, alignment: .leading)
             VStack(alignment: .leading, spacing: 1) {
-                Text(stop.bestGuess ? BestGuess.label(stop.name) : stop.name)
-                    .ln(15.5, .semibold).foregroundColor(LN.text)
+                Text(stop.name).ln(16, .semibold).foregroundColor(LN.text)
                     .lineLimit(large ? nil : 1)
-                Text(NightRibbonText.clockLabelLower(stop.timeMinutes) + photosLine)
-                    .lnMono(11.5).foregroundColor(LN.text2)
+                Text(detail + (large || left == nil ? "" : " ·" + leftLine)).ln(13).foregroundColor(LN.text2)
                     .lineLimit(large ? nil : 1)
-                // Beside the x there's no room for it next to large text.
-                if large { status.padding(.top, 4) }
             }
             .multilineTextAlignment(.leading)
             // Wrapped lines push the row taller instead of being cut off.
             .fixedSize(horizontal: false, vertical: large)
-            .padding(.vertical, large ? 8 : 0)
-            Spacer(minLength: 0)
-            if !large { status }
+            .frame(maxWidth: large ? nil : .infinity, alignment: .leading)
+            status
         }
-        .padding(.leading, 7)
-        .frame(maxWidth: .infinity, minHeight: 54)
+        .padding(.leading, 18).padding(.vertical, large ? 10 : 0)
+        .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
         .contentShape(Rectangle())
     }
 
     @ViewBuilder private var status: some View {
         if stop.pending {
-            LoreSpinner().scaleEffect(0.8)
+            ProgressView().scaleEffect(0.8)
         } else if stop.bestGuess {
-            Text(BestGuess.check).ln(13, .bold).foregroundColor(LN.ink)
-                .padding(.horizontal, 13).padding(.vertical, 3).frame(minHeight: 30)
-                .background(Capsule().fill(LN.gradient))
+            Text(BestGuess.change).ln(13, .semibold).foregroundColor(LN.pink)
         }
     }
 }
@@ -1301,15 +1222,14 @@ struct LNRemovedLine: View {
     }
 }
 
-/// "Add a stop": the way to put any place on the night, first on an empty one and under its stops
-/// after that. It looks like the
+/// "Add a place": the way to put any place on an empty night (`LNAddPlaceLink` once there's one). It looks like the
 /// search it opens, in Lore's pink with a solid + (it was a faint dashed pill under the place tiles).
 struct LNAddStopButton: View {
     var title = LNAddStopButton.title
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    static let title = "Add a stop"
+    static let title = AddPlaceSheet.action
     static let hint = "search bars, restaurants, anywhere"
 
     var body: some View {
@@ -1333,6 +1253,22 @@ struct LNAddStopButton: View {
         }
         .buttonStyle(LNPressStyle())
         .accessibilityLabel(title)
+        .accessibilityHint("Search for a place")
+        .accessibilityIdentifier("log.addAStop")
+    }
+}
+
+/// "Add a place" under the places: words only.
+struct LNAddPlaceLink: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: { FaceliftHaptics.play(.open); action() }) {
+            Text(LNAddStopButton.title).ln(16, .semibold).foregroundColor(LN.text)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(LNPressStyle())
         .accessibilityHint("Search for a place")
         .accessibilityIdentifier("log.addAStop")
     }
@@ -1483,7 +1419,7 @@ struct LNPhotoSuggestions: View {
 
     private var reading: some View {
         HStack(spacing: Theme.spaceSM) {
-            LoreSpinner()
+            ProgressView()
             Text(PhotoSuggestText.reading(date: date)).lnMono(11.5).foregroundColor(LN.text2)
         }
         .frame(maxWidth: .infinity, minHeight: 44)
@@ -1541,129 +1477,6 @@ struct LNPastPlaces: View {
             .padding(.horizontal, -LN.edge)
         }
         .padding(.top, 10)
-    }
-}
-
-/// `.mapc`: the night on a muted map. The pins (each stop's photo in a ring) drop in time order,
-/// the route draws between them, and a best guess pulses.
-struct LogStopsMap: View {
-    let stops: [StopDraft]
-    /// How many pins have dropped; nil for all.
-    var shown: Int? = nil
-    @State private var position: MapCameraPosition = .automatic
-    @State private var pulse = false
-    /// How far the route has drawn, in segments (`PinDropPlan.routeHead`): it reaches each pin
-    /// as the pin lands.
-    @State private var routeHead: Double = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// From `LogNightLayout.mapHeight`.
-    var height: CGFloat = 206
-
-    struct Pin: Identifiable {
-        var id: String { stop.tmpId }
-        let number: Int
-        let stop: StopDraft
-        let coordinate: CLLocationCoordinate2D
-    }
-
-    private var located: [Pin] {
-        stops.enumerated().compactMap { i, s in
-            guard let lat = s.latitude, let lon = s.longitude else { return nil }
-            return Pin(number: i + 1, stop: s, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon))
-        }
-    }
-
-    var body: some View {
-        let all = located
-        let visible = Array(all.prefix(shown ?? all.count))
-        LogStopsRouteMap(head: routeHead, position: $position, visible: visible) { item in
-            pin(item.stop, number: item.number)
-                .transition(reduceMotion ? .opacity : .offset(y: -34).combined(with: .scale(scale: 0.4)).combined(with: .opacity))
-        }
-        .frame(height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(LN.glassline, lineWidth: 1))
-        .onAppear {
-            frame(all.map(\.coordinate))
-            routeHead = PinDropPlan.routeHead(shown: visible.count)
-            if !reduceMotion && !MotionEnv.still {
-                withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { pulse = true }
-            }
-        }
-        .onChange(of: all.count) { _, _ in frame(all.map(\.coordinate)) }
-        // A pin landed, or a stop was added or removed: the route draws on to it (or back).
-        .onChange(of: visible.count) { old, new in
-            let head = PinDropPlan.routeHead(shown: new)
-            if reduceMotion || MotionEnv.still || new < old {
-                var t = Transaction()
-                t.disablesAnimations = true
-                withTransaction(t) { routeHead = head }
-            } else {
-                withAnimation(.timingCurve(0.5, 0, 0.3, 1, duration: PinDropPlan.gap)) { routeHead = head }
-            }
-        }
-        // The rows under it read the same stops; VoiceOver skips the map.
-        .accessibilityHidden(true)
-    }
-
-    private func pin(_ s: StopDraft, number: Int) -> some View {
-        ZStack {
-            if s.bestGuess {
-                Circle().stroke(LN.g1, lineWidth: 2).frame(width: 50, height: 50)
-                    .scaleEffect(pulse && !reduceMotion ? 1.5 : 0.85)
-                    .opacity(pulse && !reduceMotion ? 0 : 0.9)
-            }
-            Circle().fill(LN.pinRing).frame(width: 42, height: 42)
-                .shadow(color: .black.opacity(0.4), radius: 4, y: 4)
-            LNThumb(image: s.photos.first, category: s.category, size: 36, corner: 18)
-            LNStopNumber(number: number).offset(x: 14, y: -14)
-        }
-    }
-
-    private func frame(_ coords: [CLLocationCoordinate2D]) {
-        guard !coords.isEmpty else { return }
-        let lats = coords.map(\.latitude), lons = coords.map(\.longitude)
-        let center = CLLocationCoordinate2D(latitude: (lats.min()! + lats.max()!) / 2,
-                                            longitude: (lons.min()! + lons.max()!) / 2)
-        let span = MKCoordinateSpan(latitudeDelta: min(180, max(0.004, (lats.max()! - lats.min()!) * 1.8)),
-                                    longitudeDelta: min(360, max(0.004, (lons.max()! - lons.min()!) * 1.8)))
-        position = .region(MKCoordinateRegion(center: center, span: span))
-    }
-}
-
-/// The map itself, with the route drawn `head` segments of the way. `head` animates, so the line
-/// grows from pin to pin instead of appearing whole (the mockup's `.rt` stroke drawing in).
-private struct LogStopsRouteMap<PinView: View>: View, Animatable {
-    var head: Double
-    @Binding var position: MapCameraPosition
-    let visible: [LogStopsMap.Pin]
-    @ViewBuilder let pin: (LogStopsMap.Pin) -> PinView
-
-    var animatableData: Double {
-        get { head }
-        set { head = newValue }
-    }
-
-    /// The route so far: whole segments, then part of the next one.
-    private var route: [CLLocationCoordinate2D] {
-        RouteTrim.points(visible.map { CirclePoint(x: $0.coordinate.longitude, y: $0.coordinate.latitude) }, head: head)
-            .map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }
-    }
-
-    var body: some View {
-        let line = route
-        Map(position: $position, interactionModes: [.pan, .zoom]) {
-            if line.count > 1 {
-                MapPolyline(coordinates: line)
-                    .stroke(LN.g1.opacity(0.9), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-            }
-            ForEach(visible) { item in
-                Annotation("", coordinate: item.coordinate) { pin(item) }
-                    .annotationTitles(.hidden)
-            }
-        }
-        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
     }
 }
 
@@ -1818,7 +1631,11 @@ struct AddStopSheet: View {
     /// "Somewhere else" on a best guess, or "Change place": that stop gets the new place, and keeps
     /// its time and photos.
     var replacing: String? = nil
+    /// "Anywhere in between?" on a suggested night: places near and between these two stops, at the
+    /// middle of the gap.
+    var between: NightGap? = nil
     let onDone: () -> Void
+    @State private var middle: [DraftPlaceCandidate] = []
     @State private var before: [DraftPlaceCandidate] = []
     @State private var after: [DraftPlaceCandidate] = []
 
@@ -1834,12 +1651,19 @@ struct AddStopSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 if replacing != nil {
                     LNSheetHeader(kicker: "change the place", title: BestGuess.sheetTitle)
+                } else if between != nil {
+                    LNSheetHeader(kicker: "add a stop · optional", title: ImportGapRow.title)
                 } else {
                     LNSheetHeader(kicker: stops.isEmpty ? "add a stop" : "add a stop · optional",
                                   title: stops.isEmpty ? "Where did you go?" : "Anywhere else?")
                 }
-                StopSearchField(stops: $stops, city: searchCity, replacing: replacing, onAdded: onDone)
-                if replacing == nil {
+                StopSearchField(stops: $stops, city: searchCity, replacing: replacing, onAdded: onDone, wantsFocus: true)
+                if let between {
+                    if !middle.isEmpty {
+                        group("between \(between.from.place.name.lowercased()) and \(between.to.place.name.lowercased()) · \(NightRibbonText.clockLabelLower(between.minutes))",
+                              middle, at: between.minutes)
+                    }
+                } else if replacing == nil {
                     if let first = ordered.first, !before.isEmpty {
                         group("before \(first.name.lowercased()) · \(NightRibbonText.clockLabelLower(steppedTime(first.timeMinutes, by: -60)))",
                               before, at: steppedTime(first.timeMinutes, by: -60))
@@ -1882,10 +1706,21 @@ struct AddStopSheet: View {
 
     private func loadNearby() async {
         let names = Set(stops.map { $0.name.lowercased() })
+        func places(latitude lat: Double, longitude lon: Double) async -> [DraftPlaceCandidate] {
+            let found = StadiumGrounds.withoutStands(await nearbyPlaces(latitude: lat, longitude: lon, radius: 300),
+                                                     latitude: lat, longitude: lon)
+            return Array(found.filter { !names.contains($0.name.lowercased()) && $0.category != .other }.prefix(2))
+        }
         func pick(_ s: StopDraft?) async -> [DraftPlaceCandidate] {
             guard let s, let lat = s.latitude, let lon = s.longitude else { return [] }
-            let found = await nearbyPlaces(latitude: lat, longitude: lon, radius: 300)
-            return Array(found.filter { !names.contains($0.name.lowercased()) && $0.category != .other }.prefix(2))
+            return await places(latitude: lat, longitude: lon)
+        }
+        if let between {
+            for spot in between.searchSpots {
+                let more = await places(latitude: spot.latitude, longitude: spot.longitude)
+                middle += more.filter { p in !middle.contains { $0.name == p.name } }
+            }
+            return
         }
         before = await pick(ordered.first)
         let a = await pick(ordered.last)
@@ -1938,7 +1773,7 @@ struct StopEditSheet: View {
                     .accessibilityHint("Keeps the time and photos")
                     .accessibilityIdentifier("stop.changePlace")
                     .padding(.bottom, 12)
-                TimelineSection(stops: one, quiet: true,
+                TimelineSection(stops: one, quiet: true, holdsLast: stops.lastStopId == tmpId,
                                 otherTimes: stops.filter { $0.tmpId != tmpId && $0.hasTime }.map(\.timeMinutes))
             }
             .padding(.horizontal, LN.edge).padding(.top, 8).padding(.bottom, 20)
@@ -1955,8 +1790,59 @@ struct StopEditSheet: View {
 
 // MARK: - Who was there: one tap each
 
-// Launch 1.1: #366's own "Who was there?" (`WhoQuickView`) is replaced by #357's
-// (`WhoSuggestionsView`, in AddFlow), which goes on to the end page below.
+/// "Who was there?" on the night's page: the people most likely, one tap each, everyone else on the night
+/// after them, and Find for anyone at all.
+struct LNWhoFaces: View {
+    @Binding var person: String
+    @Binding var tagged: [SBFriend]
+    let faces: [WhoFaceSuggestion]
+    let onFind: () -> Void
+    @ScaledMetric(relativeTo: .caption) private var column: CGFloat = 62
+    @ScaledMetric(relativeTo: .body) private var scaled: CGFloat = 56
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// With Find, one row on a phone.
+    static let shown = 4
+
+    var body: some View {
+        let people = WhoPeople(person: person, tagged: tagged)
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: min(column, 150)), spacing: 6, alignment: .top)], spacing: 12) {
+            ForEach(whoFacesWithNight(Array(faces.prefix(Self.shown)), people: people)) { face in
+                WhoToggleFace(face: face, on: face.isOn(people)) { toggle(face) }
+            }
+            find
+        }
+    }
+
+    private var find: some View {
+        let size = min(max(scaled, 56), 88)
+        return Button(action: { FaceliftHaptics.play(.open); onFind() }) {
+            VStack(spacing: 5) {
+                Image(systemName: "magnifyingglass").font(.system(size: size * 0.36, weight: .semibold))
+                    .foregroundColor(LN.text)
+                    .frame(width: size, height: size)
+                    .background(Circle().fill(LN.fill))
+                    .padding(4)
+                Text("Find").font(.system(.footnote, weight: .semibold)).foregroundColor(LN.text)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(WhoPressStyle(scale: 0.94))
+        .accessibilityLabel(WhoSuggestionLayout.searchTitle)
+        .accessibilityIdentifier("who.search")
+    }
+
+    private func toggle(_ face: WhoFaceSuggestion) {
+        var people = WhoPeople(person: person, tagged: tagged)
+        FaceliftHaptics.answer(adds: !face.isOn(people))
+        people.toggle(face)
+        withAnimation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)) {
+            tagged = people.tagged
+            person = people.person
+        }
+    }
+}
 
 #if DEBUG
 // MARK: - Screenshots: every step of the mockup, made-up data, no network
@@ -1968,16 +1854,18 @@ struct LogNightShotScreen: View {
     /// and photos off.
     /// `drag` holds a dot on the ribbon mid-drag; `time` is a stop's sheet, and `time-drag` its time
     /// mid-drag.
+    /// `left` is the last stop's sheet, with when the person left; `left-add` before it's known.
+    /// `first` is an empty form with no night logged yet.
     /// `evening` is that same night at 11 PM (Tonight leads), `earlier` a date from the calendar with one
     /// of your own stops still on it.
-    static let steps = ["sun", "stars", "stops", "evening", "earlier", "drag", "time", "time-drag", "named", "guess", "add", "nophotos", "photos", "photos-added",
+    static let steps = ["sun", "stars", "first", "stops", "evening", "earlier", "drag", "time", "time-drag", "left", "left-add", "named", "guess", "add", "nophotos", "photos", "photos-added",
                         "photos-empty", "photos-off", "gut", "gut-guess",
-                        "showdown", "faceoff", "faceoff-plain", "climb", "night", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
+                        "showdown", "faceoff", "faceoff-plain", "landed", "night", "reveal", "reveal-good", "reveal-meh", "reveal-first", "reveal-many", "reveal-reduce",
                         "end"]
     /// Dark (the mockup's default) for every step, and light for the four the mockup shows light,
     /// the photo places and a stop's time.
     static let screens: [String] = steps.map { "lognight-\($0)-dark" }
-        + ["stops", "drag", "time", "time-drag", "photos", "gut", "reveal", "end"].map { "lognight-\($0)" }
+        + ["first", "stops", "drag", "time", "time-drag", "left", "left-add", "photos", "gut", "reveal", "end"].map { "lognight-\($0)" }
 
     let name: String
     @State private var person = ""
@@ -1995,7 +1883,13 @@ struct LogNightShotScreen: View {
         }
         .preferredColorScheme(name.hasSuffix("-dark") ? .dark : .light)
         .onAppear {
-            if step == "named" { flow.title = "WV Holiday Bar Crawl" }
+            if step == "named" {
+                flow.title = "WV Holiday Bar Crawl"
+                var people = WhoPeople(person: "", tagged: [])
+                Self.faces.prefix(2).forEach { people.toggle($0) }
+                flow.tagged = people.tagged
+                flow.person = people.person
+            }
         }
     }
 
@@ -2007,8 +1901,11 @@ struct LogNightShotScreen: View {
                 LogNightView(flow: $flow, auth: AuthModel(), onClose: {}, animatesIn: false, clock: Self.clock)
                 SunOpeningOverlay(stillAt: step == "sun" ? 0.5 : 1, onDone: {})
             }
+        case "first":
+            LogNightView(flow: .constant(Self.first), auth: Self.auth, onClose: {}, firstNight: true, animatesIn: false,
+                         clock: { Self.at(23, 11) }, whoFaces: [])
         case "stops", "named":
-            LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false, clock: Self.clock)
+            LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false, clock: Self.clock, whoFaces: Self.faces)
         case "evening":
             LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false, clock: { Self.at(19, 23) })
         case "earlier":
@@ -2021,6 +1918,9 @@ struct LogNightShotScreen: View {
         case "time-drag":
             StopEditSheet(stops: $flow.stops, tmpId: "shot-eo", onPhotosLoading: { _ in }, onChangePlace: {}, onDone: {}).background(LN.card)
                 .environment(\.nightTrackHold, NightTrackHold(from: 0.47, to: 0.7))
+        case "left", "left-add":
+            StopEditSheet(stops: step == "left" ? $flow.stops : .constant(Self.stops.map { var s = $0; s.leftMinutes = nil; return s }),
+                          tmpId: "shot-sm", onPhotosLoading: { _ in }, onChangePlace: {}, onDone: {}).background(LN.card)
         case "guess":
             BestGuessSheet(stop: Self.stops[2], onPick: { _ in }, onSomewhereElse: {}, onNotAStop: {})
                 .background(LN.card)
@@ -2036,29 +1936,45 @@ struct LogNightShotScreen: View {
             photosShot(FixtureNightDraftSources())
         case "photos-off":
             photosShot(FixtureNightDraftSources(photoAccess: .denied))
-        case "gut", "gut-guess", "showdown", "faceoff", "faceoff-plain", "climb", "night":
+        case "gut", "gut-guess", "showdown", "faceoff", "faceoff-plain", "night":
             RankShot(step: step)
-        case "reveal":
-            RevealStepView(result: Self.result(.loved, position: 1), onDone: {}, offersShareLink: false,
-                           doneTitle: RevealTier.next, animatesIn: false)
-        case "reveal-good":
-            RevealStepView(result: Self.result(.fine, position: 6), onDone: {}, offersShareLink: false,
-                           doneTitle: RevealTier.next, animatesIn: false)
-        case "reveal-meh":
-            RevealStepView(result: Self.result(.meh, position: 11), onDone: {}, offersShareLink: false,
-                           doneTitle: RevealTier.next, animatesIn: false)
+        case "landed":
+            // The answer that settled a place: its rank on its card, before it slides off.
+            RankCompareView(newCard: RankCardModel(title: "Employees Only", sub: "Tonight · Drinks", category: .drinks,
+                                                   image: Self.photo("neon"), url: nil),
+                            oppCard: RankCardModel(title: "Attaboy", sub: "Your #2 · Nov 20", category: .drinks, image: nil, url: nil),
+                            chip: nil, question: RankFunCopy.compareQuestion, nightChip: nil, canUndo: false,
+                            landing: { _ in "#2" }, initialWinnerIsRight: false,
+                            onPick: { _ in }, onSkip: {}, onTooTough: {}, onUndo: {})
+                .padding(.top, 60)
+        case "reveal": reveal(Self.result(.loved, position: 2))
+        case "reveal-good": reveal(Self.result(.fine, position: 6))
+        case "reveal-meh": reveal(Self.result(.meh, position: 11))
+        case "reveal-first": reveal(Self.firstNight)
+        case "reveal-many": reveal(Self.longNight)
         case "reveal-reduce":
-            RevealStepView(result: Self.result(.loved, position: 1), onDone: {}, offersShareLink: false,
-                           doneTitle: RevealTier.next, reduceMotionOverride: true)
+            RevealStepView(result: Self.result(.loved, position: 1), onDone: {}, onWho: {}, reduceMotionOverride: true)
         case "end":
-            ShareEndView(data: RevealStepView.shareData(for: Self.result(.loved, position: 1), person: "Sam, Ava and Jake"),
-                         headline: ShareEnding.headline(position: 1, total: 15, bucket: .loved,
-                                                        passed: "Smalls until close", moment: LogEnd.nightsWith("Ava", 5)),
-                         onClose: {}, onWho: {}, animatesIn: false)
-                .padding(.horizontal, LN.edge).padding(.top, 6)
+            // Back from "Who was there?".
+            RevealStepView(result: Self.result(.loved, position: 1), person: "Sam, Ava and Jo", onDone: {}, onWho: {},
+                           moment: LogEnd.nightsWith("Ava", 5), animatesIn: false)
         default:
             EmptyView()
         }
+    }
+
+    private func reveal(_ result: RevealResult) -> some View {
+        RevealStepView(result: result, onDone: {}, onWho: {},
+                       faces: result.isFirstLog ? [] : ["Sam", "Ava", "Jo"].map(ShareEndShotScreen.face), animatesIn: false)
+    }
+
+    private static let faces = ["Ava", "Leo", "Mia", "Jo"].map(ShareEndShotScreen.face)
+
+    /// Nothing logged yet, on a Wednesday: last Friday and last Saturday are there too.
+    private static var first: FlowState {
+        var f = FlowState()
+        f.date = "2026-12-22"
+        return f
     }
 
     /// Log a night on Sat, Dec 19, reading made-up photos.
@@ -2122,7 +2038,7 @@ struct LogNightShotScreen: View {
 
     static let stops: [StopDraft] = {
         var smalls = StopDraft(tmpId: "shot-sm", name: "Smalls", category: .club, subtype: "Jazz club", area: "West Village",
-                               timeMinutes: 80, latitude: 40.7344, longitude: -74.0027,
+                               timeMinutes: 80, leftMinutes: 165, latitude: 40.7344, longitude: -74.0027,
                                photos: [photo("lucien")].compactMap { $0 }, photosInLibrary: 4)
         smalls.bestGuess = true
         smalls.guessAlternatives = [
@@ -2214,16 +2130,11 @@ struct LogNightShotScreen: View {
         case "faceoff", "faceoff-plain":
             s.logGut(.loved); s.logGut(.loved); s.logGut(.loved)
             s.answerCompare(newIsBetter: true)
-            s.climbs = []
-        case "climb":
-            // The first stop to land, with the ones it beat under it.
-            answer(s) { !s.climbs.isEmpty }
         case "night":
             answer(s) {
                 if case .night? = s.ranker?.step { return true }
                 return false
             }
-            s.climbs = []
         default:
             break
         }
@@ -2269,8 +2180,39 @@ struct LogNightShotScreen: View {
                placed("sm", "Smalls", .club, 4, 6, .meh)]
             : [placed("eo", "Employees Only", .drinks, 1, 11, .loved), placed("sm", "Smalls", .club, 2, 6, .loved),
                placed("pis", "Bar Pisellino", .drinks, bucket == .fine ? 5 : 3, 11, bucket == .fine ? .fine : .loved)]
-        r.spotImages = ["eo": photo("neon"), "pis": photo("pisellino"), "sm": photo("lucien")].compactMapValues { $0 }
         return r
+    }
+
+    /// The first night ever, with no photos: its sky, and each place first in its list.
+    private static var firstNight: RevealResult {
+        var r = RevealResult(nightScore: 10, position: 1, total: 1, aggregate: 9, stops: [], person: "",
+                             title: "WV Holiday Bar Crawl", bucket: .loved, showNightScore: false, showStopScores: false,
+                             date: "2026-12-19")
+        r.stopCount = 3
+        r.isFirstLog = true
+        r.rankedNights = 1
+        r.spots = [place("Employees Only", .drinks, 0, of: 2), place("Smalls", .club, 0, of: 1),
+                   place("Dante", .drinks, 1, of: 2)]
+        return r
+    }
+
+    /// Twelve places, some placed by estimate.
+    private static var longNight: RevealResult {
+        var r = result(.loved, position: 2)
+        r.stopCount = 12
+        r.anyEstimated = true
+        let names = ["Employees Only", "Bar Pisellino", "Dante", "Smalls"]
+        r.spots = (0..<12).map { i in
+            place(i < 4 ? names[i] : "\(names[i % 4]) \(i)", .drinks, i * 2, of: 40, estimated: i > 8)
+        }
+        return r
+    }
+
+    private static func place(_ name: String, _ category: LoreCore.Category, _ index: Int, of total: Int,
+                              estimated: Bool = false) -> RevealSpot {
+        RevealSpot(id: name, name: name, category: category, placement: SpotPlacement(
+            stopId: name, category: category, bucket: .loved, index: index, total: total, estimated: estimated,
+            faceOffs: 1, firstInList: false))
     }
 
 }

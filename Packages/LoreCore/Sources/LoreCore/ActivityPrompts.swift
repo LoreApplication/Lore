@@ -283,8 +283,8 @@ public enum ActivityPrompts {
 
     // MARK: Who is close
 
-    /// Your close circle, closest first: everyone you follow on the web's two nearer rings (2 or
-    /// more nights together). When that's fewer than `closeFill`, people with one night, then, for
+    /// Your close circle, closest first: everyone you follow with 2 or more nights
+    /// together. When that's fewer than `closeFill`, people with one night, then, for
     /// someone who follows only a few people (a new account with one friend), people you follow.
     public static func closeCircle(_ people: [PromptPerson]) -> [PromptPerson] {
         var seen = Set<String>()
@@ -295,7 +295,7 @@ public enum ActivityPrompts {
             let na = a.name.lowercased(), nb = b.name.lowercased()
             return na != nb ? na < nb : a.id < b.id
         }
-        let near = followed.filter { PeopleRing.forNights($0.nights) < .outer }
+        let near = followed.filter { $0.nights >= 2 }
         guard near.count < closeFill else { return near }
         let once = followed.filter { $0.nights == 1 }
         let new = followed.count <= fewFollows ? followed.filter { $0.nights == 0 } : []
@@ -491,15 +491,19 @@ public enum ActivityPrompts {
         return nil
     }
 
-    /// The night that took someone to a closer ring: their count is exactly where a ring starts.
+    /// The night that took someone to a closer ring: one night fewer and they'd be further out.
     /// Only once the web draws rings (your orbit and up), as the page after logging does.
     private static func movedCloser(_ input: ActivityPromptInput, now: Date, calendar: Calendar) -> ActivityPrompt? {
         guard WebTierThresholds.standard.tier(count: input.webCount) >= .orbit else { return nil }
         let today = WeekRhythm.dayString(now, calendar: calendar)
         let first = WeekRhythm.dayString(now, offset: -recentDays, calendar: calendar)
+        let nights = Dictionary(input.people.map { ($0.id, $0.nights) }, uniquingKeysWith: max)
+        let rings = PeopleWeb.rings(nights)
         let moved = input.people.filter { p in
             guard let last = p.lastDate, last >= first, last <= today, p.nights >= 2 else { return false }
-            return PeopleRing.forNights(p.nights) < PeopleRing.forNights(p.nights - 1)
+            guard let ring = rings[p.id],
+                  let before = PeopleWeb.rings(nights.merging([p.id: p.nights - 1]) { $1 })[p.id] else { return false }
+            return ring < before
         }
         guard let p = moved.max(by: { a, b in a.nights != b.nights ? a.nights < b.nights : a.id > b.id }) else { return nil }
         let date = min(now, p.lastDate.flatMap(WeekRhythm.parse) ?? now)
@@ -585,8 +589,8 @@ public enum ActivityPromptCopy {
     /// The buttons under a question: yes, then the way out. Nil for a row you just tap.
     public static func buttons(_ kind: ActivityPrompt.Kind) -> (yes: String, no: String)? {
         switch kind {
-        case .wereYouThere: return ("I was there", "Not me")
-        case .addYourSide: return ("Add your side", "Not now")
+        case .wereYouThere: return (NightAskRules.wasThere, "Not me")
+        case .addYourSide: return (NightAskRules.wasThere, "Not now")
         case .anyoneElse: return (UntaggedNight.action, "Just me")
         case .take, .added, .yearAgo, .movedCloser, .savedPlace: return nil
         }

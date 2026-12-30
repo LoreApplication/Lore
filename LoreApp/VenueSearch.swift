@@ -39,6 +39,13 @@ extension PlaceResult {
     }
 }
 
+extension Venue {
+    /// Where the stop is, for the city a search stays in (`PlaceSearchCity`).
+    var searchSpot: StopSearchMapModel.Spot {
+        StopSearchMapModel.Spot(name: name, area: area, latitude: latitude, longitude: longitude)
+    }
+}
+
 extension StopDraft {
     /// Where the stop is, for the city a search stays in (`PlaceSearchCity`).
     var searchSpot: StopSearchMapModel.Spot {
@@ -356,6 +363,15 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
     @Published private(set) var foundNothing = false
     /// The completer couldn't answer for the text in the field.
     private var suggestionsFailed = false
+    /// Apple Maps couldn't be reached (or is taking too long), and the list is places this phone
+    /// already knows (`PlacesOnPhone`).
+    @Published private(set) var showsPhonePlaces = false
+    /// The places this phone knows, read once per search. Nil: never offered (tests).
+    var phonePlaces: (@MainActor () -> [[PhonePlace]])?
+    private lazy var knownPlaces: [[PhonePlace]] = phonePlaces?() ?? []
+    private var phoneTask: Task<Void, Never>?
+    /// How long Apple Maps gets before those are shown.
+    static let phonePlacesWait: TimeInterval = 4
 
     /// Stop search's map: at most this many places.
     static let spotLimit = 8
@@ -411,6 +427,7 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
         let mapKit = MKLocalSearchCompleter()
         mapKit.resultTypes = .pointOfInterest
         self.init(completer: mapKit, spotFinder: findsSpots ? AppleMapsSpotFinder() : nil)
+        phonePlaces = { PhonePlaces.groups }
         mapKit.delegate = self
     }
 
@@ -436,6 +453,8 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
         guard Self.searches(q) else {
             activeQuery = ""
             completer.queryFragment = ""
+            phoneTask?.cancel()
+            showsPhonePlaces = false
             spotTask?.cancel()
             spotTask = nil
             suggestions = []
@@ -466,6 +485,23 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
         foundNothing = false
         completer.queryFragment = q
         findSpots(q)
+        waitForMaps(q)
+    }
+
+    /// With no network at all, or no answer in a few seconds, the places this phone knows.
+    private func waitForMaps(_ q: String) {
+        phoneTask?.cancel()
+        guard phonePlaces != nil else { return }
+        // Already on the phone's places: the next letters are too, until Apple Maps answers.
+        let wait = showsPhonePlaces || ConnectionWatch.shared.hasNoNetwork ? 0 : Self.phonePlacesWait
+        phoneTask = Task { [weak self] in
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            guard !Task.isCancelled, let self, self.activeQuery == q, !self.suggestionsAnswered, self.spots.isEmpty else { return }
+            self.suggestionsFailed = true
+            self.isSearching = false
+            self.refresh()
+            self.hasError = self.results.isEmpty
+        }
     }
 
     /// One text is the other typed further, or with letters taken back.
@@ -535,6 +571,11 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
     private func refresh() {
         let places = scope.filter(spots, spot: \.mapSpot)
         results = places.isEmpty ? scope.filter(suggestions, spot: \.mapSpot) : Array(places.prefix(Self.spotLimit))
+        let known = results.isEmpty && suggestionsFailed
+            ? scope.filter(PlacesOnPhone.matches(activeQuery, in: knownPlaces, limit: Self.spotLimit).map { PlaceResult($0) },
+                           spot: \.mapSpot) : []
+        if !known.isEmpty { results = known }
+        if showsPhonePlaces != !known.isEmpty { showsPhonePlaces = !known.isEmpty }
         foundNothing = results.isEmpty && scope.isStrict && suggestionsAnswered && (spotsAnswered || spotFinder == nil)
     }
 
@@ -575,6 +616,11 @@ func classifyVenue(_ name: String, in scope: PlaceSearchScope = .anywhere) async
     #if DEBUG
     if FakeServer.isActive { return FakePlaces.classify(name) }
     #endif
+    // Nothing to ask with: a place you've been to by that name, else the name alone, at once.
+    if ConnectionWatch.shared.hasNoNetwork {
+        if let known = await PlacesOnPhone.named(name, in: PhonePlaces.groups) { return PlaceResult(known) }
+        return PlaceResult(name: name, category: .other, tag: nil, area: nil, price: nil, completion: nil)
+    }
     let request = MKLocalSearch.Request()
     request.naturalLanguageQuery = name
     request.resultTypes = .pointOfInterest

@@ -38,20 +38,20 @@ final class DeepvisionChoicesAppTests: XCTestCase {
 
     // MARK: "Add past nights"
 
-    func testAnUnsureStopOffersItsTopThreeOnTheCard() {
+    func testAStopOffersItsTopThreeOnTheCard() {
         let unsure = stop(decision: .ask, places: [handroll, trattoria, bistro, hotel])
-        XCTAssertEqual(ImportCardView.unsureChoices(unsure).map(\.place), [handroll, trattoria, bistro])
+        XCTAssertEqual(ImportCardView.topChoices(unsure).map(\.place), [handroll, trattoria, bistro])
         let likely = stop(decision: .likely, places: [handroll, trattoria])
-        XCTAssertEqual(ImportCardView.unsureChoices(likely).map(\.place), [handroll, trattoria])
-        // Sure of it, or nothing to choose between: the card stays as it was.
-        XCTAssertEqual(ImportCardView.unsureChoices(stop(decision: .confident, places: [handroll, trattoria])), [])
-        XCTAssertEqual(ImportCardView.unsureChoices(stop(decision: .locked, places: [handroll, trattoria])), [])
-        XCTAssertEqual(ImportCardView.unsureChoices(stop(decision: .ask, places: [handroll])), [])
+        XCTAssertEqual(ImportCardView.topChoices(likely).map(\.place), [handroll, trattoria])
+        // Sure of it, they're still there (Dec 28 2026). Not with nothing to choose between.
+        XCTAssertEqual(ImportCardView.topChoices(stop(decision: .confident, places: [handroll, trattoria])).count, 2)
+        XCTAssertEqual(ImportCardView.topChoices(stop(decision: .locked, places: [handroll, trattoria])).count, 2)
+        XCTAssertEqual(ImportCardView.topChoices(stop(decision: .ask, places: [handroll])), [])
     }
 
     func testAChoiceSaysItsKindAndDistanceAndVoiceOverSaysWhatATapDoes() {
         let unsure = stop(decision: .ask, places: [handroll, hotel, bistro])
-        let choices = ImportCardView.unsureChoices(unsure)
+        let choices = ImportCardView.topChoices(unsure)
         XCTAssertTrue(choices[1].detail().hasPrefix("Hotel · "), "a hotel is called a hotel, not Other")
         XCTAssertTrue(choices[0].detail().hasPrefix("Dinner · "))
         XCTAssertTrue(ImportCardView.choiceLabel(choices[0], for: unsure).hasPrefix("Keep Handroll Counter, Dinner"),
@@ -64,14 +64,14 @@ final class DeepvisionChoicesAppTests: XCTestCase {
         var card = ImportCard(date: "2026-12-05", stops: [stop(decision: .ask, places: [handroll, trattoria, bistro])])
         card.stops[0].choose(trattoria)
         XCTAssertEqual(card.stops[0].place, trattoria)
-        XCTAssertEqual(ImportCardView.unsureChoices(card.stops[0]), [], "picked by hand: nothing left to ask")
+        XCTAssertEqual(ImportCardView.topChoices(card.stops[0]), [], "picked by hand: nothing left to ask")
         XCTAssertTrue(card.stops[0].alternatives.contains(handroll), "\"Change\" still has the old guess")
 
         // Tapping the guess confirms it.
         var kept = stop(decision: .ask, places: [handroll, trattoria, bistro])
         kept.choose(handroll)
         XCTAssertEqual(kept.place, handroll)
-        XCTAssertEqual(ImportCardView.unsureChoices(kept), [])
+        XCTAssertEqual(ImportCardView.topChoices(kept), [])
     }
 
     func testAStopFromTheMorningAfterSaysNextDayWithItsRealTime() {

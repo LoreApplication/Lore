@@ -152,7 +152,7 @@ final class NightsListLazyTests: XCTestCase {
     func testAShortListUnderATallHeaderIsBuiltWholeWhereverItStarts() throws {
         try Self.enableAccessibility()
         for header in stride(from: CGFloat(700), through: 1_150, by: 75) {
-            let list = NightsView(model: model(nights: 3), showsWeekRecap: false, timeline: true)
+            let list = NightsView(model: model(nights: 3), timeline: true)
             let page = VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: header)
                 list
@@ -167,7 +167,7 @@ final class NightsListLazyTests: XCTestCase {
     /// The Nights tab's own list (`timeline: true`) stays lazy for a long history.
     func testALongTimelineBuildsOnlyTheCardsNearTheScreen() throws {
         try Self.enableAccessibility()
-        let (host, window) = show(NightsView(model: modelWith60Nights(), showsWeekRecap: false, timeline: true))
+        let (host, window) = show(NightsView(model: modelWith60Nights(), timeline: true))
         defer { close(window) }
         let shown = titlesShown(labels(in: host.view))
         XCTAssertTrue(shown.contains(1), "the first card is on screen")

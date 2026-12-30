@@ -41,7 +41,7 @@ All five are for everyone.
 | **Everyone's photos** | A shared night shows its own photos, then the others' (`SharedNightPhotos`), on the feed, Explore and the night's page |
 | **Keep your place** | Coming back to the feed's tab loads it again only for a reason (`FeedPaging.reloadsOnReturn`) |
 
-All three are for everyone, and none waits on a database file. The `whats-new` screenshot screens show this release now.
+All three are for everyone, and none waits on a database file.
 
 **App Store, "What's New in This Version":**
 
@@ -51,11 +51,32 @@ All three are for everyone, and none waits on a database file. The `whats-new` s
 > • Friends' photos show on nights you share.
 > • The feed stays put when you come back to it.
 
-## 1.1: drafted, not registered
+## 1.1: registered
 
-The 1.1 copy is still `WhatsNewCatalog.lore11Draft`, not in `releases`. Its highlights were written before the 1.1 work moved into 1.0.1: the two Lists ones and the two 1.0.1 ones ("Take a stop off", "Your bio, on your card") all ship in 1.0.1, which now has its own popup. **Rewrite the draft around what's new in 1.1 before registering it**, and don't repeat 1.0.1's highlights. The earlier notes about a third highlight for everyone still apply: at least three must be for everyone.
+`lore-1.1`, in `WhatsNewCatalog.releases`, with Xcode's Version at 1.1 (build 4). 1.0.2 ships first, so this comes after it in the list. The `whats-new` screenshot screens show this release now. Someone going straight from 1.0 or 1.0.1 sees only this one, not 1.0.2's after it. Nothing 1.0.2 already said is said again: not the New Year's Eve pack, everyone's photos or the feed staying put.
 
-Register it **in the same PR that bumps the Version to 1.1**, after that rewrite: move it into `releases` with the id `lore-1.1`, delete `lore11Draft`, and update the draft checks in `problems(in:)` and the tests (`testDraftNeverShips`, `testDraftCopyFitsTheSheet`).
+| Highlight | What it is |
+|---|---|
+| **Reactions are stars** | Your reaction joins the constellation in the night's sky (`NightStars`). Without `20261229172000_star_reactions.sql` a new star is saved, and shown, as a supernova, so the copy doesn't promise a choice of five. |
+| **Add a night on one page** | The name, who was there and where you went, then Rank it |
+| **Rankings that feel right** | Up to five face-offs |
+| **Lore on your Home Screen** | The widget |
+| **Works with no signal** | Opening Lore and logging a night offline |
+
+All five are for everyone, and none waits on a database file. Left out because they do: "Sam ranked your friend's night too" in Activity, and picking your night's top 3 photos.
+
+**App Store, "What's New in This Version":**
+
+> Quicker to add a night, and better at ranking it.
+>
+> • Reactions are stars: react to a friend's night and your star joins its sky.
+> • Adding a night is one page: its name, who was there and where you went. Then you rank it.
+> • Rankings feel right: up to five face-offs, so your favorite night and bar land where they belong.
+> • Past nights are easier: swipe off a place, tap a photo to leave it out, and name the night yourself.
+> • Lore on your Home Screen, with one of your best nights and what's coming up.
+> • Works with no signal: log a night in a basement bar and it saves when you're back.
+> • Smoother all over: the feed holds still while it loads.
+> • Lots of small fixes.
 
 ---
 
@@ -169,7 +190,7 @@ Do all of this **in the same PR that bumps the Version** for the big release.
 
    `WhatsNewCatalogTests` checks that the id is unique and well formed, the version parses and is newer than the entry before it, there are 3 to 5 highlights (at least 3 for everyone), any condition is a version, and the copy fits. Each failure says what to fix.
 
-6. **Preview it.** The `whats-new` screenshot screen always shows the **newest entry in the catalog** (or the [1.1 draft](#11-drafted-not-registered) while the catalog is empty):
+6. **Preview it.** The `whats-new` screenshot screen always shows the **newest entry in the catalog**:
    - **On CI (no Mac simulator needed):** the PR's Screenshots run shoots `whats-new`, `whats-new-dark` and `whats-new-end` (scrolled to the bottom, where Continue sits at XL text) at standard and XL text. Download them with `gh run download <run-id> -n screenshots -D shots` (see [ci.md](ci.md)), then look at `shots/large/` and `shots/accessibility-extra-large/`. Or run just those two screens: `gh workflow run screenshots.yml --ref <branch> -f screens="whats-new whats-new-dark whats-new-end"`.
    - **In Xcode:** open `LoreApp/Views/WhatsNewView.swift` and use the canvas's "What's New" preview. You can also run a Debug build with the launch argument `-LoreShotScreen whats-new` (Product, Scheme, Edit Scheme, Run, Arguments).
 

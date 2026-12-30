@@ -80,6 +80,14 @@ What is rising within 25 km, strongest first. The centre is first rounded to 0.1
 
 Word them without numbers, as in the mockups: "Clubs are up this week", "Greenpoint is new this month". **Areas are cities or boroughs today**, because `stops.area` holds "Brooklyn, NY". Saving `placemark.subLocality` in the app would give real neighborhoods with no change here. There is no rooftop category and no weekday trend ("Thursday is the new Friday").
 
+## `city_pulse(p_lat, p_lng, p_limit = 30)` and `venue_goes_with(p_venue_id)`
+
+Added for 1.1 in `supabase/migrations/20261228121000_venue_pages.sql` (not applied yet), with the same rows as `popular_spots` and everything under "What counts". Their minimums are hard floors: `algo_params` can raise them, never lower them, the 2 dates and 2 outings too.
+
+- **`city_pulse`**: places within 2.5 km that at least 5 other people loved in the last 7 days, on 2 dates and 2 outings, each night 24 hours old, and only while there are 20 people and 40 nights within 25 km that week. The app asks with a neighborhood's middle and keeps the first 3 in that neighborhood.
+- **`venue_goes_with`**: up to 3 places that at least 3 other people went right before, or right after, an active venue in the last month, on 2 dates and 2 outings, with 5 people at each of the two places.
+- **`venue_month_total(p_venue_id, p_month)`** is for Lore only (`service_role`): see docs/venue-pilot.md.
+
 ## What counts
 
 - **Different people, never logs.** You are never one of them, so 3 means 3 others.
@@ -100,7 +108,7 @@ Three friends who rank the same night are 3 different people, but one night out 
 
 A night and its "Rank it too" copies are one outing. They are also one date, even when the night was logged at 1:30 AM and the copies the next day: a copy that keeps its original's date goes by when the original was logged.
 
-**This is a cautious default that Ben hasn't decided on yet.** To turn it off, set `route_min_dates` and `min_outings` to 1 in `algo_params`. No new migration is needed.
+**This is a cautious default that Ben hasn't decided on yet.** To turn it off for routes, set `route_min_dates` to 1 in `algo_params`; no new migration is needed. Popular spots and heat always need 2 outings (`20261228201000_numbers_and_homes.sql`).
 
 It doesn't catch everything. Three friends who each log the same evening as their own night are 3 outings, so they can make a popular spot or heat, though usually not a route. They make a route only if their nights also fall on 2 dates, for example when one of them logs it the next day and leaves the date on that day. The same goes for copies whose original night was deleted. Trends need 40 nights, with copies counted once, and have no extra rule.
 
@@ -119,7 +127,7 @@ What can still get through: a home typed under an ordinary name with a category 
 
 ## Tuning
 
-The numbers are rows in `algo_params`. The minimums can be raised there; a lower value is ignored. The exceptions are `route_min_dates` and `min_outings`, which can go down to 1 (off).
+The numbers are rows in `algo_params`. The minimums can be raised there; a lower value is ignored. The one exception is `route_min_dates`, which can go down to 1 (off).
 
 | Key | Value |
 |---|---|

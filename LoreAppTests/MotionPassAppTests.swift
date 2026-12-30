@@ -45,7 +45,7 @@ final class MotionPassAppTests: XCTestCase {
         FaceliftHaptics.play(RevealTier.great.haptics, after: 0.01)
         FaceliftHaptics.play(RevealHaptic.soft)
         LNHaptics.play(.medium)
-        LNHaptics.play([ClimbMotion.landHaptic(isNewNumberOne: true)], after: 0)
+        LNHaptics.play([.success], after: 0)
         LNHaptics.selection()
     }
 
@@ -92,7 +92,7 @@ final class MotionPassAppTests: XCTestCase {
         XCTAssertEqual(plays { FaceliftHaptics.play(.open) }, ["open"])
         XCTAssertEqual(plays { FaceliftHaptics.success() }, ["saved"])
         XCTAssertEqual(plays { FaceliftHaptics.error() }, ["failed"])
-        XCTAssertEqual(plays { LNHaptics.selection() }, ["tab"])
+        XCTAssertEqual(plays { LNHaptics.selection() }, ["selection"], "as every other picker")
         XCTAssertEqual(plays { LNHaptics.play(.soft) }.count, 1)
         XCTAssertEqual(plays { LNHaptics.play(RevealTier.great.haptics) }.count, 1, "a pattern is one haptic")
     }

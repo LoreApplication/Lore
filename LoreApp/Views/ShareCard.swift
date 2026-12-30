@@ -493,6 +493,8 @@ private struct Polaroid: View {
                 EllipticalGradient(colors: [Color(red: 1, green: 247 / 255, blue: 232 / 255).opacity(0.42), .clear],
                                    center: UnitPoint(x: 0.48, y: 0.4), startRadiusFraction: 0,
                                    endRadiusFraction: 0.45)
+                    // Xcode 27 treats EllipticalGradient as both View and ShapeStyle, so blendMode is ambiguous.
+                    .compositingGroup()
                     .blendMode(.screen)
             )
             .overlay(

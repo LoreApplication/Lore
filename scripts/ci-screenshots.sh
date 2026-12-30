@@ -32,7 +32,7 @@ SIZES="${SIZES:-large accessibility-extra-large}"
 # Every harness screen, in an order that works: log-reopen puts back the draft log-draft saved.
 DEFAULT_SCREENS="log-draft log-reopen log-discard log-keep-editing log-discard-reopen log-empty
 log-empty-close log-discard-close tap-targets tap-targets-plain who who-search who-add who-selected
-who-contacts who-match who-contacts-ask who-contacts-limited edit-night-people edit-night-people-dark
+who-contacts who-match who-contact-match who-contact-match-dark who-contacts-ask who-contacts-limited edit-night-people edit-night-people-dark edit-night-faces-dark who-page-faces-dark
 night-only-me night-only-me-dark edit-only-me edit-only-me-dark
 who-faster who-faster-dark who-invite-batch autodraft-card autodraft-photo-ask autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
@@ -48,6 +48,7 @@ share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage
 engage-suggested engage-suggested-all engage-last-night
 nav-feed nav-activity nav-orbit-feed nav-orbit-feed-dark nav-orbit-you nav-orbit-you-dark nav-orbit-flip-dark lists lists-all lists-empty lists-bars-only
 profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend profile-v2-friend-dark profile-v2-friend-one profile-v2-friend-zero
+profile-v2-leaderboard-dark profile-v2-city-rank-dark
 profile-v2-friend-people profile-v2-friend-popup profile-v2-friend-popup-dark profile-v2-friend-popup-one
 shelf-own shelf-own-dark shelf-own-hidden shelf-own-card shelf-own-plain shelf-own-plain-dark shelf-friend shelf-friend-dark
 people-web-8 people-web-40 people-list people-list-empty people-web-friend people-web-xl
@@ -57,7 +58,12 @@ people-web-follows people-web-private-card people-web-sam-card
 web-tier-you-1 web-tier-you-2 web-tier-you-3 web-tier-you-4 web-tier-you-1-light
 web-moment-table web-moment-orbit web-moment-sky web-moment-one web-moment-one-light web-moment-same
 web-moment-new web-moment-solo web-import
-settings settings-privacy settings-data-privacy settings-trends settings-trends-off
+settings settings-dark settings-privacy who-can-see who-can-see-dark who-can-see@2 who-can-see-private who-can-see-private-dark
+nights-youre-on nights-youre-on-dark night-audience night-audience-dark
+account-settings account-settings-dark account-settings-waiting account-settings-waiting-dark account-settings-apple account-settings-apple-dark
+account-email account-email-dark account-email-sent account-email-sent-dark account-password account-password-dark
+account-password-wrong account-password-wrong-dark account-password-done account-password-done-dark
+account-username account-username-dark account-username-free account-username-free-dark account-username-taken account-username-taken-dark account-username-limit account-username-limit-dark
 explore-friends explore-friends-dark explore-friends-up explore-friends-up-dark
 explore-one-night explore-one-night-dark explore-big-night explore-big-night-dark explore-no-friends explore-no-friends-dark explore-no-friends-up explore-no-friends-up-dark
 explore-neighbourhood-focus explore-neighbourhood-focus-dark explore-sheet-mid explore-sheet-mid-dark
@@ -67,45 +73,50 @@ report-form report-sending report-failed report-sent
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search
 feed-own feed-own-night feed-own-first-run feed-own-first-run-night
 signed-photos-nights signed-photos-sharecard
-import-card-open import-card-open-dark import-card-end import-card-open-end import-card-photos
+import-card-first import-card-first-dark import-card-open import-card-open-dark import-card-end import-card-open-end import-card-open-no-end import-card-open-end-dark import-card-photos
 import-card-photos-off import-card-search import-one-page import-one-page-dark
-import-one-page-added import-one-page-added-dark import-sources import-sources-end
+import-one-page-added import-one-page-added-dark import-one-page-gap import-one-page-gap-dark import-sources import-sources-end
 forgot-password forgot-password-sent new-password new-password-link-retry new-password-link-expired
 feed-quiet feed-quiet-own empty-profile-nights empty-profile-gallery empty-profile-gallery-solo
 empty-activity empty-contacts-none empty-contacts-off
-share-end share-end-dark share-end-solo profile-v2-nights-untagged night-page-solo
+share-end share-end-dark share-end-solo share-end-faces-dark profile-v2-nights-untagged night-page-solo
 added-night added-night-dark added-night-noshots added-last-night added-last-night-dark
+side-photos-found side-photos-found-dark side-photos-ask side-photos-ask-dark side-photos-none side-photos-none-dark
 night-take night-take-dark night-take-in night-take-in-dark night-takes-own night-takes-own-dark
 signup-first-launch signup-invited signup-invited-dark
 signup-apple signup-apple-dark signup-apple-form signup-apple-form-dark
 stop-search-map stop-search-map-dark
 night-card night-card-dark night-card-plain night-card-plain-dark
 night night-dark night-friend night-friend-dark night-public night-public-dark night-gone night-gone-dark
-night-page night-page-dark night-page-details night-page-details-dark lists-dark
+night-page night-page-dark night-page-details night-page-details-dark lists-dark lists-rerank-dark lists-rerank-pick-dark
+night-page-favorite night-page-favorite-dark night-page-split night-page-split-dark night-page-draws night-page-draws-dark
+year-awards year-awards-dark year-awards-few year-awards-few-dark year-awards-image year-awards-image-dark
 lists-map lists-map-dark lists-ten-dark lists-ten-dark@2 lists-detail-empty-dark lists-detail-dark lists-add-places-dark lists-want-to-try lists-want-to-try-dark
-place-photos place-photos-dark place-map place-map-dark place-new place-new-dark place-unknown place-unknown-dark
+place-photos place-photos-dark place-map place-map-dark place-new place-new-dark place-unknown place-unknown-dark place-venue place-venue-dark place-venue@2
 feed-cards feed-cards-dark night-page-scrolled night-page-scrolled-dark profile-v2-nights-dark activity-requests-dark
 hof-reveal-ask hof-reveal-ask-dark hof-reveal-marked hof-reveal-marked-dark hof-reveal-full hof-reveal-full-dark hof-swap hof-swap-dark hof-night hof-night-dark
 hof-profile hof-profile-dark hof-profile-friend hof-card hof-feed hof-feed-dark hof-orbs hof-orbs-dark
+ambassador-welcome ambassador-welcome-dark ambassador-own ambassador-own-dark ambassador-friend ambassador-friend-dark ambassador-private ambassador-private-dark ambassador-seals ambassador-seals-dark
 intro-stack intro-ranked intro-fold intro-faces intro-end intro-reduced
 intro-stack-dark intro-ranked-dark intro-fold-dark intro-faces-dark intro-end-dark intro-reduced-dark
-perm-people perm-people-later perm-people-found perm-people-all perm-people-limited perm-people-goto
-perm-people-goto-picked perm-people-goto-search perm-places perm-places-later perm-notify perm-notify-on perm-notify-off
+first-run-name first-run-name-dark first-run-name-photo first-run-name-photo-dark first-run-follow first-run-follow-dark first-run-follow-approved first-run-follow-approved-dark first-run-follow-unsaved first-run-follow-unsaved-dark
+perm-people perm-people-later perm-people-found perm-people-all perm-people-limited
+perm-places perm-places-later perm-notify perm-notify-on perm-notify-off
 perm-people-dark perm-people-later-dark perm-people-found-dark perm-people-all-dark
-perm-people-limited-dark perm-people-goto-dark perm-people-goto-picked-dark perm-people-goto-search-dark perm-places-dark
+perm-people-limited-dark perm-places-dark
 perm-places-later-dark
 perm-notify-dark perm-notify-on-dark perm-notify-off-dark
 nudge-location nudge-location-off nudge-motion nudge-notifications nudge-always nudge-location-dark nudge-location-off-dark nudge-motion-dark nudge-notifications-dark nudge-always-dark
-lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-evening-dark lognight-earlier-dark lognight-drag-dark lognight-time-dark lognight-time-drag-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-photos-dark lognight-photos-added-dark lognight-photos-empty-dark lognight-photos-off-dark lognight-gut-dark lognight-gut-guess-dark
-lognight-showdown-dark lognight-faceoff-dark lognight-faceoff-plain-dark lognight-climb-dark lognight-night-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-drag lognight-time lognight-time-drag lognight-photos lognight-gut lognight-reveal lognight-end
-rank-recapcard rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
-rank-profile-top10 rank-board-top10 rank-reveal rank-reveal-dark
+lognight-first-dark lognight-first lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-evening-dark lognight-earlier-dark lognight-drag-dark lognight-time-dark lognight-time-drag-dark lognight-left-dark lognight-left-add-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-photos-dark lognight-photos-added-dark lognight-photos-empty-dark lognight-photos-off-dark lognight-gut-dark lognight-gut-guess-dark
+lognight-showdown-dark lognight-faceoff-dark lognight-faceoff-plain-dark lognight-landed-dark lognight-night-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-first-dark lognight-reveal-many-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-drag lognight-time lognight-time-drag lognight-left lognight-left-add lognight-photos lognight-gut lognight-reveal lognight-end
+rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
+rank-profile-top10 rank-board-top10 rank-board-top10-dark rank-reveal rank-reveal-dark
 rank-gut rank-showdown rank-compare rank-night rank-night-dark
 profile-v2-people@2 profile-v2-nights@2 profile-v2-nights@3 profile-v2-nights@4 shelf-own-plain@2 profile-v2-nights-untagged@2
 profile-v2-nights-untagged@3 profile-v2-gallery@2 people-web-8@2 people-web-40@2 people-web-follows@2
 people-web-friend@2 people-web-xl@2 people-web-xl@3 people-list@2 people-list-empty@2 shelf-own-hidden@2
 empty-profile-gallery-solo@2 explore-friends-up@2 explore-friends-up@3 explore-friends-up@4 explore-no-friends-up@2 import-card-open@2
-invite-who invite-who-dark invite-who-light invite-who-added invite-who-new invite-who-new-picked invite-who-new-dark invite-who-new-contacts invite-who-new-contacts-dark invite-who-story-hint invite-card
+invite-who invite-who-dark invite-who-light invite-who-added invite-who-new invite-who-new-picked invite-who-new-dark invite-who-new-contacts invite-who-new-contacts-dark invite-who-story-hint invite-who-faces-dark invite-card
 motion-trails motion-trails-dark motion-strings motion-strings-dark motion-count-mid
 invite-activity-ask invite-activity-ask-light invite-night-ask invite-night-asked invite-night-ask-light
 prompts-activity prompts-activity-dark prompts-activity-more prompts-activity-more-dark
@@ -113,12 +124,15 @@ route-were-you-there route-were-you-there-dark route-added route-added-dark
 week-mon-feed-dark week-mon-feed-quiet-dark week-thu-feed-dark
 week-sat-feed-dark
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
-week-mon-feed week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
+week-mon-feed week-thu-feed week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
 feed-mix feed-mix-dark feed-mix@2 nights-together nights-together-dark
-guide-feed guide-plan guide-people guide-lit guide-sky guide-sky-new guide-log guide-log-first guide-build
-guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark guide-log-dark guide-log-first-dark guide-build-dark tips tips-dark
+plan-row plan-make-empty plan-make plan-start plan-stop plan-invite plan-in plan-now plan-owner plan-people plan-hosted plan-code plan-log-card
+plan-row-dark plan-make-empty-dark plan-make-dark plan-start-dark plan-stop-dark plan-invite-dark plan-in-dark plan-now-dark plan-owner-dark plan-people-dark plan-hosted-dark plan-code-dark plan-log-card-dark
+guide-feed guide-nophotos guide-nophotos-dark guide-plan guide-people guide-lit guide-sky guide-sky-new guide-log guide-log-first
+guide-feed-dark guide-plan-dark guide-people-dark guide-lit-dark guide-sky-dark guide-sky-new-dark guide-log-dark guide-log-first-dark tips tips-dark
 night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
 share-card-sky share-card-sky-dark
+home-widget home-widget-dark home-widget-plan home-widget-plan-dark home-widget-quiet home-widget-quiet-dark
 story-card story-card-bright story-card-none story-card-many story-card-long story-card-solo
 nye-feed nye-midnight nye-day nye-later nye-photos-eve nye-photos-after
 nye-feed-dark nye-midnight-dark nye-day-dark nye-later-dark nye-photos-eve-dark nye-photos-after-dark
@@ -204,7 +218,7 @@ wait_for() {
     log-*-close) echo 11 ;;
     log-*) echo 8 ;;
     # Map tiles; and Settings screens that push one or two screens after they appear.
-    explore*|loading-explore*|settings-*) echo 6 ;;
+    explore*|loading-explore*|settings-*|account-*) echo 6 ;;
     # Map tiles come over the network.
     import-*|place-callout*) echo 8 ;;
     stop-search-map*) echo 6 ;;

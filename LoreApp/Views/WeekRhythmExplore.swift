@@ -149,7 +149,7 @@ struct WeekSectionHeader: View {
                 .padding(.top, 5)
                 .accessibilityAddTraits(.isHeader)
             if let line {
-                Text(line).font(WeekType.sans(14)).lineSpacing(3).foregroundColor(Facelift.Colors.textSecondary)
+                Text(line).scaledFont(size: 14).lineSpacing(3).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
             }
@@ -188,12 +188,12 @@ struct WeekStartChips: View {
                     let on = p.key == selected
                     Button { FaceliftHaptics.selection(); onSelect(p) } label: {
                         HStack(spacing: 10) {
-                            WeekPhoto(url: photos[p.key]).frame(width: 38, height: 38).clipShape(Circle())
-                            Text(p.name).font(WeekType.sans(14, .semibold)).lineLimit(1)
+                            WeekPhoto(url: photos[p.key], tile: 38).frame(width: 38, height: 38).clipShape(Circle())
+                            Text(p.name).scaledFont(size: 14, weight: .semibold).lineLimit(1)
                         }
                         .foregroundColor(on ? Facelift.Colors.background : Facelift.Colors.text)
                         .padding(.leading, 6).padding(.trailing, 18)
-                        .frame(height: 50)
+                        .frame(minHeight: 50)
                         .background(Capsule().fill(on ? Facelift.Colors.text : Facelift.Colors.card))
                         .overlay(Capsule().strokeBorder(on ? Facelift.Colors.text : Facelift.Colors.line, lineWidth: 1))
                         .contentShape(Capsule())
@@ -227,7 +227,7 @@ struct WeekPlanBox: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(plan.stops.enumerated()), id: \.offset) { i, s in
                     HStack(spacing: 14) {
-                        WeekPhoto(url: photos[s.key]).frame(width: 56, height: 56)
+                        WeekPhoto(url: photos[s.key], tile: 56).frame(width: 56, height: 56)
                             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         VStack(alignment: .leading, spacing: 3) {
                             Text(s.name).font(WeekType.serif(18)).tracking(-0.18).foregroundColor(Facelift.Colors.text)
@@ -404,6 +404,7 @@ struct WeekDraftNightView: View {
 
     @State private var sending = false
     @StateObject private var sender = WeekPlanSender()
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -483,32 +484,36 @@ struct WeekDraftNightView: View {
     }
 
     private var header: some View {
-        ZStack(alignment: .bottomLeading) {
-            WeekDark.ground
-            WeekSky(seed: 31, stars: 70, moon: CGPoint(x: 0.6, y: 0.37), fadesIn: true)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 7) {
-                    Circle().fill(Facelift.Gradients.pastel).frame(width: 6, height: 6)
-                    Text(draft.isKept ? WeekCopy.draftTag : WeekCopy.planTag).font(WeekType.mono(11, medium: true))
-                        .foregroundColor(Color(red: 0xED / 255, green: 0xE5 / 255, blue: 0xDD / 255))
-                }
-                .padding(.horizontal, 11).frame(height: 26)
-                .background(Capsule().fill(Color.white.opacity(0.09)))
-                Text(draft.title)
-                    .font(WeekType.serif(34, .largeTitle)).tracking(-0.02 * 34)
-                    .foregroundColor(WeekDark.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 12)
-                    .accessibilityAddTraits(.isHeader)
-                Text(draft.plan.subtitle(dateLabel: draft.dateLabel, hour: draft.hour))
-                    .font(WeekType.sans(14))
-                    .foregroundColor(Color(red: 0xD2 / 255, green: 0xC9 / 255, blue: 0xC1 / 255))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 8)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 7) {
+                Circle().fill(Facelift.Gradients.pastel).frame(width: 6, height: 6)
+                Text(draft.isKept ? WeekCopy.draftTag : WeekCopy.planTag).font(WeekType.mono(11, medium: true))
+                    .foregroundColor(Color(red: 0xED / 255, green: 0xE5 / 255, blue: 0xDD / 255))
             }
-            .padding(.horizontal, 24).padding(.bottom, 24)
+            .padding(.horizontal, 11).frame(minHeight: 26)
+            .background(Capsule().fill(Color.white.opacity(0.09)))
+            Text(draft.title)
+                .font(WeekType.serif(34, .largeTitle)).tracking(-0.02 * 34)
+                .foregroundColor(WeekDark.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 12)
+                .accessibilityAddTraits(.isHeader)
+            Text(draft.plan.subtitle(dateLabel: draft.dateLabel, hour: draft.hour))
+                .scaledFont(size: 14)
+                .foregroundColor(Color(red: 0xD2 / 255, green: 0xC9 / 255, blue: 0xC1 / 255))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
         }
-        .frame(height: 330)
+        .padding(.horizontal, 24).padding(.bottom, 24)
+        // Clear of Back, which ends 100 pt down.
+        .padding(.top, 112)
+        .frame(maxWidth: .infinity, minHeight: 330, alignment: .bottomLeading)
+        .background {
+            ZStack {
+                WeekDark.ground
+                WeekSky(seed: 31, stars: 70, moon: CGPoint(x: 0.6, y: 0.37), fadesIn: true)
+            }
+        }
         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
         .overlay(alignment: .topLeading) {
             Button(action: onBack) {
@@ -524,7 +529,7 @@ struct WeekDraftNightView: View {
     }
 
     private var sendRow: some View {
-        HStack(spacing: 12) {
+        WeekType.row(typeSize, spacing: 12) {
             Image(systemName: "paperplane")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundColor(Facelift.Colors.ink)
@@ -532,8 +537,8 @@ struct WeekDraftNightView: View {
                 .background(Circle().fill(Facelift.Gradients.pastel))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(WeekCopy.sendTitle).font(WeekType.sans(15, .semibold)).foregroundColor(Facelift.Colors.text)
-                Text(WeekCopy.sendLine).font(WeekType.sans(12.5)).foregroundColor(Facelift.Colors.textSecondary)
+                Text(WeekCopy.sendTitle).scaledFont(size: 15, weight: .semibold).foregroundColor(Facelift.Colors.text)
+                Text(WeekCopy.sendLine).scaledFont(size: 12.5).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -555,7 +560,7 @@ struct WeekDraftNightView: View {
                     Text("\(i + 1)").font(WeekType.mono(12, medium: true)).foregroundColor(Facelift.Colors.text)
                         .frame(width: 28, height: 28).background(Circle().fill(Facelift.Colors.fill))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(s.name).font(WeekType.sans(16, .semibold)).foregroundColor(Facelift.Colors.text)
+                        Text(s.name).scaledFont(size: 16, weight: .semibold).foregroundColor(Facelift.Colors.text)
                         let meta = draft.plan.draftMeta(i, favorites: draft.favorites)
                         if !meta.isEmpty {
                             Text(meta).font(WeekType.mono(11.5)).foregroundColor(Facelift.Colors.textSecondary)
@@ -582,7 +587,7 @@ struct WeekDraftNightView: View {
                 .padding(.top, 1).accessibilityHidden(true)
             (Text(WeekCopy.readyTitle).fontWeight(.semibold).foregroundColor(Facelift.Colors.text)
              + Text(WeekCopy.readyLine).foregroundColor(Facelift.Colors.textSecondary))
-                .font(WeekType.sans(13.5)).lineSpacing(2.5)
+                .scaledFont(size: 13.5).lineSpacing(2.5)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 14).padding(.horizontal, 16)
@@ -621,7 +626,7 @@ struct WeekPlanShareCard: View {
                         HStack(spacing: 10) {
                             Text("\(i + 1)").font(WeekType.mono(10.5, medium: true)).foregroundColor(WeekDark.text)
                                 .frame(width: 20, height: 20).background(Circle().fill(Color.white.opacity(0.1)))
-                            Text(s.name).font(WeekType.sans(14, .semibold))
+                            Text(s.name).font(.system(size: 14, weight: .semibold))
                                 .foregroundColor(Color(red: 0xEF / 255, green: 0xE7 / 255, blue: 0xDF / 255))
                         }
                         .frame(minHeight: 28)
@@ -661,8 +666,23 @@ struct WeekSendPlanSheet: View {
     let onClose: () -> Void
     let onSendInMessages: () -> Void
     let onMore: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // It scrolls when large text makes it taller than the screen.
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }
+        }
+        .background(Facelift.Colors.card, in: RoundedRectangle(cornerRadius: 38, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 38, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 38, style: .continuous).strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.45), radius: 15, y: 10)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+    }
+
+    private var content: some View {
         VStack(spacing: 0) {
             Capsule().fill(Facelift.Colors.line).frame(width: 38, height: 5).accessibilityHidden(true)
             HStack {
@@ -678,7 +698,7 @@ struct WeekSendPlanSheet: View {
             }
             .padding(.top, 6).padding(.leading, 8).padding(.bottom, 10)
             WeekPlanShareCard(draft: draft)
-            HStack(spacing: 8) {
+            WeekType.row(typeSize, spacing: 8) {
                 WeekCTA(title: WeekCopy.sendInMessages, systemImage: "paperplane", action: onSendInMessages)
                 WeekPill(title: WeekCopy.sendMore, height: 54, horizontal: 22, action: onMore)
             }
@@ -690,11 +710,6 @@ struct WeekSendPlanSheet: View {
                 .padding(.top, 12)
         }
         .padding(.top, 10).padding(.horizontal, 16).padding(.bottom, 18)
-        .background(Facelift.Colors.card, in: RoundedRectangle(cornerRadius: 38, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 38, style: .continuous).strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.45), radius: 15, y: 10)
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
     }
 }
 
@@ -785,13 +800,22 @@ struct WeekPlansSource {
     var remove: (_ planId: String, _ userId: String) async throws -> Void
     var leave: (_ planId: String) async throws -> Void
     var cancel: (_ planId: String) async throws -> Void
+    /// Nights people can join (PlanMakerView.swift): whether the server has them, then the rest.
+    var isLive: () async -> Bool = { false }
+    var save: (_ draft: PlanDraft, _ planId: String?) async throws -> PlanInvite = { _, _ in throw CancellationError() }
+    var invite: (_ token: String?, _ planId: String?) async throws -> PlanInvite? = { _, _ in nil }
+    var join: (_ token: String) async throws -> String = { _ in "unavailable" }
 
     static let live = WeekPlansSource(
         sent: { try await SupabaseAPI.shared.fetchMyPlans() },
         joined: { try await SupabaseAPI.shared.fetchJoinedPlans() },
         remove: { try await SupabaseAPI.shared.removePlanJoiner(planId: $0, userId: $1) },
         leave: { try await SupabaseAPI.shared.leaveNightPlan(planId: $0) },
-        cancel: { try await SupabaseAPI.shared.deleteNightPlan(planId: $0) })
+        cancel: { try await SupabaseAPI.shared.deleteNightPlan(planId: $0) },
+        isLive: { await SupabaseAPI.shared.plansOpenToALink() },
+        save: { try await SupabaseAPI.shared.savePlan($0, planId: $1) },
+        invite: { try await SupabaseAPI.shared.fetchPlanInvite(token: $0, planId: $1) },
+        join: { try await SupabaseAPI.shared.joinOpenPlan(token: $0) })
 }
 
 /// The open plans you sent, with who joined, and the ones you joined. Shared, so a plan joined
@@ -804,6 +828,10 @@ final class WeekPlans: ObservableObject {
     @Published private var lists = PlanLists()
     var sent: [SentPlan] { lists.sent }
     var joined: [JoinedPlan] { lists.joined }
+    /// Both lists have come back since sign-in, so an empty one means no plans.
+    @Published private var hasRead = false
+    /// The server has nights people can join. Until it says so, none of it shows.
+    @Published private(set) var canMake = false
     private let source: WeekPlansSource
 
     init(source: WeekPlansSource = .live) { self.source = source }
@@ -814,11 +842,27 @@ final class WeekPlans: ObservableObject {
         let source = self.source
         async let sentRead = try? await source.sent()
         async let joinedRead = try? await source.joined()
+        if !canMake, await source.isLive() { canMake = true }
         let (freshSent, freshJoined) = await (sentRead, joinedRead)
-        lists.finishRead(read, sent: freshSent, joined: freshJoined, now: Date())
+        let kept = lists.finishRead(read, sent: freshSent, joined: freshJoined, now: Date())
+        if kept, freshSent != nil, freshJoined != nil { hasRead = true }
     }
 
-    func clear() { lists.clear() }
+    func clear() {
+        lists.clear()
+        hasRead = false
+    }
+
+    /// For the Home Screen widget. Nil until they've been read.
+    var forWidget: [WidgetSnapshot.Plan]? {
+        hasRead ? WidgetSnapshot.plans(sent: sent, joined: joined, now: Date()) : nil
+    }
+
+    /// The page of a plan of yours, or nil when it isn't one, or is over.
+    func open(_ planId: String) -> WeekOpenPlan? {
+        if let plan = sent.first(where: { $0.id.lowercased() == planId }) { return .sent(plan.id) }
+        return joined.first { $0.id.lowercased() == planId }.map { .joined($0.id) }
+    }
 
     /// A change dropped a read that was under way: read again, so what it would have shown isn't lost.
     private func readAgainIfMissed() {
@@ -852,6 +896,54 @@ final class WeekPlans: ObservableObject {
         }
     }
 
+    // MARK: Nights people can join
+
+    /// Makes the plan, or changes one (`planId`). One made by a try whose answer never came back is
+    /// found again, so nobody gets two links. Throws a line to show.
+    func save(_ draft: PlanDraft, planId: String? = nil) async throws -> PlanInvite {
+        do {
+            let made = try await source.save(draft, planId)
+            Task { await refresh() }
+            return made
+        } catch {
+            if planId == nil {
+                await refresh()
+                if let made = alreadyMade(draft) { return made }
+            }
+            throw PlanProblem(line: planId == nil ? PlanInviteCopy.sendFailed : PlanInviteCopy.saveFailed)
+        }
+    }
+
+    private func alreadyMade(_ draft: PlanDraft) -> PlanInvite? {
+        let title = draft.title(calendar: .current)
+        guard let plan = sent.first(where: { p in
+            p.title == title && p.places == draft.stops.map(\.place)
+                && p.startsAt.map { abs($0.timeIntervalSince(draft.startsAt)) < 1 } ?? false
+        }) else { return nil }
+        return PlanInvite(id: plan.id, token: plan.shareToken, title: title, startsAt: draft.startsAt, stops: plan.places,
+                          look: draft.look, isMine: true)
+    }
+
+    /// The invite, fresh. Throws when the server can't be asked.
+    func invite(token: String? = nil, planId: String? = nil) async throws -> PlanInvite? {
+        try await source.invite(token, planId)
+    }
+
+    /// "I'm in". Returns the line to show when it didn't work.
+    func join(token: String) async -> String? {
+        do {
+            switch try await source.join(token) {
+            case "joined":
+                Task { await refresh() }
+                return nil
+            case "full": return PlanInviteCopy.full
+            default: return PlanInviteCopy.gone
+            }
+        } catch {
+            return PlanInviteCopy.joinFailed
+        }
+    }
+
     /// Leaves a plan you joined. Returns the line to show when it didn't work.
     func leave(planId: String) async -> String? {
         do {
@@ -864,6 +956,9 @@ final class WeekPlans: ObservableObject {
         }
     }
 }
+
+/// A line to show when a plan couldn't be saved.
+struct PlanProblem: Error { let line: String }
 
 /// The plan open over Explore.
 enum WeekOpenPlan: Identifiable, Equatable {
@@ -882,11 +977,16 @@ enum WeekOpenPlan: Identifiable, Equatable {
 struct WeekPlansSection: View {
     let sent: [SentPlan]
     let joined: [JoinedPlan]
+    /// The row that makes a night people can join (`WeekPlans.canMake`).
+    var canMake = false
     let onOpen: (WeekOpenPlan) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            WeekSectionHeader(kicker: PlanCopy.sectionKicker, title: PlanCopy.sectionTitle)
+            if !sent.isEmpty || !joined.isEmpty {
+                WeekSectionHeader(kicker: canMake ? PlanInviteCopy.sectionKicker : PlanCopy.sectionKicker,
+                                  title: PlanCopy.sectionTitle)
+            }
             VStack(spacing: 10) {
                 ForEach(sent) { p in
                     WeekPlanRow(title: p.title, when: PlanCopy.when(p.startsAt, calendar: .current),
@@ -896,6 +996,7 @@ struct WeekPlansSection: View {
                     WeekPlanRow(title: p.title, when: PlanCopy.when(p.startsAt, calendar: .current),
                                 line: PlanCopy.fromLine(p), faces: p.ownerName.map { [$0] } ?? []) { FaceliftHaptics.play(.open); onOpen(.joined(p.id)) }
                 }
+                if canMake { PlanMakeRow() }
             }
             .padding(.horizontal, 16).padding(.bottom, 8)
         }
@@ -921,7 +1022,7 @@ struct WeekPlanRow: View {
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
-                    Text(line).font(WeekType.sans(13)).foregroundColor(Facelift.Colors.textSecondary)
+                    Text(line).scaledFont(size: 13).foregroundColor(Facelift.Colors.textSecondary)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 4)
@@ -1033,7 +1134,7 @@ struct WeekPlanSheet: View {
                     .padding(.top, 5)
                     .accessibilityAddTraits(.isHeader)
                 if let line {
-                    Text(line).font(WeekType.sans(14)).foregroundColor(Facelift.Colors.textSecondary)
+                    Text(line).scaledFont(size: 14).foregroundColor(Facelift.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 6)
                 }
@@ -1063,7 +1164,7 @@ struct WeekPlanSheet: View {
                     HStack(spacing: 12) {
                         Text("\(i + 1)").font(WeekType.mono(12, medium: true)).foregroundColor(Facelift.Colors.text)
                             .frame(width: 28, height: 28).background(Circle().fill(Facelift.Colors.fill))
-                        Text(name).font(WeekType.sans(16, .semibold)).foregroundColor(Facelift.Colors.text)
+                        Text(name).scaledFont(size: 16, weight: .semibold).foregroundColor(Facelift.Colors.text)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -1080,7 +1181,7 @@ struct WeekPlanSheet: View {
     @ViewBuilder private func joiners(_ plan: SentPlan) -> some View {
         label(PlanCopy.joinedLabel)
         if plan.joiners.isEmpty {
-            Text(PlanCopy.nobodyJoined).font(WeekType.sans(14)).foregroundColor(Facelift.Colors.textSecondary)
+            Text(PlanCopy.nobodyJoined).scaledFont(size: 14).foregroundColor(Facelift.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 8)
         } else {
@@ -1094,7 +1195,7 @@ struct WeekPlanSheet: View {
                                   size: 36, ring: false)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(j.name).font(WeekType.sans(16, .semibold)).foregroundColor(Facelift.Colors.text)
+                            Text(j.name).scaledFont(size: 16, weight: .semibold).foregroundColor(Facelift.Colors.text)
                             if let handle = j.handle {
                                 Text(handle).font(WeekType.mono(11.5)).foregroundColor(Facelift.Colors.textSecondary)
                             }
@@ -1116,7 +1217,7 @@ struct WeekPlanSheet: View {
 
     @ViewBuilder private var problemLine: some View {
         if let problem {
-            Text(problem).font(WeekType.sans(14, .semibold)).foregroundColor(Facelift.Colors.text)
+            Text(problem).scaledFont(size: 14, weight: .semibold).foregroundColor(Facelift.Colors.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 12).padding(.horizontal, 16)
@@ -1172,13 +1273,20 @@ struct WeekPlanSheet: View {
 
 /// Who joined the plans you sent for an evening, for "Who was there?" (`PlanJoinPreselection`).
 enum PlanJoinersFetch {
-    /// Empty signed out, or with no open plan for that evening: nobody is pre-picked. Nil when the
-    /// plans couldn't be read.
-    static func load(nightDate: String) async -> [SBFriend]? {
-        guard LaunchFlags.weekRhythm, let me = SupabaseAPI.shared.userId else { return [] }
+    struct Found {
+        var joiners: [SBFriend] = []
+        /// Who you follow: only they are pre-picked. Nil when it couldn't be read, so nobody is.
+        var followedIds: Set<String>?
+    }
+
+    /// Nobody signed out, or with no open plan for that evening. Nil when the plans couldn't be read.
+    static func load(nightDate: String) async -> Found? {
+        guard LaunchFlags.weekRhythm, let me = SupabaseAPI.shared.userId else { return Found() }
         guard let plans = try? await SupabaseAPI.shared.fetchMyPlans() else { return nil }
-        return PlanJoinPreselection.joiners(of: plans, nightDate: nightDate, ownerId: me,
-                                            blockedIds: SupabaseAPI.shared.blockedIds, now: Date())
+        let joiners = PlanJoinPreselection.joiners(of: plans, nightDate: nightDate, ownerId: me,
+                                                   blockedIds: SupabaseAPI.shared.blockedIds, now: Date())
+        guard !joiners.isEmpty else { return Found() }
+        return Found(joiners: joiners, followedIds: (try? await SupabaseAPI.shared.fetchFollowedIds()).map(Set.init))
     }
 }
 
@@ -1190,10 +1298,21 @@ struct PlanJoinHost: ViewModifier {
     @State private var notice: PlanJoinNotice?
     /// The plan the alert is about, for Leave plan.
     @State private var planId: String?
+    /// The invite a link opened, where the server has them.
+    @State private var opened: OpenedInvite?
 
     func body(content: Content) -> some View {
         content
             .task(id: auth.pendingPlanToken) { await joinPendingPlan() }
+            // Your plans, for "Try this night" and for the morning after one (`PlanMorning`).
+            .task(id: auth.isLoggedIn) {
+                guard LaunchFlags.weekRhythm, auth.isLoggedIn else { return }
+                await WeekPlans.shared.refresh()
+            }
+            .sheet(item: $opened) { o in
+                PlanInviteView(invite: o.invite, token: o.token, onClose: { opened = nil })
+                    .presentationCornerRadius(34)
+            }
             .alert(notice?.title ?? "", isPresented: Binding(
                 get: { notice != nil },
                 set: { if !$0 { notice = nil } }
@@ -1210,6 +1329,24 @@ struct PlanJoinHost: ViewModifier {
     @MainActor
     private func joinPendingPlan() async {
         guard let token = auth.pendingPlanToken, await screenIsFree() else { return }
+        // The invite asks before anyone is in. Without it on the server, opening the link joins.
+        if let link = PlanLink(token: token) {
+            do {
+                let invite = try await WeekPlans.shared.invite(token: link.token)
+                guard !Task.isCancelled, await screenIsFree() else { return }
+                if let invite { opened = OpenedInvite(invite: invite, token: link.token) }
+                else { notice = PlanJoinNotice(status: "unavailable", planTitle: nil, ownerName: nil) }
+                auth.pendingPlanToken = nil
+                return
+            } catch let error as SupabaseAPI.Err where error.isMissingFunction {
+                // As before, below.
+            } catch {
+                guard !Task.isCancelled, await screenIsFree() else { return }
+                notice = .failed
+                auth.pendingPlanToken = nil
+                return
+            }
+        }
         let result = await Self.join(token)
         // Cancelled: another plan link, or a log out. This answer isn't for what's on screen now.
         // And a sheet opened while the server was answering would swallow the alert.
@@ -1253,6 +1390,13 @@ struct PlanJoinHost: ViewModifier {
     }
 }
 
+/// An invite opened from its link.
+struct OpenedInvite: Identifiable {
+    let invite: PlanInvite
+    let token: String
+    var id: String { invite.id }
+}
+
 // MARK: - Explore's chrome for the week
 
 /// A message to send: through Messages when it can, else the share sheet.
@@ -1271,12 +1415,18 @@ struct WeekExploreChrome: ViewModifier {
     @Binding var openPlan: WeekOpenPlan?
     let onBack: () -> Void
     var backLabel = "Back to Explore"
+    @ObservedObject private var plans = WeekPlans.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
             .overlay {
-                if let d = draft {
+                if let d = draft, plans.canMake {
+                    PlanMakerView(draft: PlanDraft(copying: d.plan, startsAt: PlanDraft.usualStart(now: Date(), calendar: .current)),
+                                  onClose: onBack)
+                        .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+                        .zIndex(2)
+                } else if let d = draft {
                     WeekDraftNightView(draft: d, onBack: onBack, backLabel: backLabel,
                                        onSendInMessages: { message = WeekMessage(text: $0, viaMessages: true) },
                                        onMore: { message = WeekMessage(text: $0, viaMessages: false) },
@@ -1299,9 +1449,13 @@ struct WeekExploreChrome: ViewModifier {
                 }
             }
             .sheet(item: $openPlan) { p in
-                WeekPlanSheet(open: p, plans: .shared, onClose: { openPlan = nil })
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
+                if plans.canMake {
+                    PlanInviteSheet(open: p, onClose: { openPlan = nil })
+                } else {
+                    WeekPlanSheet(open: p, plans: .shared, onClose: { openPlan = nil })
+                        .presentationDetents([.medium, .large])
+                        .presentationDragIndicator(.visible)
+                }
             }
     }
 }
@@ -1310,7 +1464,7 @@ struct WeekExploreChrome: ViewModifier {
 struct WeekToast: View {
     let text: String
     var body: some View {
-        Text(text).font(WeekType.sans(14, .semibold)).foregroundColor(Facelift.Colors.text)
+        Text(text).scaledFont(size: 14, weight: .semibold).foregroundColor(Facelift.Colors.text)
             .multilineTextAlignment(.center)
             .lineLimit(3)
             .padding(.horizontal, 16).padding(.vertical, 10)

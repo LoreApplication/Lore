@@ -90,10 +90,6 @@ public enum PinDropPlan {
     public static func landTime(_ index: Int) -> Double { dropTime(index) + landAfter }
     /// When every pin is down.
     public static func settleTime(count: Int) -> Double { firstDrop + Double(max(0, count)) * gap + settleAfter }
-
-    /// How far the route has drawn once `shown` pins are down, in segments: 0 with one pin,
-    /// 1 with two. Never negative.
-    public static func routeHead(shown: Int) -> Double { Double(max(0, shown - 1)) }
 }
 
 /// A route drawn part of the way.
@@ -146,6 +142,14 @@ public enum FaceOffMotion {
     public static let winnerSettleAfter = 0.19
     /// The win shows this long before the flow moves on.
     public static let answerHold = 0.7
+    /// The answer that settles a place shows its rank on its card, then the card slides off to the next
+    /// place: all of it under a second, with nothing to tap.
+    public static let landedHold = 0.95
+    public static let leaveDuration = 0.26
+    public static let leaveSlide = 150.0
+
+    /// How long an answer shows before the flow moves on.
+    public static func hold(landed: Bool) -> Double { landed ? landedHold : answerHold }
 
     /// Where a card sits before it enters: left of its place for the left card, right for the right.
     public static func startOffset(isRight: Bool, reduceMotion: Bool) -> Double {
@@ -188,8 +192,6 @@ public enum FaceOffMotion {
     }
 }
 
-// MARK: - A stop landing in its list
-
 /// How tall the two photos are: as tall as the screen allows with the question over them, the names
 /// and stops under them, and nothing pushed off it on a small phone.
 public enum FaceOffLayout {
@@ -204,48 +206,19 @@ public enum FaceOffLayout {
     }
 }
 
-/// The stop climbs into its row, then one tap as it lands: success for a new #1, soft otherwise.
-public enum ClimbMotion {
-    /// When the row lands (the mockup's 760 ms).
-    public static let landTime = 0.76
-    /// The row starts this many points below its place, waits `riseDelay`, and takes
-    /// `riseDuration` to climb.
-    public static let riseFrom = 120.0
-    public static let riseDelay = 0.18
-    public static let riseDuration = 0.76
+// MARK: - The page after ranking
 
-    /// From one row passed to the next, and what the last one takes to settle.
-    public static let passGap = 0.15
-    public static let settle = 0.32
+/// The places on the page after ranking come in one after the other, calmly.
+public enum RevealRows {
+    public static let rise = 10.0
+    public static let duration = 0.45
+    public static let firstDelay = 0.35
+    public static let gap = 0.14
+    /// Past this many, rows are off the screen: they come in with the last of these.
+    public static let last = 6
 
-    /// The rows under the new one's place, which it climbs past.
-    public static func passes(rowCount: Int, newIndex: Int) -> Int { max(0, rowCount - 1 - newIndex) }
-
-    /// When the row lands, having passed that many.
-    public static func landTime(passing passes: Int) -> Double {
-        max(landTime, riseDelay + Double(max(0, passes)) * passGap + settle)
-    }
-
-    /// The rows from top to bottom (as indices into the finished list) while the new one is at `slot`.
-    public static func order(count: Int, newIndex: Int, slot: Int) -> [Int] {
-        guard count > 0, (0..<count).contains(newIndex) else { return Array(0..<max(0, count)) }
-        var rows = Array(0..<count)
-        rows.remove(at: newIndex)
-        rows.insert(newIndex, at: min(max(slot, 0), count - 1))
-        return rows
-    }
-
-    /// Where the new row sits before it climbs: in place with Reduce Motion (it fades).
-    public static func startOffset(reduceMotion: Bool) -> Double { reduceMotion ? 0 : riseFrom }
-
-    public static func landHaptic(isNewNumberOne: Bool) -> RevealHaptic {
-        isNewNumberOne ? .success : .soft
-    }
-
-    /// Seconds after the screen appears that the tap plays: at once when nothing moves.
-    public static func hapticDelay(reduceMotion: Bool, animatesIn: Bool, passing passes: Int = 0) -> Double {
-        reduceMotion || !animatesIn ? 0 : landTime(passing: passes)
-    }
+    /// When row `order` starts; 1 is the first place.
+    public static func delay(_ order: Int) -> Double { firstDelay + Double(min(max(order, 1), last) - 1) * gap }
 }
 
 // MARK: - The rank counting up into place

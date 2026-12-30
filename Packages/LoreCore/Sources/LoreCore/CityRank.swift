@@ -105,3 +105,22 @@ public func cityRankAfterLoad(_ fetch: CityRankFetch, current: CityRankBucket?) 
     case .failed: return current
     }
 }
+
+/// What your own "Top x% in NYC" tile says when you tap it. Friend profiles have their own
+/// copy (`FriendCityRankCopy`); this one is in your terms, and says why the tile may hide.
+public enum OwnCityRankCopy {
+    public static func title(_ bucket: CityRankBucket, city: String = "NYC") -> String {
+        cityRankLine(bucket, city: city)
+    }
+
+    public static let headline = "This is a rough band of nights out in NYC, not a place on a list."
+
+    /// How the rank works, and why the tile may be missing. The floor is the live
+    /// `city_rank_min_users` value (20); this copy does not change that number.
+    public static let explainer =
+        "Counted from your public nights in the five boroughs. It covers NYC only, and it shows once at least 20 people have a public night there. Below the top half it stays hidden, and there is never a bottom rank. Anyone can turn theirs off in Settings, under Anonymous trends."
+
+    public static let accessibilityHint = "What this means"
+
+    public static let done = "Got it"
+}

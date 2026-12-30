@@ -33,6 +33,12 @@ final class NightTakesModel: ObservableObject {
     @Published private(set) var others: [NightTake] = []
     /// The server has answered and can take one, so the buttons show.
     @Published private(set) var canAdd = false
+    /// It has answered at all.
+    @Published private(set) var isKnown = false
+    /// The server has your take: not while one is on its way.
+    @Published private(set) var isIn = false
+    /// It had it when the page opened.
+    @Published private(set) var cameWithMine = false
     /// Friends can see takes, so the line under the buttons says what they see.
     @Published private(set) var isShared = false
     @Published private(set) var busy = false
@@ -55,6 +61,11 @@ final class NightTakesModel: ObservableObject {
     /// A read that fails leaves what is shown.
     func load() async {
         guard !busy, let answer = try? await service.load(nightId), !busy else { return }
+        // Under the top of a page that's already on screen.
+        arriveCalmly { show(answer) }
+    }
+
+    private func show(_ answer: NightTakesAnswer) {
         switch answer {
         case .everyone(let takes):
             let me = meId()?.lowercased()
@@ -68,6 +79,9 @@ final class NightTakesModel: ObservableObject {
         case .unavailable:
             canAdd = false
         }
+        if !isKnown { cameWithMine = mine != nil }
+        isIn = mine != nil
+        isKnown = true
     }
 
     /// One tap: it shows at once, and goes back if the server didn't take it. Tapping another word
@@ -86,6 +100,7 @@ final class NightTakesModel: ObservableObject {
                 problem = NightTakes.refused
                 return
             }
+            isIn = true
         } catch let error as SupabaseAPI.Err where error.isMissingFunction {
             mine = before
             canAdd = false
@@ -98,8 +113,8 @@ final class NightTakesModel: ObservableObject {
 
 // MARK: - On the night
 
-/// Your take (when you're on the night) and the others'. Takes no room until there is something to
-/// show, so its padding is inside.
+/// Your take (when you're on the night) and the others', which wait for yours (`NightTakes.areOpen`).
+/// Takes no room until there is something to show, so its padding is inside.
 struct NightTakesPanel: View {
     let role: NightTakes.Role
     /// You ranked this night as your own already: nothing more is asked.
@@ -107,28 +122,40 @@ struct NightTakesPanel: View {
     var topPadding: CGFloat = 0
     /// Your take just went in.
     var onTake: () -> Void = {}
+    /// Whether the others' takes show, for what else on the page is made from them.
+    var onOpen: (Bool) -> Void = { _ in }
     @StateObject private var model: NightTakesModel
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(nightId: String, role: NightTakes.Role, hasRanked: Bool = false, topPadding: CGFloat = 0,
          service: NightTakesService = .live, meId: @escaping () -> String? = { SupabaseAPI.shared.userId },
-         onTake: @escaping () -> Void = {}) {
+         onTake: @escaping () -> Void = {}, onOpen: @escaping (Bool) -> Void = { _ in }) {
         self.role = role
         self.hasRanked = hasRanked
         self.topPadding = topPadding
         self.onTake = onTake
+        self.onOpen = onOpen
         _model = StateObject(wrappedValue: NightTakesModel(nightId: nightId, service: service, meId: meId))
     }
 
     private var asksMine: Bool { role == .onNight && model.canAdd && (!hasRanked || model.mine != nil) }
 
+    private var isOpen: Bool {
+        NightTakes.areOpen(role: role, given: hasRanked || model.isIn, canAdd: model.isKnown ? model.canAdd : nil)
+    }
+
     var body: some View {
+        let isOpen = isOpen
+        let theirs = isOpen && !model.others.isEmpty
+        // Theirs lead, unless they've just appeared: the buttons never move from under your finger.
+        let theirsFirst = hasRanked || model.cameWithMine || !asksMine
         VStack(spacing: 0) {
-            if asksMine || !model.others.isEmpty {
+            if asksMine || theirs {
                 VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                    if theirs, theirsFirst { others }
                     if asksMine { mine }
-                    if !model.others.isEmpty { others }
+                    if theirs, !theirsFirst { others.transition(.opacity) }
                 }
                 .padding(Theme.spaceLG)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -139,6 +166,8 @@ struct NightTakesPanel: View {
         }
         .animation(MotionEnv.still || reduceMotion ? nil : .easeOut(duration: 0.25), value: model.mine)
         .animation(MotionEnv.still || reduceMotion ? nil : .easeOut(duration: 0.25), value: model.others)
+        .animation(MotionEnv.still || reduceMotion ? nil : .easeInOut(duration: 0.6), value: isOpen)
+        .onChange(of: isOpen, initial: true) { _, open in onOpen(open) }
         .task { if role != .none { await model.load() } }
         .failureHaptic(model.problem)
     }
@@ -148,6 +177,13 @@ struct NightTakesPanel: View {
             .font(Theme.title).foregroundColor(Theme.text)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
+        // Who is waiting, and nothing of what they said.
+        if !isOpen, let line = NightTakes.waiting(model.others.map(\.name)) {
+            Text(line)
+                .font(Theme.body).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("takes.waiting")
+        }
         let row = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: Theme.spaceSM)) : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
         row {
@@ -179,7 +215,11 @@ struct NightTakesPanel: View {
         .accessibilityIdentifier("take.\(gut.rawValue)")
     }
 
-    @ViewBuilder private var others: some View {
+    private var others: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceMD) { othersRows }
+    }
+
+    @ViewBuilder private var othersRows: some View {
         FieldLabel(label: NightTakes.othersTitle)
         ForEach(model.others) { take in
             HStack(spacing: Theme.spaceMD) {
@@ -198,10 +238,62 @@ struct NightTakesPanel: View {
     }
 }
 
+// MARK: - The night's favorite
+
+/// "Everyone's favorite: Smalls", over the night's map (`NightFavorite`). Nothing is asked for it, and
+/// it takes no room when there's nothing to say.
+struct NightFavoriteLine: View {
+    let favorite: NightFavorite?
+
+    var body: some View {
+        if let favorite {
+            text(favorite)
+                .font(Facelift.Fonts.serif(20, relativeTo: .title3))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel(favorite.line)
+                .accessibilityIdentifier("night.favorite")
+                .transition(.opacity)
+        }
+    }
+
+    private func text(_ favorite: NightFavorite) -> Text {
+        let parts = favorite.parts
+        var out = Text(parts.lead + " ").foregroundColor(Theme.text)
+        for (i, stop) in parts.stops.enumerated() {
+            if i > 0 { out = out + Text(" and ").foregroundColor(Theme.text) }
+            out = out + Text(stop).foregroundStyle(Facelift.Gradients.text)
+        }
+        return out
+    }
+}
+
+/// The favorite on a friend's night: only for the people on it.
+struct NightFavoriteSection: View {
+    let nightId: String
+    let role: NightTakes.Role
+    /// The night's "with" line, for whether everyone on it is on Lore.
+    let withText: String?
+    @State private var favorite: NightFavorite?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NightFavoriteLine(favorite: favorite).padding(.top, favorite == nil ? 0 : Theme.spaceXL)
+        }
+        .task(id: nightId) {
+            guard role != .none else { return }
+            let found = await SupabaseAPI.shared.fetchNightFavorite(nightId: nightId, withText: withText)
+            guard !Task.isCancelled else { return }
+            withAnimation(MotionEnv.still || reduceMotion ? nil : .easeOut(duration: 0.25)) { favorite = found }
+        }
+    }
+}
+
 // MARK: - Screenshots
 
 #if DEBUG
-/// `night-take`: a friend's night asking for yours. `night-take-in`: yours in, with Ben's.
+/// `night-take`: a friend's night asking for yours, theirs waiting. `night-take-in`: theirs, then yours.
 /// `night-takes-own`: your own night with theirs. `-dark` for dark. Made-up data, no network.
 struct NightTakeShotScreen: View {
     static let screens: Set<String> = ["night-take", "night-take-dark", "night-take-in", "night-take-in-dark",

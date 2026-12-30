@@ -108,7 +108,10 @@ final class FirstRunStepsTests: XCTestCase {
         XCTAssertEqual(FirstRunCopy.foundAction(list, fromProfile: true), "Done")
         list.markAdded()
         XCTAssertFalse(list.isAdded, "there's nothing to add")
-        XCTAssertEqual(FirstRunCopy.foundAction(FoundNightsList(found: [])), PermissionStepsCopy.next)
+        let none = FoundNightsList(found: [])
+        XCTAssertEqual(FirstRunCopy.foundTitle(none), "No nights in your photos")
+        XCTAssertEqual(FirstRunCopy.foundSubtitle(none), "Add one from memory. Any night counts.")
+        XCTAssertEqual(FirstRunCopy.foundAction(none), PermissionStepsCopy.next)
         XCTAssertEqual(FirstRunCopy.foundTitle(FoundNightsList(found: [five[0]])), "We found 1 night")
     }
 
@@ -120,7 +123,7 @@ final class FirstRunStepsTests: XCTestCase {
         list.undo()
         XCTAssertEqual(list.kept, Array(five.dropFirst()))
         XCTAssertFalse(list.rows.contains(.removed(five[0])), "no Undo any more")
-        XCTAssertEqual(FirstRunCopy.foundTitle(list), "4 in")
+        XCTAssertEqual(FirstRunCopy.foundTitle(list), "4 nights to rank", "added isn't logged")
     }
 
     func testANightIsNamedByItsDay() {
@@ -182,6 +185,14 @@ final class FirstRunStepsTests: XCTestCase {
         shelf.startFresh()
         XCTAssertEqual(shelf.added, [])
         XCTAssertEqual(shelf.offer(logged: []), .waiting(FoundNights(dates: Array(five.dropLast()))))
+    }
+
+    func testGoingBackKeepsOnlyWhatWasTakenOff() {
+        var list = FoundNightsList(found: five)
+        list.remove(five[1])
+        var shelf = FoundNightsShelf(added: [five[0], five[1]], later: [five[2]])
+        shelf.takeOff(list)
+        XCTAssertEqual(shelf, FoundNightsShelf(added: [five[0]], later: [five[2]], removed: [five[1]]))
     }
 
     /// Found by a looser rule, and not suggested any more: they'd be "to rank" for good.

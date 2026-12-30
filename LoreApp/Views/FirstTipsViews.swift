@@ -16,7 +16,7 @@ final class FirstTipsStore: ObservableObject {
 
     private let defaults: UserDefaults
     private var userId: String?
-    private var record: FirstTipsRecord?
+    @Published private var record: FirstTipsRecord?
     /// On screen since they got here: leaving counts as having seen it.
     private var drawn: FirstTip?
     private var tab: AppTab = .feed
@@ -58,6 +58,11 @@ final class FirstTipsStore: ObservableObject {
         feedIsFree = isFree
         refresh()
     }
+
+    /// Whether this account gets tips is known.
+    var isKnown: Bool { record != nil }
+    /// The feed's tip is still to come.
+    var wantsFeed: Bool { record?.isDue(.feed) ?? false }
 
     func wasDrawn(_ tip: FirstTip) {
         if showing == tip { drawn = tip }

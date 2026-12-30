@@ -280,7 +280,7 @@ final class LaunchAuditWave2AppTests: XCTestCase {
     // MARK: #9, the reveal's rank row
 
     func testTheRankRowStaysOnScreenAtTheLargestText() throws {
-        for position in [1, 128] {
+        for position in [2, 128] {
             var result = RevealResult(
                 nightScore: 9.4, position: position, total: 240, aggregate: 8.8,
                 stops: [], person: "Sam", title: "WV Holiday Bar Crawl", bucket: .loved,
@@ -288,7 +288,7 @@ final class LaunchAuditWave2AppTests: XCTestCase {
             result.stopCount = 3
             for size in [DynamicTypeSize.large, .xxxLarge, .accessibility3, .accessibility5] {
                 try ScreenElements.read(RevealStepView(result: result, onDone: {}), size: size, height: 3_000) { elements in
-                    let rank = try XCTUnwrap(elements.first { ($0.accessibilityLabel ?? "").contains("of your 240 nights") },
+                    let rank = try XCTUnwrap(elements.first { ($0.accessibilityLabel ?? "").contains("of all your nights") },
                                              "\(ScreenElements.labels(elements))")
                     XCTAssertGreaterThanOrEqual(rank.accessibilityFrame.minX, -0.5, "#\(position) at \(size)")
                     XCTAssertLessThanOrEqual(rank.accessibilityFrame.maxX, XLLayoutProbe.phone.width + 0.5, "#\(position) at \(size)")

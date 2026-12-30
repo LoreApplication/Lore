@@ -4,7 +4,7 @@ import LoreCore
 
 /// The copy side of docs/emotion-guardrails.md, enforced. Every string literal in the app's
 /// copy is checked against phrases that guilt, pressure, exclude or call someone out:
-/// - Swift under `LoreApp/`, `LoreClip/` (the App Clip), `LoreShare/` (the share extension) and
+/// - Swift under `LoreApp/`, `LoreClip/` (the App Clip), `LoreShare/` (the share extension), `LoreWidget/` and
 ///   `Packages/LoreCore/Sources/` (LoreCore holds a lot of copy)
 /// - the push templates in `supabase/functions/push-notify/` (not `_test.ts`)
 /// - any Localizable files (`.strings`, `.xcstrings`, `.stringsdict`) under `LoreApp/`
@@ -69,6 +69,13 @@ final class CopyLintTests: XCTestCase {
         Exception(file: "LoreApp/Views/OverlapViews.swift", phrase: "only you",
                   literal: "Only you see its name",
                   reason: "Privacy reassurance about a private place, not a comparison with others."),
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/WhoCanSee.swift", phrase: "only you",
+                  literal: "Only you can see this.",
+                  reason: "Who can see your own Only me night (Noah, Dec 28), said to its owner. It keeps the "
+                      + "night private; it doesn't leave anyone out."),
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/WhoCanSee.swift", phrase: "only you",
+                  literal: "Only you can make a link to your night",
+                  reason: "Settings > Who can see what: nobody else can make a link to your night."),
         Exception(file: "Packages/LoreCore/Sources/LoreCore/PeopleList.swift", phrase: "only you",
                   literal: "Only you see this",
                   reason: "Privacy reassurance on the People tab's \"Not on Lore yet\" names (typed or "
@@ -262,7 +269,7 @@ final class CopyLintTests: XCTestCase {
         XCTAssertGreaterThan(paths.filter { $0.hasPrefix("Packages/LoreCore/Sources/") }.count, 10)
         XCTAssertTrue(paths.contains("supabase/functions/push-notify/lib.ts"))
         XCTAssertFalse(paths.contains { $0.hasSuffix("_test.ts") })
-        XCTAssertTrue(Self.literals(in: "LoreApp/PushNotifications.swift").contains { $0.text == "Out last night?" },
+        XCTAssertTrue(Self.literals(in: "Packages/LoreCore/Sources/LoreCore/LastNightReminder.swift").contains { $0.text == "Out last night?" },
                       "the morning prompt's title wasn't found")
         XCTAssertTrue(Self.literals(in: "supabase/functions/push-notify/lib.ts")
                         .contains { $0.text.contains("tagged you in a night") },
@@ -348,6 +355,7 @@ final class CopyLintTests: XCTestCase {
         var paths = CopyLintTests.files(under: "LoreApp", extensions: ["swift", "strings", "xcstrings", "stringsdict"])
         paths += CopyLintTests.files(under: "LoreClip", extensions: ["swift", "strings", "xcstrings", "stringsdict"])
         paths += CopyLintTests.files(under: "LoreShare", extensions: ["swift", "strings", "xcstrings", "stringsdict"])
+        paths += CopyLintTests.files(under: "LoreWidget", extensions: ["swift", "strings", "xcstrings", "stringsdict"])
         paths += CopyLintTests.files(under: "Packages/LoreCore/Sources", extensions: ["swift"])
         paths += CopyLintTests.files(under: "supabase/functions/push-notify", extensions: ["ts"])
             .filter { !$0.hasSuffix("_test.ts") }

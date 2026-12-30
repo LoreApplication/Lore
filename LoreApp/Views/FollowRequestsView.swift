@@ -2,8 +2,8 @@ import Combine
 import SwiftUI
 import LoreCore
 
-// The settings half of friend profiles, shown on your own Profile: the Private account
-// switch, and the follow requests you've received and sent.
+// The settings half of friend profiles: what the Private account switch (Settings > Privacy > Who can
+// see what) runs on, and the follow requests you've received and sent.
 
 // MARK: - Model
 
@@ -22,7 +22,11 @@ final class AccountPrivacyModel: ObservableObject {
 
     /// Where the setting and the waiting requests are read and written. Tests swap these.
     var fetch: () async throws -> Bool? = { try await SupabaseAPI.shared.fetchAccountPrivate() }
-    var save: (Bool) async throws -> Bool = { try await SupabaseAPI.shared.setAccountPrivate($0) }
+    var save: (Bool) async throws -> Bool = {
+        // Newer than an answer from sign-up that still waits to be sent.
+        await FollowRuleSaver.shared.letGo()
+        return try await SupabaseAPI.shared.setAccountPrivate($0)
+    }
     var fetchIncomingCount: () async throws -> Int = {
         try await SupabaseAPI.shared.fetchFollowRequests().incoming.count
     }
@@ -39,7 +43,7 @@ final class AccountPrivacyModel: ObservableObject {
             }
     }
 
-    static let loadFailed = "Couldn't load this setting. Open Profile again to retry."
+    static let loadFailed = "Couldn't load this setting. Check your connection and try again."
     static let saveFailed = "Couldn't change your privacy setting. Try again."
 
     /// What the server last said the setting is. A save that fails puts the switch back to it.
@@ -48,14 +52,6 @@ final class AccountPrivacyModel: ObservableObject {
     /// read was on its way may have read the server before the flip, so its answer is dropped
     /// instead of undoing the flip on screen.
     private var generation = 0
-
-    /// What the Private account switch does, then what it doesn't. Shown under the switch on
-    /// Profile and in Settings.
-    var explanation: String {
-        isPrivate
-            ? "New followers need your OK before they see your nights. People who already follow you still can."
-            : "Anyone on Lore can follow you and see your nights."
-    }
 
     func load() async {
         let started = generation
@@ -89,10 +85,30 @@ final class AccountPrivacyModel: ObservableObject {
     /// Shows the new setting straight away. A flip made while a save is on its way isn't dropped:
     /// it shows at once and is sent when that save ends, so the server ends on the last flip.
     func set(_ on: Bool) async {
-        guard available, on != isPrivate else { return }
+        guard apply(on) else { return }
+        await persist()
+    }
+
+    /// The switch itself: show the flip on this turn. A `Task` in the Binding let a quick tap
+    /// land after a reload, or snap back before `isPrivate` moved.
+    func flip(_ on: Bool) {
+        guard apply(on) else { return }
+        Task { await persist() }
+    }
+
+    /// True when the switch moved. The save follows in `persist`.
+    @discardableResult
+    func apply(_ on: Bool) -> Bool {
+        guard available, on != isPrivate else { return false }
         generation += 1
         isPrivate = on
         failure = nil
+        return true
+    }
+
+    /// Sends whatever the switch shows, one save at a time. A flip during a save stays on
+    /// screen; the loop sends it next.
+    private func persist() async {
         guard !saving else { return }
         saving = true
         while isPrivate != confirmed {
@@ -132,90 +148,6 @@ struct FollowRequestRecount: ViewModifier {
             Task { @MainActor in
                 if let waiting = try? await fetch() { count = waiting }
             }
-        }
-    }
-}
-
-// MARK: - Profile section
-
-/// Two rows for your own Profile: follow requests, then the Private account switch.
-struct AccountPrivacySection: View {
-    @ObservedObject var privacy: AccountPrivacyModel
-    @State private var showRequests = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button(action: { showRequests = true }) {
-                HStack(spacing: 9) {
-                    ProfileRowIcon(name: "person.badge.plus")
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Follow requests")
-                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                        Text(requestsLine)
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    }
-                    Spacer()
-                    if privacy.incomingCount > 0 {
-                        Text("\(privacy.incomingCount)")
-                            .font(Theme.caption).fontWeight(.semibold)
-                            .foregroundColor(Theme.onAccent)
-                            .padding(.horizontal, Theme.spaceSM).padding(.vertical, 3)
-                            .background(Theme.accent).clipShape(Capsule())
-                            .accessibilityHidden(true)
-                    }
-                    Image(systemName: "chevron.right")
-                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-                }
-                .padding(Theme.spaceMD)
-                .background(Theme.surface)
-                .cornerRadius(Theme.radiusMD)
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Toggle(isOn: Binding(get: { privacy.isPrivate },
-                                     set: { on in Task { await privacy.set(on) } })) {
-                    HStack(spacing: 9) {
-                        ProfileRowIcon(name: "lock")
-                        Text("Private account")
-                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    }
-                }
-                .tint(Theme.accent)
-                // Not while saving: a flip then is queued (`AccountPrivacyModel.set`), not dropped.
-                .disabled(!privacy.available)
-
-                Text(privacy.note ?? privacy.explanation)
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if let failure = privacy.failure {
-                    Text(failure)
-                        .font(Theme.caption).foregroundColor(Theme.accent)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(Theme.spaceMD)
-            .background(Theme.surface)
-            .cornerRadius(Theme.radiusMD)
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
-        }
-        .sheet(isPresented: $showRequests, onDismiss: {
-            Task { await privacy.refreshRequests() }
-        }) {
-            FollowRequestsView(isPresented: $showRequests)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followRequestsChanged)) { _ in
-            Task { await privacy.refreshRequests() }
-        }
-    }
-
-    private var requestsLine: String {
-        switch privacy.incomingCount {
-        case 0: return "People asking to follow you, and requests you've sent"
-        case 1: return "1 person is waiting on you"
-        default: return "\(privacy.incomingCount) people are waiting on you"
         }
     }
 }

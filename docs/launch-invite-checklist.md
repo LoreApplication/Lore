@@ -28,14 +28,14 @@ new account.
    *Check:* no Lore icon on B.
 3. On A, tap **+** and log a night called **WV Holiday Bar Crawl**. Pick **Dante**, **Bar
    Pisellino** and **Employees Only** from the search, so they're on the map. Leave it public.
-4. **Rank it** and tap **Done** on the reveal. *Check:* "Who was there?" opens.
+4. **Rank it**, then tap **Who was there?** on the page after it. *Check:* "Who was there?" opens.
 5. Tap **Search for someone**, type Ben's name and tap him under **Your contacts**. *Check:* he appears at the top with a clock
    (not on Lore yet). If he's tagged as on Lore, his number is on a profile: see "Before you
    start".
 6. Tap **Save**. *Check:* "Send the night to Ben" shows, with his number under his name.
 7. Tap **Send the night to Ben**. Messages opens with his number. *Check the text before
-   sending:* the night's name, "📍 Dante → Bar Pisellino → Employees Only", "Your spot on the
-   night is saved", and a link that has `code=` and `t=` in it. Tap send.
+   sending:* "Noah added you to WV Holiday Bar Crawl" (with the photo count if there are any), "Dante →
+   Bar Pisellino → Employees Only", "Your spot is saved", and a link that has `code=` and `t=` in it. Tap send.
 
 ## Phone B (Ben, the friend)
 
@@ -56,10 +56,10 @@ new account.
 13. Fill in the new email, a username and a password. Tap **Sign up**.
 14. Answer the **18+** question (Apple's age sheet, or Lore's "I'm 18 or older").
     *Check:* the account is made, with no error.
-15. **The claim.** *Check:* within about 10 seconds you see "You were added to WV Holiday Bar
-    Crawl" (or a "Noah added you to a night" card). If nothing shows, write that down and go on.
+15. **The claim.** *Check:* within about 10 seconds, before any other question, you see "You were
+    added to WV Holiday Bar Crawl" (or a "Noah added you to a night" card). If nothing shows, write that down and go on.
 16. **Add yours.** Tap **Add yours** on the card. With only an OK alert: tap OK, open the
-    Feed, find the night and tap **+ Add to my night** (or "You were there. Rank it too →").
+    Feed, find the night and tap **I was there**.
     Rank it. *Check:* the ranking works and ends on the reveal.
 17. Go to **Profile**. *Check:* WV Holiday Bar Crawl is in your nights, and Noah's night is in
     your Feed.

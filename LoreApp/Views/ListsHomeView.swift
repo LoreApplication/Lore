@@ -31,6 +31,8 @@ struct ListsHomeView: View {
     var onLogLastNight: () -> Void = {}
     /// Screenshots only: a shelf's full list, opened on appear.
     var openOnAppear: ListShelfKind? = nil
+    /// Screenshots only: start in the pick-a-place re-rank step.
+    var rerankPickOnAppear: Bool = false
 
     @StateObject private var saved: WantToTryModel
     /// Lists v2 (`LaunchFlags.listsV2`): the person's own lists.
@@ -49,6 +51,10 @@ struct ListsHomeView: View {
     /// Over the map for a moment as it changes size with Reduce Motion.
     @State private var mapVeil: Double = 0
     @State private var sheet: ListsSheet? = nil
+    /// Re-rank is on: the list is waiting for a place to be tapped.
+    @State private var pickingRerank: Bool
+    /// The stop whose re-rank sheet is up.
+    @State private var rerank: RerankTarget? = nil
     /// A list just made in New list, opened once that sheet has gone.
     @State private var madeListId: String? = nil
     /// How far the page is scrolled. Kept without observing it: scrolling redraws only the ground
@@ -79,10 +85,13 @@ struct ListsHomeView: View {
     /// `opensMap`, `pinned`, `saved`, `userLists` and `placeNights` are for tests and screenshots.
     @MainActor
     init(model: AppModel, onLogLastNight: @escaping () -> Void = {}, openOnAppear: ListShelfKind? = nil,
-         opensMap: Bool = false, pinned: String? = nil, saved: WantToTryModel? = nil, userLists: UserListsModel? = nil, placeNights: PlaceNightsStore? = nil) {
+         opensMap: Bool = false, pinned: String? = nil, saved: WantToTryModel? = nil, userLists: UserListsModel? = nil, placeNights: PlaceNightsStore? = nil,
+         rerankPickOnAppear: Bool = false) {
         _model = ObservedObject(wrappedValue: model)
         self.onLogLastNight = onLogLastNight
         self.openOnAppear = openOnAppear
+        self.rerankPickOnAppear = rerankPickOnAppear
+        _pickingRerank = State(initialValue: rerankPickOnAppear)
         _mapOpen = State(initialValue: opensMap)
         _pinnedId = State(initialValue: pinned)
         _saved = StateObject(wrappedValue: saved ?? WantToTryModel())
@@ -175,22 +184,39 @@ struct ListsHomeView: View {
                                                               categories: shown.count)), alignment: .top)
             .background(alignment: .top) { ListsScrollProbe(scroll: scroll).frame(height: 0).accessibilityHidden(true) }
             // Another category's menu can be shorter: what's under it slides rather than jumps.
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: selected?.kind)
+            .animation(reduceMotion ? nil : Facelift.Motion.quick, value: selected?.kind)
         }
         .overlay(alignment: .top) { ListsStatusBarGround(scroll: scroll, safeTop: safeTop, overMap: scene != nil) }
         .background { Theme.background.ignoresSafeArea() }
         .task { await saved.refresh() }
         .task { if LaunchFlags.listsV2 { await userLists.refresh() } }
         .task { await placeNights.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: ConnectionWatch.cameBack)) { _ in
+            Task {
+                if saved.loadError != nil { await saved.refresh() }
+                if LaunchFlags.listsV2, userLists.loadError != nil { await userLists.refresh() }
+                await placeNights.refresh()
+            }
+        }
         .signedPhotoReload(id: PlaceCoversKey(places: places, nightIds: nightIds, index: index)) {
             await placeNights.loadCovers(places: places, nightIds: nightIds, index: index)
         }
         .onAppear {
             if let openOnAppear { sheet = .shelf(openOnAppear) }
         }
-        .onChange(of: selected?.kind) { _, _ in pinnedId = nil }
+        .onChange(of: selected?.kind) { _, _ in
+            pinnedId = nil
+            pickingRerank = false
+        }
         .sheet(item: $sheet, onDismiss: afterSheet) { shown in
             sheetContent(shown)
+        }
+        .sheet(item: $rerank, onDismiss: { pickingRerank = false }) { target in
+            RerankView(target: target, model: model,
+                       isPresented: Binding(
+                        get: { rerank != nil },
+                        set: { if !$0 { rerank = nil } }
+                       ))
         }
     }
 
@@ -222,6 +248,10 @@ struct ListsHomeView: View {
                     ListsMenuPanel(shelves: shown, selected: selected.kind, picked: $picked, model: model,
                                    histories: histories,
                                    onOpenSpot: openSpot, onOpenAll: { sheet = .shelf($0) },
+                                   pickingRerank: pickingRerank,
+                                   onStartRerank: { pickingRerank = true },
+                                   onCancelRerank: { pickingRerank = false },
+                                   onPickRerank: startRerank,
                                    onSwitch: { old, new in menuSwitched(from: old, to: new, place) })
                         .padding(.top, scene == nil ? place.top : 0)
                         .riseIn(0, scope: "lists")
@@ -254,9 +284,9 @@ struct ListsHomeView: View {
             mapVeil = 1
             pinnedId = nil
             mapOpen.toggle()
-            DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.3)) { mapVeil = 0 } }
+            DispatchQueue.main.async { withAnimation(Facelift.Motion.quick) { mapVeil = 0 } }
         } else {
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) {
+            withAnimation(Facelift.Motion.push) {
                 pinnedId = nil
                 mapOpen.toggle()
             }
@@ -267,6 +297,14 @@ struct ListsHomeView: View {
     private func openSpot(_ spot: ListShelfSpot) {
         guard let venue = model.db.items[spot.venueId] else { return }
         sheet = .place(venue.placeRef)
+    }
+
+    /// Opens the same re-rank sheet Edit Night uses for a stop. Closing it leaves the ranking as it was.
+    private func startRerank(_ spot: ListShelfSpot) {
+        guard pickingRerank,
+              let id = ListsShelves.rerankStopId(for: spot, db: model.db, rerankEnabled: model.rerankEnabled) else { return }
+        FaceliftHaptics.play(.open)
+        rerank = .stop(id)
     }
 
     /// Another category's menu is on the panel, `old` and `new` points tall: the page stays where it
@@ -543,7 +581,7 @@ struct ListsCardRow: View {
     @ViewBuilder
     private var leading: some View {
         if let picture {
-            PlaceThumb(face: picture.face, isNight: picture.isNight)
+            PlaceThumb(face: picture.face, isNight: picture.isNight, tile: 44)
                 .frame(width: 44, height: 44)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
         } else {
@@ -578,7 +616,7 @@ struct ListsCardRow: View {
         case .chevron:
             ListsChevron()
         case .spinner:
-            LoreSpinner()
+            ProgressView()
         }
     }
 }
@@ -694,7 +732,7 @@ struct ListsSavedCard: View {
                 }
             }
             if state == .loading {
-                LoreSpinner()
+                ProgressView()
             } else {
                 // The same as the name, for a finger that goes to the arrow. VoiceOver has the name.
                 Button(action: open) {
@@ -753,7 +791,7 @@ struct ListsSavedCard: View {
     }
 
     private func picture(_ tile: ListsSavedTile, side: CGFloat) -> some View {
-        PlaceThumb(face: tile.face, isNight: tile.isNight, looksAround: true, isSmall: true)
+        PlaceThumb(face: tile.face, isNight: tile.isNight, looksAround: true, isSmall: true, tile: side)
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
             .contentShape(Rectangle())
@@ -802,6 +840,11 @@ struct ListsMenuPanel: View {
     let histories: [String: ListPlaceHistory]
     var onOpenSpot: (ListShelfSpot) -> Void
     var onOpenAll: (ListShelfKind) -> Void
+    /// The list is waiting for a place to re-rank.
+    var pickingRerank: Bool = false
+    var onStartRerank: () -> Void = {}
+    var onCancelRerank: () -> Void = {}
+    var onPickRerank: (ListShelfSpot) -> Void = { _ in }
     /// Another menu is on: how tall the panel was, and how tall it's going to be.
     var onSwitch: (_ old: CGFloat, _ new: CGFloat) -> Void = { _, _ in }
     /// Each menu's own height, once drawn.
@@ -841,7 +884,7 @@ struct ListsMenuPanel: View {
     private func pick(_ kind: ListShelfKind) {
         guard kind != selected else { return }
         FaceliftHaptics.play(.chip)
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { picked = kind }
+        withAnimation(reduceMotion ? nil : Facelift.Motion.quick) { picked = kind }
     }
 
     private var menus: some View {
@@ -850,7 +893,10 @@ struct ListsMenuPanel: View {
             HStack(alignment: .top, spacing: 0) {
                 ForEach(shelves) { shelf in
                     ListsMenu(shelf: shelf, model: model, histories: histories, onOpenSpot: onOpenSpot,
-                              onOpenAll: { onOpenAll(shelf.kind) })
+                              onOpenAll: { onOpenAll(shelf.kind) },
+                              pickingRerank: pickingRerank && shelf.kind == selected,
+                              onStartRerank: onStartRerank, onCancelRerank: onCancelRerank,
+                              onPickRerank: onPickRerank)
                         .padding(.horizontal, Self.inset)
                         .containerRelativeFrame(.horizontal)
                         .fixedSize(horizontal: false, vertical: true)
@@ -917,6 +963,11 @@ struct ListsMenu: View {
     let histories: [String: ListPlaceHistory]
     var onOpenSpot: (ListShelfSpot) -> Void
     var onOpenAll: () -> Void
+    /// Waiting for a place to re-rank. Rows then re-rank instead of opening the place.
+    var pickingRerank: Bool = false
+    var onStartRerank: () -> Void = {}
+    var onCancelRerank: () -> Void = {}
+    var onPickRerank: (ListShelfSpot) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -925,17 +976,19 @@ struct ListsMenu: View {
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceLG)
+            } else if ListsShelves.offersRerank(on: shelf, db: model.db, rerankEnabled: model.rerankEnabled) {
+                ListsRerankBar(picking: pickingRerank, onStart: onStartRerank, onCancel: onCancelRerank)
             }
             ForEach(shelf.topTen) { spot in
                 let score = scoreText(spot)
                 let history = histories[spot.venueId]?.line()
-                Button(action: { FaceliftHaptics.play(.open); onOpenSpot(spot) }) {
+                Button(action: { tap(spot) }) {
                     ListsMenuRow(spot: spot, history: history, scoreText: score)
                 }
                 .buttonStyle(.pressResponse)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(ListsShelves.spokenRow(spot, history: history, scoreText: score))
-                .accessibilityHint("Opens the place")
+                .accessibilityHint(pickingRerank ? "Re-ranks this place" : "Opens the place")
                 .accessibilityAddTraits(.isButton)
             }
             if let seeAll = shelf.seeAllLabel {
@@ -961,6 +1014,64 @@ struct ListsMenu: View {
         let bucket = model.db.items[spot.venueId]?.bucket
         guard spot.score != nil || bucket != nil else { return nil }
         return ScorePillContent.stop(score: spot.score, bucket: bucket, scoresVisible: model.stopScoresVisible).text
+    }
+
+    private func tap(_ spot: ListShelfSpot) {
+        FaceliftHaptics.play(.open)
+        if pickingRerank { onPickRerank(spot) } else { onOpenSpot(spot) }
+    }
+}
+
+/// Save to a list on a full-list row. Hidden while picking a place to re-rank, so a tap is the pick.
+private struct ListsSaveToListMenu: ViewModifier {
+    var enabled: Bool
+    var onSave: () -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content.contextMenu {
+                Button(action: onSave) {
+                    Label("Save to a list", systemImage: "text.badge.plus")
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// Visible Re-rank at the top of a Lists ranking. Tapping it asks which place; Cancel leaves the ranking as it was.
+struct ListsRerankBar: View {
+    var picking: Bool
+    var onStart: () -> Void
+    var onCancel: () -> Void
+
+    var body: some View {
+        if picking {
+            HStack(alignment: .center, spacing: Theme.spaceMD) {
+                Text("Tap a place to re-rank")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Cancel", action: onCancel)
+                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                    .frame(minHeight: Theme.minTarget)
+                    .accessibilityHint("Leaves the ranking as it is")
+                    .accessibilityIdentifier("lists.rerank.cancel")
+            }
+            .padding(.top, Theme.spaceXS)
+        } else {
+            Button(action: onStart) {
+                Text("Re-rank")
+                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                    .frame(maxWidth: .infinity, minHeight: Theme.minTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressResponse)
+            .accessibilityHint("Pick a place to re-rank")
+            .accessibilityIdentifier("lists.rerank")
+        }
     }
 }
 
@@ -1198,7 +1309,7 @@ struct ListsMapStage: View {
 
     private func tapped(_ pin: ListsMapPin) {
         FaceliftHaptics.play(.chip)
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { pinnedId = pin.venueId }
+        withAnimation(reduceMotion ? nil : Facelift.Motion.quick) { pinnedId = pin.venueId }
     }
 }
 
@@ -1301,6 +1412,10 @@ struct ListsShelfListView: View {
     @State private var openedPlace: PlaceRef? = nil
     /// Lists v2: the spot being saved to a list.
     @State private var saveSpot: Venue? = nil
+    /// Waiting for a place to re-rank.
+    @State private var pickingRerank = false
+    /// The stop whose re-rank sheet is up.
+    @State private var rerank: RerankTarget? = nil
 
     var body: some View {
         let shelf = ListsShelves.shelf(kind, db: model.db, scores: model.venueScores)
@@ -1312,21 +1427,21 @@ struct ListsShelfListView: View {
                             .font(Theme.body).foregroundColor(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, Theme.spaceXL)
+                    } else if ListsShelves.offersRerank(on: shelf, db: model.db, rerankEnabled: model.rerankEnabled) {
+                        ListsRerankBar(picking: pickingRerank,
+                                       onStart: { pickingRerank = true },
+                                       onCancel: { pickingRerank = false })
                     }
                     ForEach(shelf.spots) { spot in
                         if let v = model.db.items[spot.venueId] {
                             SpotRow(index: spot.rank, v: v, ev: model.db.evenings[v.eveningId],
                                     score: spot.score, showScore: model.stopScoresVisible)
                                 .contentShape(Rectangle())
-                                .onTapGesture { FaceliftHaptics.play(.open); openedPlace = v.placeRef }
+                                .onTapGesture { tap(spot, place: v.placeRef) }
                                 .accessibilityAddTraits(.isButton)
-                                .contextMenu {
-                                    if LaunchFlags.listsV2 {
-                                        Button { saveSpot = v } label: {
-                                            Label("Save to a list", systemImage: "text.badge.plus")
-                                        }
-                                    }
-                                }
+                                .accessibilityHint(pickingRerank ? "Re-ranks this place" : "Opens the place")
+                                .modifier(ListsSaveToListMenu(enabled: LaunchFlags.listsV2 && !pickingRerank,
+                                                              onSave: { saveSpot = v }))
                         }
                     }
                 }
@@ -1346,6 +1461,24 @@ struct ListsShelfListView: View {
                                 isPresented: Binding(
                                     get: { saveSpot != nil }, set: { if !$0 { saveSpot = nil } }))
             }
+            .sheet(item: $rerank, onDismiss: { pickingRerank = false }) { target in
+                RerankView(target: target, model: model,
+                           isPresented: Binding(
+                            get: { rerank != nil },
+                            set: { if !$0 { rerank = nil } }
+                           ))
+            }
+        }
+        .closesForRanking()
+    }
+
+    private func tap(_ spot: ListShelfSpot, place: PlaceRef) {
+        FaceliftHaptics.play(.open)
+        if pickingRerank {
+            guard let id = ListsShelves.rerankStopId(for: spot, db: model.db, rerankEnabled: model.rerankEnabled) else { return }
+            rerank = .stop(id)
+        } else {
+            openedPlace = place
         }
     }
 }
@@ -1379,6 +1512,12 @@ final class UserListsModel: ObservableObject {
         guard live else { return }
         refreshGeneration += 1
         let generation = refreshGeneration
+        let owner = SupabaseAPI.shared.userId
+        // Last time's lists, until the server's are in.
+        if !loaded, lists.isEmpty, let saved = OfflineCopies.load(SavedLists.self, .lists) {
+            lists = saved.lists
+            items = saved.items
+        }
         // Asked again when a change was saved meanwhile; a few times at most.
         for _ in 0..<3 {
             let before = changes
@@ -1390,6 +1529,7 @@ final class UserListsModel: ObservableObject {
                 guard before == changes else { continue }
                 lists = newLists
                 items = newItems
+                OfflineCopies.save(SavedLists(lists: newLists, items: newItems), .lists, owner: owner)
                 loadError = nil
             } catch {
                 guard generation == refreshGeneration else { return }
@@ -1665,6 +1805,7 @@ struct UserListDetailView: View {
                     }
                 }
         }
+        .closesForRanking()
     }
 
     @ViewBuilder
@@ -1761,7 +1902,7 @@ struct UserListDetailView: View {
         } label: {
             HStack(spacing: Theme.spaceMD) {
                 PlaceThumb(face: placeNights.face(of: item.placeRef, sourceNightId: item.sourceNightId, index: index,
-                                                  blocked: blocks.ids), isNight: kind == .night)
+                                                  blocked: blocks.ids), isNight: kind == .night, tile: 56)
                     .frame(width: 56, height: 56)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
                 itemWords(item, caption: kind.caption ?? index.filled(item.placeRef).area)
@@ -1893,7 +2034,7 @@ struct AddPlacesToListSheet: View {
                 }
                 Spacer(minLength: 0)
                 if busy.contains(place.id) {
-                    LoreSpinner()
+                    ProgressView()
                 } else {
                     Image(systemName: added ? "checkmark.circle.fill" : "plus.circle")
                         .font(.title3).foregroundColor(Theme.accent)
@@ -2155,9 +2296,11 @@ struct SaveToListSheet: View {
 /// - `lists-detail-empty-dark`: a new list's page, with "+ Add places".
 /// - `lists-detail-dark`: the same list with places on it.
 /// - `lists-add-places-dark`: the picker, with those places ticked.
+/// - `lists-rerank-dark`: Lists in dark mode, with Re-rank at the top of the list.
+/// - `lists-rerank-pick-dark`: after Re-rank, waiting for a place, with Cancel.
 enum ListsShots {
     static let screens = ["lists", "lists-dark", "lists-all", "lists-empty", "lists-bars-only", "lists-ten-dark",
-                          "lists-map", "lists-map-dark"]
+                          "lists-map", "lists-map-dark", "lists-rerank-dark", "lists-rerank-pick-dark"]
         + detailScreens + wantToTryScreens
     static let wantToTryScreens = ["lists-want-to-try", "lists-want-to-try-dark"]
     static let detailScreens = ["lists-detail-empty-dark", "lists-detail-dark", "lists-add-places-dark"]
@@ -2263,6 +2406,15 @@ struct ListsShotScreen: View {
     init(name: String) {
         self.name = name
         let isEmpty = name == "lists-empty"
+        let model = AppModel()
+        var db = isEmpty ? emptyDatabase()
+            : name == "lists-ten-dark" ? ListsShots.fullDatabase : ListsShots.database
+        if name == "lists-bars-only" {
+            db.catRanks[.dinner] = []
+            db.catRanks[.club] = []
+        }
+        model.db = db
+        _model = StateObject(wrappedValue: model)
         _store = StateObject(wrappedValue: PlaceShots.store(friends: !isEmpty))
         _saved = StateObject(wrappedValue: PlaceShots.saved(isEmpty ? [] : PlaceShots.savedRows))
         _lists = StateObject(wrappedValue: isEmpty ? ListsShots.noLists()
@@ -2284,7 +2436,8 @@ struct ListsShotScreen: View {
     private var tab: some View {
         ListsHomeView(model: model, openOnAppear: name == "lists-all" ? .bars : nil,
                       opensMap: name.hasPrefix("lists-map"), pinned: name.hasPrefix("lists-map") ? "ls2" : nil,
-                      saved: saved, userLists: lists, placeNights: store)
+                      saved: saved, userLists: lists, placeNights: store,
+                      rerankPickOnAppear: name == "lists-rerank-pick-dark")
             // An inset, as in RootView: the page runs under the nav's fade.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 TabBarView(tab: .lists, onTab: { _ in }, onAdd: {}, profileV2: true)

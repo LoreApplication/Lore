@@ -1,4 +1,5 @@
 import XCTest
+import LoreCore
 @testable import LoreApp
 
 /// This phone's push-token row as a stub server holds it, so a test can run a release the phone
@@ -492,6 +493,11 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
             return .init(status: 200, body: "[]")
         }
         let model = AuthModel()
+        // Its nights on the Home Screen.
+        let realWidget = HomeWidget.store
+        HomeWidget.store = try HomeWidgetAppTests.temporaryStore()
+        defer { HomeWidget.store = realWidget }
+        HomeWidget.store.update { $0 = .example }
         var loggedInAsTheyClose: Bool?
         var sessionAsTheyClose: String?
         var finishesNextLaunch = false
@@ -507,6 +513,7 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
         XCTAssertNil(sessionAsTheyClose, "but the session is already off the phone")
         XCTAssertTrue(finishesNextLaunch, "closed at that moment, the next launch clears the rest")
         XCTAssertFalse(model.isLoggedIn)
+        XCTAssertNil(HomeWidget.store.read(), "a deleted account's nights leave the Home Screen")
         XCTAssertFalse(UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey))
     }
 

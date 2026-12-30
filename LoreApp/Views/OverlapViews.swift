@@ -83,7 +83,7 @@ enum OverlapHaptics {
 
 /// Overlapping nights' motion: fast and small, none with Reduce Motion.
 enum OverlapMotion {
-    static func animation(_ reduceMotion: Bool) -> Animation? { reduceMotion ? nil : .easeOut(duration: 0.2) }
+    static func animation(_ reduceMotion: Bool) -> Animation? { reduceMotion ? nil : Facelift.Motion.quick }
 }
 
 // MARK: - Logging: "New group from here"
@@ -578,7 +578,7 @@ struct SharedRanksSheet: View {
 func overlapRankAccessibility(_ p: OverlapPerson) -> String {
     guard let chip = p.rankChip else { return "\(p.shownName), not ranked yet" }
     if chip == "Ranked" { return "\(p.shownName), ranked" }
-    let of = p.rankedNightCount.map { " of \($0) nights" } ?? ""
+    let of = p.rankedNightCount.map { " of \($0) \($0 == 1 ? "night" : "nights")" } ?? ""
     return "\(p.shownName), number \(p.rankPosition ?? 0)\(of)"
 }
 

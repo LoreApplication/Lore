@@ -6,7 +6,8 @@ import Foundation
 //   of Year in Review; Ben's call) with a matte paper pack (not foil) holding only the nights you
 //   put in your Hall of Fame that year. Slide or tap to open it; the nights fan out as cards.
 // - "On this day" (`OnThisDay`): one local notification a year after a Hall of Fame night, "A year
-//   ago tonight", that opens a short memory screen.
+//   ago tonight", that opens a short memory screen. The notification is off for now
+//   (OnThisDayPush.swift); these rules are kept for turning it back on.
 //
 // Pure rules and copy only; the views are in LoreApp/Views/HallOfFameMoments.swift and the
 // scheduling in LoreApp/OnThisDayPush.swift. Nothing here touches the server.
@@ -148,10 +149,8 @@ public enum OnThisDay {
     public static let openNight = "Open the night"
     /// VoiceOver for the photo stack.
     public static let photosHint = "Tap to see the next photo"
-    /// The one-tap mute, on the notification and in Settings.
+    /// The one-tap action on a notification delivered earlier.
     public static let turnOffAction = "Turn off On this day"
-    public static let settingsTitle = "On this day"
-    public static let settingsFooter = "A year after a Hall of Fame night, one note that evening. Never before 9 AM, and never on a day Lore has already sent one."
 
     /// The names in a night's typed "with", without "you", "me" and the like, and without counts
     /// ("2 more"): "Sam and Maya" gives ["Sam", "Maya"].

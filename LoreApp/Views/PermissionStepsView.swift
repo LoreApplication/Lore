@@ -9,7 +9,7 @@ import LoreCore
 //
 // The approved mockup: onboarding-perms (Dec 19 2026), drawn on a 393 x 852 phone. This file
 // draws it at the mockup's own coordinates, sizes, colors and timings on that canvas, scaled to
-// fit other phones. The decisions are LoreCore's (`PermissionStepsFlow`, `GoToPick`,
+// fit other phones. The decisions are LoreCore's (`PermissionStepsFlow`,
 // `FoundOnLore`, `ContactHashRequest`); the copy is `PermissionStepsCopy`.
 // The living backdrop behind it is pluggable (OnboardingBackdrop.swift).
 
@@ -91,22 +91,16 @@ enum PermStyle {
 /// The mockup's 393 x 852 canvas, scaled to fit the phone and centered. Everything on it is
 /// placed at the mockup's own coordinates.
 struct PermCanvas<Content: View>: View {
-    /// Told where the canvas is on the screen, for a screen that has to clear the keyboard.
-    var onFrame: ((CGRect) -> Void)? = nil
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         GeometryReader { geo in
             let w = PermStyle.canvas.width, h = PermStyle.canvas.height
             let s = min(geo.size.width / w, geo.size.height / h)
-            let onScreen = CGRect(x: geo.frame(in: .global).minX + (geo.size.width - w * s) / 2,
-                                  y: geo.frame(in: .global).minY + (geo.size.height - h * s) / 2,
-                                  width: w * s, height: h * s)
             ZStack(alignment: .topLeading) { content() }
                 .frame(width: w, height: h, alignment: .topLeading)
                 .scaleEffect(s, anchor: .topLeading)
                 .offset(x: (geo.size.width - w * s) / 2, y: (geo.size.height - h * s) / 2)
-                .onChange(of: onScreen, initial: true) { _, frame in onFrame?(frame) }
         }
         .ignoresSafeArea()
     }
@@ -194,17 +188,14 @@ struct PermCTA: View {
     }
 }
 
-/// "Go on without it" and "Skip" (.later).
+/// "Go on without it" (.later).
 struct PermLater: View {
     let title: String
-    /// Smaller and lighter still: "Skip" on the go-to pick.
-    var quiet = false
-    var width: CGFloat = 345
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).font(quiet ? PermStyle.sans(14) : PermStyle.sans(15, .semibold)).foregroundColor(PermStyle.text2)
-                .frame(width: width, height: 44).contentShape(Rectangle())
+            Text(title).font(PermStyle.sans(15, .semibold)).foregroundColor(PermStyle.text2)
+                .frame(width: 345, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(PermPress(scale: 1))
         .accessibilityIdentifier("perm.notNow")
@@ -214,13 +205,10 @@ struct PermLater: View {
 /// A press: a quick squeeze; Reduce Motion dims instead of moving.
 struct PermPress: ButtonStyle {
     let scale: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
-            .opacity(configuration.isPressed && reduceMotion && scale < 1 ? 0.7 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .pressFeel(configuration.isPressed, scale: scale)
     }
 }
 
@@ -366,8 +354,6 @@ struct PermTopBar: View {
 /// The glass toast near the bottom (#toast, 156 from the bottom).
 struct PermToast: View {
     let text: String
-    /// Higher up while the keyboard is there.
-    var top: CGFloat = 852 - 156 - 39
     var body: some View {
         Text(text).font(PermStyle.sans(14, .semibold)).foregroundColor(PermStyle.text)
             .padding(.vertical, 10).padding(.horizontal, 16)
@@ -375,7 +361,7 @@ struct PermToast: View {
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(PermStyle.glassline, lineWidth: 1))
             .fixedSize()
             .frame(width: 393)
-            .permAt(0, top)
+            .permAt(0, 852 - 156 - 39)
             .transition(AnyTransition.opacity.combined(with: AnyTransition.offset(y: -8)))
             .accessibilityAddTraits(.updatesFrequently)
     }
@@ -383,8 +369,7 @@ struct PermToast: View {
 
 // MARK: - The model
 
-/// Someone on the people steps: a Lore account found from your contacts, or a contact who isn't
-/// on Lore yet. Names come from your own contact card and stay on the phone.
+/// Someone on the people steps: a Lore account found from your contacts. Names come from your own contact card and stay on the phone.
 struct PermPerson: Identifiable, Equatable {
     /// The account id (lowercased) for someone on Lore, "contact:<id>" otherwise.
     let key: String
@@ -393,9 +378,6 @@ struct PermPerson: Identifiable, Equatable {
     let detail: String
     let userId: String?
     var avatarUrl: String? = nil
-    /// "sam.k" and the name their account shows, for someone on Lore.
-    var username: String? = nil
-    var displayName: String? = nil
 
     var id: String { key }
     var isOnLore: Bool { userId != nil }
@@ -405,13 +387,6 @@ struct PermPerson: Identifiable, Equatable {
     }
     var color: Color { PermStyle.matte(for: key) }
 
-    /// As last weekend's people are kept: no number.
-    var weekendPick: WeekendPicks.Person {
-        let card = "contact:"
-        return WeekendPicks.Person(name: name, userId: userId, username: username, displayName: displayName,
-                                   avatarUrl: avatarUrl,
-                                   contactId: key.hasPrefix(card) ? String(key.dropFirst(card.count)) : nil)
-    }
 }
 
 /// Everything the people steps reach outside themselves. The app's by default; tests and the
@@ -420,7 +395,13 @@ struct PermissionStepsServices {
     var contactsStatus: () -> ContactPermission = ContactSync.permissionStatus
     var requestContacts: () async -> Bool = ContactSync.requestAccess
     var fetchContacts: () async -> [DeviceContact] = ContactSync.fetchContacts
-    var matchHashes: ([[String]]) async throws -> [SBProfile] = { try await SupabaseAPI.shared.matchContactHashes($0) }
+    var matchHashes: ([[String]]) async throws -> [SBProfile] = {
+        let owner = SupabaseAPI.shared.userId
+        let found = try await SupabaseAPI.shared.matchContactHashes($0)
+        // The Feed opens next: it needn't send the same numbers.
+        ContactsOnLore.keepForFeed(found, owner: owner)
+        return found
+    }
     var followingAmong: ([String]) async -> Set<String> = {
         (try? await SupabaseAPI.shared.followingAmong($0)) ?? []
     }
@@ -459,14 +440,11 @@ final class PermissionStepsModel: ObservableObject {
     @Published private(set) var requested: Set<String> = []
     /// Who is in your web on the results screen: followed, and landed.
     @Published private(set) var landed: [String] = []
-    /// Every contact Lore can see. Searched on the go-to pick, never listed there.
-    @Published private(set) var everyone: [PermPerson] = []
-    @Published private(set) var pick = GoToPick()
-    /// What's typed on the go-to pick.
-    @Published var goToQuery = ""
     @Published var backdrop = OnboardingBackdropState()
     @Published var toast: String? = nil
     @Published private(set) var busy = false
+    /// iOS said yes, and Lore is looking for them.
+    @Published private(set) var checkingContacts = false
     /// The contact check failed (offline, say): the step offers a way on, so nobody is stuck here.
     @Published private(set) var matchFailed = false
     /// Step 5 asked iOS and waits for its answer.
@@ -476,21 +454,16 @@ final class PermissionStepsModel: ObservableObject {
 
     let flow: PermissionStepsFlow
     let services: PermissionStepsServices
-    var weekendPicks = WeekendPicksStore()
     var userId: () -> String? = { SupabaseAPI.shared.userId }
     /// First run ends on your profile, so its last button says so. Else it's just "Next".
     var endsOnProfile = true
+    var peopleAction: String { checkingContacts ? PermissionStepsCopy.peopleChecking : PermissionStepsCopy.peopleAction }
     var lastAction: String { endsOnProfile ? PermissionStepsCopy.openProfile : PermissionStepsCopy.next }
     private var toastTask: Task<Void, Never>?
     /// People with a follow or unfollow on its way: two at once could land in either order.
     private var writing: Set<String> = []
     /// What the server has for the people found: followed, or asked. Not in here: neither.
     private var onServer: [String: FollowState] = [:]
-    /// `everyone` by key, and by name for the search.
-    private var byKey: [String: PermPerson] = [:]
-    private var search = GoToSearch()
-    /// Who was picked, as they were then: Add more reads the contacts again.
-    private var pickedCards: [String: PermPerson] = [:]
 
     init(flow: PermissionStepsFlow, services: PermissionStepsServices = PermissionStepsServices()) {
         self.flow = flow
@@ -561,13 +534,15 @@ final class PermissionStepsModel: ObservableObject {
         }
         let answer = Self.answer(status)
         guard answer.isYes else {
-            send(.contactsAnswered(answer, onLore: 0, contacts: 0))
+            send(.contactsAnswered(answer, onLore: 0))
             return
         }
         limited = answer == .limited
+        checkingContacts = true
+        defer { checkingContacts = false }
         // Couldn't check: stay here, where the button tries again (and, after one try, goes on).
         guard await loadMatches() else { return }
-        send(.contactsAnswered(answer, onLore: foundPeople.count, contacts: everyone.count))
+        send(.contactsAnswered(answer, onLore: foundPeople.count))
     }
 
     /// Reads the contacts Lore can see, sends only their hashes, and lays out the results. False
@@ -588,16 +563,13 @@ final class PermissionStepsModel: ObservableObject {
         }
         let cards = Dictionary(contacts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var people: [PermPerson] = []
-        var matchedCards = Set<String>()
         var seen = Set<String>()
         for m in matches where seen.insert(m.id.lowercased()).inserted {
             let cardIds = m.matchedHash.flatMap { request.contactIdsByHash[$0] } ?? []
-            matchedCards.formUnion(cardIds)
             let card = cardIds.first.flatMap { cards[$0] }
             let name = card?.name ?? m.displayName ?? m.username
             people.append(PermPerson(key: m.id.lowercased(), name: name, detail: "@\(m.username)",
-                                     userId: m.id, avatarUrl: m.avatarUrl, username: m.username,
-                                     displayName: m.displayName))
+                                     userId: m.id, avatarUrl: m.avatarUrl))
         }
         let followed = Set(await services.followingAmong(people.compactMap(\.userId)).map { $0.lowercased() })
         // Read again after Add more or Back: what was tapped here stands. The server doesn't list a
@@ -615,13 +587,6 @@ final class PermissionStepsModel: ObservableObject {
         found = FoundOnLore(ids: people.map(\.key), followed: on)
         foundPeople = people
         landed = landed.filter { on.contains($0) } + found.ids.filter { on.contains($0) && !landed.contains($0) }
-        let others = contacts.filter { !matchedCards.contains($0.id) }.map {
-            PermPerson(key: "contact:\($0.id)", name: $0.name, detail: "", userId: nil)
-        }
-        let all = people + others
-        byKey = Dictionary(all.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
-        search = GoToSearch(people: all.map { (key: $0.key, name: $0.name) })
-        everyone = all
         return true
     }
 
@@ -723,74 +688,8 @@ final class PermissionStepsModel: ObservableObject {
         await loadMatches()
     }
 
-    // The go-to pick
-
-    func togglePick(_ person: PermPerson) {
-        // Before the pick changes: that is what redraws the screen.
-        pickedCards[person.key] = person
-        switch pick.toggle(person.key) {
-        case .added:
-            OnboardingHaptics.play(.chip)
-            backdrop.landedFaces += 1
-        case .removed:
-            break
-        case .full:
-            show(PermissionStepsCopy.goToFull)
-        }
-    }
-
-    /// Enough is typed to list anyone.
-    var searchingGoTo: Bool { GoToSearch.searches(goToQuery) }
-
-    /// The contacts whose name matches what's typed. Nobody until then.
-    var goToMatches: [PermPerson] { search.matches(goToQuery).compactMap { byKey[$0] } }
-
-    /// People from your contacts already on Lore and not picked yet: the only faces shown without a
-    /// search.
-    var goToOnLore: [PermPerson] { foundPeople.filter { pick.position(of: $0.key) == nil } }
-
-    /// A tap on a search result. The field clears for the next name, unless five are picked already.
-    func pickFromSearch(_ person: PermPerson) {
-        let full = pick.position(of: person.key) == nil && pick.picked.count >= GoToPick.maxPicks
-        togglePick(person)
-        if !full { goToQuery = "" }
-    }
-
-    /// Return on the keyboard: picks the one person it can only mean, else nothing.
-    func submitGoToSearch() {
-        let matches = goToMatches
-        guard matches.count == 1, pick.position(of: matches[0].key) == nil else { return }
-        pickFromSearch(matches[0])
-    }
-
-    var pickedPeople: [PermPerson] {
-        pick.picked.compactMap { byKey[$0] ?? pickedCards[$0] }
-    }
-
-    /// Done: they're kept on this phone for last weekend's night (`WeekendPicks`), then on to places.
-    /// Nothing is sent.
-    func finishGoTo(reduceMotion: Bool) async {
-        guard pick.canFinish else {
-            show(PermissionStepsCopy.goToNobodyYet)
-            return
-        }
-        goToQuery = ""
-        weekendPicks.save(WeekendPicks(people: pickedPeople.map(\.weekendPick), now: Date(), calendar: .current),
-                          userId: userId())
-        OnboardingHaptics.play(.saved)
-        backdrop.pulses += 1
-        show(PermissionStepsCopy.goToKept)
-        if !reduceMotion { try? await Task.sleep(nanoseconds: 620_000_000) }
-        send(.goToDone)
-    }
-
-    func skipGoTo() {
-        goToQuery = ""
-        send(.goToDone)
-    }
-
     /// On from "Find my people" when the check couldn't reach Lore.
-    func goOnWithoutMatches() { send(.contactsAnswered(.allowed, onLore: 0, contacts: 0)) }
+    func goOnWithoutMatches() { send(.contactsAnswered(.allowed, onLore: 0)) }
 
     // MARK: 5 · Your places
 
@@ -1011,7 +910,7 @@ struct PermOrbit: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .onAppear {
-            guard !reduceMotion, !MotionEnv.still, glow > 0 else { return }
+            guard !reduceMotion, !MotionEnv.still, !MotionEnv.savesPower, glow > 0 else { return }
             withAnimation(.easeInOut(duration: 5).repeatForever(autoreverses: true)) { breathe = true }
         }
     }
@@ -1256,22 +1155,14 @@ struct PermissionStepsView: View {
     @State private var pushShown = false
     @State private var alsoShown = false
     @State private var addingMore = false
-    @FocusState private var searchFocused: Bool
-    /// The keyboard's top edge on the screen; nil while it's down.
-    @State private var keyboardTop: CGFloat? = nil
-    /// Where the canvas is on the screen.
-    @State private var canvasFrame: CGRect = .zero
-    /// Screenshots: laid out as if a keyboard this tall were up.
-    var shotKeyboard: CGFloat? = nil
 
     init(model: PermissionStepsModel, myName: String, knownFaces: [PermPerson] = [],
-         animates: Bool = true, shotKeyboard: CGFloat? = nil, onBack: @escaping () -> Void = {},
+         animates: Bool = true, onBack: @escaping () -> Void = {},
          onFinish: @escaping () -> Void = {}) {
         _model = StateObject(wrappedValue: model)
         self.myName = myName
         self.knownFaces = knownFaces
         self.animates = animates
-        self.shotKeyboard = shotKeyboard
         self.onBack = onBack
         self.onFinish = onFinish
     }
@@ -1294,34 +1185,8 @@ struct PermissionStepsView: View {
         }
     }
 
-    /// The keyboard is up (or, in screenshots, said to be).
-    private var typing: Bool { shotKeyboard != nil || keyboardTop != nil }
-
-    /// The lowest point of the canvas the keyboard leaves in sight.
-    private var visibleBottom: CGFloat {
-        let top = shotKeyboard.map { UIScreen.main.bounds.height - $0 } ?? keyboardTop
-        return CGFloat(GoToRoom.visibleBottom(top: Double(canvasFrame.minY), height: Double(canvasFrame.height),
-                                              keyboardTop: top.map { Double($0) }))
-    }
-
-    /// The pick opens ready to type when there's no face to tap: the page would be a lone field. Never
-    /// under VoiceOver, which reads the question first.
-    static func opensTyping(onLore: Int, picked: Int, voiceOver: Bool) -> Bool {
-        onLore == 0 && picked == 0 && !voiceOver
-    }
-
-    /// Where the keyboard's top edge is, from its notification. Nil when it covers nothing.
-    static func keyboardTop(endFrame: CGRect, screenHeight: CGFloat) -> CGFloat? {
-        min(endFrame.height, screenHeight - endFrame.minY) > 0 ? endFrame.minY : nil
-    }
-
-    private func keyboardMoved(to top: CGFloat?) {
-        guard top != keyboardTop else { return }
-        withAnimation(still ? nil : .easeOut(duration: 0.25)) { keyboardTop = top }
-    }
-
     private var canvas: some View {
-        PermCanvas(onFrame: { canvasFrame = $0 }) {
+        PermCanvas {
             PermAura()
             OnboardingBackdrop(state: model.backdrop)
                 .frame(width: 393, height: 700)
@@ -1335,33 +1200,17 @@ struct PermissionStepsView: View {
                 PermTopBar(step: step) { if !model.back() { onBack() } }
             }
             if let toast = model.toast {
-                if model.screen == .peopleGoTo, typing {
-                    PermToast(text: toast, top: visibleBottom - 114)
-                } else {
-                    PermToast(text: toast)
-                }
+                PermToast(text: toast)
             }
         }
     }
 
-    /// The steps, told when the keyboard moves (the go-to pick's search).
-    private var stageOverKeyboard: some View {
-        stage
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
-            guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            keyboardMoved(to: Self.keyboardTop(endFrame: frame, screenHeight: UIScreen.main.bounds.height))
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            keyboardMoved(to: nil)
-        }
-    }
-
     var body: some View {
-        stageOverKeyboard
+        stage
         .background(PermStyle.bg.ignoresSafeArea())
-        .animation(reduceMotion ? .easeOut(duration: 0.25) : .timingCurve(0.2, 0.9, 0.25, 1, duration: 0.42),
+        .animation(Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion),
                    value: screenKey)
-        .animation(.easeOut(duration: 0.3), value: model.toast)
+        .animation(Facelift.Motion.quick, value: model.toast)
         .task(id: screenKey) { await play() }
         .onChange(of: location.authorizationAnswers) { _, _ in model.locationAnswered() }
         .onChange(of: scenePhase) { _, phase in
@@ -1378,7 +1227,6 @@ struct PermissionStepsView: View {
         case .peoplePrime: return "prime"
         case .peopleLater: return "later"
         case .peopleFound: return "found"
-        case .peopleGoTo: return "goto"
         case .placesPrime: return "places"
         case .placesLater: return "places-later"
         case .notifyPrime: return "notify"
@@ -1392,7 +1240,6 @@ struct PermissionStepsView: View {
         case .peoplePrime: prime
         case .peopleLater: later
         case .peopleFound: found
-        case .peopleGoTo: goTo
         case .placesPrime: places
         case .placesLater:
             placesLater
@@ -1429,14 +1276,6 @@ struct PermissionStepsView: View {
             }
         case .peopleLater:
             arrived = []
-        case .peopleGoTo:
-            // Screenshots show the page itself.
-            guard animates, Self.opensTyping(onLore: model.goToOnLore.count, picked: model.pickedPeople.count,
-                                             voiceOver: UIAccessibility.isVoiceOverRunning) else { return }
-            // Once the screen is in place.
-            try? await Task.sleep(nanoseconds: 500_000_000)
-            guard !Task.isCancelled, model.screen == .peopleGoTo else { return }
-            searchFocused = true
         case .placesPrime:
             dropped = []; labeled = []; skyShown = false
             if still {
@@ -1557,7 +1396,7 @@ struct PermissionStepsView: View {
             PermSub(text: PermissionStepsCopy.peopleSubtitle).permAt(24, 192)
             primeOrbit.permAt(0, 246)
             PermPrivacyLink(font: PermStyle.sans(13)).permAt(24, 646)
-            PermCTA(title: PermissionStepsCopy.peopleAction, look: model.busy ? .disabled : .gradient) {
+            PermCTA(title: model.peopleAction, look: model.busy ? .disabled : .gradient) {
                 Task { await model.findMyPeople() }
             }
             .permAt(24, 716)
@@ -1759,231 +1598,7 @@ struct PermissionStepsView: View {
         .padding(.top, 8)
     }
 
-    // The go-to pick
-
-    /// A question answered from memory: type a name, tap it, type the next. Lore never lists contacts
-    /// nobody searched for; the only faces offered are people already on Lore. The canvas doesn't move
-    /// for the keyboard, so while it's up everything here fits above it (`visibleBottom`).
-    private var goTo: some View {
-        let bottom = visibleBottom
-        let ready = model.pick.canFinish
-        return ZStack(alignment: .topLeading) {
-            VStack(alignment: .leading, spacing: 0) {
-                goToHeader.padding(.horizontal, 12)
-                goToField(font: PermStyle.sans(17)).padding(.horizontal, 12)
-                if !model.pickedPeople.isEmpty { goToPicks.padding(.horizontal, 12) }
-                goToList
-            }
-            .frame(width: 369, height: max(0, (typing ? bottom - 66 : 704) - 108), alignment: .topLeading)
-            .permAt(12, 108)
-            PermCTA(title: PermissionStepsCopy.goToDone, look: ready ? .gradient : .disabled, identifier: "perm.next",
-                    size: typing ? CGSize(width: 265, height: 50) : CGSize(width: 345, height: 58)) { finishGoTo() }
-                .accessibilityHint(ready ? "" : PermissionStepsCopy.goToNobodyYet)
-                .permAt(typing ? 104 : 24, typing ? bottom - 58 : 716)
-            PermLater(title: PermissionStepsCopy.goToSkip, quiet: true, width: typing ? 76 : 345) { model.skipGoTo() }
-                .permAt(typing ? 16 : 24, typing ? bottom - 55 : 782)
-        }
-        .animation(still ? nil : .easeOut(duration: 0.2), value: model.pick)
-    }
-
-    private func finishGoTo() {
-        if model.pick.canFinish { searchFocused = false }
-        Task { await model.finishGoTo(reduceMotion: still) }
-    }
-
-    private func addMore() {
-        searchFocused = false
-        addingMore = true
-    }
-
-    /// The question, in one small line while the keyboard is up.
-    @ViewBuilder private var goToHeader: some View {
-        if typing {
-            Text(PermissionStepsCopy.goToTitle + " " + PermissionStepsCopy.goToTitleEmphasis)
-                .font(PermStyle.serif(19)).foregroundColor(PermStyle.text)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(width: 345, height: 26, alignment: .leading)
-                .backdropScrim()
-                .accessibilityAddTraits(.isHeader)
-            Text(PermissionStepsCopy.goToSubtitleShort).font(PermStyle.mono(12)).foregroundColor(PermStyle.text2)
-                .backdropScrim()
-                .padding(.bottom, 8)
-        } else {
-            PermTitle(plain: PermissionStepsCopy.goToTitle.replacingOccurrences(of: " with", with: "\nwith") + " ",
-                      emphasis: PermissionStepsCopy.goToTitleEmphasis)
-            PermSub(text: PermissionStepsCopy.goToSubtitle).padding(.top, 6).padding(.bottom, 20)
-        }
-    }
-
-    /// The search field, on the canvas and on the larger-text page.
-    private func goToField(font: Font) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(font.weight(.semibold)).foregroundColor(PermStyle.text2)
-                .accessibilityHidden(true)
-            TextField("", text: $model.goToQuery,
-                      prompt: Text(PermissionStepsCopy.goToSearch).foregroundColor(PermStyle.text2))
-                .font(font).foregroundColor(PermStyle.text)
-                .focused($searchFocused)
-                .textInputAutocapitalization(.words)
-                .autocorrectionDisabled()
-                .submitLabel(.done)
-                .onSubmit {
-                    // Return with nothing typed puts the keyboard away; else it's kept for the next
-                    // name. Return lets go of the field right after this, so it's asked back then.
-                    guard model.searchingGoTo else { return }
-                    model.submitGoToSearch()
-                    DispatchQueue.main.async { searchFocused = true }
-                }
-                .accessibilityLabel(PermissionStepsCopy.goToSearch)
-                .accessibilityIdentifier("perm.search")
-            if !model.goToQuery.isEmpty {
-                Button {
-                    model.goToQuery = ""
-                    searchFocused = true
-                } label: {
-                    Image(systemName: "xmark.circle.fill").font(font).foregroundColor(PermStyle.text2)
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear")
-                .padding(.trailing, -10)
-            }
-        }
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, minHeight: 52)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(PermStyle.card))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-            .strokeBorder(searchFocused ? PermStyle.text2 : PermStyle.line, lineWidth: 1.5))
-        .contentShape(Rectangle())
-        .onTapGesture { searchFocused = true }
-    }
-
-    /// Who's picked, five across. A tap takes someone off.
-    private var goToPicks: some View {
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(model.pickedPeople) { p in
-                Button { model.togglePick(p) } label: {
-                    VStack(spacing: 7) {
-                        PermFace(initial: p.initial, color: p.color, size: 42, look: .picked)
-                            .overlay(alignment: .topTrailing) {
-                                Image(systemName: "xmark").font(.system(size: 8, weight: .heavy))
-                                    .foregroundColor(PermStyle.text)
-                                    .frame(width: 18, height: 18)
-                                    .background(Circle().fill(PermStyle.fill))
-                                    .overlay(Circle().strokeBorder(PermStyle.bg, lineWidth: 1.5))
-                                    .offset(x: 6, y: -5)
-                            }
-                        Text(p.firstName).font(PermStyle.sans(12.5, .semibold)).foregroundColor(PermStyle.text).lineLimit(1)
-                    }
-                    .frame(width: 69)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PermPress(scale: 0.95))
-                .accessibilityLabel(p.name + ", picked")
-                .accessibilityHint("Takes them off")
-                .transition(reduceMotion ? AnyTransition.opacity
-                            : AnyTransition.scale(scale: 0.6).combined(with: AnyTransition.opacity))
-            }
-        }
-        .frame(width: 345, alignment: .leading)
-        .backdropScrim()
-        .padding(.top, 14).padding(.bottom, 2)
-    }
-
-    /// Under the field: who matches what's typed, else people on Lore. It scrolls in whatever room is
-    /// left.
-    private var goToList: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 0) {
-                if model.searchingGoTo {
-                    let matches = model.goToMatches
-                    ForEach(matches) { p in goToResult(p) }
-                    if matches.isEmpty {
-                        Text(goToNoMatch).font(PermStyle.sans(14)).foregroundColor(PermStyle.text2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 12).padding(.vertical, 10)
-                            .backdropScrim()
-                    }
-                } else if !model.goToOnLore.isEmpty {
-                    Text(PermissionStepsCopy.goToOnLore).font(PermStyle.mono(11.5)).foregroundColor(PermStyle.text2)
-                        .backdropScrim()
-                        .padding(.horizontal, 12)
-                    goToOnLoreRow(nameFont: PermStyle.sans(12.5, .semibold)).padding(.bottom, 12)
-                }
-                if model.limited { addMoreRow }
-            }
-            .frame(width: 369, alignment: .leading)
-            .padding(.top, 10).padding(.bottom, 20)
-        }
-        // Results start at the top, wherever the rest was scrolled to.
-        .id(model.searchingGoTo)
-        .scrollDismissesKeyboard(.interactively)
-        .mask(VStack(spacing: 0) {
-            Rectangle()
-            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 18)
-        })
-    }
-
-    private var goToNoMatch: String {
-        model.limited ? PermissionStepsCopy.goToNoMatchLimited : PermissionStepsCopy.goToNoMatch
-    }
-
-    /// One search result. Picking someone clears the field and keeps the keyboard for the next name.
-    private func pickResult(_ p: PermPerson) {
-        model.pickFromSearch(p)
-        searchFocused = true
-    }
-
-    private func goToResult(_ p: PermPerson) -> some View {
-        let on = model.pick.position(of: p.key) != nil
-        return Button { pickResult(p) } label: {
-            HStack(spacing: 12) {
-                PermFace(initial: p.initial, color: p.color, size: 38)
-                Text(p.name).font(PermStyle.sans(16, .semibold)).foregroundColor(PermStyle.text).lineLimit(1)
-                if p.isOnLore {
-                    Text(p.detail).font(PermStyle.mono(11.5)).foregroundColor(PermStyle.text2).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if on {
-                    Image(systemName: "checkmark").font(.system(size: 14, weight: .heavy)).foregroundColor(PermStyle.check)
-                }
-            }
-            .padding(.horizontal, 14)
-            .frame(width: 369, height: 50)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PermPress(scale: 0.98))
-        .backdropScrim()
-        .accessibilityLabel(goToSpoken(p, picked: on))
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private func goToSpoken(_ p: PermPerson, picked: Bool) -> String {
-        p.name + (p.isOnLore ? ", on Lore" : ", not on Lore yet") + (picked ? ", picked" : "")
-    }
-
-    /// People from your contacts who are already here, one tap each.
-    private func goToOnLoreRow(nameFont: Font) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 6) {
-                ForEach(model.goToOnLore) { p in
-                    Button { model.togglePick(p) } label: {
-                        VStack(spacing: 6) {
-                            PermFace(initial: p.initial, color: p.color, size: 48)
-                            Text(p.firstName).font(nameFont).foregroundColor(PermStyle.text).lineLimit(1)
-                        }
-                        .frame(minWidth: 66)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(PermPress(scale: 0.95))
-                    .accessibilityLabel(goToSpoken(p, picked: false))
-                    .accessibilityHint("Picks them")
-                }
-            }
-            .padding(.horizontal, 4).padding(.vertical, 10)
-            .backdropScrim()
-        }
-    }
+    private func addMore() { addingMore = true }
 
     private func allowNotifications() {
         Task {
@@ -2134,7 +1749,6 @@ extension PermissionStepsView {
         case .peoplePrime: largePrime
         case .peopleLater: largeLater
         case .peopleFound: largeFound
-        case .peopleGoTo: largeGoTo
         case .placesPrime: largePlaces
         case .placesLater:
             PermLargeHeader(title: PermissionStepsCopy.placesLaterTitle, sub: PermissionStepsCopy.placesLaterSubtitle)
@@ -2167,7 +1781,7 @@ extension PermissionStepsView {
     @ViewBuilder private var largeMainButtons: some View {
         switch model.screen {
         case .peoplePrime:
-            PermLargeButton(title: PermissionStepsCopy.peopleAction, disabled: model.busy) {
+            PermLargeButton(title: model.peopleAction, disabled: model.busy) {
                 Task { await model.findMyPeople() }
             }
             if model.matchFailed {
@@ -2178,20 +1792,6 @@ extension PermissionStepsView {
             PermLargeQuietButton(title: PermissionStepsCopy.goOnWithout) { model.send(.next) }
         case .peopleFound:
             PermLargeButton(title: PermissionStepsCopy.next, identifier: "perm.next") { model.send(.next) }
-        case .peopleGoTo:
-            // One row over the keyboard, so the field and who matches keep the room.
-            if typing, pinsButtons {
-                HStack(spacing: 8) {
-                    PermLargeQuietButton(title: PermissionStepsCopy.goToSkip, quiet: true) { model.skipGoTo() }
-                        .frame(width: 84)
-                    PermLargeButton(title: PermissionStepsCopy.goToDone, identifier: "perm.next",
-                                    disabled: !model.pick.canFinish) { finishGoTo() }
-                }
-            } else {
-                PermLargeButton(title: PermissionStepsCopy.goToDone, identifier: "perm.next",
-                                disabled: !model.pick.canFinish) { finishGoTo() }
-                PermLargeQuietButton(title: PermissionStepsCopy.goToSkip, quiet: true) { model.skipGoTo() }
-            }
         case .placesPrime:
             PermLargeButton(title: PermissionStepsCopy.placesAction, disabled: model.awaitingLocation) {
                 model.turnOnLocation(asked: LocationManager.shared.requestForFirstRun())
@@ -2254,99 +1854,6 @@ extension PermissionStepsView {
                                spoken: (on ? "Following " : "Follow ") + p.name, on: on) {
             Task { await model.toggleFollow(p) }
         }
-    }
-
-    @ViewBuilder private var largeGoTo: some View {
-        // The page ends at the keyboard; without the headline the field and who matches fit over it.
-        if !typing {
-            PermLargeHeader(title: PermissionStepsCopy.goToTitle, emphasis: PermissionStepsCopy.goToTitleEmphasis,
-                            sub: PermissionStepsCopy.goToSubtitle)
-        } else if pinsButtons {
-            Text(PermissionStepsCopy.goToSubtitleShort).font(.system(.footnote)).foregroundColor(PermStyle.text2)
-                .fixedSize(horizontal: false, vertical: true)
-                .backdropScrim()
-        }
-        goToField(font: .system(.body))
-        if model.searchingGoTo {
-            largeMatches
-            largePicks
-        } else {
-            largePicks
-            largeOnLore
-        }
-        if model.limited {
-            PermLargeQuietButton(title: PermissionStepsCopy.addMore, identifier: "perm.addMore") { addMore() }
-        }
-    }
-
-    @ViewBuilder private var largeMatches: some View {
-        let matches = model.goToMatches
-        if matches.isEmpty {
-            PermLargeLine(symbol: "person", text: goToNoMatch)
-        } else {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(matches) { p in largeResult(p) }
-            }
-        }
-    }
-
-    @ViewBuilder private var largePicks: some View {
-        if !model.pickedPeople.isEmpty {
-            WrapHStack(spacing: 8) {
-                ForEach(model.pickedPeople) { p in largePick(p) }
-            }
-        }
-    }
-
-    @ViewBuilder private var largeOnLore: some View {
-        if !model.goToOnLore.isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(PermissionStepsCopy.goToOnLore).font(.system(.footnote, design: .monospaced))
-                    .foregroundColor(PermStyle.text2)
-                    .backdropScrim()
-                goToOnLoreRow(nameFont: .system(.footnote, weight: .semibold))
-            }
-        }
-    }
-
-    /// Someone picked: a chip, and a tap takes them off.
-    private func largePick(_ p: PermPerson) -> some View {
-        Button { model.togglePick(p) } label: {
-            HStack(spacing: 8) {
-                PermFace(initial: p.initial, color: p.color, size: 28)
-                Text(p.firstName).font(.system(.callout, weight: .semibold)).foregroundColor(PermStyle.text).lineLimit(1)
-                Image(systemName: "xmark").font(.system(.caption2, weight: .heavy)).foregroundColor(PermStyle.text2)
-            }
-            .padding(.horizontal, 10)
-            .frame(minHeight: 44)
-            .background(Capsule().fill(PermStyle.fill))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(PermPress(scale: 0.95))
-        .accessibilityLabel(p.name + ", picked")
-        .accessibilityHint("Takes them off")
-    }
-
-    private func largeResult(_ p: PermPerson) -> some View {
-        let on = model.pick.position(of: p.key) != nil
-        return Button { pickResult(p) } label: {
-            HStack(spacing: 12) {
-                PermFace(initial: p.initial, color: p.color, size: 40)
-                Text(p.name).font(.system(.body, weight: .semibold)).foregroundColor(PermStyle.text)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .backdropScrim()
-                Spacer(minLength: 0)
-                if on {
-                    Image(systemName: "checkmark").font(.system(.body, weight: .heavy)).foregroundColor(PermStyle.check)
-                }
-            }
-            .frame(minHeight: 52)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PermPress(scale: 0.98))
-        .accessibilityLabel(goToSpoken(p, picked: on))
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     @ViewBuilder private var largePlaces: some View {
@@ -2471,13 +1978,11 @@ private struct PermLargeButton: View {
 private struct PermLargeQuietButton: View {
     let title: String
     var identifier = "perm.notNow"
-    /// Smaller and lighter still: "Skip" on the go-to pick.
-    var quiet = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(title).font(quiet ? Font.system(.subheadline) : Font.system(.body, weight: .semibold)).foregroundColor(PermStyle.text2)
+            Text(title).font(.system(.body, weight: .semibold)).foregroundColor(PermStyle.text2)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -2575,7 +2080,7 @@ private struct PermAddMorePicker: ViewModifier {
 /// each screen's final frame.
 struct PermissionStepsShot: View {
     static let bases = ["perm-people", "perm-people-later", "perm-people-found", "perm-people-all",
-                        "perm-people-limited", "perm-people-goto", "perm-people-goto-picked", "perm-people-goto-search",
+                        "perm-people-limited",
                         "perm-places", "perm-places-later",
                         "perm-notify", "perm-notify-on", "perm-notify-off"]
     static let screens = bases + bases.map { $0 + "-dark" }
@@ -2632,22 +2137,7 @@ struct PermissionStepsShot: View {
             .task { await arrange() }
     }
 
-    /// A stand-in for the keyboard, as tall as an iPhone's: the Simulator may not show a real one.
-    private static let keyboard: CGFloat = 336
-
-    @ViewBuilder private var steps: some View {
-        if name.hasPrefix("perm-people-goto-search") {
-            GeometryReader { geo in
-                PermissionStepsView(model: model, myName: "noah", animates: false, shotKeyboard: Self.keyboard)
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        PermStyle.fill.ignoresSafeArea()
-                            .frame(height: max(0, Self.keyboard - geo.safeAreaInsets.bottom))
-                    }
-            }
-        } else {
-            PermissionStepsView(model: model, myName: "noah", animates: false)
-        }
-    }
+    private var steps: some View { PermissionStepsView(model: model, myName: "noah", animates: false) }
 
     private func arrange() async {
         let base = name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
@@ -2656,20 +2146,6 @@ struct PermissionStepsShot: View {
             refuseContacts()
         case "perm-people-found", "perm-people-all", "perm-people-limited":
             await model.findMyPeople()
-        case "perm-people-goto", "perm-people-goto-picked", "perm-people-goto-search":
-            await model.findMyPeople()
-            model.send(.next)
-            let picks: [String]
-            switch base {
-            case "perm-people-goto-picked": picks = ["Ava Brooks", "Ben Wilson", "Sam Park", "Dana Cole"]
-            case "perm-people-goto-search": picks = ["Ava Brooks", "Dana Cole"]
-            default: picks = []
-            }
-            for name in picks {
-                if let p = model.everyone.first(where: { $0.name == name }) { model.togglePick(p) }
-            }
-            // Two last names: Nina Hale and Omar Haddad.
-            if base == "perm-people-goto-search" { model.goToQuery = "ha" }
         case "perm-places":
             refuseContacts(); model.send(.next)
         case "perm-places-later":
@@ -2683,6 +2159,6 @@ struct PermissionStepsShot: View {
         }
     }
 
-    private func refuseContacts() { model.send(.contactsAnswered(.denied, onLore: 0, contacts: 0)) }
+    private func refuseContacts() { model.send(.contactsAnswered(.denied, onLore: 0)) }
 }
 #endif

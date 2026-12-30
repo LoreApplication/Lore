@@ -22,7 +22,7 @@ Invite codes were a name prefix plus four digits. That is only 10,000 possibilit
 - Anonymous visitors (no login) can't read or write anything.
 - You can read only your own row. Your phone and invite code are still visible to you.
 - You can create only your own row, and only with `id`, `username`, `phone` and `invite_code`. The server replaces the invite code (see "Invite codes" below).
-- You can edit only `display_name`, `bio`, `taste_tags` and `avatar_url` on your own row. You can't change your phone, username or invite code from the app.
+- You can edit only `display_name`, `bio`, `taste_tags` and `avatar_url` on your own row. You can't write your phone, username or invite code: the phone goes through `set_my_phone` and the username through `change_username` (20261229110000, once applied), which hold the rules, and the invite code never changes.
 
 **public_profiles** (new view)
 - Logged-in users can see `id`, `username`, `display_name` and `avatar_url` for every user, and nothing else. Search and feed author names use this view. Anonymous visitors can't read it.
@@ -48,7 +48,7 @@ Invite codes were a name prefix plus four digits. That is only 10,000 possibilit
 **Functions the app calls**
 - `code_is_valid(code)`: anyone can call it. It returns only yes or no, never a user id, and returns false on any error.
 - `username_is_available(name)`: anyone can call it. An empty name returns false.
-- `redeem_invite(code)`: logged-in users only. It runs right after signup, finds the inviter, records the invite, and makes the new user follow the inviter. The follow goes one way only.
+- `redeem_invite(code)`: logged-in users only. It runs right after signup, finds the inviter, records the invite, and makes the new user follow the inviter. The follow goes one way only. If the inviter's account is private it sends a follow request instead, and across a block it does neither (`20261228200000_invite_private_accounts.sql`).
 - `match_contacts(phones)`: logged-in users only. Exact matches, at most 300 numbers, and numbers with fewer than 7 digits are ignored. It never returns anyone's stored phone number. Since 20261211180000 (BB-16) each row also has `matched_phone`, which is the caller's own input number that matched, as they sent it, so the app can leave that contact out of the invite list. It still answers "is this exact number registered?", so someone with an account can check whether a number they already know uses Lore. It doesn't reveal anything else about that person.
 - `inviter_for_code` is deleted.
 

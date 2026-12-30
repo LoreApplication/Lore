@@ -197,7 +197,10 @@ final class DynamicTypeLayoutTests: XCTestCase {
             ("Set new password", AnyView(SetNewPasswordView(auth: auth))),
             ("Delete account", AnyView(DeleteAccountView(auth: auth, isPresented: .constant(true)))),
             ("Follow requests", AnyView(FollowRequestsView(isPresented: .constant(true)))),
-            ("Privacy section", AnyView(AccountPrivacySection(privacy: AccountPrivacyModel()))),
+            ("Who can see what", AnyView(NavigationStack {
+                WhoCanSeeView(privacy: AccountPrivacyModel(), trends: AnonymousTrendsModel(),
+                              autoLink: AutoLinkNightsModel(), findable: FindableByNumberModel())
+            })),
             ("Friend profile", AnyView(NavigationStack { FriendProfileView(ref: profile) })),
             ("Friend leaderboard", AnyView(FriendLeaderboardView(isPresented: .constant(true),
                                                                  scoresVisible: true,

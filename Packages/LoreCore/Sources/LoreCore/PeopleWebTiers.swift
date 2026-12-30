@@ -41,7 +41,7 @@ public enum WebTier: Int, CaseIterable, Comparable, Sendable {
         switch self {
         case .twoOfYou: return nil
         case .table: return "It\u{2019}s a table now"
-        case .orbit: return "Your first ring"
+        case .orbit: return "It\u{2019}s an orbit now"
         case .sky: return "Your whole sky"
         }
     }
@@ -53,9 +53,9 @@ public enum WebTier: Int, CaseIterable, Comparable, Sendable {
 public struct WebTierThresholds: Equatable, Sendable {
     /// Your table from this many people.
     public let table: Int
-    /// Your orbit (the first ring) from this many.
+    /// Your orbit (people on rings) from this many.
     public let orbit: Int
-    /// Your sky (all three rings) from this many.
+    /// Your sky from this many.
     public let sky: Int
 
     public static let standard = WebTierThresholds(table: 2, orbit: 5, sky: 15)
@@ -128,6 +128,13 @@ extension PeopleWeb {
     public static func friendTier(people rows: [PeopleRow], thresholds: WebTierThresholds = .standard) -> WebTier {
         let count = tierPeople(rows, withYou: true).count
         return count == 0 ? .sky : thresholds.tier(count: count)
+    }
+
+    /// How your own web is drawn: at your tier. With nobody on a night yet, the people you follow go
+    /// round the outer ring of the sky; the smaller webs only hold people with nights, so they'd draw
+    /// you alone.
+    public static func ownTier(_ tier: WebTier, people rows: [PeopleRow]) -> WebTier {
+        tierPeople(rows).isEmpty && !rows.isEmpty ? .sky : tier
     }
 
     /// `thresholds.tier(count:)`.
@@ -211,21 +218,13 @@ public enum ProfileSectionOrder {
 // MARK: - Layouts for the smaller webs
 
 extension PeopleWeb {
-    /// The smaller webs, as the web-tiers mockup draws them (points at scale 1).
-    public struct TierGeometry: Equatable, Sendable {
-        public let radius: Double
-        public let minDiameter: Double
-        public let maxDiameter: Double
-        /// Where the first face goes, in degrees (0 = right, -90 = top).
-        public let start: Double
-    }
-
-    /// Your table: a small cluster close around you, faces 34 to 50.
-    public static let tableGeometry = TierGeometry(radius: 66, minDiameter: 34, maxDiameter: 50, start: -60)
-    /// Your orbit: one ring at 128, faces 30 to 44.
-    public static let orbitGeometry = TierGeometry(radius: 128, minDiameter: 30, maxDiameter: 44, start: -90)
-    public static var clusterRadius: Double { tableGeometry.radius }
-    public static var singleRingRadius: Double { orbitGeometry.radius }
+    /// Your table: a small cluster close around you. The closest is `near` from you and `max` across,
+    /// everyone else between that and `far` and `min` (points at scale 1).
+    static let table = (near: 64.0, far: 84.0, min: 34.0, max: 50.0, start: -60.0)
+    /// Your orbit: the sky's rings, drawn a little smaller.
+    static let orbitRadii: [Double] = [65, 109, 146]
+    /// From the middle of your orbit to its top edge, before `pad`.
+    static let orbitReach = 150.0
     /// Two of you: you and your one face sit this far either side of the middle, the face 50 wide.
     public static let pairOffset = 62.0
     public static let pairDiameter = 50.0
@@ -236,9 +235,10 @@ extension PeopleWeb {
     /// the smaller ones only hold people with 1+ nights together (no follows with no nights yet)
     /// and are drawn at `scale` (1 on the profile; the page after logging draws them smaller):
     /// - Two of you: you left of the middle, your closest one face right of it, a line between.
-    /// - Your table: everyone on a small circle (no ring drawn), from 60° left of the top.
-    /// - Your orbit: everyone on one ring from the top, the ring drawn; bigger faces for more nights.
-    /// `pad`: room around the circle past the biggest face (24 unless given). `height`: two of
+    /// - Your table: a small cluster (no ring drawn) from 60° left of the top, nearer and bigger for
+    ///   more nights.
+    /// - Your orbit: the same rings as your sky, a little smaller; only the ones with someone on them.
+    /// `pad`: room around the faces (24 unless given). `height`: two of
     /// you only (150 × scale unless given).
     public static func layout(people input: [PeopleRow], tier: WebTier, width: Double, scale: Double = 1,
                               pad: Double? = nil, height: Double? = nil,
@@ -261,49 +261,47 @@ extension PeopleWeb {
                                    ringRadii: [0, 0, 0], nodes: Array(nodes), bubbles: [],
                                    hiddenIds: everyone.dropFirst(1).map(\.id), tier: tier, height: h)
         }
-        let g = tier == .table ? tableGeometry : orbitGeometry
-        let r = g.radius * sc
-        let room = g.maxDiameter / 2 * sc + (pad ?? 24)
-        let h = 2 * (r + room)
-        let c = CirclePoint(x: w / 2, y: r + room - 8)
-        func d(_ p: PeopleRow) -> Double { min(g.maxDiameter, max(g.minDiameter, 20 + 2.5 * Double(p.nightsTogether))) * sc }
+        if tier == .orbit {
+            let half = orbitReach * sc + (pad ?? 24)
+            // A narrow screen draws the rings smaller rather than off its edges.
+            let fit = min(sc, w / 2 / (orbitRadii[2] + bubbleDiameter / 2))
+            return ringLayout(ordered(everyone), side: w, scale: fit, centre: CirclePoint(x: w / 2, y: half - 8),
+                              radii: orbitRadii, density: density, tier: tier, height: 2 * half)
+        }
+        let half = (table.far + table.min / 2) * sc + (pad ?? 24)
+        let c = CirclePoint(x: w / 2, y: half - 8)
         // As many as fit side by side; past that, "More" at the top opens the list.
-        let slot = (g.maxDiameter + 6) * sc
-        let cap = min(density.maxFaces, max(1, Int((2 * .pi * r) / max(slot, 1))))
+        let cap = min(density.maxFaces, capacity(radius: table.near, widest: table.max))
         let needsMore = everyone.count > cap
         let shown = Array(everyone.prefix(needsMore ? max(0, cap - 1) : cap))
         let hidden = everyone.dropFirst(shown.count).map(\.id)
-        let slots = shown.count + (needsMore ? 1 : 0)
-        let step = 360 / Double(max(slots, 1))
-        let first = needsMore ? -90.0 : g.start
-        func point(_ angle: Double) -> CirclePoint {
+        let most = shown.first?.nightsTogether ?? 0
+        let step = 360 / Double(max(shown.count + (needsMore ? 1 : 0), 1))
+        func point(_ angle: Double, _ radius: Double) -> CirclePoint {
             let a = angle * .pi / 180
-            return CirclePoint(x: c.x + r * cos(a), y: c.y + r * sin(a))
+            return CirclePoint(x: c.x + radius * sc * cos(a), y: c.y + radius * sc * sin(a))
         }
         var bubbles: [PeopleWebBubble] = []
         if needsMore {
-            bubbles.append(PeopleWebBubble(kind: .more, count: hidden.count, center: point(-90),
+            bubbles.append(PeopleWebBubble(kind: .more, count: hidden.count, center: point(-90, table.far),
                                            diameter: bubbleDiameter * sc, angle: -90))
         }
-        // Everyone on one circle: the same ring for all, so they turn together.
+        // Everyone at their own distance; they turn together, so they never meet.
         let nodes = shown.enumerated().map { i, p -> PeopleWebNode in
-            let angle = first + step * Double(i + (needsMore ? 1 : 0))
-            return PeopleWebNode(id: p.id, ring: .outer, center: point(angle), diameter: d(p), angle: angle)
+            let angle = needsMore ? -90 + step * Double(i + 1) : table.start + step * Double(i)
+            let close = closeness(nights: p.nightsTogether, most: most)
+            return PeopleWebNode(id: p.id, ring: .forCloseness(close),
+                                 center: point(angle, table.far + (table.near - table.far) * close),
+                                 diameter: (table.min + (table.max - table.min) * close) * sc, angle: angle)
         }
         return PeopleWebLayout(side: w, scale: sc, center: c, centerDiameter: centerDiameter * sc,
-                               ringRadii: [r, r, r], nodes: nodes, bubbles: bubbles, hiddenIds: hidden,
-                               tier: tier, height: h)
+                               ringRadii: [0, 0, 0], nodes: nodes, bubbles: bubbles, hiddenIds: hidden,
+                               tier: tier, height: 2 * half)
     }
 
-    /// How many rings a tier draws: none for two of you or a table, one for your orbit, three
-    /// for your sky.
-    public static func drawnRings(_ tier: WebTier) -> Int {
-        switch tier {
-        case .twoOfYou, .table: return 0
-        case .orbit: return 1
-        case .sky: return 3
-        }
-    }
+    /// The most rings a tier draws: none for two of you or a table. Your orbit and your sky draw the
+    /// ones with someone on them (`PeopleWebLayout.visibleRings`).
+    public static func drawnRings(_ tier: WebTier) -> Int { tier >= .orbit ? 3 : 0 }
 }
 
 extension PeopleWebOrbit {
@@ -492,6 +490,16 @@ public struct WebMoment: Equatable, Sendable {
         }
         let names = { (list: [WebNightPerson]) in WebMomentCopy.names(list.map(\.name)) }
 
+        // Who tonight took to a nearer ring than they were on.
+        func movedIn() -> [WebNightPerson] {
+            let old = PeopleWeb.rings(before.mapValues(\.nights), tier: shownAfter)
+            let new = PeopleWeb.rings(after.mapValues(\.nights), tier: shownAfter)
+            return returning.filter { p in
+                guard let was = old[p.key], let now = new[p.key] else { return false }
+                return now < was
+            }
+        }
+
         let kind: Kind
         let title: String
         var subtitle: String?
@@ -508,9 +516,7 @@ public struct WebMoment: Equatable, Sendable {
             kind = .joined
             title = "\(names(joined)) joined your web"
             subtitle = closest(returning).map { WebMomentCopy.youAnd($0.name, nights: $0.nights) }
-        } else if shownAfter >= .orbit, let moved = closest(returning.filter {
-            PeopleRing.forNights(after[$0.key]?.nights ?? 0) < PeopleRing.forNights(before[$0.key]?.nights ?? 0)
-        }) {
+        } else if shownAfter >= .orbit, let moved = closest(movedIn()) {
             kind = .movedCloser
             title = "\(moved.name) moved closer"
             subtitle = WebMomentCopy.youAnd(moved.name, nights: moved.nights)
@@ -540,15 +546,20 @@ public struct WebMoment: Equatable, Sendable {
 }
 
 extension PeopleWebCopy {
-    /// Under your own web on the profile: what the size of a face or the rings mean.
+    /// Under your own web on the profile: what being closer means.
     /// `privateCount`: the private ones, which a smaller web has no bubble for.
     public static func tierCaption(_ tier: WebTier, privateCount: Int = 0) -> String {
-        let line = tier == .sky ? "closer means more nights together" : "bigger faces, more nights together"
-        return privateCount > 0 ? line + "\nand \(privateCount) private" : line
+        // Two of you: one face, nothing to compare.
+        let line = tier == .twoOfYou ? nil : "closer means more nights together"
+        return [line, privateCount > 0 ? "and \(privateCount) private" : nil].compactMap { $0 }.joined(separator: "\n")
     }
 
-    /// "See all": the list, A to Z.
-    public static let seeAll = "See all"
+    /// The small button beside the heading: the other way to see the same people. Yours and everyone
+    /// else's profile say the same.
+    public static func switchTitle(showsList: Bool) -> String { showsList ? webTitle : listTitle }
+    public static func switchHint(showsList: Bool) -> String {
+        showsList ? "Shows the same people as a web" : "Shows the same people as a list"
+    }
 }
 
 public enum WebMomentCopy {

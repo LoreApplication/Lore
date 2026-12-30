@@ -31,7 +31,7 @@ import LoreCore
 //   simctl can't open a menu, so the open menu is drawn from the same item list the real one uses.
 // - `night-menu-own`: a long press on one of your nights: Try this night, Share, Edit night, Re-rank.
 // - `try-route-card`: the route card that goes with the link (the preview Messages shows).
-// - `settings-privacy`: Settings, with Hidden from your people under Blocked people.
+// - `settings-privacy`: Settings, at its Privacy row.
 // - `hidden-people`: Hidden from your people with two people hidden, each with Unhide.
 
 enum ProfileShots {
@@ -249,6 +249,7 @@ enum ProfileShots {
         }
         return ProfileFixture(
             displayName: "Riley Park", username: "rileypark", bio: "Tacos, jazz, and one more stop.",
+            tasteTags: ["Cocktail bars", "Live music", "Late-night eats"],
             badges: [
                 BadgeProgress(kind: .explorer, value: 22, tier: .gold, nextThreshold: 40),
                 BadgeProgress(kind: .regular, value: 18, tier: .silver, nextThreshold: 40),

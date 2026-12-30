@@ -77,7 +77,8 @@ final class NightAsksModel: ObservableObject {
     /// The asks, fresh. A failed load (offline, or before the migration) keeps what's shown.
     func load(blockedIds: Set<String> = SupabaseAPI.shared.blockedIds) async {
         guard let fresh = try? await service.myAsks() else { return }
-        asks = NightAskRules.inbox(fresh, now: now(), blockedIds: blockedIds)
+        let now = now()
+        arriveCalmly { asks = NightAskRules.inbox(fresh, now: now, blockedIds: blockedIds) }
     }
 
     func answer(_ ask: NightAsk, add: Bool) async {
@@ -199,7 +200,7 @@ struct NightAskRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
             }
-            HStack(spacing: 8) {
+            ChipFlow(spacing: 8) {
                 WhoAddButton(title: "Add", done: false, busy: busy, minWidth: 88,
                              label: "Add \(ask.askerName) to \(parts.title)", action: onAdd)
                     .accessibilityIdentifier("ask.add")
@@ -218,7 +219,7 @@ struct NightAskRow: View {
 // MARK: - The asker's side, on the night a share link opened
 
 /// 15-clip-shared and 22/23 (the ask, then asked), in the app: the owner's face, "Were you
-/// here?" and "noah shared this night", then the gradient "Ask Noah to add you"; after it,
+/// here?" and "noah shared this night", then the gradient "I was there", which asks Noah; after it,
 /// "Asked Noah." Only for someone who opened the owner's share link and isn't on the night.
 struct NightAskCard: View {
     let ownerName: String?
@@ -253,8 +254,8 @@ struct NightAskCard: View {
                 }
                 Button(action: onAsk) {
                     HStack(spacing: 8) {
-                        if busy { LoreSpinner().tint(Facelift.Colors.ink) }
-                        Text(NightAskRules.askTitle(owner: ownerName))
+                        if busy { ProgressView().progressViewStyle(RouteProgressStyle(inTint: true)).tint(Facelift.Colors.ink) }
+                        Text(NightAskRules.wasThere)
                     }
                     .font(.system(size: 17, weight: .bold))
                     .foregroundColor(Facelift.Colors.ink)
@@ -267,6 +268,7 @@ struct NightAskCard: View {
                 }
                 .buttonStyle(WhoPressStyle(scale: 0.97))
                 .disabled(busy)
+                .accessibilityHint(NightAskRules.askTitle(owner: ownerName))
                 .accessibilityIdentifier("night.ask")
             }
         case .asked:
@@ -287,6 +289,62 @@ struct NightAskCard: View {
             .accessibilityElement(children: .combine)
         case .nothing, .owner, .onNight:
             EmptyView()
+        }
+    }
+}
+
+// MARK: - "I was there" on a friend's night you're not on
+
+/// The same ask from the night's own page. Only a night the server says you may ask about shows it
+/// (`night_ask_openings`), so a night that's private, or whose owner doesn't know you, shows nothing.
+struct WasThereAsk: View {
+    let nightId: String
+    let owner: String?
+    var askable: (String) async throws -> Bool = { id in
+        try await SupabaseAPI.shared.fetchAskableNights([id]).contains(id.lowercased())
+    }
+    var ask: (String) async throws -> NightAskRules.AskResult = { try await SupabaseAPI.shared.askOnFriendsNight($0) }
+    @State private var offered = false
+    @State private var busy = false
+    /// What it says in the button's place, once asked.
+    @State private var settled: String?
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            if let settled {
+                Text(settled).ln(16, .semibold).foregroundColor(LN.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if offered {
+                LNButton(title: NightAskRules.wasThere, disabled: busy, glow: false) { Task { await tapped() } }
+                    .accessibilityHint(NightAskRules.askTitle(owner: owner))
+                    .accessibilityIdentifier("night.wasThere")
+                Text(failure ?? NightAskRules.askNote(owner: owner)).ln(14).foregroundColor(LN.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .failureHaptic(failure)
+        .task(id: nightId) {
+            guard settled == nil else { return }
+            let canAsk = (try? await askable(nightId)) ?? false
+            arriveCalmly { offered = canAsk }
+        }
+    }
+
+    @MainActor
+    private func tapped() async {
+        guard !busy else { return }
+        FaceliftHaptics.answer()
+        busy = true
+        failure = nil
+        defer { busy = false }
+        do {
+            let answer = try await ask(nightId)
+            arriveCalmly { settled = NightAskRules.askedLine(answer, owner: owner) }
+            // Activity's own question about this night has its answer.
+            ActivityPromptsModel.shared.answeredOnRoute(friendNights: [nightId])
+        } catch {
+            failure = ActivityPromptCopy.askFailed
         }
     }
 }

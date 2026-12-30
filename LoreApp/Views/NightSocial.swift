@@ -11,6 +11,19 @@ final class ReactionWrites {
     static let shared = ReactionWrites()
     private var ledger = WriteLedger<String>()
 
+    /// The stars last read for each night by whoever is signed in, so its page opens with them.
+    private var read: (by: String?, stars: [String: [NightReaction]]) = (nil, [:])
+
+    func remember(_ stars: [NightReaction], on nightId: String) {
+        let me = SupabaseAPI.shared.userId
+        if read.by != me { read = (me, [:]) }
+        read.stars[nightId.lowercased()] = stars
+    }
+
+    func remembered(_ nightId: String) -> [NightReaction] {
+        read.by == SupabaseAPI.shared.userId ? read.stars[nightId.lowercased()] ?? [] : []
+    }
+
     /// False when this night already has a write out: the tap is ignored.
     func begin(_ nightId: String) -> Bool { ledger.begin(nightId.lowercased()) }
     func end(_ nightId: String) { ledger.end(nightId.lowercased()) }
@@ -50,7 +63,7 @@ extension Array where Element == FeedPost {
         }
     }
 
-    /// Who reacted with which word, and the Hall of Fame marks. Nil is an answer that didn't come:
+    /// Who reacted with which star, and the Hall of Fame marks. Nil is an answer that didn't come:
     /// the cards stay as they are.
     @MainActor
     mutating func apply(reactions: [String: [NightReaction]]?, flags: Set<String>?, people: [String: [HallOfFamePerson]]?,
@@ -62,6 +75,7 @@ extension Array where Element == FeedPost {
                ReactionWrites.shared.isCurrent(stamps, for: key) {
                 self[i].reactions = reactions[key] ?? []
                 self[i].myReaction = self[i].reactions.first { $0.userId.lowercased() == me }?.kind
+                ReactionWrites.shared.remember(self[i].reactions, on: key)
             }
             if let flags { self[i].hallOfFame = flags.contains(key) }
             if let people { self[i].hallOfFamePeople = people[key] ?? [] }
@@ -81,133 +95,156 @@ extension Array where Element == FeedPost {
 
 // MARK: - Feed card footer
 
-/// The footer of a feed card for a night that lives on the server: a like pill and
-/// the comment count, both saved to Supabase.
+/// Under a night that lives on the server: React and the comments, with `trailing` at the end of their
+/// row, then who reacted. React opens the five stars; the one you pick joins the constellation in the
+/// night's sky (`NightStars`).
 ///
-/// The counts and the liked state live on the post, not in this view, so they
-/// survive the card being rebuilt.
-struct NightSocialRow: View {
+/// The counts and your reaction live on the post, not in this view, so they survive the card being
+/// rebuilt.
+struct NightSocialRow<Trailing: View>: View {
     @Binding var post: FeedPost
-    /// The round 3 feed card: a heart and a speech bubble with their counts, grey, no pills and
-    /// no rule above. The heart turns accent once you've liked it.
-    var simple: Bool = false
-    @State private var liking = false
-    @State private var likeFailed = false
+    @Binding var pick: StarPick
+    /// On a card: who reacted goes on the buttons' own row, so it can come late and nothing moves.
+    var compact = false
+    @ViewBuilder let trailing: () -> Trailing
+    @State private var saving = false
+    @State private var saveFailed = false
+    @State private var choosing = false
     @State private var showComments = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The heart symbol has space of its own at its left. At accessibility sizes that's enough to
-    /// look indented from the text above, so the row starts that much further left.
-    private static let largeHeartInset: CGFloat = 5
-
+    /// No count of reactions. Until there's something to show, each icon has its word (not at
+    /// accessibility sizes, which need the room).
     var body: some View {
-        if simple {
-            simpleBody
-        } else {
-            pillBody
-        }
-    }
-
-    /// Reactions without stickers (Dec 19 2026): the react button opens the words (Legendary,
-    /// I was there for people on the night, Take me next time), then the faces of who reacted
-    /// and what they said. No count. The speech bubble and its count stay for comments. Until there's
-    /// something to show, each icon has its word (not at accessibility sizes, which need the room).
-    private var simpleBody: some View {
-        let summary = Reactions.summary(post.reactions, viewerId: SupabaseAPI.shared.userId,
-                                        blockedIds: SupabaseAPI.shared.blockedIds)
-        return VStack(alignment: .leading, spacing: Theme.spaceXS) {
-            HStack(spacing: Theme.spaceLG) {
-                Menu {
-                    ForEach(Reactions.trayKinds(viewerTagged: viewerTagged), id: \.self) { kind in
-                        Button { react(kind) } label: {
-                            if post.myReaction == kind {
-                                Label(kind.word, systemImage: "checkmark")
-                            } else {
-                                Text(kind.word)
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: Theme.spaceSM) {
-                        Image(systemName: post.myReaction == nil ? "face.smiling" : "face.smiling.inverse")
-                            .foregroundColor(post.myReaction == nil ? Theme.textSecondary : Theme.accent)
-                        if let mine = post.myReaction {
-                            Text(mine.word).font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
-                                .lineLimit(1)
-                        } else if !typeSize.isAccessibilitySize {
-                            Text(Reactions.react).font(Theme.caption.weight(.semibold))
-                                .foregroundColor(Theme.textSecondary).lineLimit(1)
-                        }
-                    }
-                    .font(Theme.title3Sans)
-                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            HStack(alignment: .top, spacing: Theme.spaceSM) {
+                HStack(spacing: Theme.spaceLG) {
+                    reactButton
+                    commentsButton
                 }
-                .accessibilityLabel(Reactions.buttonLabel(mine: post.myReaction))
-                .accessibilityHint("Pick a word")
-                // Sim tests find it here (LoreAppUITests `react`).
-                .accessibilityIdentifier("feed.react")
-                Button(action: { FaceliftHaptics.play(.open); showComments = true }) {
-                    HStack(spacing: Theme.spaceSM) {
-                        Image(systemName: "bubble.left")
-                        if post.comments > 0 {
-                            Text("\(post.comments)")
-                        } else if post.myReaction == nil, !typeSize.isAccessibilitySize {
-                            Text(Reactions.comment).font(Theme.caption.weight(.semibold)).lineLimit(1)
-                        }
-                    }
-                    .font(Theme.title3Sans)
-                    .foregroundColor(Theme.textSecondary)
-                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+                if onRow {
+                    whoReacted.frame(minHeight: 44)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Comments")
-                .accessibilityValue("\(post.comments)")
+                Spacer(minLength: 0)
+                trailing()
             }
-            // The react symbol has space of its own at its left, as the heart did (main's XL fix).
-            .padding(.leading, typeSize.isAccessibilitySize ? -Self.largeHeartInset : 0)
-            if !summary.isEmpty {
-                ReactionFaces(summary: summary)
+            if choosing {
+                StarTray(mine: post.myReaction, onPick: react)
+                    .padding(.trailing, Theme.spaceSM)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .topLeading)))
             }
-            if likeFailed {
+            if !onRow { whoReacted }
+            if saveFailed {
                 Text(Reactions.saveFailed)
                     .font(Theme.meta).foregroundColor(Theme.textSecondary)
             }
         }
-        .failureHaptic(likeFailed ? Reactions.saveFailed : nil)
+        .failureHaptic(saveFailed ? Reactions.saveFailed : nil)
         .sheet(isPresented: $showComments) {
             NightCommentsView(post: $post, isPresented: $showComments)
         }
     }
 
-    /// You're tagged on the night: "I was there" is yours to say.
-    private var viewerTagged: Bool {
-        guard let me = SupabaseAPI.shared.userId?.lowercased() else { return false }
-        return post.tagged.contains { $0.id.lowercased() == me }
+    private var onRow: Bool { compact && !typeSize.isAccessibilitySize }
+
+    private var reactButton: some View {
+        Button {
+            FaceliftHaptics.play(.open)
+            withAnimation(motion) { choosing.toggle() }
+        } label: {
+            HStack(spacing: Theme.spaceSM) {
+                if let mine = post.myReaction {
+                    StarIcon(kind: mine)
+                } else {
+                    ConstellationGlyph()
+                    if !typeSize.isAccessibilitySize {
+                        Text(Reactions.react).font(Theme.caption.weight(.semibold))
+                            .foregroundColor(Theme.textSecondary).lineLimit(1)
+                    }
+                }
+            }
+            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Reactions.buttonLabel(mine: post.myReaction))
+        .accessibilityHint(choosing ? "Closes the stars" : "Shows five stars to pick from")
+        // Sim tests find it here (LoreAppUITests `react`).
+        .accessibilityIdentifier("feed.react")
     }
 
-    /// Shows the new word straight away, then tells the server. Tapping your word again takes it
-    /// back. A tap while a request is out is ignored, so the server ends up where the card is.
+    private var commentsButton: some View {
+        Button(action: { FaceliftHaptics.play(.open); showComments = true }) {
+            HStack(spacing: Theme.spaceSM) {
+                Image(systemName: "bubble.left")
+                if post.comments > 0 {
+                    Text("\(post.comments)")
+                } else if post.myReaction == nil, !typeSize.isAccessibilitySize, !(onRow && !post.stars.isEmpty) {
+                    Text(Reactions.comment).font(Theme.caption.weight(.semibold)).lineLimit(1)
+                }
+            }
+            .font(Theme.title3Sans)
+            .foregroundColor(Theme.textSecondary)
+            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Comments")
+        .accessibilityValue("\(post.comments)")
+    }
+
+    /// Who reacted, or whose star was tapped. VoiceOver has everyone with their star here.
+    @ViewBuilder private var whoReacted: some View {
+        let stars = post.stars
+        if let line = Reactions.line(stars) {
+            Group {
+                if let tapped = stars.first(where: { $0.userId == pick.who }) {
+                    HStack(spacing: Theme.spaceSM) {
+                        AvatarView(url: tapped.avatarURL, initial: String(tapped.name.prefix(1)).uppercased(), size: 24,
+                                   bg: personFaceColor(tapped.userId))
+                        Text(tapped.name).fontWeight(.semibold).foregroundColor(Theme.text)
+                            .lineLimit(onRow ? 1 : nil)
+                        StarIcon(kind: tapped.kind, size: 28)
+                    }
+                } else {
+                    Text(line).foregroundColor(Theme.textSecondary)
+                        .lineLimit(onRow ? 1 : nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .font(Theme.meta)
+            .frame(minHeight: 28, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Reactions.spoken(stars))
+        }
+    }
+
+    private var motion: Animation { Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion) }
+
+    /// Shows the new star straight away, then tells the server. Tapping yours again takes it back. A
+    /// tap while a request is out is ignored, so the server ends up where the card is.
     private func react(_ picked: ReactionKind) {
-        guard !liking, let me = SupabaseAPI.shared.userId, ReactionWrites.shared.begin(post.id) else { return }
+        guard !saving, let me = SupabaseAPI.shared.userId, ReactionWrites.shared.begin(post.id) else { return }
         let before = (reactions: post.reactions, mine: post.myReaction, liked: post.likedByMe, likes: post.likes)
         let next = Reactions.toggled(current: post.myReaction, picked: picked)
-        liking = true
-        likeFailed = false
-        var list = post.reactions.filter { $0.userId.lowercased() != me.lowercased() }
-        if let next { list.insert(NightReaction(userId: me, name: "You", kind: next), at: 0) }
-        post.reactions = list
-        post.myReaction = next
-        post.likedByMe = next != nil
-        post.likes = max(0, post.likes + (next != nil ? 1 : 0) - (before.liked ? 1 : 0))
+        saving = true
+        saveFailed = false
+        withAnimation(motion) {
+            choosing = false
+            show(next, me: me)
+            post.likes = max(0, post.likes + (next != nil ? 1 : 0) - (before.liked ? 1 : 0))
+            pick = StarPick(joined: next == nil ? nil : Date())
+        }
         FaceliftHaptics.answer(adds: next != nil)
         let nightId = post.id
         Task { @MainActor in
             do {
-                try await SupabaseAPI.shared.setReaction(nightId: nightId, next)
+                // A server that doesn't have the new stars yet saves another one: that's what shows.
+                let saved = try await SupabaseAPI.shared.setReaction(nightId: nightId, next)
+                if saved != next { show(saved, me: me) }
             } catch {
-                // Changing a word takes the old one off first, so a failure can leave none on the
+                // Changing a star takes the old one off first, so a failure can leave none on the
                 // server, or the new one with only its reply lost. Ask what is there. If that can't
                 // be asked either, the card goes back to how it was.
                 if let rows = await SupabaseAPI.shared.fetchReactions(nightIds: [nightId]) {
@@ -217,115 +254,27 @@ struct NightSocialRow: View {
                     post.myReaction = mine
                     post.likedByMe = mine != nil
                     post.likes = max(0, before.likes + (mine != nil ? 1 : 0) - (before.liked ? 1 : 0))
-                    likeFailed = mine != next
+                    saveFailed = mine != next
                 } else {
                     post.reactions = before.reactions
                     post.myReaction = before.mine
                     post.likedByMe = before.liked
                     post.likes = before.likes
-                    likeFailed = true
+                    saveFailed = true
                 }
             }
             ReactionWrites.shared.end(nightId)
-            liking = false
+            saving = false
         }
     }
 
-    private var pillBody: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Button(action: toggleLike) {
-                    HStack(spacing: 4) {
-                        Image(systemName: post.likedByMe ? "heart.fill" : "heart").font(Theme.caption)
-                        Text("\(post.likes)").font(Theme.caption.weight(.semibold))
-                    }
-                    .foregroundColor(post.likedByMe ? Theme.accent : Theme.textSecondary)
-                    .padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(post.likedByMe ? Theme.accentWash : Theme.background)
-                    .overlay(Capsule().stroke(post.likedByMe ? Theme.accent : Theme.border, lineWidth: 1))
-                    .clipShape(Capsule())
-                }
-                .accessibilityLabel(post.likedByMe ? "Unlike night" : "Like night")
-                .accessibilityValue("\(post.likes)")
-
-                Spacer()
-
-                Button(action: { FaceliftHaptics.play(.open); showComments = true }) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "message")
-                        Text("\(post.comments)")
-                    }
-                    .foregroundColor(Theme.textSecondary).font(Theme.caption.weight(.semibold))
-                    // Room around the glyph so the count is easy to hit.
-                    .padding(.leading, 16).padding(.vertical, 4)
-                    .contentShape(Rectangle())
-                }
-                .accessibilityLabel("Comments")
-                .accessibilityValue("\(post.comments)")
-            }
-
-            if likeFailed {
-                Text("Couldn't save your like. Try again.")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-            }
-        }
-        .padding(.top, 10)
-        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
-        .failureHaptic(likeFailed ? Reactions.saveFailed : nil)
-        .sheet(isPresented: $showComments) {
-            NightCommentsView(post: $post, isPresented: $showComments)
-        }
-    }
-
-    /// Flips the like straight away, then tells the server. A tap while a request
-    /// is still out is ignored, so the server always ends up where the pill is.
-    private func toggleLike() {
-        guard !liking, ReactionWrites.shared.begin(post.id) else { return }
-        let wasLiked = post.likedByMe
-        FaceliftHaptics.answer(adds: !wasLiked)
-        let nightId = post.id
-        liking = true
-        likeFailed = false
-        post.likedByMe = !wasLiked
-        post.likes = max(0, post.likes + (wasLiked ? -1 : 1))
-        Task { @MainActor in
-            do {
-                if wasLiked {
-                    try await SupabaseAPI.shared.unlikeNight(nightId)
-                } else {
-                    try await SupabaseAPI.shared.likeNight(nightId)
-                }
-            } catch {
-                // Put the pill back to what the server still has.
-                post.likedByMe = wasLiked
-                post.likes = max(0, post.likes + (wasLiked ? 1 : -1))
-                likeFailed = true
-            }
-            ReactionWrites.shared.end(nightId)
-            liking = false
-        }
-    }
-}
-
-/// Up to 3 faces of who reacted, then who said what: "Sam Legendary · Jo Take me next time".
-struct ReactionFaces: View {
-    let summary: ReactionSummary
-
-    var body: some View {
-        HStack(spacing: Theme.spaceSM) {
-            HStack(spacing: -8) {
-                ForEach(Array(summary.faces.enumerated()), id: \.offset) { _, r in
-                    AvatarView(url: r.avatarURL, initial: String(r.name.prefix(1)).uppercased(), size: 24,
-                               bg: personFaceColor(r.userId))
-                        .overlay(Circle().stroke(Theme.background, lineWidth: 2))
-                }
-            }
-            Text(summary.line)
-                .font(Theme.meta).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(summary.spoken)
+    /// Your star on the post, newest, or none.
+    private func show(_ kind: ReactionKind?, me: String) {
+        post.reactions.removeAll { $0.userId.lowercased() == me.lowercased() }
+        if let kind { post.reactions.insert(NightReaction(userId: me, name: "You", kind: kind), at: 0) }
+        post.myReaction = kind
+        post.likedByMe = kind != nil
+        ReactionWrites.shared.remember(post.reactions, on: post.id)
     }
 }
 
@@ -398,6 +347,7 @@ struct NightCommentsView: View {
     /// would come back as a failure even though the first one worked.
     @State private var deleting: Set<String> = []
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Not while the thread is loading: the answer could land after the send and
     /// replace the list with one that doesn't have the new comment in it yet.
@@ -419,7 +369,7 @@ struct NightCommentsView: View {
                 ScreenWithActions {
                     VStack(alignment: .leading, spacing: 0) {
                         if loading {
-                            LoreSpinner()
+                            LineLoader()
                                 .frame(maxWidth: .infinity).padding(.vertical, 50)
                         } else if loadFailed {
                             loadFailedState
@@ -439,7 +389,7 @@ struct NightCommentsView: View {
                 // Keep the newest comment in view: on first load, and after sending one.
                 .onChange(of: comments.last?.id) { _, newest in
                     guard let newest = newest else { return }
-                    withAnimation { proxy.scrollTo(newest, anchor: .bottom) }
+                    withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(newest, anchor: .bottom) }
                 }
             }
             .background(Theme.background.ignoresSafeArea())
@@ -462,6 +412,7 @@ struct NightCommentsView: View {
         }
         // A tapped byline opens the profile from this sheet: one under it can't present.
         .friendProfileHost()
+        .closesForRanking()
         .failureHaptic(failure)
     }
 

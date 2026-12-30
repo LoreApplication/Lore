@@ -145,11 +145,10 @@ final class NewYearsPackAppTests: XCTestCase {
     }
 
     /// The next account on this phone never sees the last one's pack.
-    @MainActor
-    func testLoggingOutLeavesNoPack() {
-        let feed = NYEPackFeed.shared
+    func testSigningOutTakesThePack() {
+        let feed = NYEPackFeed()
         feed.open = NYEPackDemo.data
-        feed.popupHeight = 120
+        feed.popupHeight = 180
         feed.clear()
         XCTAssertNil(feed.open)
         XCTAssertNil(feed.ready)

@@ -7,8 +7,8 @@ import LoreCore
 // (#350: `Facelift` colours, Gelasio, DM Mono, matte faces), with Ben and Noah's picks.
 //
 // - The web is 377 pt wide on a 393 pt phone, 8 pt from each edge. Each ring is a soft band of
-//   the pastel gradient with a hairline down its middle; its name ("5+ nights") sits on the band
-//   as near the top as it's clear, and fades while a face passes over it. A pastel glow breathes
+//   the pastel gradient with a hairline down its middle. Who you go out with most is closest and
+//   biggest, relative to your own people, so a ring has no name. A pastel glow breathes
 //   behind you in the middle (58 pt, a gradient ring), and a few points of light turn slowly.
 // - Your closest ~15 are on it, "More" for the rest (never how many). The rings turn slowly, all
 //   clockwise, on every web; Reduce Motion, VoiceOver and Low Power Mode keep it still, and it
@@ -85,7 +85,7 @@ struct PeopleTabView<ListContent: View>: View {
     /// Your own web with nobody on it: "Your people show up here" and "Log a night" under it.
     var onLogNight: (() -> Void)? = nil
     /// Your own profile, as the web tiers mockup draws it (PeopleWebTiers.swift): "Your people"
-    /// with See all, the web at its tier, and one line under it. Nil: the web as before.
+    /// with the List button, the web at its tier, and one line under it. Nil: the web as before.
     var tier: WebTier? = nil
     /// "View full profile": their profile, or yours for "You".
     let onOpen: (PeopleRow) -> Void
@@ -102,8 +102,6 @@ struct PeopleTabView<ListContent: View>: View {
     @State private var onScreen = false
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @State private var memory = PeopleWebFrameMemory()
-    /// The web's drawn width, for the key under it (which rings' names didn't fit on it).
-    @State private var webWidth: Double = Double(PeopleWebStyle.drawnSide)
     @ObservedObject private var densityStore = PeopleWebDensityStore.shared
     @ObservedObject private var tierStore = WebTierStore.shared
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -129,13 +127,13 @@ struct PeopleTabView<ListContent: View>: View {
 
     var body: some View {
         Group {
-            if let tier {
-                tieredBody(tier)
-            } else if !isOwn {
+            if isOwn {
+                // Your profile always draws a web tier (Profile v2). The old untiered page
+                // (`plainBody`) is gone: nothing reached it.
+                tieredBody(PeopleWeb.ownTier(tier ?? .sky, people: people))
+            } else {
                 // Someone else's grows with their people as yours does.
                 tieredBody(friendTier)
-            } else {
-                plainBody
             }
         }
         .onAppear {
@@ -161,12 +159,16 @@ struct PeopleTabView<ListContent: View>: View {
         }
     }
 
-    /// The web tiers look (your own profile): "Your people  See all", the web at its tier (on a
-    /// card for a table), and one line under it.
+    /// The web tiers look: "Your people" with the small List button, the web at its tier (on a card
+    /// for a table), and one line under it. It opens on the web every time; on the list at the
+    /// accessibility text sizes and with VoiceOver, where names on a turning web can't be read.
     private func tieredBody(_ tier: WebTier) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             WebSectionHeading(title: PeopleListCopy.heading(isOwn: isOwn, firstName: owner.firstName),
-                              action: (title: shownMode == .web ? PeopleWebCopy.seeAll : PeopleWebCopy.webTitle, run: {
+                              action: (title: PeopleWebCopy.switchTitle(showsList: shownMode == .list),
+                                       symbol: shownMode == .list ? "circle.dotted.circle" : "list.bullet",
+                                       hint: PeopleWebCopy.switchHint(showsList: shownMode == .list), run: {
+                                  FaceliftHaptics.selection()
                                   withAnimation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)) {
                                       mode = shownMode == .web ? .list : .web
                                   }
@@ -184,39 +186,16 @@ struct PeopleTabView<ListContent: View>: View {
                     // Its own thin lines and small names: the star trails go quiet behind it.
                     web.padding(.horizontal, PeopleWebStyle.edge).tabSkyScrim(soft: 18).zIndex(-1)
                 }
-                Text(PeopleWebCopy.tierCaption(tier, privateCount: tier == .sky ? 0 : privateCount))
-                    .font(Facelift.Fonts.mono(12, relativeTo: .caption))
-                    .foregroundColor(Facelift.Colors.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .tabSkyScrim()
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 24).padding(.top, 8)
-                    .accessibilityHidden(true)
-            case .list:
-                list()
-                    .padding(.horizontal, 10).padding(.top, 14)
-            }
-        }
-    }
-
-    private var plainBody: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-                .padding(.leading, PeopleWebStyle.textEdge).padding(.trailing, 14)
-            if shownMode == .list && typeSize.isAccessibilitySize {
-                Text(PeopleWebCopy.largeTextNote)
-                    .font(Facelift.Fonts.meta).foregroundColor(Facelift.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .tabSkyScrim()
-                    .padding(.horizontal, PeopleWebStyle.textEdge).padding(.top, Facelift.Space.md)
-            }
-            switch shownMode {
-            case .web:
-                web
-                    .padding(.horizontal, PeopleWebStyle.edge).tabSkyScrim(soft: 18).padding(.top, 2).zIndex(-1)
-                if people.isEmpty && privateCount == 0, let onLogNight {
-                    PeopleEmptyState(showsIcon: false, onLogNight: onLogNight)
-                        .padding(.horizontal, Theme.pageEdge)
+                let caption = PeopleWebCopy.tierCaption(tier, privateCount: tier == .sky ? 0 : privateCount)
+                if !caption.isEmpty {
+                    Text(caption)
+                        .font(Facelift.Fonts.mono(12, relativeTo: .caption))
+                        .foregroundColor(Facelift.Colors.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .tabSkyScrim()
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 24).padding(.top, 8)
+                        .accessibilityHidden(true)
                 }
             case .list:
                 list()
@@ -232,65 +211,6 @@ struct PeopleTabView<ListContent: View>: View {
         withTransaction(t) { selected = id }
     }
 
-    // MARK: Line and toggle
-
-    /// "Closer means more nights together" in DM Mono, and the web / list toggle (`.phd`).
-    private var header: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: Facelift.Space.md) {
-                subtitle
-                Spacer(minLength: 0)
-                toggle
-            }
-            VStack(alignment: .leading, spacing: Facelift.Space.sm) {
-                subtitle
-                toggle
-            }
-        }
-    }
-
-    private var subtitle: some View {
-        Text(PeopleWebCopy.subheading(isOwn: isOwn, showsList: shownMode == .list))
-            .font(Facelift.Fonts.mono(11.5, relativeTo: .caption))
-            .foregroundColor(Facelift.Colors.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel(PeopleListCopy.heading(isOwn: isOwn, firstName: owner.firstName) + ". "
-                                + PeopleWebCopy.subheading(isOwn: isOwn, showsList: shownMode == .list))
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    /// Two icons in a pill (`.tog`); the one you're on is a light fill.
-    private var toggle: some View {
-        HStack(spacing: 0) {
-            modeButton(.web, PeopleWebCopy.webTitle, symbol: "circle.dotted.circle")
-            modeButton(.list, PeopleWebCopy.listTitle, symbol: "list.bullet")
-        }
-        .padding(3)
-        .background(Capsule().fill(Facelift.Colors.fill))
-        .fixedSize()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(PeopleWebCopy.toggleLabel)
-    }
-
-    private func modeButton(_ value: PeopleViewMode, _ title: String, symbol: String) -> some View {
-        let on = shownMode == value
-        return Button {
-            if !on { FaceliftHaptics.selection() }
-            withAnimation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)) { mode = value }
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(on ? Facelift.Colors.background : Facelift.Colors.textSecondary)
-                .frame(minWidth: 52, minHeight: 38)
-                .background(Capsule().fill(on ? Facelift.Colors.text : Color.clear))
-                .frame(minWidth: Facelift.minTarget, minHeight: Facelift.minTarget)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(on ? [.isSelected] : [])
-    }
-
     // MARK: Web
 
     private func nights(for row: PeopleRow) -> [PeopleNightPhoto] {
@@ -301,7 +221,7 @@ struct PeopleTabView<ListContent: View>: View {
     private var friendTier: WebTier { PeopleWeb.friendTier(people: people, thresholds: tierStore.thresholds) }
 
     @ViewBuilder private var web: some View {
-        if let tier = isOwn ? tier : friendTier, tier != .sky {
+        if let tier = isOwn ? tier.map({ PeopleWeb.ownTier($0, people: people) }) : friendTier, tier != .sky {
             tierWeb(tier)
         } else {
             skyWeb
@@ -329,14 +249,14 @@ struct PeopleTabView<ListContent: View>: View {
                         let t = isOrbiting ? clock.elapsed(at: context.date) : 0
                         PeopleWebCanvas(layout: base.turned(at: t), time: t, turning: isOrbiting,
                                         isOwn: isOwn, people: people, owner: owner, selected: selected,
-                                        faces: faces, fades: [:], labels: labels, ringSpots: [],
+                                        faces: faces, fades: [:], labels: labels,
                                         memory: memory,
                                         onTap: { row in
                                             // Opening a card: light (the mockup's tag).
                                             FaceliftHaptics.play(.open)
                                             select(row.id)
                                         },
-                                        onMore: { FaceliftHaptics.selection(); withAnimation(.easeInOut(duration: 0.2)) { mode = .list } },
+                                        onMore: { FaceliftHaptics.selection(); withAnimation(Facelift.Motion.quick) { mode = .list } },
                                         onPrivate: {})
                     }
                     .frame(width: CGFloat(w))
@@ -364,68 +284,56 @@ struct PeopleTabView<ListContent: View>: View {
                     GeometryReader { geo in
                         let base = PeopleWeb.layout(people: people, privateCount: privateCount,
                                                     width: Double(geo.size.width), density: density)
-                        let still = memory.stillSpots(base: base, labels: labels, people: people)
                         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isRunning)) { context in
                             let t = isOrbiting ? clock.elapsed(at: context.date) : 0
                             PeopleWebCanvas(layout: base.turned(at: t), time: t, turning: isOrbiting,
                                             isOwn: isOwn, people: people, owner: owner, selected: selected,
-                                            faces: faces, fades: fades, labels: labels, ringSpots: still,
+                                            faces: faces, fades: fades, labels: labels,
                                             memory: memory,
                                             onTap: { row in
                                                 // Opening a card: light (the mockup's tag).
                                                 FaceliftHaptics.play(.open)
                                                 select(row.id)
                                             },
-                                            onMore: { FaceliftHaptics.selection(); withAnimation(.easeInOut(duration: 0.2)) { mode = .list } },
+                                            onMore: { FaceliftHaptics.selection(); withAnimation(Facelift.Motion.quick) { mode = .list } },
                                             onPrivate: {
                                                 FaceliftHaptics.play(.open)
                                                 select(Self.privateBubbleId)
                                             })
                         }
-                        .onAppear { webWidth = Double(geo.size.width) }
-                        .onChange(of: geo.size.width) { _, w in webWidth = Double(w) }
                     }
                 }
                 .frame(maxWidth: .infinity)
-            legend(labels: labels)
+            legend
         }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
     }
 
-    /// The key under the web, in DM Mono (`.legend`): only the rings whose name couldn't sit on
-    /// the web, the lock, and "Mutual" on someone else's.
-    private func legend(labels: [PeopleLabelInput]) -> some View {
+    /// The key under the web, in DM Mono (`.legend`): the lock, and "Mutual" on someone else's.
+    @ViewBuilder private var legend: some View {
         let hasLocks = privateCount > 0 || people.contains(where: \.isLocked)
-        let base = PeopleWeb.layout(people: people, privateCount: privateCount, width: webWidth, density: density)
-        let keyRings = PeopleWebRingLabels.keyRings(memory.stillSpots(base: base, labels: labels, people: people))
-            .filter(base.visibleRings.contains)
-        let dots: [CGFloat] = [10, 7, 5]
         let showsMutual = !isOwn && people.contains(where: \.isMutual)
-        return WrapHStack(spacing: 14) {
-            ForEach(keyRings, id: \.self) { ring in
-                HStack(spacing: 6) {
-                    Circle().fill(Facelift.Gradients.pastel).frame(width: dots[ring], height: dots[ring])
-                    Text(PeopleWebRingLabels.words[ring])
+        if hasLocks || showsMutual {
+            WrapHStack(spacing: 14) {
+                if hasLocks {
+                    HStack(spacing: 6) {
+                        Image(systemName: "lock.fill").font(.system(size: 10, weight: .bold))
+                        Text(isOwn ? "Private / not on Lore" : "Private")
+                    }
+                }
+                if showsMutual {
+                    HStack(spacing: 6) {
+                        Circle().strokeBorder(Facelift.Gradients.pastel, lineWidth: 2.2).frame(width: 11, height: 11)
+                        Text("Mutual")
+                    }
                 }
             }
-            if hasLocks {
-                HStack(spacing: 6) {
-                    Image(systemName: "lock.fill").font(.system(size: 10, weight: .bold))
-                    Text(isOwn ? "Private / not on Lore" : "Private")
-                }
-            }
-            if showsMutual {
-                HStack(spacing: 6) {
-                    Circle().strokeBorder(Facelift.Gradients.pastel, lineWidth: 2.2).frame(width: 11, height: 11)
-                    Text("Mutual")
-                }
-            }
+            .font(Facelift.Fonts.mono(11, relativeTo: .caption2))
+            .foregroundColor(Facelift.Colors.textSecondary)
+            .padding(.horizontal, Facelift.Space.lg).padding(.top, 10)
+            .accessibilityHidden(true)
         }
-        .font(Facelift.Fonts.mono(11, relativeTo: .caption2))
-        .foregroundColor(Facelift.Colors.textSecondary)
-        .padding(.horizontal, Facelift.Space.lg).padding(.top, 10)
-        .accessibilityHidden(true)
     }
 
     // MARK: The card
@@ -508,13 +416,11 @@ struct PeopleOrbitClock: Equatable {
 }
 
 /// What the web remembers between frames, without redrawing for it: the side each name was on
-/// (so it keeps it while it can), the measured names, and where the rings' names sit.
+/// (so it keeps it while it can) and the measured names.
 final class PeopleWebFrameMemory {
     var sides: [String: PeopleLabelSide] = [:]
     private var labelKey = ""
     private var cachedLabels: [PeopleLabelInput] = []
-    private var spotsKey = ""
-    private var cachedSpots: [CirclePoint?] = [nil, nil, nil]
 
     /// The name under a face: the system sans, semibold 12.5 (`.lab`), with the count in DM Mono 11
     /// 4 pt after it; "Invite" (11.5) under someone not on Lore; "private" under the private
@@ -553,19 +459,6 @@ final class PeopleWebFrameMemory {
         cachedLabels = out
         return out
     }
-
-    /// Where each ring's name sits, worked out once on the still web (it stays there while the
-    /// web turns, and fades when something passes over it).
-    func stillSpots(base: PeopleWebLayout, labels: [PeopleLabelInput], people: [PeopleRow]) -> [CirclePoint?] {
-        let key = "\(base.side)|" + labels.map { "\($0.id):\($0.width)" }.joined(separator: ",")
-        if key == spotsKey { return cachedSpots }
-        let locked = Set(people.filter(\.isLocked).map(\.id))
-        let names = PeopleWebLabels.place(labels, on: base, locked: locked, turning: false,
-                                          height: base.side + PeopleWeb.labelRoom * base.scale)
-        cachedSpots = PeopleWebRingLabels.spots(on: base, names: names, labels: labels, locked: locked)
-        spotsKey = key
-        return cachedSpots
-    }
 }
 
 // MARK: - The web
@@ -584,8 +477,6 @@ struct PeopleWebCanvas: View {
     let faces: [String: PeopleFace]
     let fades: [String: Double]
     let labels: [PeopleLabelInput]
-    /// Where each ring's name sits (nil: it's in the key under the web).
-    let ringSpots: [CirclePoint?]
     let memory: PeopleWebFrameMemory
     let onTap: (PeopleRow) -> Void
     let onMore: () -> Void
@@ -633,7 +524,6 @@ struct PeopleWebCanvas: View {
             if layout.tier == .twoOfYou, let node = layout.nodes.first {
                 WebPairLine(layout: layout, node: node)
             }
-            ringNames(spots: spots, locked: locked)
             specks
             glow(centerD)
             if let pair {
@@ -656,27 +546,24 @@ struct PeopleWebCanvas: View {
         .accessibilityElement(children: .contain)
         .onAppear {
             appeared = true
-            guard !reduceMotion, !MotionEnv.still else { return }
+            guard !reduceMotion, !MotionEnv.still, !MotionEnv.savesPower else { return }
             withAnimation(.easeInOut(duration: 5).repeatForever(autoreverses: true)) { breathing = true }
         }
     }
 
-    // MARK: Rings, their names, the glow and the specks
+    // MARK: Rings, the glow and the specks
 
-    /// Each ring: a soft band of the pastel gradient, a hairline down its middle. Your sky has
-    /// three; your orbit one (as the mockup's middle ring); a table and two of you none, and two
-    /// of you get their shared line instead.
+    /// Each ring with someone on it: a soft band of the pastel gradient, a hairline down its middle.
+    /// A table and two of you have none, and two of you get their shared line instead.
     private var rings: some View {
         ForEach(layout.visibleRings, id: \.self) { ring in
-            let single = layout.tier == .orbit
             let r = CGFloat(layout.ringRadii[ring])
             let band = CGFloat(PeopleWebStyle.bandWidths[ring] * layout.scale)
             ZStack {
                 Circle()
                     .stroke(LinearGradient(stops: pastelStops, startPoint: .topLeading, endPoint: .bottomTrailing),
                             lineWidth: band)
-                    .opacity(single ? (dark ? 0.13 : 0.26)
-                             : (dark ? PeopleWebStyle.bandOpacityDark[ring] : PeopleWebStyle.bandOpacityLight[ring]))
+                    .opacity(dark ? PeopleWebStyle.bandOpacityDark[ring] : PeopleWebStyle.bandOpacityLight[ring])
                 Circle()
                     .stroke(LinearGradient(stops: pastelStops, startPoint: .topLeading, endPoint: .bottomTrailing),
                             lineWidth: 1)
@@ -704,26 +591,6 @@ struct PeopleWebCanvas: View {
         [Gradient.Stop(color: Color(red: 0xF9 / 255, green: 0xA8 / 255, blue: 0xC9 / 255), location: 0),
          Gradient.Stop(color: Color(red: 0xFF / 255, green: 0xCB / 255, blue: 0xA4 / 255), location: 0.52),
          Gradient.Stop(color: Color(red: 0xCD / 255, green: 0xB4 / 255, blue: 0xF6 / 255), location: 1)]
-    }
-
-    /// "5+ nights" on its band, DM Mono 9.5; it fades while a face or a name is over it.
-    private func ringNames(spots: [String: PeopleLabelSpot], locked: Set<String>) -> some View {
-        ForEach(0..<min(3, ringSpots.count), id: \.self) { ring in
-            if layout.visibleRings.contains(ring), let at = ringSpots[ring] {
-                let covered = PeopleWebRingLabels.isCovered(ring: ring, at: at, on: layout, names: spots,
-                                                            labels: labels, locked: locked)
-                Text(PeopleWebRingLabels.words[ring])
-                    .font(Facelift.Fonts.mono(9.5, relativeTo: .caption2))
-                    .tracking(0.57)
-                    .foregroundColor(Facelift.Colors.textSecondary)
-                    .fixedSize()
-                    .position(point(at))
-                    .opacity(covered ? 0 : (appeared ? 1 : 0))
-                    .animation(.easeInOut(duration: 0.45), value: covered)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
     }
 
     /// Twelve points of light turning once every 160 s (still with Reduce Motion).
@@ -768,13 +635,14 @@ struct PeopleWebCanvas: View {
 
     /// You (or them) in the middle: 58 pt, a gradient ring 6 pt out, a deeper shadow.
     private func centerFace(_ d: CGFloat) -> some View {
-        PeopleMatteFace(id: owner.id, name: owner.firstName, initial: owner.initial, photo: owner.avatarURL,
-                        size: d, ringWidth: 2.5, shadowRadius: 13, shadowY: 10, shadowOpacity: 0.42)
-            .background {
-                Circle().strokeBorder(Facelift.Gradients.pastel, lineWidth: 2.5).padding(-6)
-            }
-            .position(point(layout.center))
-            .accessibilityHidden(true)
+        OwnCenterFace(isOwn: isOwn, size: d) {
+            PeopleMatteFace(id: owner.id, name: owner.firstName, initial: owner.initial, photo: owner.avatarURL,
+                            size: d, ringWidth: 2.5, shadowRadius: 13, shadowY: 10, shadowOpacity: 0.42)
+                .background {
+                    Circle().strokeBorder(Facelift.Gradients.pastel, lineWidth: 2.5).padding(-6)
+                }
+        }
+        .position(point(layout.center))
     }
 
     /// You and them in the middle (`.pair`): 40 pt each, overlapping down and across, or apart
@@ -853,7 +721,7 @@ struct PeopleWebCanvas: View {
                     .frame(width: CGFloat(input.width) + 4, height: CGFloat(input.height))
                     .position(x: snapped(node.center).x + CGFloat(spot.dx), y: snapped(node.center).y + CGFloat(spot.dy))
                     .opacity(spot.hidden ? 0 : 1)
-                    .animation(.easeInOut(duration: 0.25), value: spot.hidden)
+                    .animation(Facelift.Motion.quick, value: spot.hidden)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -944,7 +812,7 @@ struct PeopleWebPair {
 /// A friend's profile leads with this (people-core pick 2): the two of you in the middle and the
 /// people who came along on your nights together around you, closer for more, with their counts.
 /// No nights yet: the two of you apart and the people you both go out with on the middle ring,
-/// no counts, no ring names. It turns slowly like every web; a tap on a face opens that profile.
+/// no counts. It turns slowly like every web; a tap on a face opens that profile.
 struct PeopleSharedWebView: View {
     let people: [PeopleRow]
     let friend: CircleOwner
@@ -984,12 +852,11 @@ struct PeopleSharedWebView: View {
                 GeometryReader { geo in
                     let base = apart ? PeopleSharedWeb.apartLayout(people: people, width: Double(geo.size.width))
                                      : PeopleWeb.layout(people: people, width: Double(geo.size.width))
-                    let still: [CirclePoint?] = apart ? [nil, nil, nil] : memory.stillSpots(base: base, labels: labels, people: people)
                     TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isRunning)) { context in
                         let t = isOrbiting ? clock.elapsed(at: context.date) : 0
                         PeopleWebCanvas(layout: base.turned(at: t), time: t, turning: isOrbiting, isOwn: false,
                                         people: people, owner: friend, selected: nil, faces: faces, fades: [:],
-                                        labels: labels, ringSpots: still, memory: memory,
+                                        labels: labels, memory: memory,
                                         onTap: onOpen, onMore: {}, onPrivate: {},
                                         pair: pair, showsCounts: !apart,
                                         faceAccessibility: { PeopleSharedCopy.accessibilityLabel($0, friendFirstName: friendName, apart: apart) })
@@ -1041,7 +908,7 @@ struct PeopleMatteFace: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
             if let photo, let url = URL(string: photo) {
-                AsyncImage(url: url) { phase in
+                CachedImage(url: url, tile: size * 1.12) { phase in
                     switch phase {
                     case .success(let image): image.resizable().scaledToFill()
                     case .failure: Color.clear.onAppear { SignedPhotoFailure.report(photo) }

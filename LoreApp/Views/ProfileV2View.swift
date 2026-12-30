@@ -8,7 +8,7 @@ import LoreCore
 //   A tap on a face opens a card; its name opens that profile on its People tab, with a
 //   breadcrumb row on top ("Noah › Ben › Dante").
 // - Nights: your #1 as one big photo card, Lately, the next few ranked nights with "All nights"
-//   under them, your Hall of Fame, and the calendar last (ProfileShelf.swift; Noah, Dec 23).
+//   under them, the calendar, a few top nights and your Hall of Fame (ProfileShelf.swift; Noah, Dec 28).
 // - Gallery: every photo from their posted nights, newest first.
 //
 // Someone else's profile has the same shape: their header, one card for the two of you, the same
@@ -40,6 +40,8 @@ struct ProfileV2Fixture {
     /// The friend's Hall of Fame nights (nil: none). HallOfFameViews.swift.
     var friendHallOfFame: [SBHallOfFameNight]? = nil
     var initialTab: ProfileV2Tab = .people
+    /// The account carries the ambassador seal (AmbassadorViews.swift).
+    var ambassador = false
 }
 
 // MARK: - Loading
@@ -342,11 +344,15 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
     let stats: [ProfileTileStat]
     /// Your bio, under your name and over the stats. Empty: no line and no gap.
     var bio: String = ""
+    /// Taste tags, the first few on one line under the bio. None: no line and no gap.
+    var tastes: [String] = []
     /// Your name font (Make it yours, `NameFontChoice`); Glam, the mockups' Playfair, by default.
     var nameFont: Font = Facelift.Fonts.name(CGFloat(ProfileBannerSpec.nameSize), relativeTo: .largeTitle)
     /// Your header color (Make it yours).
     var accent: ProfileAccent = .standard
-    /// A tap on "Top 5% in NYC": what it means, on someone else's profile.
+    /// "Lore ambassador" under the @handle (the seal itself is on `avatar`).
+    var ambassador = false
+    /// A tap on "Top 5% in NYC": what it means, on your profile or someone else's.
     var onTapRank: (() -> Void)? = nil
     @ViewBuilder let avatar: () -> Avatar
     @ViewBuilder let actions: () -> Actions
@@ -363,7 +369,7 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 10) {
                 avatar()
-                if handleByPhoto { handle }
+                if handleByPhoto { VStack(alignment: .leading, spacing: 1) { handle } }
                 Spacer(minLength: 0)
                 actions()
             }
@@ -378,6 +384,7 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
                 .accessibilityAddTraits(.isHeader)
             if !handleByPhoto { handle }
             bioText
+            tasteText
             foot.padding(.top, CGFloat(Spec.statsGap))
         }
         .padding(.horizontal, CGFloat(Spec.inner))
@@ -395,6 +402,12 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
+        if ambassador {
+            Text(Ambassador.line)
+                .font(Facelift.Fonts.labelSmall)
+                .foregroundColor(Facelift.Colors.ink.opacity(Spec.labelOpacity))
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// The whole bio, however many lines: ink, like everything on the pastel.
@@ -408,6 +421,18 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, CGFloat(Spec.bioGap))
+        }
+    }
+
+    @ViewBuilder private var tasteText: some View {
+        if let line = ProfileTastes.line(tastes) {
+            Text(line)
+                .font(.system(.footnote))
+                .foregroundColor(Facelift.Colors.ink.opacity(Spec.labelOpacity))
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, CGFloat(Spec.bioGap))
+                .accessibilityLabel(ProfileTastes.spoken(tastes))
         }
     }
 
@@ -558,9 +583,14 @@ struct ProfileTileGround: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.faceliftReduceMotion) private var reduceOverride
     @Environment(\.tabPageHidden) private var tabPageHidden
+    @Environment(\.tabSky) private var sky
+    @Environment(\.isPresented) private var isPresented
+
+    /// Something is over the tabs. A header inside it inherits their resting sky, and goes on.
+    private var covered: Bool { sky?.resting == true && !isPresented }
 
     private var live: Bool {
-        ProfileHeaderDrift.isLive(reduceMotion: reduceOverride ?? systemReduceMotion, still: MotionEnv.still)
+        ProfileHeaderDrift.isLive(reduceMotion: reduceOverride ?? systemReduceMotion, still: MotionEnv.still || MotionEnv.savesPower)
     }
 
     var body: some View {
@@ -575,10 +605,11 @@ struct ProfileTileGround: View {
         .accessibilityHidden(true)
     }
 
-    /// The clock runs only while the lights may move, and stops while another tab is shown.
+    /// The clock runs only while the lights may move, and stops while another tab is shown or
+    /// something covers them.
     @ViewBuilder private func lights(in size: CGSize) -> some View {
         if live {
-            TimelineView(.animation(minimumInterval: ProfileHeaderDrift.frameInterval, paused: tabPageHidden)) { context in
+            TimelineView(.animation(minimumInterval: ProfileHeaderDrift.frameInterval, paused: tabPageHidden || covered)) { context in
                 ProfileTileLights(size: size, time: context.date.timeIntervalSinceReferenceDate, live: true)
             }
         } else {
@@ -672,15 +703,18 @@ struct FaceliftTileButton: View {
 struct FaceliftTileAvatar: View {
     let initial: String
     let photoURL: String?
+    /// On your own profile: the letter is in the name font you picked, like your name beside it.
+    var nameFont: NameFontChoice? = nil
 
     var body: some View {
         ZStack {
             Circle().fill(Facelift.Colors.ink.opacity(0.88))
             Text(initial)
-                .font(Facelift.Fonts.serif(22, relativeTo: .title3))
+                .font(nameFont.map { Facelift.Fonts.name($0, size: 22, relativeTo: .title3) }
+                      ?? Facelift.Fonts.serif(22, relativeTo: .title3))
                 .foregroundColor(Color(red: 0xFF / 255, green: 0xF3 / 255, blue: 0xEC / 255))
             if let photoURL, let url = URL(string: photoURL) {
-                AsyncImage(url: url) { phase in
+                CachedImage(url: url, tile: 46) { phase in
                     switch phase {
                     case .success(let image): image.resizable().scaledToFill()
                     default: Color.clear
@@ -783,7 +817,7 @@ struct ProfileV2Pill: View {
                     .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.text)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                if busy { LoreSpinner().scaleEffect(0.7) }
+                if busy { ProgressView().scaleEffect(0.7) }
             }
             .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
             .frame(maxWidth: .infinity, minHeight: Theme.minTarget)
@@ -861,7 +895,7 @@ struct ProfileV2NightID: Identifiable, Equatable {
 
 /// Your Profile with the flag on: the header ProfileView builds, then the three tabs. Your web
 /// grows with you (#363, `PeopleWebTiers.swift`): People is drawn at your tier (one small card,
-/// the little cluster, the first ring, the whole sky), and Profile opens on Nights while the web
+/// the little cluster, the orbit, the whole sky), and Profile opens on Nights while the web
 /// is still "Two of you" (`ownProfileOpening(tier:)`). The web never steps back down.
 struct ProfileV2OwnPage: View {
     @ObservedObject var model: AppModel
@@ -892,6 +926,8 @@ struct ProfileV2OwnPage: View {
     /// The same night, which keeps its place on the Nights tab until you pick a tab.
     @State private var landedNight: String?
     @State private var scrollToTop = 0
+    /// Height of the slim header card while it is over the page, so the tabs sit below it.
+    @State private var pinClearance: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Your web has been a table or more on this phone, so Profile opens on People straight away.
@@ -937,46 +973,52 @@ struct ProfileV2OwnPage: View {
     var body: some View {
         ScrollViewReader { proxy in
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            // The tabs stick under the slim header card, so People · Nights · Gallery stay
+            // tappable after the tile has scrolled away. At large text they stack, and without
+            // this they sat under the card (PowerUserTests, ax-xl).
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 header.id(ProfileScrollID.top)
-                // The #1 and Lately are on Nights now: the header stays short, so the web fits on
-                // the first screen.
-                ProfileV2TabBar(selection: Binding(get: { tab }, set: { tab = $0; tabChosen = true; landedNight = nil }))
-                    .padding(.top, 6)
-                switch tab {
-                case .people:
-                    OwnPeopleSection(model: people, me: me, nights: Array(model.db.evenings.values),
-                                     nightTags: model.allTags, photosByNight: photosByNight,
-                                     initialMode: fixture?.peopleMode, initialSelection: fixture?.peopleSelection,
-                                     tier: tier,
-                                     onOpenProfile: { shownProfile = $0 }, onLogNight: onLogNight)
-                        .padding(.top, Facelift.Space.md)
-                case .nights:
-                    if timeline.isEmpty {
-                        EmptyStateBlock(copy: EmptyStates.profileNights, screen: .nights, onLogNight: onLogNight)
+                Section {
+                    switch tab {
+                    case .people:
+                        OwnPeopleSection(model: people, me: me, nights: Array(model.db.evenings.values),
+                                         nightTags: model.allTags, photosByNight: photosByNight,
+                                         initialMode: fixture?.peopleMode, initialSelection: fixture?.peopleSelection,
+                                         tier: tier,
+                                         onOpenProfile: { shownProfile = $0 }, onLogNight: onLogNight)
+                            .padding(.top, Facelift.Space.md)
+                    case .nights:
+                        if timeline.isEmpty {
+                            EmptyStateBlock(copy: EmptyStates.profileNights, screen: .nights, onLogNight: onLogNight)
+                                .padding(.top, Theme.spaceMD)
+                        } else {
+                        // Your #1, Lately, the calendar, the next few, Hall of Fame (ProfileShelf.swift).
+                        OwnNightsTab(model: model, photosByNight: photosByNight, coverControls: coverControls,
+                                     social: social, isPreview: fixture != nil, visit: visit, landed: landedNight)
+                        }
+                    case .gallery:
+                        let photos = profileGallery(timeline.map {
+                            GalleryNight(nightId: $0.id, date: $0.date, title: $0.title, photoURLs: photosByNight[$0.id] ?? [])
+                        })
+                        ProfileGalleryView(photos: photos, isOwn: true,
+                                           onOpen: { recap = ProfileV2NightID(value: $0.nightId) },
+                                           onLogNight: onLogNight)
                             .padding(.top, Theme.spaceMD)
-                    } else {
-                    // Your #1, Lately, the next few, Hall of Fame, the calendar (ProfileShelf.swift).
-                    OwnNightsTab(model: model, photosByNight: photosByNight, coverControls: coverControls,
-                                 social: social, isPreview: fixture != nil, visit: visit, landed: landedNight)
                     }
-                case .gallery:
-                    let photos = profileGallery(timeline.map {
-                        GalleryNight(nightId: $0.id, date: $0.date, title: $0.title, photoURLs: photosByNight[$0.id] ?? [])
-                    })
-                    ProfileGalleryView(photos: photos, isOwn: true,
-                                       onOpen: { recap = ProfileV2NightID(value: $0.nightId) },
-                                       onLogNight: onLogNight)
-                        .padding(.top, Theme.spaceMD)
+                    // Past nights, after "Start fresh" at sign-up (FirstRunStepsView.swift). Redrawing the
+                    // page counts "nights to rank" in the header again.
+                    if fixture == nil {
+                        PastNightsRow(logged: Set(model.db.evenings.values.map(\.date)),
+                                      onChange: { model.objectWillChange.send() })
+                    }
+                    // Room for the tab bar.
+                    Color.clear.frame(height: 90)
+                } header: {
+                    // The #1 and Lately are on Nights now: the header stays short, so the web fits on
+                    // the first screen.
+                    ProfileV2TabBar(selection: Binding(get: { tab }, set: { tab = $0; tabChosen = true; landedNight = nil }))
+                        .padding(.top, 6 + pinClearance)
                 }
-                // Past nights, after "Start fresh" at sign-up (FirstRunStepsView.swift). Redrawing the
-                // page counts "nights to rank" in the header again.
-                if fixture == nil {
-                    PastNightsRow(logged: Set(model.db.evenings.values.map(\.date)),
-                                  onChange: { model.objectWillChange.send() })
-                }
-                // Room for the tab bar.
-                Color.clear.frame(height: 90)
             }
             // How far you've scrolled, for the Orbit nav's fold (#370).
             .background(alignment: .top) { OrbitScrollProbe() }
@@ -984,7 +1026,8 @@ struct ProfileV2OwnPage: View {
             .background(alignment: .top) { ProfileHeaderScrollProbe() }
         }
         // The slim header card over the top of the page once the tile has scrolled away.
-        .modifier(ProfileHeaderPinOverlay(info: pinned, reduceMotion: reduceMotion, proxy: proxy))
+        .modifier(ProfileHeaderPinOverlay(info: pinned, reduceMotion: reduceMotion, proxy: proxy,
+                                          tabClearance: $pinClearance))
         .tabPageGround(Facelift.Colors.background)
         // As Profile v1 does: the card of the night just logged comes into view (its row, your #1
         // or Lately has `ProfileScrollID.night`: `ProfileShelf.topRows`).
@@ -997,7 +1040,7 @@ struct ProfileV2OwnPage: View {
             if reduceMotion {
                 proxy.scrollTo(ProfileScrollID.night(id), anchor: .center)
             } else {
-                withAnimation { proxy.scrollTo(ProfileScrollID.night(id), anchor: .center) }
+                withAnimation(Facelift.Motion.push) { proxy.scrollTo(ProfileScrollID.night(id), anchor: .center) }
             }
             scrollToNight = nil
         }
@@ -1006,7 +1049,7 @@ struct ProfileV2OwnPage: View {
             if reduceMotion {
                 proxy.scrollTo(ProfileScrollID.top, anchor: .top)
             } else {
-                withAnimation { proxy.scrollTo(ProfileScrollID.top, anchor: .top) }
+                withAnimation(Facelift.Motion.push) { proxy.scrollTo(ProfileScrollID.top, anchor: .top) }
             }
         }
         }
@@ -1049,7 +1092,8 @@ struct ProfileV2OwnPage: View {
         }
         .sheet(item: $recap) { item in
             NightRecapView(eveningId: item.value, model: model,
-                           isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } }))
+                           isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } }),
+                           openingPhoto: photosByNight[item.value]?.first)
         }
     }
 }
@@ -1226,7 +1270,7 @@ struct FriendProfileV2Page: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: popup != nil)
+        .animation(reduceMotion ? nil : Facelift.Motion.quick, value: popup != nil)
         .background(Facelift.Colors.background.ignoresSafeArea())
         .task(id: "mutuals|\(model.userId)") {
             if let extrasFixture {
@@ -1625,7 +1669,7 @@ struct FriendOneNightCard: View {
         Button(action: { FaceliftHaptics.play(.open); onOpen() }) {
             HStack(spacing: 12) {
                 ZStack {
-                    if let url = row.coverURL { ProfilePhoto(url: url) } else { LNSkyArt(seed: row.title, category: nil) }
+                    if let url = row.coverURL { ProfilePhoto(url: url, tile: 72) } else { LNSkyArt(seed: row.title, category: nil) }
                 }
                 .frame(width: 72, height: 72)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

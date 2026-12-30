@@ -79,7 +79,7 @@ final class PeopleFollowsTests: XCTestCase {
         XCTAssertFalse(nobody.hasNightPeople)
     }
 
-    /// On the web: the outer ring, 20 across (20 + 2.5 × 0), after everyone with nights.
+    /// On the web: the outer ring, 20 across, after everyone with nights.
     func testFollowsSitOnTheOuterRingSmallestAndLast() throws {
         let shown = PeopleList.addingFollows([follow("u-dana", "Dana"), follow("u-omar", "Omar"), follow("u-zoe", "Zoe")],
                                              to: nights, myId: me)
@@ -92,7 +92,7 @@ final class PeopleFollowsTests: XCTestCase {
             XCTAssertEqual(node.diameter, 20, id)
             XCTAssertTrue(node.showsLabel, id)
         }
-        XCTAssertLessThan(PeopleWeb.noNightsDiameter, PeopleWeb.diameter(nights: 1))
+        XCTAssertLessThan(PeopleWeb.noNightsDiameter, PeopleWeb.minDiameter)
     }
 
     /// Three follows and nothing else: a web with three faces (Noah's phone).

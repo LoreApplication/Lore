@@ -254,7 +254,7 @@ final class NYEPackFeed: ObservableObject {
         show(nil)
     }
 
-    /// Logged out: nothing of this account's is left for the next one.
+    /// Signing out: the pack is this account's.
     func clear() {
         open = nil
         ready = nil
@@ -430,7 +430,7 @@ private struct NYEPackThumb: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if moves, !reduceMotion, !MotionEnv.still {
+        if moves, !reduceMotion, !MotionEnv.still, !MotionEnv.savesPower {
             pack.phaseAnimator([0.0, -7, 6, -4, 2]) { view, degrees in
                 view.rotationEffect(.degrees(degrees))
             } animation: { degrees in
@@ -991,7 +991,7 @@ struct NYEPackView: View {
 
     private func openPack() {
         guard !torn else { return }
-        // A replay about to start on its own: this tap is it.
+        // A tap while Replay waits to start: one opening, not two over each other.
         opening?.cancel()
         opening = Task { @MainActor in
             if still { await fadeOpen() } else { await playOpen() }

@@ -7,25 +7,16 @@ import LoreCore
 // 6 PM on the anniversary), which opens a short memory screen (HallOfFameMoments.swift). Rules and
 // copy are in LoreCore (`OnThisDay`, HallOfFameMoments.swift). Nothing goes to a server.
 //
+// The note is OFF: a push goes out only when there's something to do. `refresh` sets nothing and
+// takes out one already set. The memory screen stays, for a note already delivered. The rules
+// below (`OnThisDay.next`) are kept for turning it back on.
+//
 // The day's one push (`OnePushADay`, docs/emotion-guardrails.md): it isn't set on a day another
 // Lore notification went off or is set to; once it's set, the evening photo nudge sees it and
 // steps aside that day; it's worked out again after the "Out last night?" reminder is set, and
 // gives way to it; and a push from the server that arrives while Lore is open takes it out for
 // that day. Only when notifications are already allowed (this never asks), and one tap mutes
 // it, on the notification and in Settings.
-
-/// The On this day switch (Settings → Notifications). On unless turned off, on this phone.
-enum OnThisDayPreference {
-    static let key = "lore.onThisDay.on"
-
-    static func isOn(_ defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: key) as? Bool ?? true
-    }
-
-    static func set(_ on: Bool, defaults: UserDefaults = .standard) {
-        defaults.set(on, forKey: key)
-    }
-}
 
 enum OnThisDayScheduler {
     static let identifier = "lore.onThisDay"
@@ -90,42 +81,13 @@ enum OnThisDayScheduler {
 
     // MARK: Deciding
 
-    /// Works out the next one and sets it, replaces it or takes it out. `nights`: your Hall of
-    /// Fame nights when they're known (they're kept for later); nil uses the ones kept on the phone.
+    /// On this day stays on the feed. The lock-screen note is off: launch, background, and
+    /// Settings all call this, and it only takes out a pending `lore.onThisDay` request.
     static func refresh(nights: [OnThisDayNight]? = nil, now: Date = Date(),
                         defaults: UserDefaults = .standard) async {
-        if let nights { saveNights(nights, defaults: defaults) }
-        let known = nights ?? loadNights(defaults)
-        let center = UNUserNotificationCenter.current()
-        // Went off today already: today's had its push, and the next one is at least a day away,
-        // so nothing changes until tomorrow (and today's record keeps counting for the nudge).
-        if let last = LocalPushLog.entry(id: identifier, defaults: defaults), last.fireDate <= now,
-           Calendar.current.isDate(last.fireDate, inSameDayAs: now) { return }
-        let status = await center.notificationSettings().authorizationStatus
-        let authorized = status == .authorized || status == .provisional || status == .ephemeral
-        // Every other Lore notification, set or still in Notification Center, the photo nudge too.
-        let scheduled = await center.pendingNotificationRequests().filter { $0.identifier != identifier }.map { request in
-            EveningNudgeScheduler.lorePush(identifier: request.identifier, userInfo: request.content.userInfo,
-                                           date: (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() ?? now)
-        }
-        let went = await center.deliveredNotifications().filter { $0.request.identifier != identifier }.map { note in
-            EveningNudgeScheduler.lorePush(identifier: note.request.identifier, userInfo: note.request.content.userInfo,
-                                           date: note.date)
-        }
-        let others = scheduled + went + LocalPushLog.fired(now: now, defaults: defaults).filter { $0.kind != .onThisDay }
-        let calendar = Calendar.current
-        guard let plan = OnThisDay.next(nights: known, now: now, calendar: calendar, authorized: authorized,
-                                        enabled: OnThisDayPreference.isOn(defaults), otherPushes: others),
-              let night = known.first(where: { $0.nightId == plan.nightId })
-        else {
-            LocalPushLog.clearIfNotFired(id: identifier, now: now, defaults: defaults)
-            center.removePendingNotificationRequests(withIdentifiers: [identifier])
-            return
-        }
-        do {
-            try await center.add(makeRequest(plan, night: night, calendar: calendar))
-            LocalPushLog.record(id: identifier, fireDate: plan.fireDate, nightDate: plan.day, defaults: defaults)
-        } catch {}
+        _ = nights
+        LocalPushLog.clearIfNotFired(id: identifier, now: now, defaults: defaults)
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
     }
 
     // MARK: Events
@@ -144,15 +106,14 @@ enum OnThisDayScheduler {
         }
     }
 
-    /// "Turn off On this day" on the notification, or the Settings switch.
+    /// "Turn off On this day" on a notification delivered earlier.
     static func turnOff(defaults: UserDefaults = .standard) {
-        OnThisDayPreference.set(false, defaults: defaults)
         LocalPushLog.clearIfNotFired(id: identifier, defaults: defaults)
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
     }
 
     /// Log out and account deletion: the push and the nights kept for it belong to the account
-    /// that left. The switch stays (it's this phone's).
+    /// that left.
     static func cancel(defaults: UserDefaults = .standard) {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [identifier])

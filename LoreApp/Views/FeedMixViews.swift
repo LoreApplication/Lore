@@ -1,65 +1,116 @@
 import SwiftUI
 import LoreCore
 
-// What's mixed in among the feed's nights (LoreCore `FeedMix`; Noah, Dec 23 2026): the row of people
-// you might know is the feed's own (`SuggestedRow`), and these are the trending night, the Lore pick
-// and what the phone remembers.
+// The feed's one extra (LoreCore `FeedExtras`; Noah and Ben, Dec 28 2026): whose turn it is, and the
+// trending night's card. The row of people you might know is the feed's own (`SuggestedRow`), and so
+// are the day's row and the picks shelf.
 
-/// What the feed has mixed in, and how far down it has been read: nothing joins above that.
+/// Which extra the feed has now, and how far down the feed has been read: nothing joins above that.
 @MainActor
 final class FeedMixStore: ObservableObject {
-    @Published private(set) var mix = FeedMix()
+    /// The one in the feed. Nil while it's being chosen, when nobody has anything, and once it has been
+    /// put away: the next takes its place when the feed is opened again.
+    @Published private(set) var extra: FeedExtra?
+    /// When choosing began, for how long the first in line is waited for.
+    @Published private(set) var choosingSince: Date?
     /// The most nights down that have come on screen since the feed last started from the top.
     private(set) var reached = 0
     /// The crowd's routes around where you go out. Nil until the server has answered.
     var crowd: [ExploreRoute]?
 
+    /// Chosen for this opening of the feed, put away since or not.
+    private var chosen = false
+    /// It has been on screen, so its turn is over at the next opening.
+    private var wasSeen = false
+    private var onScreen: Set<String> = []
+    private var leftAt: Date?
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
+    var isSetupTurn: Bool { extra?.kind == .setup }
+
+    // MARK: Where you've read to
+
     func saw(_ nightId: String, in items: [WeekFeedItem]) {
+        onScreen.insert(nightId)
         guard let at = FeedMix.nights(in: items).firstIndex(where: { $0.id == nightId }) else { return }
         reached = max(reached, at + 1)
     }
 
-    /// Pulled to refresh: the feed starts again from the top. An empty answer about the crowd may have
-    /// been a lost connection, so it's asked again.
+    func left(_ nightId: String) { onScreen.remove(nightId) }
+
+    // MARK: Opening the feed
+
+    /// Pulled to refresh, or back after a while: the feed starts again from the top, and one that has
+    /// been seen makes way. An empty answer about the crowd may have been a lost connection, so it's
+    /// asked again.
     func startOver() {
         if crowd?.isEmpty == true { crowd = nil }
         reached = 0
-        mix = FeedMix()
+        choosingSince = nil
+        guard wasSeen || extra == nil else { return }
+        extra = nil
+        chosen = false
+        wasSeen = false
     }
 
-    /// Takes in what has loaded. The day's popular night is kept, so it's the same one all day.
-    func settle(_ new: FeedMix, items: [WeekFeedItem], me: String?, now: Date = Date(), calendar: Calendar = .current) {
-        var new = new
-        let day = WeekRhythm.dayString(now, calendar: calendar)
-        let fresh = FeedMix.newNights(in: items)
-        if let kept = defaults.stringArray(forKey: Self.key("popular", me)), kept.count == 2, kept[0] == day,
-           fresh.contains(kept[1]) {
-            new.popular = kept[1]
-        } else if let popular = new.popular {
-            defaults.set([day, popular], forKey: Self.key("popular", me))
-        }
-        let next = mix.settled(with: new, items: items, reached: reached)
-        if next != mix { mix = next }
+    func wentAway(now: Date = Date()) { leftAt = now }
+
+    /// True when coming back opened the feed again (`FeedExtras.startsAgain`).
+    func cameBack(items: [WeekFeedItem], now: Date = Date()) -> Bool {
+        guard let left = leftAt else { return false }
+        leftAt = nil
+        let first = FeedMix.nights(in: items).first?.id
+        let atTop = reached == 0 || first.map(onScreen.contains) ?? true
+        guard FeedExtras.startsAgain(away: now.timeIntervalSince(left), atTop: atTop) else { return false }
+        startOver()
+        return true
+    }
+
+    // MARK: Choosing
+
+    /// Gives the spot to whoever's turn it is, once per opening. `content` makes the one chosen.
+    func choose(_ states: [FeedExtraKind: FeedExtraState], items: [WeekFeedItem], finished: Bool, me: String?,
+                now: Date = Date(), content: (FeedExtraKind) -> FeedExtra.Content?) {
+        guard !chosen else { return }
+        if choosingSince == nil { choosingSince = now }
+        let waited = now.timeIntervalSince(choosingSince ?? now) >= FeedExtras.patience
+        guard let kind = turns(me).next(states, waited: waited),
+              let after = FeedExtras.place(reached: reached, nights: FeedMix.nights(in: items).count, finished: finished),
+              let made = content(kind) else { return }
+        chosen = true
+        extra = FeedExtra(made, after: after)
+    }
+
+    /// It's on screen: that was its turn.
+    func saw(_ kind: FeedExtraKind, me: String?) {
+        guard !wasSeen, extra?.kind == kind, let key = FeedExtraTurns.key(userId: me) else { return }
+        wasSeen = true
+        var turns = turns(me)
+        turns.shown(kind)
+        if let data = try? JSONEncoder().encode(turns) { defaults.set(data, forKey: key) }
+    }
+
+    private func turns(_ me: String?) -> FeedExtraTurns {
+        FeedExtraTurns.key(userId: me).flatMap { defaults.data(forKey: $0) }
+            .flatMap { try? JSONDecoder().decode(FeedExtraTurns.self, from: $0) } ?? FeedExtraTurns()
     }
 
     // MARK: The row's X
 
     func isResting(me: String?, now: Date = Date(), calendar: Calendar = .current) -> Bool {
-        FeedMix.peopleRest(putAway: defaults.string(forKey: Self.key("people", me)),
+        FeedMix.peopleRest(putAway: defaults.string(forKey: Self.peopleKey(me)),
                            today: WeekRhythm.dayString(now, calendar: calendar))
     }
 
-    /// Puts the row away for a week, on this phone.
+    /// Puts the row away for a week, on this phone. Its spot stays empty until the feed is next opened.
     func putAwayPeople(me: String?, now: Date = Date(), calendar: Calendar = .current) {
-        defaults.set(WeekRhythm.dayString(now, calendar: calendar), forKey: Self.key("people", me))
-        mix.people = []
+        defaults.set(WeekRhythm.dayString(now, calendar: calendar), forKey: Self.peopleKey(me))
+        if extra?.kind == .people { extra = nil }
     }
 
-    private static func key(_ name: String, _ me: String?) -> String { "feed.mix.\(name).\(me?.lowercased() ?? "")" }
+    private static func peopleKey(_ me: String?) -> String { "feed.mix.people.\(me?.lowercased() ?? "")" }
 }
 
 extension ExploreHome {
@@ -116,50 +167,10 @@ struct FeedTrendingCard: View {
     }
 }
 
-/// One Lore pick, where a trending night would be.
-struct FeedPickRow: View {
-    let place: WeekPlace
-    let onOpen: () -> Void
-
-    var body: some View {
-        let line = FeedMixCopy.pickLine(place)
-        Button(action: onOpen) {
-            HStack(spacing: 14) {
-                PlacePicture(name: place.name, area: place.area, coordinate: place.coordinate,
-                             photoURL: WeekNightIndex.shared.placePhotos[place.key])
-                    .frame(width: 76, height: 76)
-                    .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(WeekCopy.pickLine).font(WeekType.mono(11.5)).foregroundColor(Facelift.Colors.textSecondary)
-                    Text(place.name).font(WeekType.serif(21)).foregroundColor(Facelift.Colors.text)
-                    if !line.isEmpty {
-                        Text(line).font(WeekType.sans(13)).foregroundColor(Facelift.Colors.textSecondary)
-                    }
-                }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(Facelift.Colors.textSecondary)
-            }
-            .padding(14)
-            .weekCard(30)
-            .contentShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-        }
-        .buttonStyle(WeekPressStyle(scale: 0.985))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([WeekCopy.pickLine, place.name, place.area].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityHint("Opens the place")
-        .padding(.horizontal, 12 - Theme.pageEdge)
-        .padding(.vertical, 6)
-    }
-}
-
 #if DEBUG
-/// The three together, for PR screenshots (`feed-mix`, `feed-mix-dark`): a friend's popular night, the
-/// people you might know and a trending night, closer together than the feed has them, then the Lore
-/// pick that stands in for a trending night (`feed-mix@2`). Made up.
+/// The extras for PR screenshots (`feed-mix`, `feed-mix-dark`, `feed-mix@2`): a friend's popular night,
+/// the people you might know, a trending night and Lore's picks, one under the other so each can be
+/// looked at. The feed only ever has one of them. Made up.
 struct FeedMixShot: View {
     static let screens = ["feed-mix", "feed-mix-dark"]
     @State private var following: Set<String> = []
@@ -187,7 +198,10 @@ struct FeedMixShot: View {
                 SuggestedRow(suggested: EngagementShots.suggestions.people, following: $following,
                              reasons: EngagementShots.suggestions.reasons, onPutAway: {})
                 FeedTrendingCard(route: Self.route, onOpen: {})
-                FeedPickRow(place: WeekPlace(name: "Dante", area: "West Village"), onOpen: {})
+                WeekPlaceShelf(places: ["Dante", "Bar Pisellino", "Employees Only"].map {
+                    WeekShelfPlace(name: $0, area: "West Village", why: WeekCopy.pickLine, whyIsPersonal: false, photoURL: nil)
+                }, saved: [])
+                .padding(.horizontal, -Theme.pageEdge)
             }
             .padding(.horizontal, Theme.pageEdge).padding(.vertical, Theme.spaceSM)
         }

@@ -78,7 +78,9 @@ final class AuthModel: ObservableObject {
     /// One line about an invite that couldn't be used, shown once (`InviterHost`).
     @Published var inviteNotice: String? = nil
     /// True while `claimPendingNight` runs, so it runs once at a time.
-    private var claimingNight = false
+    private(set) var claimingNight = false
+    /// The invite's night has been asked for since sign-in or launch.
+    private(set) var hasAskedForNight = false
     /// Set when `claimPendingNight` is asked again while it runs (an invite link that lands
     /// while the launch claim is still waiting on the phone claim): the run goes once more
     /// instead of dropping the new link's claim until the next launch.
@@ -89,6 +91,7 @@ final class AuthModel: ObservableObject {
     /// `recheckStoredSession` asks again.
     private var sessionUnreadAtLaunch = false
     private var rejectedSessionObserver: NSObjectProtocol?
+    private var usernameObserver: NSObjectProtocol?
 
     init() {
         isLoggedIn = SupabaseAPI.shared.isLoggedIn
@@ -102,6 +105,14 @@ final class AuthModel: ObservableObject {
             forName: .loreSessionRejected, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.signOutAfterRejectedSession() }
         }
+        // Changed in Edit profile, or found to have changed on another phone.
+        usernameObserver = NotificationCenter.default.addObserver(
+            forName: .loreUsernameChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.isLoggedIn, let name = SupabaseAPI.shared.storedUsername else { return }
+                self.currentUsername = name
+            }
+        }
         // A refused session's sign-out that a kill cut short: finish clearing this phone.
         if !isLoggedIn, UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey) {
             Task { @MainActor [weak self] in self?.finishInterruptedSignOut() }
@@ -110,6 +121,7 @@ final class AuthModel: ObservableObject {
 
     deinit {
         if let o = rejectedSessionObserver { NotificationCenter.default.removeObserver(o) }
+        if let o = usernameObserver { NotificationCenter.default.removeObserver(o) }
     }
 
     /// The refresh token was refused. `SupabaseAPI` has already taken the session off the phone;
@@ -130,15 +142,37 @@ final class AuthModel: ObservableObject {
         }
     }
 
+    /// Set while a deleted account is off the phone but its local data may not be yet. Sign-out
+    /// uses `signOutUnfinishedKey` alone: that path keeps stop photos for the next sign-in.
+    static let accountDeleteUnfinishedKey = "lore.accountDeleteUnfinished"
+
     /// A refused session came off the phone (`SupabaseAPI.endRefusedSession`) but this account's
     /// data didn't follow, because the app was killed before log out ran (#298 re-review, N1).
     /// Clears it now. The push-token row was noted for that account's next sign-in.
+    /// A delete account a kill cut short finishes here too: that account's stop photos are erased,
+    /// not set aside.
     @MainActor
-    func finishInterruptedSignOut() {
+    func finishInterruptedSignOut(outbox: NightOutbox = .shared) {
         guard UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey),
               !SupabaseAPI.shared.isLoggedIn else { return }
-        clearThisPhonesAccountData(keepsNewInvite: true)
+        // Whose data it is. As log out does, the stop photos of nights not saved yet go to the
+        // outbox before the upload queue is emptied. A delete leaves no account to send them to.
+        let owner = UserDefaults.standard.string(forKey: SupabaseAPI.signOutUnfinishedUserKey)
+        // Delete account used to leave the user key unset. Treat that, and the delete flag, as
+        // a delete so a kill mid-delete still erases this account's photos.
+        let deletingAccount = UserDefaults.standard.bool(forKey: Self.accountDeleteUnfinishedKey) || owner == nil
+        if deletingAccount {
+            if let owner {
+                outbox.removeAll(ownerId: owner)
+                OverlapAddOutbox.shared.store?.removeAll(ownerId: owner)
+            }
+        } else if let owner {
+            keepStopPhotos(in: outbox, ownerId: owner)
+        }
+        clearThisPhonesAccountData(of: owner, forGood: deletingAccount, keepsNewInvite: true)
         UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
+        UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedUserKey)
+        UserDefaults.standard.removeObject(forKey: Self.accountDeleteUnfinishedKey)
         UserDefaults.standard.synchronize()
     }
 
@@ -253,7 +287,7 @@ final class AuthModel: ObservableObject {
         // claim starts first, with nothing stored yet) is claimed straight after it, not dropped.
         if claimingNight { claimAgain = true; return }
         claimingNight = true
-        defer { claimingNight = false }
+        defer { claimingNight = false; hasAskedForNight = true }
         repeat {
             claimAgain = false
             await claimPendingNightOnce(store: store, claim: claim, claimByPhone: claimByPhone)
@@ -440,7 +474,22 @@ final class AuthModel: ObservableObject {
             else { showResetLinkProblem(Self.resetLinkExpired) }
         case .rejected: showResetLinkProblem(Self.resetLinkFailed)
         case .code(let code): await openPasswordRecovery(code: code)
+        case .emailChange(let failed): await emailLinkOpened(failed: failed)
         }
+    }
+
+    /// One line about a new email's link, shown once over whatever is on screen (LoreApp).
+    @Published var emailNotice: String?
+    /// Goes up with each one, so Settings reads the email again.
+    @Published private(set) var emailLinksOpened = 0
+
+    /// The link that confirms a new email. Supabase has already made the change (or refused it) by the
+    /// time it opens Lore: this only asks how the account logs in now, and says so.
+    @MainActor
+    private func emailLinkOpened(failed: Bool) async {
+        let account = isLoggedIn ? (try? await SupabaseAPI.shared.fetchAccountLogIn()) ?? nil : nil
+        emailLinksOpened += 1
+        emailNotice = EmailChange.linkNotice(failed: failed, signedIn: isLoggedIn, account: account)
     }
 
     /// Try again on the new-password sheet, after a link that couldn't be checked.
@@ -527,12 +576,15 @@ final class AuthModel: ObservableObject {
         let previousUserId = api.userId
         // For the failure path below, where the stored session is already gone.
         let previousToken = api.accessToken
+        // The link was for another account, so the signed-in one's data is already cleared.
+        var switchedAccount = false
         do {
             try await api.setNewPassword(password) { resetUserId in
                 // A link for another account: end the signed-in one first, as log out does,
                 // while its session is still stored. The same account keeps everything.
                 guard Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
                                            newUserId: resetUserId) else { return }
+                switchedAccount = true
                 await PushManager.shared.sessionWillEnd()
                 if let uid = previousUserId { NightOutbox.shared.removeHeldEdits(ownerId: uid) }
                 self.clearThisPhonesAccountData(of: previousUserId)
@@ -551,6 +603,8 @@ final class AuthModel: ObservableObject {
             if Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
                                     newUserId: api.userId) {
                 accountSwitches += 1
+                // Anything the last account's screens kept while its session was still stored.
+                OfflineCopies.clear()
             }
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
@@ -571,7 +625,10 @@ final class AuthModel: ObservableObject {
                 // gone. Clean up as log out does and go back to the login screen rather than stay
                 // half signed in. Push gets the old token, since the stored one is gone.
                 await PushManager.shared.sessionWillEnd(bearer: previousToken)
-                clearThisPhonesAccountData(of: previousUserId)
+                // The new password was set; only the sign-in after it failed. What this same account
+                // was logging stays for its next sign-in: it's saved with the account's id and only
+                // ever opens for it.
+                clearThisPhonesAccountData(of: previousUserId, keepsDrafts: !switchedAccount)
                 nightShareTokens = [:]
                 forgetOpenRequests()
                 forgetInviteState(includingNightLink: true)
@@ -667,6 +724,7 @@ final class AuthModel: ObservableObject {
         forgetOpenRequests()
         // A refused session's sign-out is no longer unfinished (`finishInterruptedSignOut`).
         UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
+        UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedUserKey)
         // Written through too (finding 11): a force-quit next must not bring this data back.
         UserDefaults.standard.synchronize()
         // Signed out on screen now, before the network steps below (finding 9): no signed-in
@@ -688,10 +746,11 @@ final class AuthModel: ObservableObject {
     /// not get. Log out and delete account both run it, after the session is cleared, so the two
     /// can't drift apart again. `owner` is the account that is leaving; `forGood`: it was deleted, so
     /// nothing waits for it. `keepsNewInvite`: it clears what an earlier account left, so an invite
-    /// link opened since, signed out, stays for the person signing in.
+    /// link opened since, signed out, stays for the person signing in. `keepsDrafts`: the same person is
+    /// about to sign in again, so what they were logging stays (each draft names its account).
     @MainActor
     private func clearThisPhonesAccountData(of owner: String? = nil, forGood: Bool = false,
-                                            keepsNewInvite: Bool = false) {
+                                            keepsNewInvite: Bool = false, keepsDrafts: Bool = false) {
         // Photos still waiting to upload leave the queue. An upload pass that is still running
         // checks the queue before each request, so it sends nothing more.
         if forGood {
@@ -700,10 +759,15 @@ final class AuthModel: ObservableObject {
         } else {
             StopPhotoUploads.shared.setAside(fallbackOwner: owner)
         }
-        // A half-logged night on New night out, and its photos.
-        LogDraftStore.shared.clear()
-        // What was changed on last night's morning draft.
-        NightDraftEditStore().clear()
+        // The ones on their way to a friend's night go with the session.
+        FriendNightPhotos.shared.removeAll()
+        NightAddFinder.shared.removeAll()
+        if !keepsDrafts {
+            // A half-logged night on New night out, and its photos.
+            LogDraftStore.shared.clear()
+            // What was changed on last night's morning draft.
+            NightDraftEditStore().clear()
+        }
         // Visit detection, and a detected visit waiting for the morning debrief (it names this
         // account's place).
         LocationManager.shared.stopMonitoring()
@@ -730,20 +794,27 @@ final class AuthModel: ObservableObject {
         // Photos and avatars the image loader kept. The cache is large; don't leave this
         // account's photos for the next person.
         URLCache.shared.removeAllCachedResponses()
+        // The last library, feed, friends' nights and photos, kept for opening Lore offline.
+        OfflineCopies.clear()
         // The feed's night photos that Explore's cards lead with.
         ExplorePhotoIndex.shared.clear()
-        // The New Year's Eve pack in the feed.
+        // The New Year's Eve pack: its friends' names, ranks and faces.
         NYEPackFeed.shared.clear()
         // The feed's nights that Explore's week sections read.
         WeekNightIndex.shared.clear()
         // Friends' nights and photos kept for the place pages and Lists.
         PlaceNightsStore.shared.clear()
+        VenueStore.shared.clear()
         // The friends' nights this account has scrolled past, and what was on them.
         WeekSeenStore.shared.clear()
         SeenAgainStore.shared.clear()
         ExploreLeadStore.shared.clear()
+        // The nights that have drawn themselves on their maps.
+        DrawnNightsStore.shared.clear()
         // The plans you sent and joined.
         WeekPlans.shared.clear()
+        // The nights and plans the Home Screen widget draws.
+        HomeWidget.clear()
         // A place shared from Maps that was still waiting to be shown.
         MapsSaveRouter.shared.request = nil
         // An invite link's unclaimed night: it was for whoever opened the link, not the next
@@ -769,6 +840,7 @@ final class AuthModel: ObservableObject {
         OwnProfileRouter.shared.request = nil
         EngagementRouter.shared.logNight = nil
         OnThisDayRouter.shared.nightId = nil
+        PlanPageRouter.shared.planId = nil
     }
 
     /// After delete account wiped every preference: what a new install gets once isn't due again.
@@ -842,8 +914,13 @@ final class AuthModel: ObservableObject {
         SupabaseAPI.shared.clearSession()
         SupabaseAPI.shared.resetVerifiers.clear()
         // Closed by iOS or the person while the sheets close: the next launch clears the rest
-        // (`finishInterruptedSignOut`). Goes with every other preference below.
+        // (`finishInterruptedSignOut`). Goes with every other preference below. The user key and
+        // the delete flag tell that finish to erase this account's stop photos, not set them aside.
         UserDefaults.standard.set(true, forKey: SupabaseAPI.signOutUnfinishedKey)
+        if let deletedId {
+            UserDefaults.standard.set(deletedId, forKey: SupabaseAPI.signOutUnfinishedUserKey)
+        }
+        UserDefaults.standard.set(true, forKey: Self.accountDeleteUnfinishedKey)
         UserDefaults.standard.synchronize()
         await closeSheets()
         // Unsent photos, the half-logged night, the pending visit, visit detection, the compare
@@ -896,6 +973,9 @@ enum PasswordResetLink: Equatable {
     case rejected
     /// Nothing to act on (the page opened without a code). The app does nothing.
     case ignore
+    /// Not a reset: the link that confirms a new email (`SupabaseAPI.emailChangeRedirect`), which uses
+    /// the same page. Its code is never used.
+    case emailChange(failed: Bool)
 
     static let webLink = "https://loreapplication.github.io/Lore/reset-password.html"
 
@@ -913,6 +993,9 @@ enum PasswordResetLink: Equatable {
         let query = items(url.query), fragment = items(url.fragment)
         func has(_ name: String) -> Bool { query[name] != nil || fragment[name] != nil }
         if has("access_token") || has("refresh_token") { return .rejected }
+        if query["for"] == "email" {
+            return .emailChange(failed: has("error") || has("error_code") || has("error_description"))
+        }
         if has("error") || has("error_code") || has("error_description") {
             // Never the link's own sentence: anyone can write one.
             return (query["error_code"] ?? fragment["error_code"]) == "otp_expired" ? .expired : .rejected

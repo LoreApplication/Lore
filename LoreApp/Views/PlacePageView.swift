@@ -8,10 +8,15 @@ import LoreCore
 ///
 /// Inside a `NavigationStack`, push `PlacePageView`. From anywhere else, present `PlaceSheet`.
 /// What shows and which nights count are LoreCore's (PlacePage.swift).
+///
+/// A bar or restaurant that signed Lore's permission form (docs/venue-pilot.md) also has its logo, hours
+/// and links, and what it goes well with; the top is its own photos and nobody else's. Your nights
+/// there stay as they are, and nothing tells the venue who looked or who has been.
 struct PlacePageView: View {
     let place: PlaceRef
     @ObservedObject var model: AppModel
     @ObservedObject private var store: PlaceNightsStore
+    @ObservedObject private var venues: VenueStore
     @ObservedObject private var blocks = BlockList.shared
     @StateObject private var wantToTry: WantToTryModel
     @StateObject private var lists: UserListsModel
@@ -20,6 +25,8 @@ struct PlacePageView: View {
     @State private var photos: [PlacePhoto]? = nil
     /// The nights those photos were asked for. Friends' nights can still add to them.
     @State private var askedFor: [String]? = nil
+    /// Links to the venue's own files, by their stored path. Nil until asked for.
+    @State private var venueFiles: [String: String]? = nil
     @State private var saving = false
     @State private var opened: OpenedNight? = nil
     @State private var pager: PhotoPage? = nil
@@ -27,13 +34,14 @@ struct PlacePageView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// `wantToTry` and `lists`: the screen's own, so what's saved here shows there at once. A
-    /// screen without them leaves them out. `store` is for tests and screenshots.
+    /// screen without them leaves them out. `store` and `venues` are for tests and screenshots.
     @MainActor
     init(place: PlaceRef, model: AppModel, wantToTry: WantToTryModel? = nil, lists: UserListsModel? = nil,
-         store: PlaceNightsStore? = nil) {
+         store: PlaceNightsStore? = nil, venues: VenueStore? = nil) {
         self.place = place
         _model = ObservedObject(wrappedValue: model)
         _store = ObservedObject(wrappedValue: store ?? PlaceNightsStore.shared)
+        _venues = ObservedObject(wrappedValue: venues ?? VenueStore.shared)
         _wantToTry = StateObject(wrappedValue: wantToTry ?? WantToTryModel())
         _lists = StateObject(wrappedValue: lists ?? UserListsModel())
     }
@@ -42,14 +50,16 @@ struct PlacePageView: View {
         let index = store.index(for: model, blocked: blocks.ids)
         let visits = index.visits(to: place)
         let shown = index.filled(place)
+        let venue = venues.venue(for: shown)
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.spaceXL) {
-                let state = topState(shown, visits: visits)
-                top(state, shown, type: index.type(of: place))
+                let state = topState(shown, visits: visits, venue: venue)
+                top(state, shown, type: index.type(of: place), photos: topPhotos(venue))
                 VStack(alignment: .leading, spacing: Theme.spaceXL) {
-                    heading(shown, visits: visits)
-                    if !place.isPrivate { actions(state, shown, type: index.type(of: place)) }
+                    heading(shown, visits: visits, venue: venue)
+                    if !place.isPrivate { actions(state, shown, type: index.type(of: place), venue: venue) }
                     nights(PlacePage.nights(visits))
+                    if let venue { goesWith(venue) }
                 }
                 .padding(.horizontal, Theme.pageEdge)
             }
@@ -60,17 +70,20 @@ struct PlacePageView: View {
         .navigationBarTitleDisplayMode(.inline)
         // Someone who can see a night now may not in a minute: friends' nights are asked for again.
         .task { await store.refresh(maxAge: 60) }
+        .task { if !place.isPrivate { await venues.refresh() } }
         .task { if !place.isPrivate { await wantToTry.refresh() } }
         .task { if !place.isPrivate, LaunchFlags.listsV2 { await lists.refresh() } }
         // Signed links: loads the photos, and again before the links run out.
         .signedPhotoReload(id: visits.map(\.night.id)) { await loadPhotos(visits) }
+        .signedPhotoReload(id: venue) { await loadVenueFiles(venue) }
+        .task(id: venue?.id) { if let venue { await venues.loadPairs(of: venue) } }
         .sheet(isPresented: $saving) {
             SaveToListSheet(placeName: shown.name, placeId: shown.placeId, lat: shown.latitude, lng: shown.longitude,
                             isPresented: $saving, lists: lists, wantToTry: wantToTry)
         }
         .nightSheet($opened, model: model)
         .fullScreenCover(item: $pager) { page in
-            PhotoPagerView(urls: shownPhotos.map(\.url), startIndex: page.index)
+            PhotoPagerView(urls: topPhotos(venue), startIndex: page.index)
         }
     }
 
@@ -96,6 +109,113 @@ struct PlacePageView: View {
         }
     }
 
+    // MARK: The venue
+
+    /// What the top pages through: a venue's own photos, else yours and your friends'.
+    private func topPhotos(_ venue: VenueInfo?) -> [String] {
+        Self.topPhotos(venue, files: venueFiles, guests: shownPhotos.map(\.url))
+    }
+
+    /// Never a guest's photo on a venue's page, even when the venue's own don't load.
+    static func topPhotos(_ venue: VenueInfo?, files: [String: String]?, guests: [String]) -> [String] {
+        guard let venue else { return guests }
+        return venue.photoPaths.compactMap { files?[$0] }
+    }
+
+    private func loadVenueFiles(_ venue: VenueInfo?) async {
+        guard let venue else { return }
+        let fresh = await venues.sign(venue.photoPaths + [venue.logoPath].compactMap { $0 })
+        guard !Task.isCancelled else { return }
+        venueFiles = fresh
+    }
+
+    static let logoSize: CGFloat = 52
+
+    /// Beside its name, which VoiceOver already reads.
+    @ViewBuilder
+    private func logo(_ venue: VenueInfo?) -> some View {
+        if let path = venue?.logoPath, let url = venueFiles?[path] {
+            let shape = RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous)
+            CachedImage(url: URL(string: url)) { phase in
+                if let image = phase.image {
+                    image.resizable().scaledToFill()
+                } else {
+                    Facelift.Colors.card
+                }
+            }
+            .frame(width: Self.logoSize, height: Self.logoSize)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
+            .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private func hours(_ venue: VenueInfo) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            if !venue.hours.isEmpty {
+                FaceliftSectionLabel(title: VenuePage.hoursTitle)
+                VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                    ForEach(Array(venue.hours.enumerated()), id: \.offset) { _, line in
+                        Text(line).font(Theme.body).foregroundColor(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            Text(VenuePage.sourceLine(venue))
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, Theme.spaceSM)
+    }
+
+    /// The places people go right before or after. Each opens its own page.
+    @ViewBuilder
+    private func goesWith(_ venue: VenueInfo) -> some View {
+        let pairs = venues.pairs[venue.id] ?? []
+        if !pairs.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                FaceliftSectionLabel(title: VenuePage.goesWithTitle)
+                VStack(spacing: 0) {
+                    ForEach(pairs) { pair in
+                        if pair.id != pairs.first?.id { divider }
+                        NavigationLink {
+                            PlacePageView(place: pair, model: model, wantToTry: wantToTry, lists: lists, store: store,
+                                          venues: venues)
+                        } label: { pairRow(pair) }
+                            .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, Theme.spaceXS)
+                .faceliftCard(radius: Self.radius)
+            }
+        }
+    }
+
+    private func pairRow(_ pair: PlaceRef) -> some View {
+        HStack(spacing: Theme.spaceMD) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(pair.name).font(ListsType.rowTitle).foregroundColor(Theme.text)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                if let area = pair.area {
+                    Text(area).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary).accessibilityHidden(true)
+        }
+        .padding(.vertical, Theme.spaceMD)
+        .frame(minHeight: Theme.minTarget)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Facelift.Colors.line).frame(height: 1).accessibilityHidden(true)
+    }
+
     // MARK: The top
 
     static let photoHeight: CGFloat = 320
@@ -103,7 +223,11 @@ struct PlacePageView: View {
     static let smallMapHeight: CGFloat = 140
     static let radius: CGFloat = 28
 
-    private func topState(_ shown: PlaceRef, visits: [PlaceVisit]) -> PlacePage.Top {
+    private func topState(_ shown: PlaceRef, visits: [PlaceVisit], venue: VenueInfo?) -> PlacePage.Top {
+        if venue != nil {
+            return PlacePage.top(photoCount: topPhotos(venue).count, loading: venueFiles == nil,
+                                 hasSpot: shown.coordinate != nil)
+        }
         let nightsLoading = !place.isPrivate && store.friendsLoad == .loading
         return PlacePage.top(photoCount: shownPhotos.count,
                              loading: nightsLoading || askedFor != visits.map(\.night.id),
@@ -111,12 +235,12 @@ struct PlacePageView: View {
     }
 
     @ViewBuilder
-    private func top(_ state: PlacePage.Top, _ shown: PlaceRef, type: ExplorePlaceType) -> some View {
+    private func top(_ state: PlacePage.Top, _ shown: PlaceRef, type: ExplorePlaceType, photos: [String]) -> some View {
         let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
         Group {
             switch state {
             case .photos:
-                photoPages(shownPhotos.map(\.url), type: type).frame(height: Self.photoHeight)
+                photoPages(photos, type: type).frame(height: Self.photoHeight)
             case .loading:
                 LNSkyArt(place: type, name: shown.name).frame(height: Self.mapHeight)
                     .accessibilityHidden(true)
@@ -175,7 +299,17 @@ struct PlacePageView: View {
 
     // MARK: Name
 
-    private func heading(_ shown: PlaceRef, visits: [PlaceVisit]) -> some View {
+    private func heading(_ shown: PlaceRef, visits: [PlaceVisit], venue: VenueInfo?) -> some View {
+        let layout = Self.stacks(at: typeSize)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.spaceMD))
+        return layout {
+            logo(venue)
+            names(shown, visits: visits)
+        }
+    }
+
+    private func names(_ shown: PlaceRef, visits: [PlaceVisit]) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             Text(shown.name)
                 .font(Facelift.Fonts.title).foregroundColor(Theme.text)
@@ -220,17 +354,25 @@ struct PlacePageView: View {
 
     // MARK: Save and Apple Maps
 
-    private func actions(_ state: PlacePage.Top, _ shown: PlaceRef, type: ExplorePlaceType) -> some View {
+    private func actions(_ state: PlacePage.Top, _ shown: PlaceRef, type: ExplorePlaceType, venue: VenueInfo?) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
             saveButton(shown)
             VStack(spacing: 0) {
                 if PlacePage.showsSmallMap(state, hasSpot: shown.coordinate != nil) {
                     map(shown, type: type, height: Self.smallMapHeight)
                 }
-                mapsRow(shown)
+                linkRow(PlacePage.mapsTitle, icon: "map") { openMaps(shown) }
+                    .accessibilityIdentifier("place.maps")
+                if let venue {
+                    ForEach(VenuePage.links(venue)) { link in
+                        divider.padding(.horizontal, 16)
+                        linkRow(link.title, icon: link.symbol) { openURL(link.url) }
+                    }
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
             .faceliftCard(radius: Self.radius)
+            if let venue { hours(venue) }
         }
     }
 
@@ -266,11 +408,12 @@ struct PlacePageView: View {
         .accessibilityIdentifier("place.save")
     }
 
-    private func mapsRow(_ shown: PlaceRef) -> some View {
-        Button { openMaps(shown) } label: {
+    private func linkRow(_ title: String, icon: String, open: @escaping () -> Void) -> some View {
+        Button(action: open) {
             HStack(spacing: Theme.spaceSM) {
-                Image(systemName: "map").foregroundColor(Theme.accent).accessibilityHidden(true)
-                Text(PlacePage.mapsTitle)
+                // One width, so the titles line up.
+                Image(systemName: icon).foregroundColor(Theme.accent).frame(minWidth: 24).accessibilityHidden(true)
+                Text(title)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: Theme.spaceSM)
                 Image(systemName: "arrow.up.right")
@@ -283,8 +426,7 @@ struct PlacePageView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(PlacePage.mapsTitle)
-        .accessibilityIdentifier("place.maps")
+        .accessibilityLabel(title)
     }
 
     // MARK: Nights here
@@ -299,7 +441,7 @@ struct PlacePageView: View {
                     LazyVStack(spacing: 0) {
                         ForEach(nights) { night in
                             if night.id != nights.first?.id {
-                                Rectangle().fill(Facelift.Colors.line).frame(height: 1).accessibilityHidden(true)
+                                divider
                             }
                             nightRow(night)
                         }
@@ -361,15 +503,18 @@ struct PlaceSheet: View {
     var lists: UserListsModel? = nil
     /// Tests and screenshots only.
     var placeNights: PlaceNightsStore? = nil
+    var venues: VenueStore? = nil
 
     var body: some View {
         NavigationStack {
-            PlacePageView(place: place, model: model, wantToTry: wantToTry, lists: lists, store: placeNights)
+            PlacePageView(place: place, model: model, wantToTry: wantToTry, lists: lists, store: placeNights,
+                          venues: venues)
                 .toolbar {
                     ToolbarItem(placement: .navigationBarTrailing) {
                         Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
                     }
                 }
         }
+        .closesForRanking()
     }
 }

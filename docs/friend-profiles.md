@@ -9,8 +9,8 @@ Migration: `supabase/migrations/20261208120000_friend_profiles.sql`
 ## What people see
 
 - **A friend's profile.** Tap a person's photo or name in the feed, in Find friends, in "Suggested for you", in Follow requests, or on a tag chip on a night. Their page shows name, @username, photo, bio, taste tags, a Follow button, and the nights you are allowed to see. Your own Profile tab is unchanged: it is still where you edit and change settings.
-- **Private account.** Profile → **Private account** switch. On: new followers need your OK. Off: anyone can follow you straight away, as today.
-- **Follow requests.** Profile → **Follow requests**. "Asking to follow you" has Accept and Decline. "Sent by you" has Cancel. A number on the row says how many are waiting for you.
+- **Private account.** Settings → Who can see what → **Private account** switch. On: new followers need your OK. Off: anyone can follow you straight away, as today.
+- **Follow requests.** Settings → Who can see what → **Follow requests**, and Activity. "Asking to follow you" has Accept and Decline. "Sent by you" has Cancel. A number on the row says how many are waiting for you.
 - **The Follow button has three states.** Follow → **Following** (public account) or **Requested** (private account). Tapping Requested takes the request back.
 
 ## Noah: what to run

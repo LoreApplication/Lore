@@ -190,39 +190,27 @@ public enum WhatsNewCatalog {
                 WhatsNewFeature(symbol: "pin", headline: "Keep your place",
                                 detail: "The feed stays put when you come back to it."),
             ]),
+        // Lore 1.1. Nothing here needs a database file: each works the day it ships.
+        WhatsNewRelease(
+            id: "lore-1.1",
+            version: "1.1",
+            title: "What's new in Lore",
+            subtitle: "Quicker to add a night, and better at ranking it.",
+            features: [
+                // Any reaction draws a star; which five there are to pick from waits on the server, so
+                // that isn't said.
+                WhatsNewFeature(symbol: "sparkles", headline: "Reactions are stars",
+                                detail: "React to a friend's night and your star joins its sky."),
+                WhatsNewFeature(symbol: "square.and.pencil", headline: "Add a night on one page",
+                                detail: "Its name, who was there and where you went, together. Then you rank it."),
+                WhatsNewFeature(symbol: "arrow.up.arrow.down", headline: "Rankings that feel right",
+                                detail: "Up to five face-offs, so your favorite night and bar land where they belong."),
+                WhatsNewFeature(symbol: "rectangle.stack", headline: "Lore on your Home Screen",
+                                detail: "Add the widget to see one of your best nights, and what's coming up."),
+                WhatsNewFeature(symbol: "wifi.slash", headline: "Works with no signal",
+                                detail: "Open Lore and log a night in a basement bar. It saves when you're back."),
+            ]),
     ]
-
-    /// The 1.1 popup, still being written. NOT in `releases`, so no one can be shown it: the live
-    /// rules read only `releases`. Since releases are registered, the `whats-new` screenshot screen
-    /// shows the newest one (1.0.2), not this draft.
-    ///
-    /// Its Lists highlights ("Your top 10, ranked", "Straight to the place") and its two 1.0.1
-    /// highlights shipped in 1.0.1, and 1.0.1 now has its own popup. Before 1.1 ships, rewrite this
-    /// draft around what's new in 1.1.
-    ///
-    /// To ship it, in the PR that bumps the Version to 1.1 (docs/whats-new.md, "1.1"): check that
-    /// every highlight is in that build and that the last two shipped in 1.0.1, then move it into
-    /// `releases` and change the id to "lore-1.1".
-    public static let lore11Draft = WhatsNewRelease(
-        id: "lore-1.1-draft",
-        version: "1.1",
-        title: "What's new in Lore",
-        subtitle: "A few things we built for your next night out.",
-        features: [
-            // The first two are the Lists redesign (PR #414): ship this only with it. It needs a
-            // third highlight for everyone, something new in 1.1, before it can be registered.
-            WhatsNewFeature(symbol: "list.number", headline: "Your top 10, ranked",
-                            detail: "Your top bars, restaurants and clubs on your Lists tab, with a map you can open up."),
-            WhatsNewFeature(symbol: "hand.tap", headline: "Straight to the place",
-                            detail: "On your Lists tab, tap any spot in your top 10 to open it."),
-            // Due in 1.0.1 (PR #412), so only for people who go from 1.0 straight to 1.1.
-            WhatsNewFeature(symbol: "xmark.circle", headline: "Take a stop off",
-                            detail: "Logging a night, each stop has its own X, with Undo if you slip.",
-                            onlyIfLastSeenBelow: "1.0.1"),
-            WhatsNewFeature(symbol: "person.crop.circle", headline: "Your bio, on your card",
-                            detail: "It sits under your name now, inside the color on your profile.",
-                            onlyIfLastSeenBelow: "1.0.1"),
-        ])
 
     /// A made-up release for tests. Never put it in `releases`.
     public static let sample = WhatsNewRelease(
@@ -241,9 +229,8 @@ public enum WhatsNewCatalog {
                             detail: "A new #1 night gets the moment it deserves."),
         ])
 
-    /// What the screenshot screen and a Debug preview show: the newest registered release (1.0.2
-    /// now), or `lore11Draft` if none is registered. Every highlight shows there, conditional ones too.
-    public static var preview: WhatsNewRelease { releases.last ?? lore11Draft }
+    /// What the screenshot screen and a Debug preview show: the newest registered release. Every highlight shows there, conditional ones too.
+    public static var preview: WhatsNewRelease { releases.last ?? sample }
 
     /// Copy limits, so the sheet stays short and fits at large text sizes.
     public static let featureCount = 3...5
@@ -265,9 +252,6 @@ public enum WhatsNewCatalog {
             }
             if !ids.insert(r.id).inserted { out.append("\(name): the id is used twice.") }
             if r.id == sample.id { out.append("\(name): that's the made-up test sample, not a real release.") }
-            if r.id == lore11Draft.id {
-                out.append("\(name): that's the unfinished 1.1 draft; finish it and give it the id \"lore-1.1\".")
-            }
             if let v = r.appVersion {
                 if let p = previous, v <= p {
                     out.append("\(name): version \(r.version) must be newer than the release before it (\(p)). Oldest first.")
@@ -349,16 +333,20 @@ public struct WhatsNewGate: Equatable {
     public var appActive: Bool
     /// Any sheet or cover is up (the add flow, the debrief, Settings...). Never over another one.
     public var somethingPresented: Bool
+    /// The please-update screen is up (this version is too old). It always wins.
+    public var updateRequired: Bool
 
-    public init(signedIn: Bool, onboardingDone: Bool, appActive: Bool, somethingPresented: Bool) {
+    public init(signedIn: Bool, onboardingDone: Bool, appActive: Bool, somethingPresented: Bool,
+                updateRequired: Bool = false) {
         self.signedIn = signedIn
         self.onboardingDone = onboardingDone
         self.appActive = appActive
         self.somethingPresented = somethingPresented
+        self.updateRequired = updateRequired
     }
 
     /// True when the popup may be presented now.
-    public var isOpen: Bool { signedIn && onboardingDone && appActive && !somethingPresented }
+    public var isOpen: Bool { signedIn && onboardingDone && appActive && !somethingPresented && !updateRequired }
 }
 
 /// What to do about What's New right now.

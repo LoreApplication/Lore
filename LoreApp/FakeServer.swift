@@ -195,10 +195,13 @@ enum FakeServer {
     }
 
     private static func clearLocalFiles() {
+        // The same phone opened again: what Lore keeps for opening offline stays (OfflineOpenTests).
+        let keepsPhone = ProcessInfo.processInfo.environment["LORE_FAKE_KEEP_PHONE"] == "1"
         let fm = FileManager.default
         for dir in [fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
                     fm.urls(for: .cachesDirectory, in: .userDomainMask).first].compactMap({ $0 }) {
-            for item in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] {
+            for item in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+            where !(keepsPhone && ["SavedCopies", "LorePhotos", "NightOutbox"].contains(item.lastPathComponent)) {
                 try? fm.removeItem(at: item)
             }
         }
@@ -533,6 +536,14 @@ final class FakeStore {
             if method == "PUT", let password = str(json["password"]) {
                 if let i = authUsers.firstIndex(where: { $0.id == me }) { authUsers[i].password = password }
             }
+            // A new email waits for its link, which nobody opens here.
+            if method == "PUT", let email = str(json["email"])?.lowercased(), email != user.email {
+                if authUsers.contains(where: { $0.email == email }) {
+                    return .authError(422, "email_exists", "A user with this email address has already been registered")
+                }
+                return .json(200, ["id": user.id, "email": user.email, "new_email": email,
+                                   "email_change_sent_at": Self.now()])
+            }
             return .json(200, ["id": user.id, "email": user.email])
         case "logout":
             return .empty(204)
@@ -642,7 +653,7 @@ final class FakeStore {
         "nights": ["id", "user_id", "title", "person", "date", "score", "created_at", "bucket", "rank_index",
                    "tagged_from_night_id", "visibility", "card_url"],
         "stops": ["id", "night_id", "name", "category", "subtype", "area", "highlight", "sort_order",
-                  "time_minutes", "latitude", "longitude", "bucket", "category_rank", "created_at"],
+                  "time_minutes", "left_minutes", "latitude", "longitude", "bucket", "category_rank", "created_at"],
         "night_photos": ["id", "night_id", "user_id", "url", "stop_id", "created_at"],
         "night_tags": ["id", "night_id", "tagged_user_id", "tagged_by", "stop_id", "created_at"],
         "follows": ["follower_id", "following_id", "created_at"],
@@ -1293,7 +1304,18 @@ final class FakeStore {
         case "redeem_invite":
             guard let me else { return .error(401, "42501", "Not signed in") }
             guard let inviterId = inviter(forCode: str(args["code"])) else { return .json(200, false) }
-            if inviterId != me, !follows(me, inviterId) {
+            // 20261228200000_invite_private_accounts.sql: a private account is asked; a block, neither.
+            if inviterId == me || follows(me, inviterId) || blocked(by: me, of: inviterId) || blocked(by: inviterId, of: me) {
+                return .json(200, true)
+            }
+            if isPrivateAccount(inviterId) {
+                if !(tables["follow_requests"] ?? []).contains(where: {
+                    sameId(str($0["requester_id"]), me) && sameId(str($0["target_id"]), inviterId)
+                }) {
+                    tables["follow_requests", default: []].append(["requester_id": me, "target_id": inviterId,
+                                                                   "created_at": Self.now()])
+                }
+            } else {
                 tables["follows", default: []].append(["follower_id": me, "following_id": inviterId,
                                                        "created_at": Self.now()])
             }
@@ -1353,6 +1375,22 @@ final class FakeStore {
                 !(sameId(str($0["requester_id"]), who) && sameId(str($0["target_id"]), me))
             }
             return .json(200, had)
+        case "my_username", "change_username":
+            guard let me, let i = (tables["users"] ?? []).firstIndex(where: { sameId(str($0["id"]), me) }) else {
+                return .error(401, "42501", "Not signed in.")
+            }
+            let current = str(tables["users"]?[i]["username"]) ?? ""
+            guard name == "change_username" else {
+                return .json(200, ["username": current, "changes_left": 2, "next_change_at": NSNull()] as [String: Any])
+            }
+            let wanted = (str(args["p_username"]) ?? "").lowercased()
+            if wanted == current { return .json(200, "saved") }
+            if FirstRunHandle.slug(wanted) != wanted || wanted.count < FirstRunHandle.minLength { return .json(200, "invalid") }
+            if (tables["users"] ?? []).contains(where: { str($0["username"])?.lowercased() == wanted }) { return .json(200, "taken") }
+            tables["users"]?[i]["username"] = wanted
+            return .json(200, "saved")
+        case "profile_for_old_username":
+            return .json(200, [Any]())
         case "my_phone", "set_my_phone":
             guard let me, let i = (tables["users"] ?? []).firstIndex(where: { sameId(str($0["id"]), me) }) else {
                 return .error(401, "42501", "Not signed in.")
@@ -1365,6 +1403,16 @@ final class FakeStore {
             if taken { return .json(200, "taken") }
             tables["users"]?[i]["phone"] = number.map { $0 as Any } ?? NSNull()
             return .json(200, "saved")
+        case "ambassador_status":
+            guard let me, let id = str(args["p_user"]), !blocked(by: id, of: me) else { return .json(200, [Any]()) }
+            let row = (tables["ambassadors"] ?? []).first { sameId(str($0["user_id"]), id) }
+            let due: Any = sameId(id, me) ? (row != nil && !bool(row?["welcomed"])) : NSNull()
+            return .json(200, [["ambassador": row != nil, "welcome_due": due] as [String: Any]])
+        case "ambassador_welcomed":
+            if let i = (tables["ambassadors"] ?? []).firstIndex(where: { sameId(str($0["user_id"]), me) }) {
+                tables["ambassadors"]?[i]["welcomed"] = true
+            }
+            return .json(204, NSNull())
         case "set_account_private":
             guard let me else { return .error(401, "42501", "Not signed in") }
             let on = bool(args["p_private"])

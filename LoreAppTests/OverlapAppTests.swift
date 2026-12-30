@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 import LoreCore
 @testable import LoreApp
@@ -26,23 +27,40 @@ final class OverlapAppTests: XCTestCase {
     }
 
     func testTheDefaultsFollowTheFlag() {
-        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: false), .addToMyNight)
-        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: true), .compare)
         XCTAssertTrue(OverlapUI.offersNewGroup(stopCount: 4))
         XCTAssertTrue(OverlapUI.showsSharedSection(OverlapDemo.diverging.display(for: me)))
         XCTAssertTrue(OverlapUI.showsMorningSuggestions())
         XCTAssertTrue(OverlapUI.showsAutoLinkSetting())
-        XCTAssertEqual(OverlapUI.claimedNightMessage(), "It's in your feed. Add your side when you're ready.")
+        XCTAssertEqual(OverlapUI.claimedNightMessage, "It's in your feed. Add your side when you're ready.")
         XCTAssertTrue(AppModel().overlapLinkingOn)
     }
 
     // MARK: Flag off: the old views
 
-    func testFlagOffKeepsRankItTooOnTheFeedCard() {
-        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: false, flag: false), .rankItToo)
-        XCTAssertEqual(OverlapUI.title(.rankItToo), "You were there. Rank it too →")
-        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: true, flag: false), .compare)
-        XCTAssertEqual(OverlapUI.title(.compare), "Compare your ranks →")
+    /// One button (Noah, Dec 29 2026). It ranks the night as yours, unless you have a night of your own that
+    /// date: then its stops go on that one, so nobody ends up with two nights on one date.
+    func testIWasThereGoesWhereItShould() {
+        XCTAssertEqual(OverlapUI.title(ranked: false), "I was there")
+        XCTAssertEqual(OverlapUI.title(ranked: true), "Compare your ranks")
+        var db = AppDatabase()
+        XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: "2026-12-19", in: db), .rank)
+        db.evenings["mine"] = Evening(id: "mine", title: "Dante", person: "", date: "2026-12-19", stopIds: [])
+        XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: "2026-12-19", in: db), .addToMyNight)
+        XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: "2026-12-18", in: db), .rank)
+        XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: nil, in: db), .rank)
+        XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: "2026-12-19", in: db, flag: false), .rank)
+    }
+
+    /// Tagged at some of the stops, only those are ranked as yours. All of them when nobody can say.
+    func testOnlyTheStopsYouWereAtAreYours() {
+        func stop(_ name: String) -> FeedStop { FeedStop(name: name, category: .drinks, subtype: nil, highlight: false, repeatCount: 1) }
+        let night = OverlapDemo.diverging.display(for: me)
+        let all = night.stops.map { stop($0.name) }
+        let mine = night.stops.filter { $0.peopleIds.contains(me) }.map(\.name)
+        XCTAssertLessThan(mine.count, all.count, "the demo night splits up")
+        XCTAssertEqual(OverlapUI.stopsIWasAt(all, in: night).map(\.name), mine)
+        XCTAssertEqual(OverlapUI.stopsIWasAt(all, in: nil).count, all.count)
+        XCTAssertEqual(OverlapUI.stopsIWasAt([stop("Smalls")], in: night).map(\.name), ["Smalls"])
     }
 
     func testFlagOffShowsNoNewGroupSharedSectionOrSuggestions() {
@@ -51,13 +69,9 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertTrue(display.hasLinkedFriends)
         XCTAssertFalse(OverlapUI.showsSharedSection(display, flag: false), "the night page stays as it is")
         XCTAssertFalse(OverlapUI.showsMorningSuggestions(flag: false))
-        XCTAssertEqual(OverlapUI.claimedNightMessage(flag: false), "It's in your feed. Rank it too when you're ready.")
     }
 
     func testFlagOnUsesTheNewViews() {
-        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: false, flag: true), .addToMyNight)
-        XCTAssertEqual(OverlapUI.title(.addToMyNight), "You were there. Add your side →")
-        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: true, flag: true), .compare)
         XCTAssertTrue(OverlapUI.offersNewGroup(stopCount: 2, flag: true))
         XCTAssertFalse(OverlapUI.offersNewGroup(stopCount: 1, flag: true), "one stop has nothing to split")
         XCTAssertTrue(OverlapUI.showsSharedSection(OverlapDemo.diverging.display(for: me), flag: true))
@@ -395,6 +409,9 @@ final class OverlapAppTests: XCTestCase {
                        ["You, number 2 of 24 nights", "Sam, number 1 of 31 nights", "Ben, ranked",
                         "Maya, number 4 of 9 nights"])
         XCTAssertEqual(overlapRankAccessibility(OverlapPerson(id: "m", name: "Mom")), "Mom, not ranked yet")
+        XCTAssertEqual(overlapRankAccessibility(OverlapPerson(id: "one", name: "Sam",
+                                                              rankPosition: 1, rankedNightCount: 1)),
+                       "Sam, number 1 of 1 night")
     }
 
     // MARK: Morning suggestions
@@ -1153,5 +1170,37 @@ final class OverlapAppTests: XCTestCase {
         let off = morning(service, seen: freshSeen())
         await off.load(myNightId: "m", myStopNames: ["Pacha"], meId: me, autoLink: false, flag: true)
         XCTAssertEqual(off.suggestions.map(\.text), ["Sam logged Pacha. You too?"])
+    }
+
+    // MARK: "I was there" from a night opened over a sheet
+
+    private final class SheetBox: ObservableObject { @Published var shown = true }
+
+    private struct SheetHost: View {
+        @ObservedObject var box: SheetBox
+        var body: some View {
+            Color.clear.sheet(isPresented: $box.shown) { Text("Sam's profile").closesForRanking() }
+        }
+    }
+
+    /// Regression: from a night opened in Sam's profile, on a place or in a list, the button closed the night
+    /// and then nothing came up: ranking can't be presented over the sheet that was still there.
+    func testASheetClosesWhenRankingIsAskedFor() throws {
+        let box = SheetBox()
+        defer { RankTooRouter.shared.request = nil }
+        try ScreenElements.onScreen(SheetHost(box: box)) { view in
+            func spin(until done: () -> Bool) {
+                let end = Date().addingTimeInterval(5)
+                while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+            }
+            let root = try XCTUnwrap(view.window?.rootViewController)
+            spin { root.presentedViewController?.isBeingPresented == false }
+            XCTAssertNotNil(root.presentedViewController, "the sheet is up")
+            XCTAssertTrue(box.shown)
+            RankTooRouter.shared.request = AddedNightShots.demo.rankPost
+            spin { !box.shown && root.presentedViewController == nil }
+            XCTAssertFalse(box.shown)
+            XCTAssertNil(root.presentedViewController)
+        }
     }
 }

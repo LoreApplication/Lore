@@ -90,21 +90,33 @@ final class NightPrivacyTests: XCTestCase {
 
     func testGoingPrivateSaysWhoItTouches() {
         func say(_ facts: OnlyMeFacts) -> String { OnlyMeCopy.message(toOnlyMe: true, facts: facts) }
-        XCTAssertEqual(say(OnlyMeFacts(tagged: [])), "Nobody else will see this night.")
+        // A link is a copy: one already sent keeps what it has (docs/night-link.md).
+        let links = " A link you've already sent may still show its name and places."
+        XCTAssertEqual(say(OnlyMeFacts(tagged: [])), "Nobody else will see this night." + links)
         XCTAssertEqual(say(OnlyMeFacts(tagged: ["Sam"])),
-                       "Nobody else will see this night. Sam is tagged and won't see it either.")
+                       "Nobody else will see this night. Sam is tagged and won't see it either." + links)
         XCTAssertEqual(say(OnlyMeFacts(tagged: ["Sam", "Ava"], friendsAddedTakes: true, friendsAddedPhotos: true)),
                        "Nobody else will see this night. Sam and Ava are tagged and won't see it either. "
-                       + "The takes and photos friends added stay on it, and come back if you share it again.")
+                       + "The takes and photos friends added stay on it, and come back if you share it again." + links)
         // Offline, nobody is left out by being unknown.
-        XCTAssertEqual(say(OnlyMeFacts()), "Nobody else will see this night. Friends tagged on it won't either.")
+        XCTAssertEqual(say(OnlyMeFacts()), "Nobody else will see this night. Friends tagged on it won't either." + links)
     }
 
     func testGoingSharedSaysWhoWillSeeIt() {
-        func say(_ facts: OnlyMeFacts) -> String { OnlyMeCopy.message(toOnlyMe: false, facts: facts) }
-        XCTAssertEqual(say(OnlyMeFacts(tagged: [])), "The people who follow you will see it.")
-        XCTAssertEqual(say(OnlyMeFacts()), "The people who follow you will see it, and anyone tagged on it.")
-        XCTAssertEqual(say(OnlyMeFacts(tagged: ["Sam", "Ava", "Jo", "Kai"])),
+        func say(_ tagged: [String]?, _ isPrivateAccount: Bool?) -> String {
+            OnlyMeCopy.message(toOnlyMe: false, facts: OnlyMeFacts(tagged: tagged, isPrivateAccount: isPrivateAccount))
+        }
+        XCTAssertEqual(say([], false), "The people who follow you will see it.")
+        XCTAssertEqual(say(nil, false), "The people who follow you will see it, and anyone tagged on it.")
+        XCTAssertEqual(say(["Sam", "Ava", "Jo", "Kai"], false),
                        "The people who follow you will see it, and so will Sam, Ava and 2 more, tagged on it.")
+        // Private, or not known: being tagged isn't enough.
+        for account in [true, nil] as [Bool?] {
+            XCTAssertEqual(say([], account), "The people who follow you will see it.")
+            for tagged in [["Sam"], nil] as [[String]?] {
+                XCTAssertEqual(say(tagged, account),
+                               "The people who follow you will see it. Friends tagged on it will too, if they follow you.")
+            }
+        }
     }
 }

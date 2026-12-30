@@ -9,6 +9,9 @@ struct YearInReviewView: View {
     @Binding var isPresented: Bool
     /// Nil until a year is picked, so the default can follow the data as it loads.
     @State private var pickedYear: Int? = nil
+    /// Who was on the year's nights, for "you and your people". Nothing shows until it's here.
+    @State private var people = YearPeople()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let calendar = gregorianCalendar()
@@ -29,7 +32,7 @@ struct YearInReviewView: View {
                                 .font(Theme.score)
                                 .foregroundColor(Theme.text)
                             if history.isFirstLoad && hasNights {
-                                LoreSpinner().scaleEffect(0.7)
+                                ProgressView().scaleEffect(0.7)
                             }
                         }
                         Text(isCurrent ? "Every night you've logged this year, so far."
@@ -50,7 +53,14 @@ struct YearInReviewView: View {
                     }
 
                     if hasNights {
-                        YearReviewContent(review: review, calendar: calendar, showScores: model.nightScoresVisible)
+                        YearReviewContent(review: review, calendar: calendar, showScores: model.nightScoresVisible,
+                                          awardNights: people.awardNights(review.stats.nights, local: model.db.nightTags,
+                                                                          hidesSharing: OwnNightVisibility.shared.hidesSharing))
+                            .task(id: review.stats.nights.map(\.nightId)) {
+                                let found = await YearPeople.load(review.stats.nights, local: model.db.nightTags)
+                                guard let found, !Task.isCancelled else { return }
+                                withAnimation(MotionEnv.still || reduceMotion ? nil : .easeOut(duration: 0.25)) { people = found }
+                            }
                     } else if history.isFirstLoad {
                         ScreenLoading(screen: .nights, padding: 50)
                     } else {
@@ -102,6 +112,8 @@ struct YearReviewContent: View {
     let review: YearReview
     let calendar: Calendar
     let showScores: Bool
+    /// The year's nights with the friends on them, for "you and your people".
+    var awardNights: [AwardNight] = []
 
     /// The streak tile (flame icon): longest run of weeks with a night out this year.
     static let streakTileLabel = "Longest weekly streak"
@@ -154,6 +166,8 @@ struct YearReviewContent: View {
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
             }
         }
+
+        YearAwardsSection(year: review.year, nights: awardNights)
 
         if st.scoredCount > 0 {
             section("HOW THE NIGHTS LANDED") {
@@ -222,6 +236,196 @@ struct YearReviewContent: View {
         return items
     }
 }
+
+// MARK: - You and your people
+
+/// Who was on your nights, and which of them you follow.
+struct YearPeople {
+    var tags: [String: [NightTag]] = [:]
+    var following: Set<String> = []
+
+    /// Nil when it couldn't be read: what was showing stays.
+    static func load(_ nights: [StatNight], local: [String: [NightTag]]) async -> YearPeople? {
+        let api = SupabaseAPI.shared
+        guard api.isLoggedIn, let found = try? await api.fetchNightTags(nightIds: nights.map(\.nightId)) else { return nil }
+        let tags = Dictionary(found.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: +)
+        let all = nights.flatMap { (tags[$0.nightId.lowercased()] ?? []) + (local[$0.nightId] ?? []) }
+        guard let following = try? await api.followingAmong(Array(Set(all.map { $0.friend.id.lowercased() }))) else { return nil }
+        return YearPeople(tags: tags, following: Set(following.map { $0.lowercased() }))
+    }
+
+    /// The nights as `FriendAwards` reads them: only friends you follow, each at the stops they were at.
+    func awardNights(_ nights: [StatNight], local: [String: [NightTag]], hidesSharing: (String?) -> Bool) -> [AwardNight] {
+        guard !following.isEmpty else { return [] }
+        return nights.map { night in
+            let on = (tags[night.nightId.lowercased()] ?? []) + (local[night.nightId] ?? [])
+            var seen = Set<String>()
+            let friends = on.map(\.friend).filter { friend in
+                let id = friend.id.lowercased()
+                return following.contains(id) && !SupabaseAPI.shared.isBlocked(id) && seen.insert(id).inserted
+            }
+            return AwardNight(
+                title: night.title, date: night.date, score: night.score,
+                isLoved: night.score.map { bandForScore($0).key == .loved } ?? false,
+                isOnlyMe: night.isOnlyMe || hidesSharing(night.nightId),
+                stops: night.stops.map {
+                    AwardStop(id: $0.id, name: $0.name, isBar: $0.category == .drinks || $0.category == .club,
+                              isPrivate: PrivatePlace.isPrivate(subtype: $0.subtype), minutes: $0.timeMinutes)
+                },
+                people: friends.map { friend in
+                    // Tagged at some stops: at only those (`peopleAtStop`).
+                    let at = Set(on.filter { $0.friend.id.lowercased() == friend.id.lowercased() }.compactMap(\.stopId))
+                    return AwardPerson(id: friend.id, name: inviteFirstName(friend.shownName), stopIds: at.isEmpty ? nil : at)
+                })
+        }
+    }
+}
+
+/// Up to three lines about you and the friends you went out with most, on the night sky, and Share
+/// under them. Not there at all when no line has enough behind it.
+struct YearAwardsSection: View {
+    let year: Int
+    let nights: [AwardNight]
+    /// Set by Share; presents the share sheet with the picture.
+    @State private var sharing: SharedImage? = nil
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let awards = FriendAwards.awards(nights)
+        let shared = FriendAwards.shareable(nights)
+        if !awards.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                YearAwardsCard(title: FriendAwards.title, awards: awards)
+                if !shared.isEmpty {
+                    TextLinkButton(title: "Share") {
+                        FaceliftHaptics.answer()
+                        sharing = SharedImage(Self.shareImage(year: year, awards: shared, colorScheme: colorScheme,
+                                                              scale: displayScale))
+                    }
+                    .padding(.horizontal, Theme.spaceXS)
+                    .accessibilityIdentifier("year.awards.share")
+                }
+            }
+            .shareSheet($sharing)
+            .transition(.opacity)
+        }
+    }
+
+    /// The picture Share sends, made as the weekly recap's is.
+    @MainActor
+    static func shareImage(year: Int, awards: [FriendAward], colorScheme: ColorScheme, scale: CGFloat) -> UIImage? {
+        let renderer = ImageRenderer(content: shareContent(year: year, awards: awards, colorScheme: colorScheme))
+        renderer.scale = scale
+        return renderer.uiImage
+    }
+
+    static func shareContent(year: Int, awards: [FriendAward], colorScheme: ColorScheme) -> some View {
+        YearAwardsCard(title: FriendAwards.shareTitle(year: year), awards: awards, signed: true)
+            .frame(width: WeeklyRecapView.shareCardWidth)
+            .padding(Theme.spaceXL)
+            .background(Theme.background)
+            .environment(\.colorScheme, colorScheme)
+    }
+}
+
+/// The lines on Lore's calm sky, the same dark night in light and dark mode.
+struct YearAwardsCard: View {
+    let title: String
+    let awards: [FriendAward]
+    /// The shared picture has Lore's name at its foot.
+    var signed = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: CGFloat(NightSkyV4Layout.cardSkyRadius), style: .continuous)
+        NightSkyPanel(sky: .calm, slot: NightSkySlot(x: 0.5, y: 70, xIsFraction: true)) {
+            VStack(alignment: .leading, spacing: Theme.spaceXL) {
+                mono(title, size: NightSkyV4Layout.dateSize)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(awards) { row($0) }
+                if signed {
+                    Text("Lore").font(NightSkyType.title(20)).foregroundColor(skyInk(NightSkyInk.title)).onNightSky()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
+        }
+        .clipShape(shape)
+        .shadow(color: NightSkyType.blockShadow(dark: scheme == .dark), radius: 9, x: 0, y: 6)
+    }
+
+    private func row(_ award: FriendAward) -> some View {
+        let size = Theme.scaledSize(CGFloat(NightSkyV4Layout.cardTitleSize), relativeTo: .title1, at: typeSize)
+        return VStack(alignment: .leading, spacing: 3) {
+            mono(award.label.lowercased(), size: NightSkyV4Layout.dateSize)
+            Text(award.value)
+                .font(NightSkyType.title(size))
+                .tracking(-size * 0.02)
+                .foregroundColor(skyInk(NightSkyInk.title))
+                .fixedSize(horizontal: false, vertical: true)
+                .onNightSky(lineHeight: NightSkyType.titleLineHeight(size))
+            Text(award.detail)
+                .font(.system(size: Theme.scaledSize(CGFloat(NightSkyV4Layout.peopleSize), relativeTo: .subheadline, at: typeSize)))
+                .foregroundColor(skyInk(NightSkyInk.with))
+                .fixedSize(horizontal: false, vertical: true)
+                .onNightSky()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(award.spoken)
+    }
+
+    private func mono(_ text: String, size: Double) -> some View {
+        Text(text)
+            .font(NightSkyType.mono(Theme.scaledSize(CGFloat(size), relativeTo: .caption1, at: typeSize)))
+            .foregroundColor(skyInk(NightSkyInk.date))
+            .fixedSize(horizontal: false, vertical: true)
+            .onNightSky()
+    }
+}
+
+#if DEBUG
+/// `year-awards`: a full year's three lines. `year-awards-few`: someone with two nights, who has one.
+/// `year-awards-image`: the picture Share sends. Each also `-dark`. Made-up nights, no network.
+struct YearAwardsShot: View {
+    static let screens = ["year-awards", "year-awards-dark", "year-awards-few", "year-awards-few-dark",
+                          "year-awards-image", "year-awards-image-dark"]
+    let name: String
+
+    static func nights(few: Bool) -> [AwardNight] {
+        let sam = AwardPerson(id: "sam", name: "Sam"), ava = AwardPerson(id: "ava", name: "Ava")
+        func stop(_ name: String, _ minutes: Int) -> AwardStop {
+            AwardStop(id: name, name: name, isBar: true, minutes: minutes)
+        }
+        let late = AwardNight(title: "WV Holiday Bar Crawl", date: "2026-12-19", score: 9.6, isLoved: true,
+                              stops: [stop("Dante", 21 * 60), stop("Employees Only", 3 * 60 + 40)], people: [ava])
+        if few {
+            return [late, AwardNight(title: "Dinner at Dante", date: "2026-12-04", score: 8, isLoved: true,
+                                     stops: [stop("Dante", 20 * 60)], people: [sam])]
+        }
+        return [late] + (1...6).map {
+            AwardNight(title: "Smalls again", date: "2026-0\($0)-14", score: 8, isLoved: true,
+                       stops: [stop("Smalls", 22 * 60)], people: [sam])
+        }
+    }
+
+    var body: some View {
+        let dark = name.hasSuffix("-dark")
+        let nights = Self.nights(few: name.contains("-few"))
+        ScrollView {
+            if name.contains("-image") {
+                YearAwardsSection.shareContent(year: 2026, awards: FriendAwards.shareable(nights),
+                                               colorScheme: dark ? .dark : .light)
+            } else {
+                YearAwardsSection(year: 2026, nights: nights).padding(18)
+            }
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .preferredColorScheme(dark ? .dark : .light)
+    }
+}
+#endif
 
 // MARK: - Pieces
 

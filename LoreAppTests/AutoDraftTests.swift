@@ -466,20 +466,19 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertFalse(draft.opening)
     }
 
-    /// Regression (#412 review): Only me turned on on the morning draft counted as Lore's, so
-    /// changing the date in the log turned it off and a private night could be saved shared.
-    func testOnlyMeYouSetStaysWhenTheDateChanges() async throws {
+    /// Regression (#412 review): Only me turned on, or a name typed, on the morning draft counted as
+    /// Lore's, so changing the date in the log turned one off and cleared the other.
+    func testTheNameAndOnlyMeYouSetStayWhenTheDateChanges() async throws {
         let draft = model(sources())
         await draft.build()
+        draft.title = "Maya's birthday"
         draft.onlyMe = true
         let made = await draft.makeFlow()
         let flow = try XCTUnwrap(made)
-        XCTAssertTrue(flow.onlyMe)
-        XCTAssertTrue(LogDateChange.onlyMe(flow.onlyMe, from: flow.filled, on: "2026-12-05"),
-                      "a night kept to yourself would be shared")
+        XCTAssertEqual(LogDateChange.title(flow.title, from: flow.filled, on: "2026-12-05"), "Maya's birthday")
+        XCTAssertTrue(LogDateChange.onlyMe(flow.onlyMe, from: flow.filled, on: "2026-12-05"))
 
-        // Lore never turns Only me on by itself. An unnamed night still drops its made-up name
-        // with the date; Only me stays.
+        // The name Lore made up still goes with its night. Only me doesn't.
         let unnamed = model(sources())
         await unnamed.build()
         unnamed.onlyMe = true
@@ -487,8 +486,27 @@ final class AutoDraftTests: XCTestCase {
         let auto = try XCTUnwrap(second)
         XCTAssertEqual(auto.title, "Le Bain, then Pacha")
         XCTAssertEqual(LogDateChange.title(auto.title, from: auto.filled, on: "2026-12-05"), "")
-        XCTAssertTrue(LogDateChange.onlyMe(auto.onlyMe, from: auto.filled, on: "2026-12-05"),
-                      "a night kept to yourself would be shared")
+        XCTAssertTrue(LogDateChange.onlyMe(auto.onlyMe, from: auto.filled, on: "2026-12-05"))
+    }
+
+    /// Regression (#412 review): a stop answered Yes, changed or moved on the morning draft still
+    /// counted as Lore's, so changing the date in the log took it off.
+    func testStopsYouAnsweredForStayWhenTheDateChanges() async throws {
+        func staying(_ edit: (AutoDraftModel) -> Void) async throws -> [String] {
+            let draft = model(sources())
+            await draft.build()
+            edit(draft)
+            let made = await draft.makeFlow()
+            return try XCTUnwrap(made).stops.filter { LogDateChange.stays($0.fill, on: "2026-12-05") }.map(\.name)
+        }
+        let untouched = try await staying { _ in }
+        XCTAssertEqual(untouched, [], "Lore's own stops leave with their night")
+        let yes = try await staying { $0.answer("draft-0", wasThere: true) }
+        XCTAssertEqual(yes, ["The Standard Grill"])
+        let changed = try await staying { $0.change("draft-1", to: $0.stops[1].alternatives[0]) }
+        XCTAssertEqual(changed, ["The Standard, High Line"])
+        let moved = try await staying { $0.setTime("draft-2", 2 * 60) }
+        XCTAssertEqual(moved, ["Pacha"])
     }
 
     func testNothingLeftMeansNoFlow() async {

@@ -22,6 +22,8 @@ class SimTestCase: XCTestCase {
     /// The fake server keeps its tables between this test's launches (`LORE_FAKE_STATE_FILE`),
     /// so one launch can be the inviter's phone and the next a friend's fresh install.
     var keepsServerState = false
+    /// The next launch is the same phone opened again: what Lore keeps for opening offline stays.
+    var keepsPhone = false
     private(set) var outDir = URL(fileURLWithPath: NSTemporaryDirectory())
     private(set) var controlDir = URL(fileURLWithPath: NSTemporaryDirectory())
     private var shotCount = 0
@@ -109,6 +111,7 @@ class SimTestCase: XCTestCase {
         if keepsServerState {
             app.launchEnvironment["LORE_FAKE_STATE_FILE"] = controlDir.appendingPathComponent("server-state.json").path
         }
+        if keepsPhone { app.launchEnvironment["LORE_FAKE_KEEP_PHONE"] = "1" }
         forgetPermissionsIfDenying()
         app.launch()
         log("launch scenario=\(scenario) args=\(app.launchArguments.joined(separator: " "))")
@@ -265,7 +268,7 @@ class SimTestCase: XCTestCase {
 
     // MARK: First run
 
-    /// Steps 2 to 6 for a new account: Make it yours, the photo scan, and each permission, however
+    /// Steps 2 to 6 for a new account: Make it yours, the photo scan, who can follow you, and each permission, however
     /// iOS answers. There's no way to close or skip them, so this walks every one to the tabs, or to
     /// `ending` when first run opens something over them (New Year's Eve, January 1 to 7).
     func walkFirstRun(shots: String, ending: XCUIElement? = nil) {
@@ -280,6 +283,9 @@ class SimTestCase: XCTestCase {
             if ending == nil, button("tab.feed").exists, button("tab.feed").isHittable { return }
             if let next = steps.map({ button($0) }).first(where: isThereAndEnabled) {
                 tap(next, "a first-run step")
+            } else if button("firstRun.anyone").exists {
+                // "Who can follow you?": Anyone is picked already; Continue can take a moment to enable.
+                log("waiting on Who can follow you?")
             }
             Thread.sleep(forTimeInterval: 0.6)
         }
@@ -302,16 +308,21 @@ class SimTestCase: XCTestCase {
         app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", text, text)).firstMatch
     }
 
-    /// Reactions (faces and words, Dec 19 2026, in place of the heart): opens the top card's
-    /// react button, picks `word`, and waits for the card to say it's yours. Fails if the save
+    /// Reactions: opens the top card's react button, picks a star by its spoken name, and waits for the card to say it's yours. Fails if the save
     /// didn't stick ("Couldn't save your reaction").
-    enum ReactionWord: String { case legendary = "Legendary", next = "Take me next time" }
+    enum Star: String { case supernova = "Supernova" }
 
-    func react(_ word: ReactionWord, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
-        tap(button("feed.react"), what, file: file, line: line)
-        tap(app.buttons[word.rawValue].firstMatch, word.rawValue, file: file, line: line)
+    func react(_ star: Star, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        // Monday to Wednesday the weekend recap leads. At large text it fills the screen, and the
+        // lazy feed hasn't built the first card's react button yet.
+        let reactButton = button("feed.react")
+        if !reactButton.exists || !reactButton.isHittable {
+            scrollTo(reactButton, "the first card's reactions", swipes: 30, file: file, line: line)
+        }
+        tap(reactButton, what, file: file, line: line)
+        tap(app.buttons[star.rawValue].firstMatch, star.rawValue, file: file, line: line)
         _ = wait(app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "feed.react",
-                                              "Your reaction: \(word.rawValue)")).firstMatch,
+                                              "Your reaction: \(star.rawValue)")).firstMatch,
              "the reaction to stick", file: file, line: line)
         XCTAssertFalse(text(containing: "Couldn't save your reaction").exists, "the reaction saved", file: file, line: line)
     }
@@ -480,6 +491,10 @@ class SimTestCase: XCTestCase {
             }
         }
         if let root = try? app.snapshot() { walk(root) }
+        // The slim profile card sits over the top of the page: a drag that starts on it goes
+        // back to the top and never moves the tabs.
+        let pin = app.buttons["profile.header.pinned"]
+        if pin.exists { top = max(top, pin.frame.maxY + 8) }
         return (CGRect(x: 0, y: top, width: screen.width, height: max(0, bottom - top)), keyboardUp, fields)
     }
 
@@ -596,16 +611,37 @@ class SimTestCase: XCTestCase {
     /// would close it).
     func scrollToProfileNightsTab() {
         let nights = button("Nights")
-        for _ in 0..<12 {
-            if nights.isHittable { return }
-            let frame = nights.frame
-            if frame.midY > app.frame.midY {
+        for _ in 0..<16 {
+            if nightsTabIsTappable(nights) { return }
+            let frame = nights.exists ? nights.frame : .zero
+            if !nights.exists || frame.isEmpty || frame.midY > app.frame.midY {
                 app.swipeUp(velocity: .slow)
             } else {
-                // Fast while it's far off the top; slow once close, so it isn't thrown past.
-                app.swipeDown(velocity: frame.maxY < app.frame.minY ? .fast : .slow)
+                // Under the slim card, or just above the fold: pull the page down from the
+                // middle, clear of the card (a drag that starts on the card only taps it).
+                pullProfilePageDown()
             }
         }
+    }
+
+    /// Nights is on screen, hittable, and not under the slim profile card.
+    private func nightsTabIsTappable(_ nights: XCUIElement) -> Bool {
+        guard nights.exists, nights.isHittable else { return false }
+        let pin = app.buttons["profile.header.pinned"]
+        guard pin.exists else { return true }
+        return nights.frame.minY >= pin.frame.maxY - 1
+    }
+
+    /// Scrolls Profile back up a little, from below the slim header card.
+    private func pullProfilePageDown() {
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let midX = app.frame.midX
+        let from = app.frame.height * 0.48
+        let to = min(app.frame.height * 0.72, from + 160)
+        origin.withOffset(CGVector(dx: midX, dy: from))
+            .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: midX, dy: to)),
+                   withVelocity: .slow, thenHoldForDuration: 0.25)
+        log("pulled Profile down so Nights clears the slim header")
     }
 
     /// From Profile: opens Edit night on the night titled `title`. The #1 night is the card at the
@@ -668,10 +704,10 @@ class SimTestCase: XCTestCase {
 
     /// Adds a typed stop on New night out.
     func addStop(_ name: String) {
-        // Log a night v2: the search is in "Add a stop".
+        // Log a night v2: the search is in "Add a place".
         if !exists(fieldIfThere("log.stopSearch"), within: 2) {
             dismissKeyboard()
-            tap(wait(button("log.addAStop"), "Add a stop"), "Add a stop")
+            tap(wait(button("log.addAStop"), "Add a place"), "Add a place")
         }
         let search = field("log.stopSearch")
         type(name, into: search)
@@ -691,7 +727,7 @@ class SimTestCase: XCTestCase {
     /// Answers ranking the way someone with opinions does: a gut take on each stop and the night,
     /// then picks between two nights, until `isDone` says so (given the buttons on screen).
     /// One snapshot per answer. Works on both ranking UIs: a logged night's (RankFun.swift: gut
-    /// takes, the showdown, face-offs; its climb screens wait for a tap) and the
+    /// takes, the showdown, face-offs, with nothing to tap between places) and the
     /// bucket-then-compare one (RevealStep.swift: suggested past nights, re-rank). Both carry the
     /// same `rank.bucket.*` / `rank.compare.*` identifiers.
     func rankUntil(_ isDone: (Set<String>) -> Bool, timeout: TimeInterval = 240, preferNew: Bool = true) {
@@ -703,11 +739,7 @@ class SimTestCase: XCTestCase {
                 log("ranking done after \(answers) answers")
                 return
             }
-            if names.contains("rank.climb.continue") {
-                // Where the stop landed. It takes taps once the row is in place.
-                Thread.sleep(forTimeInterval: 0.9)
-                if exists(button("rank.climb.continue"), within: 1) { button("rank.climb.continue").tap() }
-            } else if names.contains("rank.bucket.loved") {
+            if names.contains("rank.bucket.loved") {
                 let pick = answers % 4 == 3 ? "rank.bucket.fine" : "rank.bucket.loved"
                 // The snapshot can catch the last card on its way out: let the transition end,
                 // and if the card is gone, look again.
@@ -729,28 +761,33 @@ class SimTestCase: XCTestCase {
         fail("Ranking didn't finish within \(Int(timeout)) s")
     }
 
-    /// The whole add flow after the details: rank, the reveal, and "Who was there?".
+    /// The add flow after the details: ranking, then the one page after it.
     func rankAndReveal(file: StaticString = #filePath, line: UInt = #line) -> String {
-        // A non-breaking space before the arrow, as on the button (AddFlow.swift).
-        let rankButton = button("Rank this night\u{00A0}→")
+        let rankButton = button("Rank it")
+        // A night isn't ranked without a name (Dec 28 2026).
+        let name = field("night.name")
+        reveal(name, file: file, line: line)
+        if (name.value as? String ?? "").isEmpty { type("A night out", into: name) }
         // The bar steps aside while the keyboard is up (New night out), so put it down first.
         dismissKeyboard()
         reveal(rankButton, file: file, line: line)
         let deadline = Date().addingTimeInterval(20)
         while !rankButton.isEnabled && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
-        tap(rankButton, "Rank this night", file: file, line: line)
+        tap(rankButton, "Rank it", file: file, line: line)
         rankUntil({ $0.contains("reveal.done") })
         let rank = wait(element("reveal.rank"), "the reveal's rank")
         log("reveal: \(rank.label)")
         return rank.label
     }
 
-    /// The add flow's last screen (#366's end page): the night's card, the web moment and anything
-    /// earned tonight, after "Who was there?". Its one Done closes the flow.
-    func closeShareCard(file: StaticString = #filePath, line: UInt = #line) {
-        let done = wait(button("share.done"), "the share card, the add flow's last screen",
-                        timeout: 20, file: file, line: line)
-        tap(done, "Done on the share card", file: file, line: line)
+    /// Done on the page after ranking: it closes the flow. The night's page asked who was there, so nothing
+    /// asks again; a new tier of your web can have its own page first.
+    func closeReveal(file: StaticString = #filePath, line: UInt = #line) {
+        let done = wait(button("reveal.done"), "the page after ranking", timeout: 20, file: file, line: line)
+        reveal(done, file: file, line: line)
+        tap(done, "Done on the page after ranking", file: file, line: line)
+        closeRankMoment(file: file, line: line)
+        XCTAssertFalse(button("who.done").exists, "Who was there? was on the night's page", file: file, line: line)
         if exists(button("always.continue"), within: 3) { passAlwaysPage(file: file, line: line) }
     }
 
@@ -768,17 +805,8 @@ class SimTestCase: XCTestCase {
         }
     }
 
-    /// "Who was there?" (the invite loop's suggestions, Dec 19) closed with Done (nothing added),
-    /// then the end page's Done: the add flow is done. Done always works.
-    func skipWhoWasThere(file: StaticString = #filePath, line: UInt = #line) {
-        let done = wait(button("who.done"), "Done on Who was there?", timeout: 20, file: file, line: line)
-        tap(done, "Done on Who was there?", file: file, line: line)
-        closeRankMoment(file: file, line: line)
-        closeShareCard(file: file, line: line)
-    }
-
     /// Launch 1.1: a new tier of your web (#363, "It\u{2019}s a table now") shows once, on its own
-    /// page after "Who was there?" with one Done, before the end page. Most nights have none.
+    /// page after the one after ranking, with one Done. Most nights have none.
     func closeRankMoment(file: StaticString = #filePath, line: UInt = #line) {
         let done = button("moment.done")
         if exists(done, within: 4) {
@@ -786,14 +814,14 @@ class SimTestCase: XCTestCase {
         }
     }
 
-    /// "Search for someone" on "Who was there?": the full search (people you follow, past
-    /// nights, contacts). Its Save or Skip comes back to "Who was there?".
-    /// Already on the search (a second person added in a row, #366's helpers): nothing to open.
+    /// Find, under "Who was there?" on the night's page: the full search (people you follow, past nights,
+    /// contacts). Its Save or Cancel comes back to the page.
+    /// Already on the search (a second person added in a row): nothing to open.
     func openWhoSearch(file: StaticString = #filePath, line: UInt = #line) {
         if exists(fieldIfThere("Search people"), within: 2) { return }
-        let search = wait(button("who.search"), "Search for someone", timeout: 20, file: file, line: line)
+        let search = wait(button("who.search"), "Find", timeout: 20, file: file, line: line)
         reveal(search, file: file, line: line)
-        tap(search, "Search for someone", file: file, line: line)
+        tap(search, "Find", file: file, line: line)
         _ = field("Search people")
     }
 }

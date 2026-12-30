@@ -91,8 +91,8 @@ public struct RankingEngine {
         return items[o].id
     }
 
-    /// True when the last insert ended on its cap with the window still open and
-    /// `estimateWhenCapped` placed it in the middle ("~#12").
+    /// True when the last insert ended on its cap with the window still open and it was placed in the
+    /// middle ("~#12").
     public var lastInsertEstimated: Bool { session?.estimated ?? false }
 
     /// Answers given so far in the insert in progress (or the one just placed).
@@ -209,7 +209,7 @@ public struct RankingEngine {
         // #231's imported nights: a cap with a question still open places in the middle slot.
         // The log flow's estimate (below) has its own rule.
         if capped, next != nil, config.capPlacesInMiddle == 1, !s.limits.estimateWhenCapped {
-            return place(&s, at: Self.middleSlot(s.lo, s.hi))
+            return place(&s, at: Self.middleSlot(s.lo, s.hi), estimated: s.lo < s.hi)
         }
         if s.lo >= s.hi || next == nil || capped {
             if s.lo < s.hi && s.limits.estimateWhenCapped {

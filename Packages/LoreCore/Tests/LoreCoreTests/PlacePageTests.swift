@@ -112,6 +112,14 @@ final class PlacePageTests: XCTestCase {
         XCTAssertEqual(photos.map(\.ownerId), ["sam", "sam", nil, nil])
     }
 
+    /// Ava's photo on Sam's night is hers, so blocking her takes it off the place too.
+    func testAPhotoAFriendAddedIsTheirs() {
+        let ava = "53535353-5353-4353-8353-535353535353"
+        let index = PlaceIndex(nights: [night("n", "2026-12-01", owner: "sam", [stop("s", "Dante", at: village)])])
+        let rows = [PlacePhotoRow(nightId: "n", stopId: nil, url: "\(ava)/n/a.jpg")]
+        XCTAssertEqual(PlacePhotos.newestFirst(visits: index.visits(to: dante(village)), rows: rows, stops: []).map(\.ownerId), [ava])
+    }
+
     func testAOneStopNightAfterItsHomeIsTakenOffKeepsItsWholeNightPhotosOut() {
         let two = night("n", "2026-12-01", owner: "sam",
                         [stop("s", "Dante", at: village), stop("h", "Sam's place", order: 1, subtype: PrivatePlace.subtype)])

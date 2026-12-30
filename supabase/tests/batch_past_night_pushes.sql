@@ -134,23 +134,23 @@ select ok(not lore_private.push_is_past_night(null, '2026-12-13 01:00:00+00'), '
 
 
 -- 2 to 4. Maya's session -------------------------------------------------------------------------
-select is(pg_temp.night_push('01'), 2, '2: the first past night goes to both followers');
+select is(pg_temp.night_push('01'), 0, '2: the first past night sends no friend-night push');
 select is(pg_temp.night_push('02'), 0, '2: the next one goes to nobody');
-select is(pg_temp.night_push('03'), 2, '3: last night, logged mid-session, goes to both followers');
+select is(pg_temp.night_push('03'), 0, '3: last night, logged mid-session, sends no friend-night push');
 select is(pg_temp.night_push('04'), 0, '2: still quiet four hours in');
 select is(pg_temp.night_push('05'), 0, '2: still quiet eight hours in: it runs from the night before');
-select is(pg_temp.night_push('06'), 2, '4: six and a half hours after the last one, it goes out again');
+select is(pg_temp.night_push('06'), 0, '4: six and a half hours after the last one, still no friend-night push');
 
 
 -- 5 to 7. Jordan's nights --------------------------------------------------------------------------
 select is(pg_temp.night_push('07'), 0, '5: a private night goes to nobody, as before');
-select is(pg_temp.night_push('08'), 1, '5: a private night doesn''t quiet the next one');
+select is(pg_temp.night_push('08'), 0, '5: a public night after a private one still sends no friend-night push');
 select is((select count(*)::int from public.push_targets_for_night('b0000000-0000-4000-8000-00000000b008')
-           where user_id = 'a0000000-0000-4000-8000-00000000b003'), 1,
-          '6: Jordan''s night goes to Alex while Maya''s session is running');
-select is(pg_temp.night_push('09') + pg_temp.night_push('10'), 1, '7: two saved in the same instant give one push');
-select is(pg_temp.night_push('11'), 1, '1: a night whose date can''t be read still goes out');
-select is(pg_temp.night_push('12'), 0, '5: a past night right after one that went out is quiet');
+           where user_id = 'a0000000-0000-4000-8000-00000000b003'), 0,
+          '6: Jordan''s night sends Alex no friend-night push');
+select is(pg_temp.night_push('09') + pg_temp.night_push('10'), 0, '7: two saved in the same instant send no friend-night push');
+select is(pg_temp.night_push('11'), 0, '1: a night whose date can''t be read still sends no friend-night push');
+select is(pg_temp.night_push('12'), 0, '5: a past night right after another is quiet');
 
 
 -- 8. Tags -------------------------------------------------------------------------------------------
@@ -169,7 +169,7 @@ select is(pg_temp.tag_push('01'), 1, '8: the first tag on a past night goes to S
 select is(pg_temp.tag_push('02'), 0, '8: the next one doesn''t');
 select is(pg_temp.tag_push('03'), 1, '8: a tag on last night does');
 select is(pg_temp.tag_push('06'), 1, '8: and so does a past one after a six hour gap');
-select is(pg_temp.night_push('01'), 1, '8: someone tagged gets the tag push only, as before');
+select is(pg_temp.night_push('01'), 0, '8: someone tagged gets the tag push only, and no friend-night push');
 
 -- The first tag's night goes private: nobody heard about it, so the second is the first they hear.
 update public.nights set visibility = 'private' where id = 'b0000000-0000-4000-8000-00000000b001';

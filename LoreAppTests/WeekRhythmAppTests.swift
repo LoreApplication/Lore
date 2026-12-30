@@ -36,25 +36,25 @@ final class WeekRhythmAppTests: XCTestCase {
 
     // MARK: - The made-up week reads like the mockup (fixed clock)
 
-    private func feedPlan(_ day: String, quiet: Bool = false) -> WeekFeedPlan {
+    private func feedPlan(_ day: String, quiet: Bool = false, extra: FeedExtra? = FeedExtra(.day)) -> WeekFeedPlan {
         let f = WeekShots.feed(day, quiet: quiet)
         let mine = WeekFeedPlan.ranked(WeekShots.mine(day, quiet: quiet).map { $0.weekNight(me: WeekShots.me) })
         let publics = f.publics.map { WeekPublicNight(night: $0.0.weekNight(me: WeekShots.me), source: $0.1) }
         return WeekFeedPlan.make(nights: f.posts.map { $0.weekNight(me: WeekShots.me) }, mine: mine, saved: WeekShots.saved(day),
                                  seen: Set(WeekShots.history.map { $0.id.lowercased() }), publicNights: publics,
-                                 catalog: WeekShots.catalog, trend: quiet ? WeekShots.trend : nil, finished: true,
+                                 catalog: WeekShots.catalog, trend: quiet ? WeekShots.trend : nil, extra: extra, finished: true,
                                  now: WeekShots.now("week-\(day)"), calendar: WeekShots.ny)
     }
 
-    func testMondayIsYourWeekend() throws {
+    func testMondayIsYourWeek() throws {
         let plan = feedPlan("mon")
         let recap = try XCTUnwrap(plan.recap)
-        XCTAssertEqual(recap.title, "Your weekend")
-        XCTAssertEqual(recap.dates, "fri, dec 11 \u{2013} sun, dec 13")
-        XCTAssertEqual(recap.line, "Your crawl with Sam and Ava made #2 of your nights. Your friends posted six more.")
+        XCTAssertEqual(recap.title, "Your week")
+        XCTAssertEqual(recap.dates, "mon, dec 7 \u{2013} sun, dec 13")
+        XCTAssertEqual(recap.line, "Your crawl with Sam and Ava made #2 of your nights. Your friends posted eight more.")
         XCTAssertEqual(recap.tiles.map(\.title), ["WV Holiday Bar Crawl", "Dinner at Dante", "Westlight till close"])
-        XCTAssertEqual(recap.footLead + recap.footRest, "Jake's Sunday and 3 more")
-        XCTAssertEqual(recap.allLabel, "All 7")
+        XCTAssertEqual(recap.footLead + recap.footRest, "Jake's Sunday and 5 more")
+        XCTAssertEqual(recap.allLabel, "All 9")
         XCTAssertEqual(plan.dayRow?.title, "Your crawl, as a card")
         XCTAssertEqual(plan.onThisDay?.title, "Late one at Smalls")
         XCTAssertEqual(plan.onThisDay.flatMap(WeekFeed.onThisDayRank), "#4 of your nights")
@@ -70,8 +70,8 @@ final class WeekRhythmAppTests: XCTestCase {
         let plan = feedPlan("mon", quiet: true)
         let recap = try XCTUnwrap(plan.recap)
         XCTAssertTrue(recap.showsAddRow)
-        XCTAssertEqual(recap.title, "Last weekend")
-        XCTAssertEqual(recap.line, "Ava, Ben, Sam and Jake posted six nights, most of them in the West Village.")
+        XCTAssertEqual(recap.title, "Last week")
+        XCTAssertEqual(recap.line, "Ava, Ben, Sam and Jake posted eight nights.")
         XCTAssertEqual(plan.dayRow?.title, "The Lower East Side was up")
         XCTAssertEqual(plan.dayRow?.line, "Attaboy and Double Chicken Please")
     }
@@ -86,8 +86,8 @@ final class WeekRhythmAppTests: XCTestCase {
         XCTAssertEqual(plan.dayRow?.line, "then Ava's favorite, Smalls")
         XCTAssertEqual(plan.onThisDay?.title, "Holiday party at Dante")
         XCTAssertEqual(plan.onThisDay.flatMap(WeekFeed.onThisDayRank), "#6 of your nights")
-        XCTAssertEqual(Array(plan.items.prefix(4)), [.label("latest"), .night(id: WeekShots.thuRecent[0].id, band: .recent),
-                                                      .night(id: WeekShots.thuRecent[1].id, band: .recent),
+        XCTAssertEqual(Array(plan.items.prefix(5)), [.label("latest"), .night(id: WeekShots.thuRecent[0].id, band: .recent),
+                                                      .night(id: WeekShots.thuRecent[1].id, band: .recent), .dayRow,
                                                       .night(id: WeekShots.thuRecent[2].id, band: .recent)])
         XCTAssertTrue(plan.items.contains(.label(WeekCopy.labelUnseen)))
         XCTAssertEqual(plan.sources[WeekShots.publicPosts["nico"]!.0.id], "from people who go to Joe's Pub")
@@ -244,7 +244,7 @@ final class WeekRhythmAppTests: XCTestCase {
         let recap = try XCTUnwrap(feedPlan("mon").recap)
         for size in [DynamicTypeSize.large, .accessibility3] {
             for scheme in [ColorScheme.dark, .light] {
-                let card = WeekendRecapCard(recap: recap, photos: [:]).environment(\.colorScheme, scheme)
+                let card = WeekRecapCard(recap: recap, photos: [:]).environment(\.colorScheme, scheme)
                 let s = fits(card.frame(width: 369), size: size)
                 XCTAssertGreaterThan(s.height, 134 * 2, "the recap fits its two rows of tiles (\(size), \(scheme))")
             }
@@ -253,6 +253,24 @@ final class WeekRhythmAppTests: XCTestCase {
                                                   action: {}).frame(width: 369), size: size).height, 76)
             XCTAssertGreaterThan(fits(WeekCaughtUp(onExplore: {}).frame(width: 345), size: size).height, 46 + 56)
             XCTAssertGreaterThan(fits(WeekAddRow(meName: "you", onAdd: {}).frame(width: 369), size: size).height, 44)
+        }
+    }
+
+    /// The one recap: your friends' nights and photos, your numbers a tap away, and closed until next
+    /// week with its X. Nothing of yours that week: no numbers to open.
+    func testTheRecapOpensYourNumbersAndCloses() throws {
+        let recap = try XCTUnwrap(feedPlan("mon").recap)
+        for size in [DynamicTypeSize.large, .accessibility5] {
+            try ScreenElements.read(WeekRecapCard(recap: recap, photos: [:], onNumbers: {}, onClose: {}), size: size, height: 3_200) { elements in
+                let numbers = try XCTUnwrap(ScreenElements.button("See your recap", in: elements), "\(ScreenElements.labels(elements))")
+                let close = try XCTUnwrap(ScreenElements.button("Hide last week's recap", in: elements))
+                XCTAssertGreaterThanOrEqual(numbers.accessibilityFrame.height, 44)
+                XCTAssertGreaterThanOrEqual(close.accessibilityFrame.height, 44)
+                XCTAssertFalse(close.accessibilityFrame.intersects(numbers.accessibilityFrame), "\(size)")
+            }
+        }
+        try ScreenElements.read(WeekRecapCard(recap: recap, photos: [:])) { elements in
+            XCTAssertNil(ScreenElements.button("See your recap", in: elements))
         }
     }
 
@@ -287,9 +305,9 @@ final class WeekRhythmAppTests: XCTestCase {
     }
 
     func testTheHarnessHasEveryMockupScreen() {
-        // The mockup's feed, draft and plan screens, and "nights you've seen" (Dec 23) light and dark.
-        XCTAssertEqual(WeekShots.screens.count, 14)
-        XCTAssertEqual(Set(WeekShots.screens).count, 14)
+        // The mockup's feed, draft and plan screens, one extra card among the nights, and "nights you've seen" (Dec 23) light and dark.
+        XCTAssertEqual(WeekShots.screens.count, 15)
+        XCTAssertEqual(Set(WeekShots.screens).count, 15)
         XCTAssertEqual(WeekShots.screens.filter { $0.hasSuffix("-dark") }.count, 10)
         XCTAssertEqual(WeekShots.photoFiles.count, 10, "the mockup's ten place photos")
     }

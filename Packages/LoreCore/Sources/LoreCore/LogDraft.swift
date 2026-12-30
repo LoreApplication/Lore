@@ -21,9 +21,13 @@ public struct LogDraft: Codable, Equatable {
     public var onlyMe: Bool?
     /// The name and Only me, when Lore set them. Nil when it didn't, and in drafts saved before it was kept.
     public var filled: LogNightFill?
+    /// Who was there so far: the names, and the accounts. Nil with nobody, and in drafts saved before it was kept.
+    public var person: String?
+    public var tagged: [SBFriend]?
 
     public init(version: Int = LogDraft.currentVersion, ownerId: String?, title: String, date: String,
-                stops: [LogDraftStop], savedAt: Date = Date(), onlyMe: Bool? = nil, filled: LogNightFill? = nil) {
+                stops: [LogDraftStop], savedAt: Date = Date(), onlyMe: Bool? = nil, filled: LogNightFill? = nil,
+                person: String? = nil, tagged: [SBFriend]? = nil) {
         self.version = version
         self.ownerId = ownerId
         self.title = title
@@ -32,6 +36,8 @@ public struct LogDraft: Codable, Equatable {
         self.savedAt = savedAt
         self.onlyMe = onlyMe
         self.filled = filled
+        self.person = person
+        self.tagged = tagged
     }
 }
 
@@ -58,11 +64,14 @@ public struct LogDraftStop: Codable, Equatable {
     /// Lore filled it in, and for which night. Nil on a stop the person added, and in drafts saved
     /// before it was kept: those stops are treated as the person's.
     public var fill: LogStopFill?
+    /// When the person left. Nil when it isn't known, and in drafts saved before it was kept.
+    public var leftMinutes: Int?
 
     public init(tmpId: String, name: String, category: Category, highlight: Bool = false,
                 subtype: String? = nil, area: String? = nil, price: Int? = nil, timeMinutes: Int,
                 latitude: Double? = nil, longitude: Double? = nil, photoFiles: [String] = [],
-                bestGuess: Bool? = nil, photosInLibrary: Int? = nil, fill: LogStopFill? = nil) {
+                bestGuess: Bool? = nil, photosInLibrary: Int? = nil, fill: LogStopFill? = nil,
+                leftMinutes: Int? = nil) {
         self.tmpId = tmpId
         self.name = name
         self.category = category
@@ -77,6 +86,7 @@ public struct LogDraftStop: Codable, Equatable {
         self.bestGuess = bestGuess
         self.photosInLibrary = photosInLibrary
         self.fill = fill
+        self.leftMinutes = leftMinutes
     }
 }
 
@@ -90,12 +100,18 @@ public enum LogCloseAction: Equatable {
 
 public enum LogDraftRules {
     /// Whether anything has been entered on New night out: a name, a stop (and so any time, star
-    /// or photo, which all live on stops), or a date other than the one the screen opened with.
+    /// or photo, which all live on stops), who was there, or a date other than the one the screen opened with.
     /// A name of only spaces or newlines doesn't count.
-    public static func hasContent(title: String, stopCount: Int, date: String, startDate: String) -> Bool {
+    public static func hasContent(title: String, stopCount: Int, date: String, startDate: String,
+                                  peopleChanged: Bool = false) -> Bool {
         if !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
-        if stopCount > 0 { return true }
+        if stopCount > 0 || peopleChanged { return true }
         return date != startDate
+    }
+
+    /// Whether closing would lose something. Not a new date alone: it's one tap to pick again.
+    public static func losesSomething(title: String, stopCount: Int, peopleChanged: Bool = false) -> Bool {
+        hasContent(title: title, stopCount: stopCount, date: "", startDate: "", peopleChanged: peopleChanged)
     }
 
     /// Empty form: close. Anything entered: confirm first.

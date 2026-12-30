@@ -238,7 +238,7 @@ struct TextNightLinkButton: View {
             } label: {
                 HStack(spacing: Theme.spaceSM) {
                     if sharer.busy {
-                        LoreSpinner().accessibilityHidden(true)
+                        ProgressView().accessibilityHidden(true)
                     } else {
                         Image(systemName: "message").accessibilityHidden(true)
                     }
@@ -376,8 +376,8 @@ struct WhoSuggestionsView: View {
     /// Your contacts, for the ones on Lore.
     @ObservedObject var book: WhoContactBook
     @ObservedObject var overlap: WhoOverlapModel
-    /// Friends who joined the plan you sent for this evening. The add flow pre-picks them; each has
-    /// a face here, so any of them can be taken off before Done.
+    /// Who joined the plan you sent for this evening. The add flow pre-picks the ones you follow; each
+    /// has a face here, so any of them can be added or taken off before Done.
     var planJoiners: [SBFriend] = []
     /// The night's card data, as the reveal had it (photos still on the phone).
     let card: ShareCardData
@@ -394,6 +394,8 @@ struct WhoSuggestionsView: View {
     var onBack: (() -> Void)? = nil
     let onSearch: () -> Void
     let onDone: () -> Void
+    /// The night's photos have at least two faces in them: "Looks like you were out with people. Who were they?"
+    var asksAboutFaces = false
     /// False draws everything in place at once (screenshots).
     var animatesIn = true
 
@@ -407,6 +409,12 @@ struct WhoSuggestionsView: View {
 
     /// The suggested faces. Who is on the night doesn't change them, so none moves when it's tapped.
     private var suggested: [WhoFaceSuggestion] {
+        Self.faces(history: history, book: book, overlap: overlap, planJoiners: planJoiners)
+    }
+
+    /// The faces as far as they're loaded now. The page after ranking shows the first few on its row.
+    static func faces(history: WhoHistory, book: WhoContactBook, overlap: WhoOverlapModel,
+                      planJoiners: [SBFriend]) -> [WhoFaceSuggestion] {
         let contacts = whoContactsOnLore(book.accounts, followedIds: [], past: history.past, limit: whoOpeningFaceLimit)
         return whoOpeningFaces(planJoiners: planJoiners, usual: history.usual, overlap: overlap.suggestions,
                                contactsOnLore: contacts, past: history.past,
@@ -523,11 +531,19 @@ struct WhoSuggestionsView: View {
     /// .wh2: "Who was there?" (32, upright serif) and its mono line.
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(WhoSuggestionLayout.title)
+            if asksAboutFaces {
+                // Read with the title below, as one sentence.
+                Text(FacesAsk.lead).scaledFont(size: 17)
+                    .foregroundColor(Facelift.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
+            }
+            Text(asksAboutFaces ? FacesAsk.question : WhoSuggestionLayout.title)
                 .font(WhoFont.upright(32, relativeTo: .largeTitle))
                 .tracking(-0.64)
                 .foregroundColor(Facelift.Colors.text)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(asksAboutFaces ? FacesAsk.title : WhoSuggestionLayout.title)
                 .accessibilityAddTraits(.isHeader)
             Text(WhoSuggestionLayout.subtitle).font(Facelift.Fonts.mono(12, relativeTo: .caption))
                 .foregroundColor(Facelift.Colors.textSecondary)
@@ -569,9 +585,9 @@ struct WhoSuggestionsView: View {
         WhoOptionCard(selected: false) {
             Button(action: { FaceliftHaptics.play(.open); onSearch() }) {
                 HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold))
+                    Image(systemName: "magnifyingglass").scaledFont(size: 16, weight: .semibold)
                         .accessibilityHidden(true)
-                    Text(WhoSuggestionLayout.searchTitle).font(.system(size: 16, weight: .semibold))
+                    Text(WhoSuggestionLayout.searchTitle).scaledFont(size: 16, weight: .semibold)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
@@ -589,8 +605,11 @@ struct WhoSuggestionsView: View {
     private func shareCard(_ layout: WhoSuggestionLayout) -> some View {
         let big = layout.isFirstTime
         let size = big ? WhoLook.bigMiniCard : WhoLook.miniCard
+        // At accessibility sizes the words go under the card instead of beside it.
+        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         return WhoOptionCard(selected: false) {
-            HStack(alignment: .top, spacing: 12) {
+            row {
                 Button { FaceliftHaptics.play(.open); showingCard = true } label: {
                     NightInviteCard(data: card, withNames: withNames)
                         .scaleEffect(size.width / NightInviteCard.size.width, anchor: .topLeading)
@@ -603,12 +622,13 @@ struct WhoSuggestionsView: View {
                 .accessibilityIdentifier("who.card")
                 VStack(alignment: .leading, spacing: big ? 8 : 5) {
                     Text(layout.shareTitle)
-                        .font(big ? WhoFont.upright(19, relativeTo: .title3) : .system(size: 16, weight: .semibold))
+                        .font(big ? WhoFont.upright(19, relativeTo: .title3)
+                              : .system(size: Theme.scaledSize(16, at: typeSize), weight: .semibold))
                         .foregroundColor(Facelift.Colors.text)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     Text(layout.shareDetail)
-                        .font(.system(size: big ? 14 : 13.5))
+                        .scaledFont(size: big ? 14 : 13.5)
                         .lineSpacing(big ? 4 : 3)
                         .foregroundColor(Facelift.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -621,7 +641,7 @@ struct WhoSuggestionsView: View {
                 .opacity(sharer.busy ? 0.6 : 1)
             if sharer.busy {
                 HStack(spacing: 8) {
-                    LoreSpinner()
+                    ProgressView()
                     Text("Making the link…").font(Facelift.Fonts.label).foregroundColor(Facelift.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -695,7 +715,7 @@ struct WhoSuggestionsView: View {
         let first = names.map(inviteFirstName)
         let rest = String(notOnLoreSendLine(names).dropFirst(sharedNightNameList(first).count))
         return (boldNames(names, weight: .semibold, color: Facelift.Colors.text) + Text(rest))
-            .font(.system(size: 13.5)).lineSpacing(2)
+            .scaledFont(size: 13.5).lineSpacing(2)
             .foregroundColor(Facelift.Colors.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -716,7 +736,7 @@ struct WhoSuggestionsView: View {
         VStack(spacing: 10) {
             withLine.frame(minHeight: 16)
             Button(action: onDone) {
-                Text(WhoSuggestionLayout.done).font(.system(size: 17, weight: .bold))
+                Text(WhoSuggestionLayout.done).scaledFont(size: 17, weight: .bold)
                     .foregroundColor(Facelift.Colors.background)
                     .frame(maxWidth: .infinity, minHeight: WhoLook.done)
                     .background(Capsule().fill(Facelift.Colors.text))
@@ -759,11 +779,7 @@ struct WhoSuggestionsView: View {
         FaceliftHaptics.answer(adds: !added)
         withAnimation(toggleAnimation) {
             var p = people
-            if let f = face.person.friend {
-                if added { p.untag(id: f.id) } else { p.tag(f) }
-            } else {
-                if added { p.removePending(face.person.name) } else { p.addPending(face.person.name) }
-            }
+            p.toggle(face)
             tagged = p.tagged
             person = p.person
         }
@@ -796,7 +812,7 @@ struct NightInviteCard: View {
     static let maxStops = 5
 
     private var photo: UIImage? {
-        let picks = ShareEndView.startingPicks(data)
+        let picks = ShareCardEditor.startingPicks(data)
         return picks.first.flatMap { data.localImages[$0] } ?? data.localImages.values.first
     }
 
@@ -813,7 +829,7 @@ struct NightInviteCard: View {
     /// has no sky to work out: plain stars on the dark ground.
     @ViewBuilder private var onSky: some View {
         if let moment = data.skyMoment {
-            NightSkyPanel(sky: moment.sky, slot: NightSkyCardVariant.c1Slot) { layers }
+            NightSkyPanel(sky: NightSkyCache.sky(moment), slot: NightSkyCardVariant.c1Slot) { layers }
         } else {
             layers.background(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
@@ -999,6 +1015,7 @@ struct NightCardShareView: View {
     let photo: UIImage?
     let onClose: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1025,7 +1042,8 @@ struct NightCardShareView: View {
                     .accessibilityLabel(NightInviteCard.label(card, withNames: withNames))
             }
             .padding(.horizontal, 40).padding(.vertical, 12)
-            WhoShareRow(spacing: 8) {
+            let buttons = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(WhoShareRow(spacing: 8))
+            buttons {
                 if sharer.storyOffered {
                     WhoShareButton(kind: .story, title: StoryShare.buttonTitle) {
                         FaceliftHaptics.answer()
@@ -1084,7 +1102,7 @@ struct WhoHint: View {
                 .padding(.top, 1)
                 .accessibilityHidden(true)
             (Text("Link copied.").fontWeight(.bold) + Text(String(text.dropFirst("Link copied.".count))))
-                .font(.system(size: 14, weight: .medium)).lineSpacing(2)
+                .scaledFont(size: 14, weight: .medium).lineSpacing(2)
                 .foregroundColor(Facelift.Colors.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -1175,7 +1193,7 @@ struct WhoToggleFace: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(WhoPressStyle(scale: 0.94))
-        .accessibilityElement(children: .ignore)
+        // The label alone: ignoring the children would drop the button's own action for VoiceOver.
         .accessibilityLabel(face.label(added: on))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -1215,11 +1233,12 @@ struct WhoAddButton: View {
         Button(action: action) {
             Group {
                 if busy {
-                    LoreSpinner().tint(quiet ? Facelift.Colors.text : Facelift.Colors.background)
+                    ProgressView().progressViewStyle(RouteProgressStyle(inTint: true))
+                        .tint(quiet ? Facelift.Colors.text : Facelift.Colors.background)
                 } else if done {
                     Image(systemName: "checkmark").font(.system(size: 16, weight: .heavy))
                 } else {
-                    Text(title).font(.system(size: 14.5, weight: .bold))
+                    Text(title).scaledFont(size: 14.5, weight: .bold)
                 }
             }
             .foregroundColor(done ? Facelift.Colors.ink : (quiet ? Facelift.Colors.text : Facelift.Colors.background))
@@ -1254,6 +1273,7 @@ struct WhoShareButton: View {
     let kind: Kind
     let title: String
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: action) {
@@ -1265,17 +1285,17 @@ struct WhoShareButton: View {
                         Image(systemName: "plus").font(.system(size: 10, weight: .heavy))
                     }
                     .frame(width: 22, height: 22)
-                    Text(title).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(title).lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.8)
                 case .messages:
                     Image(systemName: "message.fill").font(.system(size: 11, weight: .bold)).foregroundColor(.white)
                         .frame(width: 22, height: 22)
                         .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(WhoLook.messagesGreen))
-                    Text(title).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(title).lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.8)
                 case .more:
                     Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold))
                 }
             }
-            .font(.system(size: 15, weight: .bold))
+            .scaledFont(size: 15, weight: .bold)
             .foregroundColor(kind == .story ? Facelift.Colors.ink : Facelift.Colors.text)
             .padding(.horizontal, kind == .more ? 0 : 16)
             .frame(minWidth: WhoLook.shareButton, maxWidth: kind == .more ? WhoLook.shareButton : .infinity,
@@ -1300,12 +1320,10 @@ struct WhoShareButton: View {
 /// The mockups' press: a small scale-in, none with Reduce Motion.
 struct WhoPressStyle: ButtonStyle {
     let scale: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
-            .animation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion), value: configuration.isPressed)
+            .pressFeel(configuration.isPressed, scale: scale)
     }
 }
 
@@ -1373,12 +1391,12 @@ private struct WhoRise: ViewModifier {
 }
 
 #if DEBUG
-// MARK: - Screenshots (`invite-who`, `invite-who-added`, `invite-who-new`, `invite-who-new-picked`, `-dark`, `-light`)
+// MARK: - Screenshots (`invite-who`, `invite-who-added`, `invite-who-faces-dark`, `invite-who-new`, `invite-who-new-picked`, `-dark`, `-light`)
 
 enum InviteWhoShots {
     static let screens = ["invite-who", "invite-who-dark", "invite-who-light", "invite-who-added", "invite-who-new",
                           "invite-who-new-picked", "invite-who-new-dark", "invite-who-new-contacts",
-                          "invite-who-new-contacts-dark", "invite-who-story-hint", "invite-card"]
+                          "invite-who-new-contacts-dark", "invite-who-story-hint", "invite-who-faces-dark", "invite-card"]
 
     static let sam = WhoPastPerson(name: "Sam", friend: nil, nights: 3, lastDate: "2026-12-12")
     static let ava = WhoPastPerson(name: "Ava Brooks", friend: SBFriend(id: "0de00000-0000-4000-8000-0000000000a2",
@@ -1456,7 +1474,7 @@ struct InviteWhoShotScreen: View {
             history: history, book: book, overlap: overlap, card: InviteWhoShots.card, sharer: sharer,
             tokenMaker: PendingTokenMaker(nightId: nil),
             picked: picked, sender: sender,
-            onBack: {}, onSearch: {}, onDone: {}, animatesIn: false)
+            onBack: {}, onSearch: {}, onDone: {}, asksAboutFaces: name == "invite-who-faces-dark", animatesIn: false)
             .preferredColorScheme(name.hasSuffix("-light") ? .light : .dark)
             .onAppear {
                 if name == "invite-who-added" || name == "invite-who-story-hint" {

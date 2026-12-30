@@ -514,7 +514,7 @@ struct NightThumbsRow: View {
             HStack(spacing: 7) {
                 ForEach(0..<thumbs.shown, id: \.self) { i in
                     Button { opened = PhotoPage(index: i) } label: {
-                        ProfilePhoto(url: urls[i])
+                        ProfilePhoto(url: urls[i], tile: size)
                             .frame(width: size, height: size)
                             .overlay {
                                 if i == thumbs.shown - 1 && thumbs.more > 0 {
@@ -545,12 +545,14 @@ struct NightThumbsRow: View {
 /// A photo from a URL, filling its frame; a quiet fill while it loads or if it can't.
 struct ProfilePhoto: View {
     let url: String?
+    /// The longer side of a small frame it fills (`CachedImage`).
+    var tile: CGFloat? = nil
 
     var body: some View {
         Color.clear
             .overlay {
                 if let url, let u = URL(string: url) {
-                    AsyncImage(url: u) { phase in
+                    CachedImage(url: u, tile: tile) { phase in
                         switch phase {
                         case .success(let image):
                             image.resizable().scaledToFill()
@@ -937,7 +939,7 @@ enum HeroCardCache {
             for url in urls {
                 group.addTask {
                     guard let u = URL(string: url),
-                          let (data, _) = try? await URLSession.shared.data(from: u),
+                          let data = try? await PhotoLoader.data(u),
                           let full = UIImage(data: data) else { return (url, nil) }
                     let longest = max(full.size.width, full.size.height)
                     guard longest > heroCardPhotoMaxPixels else { return (url, full) }
@@ -975,7 +977,7 @@ struct HeroNightCard: View {
                 Image(uiImage: shown).resizable().aspectRatio(contentMode: .fit)
             } else {
                 Rectangle().fill(Theme.surface).aspectRatio(Self.aspect, contentMode: .fit)
-                    .overlay(LoreSpinner())
+                    .overlay(LineLoader())
             }
         }
         .frame(maxWidth: .infinity)
@@ -1375,7 +1377,8 @@ struct NightsWithPersonSheet: View {
             .sheet(item: Binding(get: { openId.map { IdentifiableStr(value: $0) } },
                                  set: { openId = $0?.value })) { item in
                 NightRecapView(eveningId: item.value, model: model,
-                               isPresented: Binding(get: { openId != nil }, set: { if !$0 { openId = nil } }))
+                               isPresented: Binding(get: { openId != nil }, set: { if !$0 { openId = nil } }),
+                               openingPhoto: photosByNight[item.value]?.first)
             }
         }
     }

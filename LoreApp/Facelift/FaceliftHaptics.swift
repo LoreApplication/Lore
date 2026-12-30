@@ -81,7 +81,7 @@ enum FaceliftHaptics {
 
     // MARK: Patterns (the log ritual's tags)
 
-    /// Plays a pattern of taps (`RevealTier.haptics`, a climb landing, a pin dropping), `delay`
+    /// Plays a pattern of taps (`RevealTier.haptics`, a pin dropping), `delay`
     /// seconds from now. `MotionHapticPattern.route` decides where: one tap goes to UIKit's
     /// generators; two or more go to the Taptic Engine as one Core Haptics pattern, so "success,
     /// then three rising heavies" keeps its timing. If the engine can't play it, the generators do.

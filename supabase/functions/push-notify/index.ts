@@ -1,5 +1,7 @@
-// push-notify: turns a new night, a new friend tag or a verdict nudge into push notifications,
-// and sends the daily shared-night digest.
+// push-notify: turns a tag, a follow, a rank ask, or a verdict nudge into push notifications,
+// and tells the accounts that look after reports that one is waiting
+// (docs/report-block.md, "Get told when a report arrives"). A logged night and the
+// nightly digest stay in the app: those two calls answer and send nothing.
 //
 // DEPLOYED to uuvmkntzriiwnrqbjdtg on 2026-12-08 (version 1, JWT verification off).
 // This copy is AHEAD of version 1 (the logic moved to lib.ts, with tests in
@@ -37,13 +39,21 @@ import {
   deliver,
   type DeliverDeps,
   digestAlert,
+  followAlert,
+  followRequestAlert,
   handleRequest,
   type Kind,
   mintProviderToken,
   nightAlert,
   nudgeAlert,
+  pushKindIsQuiet,
+  quietPushSummary,
   ProviderTokenCache,
+  rankTakeAlert,
+  rankTakeTargets,
   readApnsError,
+  reportAlert,
+  sendReportAlert,
   type SendResult,
   type Summary,
   tagAlert,
@@ -74,8 +84,12 @@ Deno.serve((req) =>
     sendTest,
     notifyNight,
     notifyTag,
+    notifyFollow,
+    notifyFollowRequest,
     notifyNudge,
+    notifyRankTake,
     notifyDigest,
+    notifyReport,
     background: (work) => {
       if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(work);
     },
@@ -84,9 +98,11 @@ Deno.serve((req) =>
 
 // --- The two notifications ---
 
-// An author's nights past 5 in an hour or 10 in a day come back with no targets
-// (supabase/migrations/20261222140000_rate_limits_and_scaling.sql), so nothing is sent.
+// Friend-night pushes are off: a logged night shows in the feed. The webhook
+// still answers, so 1.0 and the nights trigger keep working. Undo by sending
+// again (and restoring push_targets_for_night).
 async function notifyNight(nightId: string): Promise<Summary> {
+  if (pushKindIsQuiet("friend_night")) return quietPushSummary();
   await new Promise((resolve) => setTimeout(resolve, TAG_GRACE_MS));
   const targets = await targetsFrom("push_targets_for_night", { p_night_id: nightId });
   return send(targets, "friend_night", nightAlert);
@@ -97,19 +113,54 @@ async function notifyTag(tagId: string): Promise<Summary> {
   return send(targets, "night_tag", tagAlert);
 }
 
+async function notifyFollow(followerId: string, followingId: string): Promise<Summary> {
+  const targets = await targetsFrom("push_targets_for_follow", {
+    p_follower_id: followerId,
+    p_following_id: followingId,
+  });
+  return send(targets, "follow", followAlert);
+}
+
+async function notifyFollowRequest(requesterId: string, targetId: string): Promise<Summary> {
+  const targets = await targetsFrom("push_targets_for_follow_request", {
+    p_requester_id: requesterId,
+    p_target_id: targetId,
+  });
+  return send(targets, "follow_request", followRequestAlert);
+}
+
 async function notifyNudge(nudgeId: string): Promise<Summary> {
   const targets = await targetsFrom("push_targets_for_verdict_nudge", { p_nudge_id: nudgeId });
   return send(targets, "verdict_nudge", nudgeAlert);
 }
 
-// One push per person per day for everything others added to nights they were on
-// (supabase/migrations/20261213210000_shared_night_contributions.sql, section 7).
+async function notifyRankTake(takeId: string): Promise<Summary> {
+  const targets = await targetsFrom("push_targets_for_rank_take", { p_take_id: takeId });
+  return send(rankTakeTargets(targets), "rank_take", rankTakeAlert);
+}
+
+// The nightly "added to" digest is off: contributions show in Activity.
+// DIGEST calls still answer, so a leftover cron job stays harmless.
 async function notifyDigest(since: string, until: string): Promise<Summary> {
+  if (pushKindIsQuiet("night_digest")) return quietPushSummary();
   const targets = await targetsFrom("push_targets_for_shared_night_digest", {
     p_since: since,
     p_until: until,
   });
   return send(targets, "night_digest", digestAlert);
+}
+
+// Whether anything is due, and which phones, is the database's to say
+// (supabase/migrations/20261229111000_report_alerts.sql).
+async function notifyReport(): Promise<Summary> {
+  return sendReportAlert(
+    await targetsFrom("push_targets_for_report_alert", {}),
+    (targets) => send(targets, "report_alert", reportAlert),
+    async (alert, readAt) => {
+      const { error } = await supabase.rpc("report_alert_sent", { p_alert: alert, p_read_at: readAt });
+      if (error) throw new Error(`report_alert_sent: ${error.message}`);
+    },
+  );
 }
 
 async function sendTest(userId: string): Promise<Summary> {

@@ -73,4 +73,13 @@ final class CityRankTests: XCTestCase {
         XCTAssertNil(cityRankBucket(fromRPCBody: Data(#"[{"bucket":35}]"#.utf8)), "not a bucket")
         XCTAssertNil(cityRankBucket(fromRPCBody: Data("not json".utf8)))
     }
+
+    func testOwnRankExplainerSaysHowItWorksAndWhyItHides() {
+        XCTAssertEqual(OwnCityRankCopy.title(.top5), "Top 5% in NYC")
+        XCTAssertTrue(OwnCityRankCopy.explainer.contains("NYC only"))
+        XCTAssertTrue(OwnCityRankCopy.explainer.contains("at least 20 people"))
+        XCTAssertTrue(OwnCityRankCopy.explainer.contains("Below the top half it stays hidden"))
+        XCTAssertTrue(OwnCityRankCopy.explainer.contains("never a bottom rank"))
+        XCTAssertTrue(OwnCityRankCopy.explainer.contains("Anonymous trends"))
+    }
 }

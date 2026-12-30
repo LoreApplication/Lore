@@ -11,11 +11,10 @@ final class FeedMixTests: XCTestCase {
     /// Wednesday Dec 23 2026, 8 PM.
     private var now: Date { ny.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 20))! }
 
-    private func items(_ recent: Int, unseen: Int = 0, people: Bool = true, extra: WeekFeedItem? = .trending,
-                       dayRow: Bool = true, finished: Bool = true) -> [WeekFeedItem] {
+    private func items(_ recent: Int, unseen: Int = 0, extra: WeekFeedItem? = .trending, after: Int = 2,
+                       finished: Bool = true) -> [WeekFeedItem] {
         WeekFeed.items(recent: (0..<recent).map { "r\($0)" }, unseen: (0..<unseen).map { "u\($0)" }, publicNights: [],
-                       lens: .tonight, hasDayRow: dayRow, hasPeople: people, extra: extra, hasOnThisDay: false,
-                       hasPicks: true, finished: finished)
+                       extra: extra.map { ($0, after) }, hasOnThisDay: false, finished: finished)
     }
 
     /// "label night night people …", to read an order at a glance.
@@ -26,7 +25,6 @@ final class FeedMixTests: XCTestCase {
             case .night: return "n"
             case .people: return "people"
             case .trending: return "trending"
-            case .lorePick: return "pick"
             case .dayRow: return "day"
             case .onThisDay: return "memory"
             case .picks: return "shelf"
@@ -35,42 +33,41 @@ final class FeedMixTests: XCTestCase {
         }.joined(separator: " ")
     }
 
-    // MARK: Where things go
+    // MARK: Where the one extra goes
 
     func testFeedsOfNoneOneThreeAndTenNights() {
-        XCTAssertEqual(shape(items(0)), "shelf end")
-        XCTAssertEqual(shape(items(1)), "label n people shelf end")
-        XCTAssertEqual(shape(items(2)), "label n n people shelf end")
-        XCTAssertEqual(shape(items(3)), "label n n people n day shelf end")
-        XCTAssertEqual(shape(items(10)), "label n n people n n n trending n n n day n n shelf end")
+        XCTAssertEqual(shape(items(0, extra: .picks)), "shelf end")
+        XCTAssertEqual(shape(items(1, extra: .people)), "label n people end")
+        XCTAssertEqual(shape(items(3, extra: .people)), "label n n people n end")
+        XCTAssertEqual(shape(items(10)), "label n n trending n n n n n n n n end")
+        XCTAssertEqual(shape(items(10, after: 5)), "label n n n n n trending n n n n n end")
+        XCTAssertEqual(shape(items(8, extra: nil)), "label n n n n n n n n end")
     }
 
-    func testNothingMixedInLeavesTheFeedAsItWas() {
-        XCTAssertEqual(shape(items(8, people: false, extra: nil)), "label n n n n n n day n n shelf end")
-        XCTAssertEqual(shape(items(1, people: false, extra: nil)), "label n day shelf end")
-    }
-
-    func testNeverFirstNeverTwoInARowAndNeverUnderALabel() {
-        let mixed: Set<WeekFeedItem> = [.people, .trending, .dayRow]
-        for recent in 0...9 {
-            for unseen in 0...9 {
-                for finished in [true, false] {
-                    let feed = items(recent, unseen: unseen, finished: finished)
-                    for (i, item) in feed.enumerated() where mixed.contains(item) {
-                        guard i > 0, case .night = feed[i - 1] else {
-                            return XCTFail("\(recent) and \(unseen): " + shape(feed))
+    func testNeverMoreThanOneNeverAboveTheNightsAndNeverUnderALabel() {
+        let extras: Set<WeekFeedItem> = [.people, .trending, .dayRow, .picks]
+        for extra in extras {
+            for recent in 0...6 {
+                for unseen in 0...6 where recent + unseen > 0 {
+                    for finished in [true, false] {
+                        for after in 2...5 {
+                            let feed = items(recent, unseen: unseen, extra: extra, after: after, finished: finished)
+                            XCTAssertLessThanOrEqual(feed.filter(extras.contains).count, 1)
+                            for (i, item) in feed.enumerated() where extras.contains(item) {
+                                guard i > 0, case .night = feed[i - 1] else {
+                                    return XCTFail("\(recent) and \(unseen): " + shape(feed))
+                                }
+                            }
                         }
                     }
-                    XCTAssertLessThanOrEqual(feed.filter { $0 == .people }.count, 1)
-                    XCTAssertLessThanOrEqual(feed.filter { $0 == .trending }.count, 1)
                 }
             }
         }
     }
 
     func testAPageMoreNeverMovesWhatWasAbove() {
-        let before = items(6, dayRow: false, finished: false)
-        XCTAssertEqual(Array(items(20, dayRow: false, finished: false).prefix(before.count)), before)
+        let before = items(6, finished: false)
+        XCTAssertEqual(Array(items(20, finished: false).prefix(before.count)), before)
     }
 
     // MARK: Popular with your friends
@@ -99,30 +96,37 @@ final class FeedMixTests: XCTestCase {
         XCTAssertEqual(FeedMix.raise("a", in: ["a", "b", "c", "d"]), ["a", "b", "c", "d"])
         XCTAssertEqual(FeedMix.raise("gone", in: ["a"]), ["a"])
         XCTAssertEqual(FeedMix.raise(nil, in: ["a"]), ["a"])
+        XCTAssertEqual(FeedMix.raise("d", in: ["a", "b", "c", "d"], to: -1), ["d", "a", "b", "c"], "the band above it has passed the spot")
     }
 
     // MARK: The whole feed
 
-    private func plan(_ count: Int, mix: FeedMix) -> WeekFeedPlan {
+    private func plan(_ count: Int, extra: FeedExtra?, catalog names: [String] = ["Dante", "Bar Pisellino", "Employees Only"]) -> WeekFeedPlan {
         let nights = (0..<count).map {
             WeekNight(id: "n\($0)", ownerId: "sam", ownerName: "Sam", isMine: false, title: "Dante", nightDate: "2026-12-18")
         }
-        let catalog = ["Dante", "Bar Pisellino", "Employees Only"].map { WeekPlace(name: $0, area: "West Village") }
+        let catalog = names.map { WeekPlace(name: $0, area: "West Village") }
         // A Friday, so there's no recap to take nights as tiles.
         return WeekFeedPlan.make(nights: nights, mine: [], saved: [], seen: [], publicNights: [], catalog: catalog, trend: nil,
-                                 mix: mix, finished: true, now: now.addingTimeInterval(2 * 86_400), calendar: ny)
+                                 extra: extra, finished: true, now: now.addingTimeInterval(2 * 86_400), calendar: ny)
     }
 
-    func testThePlanLabelsThePopularNightAndTakesThePickOffTheShelf() {
-        let mixed = plan(10, mix: FeedMix(people: ["p"], popular: "n6", extra: .pick(WeekPlace(name: "Dante"))))
-        XCTAssertEqual(mixed.sources, ["n6": "Popular with your friends"])
-        XCTAssertEqual(FeedMix.nights(in: mixed.items).map(\.id).prefix(4), ["n0", "n1", "n6", "n2"])
-        XCTAssertEqual(FeedMix.nights(in: mixed.items).count, 10)
-        XCTAssertTrue(mixed.items.contains(.people) && mixed.items.contains(.lorePick))
-        XCTAssertEqual(mixed.picks.map(\.name), ["Bar Pisellino", "Employees Only"])
-        let plain = plan(10, mix: FeedMix())
-        XCTAssertEqual(plain.sources, [:])
-        XCTAssertEqual(plain.picks.count, 3)
+    func testThePopularNightComesUpToTheSpotAndIsLabelled() {
+        let popular = plan(10, extra: FeedExtra(.popular("n6")))
+        XCTAssertEqual(popular.sources, ["n6": "Popular with your friends"])
+        XCTAssertEqual(FeedMix.nights(in: popular.items).map(\.id).prefix(4), ["n0", "n1", "n6", "n2"])
+        XCTAssertEqual(FeedMix.nights(in: popular.items).count, 10)
+        XCTAssertEqual(FeedMix.nights(in: plan(10, extra: FeedExtra(.popular("n6"), after: 4)).items).map(\.id).prefix(5),
+                       ["n0", "n1", "n2", "n3", "n6"], "below what has been read")
+        XCTAssertEqual(plan(10, extra: nil).sources, [:])
+    }
+
+    func testWhatHasGoneLeavesTheSpotEmpty() {
+        XCTAssertTrue(plan(5, extra: FeedExtra(.picks)).items.contains(.picks))
+        XCTAssertFalse(plan(5, extra: FeedExtra(.picks), catalog: []).items.contains(.picks))
+        XCTAssertFalse(plan(5, extra: FeedExtra(.people([]))).items.contains(.people))
+        XCTAssertFalse(plan(5, extra: FeedExtra(.day)).items.contains(.dayRow), "one idea is already at the top")
+        XCTAssertEqual(plan(5, extra: FeedExtra(.setup)).items, plan(5, extra: nil).items, "drawn at the top")
     }
 
     // MARK: People
@@ -150,15 +154,10 @@ final class FeedMixTests: XCTestCase {
         ], note: "10+ people did this one this month")
     }
 
-    func testOnlyTheCrowdTrendsElseALorePick() {
-        let picks = [WeekPlace(name: "Dante", area: "West Village")]
-        XCTAssertEqual(FeedMix.extra(crowd: [route()], picks: picks, nights: 6), .crowd(route()))
-        XCTAssertEqual(FeedMix.extra(crowd: [], picks: picks, nights: 12), .pick(picks[0]))
-        // The shelf of picks is just below.
-        XCTAssertNil(FeedMix.extra(crowd: [], picks: picks, nights: 6))
-        XCTAssertNil(FeedMix.extra(crowd: [route()], picks: picks, nights: 3))
-        // A friend's night is never called trending.
-        XCTAssertNil(FeedMix.extra(crowd: [route(.friend)], picks: [], nights: 12))
+    func testOnlyTheCrowdTrends() {
+        XCTAssertEqual(FeedMix.trending([route()]), route())
+        XCTAssertNil(FeedMix.trending([]))
+        XCTAssertNil(FeedMix.trending([route(.friend)]), "a friend's night is never called trending")
     }
 
     func testTheWordsNamePlacesOnly() {
@@ -168,41 +167,16 @@ final class FeedMixTests: XCTestCase {
         let away = ExploreRoute(id: "x", kind: .crowd, title: "x", stops: [
             ExploreStop(name: "x", coordinate: ExploreCoordinate(latitude: 51.5, longitude: -0.12))])
         XCTAssertEqual(FeedMixCopy.trending(away), "A crowd favorite")
-        XCTAssertEqual(FeedMixCopy.pickLine(WeekPlace(name: "Dante", area: "West Village")), "In the West Village")
-        XCTAssertEqual(FeedMixCopy.pickLine(WeekPlace(name: "Dante")), "")
     }
 
     // MARK: Holding still
 
-    func testNothingJoinsAboveWhatHasBeenRead() {
-        let feed = items(10, people: false, extra: nil)
-        let new = FeedMix(people: ["p"], popular: "r7", extra: .crowd(route()))
-        XCTAssertEqual(FeedMix().settled(with: new, items: feed, reached: 0), new)
-        XCTAssertEqual(FeedMix().settled(with: new, items: feed, reached: 2), new)
-        XCTAssertEqual(FeedMix().settled(with: new, items: feed, reached: 3), FeedMix(extra: .crowd(route())))
-        XCTAssertEqual(FeedMix().settled(with: new, items: feed, reached: 6), FeedMix())
-    }
-
-    func testWhatIsThereStaysWhileYouRead() {
-        let feed = items(10, people: false, extra: nil)
-        let old = FeedMix(people: ["p", "q"], popular: "r7", extra: .crowd(route()))
-        // You followed p from the row, another night got ahead, and the crowd went quiet.
-        let new = FeedMix(people: ["q"], popular: "r8", extra: nil)
-        XCTAssertEqual(old.settled(with: new, items: feed, reached: 4), old)
-        XCTAssertEqual(old.settled(with: FeedMix(), items: feed, reached: 0), old)
-        // The popular night left the feed.
-        XCTAssertNil(FeedMix(popular: "gone").settled(with: FeedMix(), items: feed, reached: 0).popular)
-    }
-
-    func testOnlyNewNightsCanBePopular() {
-        let feed = WeekFeed.items(recent: ["a"], unseen: ["b"], publicNights: ["c"], lens: .tonight, seenAgain: ["d"],
-                                  hasDayRow: false, hasOnThisDay: false, hasPicks: false, finished: true)
-        XCTAssertEqual(FeedMix.newNights(in: feed), ["a", "b"])
-    }
-
-    func testThePopularNightCanStartABandFurtherDown() {
-        let feed = items(4, unseen: 6)
-        XCTAssertEqual(FeedMix().settled(with: FeedMix(popular: "u5"), items: feed, reached: 6).popular, "u5")
-        XCTAssertNil(FeedMix().settled(with: FeedMix(popular: "u5"), items: feed, reached: 7).popular)
+    func testOnlyNewNightsNotYetReadCanBeRaised() {
+        let feed = WeekFeed.items(recent: ["a", "b"], unseen: ["c"], publicNights: ["d"], seenAgain: ["e"], hasOnThisDay: false, finished: true)
+        XCTAssertEqual(FeedMix.newNights(in: feed), ["a", "b", "c"])
+        XCTAssertTrue(FeedMix.canRaise("c", in: feed, reached: 2))
+        XCTAssertFalse(FeedMix.canRaise("c", in: feed, reached: 3), "it has been on screen")
+        XCTAssertFalse(FeedMix.canRaise("e", in: feed, reached: 0))
+        XCTAssertFalse(FeedMix.canRaise("gone", in: feed, reached: 0))
     }
 }

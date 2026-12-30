@@ -38,6 +38,12 @@ extension WeekDraft {
     static func trying(_ plan: NightPlan, now: Date = Date(), calendar: Calendar = .current,
                        store: LogDraftStore = .shared) -> WeekDraft {
         var draft = WeekDraft.tonight(plan, photos: WeekNightIndex.shared.placePhotos, now: now, calendar: calendar)
+        // A plan people can join has a day of its own, and fills your log in the morning after
+        // (`PlanMorning`): no draft for tonight.
+        if WeekPlans.shared.canMake {
+            draft.isKept = false
+            return draft
+        }
         draft.isKept = WeekDraftWriter.save(draft, date: WeekRhythm.dayString(now, calendar: calendar), store: store)
         return draft
     }
@@ -96,7 +102,7 @@ struct PlanMapsButton: View {
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .font(WeekType.sans(14, .semibold))
+                .scaledFont(size: 14, weight: .semibold)
                 .foregroundColor(Facelift.Colors.text)
                 .padding(.horizontal, 20).padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 48)

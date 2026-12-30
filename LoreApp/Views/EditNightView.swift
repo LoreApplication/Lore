@@ -249,7 +249,7 @@ struct EditNightView: View {
                             .accessibilityIdentifier("editNight.notAdded")
                     }
                     PrimaryButton(title: loading ? "Saving…" : "Save changes",
-                                  disabled: loading || newStops != nil || photosLoading
+                                  disabled: !populated || loading || newStops != nil || photosLoading
                                     || stops.contains(where: { $0.pending })) {
                         save()
                     }
@@ -274,10 +274,12 @@ struct EditNightView: View {
             }
         }
         // Once: appearing again (a picker over the whole screen closing) mustn't undo what was edited.
-        .onAppear {
-            guard !populated else { return }
-            populated = true
-            populate()
+        .onAppear { populateOnce() }
+        // Opened before the night was here: it comes in with your nights.
+        .onChange(of: model.db.evenings[eveningId] != nil) { _, isHere in
+            guard isHere, !populated else { return }
+            populateOnce()
+            Task { await loadPhotos() }
         }
         .task {
             guard SupabaseAPI.isUUID(eveningId) else { return }
@@ -372,8 +374,10 @@ struct EditNightView: View {
                                      starredStopIds: photoIndex.starredStopIds[eveningId] ?? [])
     }
 
-    private func populate() {
-        guard let ev = model.db.evenings[eveningId] else { return }
+    /// Only once the night is here: a blank form saved over it would take its name and every stop.
+    private func populateOnce() {
+        guard !populated, let ev = model.db.evenings[eveningId] else { return }
+        populated = true
         title = ev.title
         date = ev.date
         openedStopIds = ev.stopIds.filter { model.db.items[$0] != nil }
@@ -424,7 +428,7 @@ struct EditNightView: View {
     private func save() {
         // The sheet stays open after Save while new stops are ranked. A second Save would
         // stage the same photos again and start the ranking over, so it only runs once.
-        guard newStops == nil, !loading else { return }
+        guard populated, newStops == nil, !loading else { return }
         // A place typed but not added isn't dropped: it's added or cleared first.
         if let line = Self.notAddedLine(typedPlace) {
             notAddedYet = line

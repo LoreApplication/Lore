@@ -152,12 +152,23 @@ func profileStatsStripIsGrid(at size: DynamicTypeSize) -> Bool {
 /// Earned badges as a row of medals. Tapping it opens every badge with its tier and progress.
 struct ProfileBadgesRow: View {
     let badges: [BadgeProgress]
+    /// The New Year's Eve 2026 badge, first (`NewYearsBadge`).
+    var newYears = false
     @State private var showAll = false
     @ScaledMetric(relativeTo: .caption) private var itemWidth: CGFloat = 74
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: Theme.spaceSM) {
+                if newYears {
+                    VStack(spacing: Theme.spaceXS) {
+                        NYEBadgeMedal()
+                        Text(NewYearsBadge.shortName)
+                            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .frame(width: itemWidth)
+                }
                 ForEach(badges, id: \.kind) { badge in
                     VStack(spacing: Theme.spaceXS) {
                         if let tier = badge.tier {
@@ -175,14 +186,14 @@ struct ProfileBadgesRow: View {
             .onTapGesture { showAll = true }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Badges: " + badges.map { b in
+        .accessibilityLabel("Badges: " + ((newYears ? [NewYearsBadge.name] : []) + badges.map { b in
             [b.kind.displayName, b.tier?.displayName].compactMap { $0 }.joined(separator: " ")
-        }.joined(separator: ", "))
+        }).joined(separator: ", "))
         .accessibilityHint("Shows every badge")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { showAll = true }
         .sheet(isPresented: $showAll) {
-            BadgesGridSheet(badges: badges, isPresented: $showAll)
+            BadgesGridSheet(badges: badges, newYears: newYears, isPresented: $showAll)
         }
     }
 }
@@ -191,6 +202,7 @@ struct ProfileBadgesRow: View {
 /// Profile).
 struct BadgesGridSheet: View {
     let badges: [BadgeProgress]
+    var newYears = false
     @Binding var isPresented: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -198,11 +210,14 @@ struct BadgesGridSheet: View {
         let perRow = typeSize.isAccessibilitySize ? 1 : 2
         NavigationStack {
             ScrollView {
-                Grid(horizontalSpacing: Theme.spaceSM, verticalSpacing: Theme.spaceSM) {
-                    ForEach(Array(stride(from: 0, to: badges.count, by: perRow)), id: \.self) { start in
-                        GridRow {
-                            ForEach(badges[start..<min(start + perRow, badges.count)], id: \.kind) { badge in
-                                BadgeTile(badge: badge)
+                VStack(spacing: Theme.spaceSM) {
+                    if newYears { NYEBadgeTile() }
+                    Grid(horizontalSpacing: Theme.spaceSM, verticalSpacing: Theme.spaceSM) {
+                        ForEach(Array(stride(from: 0, to: badges.count, by: perRow)), id: \.self) { start in
+                            GridRow {
+                                ForEach(badges[start..<min(start + perRow, badges.count)], id: \.kind) { badge in
+                                    BadgeTile(badge: badge)
+                                }
                             }
                         }
                     }

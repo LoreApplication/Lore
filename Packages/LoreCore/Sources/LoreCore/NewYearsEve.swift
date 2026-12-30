@@ -70,12 +70,85 @@ public enum NewYearsEvePromptCopy {
     public static let overline = "DEC 31"
     public static let title = "Log your New Year's Eve"
     public static let laterTitle = "What did you do on New Year's?"
-    public static let message = "Big night or a quiet one, it's a story."
+    /// What waits: the badge (`NewYearsBadge`, for the one night that has it), and the group's pack.
+    public static func message(now: Date, calendar: Calendar) -> String {
+        let badge = newYearsEveToAskAbout(now: now, calendar: calendar) == NewYearsBadge.night
+        return badge
+            ? "Add the night and your photos. You get the \(NewYearsBadge.name) badge, and once the friends you tag rank it too, you all get a pack to open."
+            : "Add the night and your photos. Once the friends you tag rank it too, you all get a pack to open."
+    }
     public static let logAction = "Log it"
     public static let regularAction = "Log a regular night instead"
 
     public static func title(now: Date, calendar: Calendar) -> String {
         newYearsEveLastNight(now: now, calendar: calendar) == nil ? laterTitle : title
+    }
+}
+
+// MARK: - The badge
+
+/// The New Year's Eve 2026 badge, for logging that night. Worked out on the phone from your own
+/// nights; the server doesn't know it, so it isn't a `BadgeKind`.
+public enum NewYearsBadge {
+    public static let night = "2026-12-31"
+    public static let name = "New Year's Eve 2026"
+    /// Under its medal in the row, where there's room for a word or two.
+    public static let shortName = "NYE 2026"
+    public static let line = "You logged New Year's Eve 2026"
+
+    /// `nightDates`: your logged nights, as evenings (`nightOfDate`), so one logged at 1 AM counts.
+    public static func isEarned(nightDates: Set<String>) -> Bool { nightDates.contains(night) }
+
+    /// Whether a stored date could be that night: its own, or January 1's when it was logged after midnight.
+    public static func mayBe(_ date: String) -> Bool { date == night || date == "2027-01-01" }
+}
+
+// MARK: - The January 1 reminder
+
+/// "Out last night?" for New Year's Eve: set whenever Lore is open in December, or on January 1
+/// before it's due, not only during the night. It is that night's one reminder: the ordinary one
+/// (`lastNightReminderDate`) leaves the night to it.
+public enum NewYearsReminder {
+    public static let title = "Out last night?"
+    /// What waits is the badge, which everyone who logs that night gets (`NewYearsBadge`). A year
+    /// without one promises nothing.
+    public static func body(night: String) -> String {
+        night == NewYearsBadge.night ? "Add your New Year's Eve. Something special is waiting."
+            : "Add your New Year's Eve and its photos."
+    }
+
+    /// January 1 at 11 AM, or 1 PM when Lore is open between 4 and 7 AM that morning, as after any
+    /// late night. Nil once that has passed, and before December.
+    public static func fireDate(now: Date, calendar: Calendar) -> Date? {
+        // Gregorian, as nights are stored, whatever calendar the phone is set to.
+        let gregorian = storedDayCalendar(timeZone: calendar.timeZone)
+        let parts = gregorian.dateComponents([.year, .month, .day, .hour], from: now)
+        guard let year = parts.year, let hour = parts.hour else { return nil }
+        let isNewYearsDay = parts.month == 1 && parts.day == 1
+        guard isNewYearsDay || parts.month == 12 else { return nil }
+        let late = isNewYearsDay && hour >= lastNightReminderLateNightHour && hour < lastNightReminderNightEndHour
+        let fire = gregorian.date(from: DateComponents(
+            year: isNewYearsDay ? year : year + 1, month: 1, day: 1,
+            hour: late ? lastNightReminderLateHour : lastNightReminderHour))
+        return fire.flatMap { $0 > now ? $0 : nil }
+    }
+
+    public enum Decision: Equatable {
+        /// Nothing to change.
+        case leave
+        case remove
+        case set(Date)
+    }
+
+    /// - Parameter doneNights: nights with nothing left to ask: logged, or asked about already.
+    /// - Parameter pending: when the one already set goes off. A later hour is kept.
+    public static func decide(now: Date, calendar: Calendar, allowed: Bool, doneNights: Set<String>,
+                              pending: Date?) -> Decision {
+        guard let fire = fireDate(now: now, calendar: calendar) else { return .leave }
+        if doneNights.contains(lastNightReminderNightDate(fireDate: fire, calendar: calendar)) { return .remove }
+        guard allowed else { return .leave }
+        if let pending, pending >= fire { return .leave }
+        return .set(fire)
     }
 }
 

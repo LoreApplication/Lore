@@ -7,9 +7,9 @@ import LoreCore
 // - `NYEPackPopup`: over the top of the feed, however far down it is. It looks for a pack once per
 //   feed load, only in January, and drops in when there is one. Once opened, or at accessibility text
 //   sizes, it's a card at the top of the feed instead (`NYEPackSlot`), until its X.
-// - `NYEPackView`: the pack, full screen. Slide to open: it shakes, gold leaks out, it rips, and the
-//   card spins up out of it under fireworks (NYEPackOpening.swift). Replay does it again. Reduce
-//   Motion: a fade.
+// - `NYEPackView`: the pack, full screen. Midnight foil. Slide to open: a point of light cuts the
+//   seam, the foil lifts, and the card rises, turns over once and lands in gold dust, with fireworks
+//   far off (NYEPackOpening.swift). Replay does it again. Reduce Motion: a fade.
 // - `NYEPackCard`: that card, on screen, on the comparison and as the image that's sent.
 //
 // It is always drawn on its own night sky, in light and dark mode, like the share card.
@@ -444,15 +444,14 @@ private struct NYEPackThumb: View {
 
     private var pack: some View {
         VStack(spacing: 0) {
-            PackCrimp().fill(NYEInk.paper).frame(width: 56, height: 9)
-            NYERouteDots(stops: stopCount, radius: 2, inset: 3)
-                .fill(NYEInk.paperStar)
-                .background(NYERouteLine(stops: stopCount, inset: 3).stroke(NYEInk.paperLine, lineWidth: 1))
-                .frame(width: 38, height: 26)
-                .frame(width: 56, height: 62)
-                .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(NYEInk.paper))
+            NYECrimp().frame(height: 7)
+            NYEFoilPaper()
+                .overlay { NYEEmblem(stops: stopCount, showsMinutes: false).frame(width: 40, height: 40) }
+            NYECrimp().frame(height: 6)
         }
-        .shadow(color: .black.opacity(0.14), radius: 5, y: 3)
+        .frame(width: 58, height: 80)
+        .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+        .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
         .accessibilityHidden(true)
     }
 }
@@ -464,15 +463,11 @@ enum NYEInk {
     static let gold = PermStyle.hexColor(0xF3C877)
     static let cream = PermStyle.hexColor(0xF3EEE6)
     static let muted = PermStyle.hexColor(0xCFC7BC)
-    static let paper = PermStyle.hexColor(0xF4EEE3)
     static let ink = PermStyle.hexColor(0x231F1B)
-    static let inkMuted = PermStyle.hexColor(0x6B6259)
-    static let paperLine = PermStyle.hexColor(0xB97F1E)
-    static let paperStar = PermStyle.hexColor(0xA8650A)
-    static let page = PermStyle.hexColor(0x141312)
-    static let sky = LinearGradient(stops: [.init(color: PermStyle.hexColor(0x0D0B1C), location: 0),
-                                            .init(color: PermStyle.hexColor(0x1B1420), location: 0.6),
-                                            .init(color: page, location: 1)],
+    static let page = PermStyle.hexColor(0x0A0910)
+    static let sky = LinearGradient(stops: [.init(color: PermStyle.hexColor(0x1A1730), location: 0),
+                                            .init(color: PermStyle.hexColor(0x13111F), location: 0.55),
+                                            .init(color: PermStyle.hexColor(0x0F0D18), location: 1)],
                                     startPoint: .top, endPoint: .bottom)
 }
 
@@ -505,20 +500,22 @@ struct NYETrails: View {
     }
 }
 
-/// The full screen's sky, turning slowly. Reduce Motion: still.
-private struct NYELiveSky: View {
-    let still: Bool
-    /// When the pack burst: the sky spins round once, and slows.
-    var burstAt: Date?
-    @State private var since = Date()
-
+/// The full screen's night: dark, a little lighter behind the pack, with a few faint stars.
+private struct NYEBackdrop: View {
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still)) { time in
-            let elapsed = still ? 0 : time.date.timeIntervalSince(since)
-            NYETrails(strength: 0.5, arc: StarTrailsSpec.arc(elapsed: elapsed, pulses: 0, still: still),
-                      turn: StarTrailsSpec.turn(elapsed: elapsed, still: still)
-                          + NYEOpening.skyTurn(sinceBurst: burstAt.map { time.date.timeIntervalSince($0) }))
+        Canvas { context, size in
+            let middle = CGPoint(x: size.width / 2, y: size.height * 0.38)
+            context.fill(Path(CGRect(origin: .zero, size: size)),
+                         with: .radialGradient(Gradient(colors: [PermStyle.hexColor(0x1C1830), PermStyle.hexColor(0x100E1B), NYEInk.page]),
+                                               center: middle, startRadius: 0, endRadius: size.height * 0.66))
+            for i in 0..<70 {
+                let x = size.width * CGFloat(NYENoise.at(i, 1)), y = size.height * CGFloat(NYENoise.at(i, 2))
+                let r = 0.35 + 0.75 * CGFloat(NYENoise.at(i, 3))
+                context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                             with: .color(NYEFoil.bright.opacity(0.1 + 0.4 * NYENoise.at(i, 4))))
+            }
         }
+        .accessibilityHidden(true)
     }
 }
 
@@ -539,7 +536,7 @@ private struct NYERouteLine: Shape {
     }
 }
 
-/// A star for each stop: a dot on the paper, a four-point star in the sky.
+/// A star for each stop: a soft dot for its glow, a four-point star on top.
 private struct NYERouteDots: Shape {
     let stops: Int
     let radius: CGFloat
@@ -577,13 +574,13 @@ private struct NYEConstellation: View {
         ZStack {
             NYERouteLine(stops: stops, inset: starRadius)
                 .trim(from: 0, to: drawn)
-                .stroke(NYEInk.gold.opacity(0.55), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+                .stroke(NYEFoil.bright.opacity(0.85), style: StrokeStyle(lineWidth: 1, lineCap: .round, lineJoin: .round))
             NYERouteDots(stops: stops, radius: radius * 0.9, inset: starRadius)
-                .fill(NYEInk.gold.opacity(0.5))
-                .blur(radius: radius * 0.55)
+                .fill(NYEInk.gold.opacity(0.55))
+                .blur(radius: radius * 0.6)
                 .opacity(Double(drawn))
             NYERouteDots(stops: stops, radius: radius, inset: starRadius, pointed: true)
-                .fill(NYEInk.gold)
+                .fill(NYEFoil.bright)
                 .opacity(Double(drawn))
         }
         .accessibilityHidden(true)
@@ -627,47 +624,76 @@ struct NYEPackCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NYEConstellation(stops: data.stopCount, starRadius: photos.isEmpty ? 17 : 13, drawn: drawn)
-                .frame(height: photos.isEmpty ? 170 : 64)
-                .padding(.horizontal, photos.isEmpty ? 30 : 34)
-                .padding(.top, photos.isEmpty ? 34 : 24)
-                .padding(.bottom, photos.isEmpty ? 14 : 18)
-            if !photos.isEmpty {
-                NYEPackPhotos(photos: photos).padding(.horizontal, 18)
-            }
+            top
             words
                 .padding(.horizontal, 20)
-                .padding(.top, 20)
+                .padding(.top, photos.isEmpty ? 6 : -42)
+            Rectangle()
+                .fill(LinearGradient(colors: [NYEFoil.mid.opacity(0), NYEFoil.mid.opacity(0.55), NYEFoil.mid.opacity(0)],
+                                     startPoint: .leading, endPoint: .trailing))
+                .frame(height: 1)
+                .padding(.horizontal, 34)
+                .padding(.top, 24)
             people
                 .padding(.horizontal, 16)
-                .padding(.top, 20)
-                .padding(.bottom, 26)
+                .padding(.top, 26)
+            Image(LoreWordmark.imageName)
+                .renderingMode(.template).resizable().scaledToFit()
+                .frame(height: 17)
+                .foregroundStyle(NYEFoil.mid.opacity(0.8))
+                .padding(.top, 24)
+                .padding(.bottom, 20)
+                .accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity)
-        .background(NYETrails(strength: 0.24))
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(NYEInk.gold.opacity(0.5), lineWidth: 1))
+        .background { if photos.isEmpty { NYETrails(strength: 0.2) } else { NYEInk.sky } }
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(NYEFoil.rim, lineWidth: 1))
+    }
+
+    /// The night's photos fading into the night, with its stops drawn over them in gold.
+    @ViewBuilder private var top: some View {
+        if photos.isEmpty {
+            NYEConstellation(stops: data.stopCount, starRadius: 15, drawn: drawn)
+                .frame(height: 150)
+                .padding(.horizontal, 44)
+                .padding(.top, 38)
+                .padding(.bottom, 20)
+        } else {
+            NYEPackPhotos(photos: photos)
+                .frame(height: 270)
+                .overlay(alignment: .top) {
+                    NYEConstellation(stops: data.stopCount, starRadius: 10, drawn: drawn)
+                        .frame(height: 92)
+                        .padding(.horizontal, 50)
+                        .padding(.top, 48)
+                }
+        }
     }
 
     private var words: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+        VStack(spacing: 9) {
             Text(data.pack.years)
-                .font(Facelift.Fonts.mono(13, relativeTo: .caption))
-                .foregroundColor(NYEInk.gold)
+                .font(Facelift.Fonts.mono(12, relativeTo: .caption))
+                .kerning(2.6)
+                .foregroundColor(NYEFoil.mid)
             Text(NewYearsPack.title)
-                .font(Facelift.Fonts.serif(32, relativeTo: .largeTitle))
+                .font(Facelift.Fonts.serif(37, relativeTo: .largeTitle))
                 .foregroundColor(NYEInk.cream)
                 .fixedSize(horizontal: false, vertical: true)
             if let places = data.places {
                 Text(places)
-                    .font(Facelift.Fonts.mono(12, relativeTo: .caption))
+                    .font(Facelift.Fonts.mono(11, relativeTo: .caption))
+                    .kerning(0.4)
                     .foregroundColor(NYEInk.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .multilineTextAlignment(.center)
         // Past this, a place's longest word is wider than the card.
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
+        .shadow(color: .black.opacity(photos.isEmpty ? 0 : 0.45), radius: 8)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
@@ -683,7 +709,8 @@ struct NYEPackCard: View {
                     HStack(alignment: .top, spacing: Theme.spaceXS) {
                         ForEach(indexes, id: \.self) { i in
                             column(shown[i])
-                                .scaleEffect(i < revealed ? 1 : 0.3)
+                                .offset(y: i < revealed ? 0 : 12)
+                                .blur(radius: i < revealed ? 0 : 6)
                                 .opacity(i < revealed ? 1 : 0)
                         }
                     }
@@ -702,17 +729,20 @@ struct NYEPackCard: View {
     private func rankText(_ rank: String) -> some View {
         let isPlace = rank.hasPrefix("#")
         return Text(rank)
-            .font(isPlace ? Facelift.Fonts.serif(24, relativeTo: .title2) : Facelift.Fonts.serif(16, relativeTo: .body))
-            .foregroundColor(rank == "#1" ? NYEInk.gold : NYEInk.cream)
+            .font(isPlace ? Facelift.Fonts.serif(28, relativeTo: .title2) : Facelift.Fonts.serif(16, relativeTo: .body))
+            .foregroundStyle(rank == "#1" ? AnyShapeStyle(NYEFoil.gold) : AnyShapeStyle(NYEInk.cream))
             .lineLimit(1)
             .minimumScaleFactor(0.6)
     }
 
     private func column(_ person: NYEPackPerson) -> some View {
         VStack(spacing: Theme.spaceXS) {
-            NYEFace(person: person, image: images.faces[person.id])
+            NYEFace(person: person, image: images.faces[person.id], size: shown.count > 8 ? 38 : 46)
+                // The night's favorite, in gold.
+                .overlay { if person.rank == "#1" { Circle().stroke(NYEFoil.gold, lineWidth: 1).padding(-3.5) } }
+                .padding(.bottom, 3)
             // "Ranked" sits where a number would, so the names line up.
-            if let rank = person.rank { rankText(rank).frame(minHeight: 30) }
+            if let rank = person.rank { rankText(rank).frame(minHeight: 34) }
             Text(name(person))
                 .font(Theme.caption)
                 .foregroundColor(NYEInk.muted)
@@ -741,13 +771,7 @@ struct NYEPackCard: View {
     /// The card as an image, always at the standard text size.
     @MainActor
     static func image(data: NYEPackData, images: NYEPackImages, scale: CGFloat) -> UIImage? {
-        let content = VStack(spacing: Theme.spaceLG) {
-            NYEPackCard(data: data, images: images, sent: true)
-            Image(LoreWordmark.imageName)
-                .renderingMode(.template).resizable().scaledToFit()
-                .frame(height: 24)
-                .foregroundStyle(NYEInk.cream)
-        }
+        let content = NYEPackCard(data: data, images: images, sent: true)
         .frame(width: 342)
         .padding(Theme.spaceXL)
         .background(NYEInk.page)
@@ -759,32 +783,32 @@ struct NYEPackCard: View {
     }
 }
 
-/// One wide, two side by side, or a big one and two small.
+/// One wide, or two or three side by side, the middle one widest, fading into the card.
 private struct NYEPackPhotos: View {
     let photos: [UIImage]
 
     var body: some View {
-        HStack(spacing: Theme.spaceSM) {
-            tile(photos[0])
-            if photos.count == 2 { tile(photos[1]) }
-            if photos.count > 2 {
-                VStack(spacing: Theme.spaceSM) {
-                    tile(photos[1])
-                    tile(photos[2])
+        GeometryReader { box in
+            HStack(spacing: 2) {
+                ForEach(Array(photos.enumerated()), id: \.offset) { i, photo in
+                    Color.clear
+                        .overlay(Image(uiImage: photo).resizable().scaledToFill())
+                        .clipped()
+                        .frame(width: width(i, of: box.size.width))
                 }
-                .frame(width: 108)
             }
         }
-        .frame(height: photos.count == 2 ? 190 : 214)
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.5),
+                                     .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(photos.count == 1 ? "A photo from the night" : "\(photos.count) photos from the night")
         .accessibilityAddTraits(.isImage)
     }
 
-    private func tile(_ photo: UIImage) -> some View {
-        Color.clear
-            .overlay(Image(uiImage: photo).resizable().scaledToFill())
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    private func width(_ i: Int, of total: CGFloat) -> CGFloat {
+        let shares: [CGFloat] = photos.count == 3 ? [1, 1.5, 1] : Array(repeating: 1, count: photos.count)
+        let room = max(0, total - 2 * CGFloat(photos.count - 1))
+        return room * shares[i] / shares.reduce(0, +)
     }
 }
 
@@ -815,6 +839,9 @@ struct NYEPackView: View {
     /// Goes up with each replay, so the page starts at its top.
     @State private var run = 0
     @State private var sharing: SharedImage?
+    /// Where the pack and the card sit, before anything moves: the card starts inside the pack.
+    @State private var packFrame = CGRect.zero
+    @State private var cardFrame = CGRect.zero
 
     private var still: Bool { reduceMotion || MotionEnv.still }
 
@@ -837,6 +864,7 @@ struct NYEPackView: View {
         .id(run)
         .scrollBounceBehavior(.basedOnSize)
         .scrollClipDisabled(!opened)
+        .coordinateSpace(name: Self.space)
         .backgroundPreferenceValue(NYESeamKey.self) { seam in fireworks(seam, inFront: false) }
         .overlayPreferenceValue(NYESeamKey.self) { seam in fireworks(seam, inFront: true) }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -854,7 +882,7 @@ struct NYEPackView: View {
         .background {
             ZStack {
                 NYEInk.page
-                NYELiveSky(still: still, burstAt: motion.burstAt).opacity(opened ? 0.35 : 1)
+                NYEBackdrop()
             }
             .ignoresSafeArea()
         }
@@ -882,11 +910,11 @@ struct NYEPackView: View {
     }
 
     @ViewBuilder private func fireworks(_ seam: Anchor<CGRect>?, inFront: Bool) -> some View {
-        if let tornAt = motion.tornAt, !still {
+        if let since = motion.startedAt, !still {
             GeometryReader { box in
-                NYEFireworks(tornAt: tornAt, burstAt: motion.burstAt, inFront: inFront,
-                             seam: seam.map { box[$0] } ?? CGRect(x: box.size.width / 2 - 118, y: box.size.height * 0.28,
-                                                                 width: 236, height: 22))
+                NYELight(since: since, inFront: inFront,
+                             seam: seam.map { box[$0] } ?? CGRect(x: box.size.width / 2 - 122, y: box.size.height * 0.3,
+                                                                 width: 244, height: 26))
             }
         }
     }
@@ -897,7 +925,7 @@ struct NYEPackView: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(NYEInk.cream)
                 .frame(width: Theme.minTarget, height: Theme.minTarget)
-                .background(Circle().fill(PermStyle.hexColor(0x2B2826, 0.85)))
+                .background(Circle().fill(PermStyle.hexColor(0x2A2740, 0.75)))
         }
         .accessibilityLabel("Close")
         .padding(.trailing, Theme.spaceLG)
@@ -910,10 +938,11 @@ struct NYEPackView: View {
         VStack(spacing: 30) {
             VStack(spacing: 6) {
                 Text(data.pack.years)
-                    .font(Facelift.Fonts.mono(13, relativeTo: .caption))
-                    .foregroundColor(NYEInk.gold)
+                    .font(Facelift.Fonts.mono(12, relativeTo: .caption))
+                    .kerning(2.6)
+                    .foregroundColor(NYEFoil.mid)
                 Text(data.pack.headline)
-                    .font(Facelift.Fonts.serif(36, relativeTo: .largeTitle))
+                    .font(Facelift.Fonts.serif(34, relativeTo: .largeTitle))
                     // Past this, "Everyone's" is wider than a small phone.
                     .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                     .foregroundColor(NYEInk.cream)
@@ -927,7 +956,9 @@ struct NYEPackView: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             .opacity(torn ? 0 : 1)
-            NYESealedPack(data: data, images: images, torn: torn, still: still, motion: motion)
+            .animation(still ? nil : .easeOut(duration: 0.4), value: torn)
+            NYESealedPack(data: data, torn: torn, still: still, motion: motion)
+                .background(place($packFrame))
                 .onTapGesture { openPack() }
         }
         .padding(.horizontal, Theme.spaceXL)
@@ -943,12 +974,14 @@ struct NYEPackView: View {
     private var inside: some View {
         VStack(spacing: Theme.spaceXL) {
             NYEPackCard(data: data, images: images ?? NYEPackImages(), drawn: drawn, revealed: revealed)
-                .modifier(NYECardFlip(angle: motion.angle))
+                .overlay { if !still { NYEGlint(across: motion.glint) } }
+                .modifier(NYECardFlip(angle: motion.angle, stops: data.stopCount))
                 .shadow(color: .black.opacity(0.5), radius: 24, y: 14)
-                .scaleEffect(motion.cardScale)
-                .offset(y: motion.cardY)
-                .opacity(motion.cardOpacity)
+                .scaleEffect(cardScale)
+                .offset(y: cardY)
+                .opacity(motion.pose == .inside ? 0 : 1)
                 .frame(maxWidth: 420)
+                .background(place($cardFrame))
             if actionsScroll { actions }
         }
         .padding(.horizontal, Theme.spaceXL)
@@ -956,6 +989,30 @@ struct NYEPackView: View {
         .padding(.bottom, Theme.spaceXL)
         .accessibilityHidden(!opened)
         .transition(still ? .opacity : .identity)
+    }
+
+    private static let space = "nyePack"
+
+    private func place(_ frame: Binding<CGRect>) -> some View {
+        GeometryReader { box in
+            let now = box.frame(in: .named(Self.space))
+            Color.clear
+                .onAppear { frame.wrappedValue = now }
+                .onChange(of: now) { _, new in if !torn || frame.wrappedValue.height != new.height { frame.wrappedValue = new } }
+        }
+    }
+
+    /// Inside the pack it's small enough to fit, however long the list of people.
+    private var cardScale: CGFloat {
+        guard motion.pose != .landed, cardFrame.height > 0, packFrame.width > 0 else { return 1 }
+        return min(0.6, 330 / cardFrame.height, (packFrame.width - 40) / cardFrame.width)
+    }
+
+    private var cardY: CGFloat {
+        guard motion.pose != .landed else { return 0 }
+        let waiting = packFrame.midY + 16 - cardFrame.midY
+        // Up until about half of it shows over the seam.
+        return motion.pose == .rising(started: true) ? waiting - packFrame.height * 0.5 : waiting
     }
 
     @ViewBuilder private var actions: some View {
@@ -1032,46 +1089,53 @@ struct NYEPackView: View {
         cleared = true
     }
 
-    /// Shakes, rips, bursts, and the card spins up out of it (`NYEOpening` has the times). Closing the
-    /// screen stops it.
+    /// The light cuts the seam, the foil lifts, the card rises, turns over and lands, and the names come
+    /// up one by one (`NYEOpening` has the times). Closing the screen stops it.
     @MainActor private func playOpen() async {
         torn = true
-        withAnimation(.easeIn(duration: NYEOpening.shake)) { motion.charge = 1 }
-        for strength in [RevealHaptic.soft, .light, .medium] {
-            FaceliftHaptics.play(strength)
-            guard await wait(NYEOpening.shake / 3) else { return }
+        motion.startedAt = Date()
+        FaceliftHaptics.play(RevealHaptic.soft)
+        withAnimation(NYEOpening.smooth(0.5)) { motion.press = 1 }
+        guard await wait(NYEOpening.cut) else { return }
+        withAnimation(NYEOpening.smooth(NYEOpening.cutting)) { motion.cut = 1 }
+        // A fine tick now and then as the light runs along.
+        for _ in 0..<4 {
+            FaceliftHaptics.play(RevealHaptic.light)
+            guard await wait(NYEOpening.cutting / 4) else { return }
         }
-        motion.tornAt = Date()
         FaceliftHaptics.play(RevealHaptic.medium)
-        withAnimation(.easeIn(duration: NYEOpening.rip)) { motion.tear = 1 }
-        guard await wait(NYEOpening.rip) else { return }
-        motion.burstAt = Date()
-        FaceliftHaptics.play(RevealHaptic.heavy(intensity: 1))
-        withAnimation(.easeOut(duration: NYEOpening.rise)) {
-            motion.stripFlown = true
-            motion.rise()
+        withAnimation(.easeOut(duration: 0.8)) { motion.lifted = true }
+        guard await wait(NYEOpening.rise - NYEOpening.cut - NYEOpening.cutting) else { return }
+        motion.pose = .rising(started: false)
+        withAnimation(NYEOpening.smooth(0.95)) { motion.pose = .rising(started: true) }
+        guard await wait(NYEOpening.turn - NYEOpening.rise) else { return }
+        FaceliftHaptics.play(RevealHaptic.soft)
+        withAnimation(.easeIn(duration: 0.95)) { motion.falls = true }
+        withAnimation(NYEOpening.smooth(NYEOpening.turning)) {
+            motion.pose = .landed
+            motion.angle = 0
         }
-        guard await wait(NYEOpening.rise) else { return }
-        withAnimation(.easeIn(duration: 0.45)) { motion.paperFalls = true }
-        withAnimation(.spring(response: 0.85, dampingFraction: 0.76)) { motion.land() }
-        guard await wait(0.55) else { return }
-        FaceliftHaptics.play(RevealHaptic.heavy(intensity: 0.7))
-        withAnimation(.easeInOut(duration: 1.0)) { drawn = 1 }
-        guard await wait(0.35) else { return }
+        guard await wait(NYEOpening.turning * 0.6) else { return }
+        withAnimation(.easeInOut(duration: 1.2)) { motion.glint = 1 }
+        guard await wait(NYEOpening.turning * 0.2) else { return }
+        withAnimation(NYEOpening.smooth(1.2)) { drawn = 1 }
+        guard await wait(NYEOpening.turning * 0.2) else { return }
+        FaceliftHaptics.play(RevealHaptic.heavy(intensity: 0.6))
+        guard await wait(0.2) else { return }
         let count = min(data.people.count, NewYearsPack.facesShown)
         for i in 0..<count {
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.6)) { revealed = i + 1 }
+            withAnimation(.easeOut(duration: 0.55)) { revealed = i + 1 }
             FaceliftHaptics.play(RevealHaptic.light)
             guard await wait(NYEOpening.betweenPeople(count)) else { return }
         }
         revealed = .max
-        withAnimation(.easeOut(duration: 0.35)) { opened = true }
+        guard await wait(0.35) else { return }
+        withAnimation(.easeOut(duration: 0.5)) { opened = true }
         FaceliftHaptics.success()
         landed()
-        guard await wait(NYEOpening.lastFireworks) else { return }
+        guard await wait(NYEOpening.lastLight) else { return }
         cleared = true
-        motion.tornAt = nil
-        motion.burstAt = nil
+        motion.startedAt = nil
     }
 
     private func landed() {
@@ -1092,93 +1156,80 @@ struct NYEPackView: View {
     }
 }
 
-/// The paper pack: the strip that tears off, "New Year's Eve", the route and the faces of the people
-/// who ranked it.
+/// The pack: midnight foil, sealed at both ends, with the clock face and the night's stops in gold.
 private struct NYESealedPack: View {
     let data: NYEPackData
-    let images: NYEPackImages?
     let torn: Bool
     let still: Bool
     let motion: NYEPackMotion
 
     var body: some View {
         VStack(spacing: 0) {
-            strip
+            NYECrimp()
+                .frame(height: 26)
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3))
+                .rotationEffect(.degrees(motion.lifted ? 24 : 0), anchor: .bottomTrailing)
+                .offset(x: motion.lifted ? 46 : 0, y: motion.lifted ? -150 : 0)
+                .opacity(motion.lifted ? 0 : 1)
                 .anchorPreference(key: NYESeamKey.self, value: .bounds) { $0 }
                 .zIndex(1)
-            front
-                .overlay { if !still, !torn { NYEFoilSheen() } }
-                .overlay(alignment: .top) { leak }
-                .rotationEffect(.degrees(motion.paperFalls ? 9 : 0))
-                .offset(y: motion.paperFalls ? 760 : 0)
+            VStack(spacing: 0) {
+                front
+                NYECrimp()
+                    .frame(height: 22)
+                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 3, bottomTrailingRadius: 3))
+            }
+            .overlay { if !still, !torn { NYEFoilSheen() } }
+            .overlay(alignment: .topLeading) { cutLine }
+            .shadow(color: .black.opacity(0.45), radius: 22, y: 16)
         }
-        .modifier(NYEShake(charge: motion.charge))
+        .frame(width: 244, height: 372)
+        .scaleEffect(1 + 0.05 * motion.press)
         .modifier(NYEFloat(on: !still && !torn))
+        .rotationEffect(.degrees(motion.falls ? 3 : 0))
+        .offset(y: motion.falls ? 820 : 0)
         .opacity(still && torn ? 0 : 1)
-        .shadow(color: NYEInk.gold.opacity(0.22 + 0.5 * motion.charge), radius: 28 + 16 * motion.charge, y: 10)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(NewYearsPack.front). \(data.pack.countLine)")
     }
 
-    /// It rips from the left, still held at the right, then flies off.
-    private var strip: some View {
-        PackCrimp()
-            .fill(NYEInk.paper)
-            .frame(width: 236, height: 22)
-            .rotationEffect(.degrees(26 * motion.tear), anchor: .bottomTrailing)
-            .rotationEffect(.degrees(motion.stripFlown ? 220 : 0))
-            .offset(x: motion.stripFlown ? 210 : 0, y: motion.stripFlown ? -420 : 0)
-            .opacity(motion.stripFlown ? 0 : 1)
-    }
-
-    /// The gold inside, showing at the seam.
-    private var leak: some View {
+    /// What the light leaves behind it: the gold inside, showing along the cut.
+    private var cutLine: some View {
         Capsule()
-            .fill(NYEInk.gold)
-            .frame(width: 214, height: 5 + 13 * motion.tear)
-            .blur(radius: 4 + 5 * motion.tear)
-            .opacity(min(1, motion.charge * 0.8 + motion.tear))
+            .fill(PermStyle.hexColor(0xFFE7B0))
+            .frame(width: 244 * motion.cut, height: motion.lifted ? 7 : 2)
+            .blur(radius: motion.lifted ? 4 : 1.5)
+            .opacity(motion.falls ? 0 : (motion.cut > 0 ? 0.95 : 0))
             .blendMode(.plusLighter)
-            .offset(y: -4)
+            .offset(y: motion.lifted ? -4 : -1)
+            .allowsHitTesting(false)
     }
 
     private var front: some View {
         VStack(spacing: 0) {
+            NYEEmblem(stops: data.stopCount).frame(width: 136, height: 136)
+            Spacer(minLength: 0)
             Text(NewYearsPack.front)
-                .font(Facelift.Fonts.serif(25, relativeTo: .title2))
-                .foregroundColor(NYEInk.ink)
+                .font(Facelift.Fonts.serif(24.5, relativeTo: .title2))
+                .foregroundStyle(NYEFoil.gold)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-            Spacer(minLength: Theme.spaceMD)
-            NYERouteDots(stops: data.stopCount, radius: data.stopCount > 8 ? 4 : 6, inset: 8)
-                .fill(NYEInk.paperStar)
-                .background(NYERouteLine(stops: data.stopCount, inset: 8).stroke(NYEInk.paperLine, lineWidth: 1.6))
-                .frame(width: 180, height: 100)
-            Spacer(minLength: Theme.spaceMD)
-            faces
             Text(data.pack.countLine)
-                .font(Facelift.Fonts.mono(12, relativeTo: .caption))
-                .foregroundColor(NYEInk.inkMuted)
+                .font(Facelift.Fonts.mono(11, relativeTo: .caption))
+                .foregroundColor(PermStyle.hexColor(0xC8B88F))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-                .padding(.top, Theme.spaceXL)
+                .padding(.top, 10)
         }
-        .padding(.horizontal, 18).padding(.top, 30).padding(.bottom, 24)
-        .frame(width: 236, height: 318)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(NYEInk.paper))
-    }
-
-    private var faces: some View {
-        let shown = data.people.count > 4 ? 3 : data.people.count
-        return HStack(spacing: 7) {
-            ForEach(data.people.prefix(shown)) { NYEFace(person: $0, image: images?.faces[$0.id]) }
-            if data.people.count > shown {
-                Text("+\(data.people.count - shown)")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(NYEInk.ink)
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(NYEInk.ink.opacity(0.1)))
-            }
+        // It's a picture of a pack: the words above it grow with your text size.
+        .dynamicTypeSize(.large)
+        .padding(.horizontal, 24)
+        .padding(.top, 44)
+        .padding(.bottom, 48)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(NYEFoilPaper())
+        .overlay {
+            RoundedRectangle(cornerRadius: 2).strokeBorder(NYEFoil.pale.opacity(0.45), lineWidth: 1).padding(14)
         }
     }
 }

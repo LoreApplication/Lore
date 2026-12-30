@@ -7,7 +7,7 @@ import Foundation
 //
 // Decided by Noah and Ben (Dec 2026 decisions page, "Photo nudges"):
 // - The evening nudge is the day's one push ("One push that night").
-// - The location nudge keeps the place generic: "Settled in somewhere good?", never the venue.
+// - The location nudge keeps the place generic: "Out somewhere good?", never the venue.
 // - No push-to-start Live Activity at launch (nothing here starts one).
 //
 // Everything is worked out on the phone from what Lore already has there: your own logged
@@ -58,8 +58,8 @@ public struct EveningNudgeCandidate: Equatable {
 
 /// The nudge's words. Short, fun, an invitation: it never guilts, never says what you'd miss,
 /// never mentions streaks or other people, and never names a place (decision "placename":
-/// keep it generic). Each line points to your phone's Camera, and says Lore finds the photos
-/// in the morning, so nobody needs Lore open on the night.
+/// keep it generic). It only asks for a picture. That Lore finds the photos in the morning, so
+/// nobody needs Lore open on the night, is under the switch in Settings.
 public struct EveningNudgeCopy: Equatable {
     public let title: String
     public let body: String
@@ -71,24 +71,25 @@ public struct EveningNudgeCopy: Equatable {
     public static let settingsTitle = "Photo nudges"
     public static let settingsFooter = "On a night you're likely out, one gentle reminder to snap a few photos on your camera, never after midnight. Lore finds them in the morning. Worked out on your phone."
 
-    static let cameraLine = "Grab one of the room on your camera before it gets blurry. Lore finds it in the morning."
+    /// Noah's words (Dec 30, 2026): that is all it says. Settings explains the rest.
+    static let line = "Take a picture!"
 
     /// The words for `trigger`. `weekday` is tonight's (1 = Sunday … 7 = Saturday, Gregorian),
     /// for the usual-night title.
     public static func forTrigger(_ trigger: EveningNudgeTrigger, weekday: Int) -> EveningNudgeCopy {
         switch trigger {
         case .calendarPlan:
-            return EveningNudgeCopy(title: "Enjoy tonight's plans", body: cameraLine)
+            return EveningNudgeCopy(title: "Enjoy your plans tonight", body: line)
         case .usualNight:
-            return EveningNudgeCopy(title: "\(weekdayPlural(weekday)) tend to be good to you",
-                                    body: "If you're out, snap the toast on your camera. Lore finds it in the morning.")
+            return EveningNudgeCopy(title: "\(weekdayName(weekday)) night out?",
+                                    body: line)
         case .settledIn:
-            return EveningNudgeCopy(title: "Settled in somewhere good?", body: cameraLine)
+            return EveningNudgeCopy(title: "Out somewhere good?", body: line)
         }
     }
 
-    static func weekdayPlural(_ weekday: Int) -> String {
-        let names = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"]
+    static func weekdayName(_ weekday: Int) -> String {
+        let names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
         return names[(max(1, min(7, weekday))) - 1]
     }
 }
@@ -233,7 +234,8 @@ public enum OnePushADay {
     public static func allows(_ candidate: LorePush, alongside others: [LorePush], calendar: Calendar) -> Bool {
         let day = calendar.startOfDay(for: candidate.fireDate)
         if others.contains(where: { calendar.startOfDay(for: $0.fireDate) == day }) { return false }
-        if let night = candidate.nightDate,
+        // New Year's Eve gets both (Noah, Dec 30, 2026): a picture that night, the night on January 1.
+        if let night = candidate.nightDate, !isNewYearsEve(night),
            others.contains(where: { $0.nightDate == night && sameNightPair(candidate.kind, $0.kind) }) {
             return false
         }
@@ -299,7 +301,8 @@ public enum EveningNudgeDecision: Equatable {
 /// 3. That night isn't logged or marked Stayed in.
 /// 4. It's the night's only push, and the day's (`OnePushADay`): nothing else from Lore went off
 ///    or is set to go off today, and no nudge went off for that night already. A pending
-///    "Out last night?" for the same night (it would come tomorrow morning) gives way.
+///    "Out last night?" for the same night (it would come tomorrow morning) gives way. New Year's
+///    Eve gets both: this, and its January 1 reminder (`NewYearsReminder`).
 public func eveningNudgeDecision(_ state: EveningNudgeState, calendar: Calendar) -> EveningNudgeDecision {
     guard state.enabled else { return .none }
     let today = calendar.startOfDay(for: state.now)
@@ -316,7 +319,7 @@ public func eveningNudgeDecision(_ state: EveningNudgeState, calendar: Calendar)
 
     // The same night's morning reminder (tomorrow, still pending) gives way instead of blocking.
     let givesWay: (LorePush) -> Bool = {
-        $0.kind == .lastNightReminder && $0.nightDate == night && $0.fireDate > state.now
+        $0.kind == .lastNightReminder && $0.nightDate == night && $0.fireDate > state.now && !isNewYearsEve(night)
     }
     let others = state.otherPushes.filter { !givesWay($0) }
     let candidate = LorePush(kind: .eveningNudge, fireDate: pick.fireDate, nightDate: night)

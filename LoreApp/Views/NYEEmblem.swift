@@ -65,14 +65,9 @@ struct NYEEmblem: View {
         .accessibilityHidden(true)
     }
 
-    /// Where the stars sit, 0 to 1: a gentle zigzag, as many as the night had stops (12 at most).
+    /// Where the stars sit, 0 to 1: the night's own route, as on the card.
     static func points(_ stops: Int) -> [CGPoint] {
-        let count = max(1, min(12, stops))
-        guard count > 1 else { return [CGPoint(x: 0.5, y: 0.45)] }
-        guard count != 3 else { return [CGPoint(x: 0.14, y: 0.62), CGPoint(x: 0.5, y: 0.2), CGPoint(x: 0.86, y: 0.5)] }
-        return (0..<count).map { i in
-            CGPoint(x: 0.12 + 0.76 * CGFloat(i) / CGFloat(count - 1), y: i.isMultiple(of: 2) ? 0.6 : 0.28)
-        }
+        NewYearsPack.route(stops: max(1, stops)).map { CGPoint(x: 0.08 + 0.84 * $0.x, y: 0.14 + 0.62 * $0.y) }
     }
 }
 

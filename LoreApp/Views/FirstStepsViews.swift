@@ -328,9 +328,10 @@ struct PeopleStarRing: View {
 
     var body: some View {
         ZStack {
-            PeopleMatteFace(id: owner.id, name: owner.firstName, initial: owner.initial, photo: owner.avatarURL, size: 58)
-                .overlay(Circle().strokeBorder(PermStyle.gradient, lineWidth: 2.5).padding(-6))
-                .accessibilityHidden(true)
+            OwnCenterFace(isOwn: true, size: 58) {
+                PeopleMatteFace(id: owner.id, name: owner.firstName, initial: owner.initial, photo: owner.avatarURL, size: 58)
+                    .overlay(Circle().strokeBorder(PermStyle.gradient, lineWidth: 2.5).padding(-6))
+            }
             ForEach(Self.spots.indices, id: \.self) { i in
                 spot(i).offset(Self.place(i))
             }

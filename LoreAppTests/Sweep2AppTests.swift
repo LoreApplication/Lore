@@ -84,8 +84,8 @@ final class Sweep2AppTests: XCTestCase {
 
     // MARK: Ranking finished
 
-    /// The night is saved when the last answer is in, but the last stop's climb is still up. The X on
-    /// it went back to the night's details, and "Rank this night" saved the night a second time.
+    /// The night is saved when the last answer is in, while its photos are prepared. The X
+    /// went back to the night's details, and "Rank this night" saved the night a second time.
     func testAFinishedRankingCantBeLeftOrUndone() {
         var db = emptyDatabase()
         db.evenings["n1"] = Evening(id: "n1", title: "Smalls", person: "", date: "2026-12-06", stopIds: ["d1"])
@@ -102,12 +102,10 @@ final class Sweep2AppTests: XCTestCase {
 
         s.beginSearch(.loved)   // no other Loved bar, and no other Loved night: nothing to compare
         XCTAssertTrue(s.finished)
-        XCTAssertEqual(s.climbs.count, 1, "its climb is still on screen")
         XCTAssertFalse(s.canLeave)
         XCTAssertFalse(s.canUndo)
         s.undoCompare()
         XCTAssertTrue(s.finished)
-        XCTAssertEqual(s.climbs.count, 1)
     }
 
     // MARK: The morning draft

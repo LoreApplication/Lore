@@ -117,6 +117,8 @@ struct LoreApp: App {
             .merge(with: NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification))) { _ in
             SupabaseAPI.shared.vault.retryFailedWrite()
             auth.recheckStoredSession()
+            // A photo from sign-up that couldn't be sent then.
+            Task { await OwnPhoto.shared.send() }
         }
         .sheet(isPresented: $auth.passwordRecoveryPending) {
             SetNewPasswordView(auth: auth)
@@ -254,9 +256,11 @@ struct LoreApp: App {
 /// - `night-friend`: the same night, as someone tagged on it sees it.
 /// - `night-public`: the same night, as someone signed in who isn't tagged and doesn't follow
 ///   its owner sees it: the public version, with a Follow button.
+/// - `first-run-name` (`-photo`, and `-dark`): your name, username and photo at sign-up.
 /// - `first-run-follow` (`-approved`, `-unsaved`, and `-dark`): "Who can follow you?" at sign-up.
 /// - `night-gone`: a night link to a night that can't be shown.
 /// - `night-held`: the login screen while it holds a night link.
+/// - `side-photos-found`, `-ask`, `-none`, each `-dark` too: your photos, first in adding your side.
 /// - `added-night`, `added-night-dark`, `added-night-noshots`: "Noah added you to a night".
 /// - `invite-who` (`-dark`, `-light`), `invite-who-added`, `invite-who-new` (`-dark`),
 ///   `invite-who-new-picked`, `invite-who-story-hint`: "Who was there?" after ranking, as in the
@@ -392,8 +396,8 @@ struct LoreApp: App {
 ///   Add `-end` to start scrolled to the bottom, `-mid` for the middle, and `-dark` for dark
 ///   appearance (`feed-card-end-dark`).
 /// - `whats-new`, `whats-new-dark`, `whats-new-end` (scrolled to Continue): the What's New sheet after a big update (`WhatsNewShot`), on
-///   `WhatsNewCatalog.preview`: the newest registered release (1.0.1 now), or the unshipped 1.1
-///   draft while there is none (docs/whats-new.md).
+///   `WhatsNewCatalog.preview`: the newest registered release (1.1 now;
+///   docs/whats-new.md).
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
 /// - `report-…`: the Report sheet: the form, sending, a failed send, "Report sent", the "Block
@@ -641,6 +645,8 @@ struct ScreenshotHarness: View {
             // "Noah added you to a night" and sign-up first (AddedNightSheet.swift).
             case let name where AddedNightShots.screens.contains(name):
                 AddedNightShotScreen(name: name, auth: auth)
+            // Adding your side's first page (SidePhotosViews.swift).
+            case let name where SidePhotosShotScreen.screens.contains(name): SidePhotosShotScreen(name: name)
             case let name where NightTakeShotScreen.screens.contains(name): NightTakeShotScreen(name: name)
             // Year in review's lines about you and your friends (YearInReviewView.swift).
             case let name where YearAwardsShot.screens.contains(name): YearAwardsShot(name: name)
@@ -830,6 +836,7 @@ struct ScreenshotHarness: View {
                 NightBriefShot(name: name)
             case let name where FirstRunIntroShot.screens.contains(name):
                 FirstRunIntroShot(name: name)
+            case let name where FirstRunNameShot.screens.contains(name): FirstRunNameShot(name: name)
             case let name where FirstRunFollowShot.screens.contains(name): FirstRunFollowShot(name: name)
             case let name where FirstStepsShot.screens.contains(name):
                 // The guide and the unlit pieces (FirstStepsViews.swift).
@@ -1314,7 +1321,7 @@ struct ScreenshotHarness: View {
         UserDefaults.standard.set(appearance.rawValue, forKey: AppearancePreference.storageKey)
     }
 
-    fileprivate static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
+    static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
         let size = CGSize(width: 600, height: 600)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -1607,6 +1614,13 @@ private struct ActivityShotScreen: View {
                           actorUsername: "alexmw", actorDisplayName: "Alexandra Montgomery-Whitfield"),
             ActivityEvent(id: "shot-a5", kind: .follower, createdAt: ago(60 * 28), actorId: "0de00000-0000-4000-8000-0000000000b5",
                           actorUsername: "jeffdj", actorDisplayName: "DJ Marco"),
+            // 20261229140000_activity_invites.sql: a take on your night (never which), and someone who
+            // joined from your invite.
+            ActivityEvent(id: "shot-a7", kind: .take, createdAt: ago(60 * 5), actorId: "0de00000-0000-4000-8000-0000000000b6",
+                          actorUsername: "avalin", actorDisplayName: "Ava Lin", nightId: night, nightOwnerId: me,
+                          nightTitle: nightTitle),
+            ActivityEvent(id: "shot-a8", kind: .joined, createdAt: ago(60 * 50), actorId: "0de00000-0000-4000-8000-0000000000b7",
+                          actorUsername: "jo", actorDisplayName: "Jo Park"),
             // Nia's id is the one in `requests`, so her circle is one colour on both.
             ActivityEvent(id: "shot-a6", kind: .tag, createdAt: ago(60 * 24 * 9), actorId: "0de00000-0000-4000-8000-0000000000d5",
                           actorUsername: "niabrooks", actorDisplayName: "Nia Brooks",
@@ -2339,8 +2353,6 @@ struct RankShotScreen: View {
                 if view == "compare" { return session }
                 session.answerCompare(newIsBetter: true)
             case .night:
-                // The climbs the stops earned have been and gone.
-                while !session.climbs.isEmpty { session.climbShown() }
                 return session
             case .nightGut, .done:
                 return session

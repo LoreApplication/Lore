@@ -452,7 +452,8 @@ struct NightView: View {
                 NightTakesPanel(nightId: night.id,
                                 role: NightTakes.role(viewerId: viewerId, ownerId: night.ownerId,
                                                       taggedIds: night.tagged.map(\.id)),
-                                hasRanked: RankedCopies.copy(of: night.id) != nil, topPadding: Theme.spaceLG)
+                                hasRanked: YourSide.isRanked(copy: RankedCopies.copy(of: night.id), in: MyNightsSnapshot.shared.db),
+                                topPadding: Theme.spaceLG)
                     .padding(.horizontal, FeedNightSkyPage.cardEdge)
                 if night.canLeave(viewerId: viewerId) {
                     OnFriendsNightLine(owner: NightLink.shownName(night.owner)) { confirmLeave = true }

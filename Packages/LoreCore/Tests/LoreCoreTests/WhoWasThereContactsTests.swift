@@ -161,6 +161,6 @@ final class WhoWasThereContactsTests: XCTestCase {
 
     func testContactInviteWithoutACodeSaysSoLikeEveryInvite() {
         XCTAssertEqual(contactInviteAction(code: nil, name: "Maya"), .failed(inviteCodeMissingMessage))
-        XCTAssertEqual(contactInviteAction(code: " ", name: "Maya"), .failed("Couldn't load your invite code. Try again."))
+        XCTAssertEqual(contactInviteAction(code: " ", name: "Maya"), .failed("Couldn't get your invite link. Try again."))
     }
 }

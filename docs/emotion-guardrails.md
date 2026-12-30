@@ -20,7 +20,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - There are no red "incomplete" states, no required-field errors and no progress meters on the form. A disabled button is enough.
 - Nothing is lost. The draft autosaves, and the X asks before discarding a night (already true).
 - What Lore fills in belongs to its date (Dec 27 2026, `LogDateChange` in LoreCore): change the date and it leaves; what the person added or changed stays. Every stop has an x with a brief Undo.
-- "Who was there?" comes after the reveal and stays optional.
+- "Who was there?" is a row on the page after ranking and stays optional. With nobody on the night, or someone from your plan still to confirm, the page's first Done opens it, once; Done there ends the log.
 
 ### Ranking
 - **Evoke:** playful, and the delight of a "New #1". **Avoid:** tedium and judgment.
@@ -31,9 +31,10 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Reveal
 - **Evoke:** pride and identity ("this is my kind of night"). **Avoid:** feeling graded.
-- The rank is against your own nights ("#2 of your nights"). Friend and city ranks live on the leaderboard and profile, not here.
+- One page after ranking, and it waits for you (Noah, Dec 29 2026): the night over its photo or its sky, "#2 of all your nights", each place with its rank ("#1 Employees Only, in your bars"), then Share this night and Done. Between places the rank shows on the card for under a second as it goes, with nothing to tap.
+- The rank is against your own nights ("#2 of all your nights"). Friend and city ranks live on the leaderboard and profile, not here.
 - Low nights get warm copy. Lead with the night, not the rank. "#14 of your 14 nights" or "your worst night" never shows. A Meh night is still a story.
-- The climb card and "New #1" celebrate. Nothing on the reveal says how far you fell.
+- A #1 is in pink, and there is no confetti. Nothing on the reveal says how far you fell. A place alone in its list is "first in your bars", and a guess says so ("~#12").
 
 ### Feed
 - **Evoke:** warm belonging. **Avoid:** envy and FOMO.
@@ -85,6 +86,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 ### Profile
 - **Evoke:** self-expression. **Avoid:** a popularity contest.
 - No follower or following counts on any profile, yours or a friend's (copy lint checks this).
+- **A photo of you** (Noah, Dec 29 2026; `OwnFace` in LoreCore). Sign-up has your face beside your name, optional, with no Skip and no second ask. Without one, your own letter has a small plus where a tap on it does nothing else: your profile and a night's page. Only you see the plus. No push, no badge, no pop-up, and nothing until your profile has loaded.
 - **Followers** (Noah, Dec 24 2026; `FollowersCopy`): beside Following on your own profile, as names, never a number. Remove is quiet, asks once and says what happens; the person isn't told.
 - Like counts on profile night cards: Ben hasn't decided yet (Dec 14), so they stay as they are on main for now.
 - Badges celebrate what you did ("Night owl"). They don't compare you with a named friend ("more than Sam").
@@ -144,6 +146,8 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - On a shared night, another person's rank shows only when it flatters the night (their top 10; it was their top 5 until Dec 19 2026). Otherwise it just says "Ranked" (#228). The feed's rank chip and "Our NYE, ranked" follow the same rule.
 - The same for takes (`NightTakes`, Dec 23): people on the night see that someone Loved it; a Fine or a Meh only says they added their side, and the word stays with them.
 - The morning after, when a friend already built last night with you on it, the day's one morning prompt opens theirs. Nothing asks you to build a second one. The same on January 1, where Lore otherwise opens on New Year's Eve; the feed's card stays for your own.
+- **Your photos on a friend's night** (Noah, Dec 29 2026; `NightAddPhotos` in LoreCore). Tagged on it, you can add yours from its page: "Add yours" by the photos, or just under the takes after you give yours, never both and never a pop-up. When Lore can already read your library it shows the ones from that night's hours; it never asks for access here, and nothing leaves the phone until you tap Add. They're on the night in your name: never its cover, its owner's picks or their share card. You can delete yours, and the night's owner can take a friend's photo off their own night; the friend isn't told.
+- **Adding your side begins with your photos** (Noah, Dec 29 2026; `SidePhotosPage`). Whichever button started it, the first page is "Your photos from this night": the ones on the phone are there already and all picked, a tap leaves one out, and the button says what it does ("Add 6 photos and rank"). Found and picked for you, never uploaded without that tap. With no access yet it says what it's for, once, beside choosing them yourself and Skip; a no is never asked again or sent to Settings. Two seconds of looking at most, then ranking is open. Yours are kept once, on the friend's night, and show on your copy as yours.
 - Ask people to add their side ("You were there. Add your side"; "side" is the word everywhere in the app, not "take"); never say "yours is missing".
 - The invite loop (Noah, Dec 19): people you tagged claim their spot at once. Anyone else who opened your share link can only "Ask Noah to add you", once per night. Nothing about them shows on the night, in anyone's takes or on the People web until you tap Add. You get one quiet Activity row (no push); Ignore is silent and the asker is never told; asks expire after 7 days. No counts of who's waiting ("everyone's waiting" is in copy lint).
 - The invite inbox on Activity (Noah, Dec 20; `InviteInbox` in LoreCore): the people you tagged who aren't on Lore yet and have no invite out, as names with Invite for one person at a time (no invite for the whole list). It reads `own_people`, the People tab's own list, and sends the same text the People tab sends. No count and no "waiting", nothing is sent unless you tap, no push, and the section is gone when there's nobody to invite.

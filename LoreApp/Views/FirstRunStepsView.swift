@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import UIKit
 import LoreCore
 
@@ -354,6 +355,7 @@ final class FirstRunHandleModel: ObservableObject {
 struct FirstRunNameView: View {
     @Binding var name: String
     @ObservedObject var model: FirstRunHandleModel
+    @ObservedObject var photo: SignUpPhoto
     /// "Noah added you to WV Holiday Bar Crawl", from an invite link.
     var invited: InvitedNight? = nil
     /// Signed in with Apple, and Lore has no account for it: asks about one first (`HaveAccountCard`),
@@ -362,6 +364,9 @@ struct FirstRunNameView: View {
     let onContinue: () -> Void
     let onLogIn: () -> Void
     @FocusState private var focused: Bool
+    @State private var picking = false
+    @State private var photoItem: PhotosPickerItem?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var ready: Bool {
         FirstRunHandle.canGoOn(name: name, needsName: !asksAboutAccount, state: model.state)
@@ -372,9 +377,7 @@ struct FirstRunNameView: View {
             if asksAboutAccount { HaveAccountCard(onLogIn: onLogIn) }
             if let invited { InvitedNightCard(night: invited) }
             VStack(alignment: .leading, spacing: 8) {
-                Text(asksAboutAccount ? FirstRunCopy.namePromptOptional : FirstRunCopy.namePrompt)
-                    .font(Facelift.Fonts.mono(13, relativeTo: .footnote)).foregroundColor(PermStyle.text2)
-                    .accessibilityAddTraits(.isHeader)
+                question
                 TextField(FirstRunCopy.namePlaceholder, text: $name)
                     .font(Facelift.Fonts.serif(44, relativeTo: .largeTitle))
                     .foregroundColor(PermStyle.text)
@@ -408,6 +411,12 @@ struct FirstRunNameView: View {
                 FirstRunQuietButton(title: AccountForm.switchTitle(.signUp), identifier: "firstRun.logIn", action: onLogIn)
             }
         }
+        .photosPicker(isPresented: $picking, selection: $photoItem, matching: .images)
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            photoItem = nil
+            photo.pick { try? await item.loadTransferable(type: Data.self) }
+        }
         .onChange(of: name) { _, next in
             if next.count > 40 { name = String(next.prefix(40)) }
             model.nameChanged(next)
@@ -417,7 +426,37 @@ struct FirstRunNameView: View {
             // while the page is still being placed can come up over Continue without moving it.
             guard name.isEmpty else { return }
             try? await Task.sleep(nanoseconds: 500_000_000)
-            if !Task.isCancelled { focused = true }
+            if !Task.isCancelled, !picking { focused = true }
+        }
+    }
+
+    /// Your face beside the question, where it was one line: with the keyboard up the name and the
+    /// username still fit under it.
+    private var question: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 16))
+        let action = FirstRunCopy.photoAction(hasPhoto: photo.image != nil, failed: photo.failed)
+        return layout {
+            Button { picking = true } label: {
+                SignUpFace(name: name, image: photo.image, isLoading: photo.isLoading).contentShape(Circle())
+            }
+            .buttonStyle(PermPress(scale: 0.96))
+            // The words beside it do the same.
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(asksAboutAccount ? FirstRunCopy.namePromptOptional : FirstRunCopy.namePrompt)
+                    .font(Facelift.Fonts.mono(13, relativeTo: .footnote)).foregroundColor(PermStyle.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Button { picking = true } label: {
+                    Text(action).font(.system(.subheadline, weight: .semibold)).foregroundColor(PermStyle.text)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(PermPress(scale: 0.96))
+                .accessibilityIdentifier("firstRun.photo")
+            }
         }
     }
 
@@ -477,6 +516,7 @@ struct FirstRunStyleView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var bounce = false
+    @ObservedObject private var ownPhoto = OwnPhoto.shared
 
     private var font: NameFontChoice { NameFontChoice.decode(fontRaw) }
     private var accent: ProfileAccent { ProfileAccent.decode(accentRaw) }
@@ -513,6 +553,12 @@ struct FirstRunStyleView: View {
                 .font(Facelift.Fonts.name(font, size: 22, relativeTo: .title3))
                 .foregroundColor(.white)
                 .frame(width: 46, height: 46).background(Circle().fill(PermStyle.ink))
+                .overlay {
+                    if let image = ownPhoto.image {
+                        Image(uiImage: image).resizable().scaledToFill()
+                            .frame(width: 46, height: 46).clipShape(Circle())
+                    }
+                }
             Spacer(minLength: 14)
             Text(shownName)
                 .font(Facelift.Fonts.name(font, size: 48, relativeTo: .largeTitle))
@@ -1062,7 +1108,7 @@ struct FoundNightsRow: View {
     }
 }
 
-/// On your own profile while it has no photo or no last name (`ProfileMissing`). Opens Edit profile.
+/// On your own profile while it has no photo or no last name (`ProfileMissing`).
 struct ProfileDetailsRow: View {
     let missing: ProfileMissing
     let action: () -> Void
@@ -1212,7 +1258,33 @@ struct FirstRunFlowView<Permissions: View>: View {
         Task {
             await FirstRunName.send()
             await FollowRuleSaver.shared.retry()
+            await OwnPhoto.shared.send()
         }
         withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .easeInOut(duration: 0.35)) { stage = next }
     }
 }
+
+#if DEBUG
+/// `first-run-name`: a name typed, no photo. `-photo`: one picked. `-dark` for dark. No network.
+struct FirstRunNameShot: View {
+    static let bases = ["first-run-name", "first-run-name-photo"]
+    static let screens = bases + bases.map { $0 + "-dark" }
+
+    let name: String
+    @State private var typed = "Maya"
+    @StateObject private var model = FirstRunHandleModel(pause: 0) { _ in true }
+    @StateObject private var photo: SignUpPhoto
+
+    init(name: String) {
+        self.name = name
+        let file = name.contains("-photo") ? ProfileShots.avatars["riley"].flatMap(URL.init(string:)) : nil
+        _photo = StateObject(wrappedValue: SignUpPhoto(image: file.flatMap { try? Data(contentsOf: $0) }.flatMap(UIImage.init)))
+    }
+
+    var body: some View {
+        FirstRunNameView(name: $typed, model: model, photo: photo, onContinue: {}, onLogIn: {})
+            .preferredColorScheme(name.hasSuffix("-dark") ? .dark : .light)
+            .onAppear { model.nameChanged(typed) }
+    }
+}
+#endif

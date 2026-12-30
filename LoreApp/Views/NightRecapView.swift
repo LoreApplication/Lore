@@ -41,6 +41,14 @@ struct NightRecapView: View {
     @ObservedObject private var uploads = StopPhotoUploads.shared
     /// Every saved photo of the night with its id and stop, oldest first (urls ready to show).
     @State private var photoRefs: [NightPhotoRef] = []
+    /// The others' photos of the same shared night, signed: the tapped card's, then the server's. Kept apart from `photoRefs`: nothing on this
+    /// page can set one as the cover, delete it or put it on your share card.
+    @State private var friendPhotos: [String] = []
+    /// The ones you took off, by their path: gone at once, and back if the server didn't.
+    @State private var takenOff: Set<String> = []
+    @State private var takeOffFailed = false
+    /// On your copy of a friend's night: yours on their way to it.
+    @ObservedObject private var myPhotos = FriendNightPhotos.shared
     /// `stops.id` of the starred stops, for the default cover.
     @State private var starredStopIds: [String] = []
     /// Lowercased `stops.id` → this phone's venue id, so the share card knows each photo's stop.
@@ -51,10 +59,15 @@ struct NightRecapView: View {
     /// Share is waiting for them.
     @State private var openingShareCard = false
     @State private var showCompare = false
+    @ObservedObject private var ownPhoto = OwnPhoto.shared
+    @State private var pickingOwnPhoto = false
     @State private var showRerank = false
     @State private var showComments = false
     @State private var editing: EditNightOpen? = nil
     @State private var pager: PhotoPage? = nil
+    @State private var pickingTop = false
+    /// The stop picked in the route and shown on the map.
+    @State private var pickedStop: String?
     /// How you and the friends who were there ranked it (`compare_night`). Empty until loaded,
     /// and when nobody else was tagged.
     @State private var sides: [CompareSide] = []
@@ -114,8 +127,9 @@ struct NightRecapView: View {
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
          sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false,
-         wereThere: RouteWereYouThereModel? = nil, openingPhoto: String? = nil) {
+         wereThere: RouteWereYouThereModel? = nil, openingPhoto: String? = nil, friendPhotos: [String] = []) {
         self.eveningId = eveningId
+        _friendPhotos = State(initialValue: friendPhotos)
         self.openingPhoto = openingPhoto
         self.opensShareCard = opensShareCard
         self._model = ObservedObject(wrappedValue: model)
@@ -169,8 +183,15 @@ struct NightRecapView: View {
                 guard let id = stop.myStopId else { return }
                 editing = EditNightOpen(focus: .stop(id))
             },
-            undo: { wereThere.undo($0, nightId: eveningId, app: model) })
+            undo: { wereThere.undo($0, nightId: eveningId, app: model) },
+            onMap: { row in
+                guard let stop = mine.first(where: { $0.id == row.myStopId }), NightRouteMapCard.shows(stop) else { return nil }
+                return (isOn: pickedStop == stop.id, toggle: { pick(stop) })
+            })
     }
+
+    /// A tap on a stop: on the map, or back to the whole route.
+    private func pick(_ stop: Venue) { pickedStop = pickedStop == stop.id ? nil : stop.id }
 
     /// The evening this night is about, so a New Year's Eve logged at 2 AM (dated Jan 1) still
     /// compares as "Our NYE, ranked".
@@ -183,16 +204,59 @@ struct NightRecapView: View {
         return venues.sorted { nightTimelineKey($0.timeMinutes ?? 20 * 60) < nightTimelineKey($1.timeMinutes ?? 20 * 60) }
     }
 
-    /// The photos, cover first (the chosen one, else the starred stop's, else the first).
+    /// What the page shows: yours, then the others', which wait until yours have been asked for, so
+    /// one of theirs never leads the page and then moves.
+    private var shownPhotos: [String] {
+        let own = photoURLs
+        guard photosTried || !own.isEmpty else { return own }
+        return own + othersPhotos.filter { !own.contains($0) }
+    }
+
+    /// The friend's night this is your copy of.
+    private var sourceId: String? { fixture == nil ? RankedCopies.source(of: eveningId) : nil }
+    private var adding: [FriendNightPhotos.Item] { sourceId.map(myPhotos.items(on:)) ?? [] }
+
+    private var othersPhotos: [String] {
+        friendPhotos.filter { !takenOff.contains(StorageObjectRef.path($0, bucket: "night-photos") ?? "") }
+    }
+
+    /// "Remove from this night" on a friend's photo in the viewer.
+    private var friendsControl: FriendsPhotosControl? {
+        guard onServer, let me = fixture?.myId ?? SupabaseAPI.shared.userId else { return nil }
+        return FriendsPhotosControl(nightId: eveningId, me: me, tagged: tagged, failed: takeOffFailed, remove: takeOff)
+    }
+
+    private func takeOff(_ url: String) {
+        guard fixture == nil, let path = StorageObjectRef.path(url, bucket: "night-photos") else { return }
+        takenOff.insert(path)
+        takeOffFailed = false
+        Task {
+            do {
+                try await SupabaseAPI.shared.removeFriendsPhoto(path, fromMyNight: eveningId)
+                // Every screen that could show it loads again.
+                NotificationCenter.default.post(name: NightPhotoDeletion.deleted, object: nil)
+            } catch {
+                takenOff.remove(path)
+                takeOffFailed = true
+                UIAccessibility.post(notification: .announcement, argument: NightAddPhotos.theirsNotRemoved)
+            }
+        }
+    }
+
+    /// Your photos, cover first (the chosen one, else the starred stop's, else the first).
     private var photoURLs: [String] {
         NightCover.coverFirst(photoRefs, chosen: covers.chosen(for: eveningId), starredStopIds: starredStopIds)
             .map(\.url)
     }
 
-    /// The photo at the top: the night's cover, or until that's known, the tapped card's.
+    /// The photo at the top: the night's cover, or until that's known, the tapped card's. Without
+    /// either, the first of the others'.
     private var topPhoto: String? {
-        Self.topPhoto(cover: photoURLs.first, known: photosKnown, opening: openingPhoto)
+        Self.topPhoto(cover: photoURLs.first, known: photosKnown, opening: openingPhoto) ?? shownPhotos.first
     }
+
+    /// Where the photo at the top is among the page's. Nil until they're in.
+    private var topIndex: Int? { topPhoto.flatMap { shownPhotos.firstIndex(of: $0) } }
 
     /// Never one the night no longer has: not once the server has answered, nor one deleted here
     /// that the card behind still shows.
@@ -202,11 +266,40 @@ struct NightRecapView: View {
         return opening
     }
 
-    /// Opens the photos on the cover, once they are in.
-    private func openCover() {
-        guard !photoURLs.isEmpty else { return }
+    /// The ones that take turns at the top. Only the tapped card's until the night's are in.
+    private var topPhotos: [String] {
+        guard let topPhoto else { return [] }
+        return topIndex == nil ? [topPhoto] : NightTurns.photos(shownPhotos, picked: pickedRefs.map(\.url))
+    }
+
+    /// Your picks for the top, while they're still photos of this night.
+    private var pickedRefs: [NightPhotoRef] {
+        NightCover.picked(in: photoRefs, chosen: covers.chosen(for: eveningId), picks: covers.picks(for: eveningId))
+    }
+
+    /// "Pick your top 3" takes Set cover's place in the •••, once the server can keep them.
+    private var picksTop: Bool { covers.picksAvailable && photoRefs.filter { $0.id != nil }.count > 1 }
+
+    /// What is numbered as the picker opens: the picks, or the cover alone.
+    private var startingPicks: [String] {
+        let shown = pickedRefs.isEmpty
+            ? [NightCover.cover(in: photoRefs, chosen: covers.chosen(for: eveningId), starredStopIds: starredStopIds)].compactMap { $0 }
+            : pickedRefs
+        return shown.compactMap(\.id)
+    }
+
+    /// Opens the photos on `url`, once they are in.
+    private func open(photo url: String) {
+        guard let index = shownPhotos.firstIndex(of: url) else { return }
         FaceliftHaptics.play(.open)
-        pager = PhotoPage(index: 0)
+        pager = PhotoPage(index: index)
+    }
+
+    /// Everyone this page names already: you and who's tagged.
+    private var knownPeople: [NightPhotoPerson] {
+        let me = MyNightsSnapshot.shared
+        return (me.me.map { [NightPhotoPerson(id: $0, name: "You", avatarURL: me.avatarURL)] } ?? [])
+            + tagged.map { NightPhotoPerson(id: $0.id, name: firstNameOrUsername($0), avatarURL: $0.avatarUrl) }
     }
 
     /// "Set as cover" in the pager. Your own night only, once its photos have ids.
@@ -286,6 +379,7 @@ struct NightRecapView: View {
                                                            barBottom: Double(barBottom))
                         if next != headerChrome { headerChrome = next }
                     }
+                    .bringsMapIntoView(pickedStop, with: proxy)
                     .onAppear {
                         guard let anchor = fixture?.scrollTo else { return }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { proxy.scrollTo(anchor, anchor: .top) }
@@ -317,6 +411,9 @@ struct NightRecapView: View {
             }
             // Signed photo links: reloads before they expire, and when an upload lands.
             .signedPhotoReload(id: uploads.landed) { await loadPhotos() }
+            // On its own, so yours and the share card never wait for it. Again when the copies cache
+            // changes: it says which night yours was made from.
+            .signedPhotoReload(id: rankedCopies.version) { await loadFriendPhotos() }
             // Again when the copies cache changes: on a new device it fills in after your nights load.
             .task(id: rankedCopies.version) {
                 guard fixture == nil else { return }
@@ -335,6 +432,7 @@ struct NightRecapView: View {
                 await shared.load(nightId: eveningId, meId: SupabaseAPI.shared.userId)
             }
             .task(id: compareSourceId ?? "") { await loadSides() }
+            .modifier(OwnPhotoPicker(isPresented: $pickingOwnPhoto, saves: fixture == nil))
             .task { await loadComments() }
             .task {
                 guard fixture == nil, onServer else { return }
@@ -378,6 +476,9 @@ struct NightRecapView: View {
                               isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }),
                               focus: opened.focus)
             }
+            .sheet(isPresented: $pickingTop) {
+                NightTopPicker(nightId: eveningId, photos: photoRefs.filter { $0.id != nil }, picks: startingPicks)
+            }
             .sheet(isPresented: $showRerank) {
                 RerankView(target: .night(eveningId), model: model, isPresented: $showRerank)
             }
@@ -385,7 +486,8 @@ struct NightRecapView: View {
                 NightCommentsView(post: $commentsPost, isPresented: $showComments)
             }
             .fullScreenCover(item: $pager) { page in
-                PhotoPagerView(urls: photoURLs, startIndex: page.index, cover: coverControl)
+                PhotoPagerView(urls: shownPhotos, startIndex: page.index, cover: coverControl, friendsNightId: sourceId,
+                               friends: friendsControl)
             }
         }
     }
@@ -484,9 +586,10 @@ struct NightRecapView: View {
             // `#nMap`: the route on a map card, when the stops have places.
             if NightRouteMapCard.hasPlaces(orderedStops) {
                 NightRouteMapCard(stops: orderedStops, drawn: fixture?.drawsMap == true, nightId: eveningId,
-                                  photos: mapPhotos, heldAt: fixture?.mapHeldAt)
+                                  photos: mapPhotos, heldAt: fixture?.mapHeldAt, selected: $pickedStop)
                     // Drawn again around the stops when one is added or taken off.
                     .id(orderedStops.map(\.id))
+                    .nightMapAnchor(barBottom: barBottom)
                     .padding(.top, Theme.spaceMD)
             }
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
@@ -504,7 +607,10 @@ struct NightRecapView: View {
             }
             .onAppear { wereThere.note(orderedStops) }
             .onReceive(uploads.$items) { wereThere.notePhotos($0.map(\.localStopId)) }
-            .onChange(of: orderedStops.map(\.id)) { _, _ in wereThere.note(orderedStops) }
+            .onChange(of: orderedStops.map(\.id)) { _, _ in
+                pickedStop = nil
+                wereThere.note(orderedStops)
+            }
             .padding(.top, Theme.spaceXL)
             .background(alignment: .top) { scrollMarker(NightPageAnchor.route, barBottom: barBottom) }
             // Layout spruce-up 3's "the details", kept, after the stops.
@@ -515,7 +621,7 @@ struct NightRecapView: View {
                     .background(alignment: .top) { scrollMarker(NightPageAnchor.details, barBottom: barBottom) }
             }
             // One photo is the cover itself; the grid starts at two.
-            if photoURLs.count > 1 {
+            if shownPhotos.count > (othersPhotos.isEmpty ? 1 : 0) || !adding.isEmpty {
                 photos
                     .padding(.top, Theme.spaceXL)
                     .background(alignment: .top) { scrollMarker(NightPageAnchor.photos, barBottom: barBottom) }
@@ -594,7 +700,7 @@ struct NightRecapView: View {
     /// The cover, full bleed and 420 pt tall (`#nCover`), fading into the page. A tap opens the
     /// photos on it.
     private func coverPhoto(_ url: String) -> some View {
-        Button(action: openCover) {
+        Button { open(photo: url) } label: {
             Color.clear
                 .frame(height: CGFloat(NightHeaderChrome.coverHeight))
                 .overlay(NightPagePhoto(url: url))
@@ -603,7 +709,7 @@ struct NightRecapView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Cover photo")
+        .accessibilityLabel(photoRefs.isEmpty ? "Photo" : "Cover photo")
         .accessibilityHint("Opens the photos")
     }
 
@@ -695,6 +801,14 @@ struct NightRecapView: View {
         }
     }
 
+    /// Your own face in the row. Its plus only where a tap on the row doesn't open who ranked what.
+    private var ownFace: OwnFaceState {
+        let free = compareSourceId == nil
+        let asks = fixture == nil ? free && ownPhoto.isMissing : free
+        return OwnFaceState(image: fixture == nil ? ownPhoto.image : nil, url: fixture == nil ? ownPhoto.url : nil,
+                            add: asks ? { FaceliftHaptics.play(.open); pickingOwnPhoto = true } : nil)
+    }
+
     /// Faces, "You, Sam, Ben and Maya", and the verdict when there is one. A tap shows who ranked
     /// what, once someone else could have ranked it.
     @ViewBuilder
@@ -707,7 +821,8 @@ struct NightRecapView: View {
         let content = layout {
             NightFaces(people: people, tagged: tagged,
                        myInitial: fixture?.myInitial ?? MyNightsSnapshot.shared.initial ?? "Y",
-                       myId: fixture?.myId ?? MyNightsSnapshot.shared.me ?? "me")
+                       myId: fixture?.myId ?? MyNightsSnapshot.shared.me ?? "me",
+                       own: ownFace)
             // `#nWho .t`: the names at 15 pt, then the verdict, or "who was there" in mono.
             VStack(alignment: .leading, spacing: 2) {
                 Text(line)
@@ -733,10 +848,13 @@ struct NightRecapView: View {
                 .accessibilityHint("Shows who ranked what")
         } else {
             content.accessibilityElement(children: .combine)
+                .accessibilityActions {
+                    if let add = ownFace.add { Button(AvatarTapAction.pickPhoto.accessibilityHint ?? "", action: add) }
+                }
         }
     }
 
-    /// "The route": each stop with one grey line, the star on the highlight. A tap opens Maps.
+    /// "The route": each stop with one grey line, the star on the highlight. A tap shows it on the map.
     private var route: some View {
         VStack(alignment: .leading, spacing: 10) {
             // `.sec`: the mono label and the count, 24 pt from the edges.
@@ -750,7 +868,9 @@ struct NightRecapView: View {
             } else {
                 ForEach(Array(orderedStops.enumerated()), id: \.element.id) { i, v in
                     NightPageStopRow(venue: v, highlight: model.db.highlights.contains(v.id),
-                                     number: i + 1, endsNight: i == orderedStops.count - 1, photoURL: stopPhoto(v.id))
+                                     number: i + 1, endsNight: i == orderedStops.count - 1, photoURL: stopPhoto(v.id),
+                                     isPicked: pickedStop == v.id,
+                                     onPick: NightRouteMapCard.shows(v) ? { pick(v) } : nil)
                 }
             }
         }
@@ -769,27 +889,23 @@ struct NightRecapView: View {
         orderedStops.reduce(into: [:]) { out, stop in out[stop.id] = stopPhoto(stop.id) }
     }
 
-    /// The photos, three across, cover first. A tap opens the pager on that photo.
+    /// The photos, cover first. A tap opens the pager on that photo.
     private var photos: some View {
-        let urls = photoURLs
-        return VStack(alignment: .leading, spacing: Theme.spaceLG) {
-            FaceliftSectionLabel(title: "Photos", trailing: "\(urls.count)")
-                .padding(.horizontal, Self.textEdge - Self.cardEdge)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.spaceSM), count: 3),
-                      spacing: Theme.spaceSM) {
-                ForEach(Array(urls.enumerated()), id: \.offset) { i, url in
-                    Button { FaceliftHaptics.play(.open); pager = PhotoPage(index: i) } label: {
-                        Color.clear
-                            .aspectRatio(1, contentMode: .fit)
-                            .overlay(NightPagePhoto(url: url, tile: 150))
-                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Photo \(i + 1) of \(urls.count)")
-                }
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            NightPhotosGrid(urls: shownPhotos, includesOthers: !othersPhotos.isEmpty, known: knownPeople,
+                            onAdd: onServer ? { run(.addPhotos) } : nil, adding: adding, onOpen: open(photo:))
+            if let sourceId, adding.contains(where: { $0.problem != nil }) {
+                PhotosNotAdded(nightId: sourceId, uploads: myPhotos)
+            }
+            if takeOffFailed {
+                Text(NightAddPhotos.theirsNotRemoved)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+            .padding(.horizontal, Self.textEdge - Self.cardEdge)
+            // Someone blocked from this page: theirs go at once.
+            .onReceive(BlockList.shared.$ids.dropFirst()) { ids in friendPhotos.removeNightPhotos(addedBy: ids) }
     }
 
     /// The two newest comments, then one grey link to the whole thread (or to add the first).
@@ -905,7 +1021,7 @@ struct NightRecapView: View {
     /// The •••'s items (the facelift's ••• circle in the top bar).
     @ViewBuilder private var moreMenuItems: some View {
         ForEach(menuItems, id: \.self) { item in
-            Button { run(item) } label: { Label(item.title, systemImage: item.systemImage) }
+            Button { run(item) } label: { Label(item == .setCover && picksTop ? NightTopPicker.title : item.title, systemImage: item.systemImage) }
         }
         hallOfFameMenuItem
         if onServer { OnlyMeMenuItem(nightId: eveningId, ask: { onlyMe = $0 }) }
@@ -927,8 +1043,8 @@ struct NightRecapView: View {
         switch item {
         case .addStop: editing = EditNightOpen(focus: .addStop)
         case .addPhotos: editing = EditNightOpen(focus: .photos)
-        // Opens the photos on the cover; "Set as cover" is under each of the others.
-        case .setCover: pager = PhotoPage(index: 0)
+        // Without the picks: the photos, on the cover; "Set as cover" is under each of the others.
+        case .setCover: if picksTop { pickingTop = true } else { pager = PhotoPage(index: 0) }
         case .rerank: showRerank = true
         case .editDetails: editing = EditNightOpen(focus: .details)
         }
@@ -1009,6 +1125,7 @@ struct NightRecapView: View {
         // so the share card (#216) can spread its photos across the stops.
         // The chosen cover is asked for at the same time, so the photo on top is right the first time.
         async let choice: Void = NightCoverStore.shared.load(nightIds: [eveningId])
+        async let picks: Void = NightCoverStore.shared.loadPicks(nightId: eveningId)
         let index = await api.photoIndex(for: [ev], db: model.db, perStop: true, covers: true, orSaved: true)
         guard !Task.isCancelled else { return }
         var refs = index.refsByNight[eveningId] ?? []
@@ -1018,6 +1135,7 @@ struct NightRecapView: View {
             loaded = true
         }
         await choice
+        await picks
         // Cancelled partway, the rows can arrive but not their signed links, leaving public URLs.
         guard !Task.isCancelled else { return }
         // A failed reload (offline) keeps the photos, and the stops they're tied to, already showing.
@@ -1039,6 +1157,14 @@ struct NightRecapView: View {
         shareCoverURL = card.cover
         shareCover = index.shareCoverControl(nightId: ev.id)
         cardPhotoStops = card.stops
+    }
+
+    /// The others' photos of this shared night. A failed read keeps the ones showing.
+    @MainActor
+    private func loadFriendPhotos() async {
+        guard fixture == nil, onServer, let found = await SupabaseAPI.shared.fetchFriendPhotos(
+            nightId: eveningId, originalId: RankedCopies.source(of: eveningId)), !Task.isCancelled else { return }
+        friendPhotos = found
     }
 
     /// How everyone who was there ranked it, for the verdict line. Nothing on any failure.
@@ -1080,6 +1206,7 @@ struct EditNightOpen: Identifiable {
 enum NightPageAnchor {
     static let details = "night-page-details"
     static let route = "night-page-route"
+    static let map = "night-page-map"
     static let favorite = "night-page-favorite"
     static let photos = "night-page-photos"
     static let comments = "night-page-comments"
@@ -1157,8 +1284,8 @@ extension NightRecapView {
             VStack(alignment: .leading, spacing: 0) {
                 skyButtons(glass: true)
                     .padding(.top, skyTop)
-                if let cover = topPhoto {
-                    skyPhoto(cover, aspect: 361.0 / 276.0, radius: 22)
+                if topPhoto != nil {
+                    skyPhoto(aspect: 361.0 / 276.0, radius: 22)
                         .padding(.top, 8)
                 }
                 VStack(alignment: .leading, spacing: 0) {
@@ -1205,8 +1332,8 @@ extension NightRecapView {
             }
             .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
             .shadow(color: skyShadow, radius: 17, x: 0, y: 14)
-            if let cover = topPhoto {
-                skyPhoto(cover, aspect: 361.0 / 212.0, radius: 26)
+            if topPhoto != nil {
+                skyPhoto(aspect: 361.0 / 212.0, radius: 26)
                     .padding(.horizontal, 16)
                     .padding(.top, 14)
             }
@@ -1244,8 +1371,8 @@ extension NightRecapView {
 
     private func skyCardHeader(_ ev: Evening, sky: NightSkySnapshot, moment: NightSkyMoment) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let cover = topPhoto {
-                skyPhoto(cover, aspect: 393.0 / 350.0, radius: 0)
+            if topPhoto != nil {
+                skyPhoto(aspect: 393.0 / 350.0, radius: 0)
                     .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
                     .overlay(alignment: .top) {
                         skyButtons(glass: true)
@@ -1303,22 +1430,11 @@ extension NightRecapView {
         }
     }
 
-    /// The cover as a print on the sky. A tap opens the photos on it.
-    private func skyPhoto(_ url: String, aspect: CGFloat, radius: CGFloat) -> some View {
-        Button(action: openCover) {
-            Color.clear
-                .aspectRatio(aspect, contentMode: .fit)
-                .overlay(NightPagePhoto(url: url))
-                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(radius > 0 ? 0.08 : 0), lineWidth: 1))
-                .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .allowsHitTesting(!photoURLs.isEmpty)
-        .shadow(color: .black.opacity(radius > 0 ? 0.45 : 0), radius: 20, x: 0, y: 18)
-        .accessibilityLabel("Cover photo")
-        .accessibilityHint("Opens the photos")
+    /// The night's top photos on the sky, taking turns. A tap opens the photos on the one that's up.
+    private func skyPhoto(aspect: CGFloat, radius: CGFloat) -> some View {
+        NightTopPhotos(urls: topPhotos, radius: radius, aspect: aspect, paused: pager != nil,
+                       firstLabel: photoRefs.isEmpty ? "Photo" : "Cover photo", onOpen: open(photo:))
+        .allowsHitTesting(topIndex != nil)
         .overlay {
             HallOfFamePhotoSeal(marked: hallOfFame.isMarked(eveningId), markedHere: hallOfFameMarkedHere)
         }
@@ -1403,7 +1519,7 @@ extension NightRecapView {
             NightFaces(people: people, tagged: tagged,
                        myInitial: fixture?.myInitial ?? MyNightsSnapshot.shared.initial ?? "Y",
                        myId: fixture?.myId ?? MyNightsSnapshot.shared.me ?? "me",
-                       ring: skyInk(0x1B1722), scale: 34.0 / 38.0)
+                       own: ownFace, ring: skyInk(0x1B1722), scale: 34.0 / 38.0)
                 .padding(.leading, -4)
             VStack(alignment: .leading, spacing: 2) {
                 Text(line)
@@ -1429,6 +1545,9 @@ extension NightRecapView {
                 .accessibilityHint("Shows who ranked what")
         } else {
             content.accessibilityElement(children: .combine)
+                .accessibilityActions {
+                    if let add = ownFace.add { Button(AvatarTapAction.pickPhoto.accessibilityHint ?? "", action: add) }
+                }
         }
     }
 }
@@ -1519,7 +1638,8 @@ private struct NightPagePhoto: View {
     }
 }
 
-/// One stop: its name (the star on the highlight) and one grey line. A tap opens it in Maps.
+/// One stop: its name (the star on the highlight) and one grey line. A tap shows it on the page's map, or
+/// opens Maps when it has no place on it.
 /// Internal, not private, so tests can measure it.
 struct NightPageStopRow: View {
     let venue: Venue
@@ -1530,6 +1650,9 @@ struct NightPageStopRow: View {
     var endsNight: Bool = false
     /// A photo from the stop, for the thumbnail. No photo, no thumbnail.
     var photoURL: String? = nil
+    /// It's the one the map shows.
+    var isPicked = false
+    var onPick: (() -> Void)? = nil
     /// `.srow`: 11 pt above and below, growing with the text.
     @ScaledMetric(relativeTo: .body) private var vertical: CGFloat = 11
     @ScaledMetric(relativeTo: .caption) private var numberSide: CGFloat = 22
@@ -1537,10 +1660,31 @@ struct NightPageStopRow: View {
     static let nameFont = Facelift.Fonts.card(17, relativeTo: .body)
     static let metaFont = Facelift.Fonts.mono(12, relativeTo: .caption)
 
+    private var meta: String {
+        nightStopMeta(timeMinutes: venue.timeMinutes, leftMinutes: endsNight ? venue.leftMinutes : nil,
+                      category: venue.category, subtype: venue.subtype, area: venue.area)
+    }
+
     var body: some View {
+        content
+            .faceliftCard(radius: 24)
+            .overlay {
+                if isPicked {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .strokeBorder(Facelift.Gradients.pastel, lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
         if PrivatePlace.isPrivate(subtype: venue.subtype) {
             // Someone's place isn't in Maps: looking it up found some other place with that name.
             line.accessibilityElement(children: .combine)
+        } else if let onPick {
+            line.modifier(NightStopTap(isOn: isPicked,
+                                       spoken: [venue.name, highlight ? "the highlight" : nil, meta].compactMap { $0 }.joined(separator: ", "),
+                                       maps: mapsURL(venue.name, area: venue.area), inset: photoURL == nil ? 12 : 82, toggle: onPick))
         } else {
             Link(destination: mapsURL(venue.name, area: venue.area)) { line }
                 .buttonStyle(.plain)
@@ -1580,15 +1724,13 @@ struct NightPageStopRow: View {
                             .accessibilityLabel("the highlight")
                     }
                 }
-                Text(nightStopMeta(timeMinutes: venue.timeMinutes, leftMinutes: endsNight ? venue.leftMinutes : nil,
-                                   category: venue.category, subtype: venue.subtype, area: venue.area))
+                Text(meta)
                     .font(Self.metaFont).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 12).padding(.vertical, vertical)
-        .faceliftCard(radius: 24)
         .contentShape(Rectangle())
     }
 }
@@ -1606,6 +1748,7 @@ private struct NightFaces: View {
     let tagged: [SBFriend]
     let myInitial: String
     let myId: String
+    let own: OwnFaceState
     // `facesRow(…, 38)`: 38 pt faces, 8 pt overlap, a 2 pt ring in the card's color.
     /// The ring around each face: the card's color, or the sky's (#1B1722) on the sky (#367).
     var ring: Color = Theme.surface
@@ -1619,16 +1762,32 @@ private struct NightFaces: View {
             ForEach(Array(people.names.prefix(5).enumerated()), id: \.offset) { i, name in
                 face(index: i, name: name, side: side)
                     .overlay(Circle().stroke(ring, lineWidth: 2))
+                    .overlay { if i == 0, let add = own.add { addButton(add, side: side) } }
+                    .zIndex(i == 0 && own.add != nil ? 1 : 0)
             }
         }
         .accessibilityHidden(true)
+    }
+
+    /// The plus, over a tap area of 44 pt. The row reads it to VoiceOver.
+    private func addButton(_ add: @escaping () -> Void, side: CGFloat) -> some View {
+        Button(action: add) {
+            Color.clear.frame(width: side, height: side).addPhotoPlus(true, size: side)
+                .frame(width: max(44, side), height: max(44, side))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
     private func face(index: Int, name: String, side: CGFloat) -> some View {
         let initial = String(name.prefix(1)).uppercased()
         if index == 0 {
-            AvatarView(url: nil, initial: myInitial, size: side, bg: personFaceColor(myId))
+            if let image = own.image {
+                Image(uiImage: image).resizable().scaledToFill().frame(width: side, height: side).clipShape(Circle())
+            } else {
+                AvatarView(url: own.url, initial: myInitial, size: side, bg: personFaceColor(myId))
+            }
         } else if index <= people.taggedCount, let account = taggedFriend(named: name) {
             AvatarView(url: account.avatarUrl, initial: account.initial, size: side, bg: personFaceColor(account.id))
         } else {

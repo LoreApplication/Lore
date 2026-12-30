@@ -7,7 +7,7 @@ import XCTest
 final class InviteShareActionTests: XCTestCase {
 
     func testNoCodeSaysSoAndSharesNothing() {
-        XCTAssertEqual(inviteShareAction(code: nil), .failed("Couldn't load your invite code. Try again."))
+        XCTAssertEqual(inviteShareAction(code: nil), .failed("Couldn't get your invite link. Try again."))
         XCTAssertEqual(inviteShareAction(code: nil), .failed(inviteCodeMissingMessage))
     }
 

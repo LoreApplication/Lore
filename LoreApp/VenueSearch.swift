@@ -39,6 +39,13 @@ extension PlaceResult {
     }
 }
 
+extension Venue {
+    /// Where the stop is, for the city a search stays in (`PlaceSearchCity`).
+    var searchSpot: StopSearchMapModel.Spot {
+        StopSearchMapModel.Spot(name: name, area: area, latitude: latitude, longitude: longitude)
+    }
+}
+
 extension StopDraft {
     /// Where the stop is, for the city a search stays in (`PlaceSearchCity`).
     var searchSpot: StopSearchMapModel.Spot {

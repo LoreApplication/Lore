@@ -284,12 +284,8 @@ struct PermissionNudgeShotScreen: View {
                            displayName: "Sam Park", avatarUrl: nil)
         let services = PermissionNudgeServices(answers: { PermissionNudgeAnswers(notifications: .notAsked) },
                                                ask: { _ in }, store: PermissionNudgeStore(userId: { nil }))
-        return ShareEndView(data: ShareEndShotScreen.data,
-                            headline: ShareEnding.headline(position: 2, total: 12, bucket: .loved,
-                                                           passed: "Dinner at Dante", moment: nil),
-                            onClose: {}, onWho: {}, animatesIn: false)
-            .safeAreaInset(edge: .bottom, spacing: 0) { AddedPeopleNudge(people: [sam], services: services) }
-            .padding(.horizontal, LN.edge).padding(.top, 6).padding(.bottom, 8)
+        return RevealStepView(result: ShareEndShotScreen.result, person: "Sam", onDone: {}, onWho: {}, animatesIn: false)
+            .safeAreaInset(edge: .bottom, spacing: 0) { AddedPeopleNudge(people: [sam], services: services).padding(.horizontal, LN.edge) }
     }
 }
 #endif

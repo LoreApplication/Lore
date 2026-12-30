@@ -61,4 +61,46 @@ final class NightTakesAppTests: XCTestCase {
         XCTAssertFalse(half.canAdd)
         XCTAssertNil(half.mine)
     }
+
+    // MARK: Your take for theirs
+
+    /// Only a take the server has opens theirs: one on its way or refused never does.
+    func testTheirsOpenOnceYoursIsIn() async {
+        let benTook = NightTakesAnswer.everyone([NightTake(userId: ben, name: "Ben", gut: .loved)])
+        var during: Bool?
+        var saving: NightTakesModel?
+        let m = model(benTook, add: { _, _, _ in during = await saving?.isIn; return .onNight })
+        saving = m
+        await m.load()
+        XCTAssertFalse(m.isIn)
+        XCTAssertFalse(m.cameWithMine)
+        await m.add(.loved)
+        XCTAssertEqual(during, false)
+        XCTAssertTrue(m.isIn)
+        XCTAssertFalse(m.cameWithMine, "just added: theirs come in under the buttons")
+
+        let refused = model(benTook, add: { _, _, _ in .invalid })
+        await refused.load()
+        await refused.add(.loved)
+        XCTAssertFalse(refused.isIn)
+    }
+
+    /// What the screen reads out before yours is in: who, and nothing they said.
+    func testNothingOnThePanelSaysWhatTheySaid() throws {
+        let take = NightTake(userId: ben, name: "Ben", gut: .loved, favoriteStop: "Smalls")
+        func labels(mine: ClipGut?) throws -> [String] {
+            let all = [take] + (mine.map { [NightTake(userId: me, name: "Sam", gut: $0)] } ?? [])
+            let panel = NightTakesPanel(nightId: night, role: .onNight,
+                                        service: NightTakesService(load: { _ in .everyone(all) }, add: { _, _, _ in .onNight }),
+                                        meId: { [me] in me })
+            var found: [String] = []
+            try ScreenElements.read(panel) { found = ScreenElements.labels($0) }
+            return found
+        }
+        let before = try labels(mine: nil)
+        XCTAssertTrue(before.contains("Ben ranked this night. Add your take to see theirs."), "\(before)")
+        XCTAssertFalse(before.contains { $0.contains("Smalls") || $0.contains("Loved it") }, "\(before)")
+        let after = try labels(mine: .meh)
+        XCTAssertTrue(after.contains { $0.contains("Loved it · Smalls") }, "\(after)")
+    }
 }

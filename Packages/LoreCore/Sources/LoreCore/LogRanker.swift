@@ -85,7 +85,7 @@ public struct SpotPlacement: Equatable {
     }
 
     public var position: Int { index + 1 }
-    /// A new #1 of a list that already had spots. Only this gets confetti.
+    /// A new #1 of a list that already had spots.
     public var isNewNumberOne: Bool { index == 0 && !firstInList }
 }
 
@@ -121,10 +121,10 @@ public struct LogRanker {
     public let caps: LogRankCaps
     public let config: RankingConfig
     /// Tonight's stops in route order.
-    public let stops: [LogRankStop]
+    public private(set) var stops: [LogRankStop]
     public let nightId: String
     /// No ranked spots and no ranked nights before tonight: the first log. Nothing to compare
-    /// against, so only tonight's showdown asks anything, and the log ends on "Your first #1!".
+    /// against, so only tonight's showdown asks anything, and the log ends on "Your first night".
     public let isFirstLog: Bool
 
     /// Gut takes so far, by stop id.
@@ -296,6 +296,15 @@ public struct LogRanker {
         default:
             return
         }
+    }
+
+    /// The stop turned out to be another kind of place ("Change" on its gut card): it's ranked in that
+    /// kind's list instead. Only while the gut takes go on, before anything is compared. Going back
+    /// keeps the change: it's about where you were, not an answer.
+    public mutating func changeKind(of stopId: String, to category: Category) {
+        guard case .gut = step, let i = stops.firstIndex(where: { $0.id == stopId }) else { return }
+        stops[i] = LogRankStop(id: stopId, category: category)
+        for k in undoStack.indices { undoStack[k].stops[i] = stops[i] }
     }
 
     /// Takes back the last tap, whatever step it was on.
@@ -486,6 +495,36 @@ public struct LogRanker {
         engine = e
         step = .night(opponentId: "")
         handle(s)
+    }
+}
+
+extension LogRanker {
+    /// What a face-off can be answered with.
+    public enum Answer: Equatable, Sendable {
+        case choose(newIsBetter: Bool), skip, tooTough
+    }
+
+    public mutating func answer(_ answer: Answer) {
+        switch answer {
+        case .choose(let newIsBetter): choose(newIsBetter: newIsBetter)
+        case .skip: skip()
+        case .tooTough: tooTough()
+        }
+    }
+
+    /// The stops this answer would place, each with the rank it takes ("#2"), without answering. Never
+    /// for a stop alone in its list, or on the first log: there's nothing it came in ahead of.
+    public func landings(after answer: Answer) -> [String: String] {
+        guard !isFirstLog else { return [:] }
+        var next = self
+        next.answer(answer)
+        var out: [String: String] = [:]
+        for p in next.placements.dropFirst(placements.count) {
+            let list = next.lists[p.category] ?? []
+            guard list.count > 1, let at = list.firstIndex(where: { $0.id == p.stopId }) else { continue }
+            out[p.stopId] = RankFunCopy.rankText(position: at + 1, estimated: p.estimated)
+        }
+        return out
     }
 }
 

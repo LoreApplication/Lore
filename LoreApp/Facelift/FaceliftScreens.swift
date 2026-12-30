@@ -341,9 +341,9 @@ func faceInitialInk(on bg: Color, scheme: ColorScheme) -> Color {
 // MARK: - The night's map
 
 /// The night page's map card (`#nMap`): 176 pt tall, 28 pt corners, the stops as numbered
-/// pastel pins with their names on glass labels and the route between them as pink dots. It only
-/// shows the night; it doesn't move or open anything. Apple's Maps logo and Legal link stay
-/// visible at its foot (MapKit's terms).
+/// pastel pins with their names on glass labels and the route between them as pink dots. A stop picked
+/// in the list under it is zoomed to, the others dim, and "Show all" goes back; it can't be dragged.
+/// Apple's Maps logo and Legal link stay visible at its foot (MapKit's terms).
 ///
 /// The first time a night's map comes on screen, the night draws itself (`NightReplay`): the line runs
 /// from stop to stop and each pin settles in as it passes. Any touch ends it at once, the page never
@@ -358,6 +358,20 @@ struct NightRouteMapCard: View {
     var photos: [String: String] = [:]
     /// Screenshots hold the replay this many seconds in.
     var heldAt: Double? = nil
+    /// The stop picked in the list, by `Venue.id`. Nil: the whole route.
+    @Binding var selected: String?
+    @State private var camera: MapCameraPosition
+
+    init(stops: [Venue], drawn: Bool = false, nightId: String? = nil, photos: [String: String] = [:],
+         heldAt: Double? = nil, selected: Binding<String?> = .constant(nil)) {
+        self.stops = stops
+        self.drawn = drawn
+        self.nightId = nightId
+        self.photos = photos
+        self.heldAt = heldAt
+        _selected = selected
+        _camera = State(initialValue: .region(Self.shownRegion(Self.placed(stops), selected: selected.wrappedValue)))
+    }
 
     /// When the replay under way began. Nil: the whole route, at rest.
     @State private var started: Date?
@@ -396,6 +410,22 @@ struct NightRouteMapCard: View {
                                    longitudeDelta: max(0.006, (maxLon - minLon) * 1.4)))
     }
 
+    /// Whether the list can show this stop here: someone's place never can.
+    static func shows(_ stop: Venue) -> Bool {
+        !PrivatePlace.isPrivate(subtype: stop.subtype) && !placed([stop]).isEmpty
+    }
+
+    /// The streets around the picked stop, or the whole route.
+    static func shownRegion(_ placed: [PlacedStop], selected: String?) -> MKCoordinateRegion {
+        guard let stop = placed.first(where: { $0.id == selected }) else { return region(placed.map(\.at)) }
+        return MKCoordinateRegion(center: stop.at, span: MKCoordinateSpan(latitudeDelta: 0.0025, longitudeDelta: 0.0025))
+    }
+
+    /// The map, the pins and the page's scroll move together, slowly. At once with Reduce Motion.
+    static func moving(reduceMotion: Bool) -> Animation? {
+        reduceMotion || MotionEnv.still ? nil : .easeInOut(duration: 0.7)
+    }
+
     var body: some View {
         let placed = Self.placed(stops)
         let points = placed.map(\.at)
@@ -419,7 +449,9 @@ struct NightRouteMapCard: View {
         // The stops are read out in the list under it.
         .accessibilityHidden(true)
         .overlay(alignment: .topTrailing) {
-            if replay.plays, !reduceMotion, heldAt == nil {
+            if selected != nil {
+                showAllButton.transition(.opacity)
+            } else if replay.plays, !reduceMotion, heldAt == nil {
                 replayButton.opacity(started == nil && !waits ? 1 : 0).disabled(started != nil || waits)
             }
         }
@@ -431,11 +463,42 @@ struct NightRouteMapCard: View {
             if !Task.isCancelled { started = nil }
         }
         .onDisappear { started = nil }
+        .onChange(of: selected) { _, picked in
+            // The whole route, drawn: a stop picked before the night drew itself doesn't start it later.
+            started = nil
+            if let nightId { DrawnNightsStore.shared.add(nightId) }
+            withAnimation(Self.moving(reduceMotion: reduceMotion)) {
+                camera = .region(Self.shownRegion(placed, selected: picked))
+            }
+        }
+    }
+
+    private var showAllButton: some View {
+        Button {
+            FaceliftHaptics.selection()
+            withAnimation(Self.moving(reduceMotion: reduceMotion)) { selected = nil }
+        } label: {
+            Text("Show all")
+                .font(.system(.footnote, weight: .semibold))
+                .foregroundColor(Facelift.Colors.text)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 28)
+                .background(.ultraThinMaterial, in: Capsule())
+                .background(Facelift.Colors.glass, in: Capsule())
+                .padding(8)
+                .frame(minWidth: Facelift.minTarget, minHeight: Facelift.minTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the whole route on the map")
+        .accessibilityIdentifier("night.map.all")
     }
 
     /// Where the stops are on the card, which shows `region` whole.
-    static func screenPoints(_ points: [CLLocationCoordinate2D], in size: CGSize) -> [CirclePoint] {
-        let region = region(points)
+    static func screenPoints(_ points: [CLLocationCoordinate2D], in size: CGSize,
+                             region shown: MKCoordinateRegion? = nil) -> [CirclePoint] {
+        let region = shown ?? region(points)
         return NightMapLabels.points(points.map { (latitude: $0.latitude, longitude: $0.longitude) },
                                      center: (latitude: region.center.latitude, longitude: region.center.longitude),
                                      latitudeSpan: region.span.latitudeDelta, longitudeSpan: region.span.longitudeDelta,
@@ -447,7 +510,7 @@ struct NightRouteMapCard: View {
     /// It hasn't been drawn on this phone yet, and will be once it's on screen.
     @MainActor
     private func waitsToDraw(_ replay: NightReplay) -> Bool {
-        guard let nightId, started == nil, heldAt == nil, replay.plays, !reduceMotion, !MotionEnv.still else { return false }
+        guard let nightId, selected == nil, started == nil, heldAt == nil, replay.plays, !reduceMotion, !MotionEnv.still else { return false }
         return !DrawnNightsStore.shared.contains(nightId)
     }
 
@@ -514,14 +577,23 @@ struct NightRouteMapCard: View {
     /// One stop has no route to follow: its pin pops in on its own, as before.
     private func pin(_ stop: PlacedStop, _ i: Int, side: NightMapLabels.Side, replay: NightReplay,
                      seconds: Double) -> some View {
-        NightMapPin(number: stop.number, name: stop.venue.name, photoURL: photos[stop.venue.id], label: side,
+        // Zoomed to, a pin has the card to itself, so its name always shows.
+        NightMapPin(number: stop.number, name: stop.venue.name, photoURL: photos[stop.venue.id],
+                    label: stop.id == selected ? .below : side,
                     settled: replay.plays ? replay.settled(i, at: seconds) : nil)
+            .scaleEffect(stop.id == selected ? 1.15 : 1)
+            .opacity(selected == nil || stop.id == selected ? 1 : 0.35)
+            .animation(Self.moving(reduceMotion: reduceMotion), value: selected)
     }
+
+    private var routeInk: Color { faceliftRGB(FaceliftPalette.pastel[0].hex).opacity(selected == nil ? 1 : 0.35) }
 
     #if DEBUG
     private func drawnMap(_ placed: [PlacedStop], at: [CirclePoint], sides: [NightMapLabels.Side],
                           replay: NightReplay, seconds: Double) -> some View {
         GeometryReader { geo in
+            let at = selected == nil ? at : Self.screenPoints(placed.map(\.at), in: geo.size,
+                                                              region: Self.shownRegion(placed, selected: selected))
             ZStack {
                 Facelift.Colors.card
                 // Streets.
@@ -540,8 +612,7 @@ struct NightRouteMapCard: View {
                     path.addLines(RouteTrim.points(at,
                                                    head: replay.head(at: seconds)).map { CGPoint(x: $0.x, y: $0.y) })
                 }
-                    .stroke(faceliftRGB(FaceliftPalette.pastel[0].hex),
-                            style: StrokeStyle(lineWidth: 3.5, lineCap: .round, dash: [0.5, 8]))
+                    .stroke(routeInk, style: StrokeStyle(lineWidth: 3.5, lineCap: .round, dash: [0.5, 8]))
                 ForEach(Array(placed.enumerated()), id: \.element.id) { i, stop in
                     pin(stop, i, side: sides[i], replay: replay, seconds: seconds)
                         .position(x: CGFloat(at[i].x), y: CGFloat(at[i].y))
@@ -556,11 +627,10 @@ struct NightRouteMapCard: View {
         let line = RouteTrim.points(points.map { CirclePoint(x: $0.longitude, y: $0.latitude) },
                                     head: replay.head(at: seconds))
             .map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }
-        return Map(initialPosition: .region(Self.region(points)), interactionModes: []) {
+        return Map(position: $camera, interactionModes: []) {
             if line.count > 1 {
                 MapPolyline(coordinates: line)
-                    .stroke(faceliftRGB(FaceliftPalette.pastel[0].hex),
-                            style: StrokeStyle(lineWidth: 3.5, lineCap: .round, dash: [0.5, 8]))
+                    .stroke(routeInk, style: StrokeStyle(lineWidth: 3.5, lineCap: .round, dash: [0.5, 8]))
             }
             ForEach(Array(placed.enumerated()), id: \.element.id) { i, stop in
                 Annotation("", coordinate: stop.at, anchor: .center) {
@@ -570,6 +640,87 @@ struct NightRouteMapCard: View {
             }
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+    }
+}
+
+/// A stop's row in the list under the map: a tap shows it there, another goes back to the whole route.
+/// The picked row has the way to the Maps app under it.
+struct NightStopTap: ViewModifier {
+    let isOn: Bool
+    /// What VoiceOver reads for the row.
+    let spoken: String
+    let maps: URL
+    /// Under the stop's name.
+    var inset: CGFloat = 0
+    /// The timeline's rail, going on past the link.
+    var rail: Color = .clear
+    let toggle: () -> Void
+    @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let link = "Open in Maps"
+
+    func body(content: Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                FaceliftHaptics.selection()
+                withAnimation(NightRouteMapCard.moving(reduceMotion: reduceMotion)) { toggle() }
+            } label: { content }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spoken)
+                .accessibilityHint(isOn ? "Shows the whole route on the map" : "Shows it on the map")
+                .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { toggle() }
+                .accessibilityAction(named: Self.link) { openURL(maps) }
+            if isOn {
+                Link(destination: maps) {
+                    Text(Self.link)
+                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                        .minTapTarget(alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, inset)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(alignment: .leading) {
+                    Rectangle().fill(rail)
+                        .frame(width: CGFloat(NightSkyV4Stops.railWidth))
+                        .frame(width: max(0, inset - 14))
+                }
+                .transition(.opacity)
+            }
+        }
+    }
+}
+
+/// Scrolls a night's page to its map when a stop is picked, no further than it takes.
+private struct BringsMapIntoView: ViewModifier {
+    let picked: String?
+    let proxy: ScrollViewProxy
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.onChange(of: picked) { _, stop in
+            guard stop != nil else { return }
+            withAnimation(NightRouteMapCard.moving(reduceMotion: reduceMotion)) { proxy.scrollTo(NightPageAnchor.map) }
+        }
+    }
+}
+
+extension View {
+    func bringsMapIntoView(_ picked: String?, with proxy: ScrollViewProxy) -> some View {
+        modifier(BringsMapIntoView(picked: picked, proxy: proxy))
+    }
+
+    /// What the page scrolls to for its map: the map and the top bar's height above it, so it never
+    /// lands under the bar.
+    func nightMapAnchor(barBottom: CGFloat) -> some View {
+        background(alignment: .bottom) {
+            Color.clear
+                .frame(height: NightRouteMapCard.height + barBottom + Theme.spaceSM)
+                .id(NightPageAnchor.map)
+                .accessibilityHidden(true)
+        }
     }
 }
 

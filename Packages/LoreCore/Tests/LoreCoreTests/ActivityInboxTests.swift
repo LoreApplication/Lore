@@ -129,6 +129,69 @@ final class ActivityInboxTests: XCTestCase {
         }
     }
 
+    // MARK: Joined from your invite, and takes (20261229140000_activity_invites.sql)
+
+    func testJoinedAndTakeRowsDecodeAndSayWhatHappened() throws {
+        let json = #"""
+        [{"id":"joined:u1","kind":"joined","created_at":"2026-12-29T20:04:05.123456+00:00","actor_id":"u1",
+          "actor_username":"samokafor","actor_display_name":"Sam Okafor","actor_avatar_url":null,
+          "night_id":null,"night_owner_id":null,"night_title":null,"detail":null},
+         {"id":"take:n1:u2","kind":"take","created_at":"2026-12-29T19:04:05+00:00","actor_id":"u2",
+          "actor_username":"ava","actor_display_name":"Ava Lin","actor_avatar_url":null,
+          "night_id":"n1","night_owner_id":"me","night_title":"WV Holiday Bar Crawl","detail":null}]
+        """#
+        let rows = ActivityInbox.rows(try ActivityEvent.decodeList(Data(json.utf8)))
+        XCTAssertEqual(rows.map(\.kind), [.joined, .take])
+        let joined = ActivityInbox.text(rows[0]), take = ActivityInbox.text(rows[1])
+        XCTAssertEqual(joined.lead + (joined.title ?? "") + joined.tail, "Sam joined from your invite")
+        XCTAssertEqual(take.lead + (take.title ?? "") + take.tail, "Ava gave their take on WV Holiday Bar Crawl")
+        XCTAssertEqual(take.title, "WV Holiday Bar Crawl", "the night's name is set apart, as on the other rows")
+        XCTAssertEqual(rows[0].target, .profile(userId: "u1"))
+        XCTAssertEqual(rows[1].target, .night(id: "n1", isYours: true))
+        XCTAssertTrue(rows[1].nightIsMine(me: "ME"))
+        XCTAssertFalse(rows[0].offersFollowBack, "joined by claiming a spot: they don't follow you")
+        XCTAssertFalse(rows[1].offersFollowBack)
+    }
+
+    /// A Fine or Meh is its author's alone: whatever the server sent, the row says only that there is one.
+    func testATakeRowNeverSaysWhichTake() {
+        for gut in ["loved", "fine", "meh", "Dante"] {
+            let t = ActivityInbox.text(ActivityInbox.rows([ev("take:n1:sam", .take, ago: 60, detail: gut)])[0])
+            XCTAssertEqual(t.lead + (t.title ?? "") + t.tail, "Sam gave their take on Karaoke for Kemi")
+        }
+        let untitled = ActivityInbox.text(ActivityInbox.rows([ev("take:n1:sam", .take, ago: 60, title: " ")])[0])
+        XCTAssertEqual(untitled.lead + (untitled.title ?? ""), "Sam gave their take on your night")
+    }
+
+    /// Signing up with your link follows you too. The server sends both rows (1.0 shows the follow);
+    /// this build shows one.
+    func testJoiningAndFollowingIsOneRowWithFollowBack() {
+        let rows = ActivityInbox.rows([
+            ev("follower:SAM", .follower, ago: 30, actor: "SAM", night: nil, title: nil),
+            ev("joined:sam", .joined, ago: 60, night: nil, title: nil),
+            ev("follower:ava", .follower, ago: 90, actor: "ava", name: "Ava Lin", night: nil, title: nil),
+            ev("joined:jo", .joined, ago: 120, actor: "jo", name: "Jo", night: nil, title: nil),
+        ])
+        XCTAssertEqual(rows.map(\.id), ["joined:sam", "follower:ava", "joined:jo"])
+        XCTAssertEqual(ActivityInbox.text(rows[0]).lead, "Sam joined from your invite")
+        XCTAssertTrue(rows[0].followsYou)
+        XCTAssertTrue(rows[0].offersFollowBack)
+        XCTAssertTrue(rows[1].offersFollowBack, "someone else's follow is its own row, as before")
+        XCTAssertFalse(rows[2].offersFollowBack, "Jo doesn't follow you: nothing to follow back")
+        XCTAssertEqual(rows[2].target, .profile(userId: "jo"))
+    }
+
+    func testTheNewRowsKeepToTheCopyRules() {
+        for kind: ActivityEvent.Kind in [.joined, .take] {
+            let t = ActivityInbox.text(ActivityInbox.rows([ev("k", kind, ago: 60)])[0])
+            let all = (t.lead + (t.title ?? "") + t.tail).lowercased()
+            for banned in ["crew", "!", "missed", "finally", "loved", "fine", "meh"] {
+                XCTAssertFalse(all.contains(banned), "\(banned) in \(all)")
+            }
+            XCTAssertNil(all.rangeOfCharacter(from: .decimalDigits), "no counts")
+        }
+    }
+
     /// Added to a night by a private account you don't follow: who did it and a way off, never the night.
     func testBeingAddedToANightYouCantOpenSaysWhoAndCanBeLeft() {
         let night = "00000000-0000-4000-b000-00000000f911"

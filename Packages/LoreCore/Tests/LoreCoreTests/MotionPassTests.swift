@@ -76,7 +76,7 @@ final class MotionPassTests: XCTestCase {
         XCTAssertEqual(RouteTrim.points(pts, head: 9), pts)
     }
 
-    // MARK: The face-off and the climb
+    // MARK: The face-off
 
     func testFaceOffCardsComeFromTheirOwnSides() {
         XCTAssertEqual(FaceOffMotion.startOffset(isRight: false, reduceMotion: false), -60)
@@ -109,6 +109,20 @@ final class MotionPassTests: XCTestCase {
         XCTAssertLessThan(FaceOffMotion.winnerSettleAfter, FaceOffMotion.answerHold)
     }
 
+    /// Noah, Dec 29 2026: a place's rank shows on its card as it goes, under a second, with no tap.
+    func testAPlacesRankIsUpForUnderASecond() {
+        XCTAssertEqual(FaceOffMotion.hold(landed: false), FaceOffMotion.answerHold)
+        XCTAssertLessThan(FaceOffMotion.hold(landed: true), 1)
+        // The rank is still long enough to read before the card slides off.
+        XCTAssertGreaterThan(FaceOffMotion.hold(landed: true) - FaceOffMotion.leaveDuration, FaceOffMotion.winnerSettleAfter + 0.4)
+    }
+
+    func testThePlacesComeInOneAfterTheOther() {
+        XCTAssertLessThan(RevealRows.delay(1), RevealRows.delay(2))
+        XCTAssertEqual(RevealRows.delay(30), RevealRows.delay(RevealRows.last), "a long night doesn't wait for its last place")
+        XCTAssertLessThan(RevealRows.delay(30) + RevealRows.duration, 1.6)
+    }
+
     func testTheHallOfFameRewardIsThreeRisingSoftTapsThenSuccess() {
         XCTAssertEqual(FaceliftHapticPlan.steps(for: .hallOfFame, enabled: true), [
             FaceliftHapticStep(.impact(.soft, intensity: 0.4)),
@@ -117,30 +131,6 @@ final class MotionPassTests: XCTestCase {
             FaceliftHapticStep(.success, after: 0.2),
         ])
         XCTAssertEqual(FaceliftHapticPlan.steps(for: .hallOfFame, enabled: false), [])
-    }
-
-    func testTheClimbTapsAsTheRowLands() {
-        XCTAssertEqual(ClimbMotion.landHaptic(isNewNumberOne: true), .success)
-        XCTAssertEqual(ClimbMotion.landHaptic(isNewNumberOne: false), .soft)
-        XCTAssertEqual(ClimbMotion.hapticDelay(reduceMotion: false, animatesIn: true), 0.76, accuracy: 0.0001)
-        XCTAssertEqual(ClimbMotion.hapticDelay(reduceMotion: true, animatesIn: true), 0)
-        XCTAssertEqual(ClimbMotion.hapticDelay(reduceMotion: false, animatesIn: false), 0)
-    }
-
-    func testTheClimbPassesEachRowItBeat() {
-        // Five rows, landing second: from the bottom, past three.
-        XCTAssertEqual(ClimbMotion.passes(rowCount: 5, newIndex: 1), 3)
-        XCTAssertEqual(ClimbMotion.order(count: 5, newIndex: 1, slot: 4), [0, 2, 3, 4, 1])
-        XCTAssertEqual(ClimbMotion.order(count: 5, newIndex: 1, slot: 2), [0, 2, 1, 3, 4])
-        XCTAssertEqual(ClimbMotion.order(count: 5, newIndex: 1, slot: 1), [0, 1, 2, 3, 4], "it lands in the real order")
-        XCTAssertEqual(ClimbMotion.passes(rowCount: 1, newIndex: 0), 0)
-        XCTAssertEqual(ClimbMotion.order(count: 1, newIndex: 0, slot: 0), [0])
-        XCTAssertEqual(ClimbMotion.order(count: 0, newIndex: 0, slot: -1), [])
-        // The tap waits for the landing, which is never long.
-        XCTAssertEqual(ClimbMotion.landTime(passing: 0), ClimbMotion.landTime)
-        XCTAssertLessThan(ClimbMotion.landTime(passing: 4), 1.2)
-        XCTAssertEqual(ClimbMotion.hapticDelay(reduceMotion: false, animatesIn: true, passing: 4),
-                       ClimbMotion.landTime(passing: 4))
     }
 
     func testTheFaceOffCardsLeanInAndPartOnAnAnswer() {

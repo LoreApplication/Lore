@@ -209,8 +209,8 @@ extension SimTestCase {
     }
 
     /// After Save on the full search: people not on Lore get an invite step; skip it, as
-    /// someone sending the link later would. Back on "Who was there?", Done closes the flow.
-    /// Returns once the add flow has closed.
+    /// someone sending the link later would. Back on "Who was there?", Done goes to the
+    /// page after ranking, whose Done closes the flow. Returns once the add flow has closed.
     func finishWhoWasThere(landingOn title: String) {
         let deadline = Date().addingTimeInterval(40)
         Thread.sleep(forTimeInterval: 1.5)
@@ -235,16 +235,14 @@ extension SimTestCase {
                 passAlwaysPage()
                 continue
             }
-            // Then the end page (#366): the card, the web moment and rewards, one Done.
-            let endDone = button("share.done")
+            // Back on the page after ranking: its Done closes the flow.
+            let endDone = button("reveal.done")
             if endDone.exists {
-                tap(endDone, "Done on the end page")
-                // One tap closes it. The share card once lay over Done on nights with photos, and
-                // this loop tapped it until time ran out, then found the title on the card itself.
+                tap(endDone, "Done on the page after ranking")
                 let closes = Date().addingTimeInterval(10)
                 while endDone.exists && Date() < closes { Thread.sleep(forTimeInterval: 0.5) }
                 if endDone.exists {
-                    XCTFail("Done on the end page didn't close the add flow")
+                    XCTFail("Done on the page after ranking didn't close the add flow")
                     return
                 }
                 continue
@@ -354,7 +352,7 @@ final class NewUserFirstNightTests: SimTestCase {
     }
 
     /// Sign up (no code typed), 18+, the intro, a two-stop night, the rank and the reveal, Who was
-    /// there (Maya is on Lore for this account only when `credited`), the share card, and Nights.
+    /// there (Maya is on Lore for this account only when `credited`), and Nights.
     private func firstNightJourney(email: String, username: String, credited: Bool) {
         // Step 1: your name, and the username fills itself in with the first free one.
         type(username.capitalized, into: field("firstRun.name"))
@@ -381,12 +379,11 @@ final class NewUserFirstNightTests: SimTestCase {
         shot(credited ? "first-night-filled-from-link" : "first-night-filled")
 
         let rank = rankAndReveal()
-        XCTAssertTrue(rank.contains("#1"), "A first night is #1, got \"\(rank)\"")
+        XCTAssertTrue(rank.contains("Your first night"), "A first night says so, got \"\(rank)\"")
         XCTAssertTrue(text(containing: "Your next night gets ranked against this one.").exists, "what comes next, not a count")
         shot(credited ? "reveal-from-link" : "reveal")
 
-        tap(button("reveal.done"), "Done")
-        wait(text(containing: "Who was there?"), "Who was there?")
+        openWhoWasThere()
         // The invite loop's "Who was there?": the share option, and Done always works.
         wait(button("who.done"), "Done on Who was there?")
         shot(credited ? "share-the-night-from-link" : "share-the-night")
@@ -500,8 +497,7 @@ final class MultiStopNightTests: SimTestCase {
 
         _ = rankAndReveal()
         shot("reveal")
-        tap(button("reveal.done"), "Done")
-        wait(text(containing: "Who was there?"), "Who was there?")
+        openWhoWasThere()
         openWhoSearch()
         addPersonOnLore("maya", shownName: "Maya Chen")
         addPersonNotOnLore("Grandma Rose")
@@ -588,8 +584,7 @@ final class OfflineMidLogTests: SimTestCase {
         shot("logging-offline")
 
         _ = rankAndReveal()
-        tap(button("reveal.done"), "Done")
-        wait(text(containing: "Who was there?"), "Who was there?")
+        openWhoWasThere()
         skipWhoWasThere()
 
         wait(text(containing: "didn't save to the server"), "the didn't-save banner", timeout: 40)
@@ -654,8 +649,7 @@ final class OfflineOpenTests: SimTestCase {
         type("Ranked offline", into: field("night.name"))
         dismissKeyboard()
         _ = rankAndReveal()
-        tap(button("reveal.done"), "Done")
-        wait(text(containing: "Who was there?"), "Who was there?")
+        openWhoWasThere()
         skipWhoWasThere()
         XCTAssertTrue(exists(text(containing: "Ranked offline"), within: 10), "The night is in your nights")
         XCTAssertTrue(exists(text(containing: "saved on this phone"), within: 10), "The line says where it is")
@@ -716,9 +710,7 @@ final class PermissionsDeniedTests: SimTestCase {
         dismissKeyboard()
         addPhotos(toStop: 0, count: 1)
         _ = rankAndReveal()
-        tap(button("reveal.done"), "Done")
-        wait(text(containing: "Who was there?"), "Who was there?")
-        skipWhoWasThere()
+        closeRevealThroughWho()
         wait(text(containing: "Denied night"), "the night on Profile → Nights")
         XCTAssertFalse(text(containing: "didn't save").exists)
         shot("logged-with-permissions-denied")
@@ -770,8 +762,7 @@ final class LargestTextAccessibilityTests: SimTestCase {
         reveal(button("reveal.done"))
         shot("reveal-largest")
         report += unlabeledButtons().map { "reveal: \($0)" }
-        tap(button("reveal.done"), "Done")
-        wait(button("who.done"), "Who was there?")
+        openWhoWasThere()
         shot("who-was-there-largest")
         report += unlabeledButtons().map { "who was there: \($0)" }
         skipWhoWasThere()

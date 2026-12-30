@@ -29,6 +29,16 @@ final class ExplorePhotoIndex: ObservableObject {
         if next != photos { photos = next }
     }
 
+    /// Someone was blocked: every photo they added goes, on nights the feed no longer has too.
+    func removePhotos(addedBy blocked: Set<String>) {
+        let next = photos.compactMapValues { urls -> [String]? in
+            var urls = urls
+            urls.removeNightPhotos(addedBy: blocked)
+            return urls.isEmpty ? nil : urls
+        }
+        if next != photos { photos = next }
+    }
+
     /// The first photo of a night, if the app has one.
     func cover(nightId: String?) -> String? {
         guard let nightId else { return nil }

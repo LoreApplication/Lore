@@ -296,7 +296,8 @@ public func pendingInviteAction(code: String?, senderName: String?, nightTitle: 
         return .failed(inviteCodeMissingMessage)
     }
     let link = Invite.link(code: code, claimToken: claimToken)
-    return .share(message: nightInviteMessage(senderName: senderName, nightTitle: nightTitle, link: link))
+    return .share(message: nightInviteMessage(senderName: senderName, nightTitle: nightTitle, link: link,
+                                              holdsSpot: claimToken.flatMap(Invite.normalizedClaimToken) != nil))
 }
 
 /// The button on someone added who isn't on Lore yet: "Text Nia an invite".

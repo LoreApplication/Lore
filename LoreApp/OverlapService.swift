@@ -1123,7 +1123,8 @@ final class MorningSuggestionsModel: ObservableObject {
 
 // MARK: - Fakes (tests and screenshots, no network)
 
-/// An `OverlapService` that answers from memory and records what it was asked.
+/// An `OverlapService` that answers from memory and records what it was asked. Its calls answer on the main actor,
+/// where the tests read it, so a read never meets a write halfway.
 final class FakeOverlapService: OverlapService {
     var nights: [String: OverlapNight] = [:]
     var date = "2026-12-11"
@@ -1154,7 +1155,7 @@ final class FakeOverlapService: OverlapService {
         for n in nights { self.nights[n.nightId] = n }
     }
 
-    func addStopToMyNight(sourceNightId: String, stopId: String) async throws -> AddedToNight {
+    @MainActor func addStopToMyNight(sourceNightId: String, stopId: String) async throws -> AddedToNight {
         addsInFlight += 1
         mostAddsAtOnce = max(mostAddsAtOnce, addsInFlight)
         defer { addsInFlight -= 1 }
@@ -1173,23 +1174,23 @@ final class FakeOverlapService: OverlapService {
         return AddedToNight(nightId: "my-night", date: date)
     }
 
-    func fetchSharedNight(nightId: String) async throws -> OverlapNight? {
+    @MainActor func fetchSharedNight(nightId: String) async throws -> OverlapNight? {
         fetches += 1
         if missingFunctions { throw OverlapServiceError.missingFunction }
         return nights[nightId]
     }
 
-    func setStopPeople(nightId: String, stops: [StopPeopleWrite]) async throws {
+    @MainActor func setStopPeople(nightId: String, stops: [StopPeopleWrite]) async throws {
         if missingFunctions { throw OverlapServiceError.missingFunction }
         stopPeople[nightId] = stops
     }
 
-    func linkMyNight(nightId: String) async -> Int {
+    @MainActor func linkMyNight(nightId: String) async -> Int {
         linked.append(nightId)
         return linkCount
     }
 
-    func leaveSharedNight(nightId: String) async throws -> Int {
+    @MainActor func leaveSharedNight(nightId: String) async throws -> Int {
         if missingFunctions { throw OverlapServiceError.missingFunction }
         if failLeaves { throw OverlapServiceError.failed("offline") }
         left.append(nightId)

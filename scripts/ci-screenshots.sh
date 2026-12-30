@@ -81,6 +81,7 @@ feed-quiet feed-quiet-own empty-profile-nights empty-profile-gallery empty-profi
 empty-activity empty-contacts-none empty-contacts-off
 share-end share-end-dark share-end-solo profile-v2-nights-untagged night-page-solo
 added-night added-night-dark added-night-noshots added-last-night added-last-night-dark
+side-photos-found side-photos-found-dark side-photos-ask side-photos-ask-dark side-photos-none side-photos-none-dark
 night-take night-take-dark night-take-in night-take-in-dark night-takes-own night-takes-own-dark
 signup-first-launch signup-invited signup-invited-dark
 signup-apple signup-apple-dark signup-apple-form signup-apple-form-dark
@@ -98,7 +99,7 @@ hof-profile hof-profile-dark hof-profile-friend hof-card hof-feed hof-feed-dark 
 ambassador-welcome ambassador-welcome-dark ambassador-own ambassador-own-dark ambassador-friend ambassador-friend-dark ambassador-private ambassador-private-dark ambassador-seals ambassador-seals-dark
 intro-stack intro-ranked intro-fold intro-faces intro-end intro-reduced
 intro-stack-dark intro-ranked-dark intro-fold-dark intro-faces-dark intro-end-dark intro-reduced-dark
-first-run-follow first-run-follow-dark first-run-follow-approved first-run-follow-approved-dark first-run-follow-unsaved first-run-follow-unsaved-dark
+first-run-name first-run-name-dark first-run-name-photo first-run-name-photo-dark first-run-follow first-run-follow-dark first-run-follow-approved first-run-follow-approved-dark first-run-follow-unsaved first-run-follow-unsaved-dark
 perm-people perm-people-later perm-people-found perm-people-all perm-people-limited
 perm-places perm-places-later perm-notify perm-notify-on perm-notify-off
 perm-people-dark perm-people-later-dark perm-people-found-dark perm-people-all-dark
@@ -107,7 +108,7 @@ perm-places-later-dark
 perm-notify-dark perm-notify-on-dark perm-notify-off-dark
 nudge-location nudge-location-off nudge-motion nudge-notifications nudge-always nudge-location-dark nudge-location-off-dark nudge-motion-dark nudge-notifications-dark nudge-always-dark
 lognight-first-dark lognight-first lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-evening-dark lognight-earlier-dark lognight-drag-dark lognight-time-dark lognight-time-drag-dark lognight-left-dark lognight-left-add-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-photos-dark lognight-photos-added-dark lognight-photos-empty-dark lognight-photos-off-dark lognight-gut-dark lognight-gut-guess-dark
-lognight-showdown-dark lognight-faceoff-dark lognight-faceoff-plain-dark lognight-climb-dark lognight-night-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-drag lognight-time lognight-time-drag lognight-left lognight-left-add lognight-photos lognight-gut lognight-reveal lognight-end
+lognight-showdown-dark lognight-faceoff-dark lognight-faceoff-plain-dark lognight-landed-dark lognight-night-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-first-dark lognight-reveal-many-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-drag lognight-time lognight-time-drag lognight-left lognight-left-add lognight-photos lognight-gut lognight-reveal lognight-end
 rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
 rank-profile-top10 rank-board-top10 rank-board-top10-dark rank-reveal rank-reveal-dark
 rank-gut rank-showdown rank-compare rank-night rank-night-dark
@@ -135,6 +136,7 @@ home-widget home-widget-dark home-widget-plan home-widget-plan-dark home-widget-
 story-card story-card-bright story-card-none story-card-many story-card-long story-card-solo
 nye-feed nye-midnight nye-day nye-later nye-photos-eve nye-photos-after
 nye-feed-dark nye-midnight-dark nye-day-dark nye-later-dark nye-photos-eve-dark nye-photos-after-dark
+nye-pack-card nye-pack-card-dark nye-pack-dark nye-pack-open-dark nye-pack-open-plain-dark
 loading-feed loading-explore loading-launch loading-feed-dark loading-explore-dark loading-launch-dark"
 # Only at the accessibility sizes, after the list above: the next page down (`@2`) of screens whose
 # content or buttons are below the fold there.

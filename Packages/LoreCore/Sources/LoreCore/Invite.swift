@@ -107,5 +107,5 @@ public func inviteShareAction(code: String?, username: String? = nil) -> InviteS
     return .share(message: Invite.message(code: code, username: username))
 }
 
-/// Shown under an Invite button when the code couldn't be loaded.
-public let inviteCodeMissingMessage = "Couldn't load your invite code. Try again."
+/// Shown under an Invite button when the code its link needs couldn't be loaded.
+public let inviteCodeMissingMessage = "Couldn't get your invite link. Try again."

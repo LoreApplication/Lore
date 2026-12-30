@@ -31,9 +31,29 @@ When Lore ships a **big update** (a new App Store version with features worth te
 
 All five are for everyone.
 
+## 1.0.2: registered
+
+`lore-1.0.2`, version `1.0.2`, in `WhatsNewCatalog.releases`, with Xcode's Version at 1.0.2 (build 3). A small update for New Year's Eve: anyone who opened 1.0.1 or 1.0 sees this popup once. Someone going straight from 1.0 sees only this one, not 1.0.1's after it.
+
+| Highlight | What it is |
+|---|---|
+| **Open it together** | The New Year's Eve pack: once everyone on the night has added it, the group's pack is there to open. **Only true in a build that has the pack**, so this entry ships with it or not at all. |
+| **Everyone's photos** | A shared night shows its own photos, then the others' (`SharedNightPhotos`), on the feed, Explore and the night's page |
+| **Keep your place** | Coming back to the feed's tab loads it again only for a reason (`FeedPaging.reloadsOnReturn`) |
+
+All three are for everyone, and none waits on a database file.
+
+**App Store, "What's New in This Version":**
+
+> A New Year's Eve pack.
+>
+> • When everyone adds New Year's Eve, your group gets a pack to open together.
+> • Friends' photos show on nights you share.
+> • The feed stays put when you come back to it.
+
 ## 1.1: registered
 
-`lore-1.1`, in `WhatsNewCatalog.releases`, with Xcode's Version at 1.1 (build 3). Four highlights, all for everyone, none waiting on a database file: rankings (up to five face-offs), past nights (swipe, photos, somewhere else), the Home Screen widget and opening Lore with no signal.
+`lore-1.1`, in `WhatsNewCatalog.releases`, with Xcode's Version at 1.1 (build 4). The `whats-new` screenshot screens show this release now. Four highlights, all for everyone, none waiting on a database file: rankings (up to five face-offs), past nights (swipe, photos, somewhere else), the Home Screen widget and opening Lore with no signal. Someone going straight from 1.0 or 1.0.1 sees only this one, not 1.0.2's after it. Nothing 1.0.2 already said is said again: not the feed staying put, the New Year's Eve pack or everyone's photos.
 
 **App Store, "What's New in This Version":**
 
@@ -45,7 +65,7 @@ All five are for everyone.
 > • Lore on your Home Screen, with one of your best nights and what's coming up.
 > • Works with no signal: log a night in a basement bar and it saves when you're back.
 > • Clearer choices about who can follow you and who sees your nights.
-> • The feed stays put when you follow someone, and lots of small fixes.
+> • Lots of small fixes.
 
 ---
 
@@ -63,7 +83,7 @@ All five are for everyone.
 | `subtitle` | `"A few things we built for your next night out."` | One sentence under the title. |
 | `features` | 3 to 5 `WhatsNewFeature`s | Each one: `symbol` (an SF Symbol name), `headline` (a few words), `detail` (one sentence), and optionally `onlyIfLastSeenBelow` (a version). At least 3 have no condition. |
 
-Only releases worth telling people about get an entry. A version with no entry (1.2, 2.0.3) never shows anything. 1.0.1 has one, because the changes planned for 1.1 moved into it.
+Only releases worth telling people about get an entry. A version with no entry (1.2, 2.0.3) never shows anything. 1.0.1 has one, because the changes planned for 1.1 moved into it, and 1.0.2 has one for the New Year's Eve pack.
 
 **Highlights for some people only.** When a patch already gave people a feature, it's news only to those who skipped the patch. `onlyIfLastSeenBelow: "1.0.1"` shows that line only to an account whose last seen version is older than 1.0.1. The filter runs when the popup is presented; the entry itself doesn't change. At least 3 highlights must have no condition, so everyone gets a full popup, and there are at most 5 in all.
 
@@ -159,7 +179,7 @@ Do all of this **in the same PR that bumps the Version** for the big release.
 
    `WhatsNewCatalogTests` checks that the id is unique and well formed, the version parses and is newer than the entry before it, there are 3 to 5 highlights (at least 3 for everyone), any condition is a version, and the copy fits. Each failure says what to fix.
 
-6. **Preview it.** The `whats-new` screenshot screen always shows the **newest entry in the catalog** (or the [1.1 draft](#11-drafted-not-registered) while the catalog is empty):
+6. **Preview it.** The `whats-new` screenshot screen always shows the **newest entry in the catalog**:
    - **On CI (no Mac simulator needed):** the PR's Screenshots run shoots `whats-new`, `whats-new-dark` and `whats-new-end` (scrolled to the bottom, where Continue sits at XL text) at standard and XL text. Download them with `gh run download <run-id> -n screenshots -D shots` (see [ci.md](ci.md)), then look at `shots/large/` and `shots/accessibility-extra-large/`. Or run just those two screens: `gh workflow run screenshots.yml --ref <branch> -f screens="whats-new whats-new-dark whats-new-end"`.
    - **In Xcode:** open `LoreApp/Views/WhatsNewView.swift` and use the canvas's "What's New" preview. You can also run a Debug build with the launch argument `-LoreShotScreen whats-new` (Product, Scheme, Edit Scheme, Run, Arguments).
 

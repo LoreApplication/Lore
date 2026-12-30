@@ -12,7 +12,8 @@ import XCTest
 ///    (open sign-up: no code box; the link's code is sent with the sign-up).
 /// 3. Sam signs up and answers the 18+ check. The night is claimed (he's tagged on it, by Noah) and opens
 ///    at once; first run's steps follow when he closes it.
-/// 4. Sam sees the night in his feed as one he was at, adds it, and finds it in his Nights.
+/// 4. Sam sees the night in his feed as one he was at and adds his side: his photos come first (skipped),
+///    then ranking, and it's in his Nights.
 /// 5. Noah opens Lore again: Sam is tagged on the night, and is in Your people.
 ///
 /// It takes several minutes (three launches, two rankings), so it runs in the nightly matrix,
@@ -42,8 +43,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
         addStop("Bar Pisellino")
         shot("noah-night")
         _ = rankAndReveal()
-        tap(button("reveal.done"), "Done")
-        wait(text(containing: "Who was there?"), "Who was there?")
+        openWhoWasThere()
         openWhoSearch()
 
         type("Sam", into: field("Search people"))
@@ -65,7 +65,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
         log("invite text: \(message.replacingOccurrences(of: "\n", with: " / "))")
         XCTAssertTrue(message.contains(Self.nightTitle), "The text names the night: \(message)")
         XCTAssertTrue(message.contains("Noah"), "The text says who it's from: \(message)")
-        XCTAssertTrue(message.contains("Your spot on the night is saved"), "The link holds Sam's spot: \(message)")
+        XCTAssertTrue(message.contains("Your spot is saved"), "The link holds Sam's spot: \(message)")
         let invite = try XCTUnwrap(Self.inviteLink(in: message),
                                    "No invite link with a code and a claim token in: \(message)")
         log("invite link: code \(invite.code), token \(invite.token.prefix(6))…")
@@ -186,14 +186,24 @@ final class InvitedFriendJourneyTests: SimTestCase {
         // "+ Add to my night" opens the night; with nothing to add from it, Rank it too takes over.
         let deadline = Date().addingTimeInterval(30)
         var names = Set<String>()
+        var photosFirst = false
         while Date() < deadline {
             names = buttonNames()
+            // His photos come first (`SidePhotosPage`). A fresh phone hasn't been asked for them.
+            if !photosFirst, let onward = ["side.skip", "side.next"].map({ button($0) }).first(where: isThereAndEnabled) {
+                photosFirst = true
+                shot("sam-photos-first")
+                XCTAssertTrue(text(containing: "Your photos from this night").exists, "adding your side begins with your photos")
+                tap(onward, "on without photos")
+                continue
+            }
             if names.contains("rank.bucket.loved") || names.contains("rank.compare.new") || names.contains("reveal.done") { break }
             if text(containing: "New night out").exists { break }
             handleSystemAlerts()
             Thread.sleep(forTimeInterval: 1)
         }
         shot("sam-after-add")
+        XCTAssertTrue(photosFirst, "the photos page came up once, before the stops or ranking")
         let ranking = names.contains("rank.bucket.loved") || names.contains("rank.compare.new") || names.contains("reveal.done")
         guard ranking else {
             describeScreen("after + Add to my night")
@@ -281,14 +291,20 @@ final class InvitedFriendJourneyTests: SimTestCase {
         }
     }
 
-    /// After the last invite, the add flow closes by itself.
+    /// After the last invite: out of "Who was there?" and the page after ranking.
     private func waitForAddFlowToClose(timeout: TimeInterval = 30) {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if isUsable(button("tab.profile")) && !text(containing: "Send the night").exists { return }
-            // Back on "Who was there?" after the invite step: Done closes the flow.
+            // Back on "Who was there?" after the invite step.
             if button("who.done").exists && !text(containing: "Send the night").exists {
                 tap(button("who.done"), "Done on Who was there?")
+                continue
+            }
+            if button("moment.done").exists { tap(button("moment.done"), "Done on the new tier's page"); continue }
+            // Then the page after ranking, whose Done closes it.
+            if button("reveal.done").exists {
+                closeReveal()
                 continue
             }
             handleSystemAlerts()

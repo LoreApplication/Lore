@@ -81,9 +81,6 @@ public enum HallOfFameSeal {
         size * outerEdge + 2 * (emptyRingGap + emptyRingWidth)
     }
 
-    /// The reveal's photo: its full height, and the least it gives up to for the ask.
-    public static let revealPhotoFull = 318.0
-    public static let revealPhotoMin = 120.0
     /// The marked card's pink glow (`#cm.on`): its blur radius and how far down it's thrown.
     public static let markedGlowRadiusDark = 14.0
     public static let markedGlowYDark = 22.0
@@ -93,17 +90,6 @@ public enum HallOfFameSeal {
     /// fades out about two radii past where it's thrown, and the scroll view cuts it off at its
     /// bottom edge, so with less room than this the glow ended in a flat line.
     public static let revealCardGap = markedGlowYDark + 2 * markedGlowRadiusDark
-
-    /// How tall the reveal's photo is, so the Hall of Fame card under the rank is on screen
-    /// without scrolling: the reveal's buttons are pinned, and under a full photo the card sat
-    /// hidden behind them. `viewport` is the scrolling area's height and `belowPhoto` everything
-    /// from the photo's bottom to the card's bottom. Zero for either (not measured, or no card):
-    /// the full photo.
-    public static func revealPhotoHeight(viewport: Double, belowPhoto: Double) -> Double {
-        guard viewport > 0, belowPhoto > 0 else { return revealPhotoFull }
-        let room = (viewport - belowPhoto - revealCardGap).rounded(.down)
-        return min(revealPhotoFull, max(revealPhotoMin, room))
-    }
 
     public static let flightDuration = 0.7
     /// The ask's orb fills first, then the second one lifts off.
@@ -121,19 +107,6 @@ public enum HallOfFameSeal {
     public static func flies(markedOnArrival: Bool, animates: Bool, still: Bool) -> Bool {
         animates && !still && !markedOnArrival
     }
-}
-
-/// The reveal's night sky behind the night's name, under its photo.
-public enum RevealSky {
-    /// How far up behind the photo the sky starts.
-    public static let overlap = 58.0
-    /// The moon's halo, beyond the moon itself.
-    public static let moonHalo = 8.0
-    /// The moon's top, from the sky's top, under a photo: wholly below it, halo too. Higher up it
-    /// showed as a sliver under the photo's rounded corner, like a half-hidden button.
-    public static let moonTop = overlap + 14
-    /// Room the night's day line leaves on the right, beside the moon.
-    public static let moonColumn = 32.0
 }
 
 public enum HallOfFame {

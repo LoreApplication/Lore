@@ -895,7 +895,7 @@ struct ProfileV2NightID: Identifiable, Equatable {
 
 /// Your Profile with the flag on: the header ProfileView builds, then the three tabs. Your web
 /// grows with you (#363, `PeopleWebTiers.swift`): People is drawn at your tier (one small card,
-/// the little cluster, the first ring, the whole sky), and Profile opens on Nights while the web
+/// the little cluster, the orbit, the whole sky), and Profile opens on Nights while the web
 /// is still "Two of you" (`ownProfileOpening(tier:)`). The web never steps back down.
 struct ProfileV2OwnPage: View {
     @ObservedObject var model: AppModel
@@ -1387,7 +1387,8 @@ struct FriendProfileV2Page: View {
         case .gallery:
             let photos = profileGallery(model.posts.map {
                 GalleryNight(nightId: $0.nightId ?? $0.id, date: $0.nightDate ?? "", title: $0.title,
-                             photoURLs: $0.photosCoverFirst)
+                             // Their own: a friend's photo isn't one of theirs.
+                             photoURLs: $0.ownPhotosCoverFirst)
             })
             ProfileGalleryView(photos: photos, isOwn: model.isMe,
                                onOpen: { openNight = ProfileV2NightID(value: $0.nightId) },

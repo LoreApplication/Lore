@@ -46,6 +46,29 @@ final class NightTakesTests: XCTestCase {
         XCTAssertEqual(NightTakes.role(viewerId: nil, ownerId: noah, taggedIds: [me]), .none)
     }
 
+    // MARK: Your take for theirs
+
+    func testTheirsWaitForYoursOnlyWhenYouWereThere() {
+        func open(_ role: NightTakes.Role, given: Bool = false, canAdd: Bool? = true, wait: Bool = true) -> Bool {
+            NightTakes.areOpen(role: role, given: given, canAdd: canAdd, wait: wait)
+        }
+        XCTAssertFalse(open(.onNight))
+        XCTAssertFalse(open(.onNight, canAdd: nil), "nothing flashes up before the server has answered")
+        XCTAssertTrue(open(.onNight, given: true))
+        XCTAssertTrue(open(.onNight, canAdd: false), "there's no way to add one, so nothing is held back")
+        XCTAssertTrue(open(.owner))
+        XCTAssertTrue(open(.none))
+        XCTAssertTrue(open(.onNight, wait: false), "the switch")
+    }
+
+    func testWhoIsWaiting() {
+        XCTAssertEqual(NightTakes.waiting(["Sam", "Ava"]), "Sam and Ava ranked this night. Add your take to see theirs.")
+        XCTAssertEqual(NightTakes.waiting(["Sam"]), "Sam ranked this night. Add your take to see theirs.")
+        XCTAssertEqual(NightTakes.waiting(["Sam", "Ava", "Jo", "Mia"]),
+                       "Sam, Ava and 2 others ranked this night. Add your take to see theirs.")
+        XCTAssertNil(NightTakes.waiting([]))
+    }
+
     // MARK: A friend already built last night
 
     private func pick(_ rows: [TaggedNightRow], logged: Set<String> = [], copies: Set<String> = [],

@@ -42,7 +42,7 @@ final class LogRankerTests: XCTestCase {
     }
 
     /// One answer can place two stops of a category. The first one's `index` is its place before the
-    /// second landed, which is why its climb screen leaves the second out (RankSession.climbInfo).
+    /// second landed.
     func testOneAnswerCanPlaceTwoStopsAndTheFirstIsWhereItWas() throws {
         var r = LogRanker(stops: [LogRankStop(id: "lucien", category: .dinner), LogRankStop(id: "carbone", category: .dinner)],
                           nightId: "n", lists: [.dinner: [RankedItem(id: "d1", bucket: .loved), RankedItem(id: "d2", bucket: .fine)]],
@@ -64,6 +64,52 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(both.placements.map(\.stopId), ["lucien", "carbone"])
         XCTAssertEqual(both.placements.first?.index, 1)
         XCTAssertEqual(both.lists[.dinner]?.map(\.id), ["d1", "lucien", "d2", "carbone"])
+    }
+
+    /// The rank a face-off's answer gives its stop shows on the card with that answer, before it goes in.
+    func testAnAnswerSaysWhereItPutsItsStop() {
+        let r0 = LogRanker(stops: [LogRankStop(id: "lucien", category: .dinner), LogRankStop(id: "carbone", category: .dinner)],
+                           nightId: "n", lists: [.dinner: [RankedItem(id: "d1", bucket: .loved), RankedItem(id: "d2", bucket: .fine)]],
+                           nights: items(["n1"], .loved))
+        var r = r0
+        XCTAssertEqual(r.landings(after: .skip), [:], "a gut take places nothing")
+        r.gut(.loved); r.gut(.meh)
+        XCTAssertEqual(r.step, .compare(stop: 0, opponentId: "d1"))
+        XCTAssertEqual(r.landings(after: .choose(newIsBetter: true)), ["lucien": "#1", "carbone": "#4"])
+        XCTAssertEqual(r.landings(after: .choose(newIsBetter: false)), ["lucien": "#2", "carbone": "#4"])
+        XCTAssertEqual(r.landings(after: .tooTough)["lucien"], "#2")
+        XCTAssertEqual(r.step, .compare(stop: 0, opponentId: "d1"), "asking changes nothing")
+
+        // An answer with more to ask places nothing, and neither does the night's.
+        var more = LogRanker(stops: [LogRankStop(id: "dante", category: .drinks)], nightId: "n",
+                             lists: [.drinks: items(["a", "b", "c"], .loved)], nights: items(["n1"], .loved))
+        more.gut(.loved)
+        XCTAssertEqual(more.landings(after: .choose(newIsBetter: true)), [:])
+        more.choose(newIsBetter: true)
+        XCTAssertEqual(more.landings(after: .choose(newIsBetter: false)), ["dante": "#2"])
+        more.choose(newIsBetter: false)
+        guard case .night = more.step else { return XCTFail("the night is next") }
+        XCTAssertEqual(more.landings(after: .choose(newIsBetter: true)), [:])
+    }
+
+    /// Whatever is answered, the rank on the card is where the stop then stands.
+    func testTheRankOnTheCardIsTrue() {
+        for seed in UInt64(0)..<60 {
+            var rand = Rand(state: seed &+ 5)
+            var r = LogRanker(stops: (0..<4).map { LogRankStop(id: "s\($0)", category: $0 == 3 ? .club : .drinks) }, nightId: "n",
+                              lists: [.drinks: items((0..<9).map { "x\($0)" }, .loved)], nights: items(["n1"], .loved))
+            while !r.isDone {
+                if case .gut = r.step { r.gut(rand.next(3) == 0 ? .fine : .loved); continue }
+                let answers: [LogRanker.Answer] = [.choose(newIsBetter: true), .choose(newIsBetter: false), .skip, .tooTough]
+                let answer = answers[rand.next(4)]
+                let said = r.landings(after: answer)
+                r.answer(answer)
+                for (id, rank) in said {
+                    let at = r.lists[id == "s3" ? .club : .drinks]?.firstIndex { $0.id == id }
+                    XCTAssertEqual(rank.replacingOccurrences(of: "~", with: ""), "#\((at ?? -1) + 1)", "seed \(seed)")
+                }
+            }
+        }
     }
 
     /// A small deterministic random source, so the property checks repeat exactly.
@@ -410,10 +456,7 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(p?.index, 15, "the middle of slots 0...30")
         XCTAssertEqual(p?.total, 62)
         XCTAssertEqual(r.stopTaps["dante"], 2, "1 gut take + 1 face-off")
-        if let p = p {
-            XCTAssertEqual(RankFunCopy.pill(p), "~#16")
-            XCTAssertEqual(RankFunCopy.placedLine(faceOffs: p.faceOffs), "Placed after 1 face-off")
-        }
+        if let p = p { XCTAssertEqual(RankFunCopy.rankText(p), "~#16") }
         XCTAssertTrue(r.anyEstimated)
         XCTAssertEqual(RankFunCopy.sharpen, "We'll sharpen this as you log more")
         // No other nights: the night is placed without a question.
@@ -463,9 +506,10 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(r.night?.position, 1)
         XCTAssertEqual(r.lists[LoreCore.Category.drinks]?.map { $0.id }, ["b", "a"])
         XCTAssertTrue(r.placements.allSatisfy { $0.faceOffs == 0 })
-        // No climb screens on the first log; the reveal celebrates instead.
-        XCTAssertFalse(r.placements.contains { RankFunCopy.showsClimb($0, firstLog: r.isFirstLog) })
-        XCTAssertEqual(RankFunCopy.firstLogTitle, "Your first #1!")
+        // No rank on a card on the first log: there's nothing it came in ahead of.
+        r.undo()
+        XCTAssertEqual(r.step, .showdown(newId: "b", opponentId: "a"))
+        XCTAssertEqual(r.landings(after: .choose(newIsBetter: true)), [:])
     }
 
     func testFirstLogWithOneStopAsksNothing() {
@@ -492,8 +536,6 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(r.placement(of: "c")?.faceOffs, 0)
         XCTAssertEqual(r.placement(of: "a")?.isNewNumberOne, true)
         XCTAssertEqual(r.placement(of: "c")?.total, 1)
-        XCTAssertFalse(RankFunCopy.showsClimb(r.placement(of: "c")!, firstLog: false), "alone in Club: no climb")
-        XCTAssertTrue(RankFunCopy.showsClimb(r.placement(of: "a")!, firstLog: false))
         XCTAssertEqual(r.night?.position, 1)
     }
 
@@ -531,6 +573,26 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(r.placement(of: "winner")?.firstInList, true)
         XCTAssertEqual(r.placement(of: "loser")?.isNewNumberOne, false)
         XCTAssertEqual(r.taps, 3)
+    }
+
+    /// "Change" on a gut card: the bar Lore took for a restaurant is ranked with the bars.
+    func testAStopCanChangeKindWhileTheGutTakesGoOn() {
+        var r = LogRanker(stops: [LogRankStop(id: "a", category: .dinner), LogRankStop(id: "b", category: .dinner)],
+                          nightId: "n", lists: [.dinner: items(["d1"], .loved), .drinks: items(["b1"], .loved)],
+                          nights: items(["n1"], .loved))
+        r.gut(.loved)
+        r.changeKind(of: "b", to: .drinks)
+        XCTAssertEqual(r.step, .gut(stop: 1), "still the same question")
+        r.undo()
+        XCTAssertEqual(r.stops.map(\.category), [.dinner, .drinks], "going back keeps the place")
+        r.gut(.loved)
+        r.gut(.loved)
+        XCTAssertEqual(r.step, .compare(stop: 0, opponentId: "d1"), "no showdown: they're different kinds now")
+        r.changeKind(of: "a", to: .drinks)
+        XCTAssertEqual(r.stops.first?.category, .dinner, "not once comparing has started")
+        play(&r, bands: [:], truth: ["a", "b", "d1", "b1", "n", "n1"])
+        XCTAssertEqual(r.lists[.drinks]?.map(\.id), ["b", "b1"])
+        XCTAssertEqual(r.lists[.dinner]?.map(\.id), ["a", "d1"])
     }
 
     func testNoShowdownAcrossBandsOrLists() {
@@ -672,32 +734,16 @@ final class LogRankerTests: XCTestCase {
 
         let second = SpotPlacement(stopId: "d", category: LoreCore.Category.drinks, bucket: .loved, index: 1, total: 8,
                                    estimated: false, faceOffs: 2, firstInList: false)
-        XCTAssertEqual(RankFunCopy.landsTitle(name: "Dante", second), "Dante lands")
         XCTAssertEqual(RankFunCopy.rankText(second), "#2")
-        XCTAssertEqual(RankFunCopy.landsSub(name: "Dante", second), "of your 8 drinks spots")
-        XCTAssertEqual(RankFunCopy.pill(second), "Top 3")
-        XCTAssertEqual(RankFunCopy.savedSpotLine(second), "#2 of 8 drinks spots\(RankFunCopy.dot)Loved it")
-
-        let top = SpotPlacement(stopId: "i", category: LoreCore.Category.club, bucket: .loved, index: 0, total: 9,
-                                estimated: false, faceOffs: 1, firstInList: false)
-        XCTAssertEqual(RankFunCopy.landsTitle(name: "Insa", top), "New #1!")
-        XCTAssertEqual(RankFunCopy.landsSub(name: "Insa", top), "Insa tops your 9 club spots.")
-        XCTAssertEqual(RankFunCopy.pill(top), "New #1")
+        XCTAssertEqual(RankFunCopy.inYourList(second), "in your bars")
 
         let first = SpotPlacement(stopId: "l", category: LoreCore.Category.dinner, bucket: .fine, index: 0, total: 1,
                                   estimated: false, faceOffs: 0, firstInList: true)
-        XCTAssertFalse(first.isNewNumberOne, "a first spot isn't a new #1: no confetti")
-        XCTAssertEqual(RankFunCopy.landsSub(name: "Lucien", first), "Your first dinner spot")
-        XCTAssertNil(RankFunCopy.pill(first))
-        XCTAssertEqual(RankFunCopy.savedSpotLine(first), "Your first dinner spot\(RankFunCopy.dot)Good")
-        let firstOfTwo = SpotPlacement(stopId: "l", category: LoreCore.Category.dinner, bucket: .fine, index: 0,
-                                       total: 2, estimated: false, faceOffs: 0, firstInList: true)
-        XCTAssertEqual(RankFunCopy.savedSpotLine(firstOfTwo), "#1 of 2 dinner spots\(RankFunCopy.dot)Good")
+        XCTAssertFalse(first.isNewNumberOne, "a first spot isn't a new #1")
+        XCTAssertEqual(RankFunCopy.inYourList(first), "first in your restaurants")
+        XCTAssertEqual(LoreCore.Category.allCases.map(RankFunCopy.places),
+                       ["restaurants", "bars", "clubs", "activities", "coffee spots", "other places"])
 
-        XCTAssertEqual(RankFunCopy.beatLine(["Los Tacos No. 1", "Smalls", "Nom Wah"]), "Beat Los Tacos No. 1 and Smalls")
-        XCTAssertNil(RankFunCopy.beatLine([]))
-        XCTAssertEqual(RankFunCopy.nextLine("Insa"), "Next: Insa")
-        XCTAssertEqual(RankFunCopy.nextLine(nil), "Next: the night")
         XCTAssertEqual(RankFunCopy.streak(weeks: 3), "3-week streak")
         XCTAssertNil(RankFunCopy.streak(weeks: 1))
         // Lines break only before a dot: never after one, never inside a segment ("11:45 PM").
@@ -712,6 +758,5 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(breakable, ["11:45\u{00A0}PM", "·\u{00A0}Drinks", "·\u{00A0}Gowanus"],
                        "the only break points are before the dots")
         XCTAssertEqual(RankFunCopy.savedDateLine(date: "2026-12-12", stopCount: 3), "Sat,\u{00A0}Dec\u{00A0}12 ·\u{00A0}3\u{00A0}stops")
-        XCTAssertEqual(RankFunCopy.savedRankSub(total: 25), "of your nights")
     }
 }

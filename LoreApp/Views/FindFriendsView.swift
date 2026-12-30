@@ -383,14 +383,9 @@ struct FindFriendsView: View {
                         .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .frame(width: 38, height: 38)
                         .background(Theme.accentWash).clipShape(Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(canText ? "Text an invite" : "Share your invite")
-                            .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
-                        if let code = inviteCode {
-                            Text("Invite code \(code)")
-                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        }
-                    }
+                    // No code here: it travels in the link, and nobody types one.
+                    Text(canText ? "Text an invite" : "Share your invite")
+                        .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
                     Spacer()
                     if inviteBusy == Self.anyoneRow { ProgressView().scaleEffect(0.6) }
                 }

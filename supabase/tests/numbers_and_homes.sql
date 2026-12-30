@@ -72,7 +72,7 @@ select ok(not has_column_privilege('anon', 'public.users', 'findable_by_number',
 
 -- 3. A day and a week --------------------------------------------------------------------------------
 select is((select string_agg(key || '=' || value, ' ' order by key) from public.algo_params where key like 'match_contacts%cap'),
-  'match_contacts_daily_cap=6000 match_contacts_weekly_cap=20000', '3: the limits');
+  'match_contacts_daily_cap=10000 match_contacts_weekly_cap=70000', '3: the limits');
 create function pg_temp.used() returns integer language sql as $$
   select coalesce(sum(numbers), 0)::int from lore_private.match_contacts_usage where user_id = pg_temp.u(3) $$;
 -- A 3,000 number address book: hashed at sign-up, then as numbers in Find friends, the same day.
@@ -85,20 +85,24 @@ select is((select count(*)::int from generate_series(0, 9) b, lateral public.mat
 select is((select count(*)::int from generate_series(0, 9) b, lateral public.match_contacts(
   array(select '+1212555' || lpad(((b * 300) + g)::text, 4, '0') from generate_series(0, 299) g)) m),
   1, '3: and again in Find friends the same day');
+reset role;
+update lore_private.match_contacts_usage set numbers = numbers + 4000 where user_id = pg_temp.u(3);
+set local role authenticated;
 select is((select count(*)::int from public.match_contacts(array['+15552019001'])), 0, '3: then nothing more today, and no error');
 select is((select count(*)::int from public.match_contact_hashes(array[encode(sha256('+15552019001'), 'hex')])), 0, '3: by hash either');
 reset role;
-select is(pg_temp.used(), 6000, '3: 6,000 counted, never past the limit');
--- Six days of it. The week runs out first.
+select is(pg_temp.used(), 10000, '3: 10,000 counted, never past the limit');
+-- A lower week, as it can be set later. The week runs out first.
+update public.algo_params set value = 32000, later_value = 32000 where key = 'match_contacts_weekly_cap';
 update lore_private.match_contacts_usage set day = current_date - 1 where user_id = pg_temp.u(3);
 insert into lore_private.match_contacts_usage (user_id, day, numbers) values
-  (pg_temp.u(3), current_date - 3, 6000), (pg_temp.u(3), current_date - 6, 6000), (pg_temp.u(3), current_date - 7, 6000);
+  (pg_temp.u(3), current_date - 3, 10000), (pg_temp.u(3), current_date - 6, 10000), (pg_temp.u(3), current_date - 7, 10000);
 set local role authenticated;
 select is((select count(*)::int from generate_series(0, 9) b, lateral public.match_contacts(
   array(select '+1212556' || lpad(((b * 300) + g)::text, 4, '0') from generate_series(0, 299) g)) m), 0, '3: today''s share of the week');
 reset role;
-select is((select numbers from lore_private.match_contacts_usage where user_id = pg_temp.u(3) and day = current_date), 2000, '3: is the 2,000 left of 20,000');
-select is(pg_temp.used(), 20000, '3: and the day before the 7 is gone');
+select is((select numbers from lore_private.match_contacts_usage where user_id = pg_temp.u(3) and day = current_date), 2000, '3: is the 2,000 left of 32,000');
+select is(pg_temp.used(), 32000, '3: and the day before the 7 is gone');
 set local role authenticated;
 select is((select count(*)::int from public.match_contacts(array['+15552019001'])), 0, '3: the week is used up');
 reset role;

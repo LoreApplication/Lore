@@ -3146,6 +3146,8 @@ struct RootView: View {
     /// The New Year's Eve whose prompt was closed while this screen is up. Kept here as well as
     /// in `NewYearsEvePromptStore` so closing it redraws the feed.
     @State private var dismissedNewYearsEve: String? = nil
+    /// The feed has the "Your New Year's Eve pack is ready" card (`NYEPackSlot`).
+    @State private var newYearsPackCard = false
     @State private var showDebrief = false
     /// A line over the feed (a pick saved, or why it wasn't), and whose turn it is.
     @State private var feedToast: String? = nil
@@ -3172,6 +3174,8 @@ struct RootView: View {
     @State private var firstNightLook: FirstRunNightLook?
     /// "Rank it too" is finding out whether it's ranked already.
     @State private var openingRankToo = false
+    /// "Add your side" on a night you have a copy of already.
+    @State private var sideEdit: SideEdit?
     /// Onboarding's "Log last night" was picked: once that night is logged or skipped, the
     /// past-nights step (connect calendar and photos) comes next, whatever happened (OnboardingPath).
     @State private var pastNightsAfterFirstNight = false
@@ -3294,7 +3298,7 @@ struct RootView: View {
     /// The feed's guide and the unlit pieces (FirstStepsStore.swift).
     private var firstStepsHost: FirstStepsHost {
         FirstStepsHost(model: model, tab: tab, following: skyFollowing, covered: skyCovered,
-                       newYearsCard: newYearsEvePromptDate != nil,
+                       newYearsCard: newYearsEvePromptDate != nil || newYearsPackCard,
                        onLogLastNight: { openAddFlowForLastNight() },
                        onLog: { night in
                            auth.prefillNightDate = night
@@ -3314,7 +3318,7 @@ struct RootView: View {
     private var tipsCovered: Bool {
         if !firstRunOver || showOnboarding || showDebrief || showPastNights || activityOverFeed { return true }
         if openNight != nil || auth.pendingNightId != nil || profileSheet != nil { return true }
-        return compareSource != nil || debriefEditId != nil || whatsNew != nil || addedNight.shown != nil || ambassador.isPresenting
+        return compareSource != nil || debriefEditId != nil || sideEdit != nil || whatsNew != nil || addedNight.shown != nil || ambassador.isPresenting
     }
 
     /// Shows a line over the feed for two seconds, as Explore does. A newer one takes its place.
@@ -3365,6 +3369,7 @@ struct RootView: View {
         TabScrollPages(tab: tab, feed: {
             VStack(spacing: 0) {
                 newYearsEvePrompt
+                NYEPackSlot(model: model, visit: feedVisits, isShowing: $newYearsPackCard)
                 // Rebuilt when onboarding closes, so follows made there reach the feed.
                 FeedView(showScores: model.nightScoresVisible, visit: feedVisits,
                          joinedOffers: model.joinedOffers,
@@ -3439,7 +3444,7 @@ struct RootView: View {
             .addedNightSheet(addedNight, auth: auth,
                              isBusy: { somethingOnScreen || openNight != nil || pushedNight != nil }) { night in
                 switch AddYoursRoute.route(nightId: night.nightId, knownCopy: RankedCopies.copy(of: night.nightId)) {
-                case .edit(let copyId): debriefEditId = copyId
+                case .edit(let copyId): sideEdit = SideEdit(copyId: copyId, post: night.rankPost)
                 case .rankIt: rankToo.request = night.rankPost
                 }
             }
@@ -3529,6 +3534,7 @@ struct RootView: View {
                                 get: { debriefEditId != nil },
                                 set: { if !$0 { debriefEditId = nil } }))
             }
+            .modifier(SideEditSheet(side: $sideEdit, model: model, onDismiss: scheduleWhatsNew))
             .fullScreenCover(isPresented: $showOnboarding, onDismiss: firstRunFinished) {
                 FirstRunFlowView(name: FirstRunName.kept, handle: auth.currentUsername,
                                  loggedDates: { loggedNightDates }) { back in
@@ -4060,7 +4066,7 @@ struct RootView: View {
     /// you to a night" waits for it to close.
     private var somethingOnScreen: Bool {
         showOnboarding || showPastNights || showDebrief || showAddFlow
-            || compareSource != nil || debriefEditId != nil || whatsNew != nil || ambassador.isPresenting
+            || compareSource != nil || debriefEditId != nil || sideEdit != nil || whatsNew != nil || ambassador.isPresenting
             || Self.windowIsPresenting()
     }
 
@@ -4489,6 +4495,8 @@ struct RootView: View {
         guard let source = post.nightId else { return }
         openingRankToo = true
         defer { openingRankToo = false }
+        // Looking for your photos of it meanwhile.
+        let photos = NightAddFinder.shared.start(post)
         let me = SupabaseAPI.shared.userId?.lowercased()
         let lookup: RankTooLookup
         do {
@@ -4510,7 +4518,9 @@ struct RootView: View {
         case .compare:
             compareSource = post
         case .rank:
-            addPrefill = FlowState(rankingTaggedNight: post)
+            var flow = FlowState(rankingTaggedNight: post)
+            if await NightAddFinder.shared.asks(source, photos) { flow.phase = "photos" }
+            addPrefill = flow
             showAddFlow = true
         case .cantCheck:
             model.report([rankTooCantCheckMessage])

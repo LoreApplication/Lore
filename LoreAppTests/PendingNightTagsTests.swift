@@ -193,7 +193,7 @@ final class PendingNightTagsTests: XCTestCase {
         guard case .share(let message) = pendingInviteAction(code: "AB12CD", senderName: "Noah", nightTitle: "Friday",
                                                              claimToken: made) else { return XCTFail() }
         XCTAssertEqual(message, nightInviteMessage(senderName: "Noah", nightTitle: "Friday",
-                                                   link: Invite.link(code: "AB12CD")),
+                                                   link: Invite.link(code: "AB12CD"), holdsSpot: false),
                        "the night's text with the plain link, no token")
     }
 

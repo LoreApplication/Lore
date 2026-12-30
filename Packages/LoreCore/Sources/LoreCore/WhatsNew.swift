@@ -176,6 +176,20 @@ public enum WhatsNewCatalog {
                 WhatsNewFeature(symbol: "xmark.circle", headline: "Take a stop off",
                                 detail: "Logging a night, each stop has its own X, with Undo if you slip."),
             ]),
+        // Lore 1.0.2, a small New Year's update. The pack comes first: it's what the update is for.
+        WhatsNewRelease(
+            id: "lore-1.0.2",
+            version: "1.0.2",
+            title: "A New Year's Eve pack",
+            subtitle: "Something to open with your group, and two small changes.",
+            features: [
+                WhatsNewFeature(symbol: "sparkles", headline: "Open it together",
+                                detail: "When everyone adds New Year's Eve, your group gets a pack to open together."),
+                WhatsNewFeature(symbol: "photo.on.rectangle", headline: "Everyone's photos",
+                                detail: "Friends' photos show on nights you share."),
+                WhatsNewFeature(symbol: "pin", headline: "Keep your place",
+                                detail: "The feed stays put when you come back to it."),
+            ]),
         // Lore 1.1. Nothing here needs a database file: each works the day it ships.
         WhatsNewRelease(
             id: "lore-1.1",

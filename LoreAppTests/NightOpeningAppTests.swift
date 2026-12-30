@@ -84,6 +84,13 @@ final class NightOpeningAppTests: XCTestCase {
         XCTAssertEqual(ActivityView.nightOpens(nightId, row: try row(.photos), me: me, db: AppDatabase()), .comments)
     }
 
+    /// "Sam gave their take on Dante" is about your night: it opens your own page of it.
+    func testATakeOnYourNightOpensYourNight() throws {
+        let take = try row(.take)
+        XCTAssertEqual(take.target, .night(id: nightId, isYours: true))
+        XCTAssertEqual(ActivityView.nightOpens(nightId, row: take, me: me, db: library()), .ownPage(nightId))
+    }
+
     // MARK: The feed
 
     private func post(owner: String) -> FeedPost {

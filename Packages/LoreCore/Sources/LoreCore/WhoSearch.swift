@@ -337,15 +337,32 @@ public func isAutoNightTitle(_ title: String) -> Bool {
     return t.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
 }
 
-/// The text someone gets when you add them to a night (Noah, Dec 13):
-///   "Noah just logged a night you were at 👀 Add your photos and your take: <link>"
-///   "Noah just logged “Friday at Trick Dog” and you were there 👀 Add your photos and your take: <link>"
-/// A title Lore made up isn't quoted. With no display name it's signed "A friend".
-public func nightInviteMessage(senderName: String?, nightTitle: String, link: String) -> String {
-    let first = inviteSenderFirstName(senderName)
+/// The text someone gets when you add them to a night: the night first, never a favor (Noah, Dec 29 2026):
+///
+///     Noah added you to WV Holiday Bar Crawl. 12 photos, and you were there.
+///     Dante → Bar Pisellino → Employees Only
+///     Your spot is saved: <link>
+///
+/// - nightTitle: a blank one, or one Lore made up, reads "a night you were at".
+/// - photos: how many they'll see once they join; nil or 0 says nothing about photos.
+/// - holdsSpot: the link carries a claim token, so the night is theirs when they join. Without one
+///   nothing is promised.
+///
+/// It never says they're in the photos. With no display name it's signed "A friend".
+public func nightInviteMessage(senderName: String?, nightTitle: String, photos: Int? = nil, route: String? = nil,
+                               link: String, holdsSpot: Bool) -> String {
     let title = whoSpaced(nightTitle)
-    if title.isEmpty || isAutoNightTitle(title) {
-        return "\(first) just logged a night you were at 👀 Add your photos and your take: \(link)"
+    let named = !title.isEmpty && !isAutoNightTitle(title)
+    let count = photos.flatMap { $0 > 0 ? "\($0) photo\($0 == 1 ? "" : "s")" : nil }
+    var night = "\(inviteSenderFirstName(senderName)) added you to "
+    switch (named, count) {
+    case (true, let count?):
+        // A title that ends its own sentence ("Who's counting?") doesn't get another full stop.
+        night += title + (title.last.map { ".!?…".contains($0) } == true ? "" : ".") + " \(count), and you were there."
+    case (true, nil): night += "\(title), a night you were at."
+    case (false, let count?): night += "a night you were at. It has \(count)."
+    case (false, nil): night += "a night you were at."
     }
-    return "\(first) just logged “\(title)” and you were there 👀 Add your photos and your take: \(link)"
+    return [night, route, (holdsSpot ? "Your spot is saved: " : "It's on Lore: ") + link]
+        .compactMap { $0 }.joined(separator: "\n")
 }

@@ -29,6 +29,7 @@ struct ProfileView: View {
     var visit: Int = 0
 
     @StateObject private var profile = ProfileModel()
+    @ObservedObject private var ownPhoto = OwnPhoto.shared
     @StateObject private var history = ProfileStatsModel()
     /// The nights and their stats, kept between redraws: every letter typed in Edit profile redraws
     /// this page behind the sheet.
@@ -99,7 +100,11 @@ struct ProfileView: View {
         let unlocks = profileUnlocks(nightsThisYear: nightsInReviewYear(nights), followingCount: following)
         let photos = coverPhotos()
         v2Page(st: st, photos: photos, nights: nights, unlocks: unlocks)
-        .task(id: visit) { if fixture == nil { await profile.load() } }
+        .task(id: visit) {
+            guard fixture == nil else { return }
+            await profile.load()
+            await ownPhoto.send()
+        }
         .task(id: visit) { if fixture == nil { await history.loadIfNeeded() } }
         .task(id: visit) {
             guard fixture == nil else { return }
@@ -131,7 +136,7 @@ struct ProfileView: View {
         }
         .modifier(OwnAvatarPresentations(profile: profile, showViewer: $showAvatarViewer,
                                          showPicker: $showAvatarPicker, showEdit: $showEdit,
-                                         avatarURL: shownAvatarURL, initial: avatarInitial,
+                                         avatarURL: shownAvatarURL, arrived: ownPhoto.url, initial: avatarInitial,
                                          saves: fixture == nil, onTap: tapAvatar))
         .sheet(item: $headerSheet) { sheet in
             let shown = Binding(get: { headerSheet != nil }, set: { if !$0 { headerSheet = nil } })
@@ -178,6 +183,7 @@ struct ProfileView: View {
                          pinned: ProfileHeaderPinInfo(name: shownName, initial: avatarInitial,
                                                       photoURL: shownAvatarURL, stats: tileStats(st),
                                                       nameFont: ownNameChoice, accent: ownAccent))
+            .environment(\.ownFace, OwnFaceState(image: photoOnPhone))
             .sheet(isPresented: $showFollowing) {
                 FollowingListSheet(isPresented: $showFollowing)
             }
@@ -207,13 +213,15 @@ struct ProfileView: View {
                                  onTapRank: cityRank == nil ? nil : { showCityRankInfo = true }) {
             Button(action: tapAvatar) {
                 Group {
-                    if let pending = profile.pendingAvatar {
+                    if let pending = photoOnPhone {
                         Image(uiImage: pending).resizable().scaledToFill()
                             .frame(width: 46, height: 46).clipShape(Circle())
                     } else {
                         FaceliftTileAvatar(initial: avatarInitial, photoURL: shownAvatarURL, nameFont: ownNameChoice)
                     }
                 }
+                // The seal has the same corner.
+                .addPhotoPlus(asksForPhoto && !isAmbassador, size: 46)
                 .ambassadorSeal(isAmbassador)
                 .frame(width: Facelift.minTarget + 2, height: Facelift.minTarget + 2)
                 .contentShape(Circle())
@@ -253,7 +261,10 @@ struct ProfileView: View {
                     .tabSkyScrim()
             }
             if let missing = missingDetails {
-                ProfileDetailsRow(missing: missing) { FaceliftHaptics.play(.open); showEdit = true }
+                ProfileDetailsRow(missing: missing) {
+                    FaceliftHaptics.play(.open)
+                    if missing.opensPicker { showAvatarPicker = true } else { showEdit = true }
+                }
             }
             if foundNightsWaiting > 0, let onAddPastNights {
                 FoundNightsRow(count: foundNightsWaiting, action: onAddPastNights)
@@ -349,7 +360,7 @@ struct ProfileView: View {
     /// until your profile has loaded.
     private var missingDetails: ProfileMissing? {
         guard fixture == nil, profile.loaded, profile.pendingAvatar == nil else { return nil }
-        return ProfileMissing(displayName: profile.displayName, hasPhoto: !(profile.avatarUrl ?? "").isEmpty)
+        return ProfileMissing(displayName: profile.displayName, hasPhoto: photoOnPhone != nil || avatarHasPhoto(profile.avatarUrl))
     }
 
     private var handle: String { fixture?.username ?? auth.currentUsername }
@@ -378,9 +389,16 @@ struct ProfileView: View {
         return profile.avatarUrl
     }
 
+    private var photoOnPhone: UIImage? { fixture == nil ? profile.photoOnPhone : nil }
+
+    /// A plus on your letter.
+    private var asksForPhoto: Bool {
+        OwnFace.asksForPhoto(isKnown: fixture != nil || profile.loaded, url: shownAvatarURL, hasPhotoOnPhone: photoOnPhone != nil)
+    }
+
     /// What a tap on your avatar does: the viewer if there's a photo, else the picker.
     private var avatarAction: AvatarTapAction {
-        avatarTapAction(isOwn: true, avatarURL: shownAvatarURL, pendingPhoto: profile.pendingAvatar != nil)
+        avatarTapAction(isOwn: true, avatarURL: shownAvatarURL, pendingPhoto: photoOnPhone != nil)
     }
 
     private func tapAvatar() {
@@ -550,6 +568,8 @@ private struct OwnAvatarPresentations: ViewModifier {
     @Binding var showPicker: Bool
     @Binding var showEdit: Bool
     let avatarURL: String?
+    /// The photo from sign-up or a night's page, once the server has it.
+    let arrived: String?
     let initial: String
     /// False on screenshot screens: a picked photo isn't uploaded.
     let saves: Bool
@@ -565,7 +585,7 @@ private struct OwnAvatarPresentations: ViewModifier {
                     showEdit = true
                 }
             }) {
-                AvatarPhotoViewer(url: avatarURL, pending: profile.pendingAvatar, initial: initial,
+                AvatarPhotoViewer(url: avatarURL, pending: saves ? profile.photoOnPhone : nil, initial: initial,
                                   canEdit: true, error: profile.avatarChangeError,
                                   onPick: change,
                                   onEditProfile: {
@@ -573,6 +593,7 @@ private struct OwnAvatarPresentations: ViewModifier {
                                       showViewer = false
                                   })
             }
+            .onChange(of: arrived) { _, url in if saves { profile.ownPhotoArrived(url) } }
             .photosPicker(isPresented: $showPicker, selection: $picked, matching: .images)
             .onChange(of: picked) { _, item in
                 guard let item else { return }

@@ -338,7 +338,7 @@ public enum PlacePhotos {
             for row in (rowsByNight[night] ?? []).reversed() {
                 let isHere = row.stopId.map { here.contains($0.lowercased()) } ?? visit.night.isOneStop
                 guard isHere, !row.url.isEmpty, seen.insert(row.url).inserted else { continue }
-                out.append(PlacePhoto(url: row.url, ownerId: visit.night.owner?.id))
+                out.append(PlacePhoto(url: row.url, ownerId: StorageObjectRef.nightPhotoAdder(row.url) ?? visit.night.owner?.id))
             }
         }
         return out

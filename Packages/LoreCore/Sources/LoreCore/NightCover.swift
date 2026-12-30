@@ -78,6 +78,18 @@ public enum NightCover {
         return out
     }
 
+    /// The owner's picks for the top of the night (`nights.top_photo_ids`), in order, while they're still
+    /// photos of it. The chosen cover leads: "Set as cover" changes only that, here and in older builds.
+    /// Empty with fewer than two, so the night's photos take turns by themselves.
+    public static func picked(in photos: [NightPhotoRef], chosen: String?, picks: [String]) -> [NightPhotoRef] {
+        guard !picks.isEmpty else { return [] }
+        var seen = Set<String>()
+        let found = ([chosen] + picks).compactMap(key).filter { seen.insert($0).inserted }.compactMap { id in
+            photos.first { key($0.id) == id }
+        }
+        return found.count > 1 ? Array(found.prefix(NightTurns.most)) : []
+    }
+
     /// `urls` with `cover` moved to the front, when it's one of them; otherwise unchanged.
     /// For a strip that holds only part of a night's photos.
     public static func leading(_ cover: String?, in urls: [String]) -> [String] {

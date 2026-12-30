@@ -16,7 +16,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local lock_timeout = '5s';
 
-select plan(52);
+select plan(63);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('00000000-0000-4000-a000-000000f1' || lpad(n::text, 4, '0'))::uuid;
@@ -326,6 +326,73 @@ select is((select count(*)::int from lore_private.verdict_nudge_candidates(pg_te
 select ok((select not asked from lore_private.rank_take_push_log
            where night_id = pg_temp.n(1) and ranker_id = pg_temp.u(2) and recipient_id = pg_temp.u(1)),
           'Maya, who already ranked it, was recorded and not asked');
+
+-- An Only me ranking is not announced. The take waits until the copy is
+-- public, and a send while the copy is private writes no log.
+insert into public.nights (id, user_id, title, person, date, bucket, visibility) values
+  (pg_temp.n(8), pg_temp.u(1), 'Only me rank', '', '2026-12-26', 'loved', 'public');
+insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
+  (pg_temp.t(11), pg_temp.n(8), pg_temp.u(2), pg_temp.u(1)),
+  (pg_temp.t(12), pg_temp.n(8), pg_temp.u(3), pg_temp.u(1));
+insert into public.nights (id, user_id, title, person, date, visibility, tagged_from_night_id)
+values (pg_temp.n(9), pg_temp.u(2), 'Only me rank', '', '2026-12-26', 'private', pg_temp.n(8));
+update public.nights set bucket = 'fine', rank_index = 1 where id = pg_temp.n(9);
+select is((select count(*)::int from public.rank_takes
+           where night_id = pg_temp.n(8) and ranker_id = pg_temp.u(2)),
+          0, 'ranking a shared night as Only me records no take');
+update public.nights set visibility = 'public' where id = pg_temp.n(9);
+select is((select count(*)::int from public.rank_takes
+           where night_id = pg_temp.n(8) and ranker_id = pg_temp.u(2)),
+          1, 'making that ranked copy public records the take');
+update public.nights set visibility = 'private' where id = pg_temp.n(9);
+select is((select count(*)::int from public.push_targets_for_rank_take(
+             (select id from public.rank_takes where night_id = pg_temp.n(8) and ranker_id = pg_temp.u(2)))),
+          0, 'an Only me ranking sends no rank push');
+select is((select count(*)::int from lore_private.rank_take_push_log
+           where night_id = pg_temp.n(8) and ranker_id = pg_temp.u(2)),
+          0, 'an Only me ranking writes no rank push log');
+update public.nights set visibility = 'public' where id = pg_temp.n(9);
+select is((select count(*)::int from public.push_targets_for_rank_take(
+             (select id from public.rank_takes where night_id = pg_temp.n(8) and ranker_id = pg_temp.u(2)))
+           where user_id = pg_temp.u(3)),
+          1, 'the rank push goes out once the copy is public');
+
+-- A private ranker is named only to people who follow them. Someone
+-- skipped is not logged, so following later can still get the push.
+update public.users set is_private = true where id = pg_temp.u(4);
+insert into public.nights (id, user_id, title, person, date, visibility) values
+  (pg_temp.n(10), pg_temp.u(1), 'Private ranker', '', '2026-12-27', 'public');
+insert into public.follows (follower_id, following_id) values (pg_temp.u(1), pg_temp.u(4))
+on conflict do nothing;
+delete from public.follows where follower_id = pg_temp.u(3) and following_id = pg_temp.u(4);
+insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
+  (pg_temp.t(13), pg_temp.n(10), pg_temp.u(4), pg_temp.u(1)),
+  (pg_temp.t(14), pg_temp.n(10), pg_temp.u(3), pg_temp.u(1));
+insert into public.nights (id, user_id, title, person, date, visibility, tagged_from_night_id)
+values (pg_temp.n(11), pg_temp.u(4), 'Private ranker', '', '2026-12-27', 'public', pg_temp.n(10));
+update public.nights set bucket = 'fine', rank_index = 1 where id = pg_temp.n(11);
+select is((select count(*)::int from public.rank_takes
+           where night_id = pg_temp.n(10) and ranker_id = pg_temp.u(4)),
+          1, 'a private account ranking a public copy records one take');
+create temp table private_rank_push as
+select * from public.push_targets_for_rank_take(
+  (select id from public.rank_takes where night_id = pg_temp.n(10) and ranker_id = pg_temp.u(4)));
+select is((select count(*)::int from private_rank_push where user_id = pg_temp.u(3)),
+          0, 'someone who does not follow a private ranker gets no rank push');
+select is((select count(*)::int from private_rank_push where user_id = pg_temp.u(1)),
+          1, 'someone who follows a private ranker gets the rank push');
+select is((select count(*)::int from lore_private.rank_take_push_log
+           where night_id = pg_temp.n(10) and ranker_id = pg_temp.u(4) and recipient_id = pg_temp.u(3)),
+          0, 'a recipient skipped for a private ranker is not logged');
+insert into public.follows (follower_id, following_id) values (pg_temp.u(3), pg_temp.u(4));
+select is((select count(*)::int from public.push_targets_for_rank_take(
+             (select id from public.rank_takes where night_id = pg_temp.n(10) and ranker_id = pg_temp.u(4)))
+           where user_id = pg_temp.u(3)),
+          1, 'following the private ranker later still gets the rank push');
+select is((select count(*)::int from public.push_targets_for_rank_take(
+             (select id from public.rank_takes where night_id = pg_temp.n(10) and ranker_id = pg_temp.u(4)))
+           where user_id = pg_temp.u(1)),
+          0, 'someone already told about that take is not told again');
 
 select is((select count(*)::int from public.push_targets_for_follow(pg_temp.u(2), pg_temp.u(1))
            where night_id <> ''),

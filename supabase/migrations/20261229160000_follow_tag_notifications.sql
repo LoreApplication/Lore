@@ -23,9 +23,13 @@
 --   * Rank pushes: only when another participant ranks the shared night,
 --     not when the creator ranks their own night. Someone on that night
 --     who has not ranked it is asked once. Someone who already ranked it
---     gets no rank push. Re-ranking stays quiet. The manual verdict nudge
---     then skips anyone the rank push already asked, so the same ask is
---     not sent twice. The night title follows the same rule as a tag push.
+--     gets no rank push. Re-ranking stays quiet. The ranker's own copy
+--     has to be public and still ranked at send time, so an Only me
+--     ranking is not announced. A private ranker is named only to people
+--     who follow them. A skipped recipient is not logged, so a later
+--     send can still reach them. The manual verdict nudge then skips
+--     anyone the rank push already asked, so the same ask is not sent
+--     twice. The night title follows the same rule as a tag push.
 --   * A ranked copy still sends the usual friend-night push to followers
 --     who are not on that shared night. People who are on the night get
 --     no friend-night push and no digest for that copy, including someone
@@ -505,7 +509,12 @@ declare
   v_was boolean;
 begin
   v_ranked := new.rank_index is not null or new.bucket is not null;
-  v_was := tg_op = 'UPDATE' and (old.rank_index is not null or old.bucket is not null);
+  -- A copy that was already ranked and public has already had its take.
+  -- A ranked Only me copy has not, so making it public can still record one.
+  v_was := tg_op = 'UPDATE'
+    and (old.rank_index is not null or old.bucket is not null)
+    and old.visibility = 'public'
+    and old.tagged_from_night_id is not null;
   if not v_ranked or v_was then
     return new;
   end if;
@@ -532,6 +541,11 @@ begin
   ) then
     return new;
   end if;
+  -- An Only me copy is not a take yet. Making that ranked copy public
+  -- later records the take, so the push can still go out.
+  if new.visibility is distinct from 'public' then
+    return new;
+  end if;
   insert into public.rank_takes (night_id, ranker_id)
   values (v_night, new.user_id)
   on conflict (night_id, ranker_id) do nothing;
@@ -545,7 +559,7 @@ revoke all on function lore_private.note_rank_take() from public, anon, authenti
 
 drop trigger if exists note_rank_take on public.nights;
 create trigger note_rank_take
-  after insert or update of rank_index, bucket, tagged_from_night_id on public.nights
+  after insert or update of rank_index, bucket, tagged_from_night_id, visibility on public.nights
   for each row execute function lore_private.note_rank_take();
 
 -- Other people on the shared night who have not ranked it. Someone who
@@ -574,14 +588,23 @@ begin
     return;
   end if;
 
-  -- A second ask for the same take sends nothing. One night stays well
-  -- under one page of phones, as a tag does.
-  if exists (
-    select 1 from lore_private.rank_take_push_log l
-    where l.night_id = v_night and l.ranker_id = v_ranker
+  -- The original night being public is not enough. The ranker's own copy
+  -- has to be public and still ranked when the push is sent. Return
+  -- before the log so an Only me ranking does not block a later send.
+  if not exists (
+    select 1 from public.nights c
+    where c.user_id = v_ranker
+      and c.tagged_from_night_id = v_night
+      and c.visibility = 'public'
+      and (c.rank_index is not null or c.bucket is not null)
   ) then
     return;
   end if;
+
+  -- A recipient already logged for this take is left out below. A
+  -- recipient skipped because the ranker is private is not logged, so a
+  -- later send can still reach them. One night stays well under one page
+  -- of phones, as a tag does.
 
   return query
     select d.user_id, d.token, d.environment,
@@ -621,7 +644,14 @@ begin
                       where m.user_id = p.uid
                         and (m.night_id is null or m.night_id = n.id))
       and not exists (select 1 from lore_private.rank_take_push_log a
-                      where a.night_id = n.id and a.recipient_id = p.uid and a.asked);
+                      where a.night_id = n.id and a.recipient_id = p.uid and a.asked)
+      and not exists (select 1 from lore_private.rank_take_push_log l
+                      where l.night_id = n.id and l.ranker_id = v_ranker
+                        and l.recipient_id = p.uid)
+      and (not coalesce(u.is_private, false)
+           or exists (select 1 from public.follows f
+                      where f.follower_id = p.uid
+                        and f.following_id = v_ranker));
 
   insert into lore_private.rank_take_push_log (night_id, ranker_id, recipient_id, asked)
   select v_night, v_ranker, p.uid,
@@ -640,6 +670,10 @@ begin
     and lore_private.shared_night_role(v_night, p.uid) is not null
     and lore_private.shared_night_can_read(v_night, p.uid)
     and not lore_private.push_blocked(p.uid, v_ranker)
+    and (not exists (select 1 from public.users ru
+                     where ru.id = v_ranker and coalesce(ru.is_private, false))
+         or exists (select 1 from public.follows f
+                    where f.follower_id = p.uid and f.following_id = v_ranker))
   on conflict do nothing;
 end
 $body$;

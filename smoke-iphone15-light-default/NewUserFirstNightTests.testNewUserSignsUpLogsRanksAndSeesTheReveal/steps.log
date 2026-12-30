@@ -1,0 +1,60 @@
+  357.7s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+  370.6s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  371.2s system alert "Allow “Lore” to also use your location even when you are not using the app?": tapped Change to Always Allow
+  380.5s tap field 
+  383.0s type "Casey"
+  384.2s probe sign-up-name: 93 elements, snapshot 0.1 s
+  384.6s screenshot 01-sign-up-name
+  386.7s tap Continue
+  390.2s tap field you@email.com
+  391.9s type "casey@fake.lore"
+  395.5s tap field Password
+  397.0s type "lorefake1"
+  397.1s probe sign-up-filled: 87 elements, snapshot 0.1 s
+  397.3s screenshot 02-sign-up-filled
+  399.5s tap Sign up
+  401.4s tap I'm 18 or older
+  405.0s probe onboarding: 55 elements, snapshot 1.0 s
+  405.3s screenshot 03-onboarding
+  414.2s tap a first-run step
+  422.6s tap a first-run step
+  430.9s tap a first-run step
+  439.7s tap a first-run step
+  447.4s tap a first-run step
+  455.7s tap Feed
+  458.4s tap +
+  467.8s tap Add a stop
+  475.2s tap field Search a place
+  478.3s type "Taco Spot"
+  484.2s tap add stop Taco Spot
+  490.3s tap field Name the night
+  492.6s type "First night out"
+  501.1s tap Add a stop
+  507.1s tap field Search a place
+  509.7s type "Corner Bar"
+  515.6s tap add stop Corner Bar
+  517.3s probe first-night-filled: 83 elements, snapshot 0.4 s
+  517.7s screenshot 04-first-night-filled
+  531.5s slow: 10.9 s scrolling to "night.name" TextField
+  536.4s tap Rank this night
+  540.7s tap gut take rank.bucket.loved
+  546.3s tap gut take rank.bucket.loved
+  546.6s ranking done after 2 answers
+  548.0s reveal: Your first night, Great night, It's in your lore now
+  548.4s probe reveal: 49 elements, snapshot 0.1 s
+  548.7s screenshot 05-reveal
+  554.0s tap Who was there?
+  556.4s probe share-the-night: 49 elements, snapshot 0.1 s
+  556.7s screenshot 06-share-the-night
+  564.0s tap Search for someone
+  569.1s tap field Search people
+  570.9s type "maya"
+  576.8s probe who-was-there-search: 99 elements, snapshot 0.1 s
+  577.1s screenshot 07-who-was-there-search
+  579.3s tap Clear search
+  581.3s tap Skip
+  584.3s tap Done on Who was there?
+  593.1s tap Done on the page after ranking
+  598.1s probe nights-after-first-night: 136 elements, snapshot 0.1 s
+  598.4s screenshot 08-nights-after-first-night
+  598.5s app_errors reported by the app: 19

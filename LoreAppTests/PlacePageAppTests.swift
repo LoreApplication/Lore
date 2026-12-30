@@ -64,7 +64,7 @@ final class PlacePageAppTests: XCTestCase {
         let night = friendNight("n1", owner: "sam")
         store.fetchFriends = { [weak store] in
             // Signing out while the request is out.
-            await store?.clear()
+            store?.clear()
             return [night]
         }
         await store.refresh()

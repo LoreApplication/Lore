@@ -1,0 +1,49 @@
+  668.6s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=smoke-iphone15-light-default
+  680.6s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  692.7s tap + Log a night
+  713.5s tap Add a place
+  720.1s slow: 6.7 s found field "log.stopSearch"
+  727.2s tap field Search a place
+  730.2s type "Wine Bar"
+  737.9s tap add stop Wine Bar
+  742.9s tap field Name the night
+  745.2s type "Offline night"
+  746.3s network: OFFLINE
+  753.3s tap Add a place
+  759.0s tap field Search a place
+  761.4s type "Slice Shop"
+  767.9s tap add stop Slice Shop
+  769.5s probe logging-offline: 97 elements, snapshot 0.4 s
+  770.1s screenshot 01-logging-offline
+  776.8s tap Rank it
+  781.4s tap gut take rank.bucket.loved
+  785.8s tap gut take rank.bucket.loved
+  791.2s tap compare rank.compare.new
+  796.0s tap compare rank.compare.new
+  800.6s tap compare rank.compare.new
+  805.2s tap compare rank.compare.new
+  810.4s tap compare rank.compare.new
+  810.8s ranking done after 7 answers
+  812.1s reveal: #1 your best night yet, Great night, Just ahead of Best night of the year
+  816.4s tap Done on the page after ranking
+  828.0s probe offline-banner: 232 elements, snapshot 0.2 s
+  828.4s screenshot 02-offline-banner
+  828.4s network: online
+  830.2s tap dismiss the banner
+  832.6s tap tab feed
+  843.7s tap React with a supernova, back online
+  846.2s tap Supernova
+  850.9s probe back-online: 219 elements, snapshot 0.2 s
+  851.3s screenshot 03-back-online
+  853.8s tap tab profile
+  862.9s tap Profile's Nights tab
+  866.6s tap Offline night on the Nights tab
+  871.9s tap •••
+  881.9s tap Edit details on Offline night
+  898.7s offline night reached the server after reconnecting
+  899.0s probe offline-night-after-reconnect: 119 elements, snapshot 0.3 s
+  899.4s screenshot 04-offline-night-after-reconnect
+  903.1s tap Cancel
+  903.2s app_errors reported by the app: 25
+  903.2s hangs: 2026-12-30T21:23:32.521Z main thread blocked 5.1 s
+

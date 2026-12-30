@@ -1196,6 +1196,8 @@ struct WhoToggleFace: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(face.label(added: on))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        // The element above replaces the button's own, and its action with it.
+        .accessibilityAction(.default, action)
     }
 }
 

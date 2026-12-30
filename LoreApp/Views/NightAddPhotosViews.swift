@@ -161,7 +161,7 @@ final class FriendNightPhotos: ObservableObject {
     /// The page has them now.
     func taken(_ nightId: String) { landed[nightId.lowercased()] = nil }
 
-    /// Signing out. The ones on the phone go with the other copies (`OfflineCopies.clear`).
+    /// Signing out. The ones on the phone are set aside (`OfflineCopies.clear`).
     func removeAll() {
         generation += 1
         items = []

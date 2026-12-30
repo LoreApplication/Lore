@@ -87,6 +87,37 @@ final class LogDraftAutosaveTests: XCTestCase {
         XCTAssertEqual(s.savedDraft()?.ownerId, "user-a")
     }
 
+    /// Regression: Only me by itself wasn't kept, so the night came back shared.
+    func testOnlyMeAloneIsKept() {
+        let s = store()
+        let session = LogDraftSession(store: s)
+        var flow = open(session)
+        flow.onlyMe = true
+        session.flowChanged(flow)
+        XCTAssertEqual(session.closeAction(for: flow), .closeNow, "nothing to ask about")
+        let next = LogDraftSession(store: store())
+        XCTAssertTrue(open(next).onlyMe)
+        XCTAssertTrue(next.restored)
+        flow.onlyMe = false
+        session.flowChanged(flow)
+        XCTAssertFalse(s.hasDraft)
+    }
+
+    /// A form that opens as Only me because the typed night is still puts that night back.
+    func testANightOpenedAsOnlyMeStillPicksUpWhatWasTyped() {
+        let first = LogDraftSession(store: store())
+        var flow = open(first)
+        flow.onlyMe = true
+        flow.stops = [stop("Taco Spot")]
+        first.flowChanged(flow)
+        var again = FlowState()
+        again.date = "2026-12-10"
+        again.onlyMe = true
+        LogDraftSession(store: store()).begin(&again, prefillDate: nil)
+        XCTAssertEqual(again.stops.map(\.name), ["Taco Spot"])
+        XCTAssertTrue(again.onlyMe)
+    }
+
     func testChangingOnlyTheDateSavesTheDraft() {
         let s = store()
         let session = LogDraftSession(store: s)

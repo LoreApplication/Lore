@@ -486,6 +486,10 @@ final class AppModel: ObservableObject {
             if StopPhotoUploads.shared.bringBack(ownerId: userId) {
                 StopPhotoUploads.shared.retryFailed(except: nightsNotYetSaved)
             }
+            // And its photos for friends' nights.
+            if SavedFriendPhoto.bringBack(owner: userId) {
+                Task { await FriendNightPhotos.shared.resume() }
+            }
             refreshEditConflicts()
             // Only now does `db` hold the server's library, so counts read from it are real.
             libraryLoaded = true
@@ -2698,12 +2702,14 @@ final class AppModel: ObservableObject {
             next.highlights.remove(sid)
         }
 
-        // New stops (not in the database) are held back until they are ranked.
+        // New stops (not in the database) are held back until they are ranked. One that comes last only
+        // takes the night's end over then (`saveRankedNewStop`): it may still be removed.
+        let onNight = ordered.filter { next.items[$0.tmpId] != nil }
         for s in ordered where next.items[s.tmpId] != nil {
             if s.highlight { next.highlights.insert(s.tmpId) }
             else { next.highlights.remove(s.tmpId) }
             next.items[s.tmpId]?.timeMinutes = s.savedTime
-            next.items[s.tmpId]?.leftMinutes = ordered.leftToSave(s.tmpId)
+            next.items[s.tmpId]?.leftMinutes = onNight.leftToSave(s.tmpId)
             next.items[s.tmpId]?.name = s.name
             moveStop(s.tmpId, to: s.category, in: &next)
             if s.placeChanged {
@@ -2737,7 +2743,7 @@ final class AppModel: ObservableObject {
                             timeMinutes: v == nil ? s.savedTime : v?.timeMinutes,
                             latitude: v?.latitude ?? s.latitude, longitude: v?.longitude ?? s.longitude,
                             savesUnranked: v != nil && bucket == nil,
-                            leftMinutes: ordered.leftToSave(s.tmpId))
+                            leftMinutes: onNight.leftToSave(s.tmpId))
         }
         let (nightRows, stopRows) = rankRows(next)
         let server = editNightServer
@@ -2946,6 +2952,9 @@ final class AppModel: ObservableObject {
         // `next` was copied when the stop was added: a night switched since stays switched.
         var next = next
         next.keepPrivacy(from: db)
+        // The night goes on to the new stop, so it no longer ends where it did.
+        let ended = Self.oldEnds(on: params.nightId, in: next)
+        for id in ended { next.items[id]?.leftMinutes = nil }
         db = next
         localEditCount += 1
         let userId = SupabaseAPI.shared.userId
@@ -2978,9 +2987,12 @@ final class AppModel: ObservableObject {
             if isServerUUID(params.nightId) && !held {
                 do {
                     if let checkError { throw checkError }
-                    try await server.saveRankedNewStop(params)
-                } catch let error where isStopAlreadySaved(error) {
-                    // Its id was made on this phone: an earlier try saved it and only its reply was lost.
+                    do {
+                        try await server.saveRankedNewStop(params)
+                    } catch let error where isStopAlreadySaved(error) {
+                        // Its id was made on this phone: an earlier try saved it and only its reply was lost.
+                    }
+                    for id in ended { try await server.clearStopEnd(stopId: id, nightId: params.nightId) }
                 } catch {
                     let line = saveFailureMessage(error, lead: AppModel.stopEditLead)
                     // The places it moved weren't sent either: they go with the next resend.
@@ -3009,6 +3021,13 @@ final class AppModel: ObservableObject {
             }
             self.report(messages)
         }
+    }
+
+    /// The stops with an end that aren't where the night ends.
+    private static func oldEnds(on nightId: String, in db: AppDatabase) -> [String] {
+        let stops = (db.evenings[nightId]?.stopIds ?? []).compactMap { db.items[$0] }
+        let last = StopDraft.saved(stops, highlights: []).lastStopId
+        return stops.filter { $0.leftMinutes != nil && $0.id != last }.map(\.id)
     }
 
     // MARK: "I was there" on a shared route
@@ -4484,7 +4503,9 @@ struct RootView: View {
         guard model.serverLibraryApplied else { return nil }
         return NightDraftRules.promptNight(
             now: Date(), calendar: .current, loggedNightDates: loggedNightDates,
-            debriefShownNight: LastNightReminderScheduler.debriefShownNight())
+            debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
+            // "+", the feed's card and the reminder all open the one half typed.
+            typedNight: LogDraftStore.shared.savedNight())
     }
 
     /// Your recent nights for the evening photo nudge (`usualNightInputs`), once they've loaded

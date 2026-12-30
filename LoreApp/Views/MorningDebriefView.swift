@@ -1523,6 +1523,13 @@ struct NightDraftEditStore {
         defaults.set(data, forKey: Self.key)
     }
 
+    /// Only me was turned off where the night is logged. The rest stays.
+    func shareAgain(_ date: String) {
+        guard var edits = load(date), edits.onlyMe else { return }
+        edits.onlyMe = false
+        save(edits)
+    }
+
     /// The night was logged or put away. No `date`: signed out, whatever night it was.
     func clear(date: String? = nil) {
         guard date == nil || kept?.date == date else { return }

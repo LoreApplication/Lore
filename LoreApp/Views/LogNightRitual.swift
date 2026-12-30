@@ -1621,6 +1621,8 @@ struct AddStopSheet: View {
     /// middle of the gap.
     var between: NightGap? = nil
     let onDone: () -> Void
+    /// The one stop a tap on a nearby place adds, however many taps land before the sheet is gone.
+    @State private var newStopId = IDGen.next()
     @State private var middle: [DraftPlaceCandidate] = []
     @State private var before: [DraftPlaceCandidate] = []
     @State private var after: [DraftPlaceCandidate] = []
@@ -1684,10 +1686,17 @@ struct AddStopSheet: View {
     }
 
     private func add(_ p: DraftPlaceCandidate, at minutes: Int) {
+        guard Self.add(p, at: minutes, as: newStopId, to: &stops) else { return }
         LNHaptics.selection()
-        stops.append(StopDraft(tmpId: IDGen.next(), name: p.name, category: p.category, area: p.area,
-                               pending: false, timeMinutes: minutes, latitude: p.latitude, longitude: p.longitude))
         onDone()
+    }
+
+    /// False when the stop is there already: a second tap adds nothing.
+    static func add(_ p: DraftPlaceCandidate, at minutes: Int, as id: String, to stops: inout [StopDraft]) -> Bool {
+        guard !stops.contains(where: { $0.tmpId == id }) else { return false }
+        stops.append(StopDraft(tmpId: id, name: p.name, category: p.category, area: p.area,
+                               pending: false, timeMinutes: minutes, latitude: p.latitude, longitude: p.longitude))
+        return true
     }
 
     private func loadNearby() async {

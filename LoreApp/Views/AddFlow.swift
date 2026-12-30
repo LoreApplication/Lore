@@ -1325,11 +1325,10 @@ struct LogNightView: View {
             flow.title = model.title
             filled.title = model.title
         }
-        if model.onlyMe, !flow.onlyMe {
-            flow.onlyMe = true
-            filled.onlyMe = true
-        }
-        if filled.title != nil || filled.onlyMe { flow.filled = filled }
+        // Only me chosen on the morning draft is the person's, not Lore's, so it isn't in `filled`:
+        // another date keeps it.
+        if model.onlyMe { flow.onlyMe = true }
+        if filled.title != nil { flow.filled = filled }
         filledFrom[night] = FilledFrom(photoCount: model.stops.reduce(0) { $0 + $1.photoIds.count },
                                        eventTitle: model.stops.compactMap(\.eventTitle).first)
         dropPins(drafts)

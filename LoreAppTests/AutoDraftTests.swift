@@ -466,6 +466,31 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertFalse(draft.opening)
     }
 
+    /// Regression (#412 review): Only me turned on on the morning draft counted as Lore's, so
+    /// changing the date in the log turned it off and a private night could be saved shared.
+    func testOnlyMeYouSetStaysWhenTheDateChanges() async throws {
+        let draft = model(sources())
+        await draft.build()
+        draft.onlyMe = true
+        let made = await draft.makeFlow()
+        let flow = try XCTUnwrap(made)
+        XCTAssertTrue(flow.onlyMe)
+        XCTAssertTrue(LogDateChange.onlyMe(flow.onlyMe, from: flow.filled, on: "2026-12-05"),
+                      "a night kept to yourself would be shared")
+
+        // Lore never turns Only me on by itself. An unnamed night still drops its made-up name
+        // with the date; Only me stays.
+        let unnamed = model(sources())
+        await unnamed.build()
+        unnamed.onlyMe = true
+        let second = await unnamed.makeFlow()
+        let auto = try XCTUnwrap(second)
+        XCTAssertEqual(auto.title, "Le Bain, then Pacha")
+        XCTAssertEqual(LogDateChange.title(auto.title, from: auto.filled, on: "2026-12-05"), "")
+        XCTAssertTrue(LogDateChange.onlyMe(auto.onlyMe, from: auto.filled, on: "2026-12-05"),
+                      "a night kept to yourself would be shared")
+    }
+
     func testNothingLeftMeansNoFlow() async {
         let draft = model(sources())
         await draft.build()

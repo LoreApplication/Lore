@@ -448,7 +448,9 @@ class SimTestCase: XCTestCase {
     /// Makes `element` tappable if it isn't: scrolls the content up a little, or by just what it
     /// needs (`dragIntoView`), then puts the keyboard away. XCTest's own tap also
     /// scrolls an element inside a scroll view into view, so a tap after this usually lands.
-    func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    /// `above`: it's near the top of the page. Far off screen an element can have no frame ({inf, inf}),
+    /// so nothing says which way it is, and swiping up only went further from it.
+    func reveal(_ element: XCUIElement, above: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
         wait(element, file: file, line: line)
         if element.isHittable { return }
         let started = Date()
@@ -456,7 +458,11 @@ class SimTestCase: XCTestCase {
         // At accessibility sizes one feed card can be four screens tall.
         let swipes = isLargeText ? 14 : 5
         for i in 0..<swipes {
-            if !dragIntoView(element) { app.swipeUp(velocity: isLargeText ? .default : .slow) }
+            if above, i <= swipes / 2, element.frame.isEmpty {
+                app.swipeDown(velocity: isLargeText ? .default : .slow)
+            } else if !dragIntoView(element) {
+                app.swipeUp(velocity: isLargeText ? .default : .slow)
+            }
             // The faster swipe at large text keeps the list moving for a moment, and a tap on a
             // moving list only stops it: let it settle before calling the element tappable.
             if isLargeText { Thread.sleep(forTimeInterval: 0.8) }
@@ -766,7 +772,7 @@ class SimTestCase: XCTestCase {
         let rankButton = button("Rank it")
         // A night isn't ranked without a name (Dec 28 2026).
         let name = field("night.name")
-        reveal(name, file: file, line: line)
+        reveal(name, above: true, file: file, line: line)
         if (name.value as? String ?? "").isEmpty { type("A night out", into: name) }
         // The bar steps aside while the keyboard is up (New night out), so put it down first.
         dismissKeyboard()

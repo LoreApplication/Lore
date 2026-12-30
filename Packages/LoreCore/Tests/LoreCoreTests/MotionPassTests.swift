@@ -106,12 +106,11 @@ final class MotionPassTests: XCTestCase {
         XCTAssertLessThan(FaceOffMotion.winnerSettleAfter, FaceOffMotion.answerHold)
     }
 
-    /// Noah, Dec 29 2026: a place's rank shows on its card as it goes, under a second, with no tap.
-    func testAPlacesRankIsUpForUnderASecond() {
-        XCTAssertEqual(FaceOffMotion.hold(landed: false), FaceOffMotion.answerHold)
-        XCTAssertLessThan(FaceOffMotion.hold(landed: true), 1)
-        // The rank is still long enough to read before the card slides off.
-        XCTAssertGreaterThan(FaceOffMotion.hold(landed: true) - FaceOffMotion.leaveDuration, FaceOffMotion.winnerSettleAfter + 0.4)
+    /// Noah and Ben, Dec 30 2026: long enough to read where a place landed, and it still moves on by itself.
+    func testWhereAPlaceLandedIsUpForAboutASecondAndAHalf() {
+        XCTAssertEqual(LandedMotion.hold(places: 1), 1.6)
+        XCTAssertEqual(LandedMotion.hold(places: 2), 2.1, accuracy: 0.001)
+        XCTAssertEqual(LandedMotion.hold(places: 12), 2.6, "a long night never waits for all of them")
     }
 
     func testThePlacesComeInOneAfterTheOther() {

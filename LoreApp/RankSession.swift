@@ -638,6 +638,9 @@ final class RankSession: ObservableObject {
         }
     }
 
+    /// An answer about one of tonight's stops, once it has shown where that put it.
+    func answer(_ answer: LogRanker.Answer) { updateLog { $0.answer(answer) } }
+
     /// Applies one answer, and finishes once done.
     private func updateLog(_ change: (inout LogRanker) -> Void) {
         guard var r = ranker, !finished else { return }

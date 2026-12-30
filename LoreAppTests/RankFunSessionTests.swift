@@ -72,8 +72,9 @@ final class RankFunSessionTests: XCTestCase {
         XCTAssertEqual(s.ranker?.step, .compare(stop: 0, opponentId: "d2"))
         XCTAssertEqual(s.compareCards()?.oppCard.title, "Joe's Pizza")
         XCTAssertFalse(s.finished)
-        XCTAssertEqual(s.ranker?.landings(after: .choose(newIsBetter: false)),
-                       [id(s, "Lucien"): "#3", id(s, "Dante"): "#2", id(s, "Insa"): "#1"], "what the card would say")
+        let landings = try XCTUnwrap(s.ranker?.landings(after: .choose(newIsBetter: false)))
+        XCTAssertEqual(landings.map { s.work.items[$0.placement.stopId]?.name }, ["Lucien", "Dante", "Insa"])
+        XCTAssertEqual(landings.map { RankFunCopy.rankText($0.placement) }, ["#3", "#2", "#1"], "what's shown between places")
 
         s.answerCompare(newIsBetter: false)
         // Lucien lands under Joe's; Dante is the first drinks spot; Insa goes above Dante with no
@@ -203,6 +204,11 @@ final class RankFunSessionTests: XCTestCase {
     func testTheRankingShotsReachTheirScreens() throws {
         let night = LogNightShotScreen.session("night")
         guard case .night? = night.ranker?.step else { return XCTFail("not the night's face-off") }
+
+        for (step, places) in [("landed", 1), ("landed-many", 2)] {
+            let landed = LogNightShotScreen.session(step)
+            XCTAssertEqual(landed.ranker?.landings(after: LogNightShotScreen.settles).count, places, step)
+        }
 
         let plain = LogNightShotScreen.session("faceoff-plain")
         XCTAssertTrue(plain.stopImages.isEmpty, "no photo on either side")

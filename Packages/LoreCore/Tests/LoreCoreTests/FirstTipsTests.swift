@@ -53,6 +53,14 @@ final class FirstTipsTests: XCTestCase {
         for tab in MainTab.allCases { XCTAssertNil(showing(tab, covered: true, new)) }
     }
 
+    /// The feed loads behind first run, where nothing on it has been seen.
+    func testTheFeedIsInSightOnlyWhenNothingIsOverIt() {
+        XCTAssertTrue(FirstTips.feedIsInSight(tab: .feed, isLogging: false, covered: false))
+        XCTAssertFalse(FirstTips.feedIsInSight(tab: .feed, isLogging: false, covered: true))
+        XCTAssertFalse(FirstTips.feedIsInSight(tab: .feed, isLogging: true, covered: false))
+        XCTAssertFalse(FirstTips.feedIsInSight(tab: .profile, isLogging: false, covered: false))
+    }
+
     func testTheFeedWaitsForCardsAboutARealNight() {
         XCTAssertNil(showing(.feed, feedIsFree: false, new))
         XCTAssertEqual(showing(.lists, feedIsFree: false, new), .lists, "only the feed's own")

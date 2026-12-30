@@ -31,7 +31,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Reveal
 - **Evoke:** pride and identity ("this is my kind of night"). **Avoid:** feeling graded.
-- One page after ranking, and it waits for you (Noah, Dec 29 2026): the night over its photo or its sky, "#2 of all your nights", each place with its rank ("#1 Employees Only, in your bars"), then Share this night and Done. Between places the rank shows on the card for under a second as it goes, with nothing to tap.
+- One page after ranking, and it waits for you (Noah, Dec 29 2026): the night over its photo or its sky, "#2 of all your nights", each place with its rank ("#1 Employees Only, in your bars"), then Share this night and Done. Between places, each one shows where it landed ("#3 of 24", between the places above and below it) for about 1.6 seconds, with nothing to tap (Noah and Ben, Dec 30 2026); a tap moves on at once, and VoiceOver waits. The last in its list shows its rank without the "of".
 - The rank is against your own nights ("#2 of all your nights"). Friend and city ranks live on the leaderboard and profile, not here.
 - Low nights get warm copy. Lead with the night, not the rank. "#14 of your 14 nights" or "your worst night" never shows. A Meh night is still a story.
 - A #1 is in pink, and there is no confetti. Nothing on the reveal says how far you fell. A place alone in its list is "first in your bars", and a guess says so ("~#12").

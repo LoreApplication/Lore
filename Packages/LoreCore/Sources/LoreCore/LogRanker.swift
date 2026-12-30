@@ -499,32 +499,49 @@ public struct LogRanker {
 }
 
 extension LogRanker {
-    /// What a face-off can be answered with.
+    /// What a question about a stop can be answered with.
     public enum Answer: Equatable, Sendable {
-        case choose(newIsBetter: Bool), skip, tooTough
+        case gut(Bucket), choose(newIsBetter: Bool), skip, tooTough
     }
 
     public mutating func answer(_ answer: Answer) {
         switch answer {
+        case .gut(let bucket): gut(bucket)
         case .choose(let newIsBetter): choose(newIsBetter: newIsBetter)
         case .skip: skip()
         case .tooTough: tooTough()
         }
     }
 
-    /// The stops this answer would place, each with the rank it takes ("#2"), without answering. Never
-    /// for a stop alone in its list, or on the first log: there's nothing it came in ahead of.
-    public func landings(after answer: Answer) -> [String: String] {
-        guard !isFirstLog else { return [:] }
+    /// The stops this answer would place, and where, without answering. Never a stop alone in its list,
+    /// or the first log: there's nothing it came in ahead of.
+    public func landings(after answer: Answer) -> [SpotLanding] {
+        guard !isFirstLog else { return [] }
         var next = self
         next.answer(answer)
-        var out: [String: String] = [:]
-        for p in next.placements.dropFirst(placements.count) {
+        return next.placements.dropFirst(placements.count).compactMap { p in
             let list = next.lists[p.category] ?? []
-            guard list.count > 1, let at = list.firstIndex(where: { $0.id == p.stopId }) else { continue }
-            out[p.stopId] = RankFunCopy.rankText(position: at + 1, estimated: p.estimated)
+            guard list.count > 1, let at = list.firstIndex(where: { $0.id == p.stopId }) else { return nil }
+            // One placed by the same answer may have gone in above it since.
+            return SpotLanding(
+                placement: SpotPlacement(stopId: p.stopId, category: p.category, bucket: p.bucket, index: at, total: list.count,
+                                         estimated: p.estimated, faceOffs: p.faceOffs, firstInList: p.firstInList),
+                aboveId: at > 0 ? list[at - 1].id : nil,
+                belowId: at + 1 < list.count ? list[at + 1].id : nil)
         }
-        return out
+    }
+}
+
+/// A stop that was just placed: its rank, and the two it came in between.
+public struct SpotLanding: Equatable {
+    public let placement: SpotPlacement
+    public let aboveId: String?
+    public let belowId: String?
+
+    public init(placement: SpotPlacement, aboveId: String? = nil, belowId: String? = nil) {
+        self.placement = placement
+        self.aboveId = aboveId
+        self.belowId = belowId
     }
 }
 

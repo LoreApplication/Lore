@@ -142,14 +142,6 @@ public enum FaceOffMotion {
     public static let winnerSettleAfter = 0.19
     /// The win shows this long before the flow moves on.
     public static let answerHold = 0.7
-    /// The answer that settles a place shows its rank on its card, then the card slides off to the next
-    /// place: all of it under a second, with nothing to tap.
-    public static let landedHold = 0.95
-    public static let leaveDuration = 0.26
-    public static let leaveSlide = 150.0
-
-    /// How long an answer shows before the flow moves on.
-    public static func hold(landed: Bool) -> Double { landed ? landedHold : answerHold }
 
     /// Where a card sits before it enters: left of its place for the left card, right for the right.
     public static func startOffset(isRight: Bool, reduceMotion: Bool) -> Double {
@@ -204,6 +196,15 @@ public enum FaceOffLayout {
     public static func photoHeight(viewport: Double) -> Double {
         min(max(viewport - words, shortest), tallest)
     }
+}
+
+/// Where a place landed, shown before the next question. It moves on by itself; a tap moves on at once.
+public enum LandedMotion {
+    /// Points its neighbours move apart to make room for it.
+    public static let part = 16.0
+
+    /// How long it's up: 1.6 s, and a little more when one answer placed several.
+    public static func hold(places: Int) -> Double { min(2.6, 1.6 + 0.5 * Double(max(0, places - 1))) }
 }
 
 // MARK: - The page after ranking

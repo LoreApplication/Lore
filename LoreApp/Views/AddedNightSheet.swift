@@ -382,7 +382,7 @@ struct AddedNightSheet: View {
                 }
                 SidePhotosTeaser(post: night.rankPost, model: side ?? NightAddFinder.shared.start(night.rankPost))
                     .padding(.top, Theme.spaceXL)
-                PrimaryButton(title: "Add your side", action: onAddYours)
+                PrimaryButton(title: NightAskRules.wasThere, action: onAddYours)
                     .padding(.top, Theme.spaceMD)
                 Button(action: onLater) {
                     Text(took ? "Done" : "Later")
@@ -461,7 +461,7 @@ private struct AddedNightModifier: ViewModifier {
             )) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text(OverlapUI.claimedNightMessage())
+                Text(OverlapUI.claimedNightMessage)
             }
     }
 

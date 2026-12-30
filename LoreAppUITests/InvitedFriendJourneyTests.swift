@@ -42,8 +42,6 @@ final class InvitedFriendJourneyTests: SimTestCase {
         dismissKeyboard()
         addStop("Bar Pisellino")
         shot("noah-night")
-        _ = rankAndReveal()
-        openWhoWasThere()
         openWhoSearch()
 
         type("Sam", into: field("Search people"))
@@ -57,6 +55,9 @@ final class InvitedFriendJourneyTests: SimTestCase {
         shot("noah-who-was-there")
         tap(button("Save"))
 
+        // He isn't on Lore, so the page after ranking offers to send him the night.
+        _ = rankAndReveal()
+        tap(wait(button("reveal.who"), "the row that sends the night"), "Send the night")
         let send = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Send the night to")).firstMatch
         wait(send, "Send the night to Sam", timeout: 20)
         shot("noah-send-the-night")
@@ -127,8 +128,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
         // lazy feed has built.
         let night = text(containing: Self.nightTitle)
         if !night.waitForExistence(timeout: 20) { scrollTo(night, "Noah's night in Sam's feed") }
-        let wasThere = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
-                                                        "+ Add to my night", "You were there.")).firstMatch
+        let wasThere = app.buttons.matching(NSPredicate(format: "identifier == %@", "night.wasThere")).firstMatch
         // Monday to Wednesday the night is also a recap tile, and its card sits under the recap,
         // where the lazy feed may not have built it yet.
         scrollTo(wasThere, "the night marked as one Sam was at (he's tagged on it)")
@@ -183,7 +183,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
     /// Sam's "Add yours" on the night he was added to: ranking it as his own, so it's in his
     /// Nights. Nil when it worked, else what went wrong (with screenshots).
     private func addTheNightToSamsNights() -> String? {
-        // "+ Add to my night" opens the night; with nothing to add from it, Rank it too takes over.
+        // "I was there": his photos of it, then ranking.
         let deadline = Date().addingTimeInterval(30)
         var names = Set<String>()
         var photosFirst = false
@@ -203,14 +203,14 @@ final class InvitedFriendJourneyTests: SimTestCase {
             Thread.sleep(forTimeInterval: 1)
         }
         shot("sam-after-add")
-        XCTAssertTrue(photosFirst, "the photos page came up once, before the stops or ranking")
+        XCTAssertTrue(photosFirst, "the photos page came up once, before ranking")
         let ranking = names.contains("rank.bucket.loved") || names.contains("rank.compare.new") || names.contains("reveal.done")
         guard ranking else {
-            describeScreen("after + Add to my night")
+            describeScreen("after I was there")
             let blank = text(containing: "New night out").exists
             let problem = blank
-                ? "Add to my night → Rank it too opened an empty New night out, not ranking \(Self.nightTitle)"
-                : "Add to my night didn't lead to ranking \(Self.nightTitle) within 30 s"
+                ? "I was there opened an empty New night out, not ranking \(Self.nightTitle)"
+                : "I was there didn't lead to ranking \(Self.nightTitle) within 30 s"
             log("FINDING: \(problem)")
             return problem
         }
@@ -296,13 +296,8 @@ final class InvitedFriendJourneyTests: SimTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if isUsable(button("tab.profile")) && !text(containing: "Send the night").exists { return }
-            // Back on "Who was there?" after the invite step.
-            if button("who.done").exists && !text(containing: "Send the night").exists {
-                tap(button("who.done"), "Done on Who was there?")
-                continue
-            }
             if button("moment.done").exists { tap(button("moment.done"), "Done on the new tier's page"); continue }
-            // Then the page after ranking, whose Done closes it.
+            // The page after ranking, whose Done closes it.
             if button("reveal.done").exists {
                 closeReveal()
                 continue

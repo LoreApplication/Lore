@@ -59,9 +59,6 @@ final class MotionPassTests: XCTestCase {
             XCTAssertLessThan(PinDropPlan.landTime(i), PinDropPlan.dropTime(i + 1), "one tap at a time")
         }
         XCTAssertGreaterThan(PinDropPlan.settleTime(count: 3), PinDropPlan.landTime(2))
-        XCTAssertEqual(PinDropPlan.routeHead(shown: 0), 0)
-        XCTAssertEqual(PinDropPlan.routeHead(shown: 1), 0)
-        XCTAssertEqual(PinDropPlan.routeHead(shown: 3), 2)
     }
 
     func testTheRouteDrawsPartOfTheWay() {

@@ -99,10 +99,6 @@ final class BuildsNewYearsEveTests: NewYearsJourney {
                       "past midnight, and still last: \(last.label)")
         shot("five-stops")
 
-        let rank = rankAndReveal()
-        XCTAssertTrue(rank.contains("Your first night"), "A first night says so, got \"\(rank)\"")
-        shot("reveal")
-        openWhoWasThere()
         openWhoSearch()
         addPersonOnLore("maya", shownName: "Maya Chen")
         addPersonOnLore("leo", shownName: "Leo Park")
@@ -110,10 +106,18 @@ final class BuildsNewYearsEveTests: NewYearsJourney {
         dismissKeyboard()
         shot("six-friends")
         tap(button("Save"))
+
+        let rank = rankAndReveal()
+        XCTAssertTrue(rank.contains("Your first night"), "A first night says so, got \"\(rank)\"")
+        shot("reveal")
+        // The four who aren't on Lore: one row sends it to them.
+        tap(wait(button("reveal.who"), "the row that sends the night"), "Send the night")
         let send = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Send the night to")).firstMatch
         wait(send, "Send the night to the four not on Lore")
         shot("send-the-night")
-        finishWhoWasThere(landingOn: Self.nightName)
+        tap(button("Skip"), "Skip the invite step")
+        closeReveal()
+        wait(text(containing: Self.nightName), "\(Self.nightName) on Profile → Nights")
         shot("on-profile")
         XCTAssertFalse(text(containing: "didn't save").exists, "Nothing failed to save")
 

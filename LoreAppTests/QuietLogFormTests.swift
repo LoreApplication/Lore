@@ -5,8 +5,7 @@ import LoreCore
 @testable import LoreApp
 
 /// A quieter New night out (the effortless-logging proposal, B2): the stops hint no longer talks
-/// about a star, the optional name sits under the stops with the auto name standing in,
-/// each stop has one "Photos" link (no "0/6"), and its time is a dot on the night from the start.
+/// about a star, the name you give it comes first, each stop has one "Photos" link (no "0/6"), and its time is a dot on the night from the start.
 @MainActor
 final class QuietLogFormTests: XCTestCase {
 
@@ -41,9 +40,9 @@ final class QuietLogFormTests: XCTestCase {
         }
     }
 
-    /// The night's name is one quiet line under the stops (Dec 27; it was the headline over the map),
-    /// with the auto name standing in for yours. Its suggestions show only while it's being changed.
-    func testTheNameIsAQuietLineWithItsChipsWhileNaming() throws {
+    /// The night's name comes first on its page (Dec 29), over who was there and the places. Its suggestions
+    /// show only while it's being changed.
+    func testTheNameComesFirstWithItsChipsWhileNaming() throws {
         var flow = FlowState()
         flow.date = "2026-12-12"
         flow.stops = stops()
@@ -54,9 +53,9 @@ final class QuietLogFormTests: XCTestCase {
             let elements = ScreenElements.elements(in: root)
             let labels = ScreenElements.labels(elements)
             let name = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Name the night" }, "\(labels)")
-            let lastStop = try XCTUnwrap(elements.first { ($0.accessibilityLabel ?? "").hasPrefix("Stop 3: Employees Only") },
-                                         "\(labels)")
-            XCTAssertGreaterThan(name.accessibilityFrame.minY, lastStop.accessibilityFrame.minY, "under the stops")
+            let firstStop = try XCTUnwrap(elements.first { ($0.accessibilityLabel ?? "").hasPrefix("Stop 1: Dante") },
+                                          "\(labels)")
+            XCTAssertLessThan(name.accessibilityFrame.minY, firstStop.accessibilityFrame.minY, "over the places")
             XCTAssertFalse(labels.contains("WV Holiday Bar Crawl"), "a chip before anyone's naming: \(labels)")
             let pencil = try XCTUnwrap(ScreenElements.button("Type a name", in: elements), "the pencil: \(labels)")
             root.window?.makeKey()
@@ -92,6 +91,38 @@ final class QuietLogFormTests: XCTestCase {
         }
     }
 
+    /// One page (Noah, Dec 29 2026): a tap on a face puts them on the night, Find is there for anyone else,
+    /// and an Only me night (no faces) doesn't ask.
+    func testWhoWasThereIsOnThePage() throws {
+        final class Box: ObservableObject { @Published var flow = FlowState() }
+        struct Page: View {
+            @ObservedObject var box: Box
+            let faces: [WhoFaceSuggestion]?
+            var body: some View { LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, whoFaces: faces) }
+        }
+        let ava = SBFriend(id: "ava", username: "ava", displayName: "Ava", avatarUrl: nil)
+        let faces = [WhoFaceSuggestion(person: WhoPastPerson(name: "Ava", friend: ava, nights: 3, lastDate: "2026-12-05")),
+                     WhoFaceSuggestion(person: WhoPastPerson(name: "Leo", friend: nil, nights: 2, lastDate: "2026-12-05"))]
+        let box = Box()
+        box.flow.date = "2026-12-19"
+        try ScreenElements.read(XLLayoutProbe.flowPage(Page(box: box, faces: faces))) { elements in
+            let labels = ScreenElements.labels(elements)
+            XCTAssertTrue(labels.contains("Who was there?"), "\(labels)")
+            XCTAssertNotNil(ScreenElements.button("Search for someone", in: elements), "\(labels)")
+            for face in faces {
+                let button = try XCTUnwrap(ScreenElements.button(face.label(added: false), in: elements), "\(labels)")
+                XCTAssertGreaterThanOrEqual(button.accessibilityFrame.height, 43.5)
+                XCTAssertTrue(button.accessibilityActivate())
+                RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            }
+        }
+        XCTAssertEqual(box.flow.tagged, [ava])
+        XCTAssertEqual(WhoPeople(person: box.flow.person, tagged: box.flow.tagged).pending, ["Leo"])
+        try ScreenElements.read(XLLayoutProbe.flowPage(Page(box: Box(), faces: nil))) { elements in
+            XCTAssertFalse(ScreenElements.labels(elements).contains("Who was there?"))
+        }
+    }
+
     /// A best guess ("Smalls?") never blocks Rank: the screen's button is on with one standing.
     func testABestGuessLeavesRankOn() throws {
         var flow = FlowState()
@@ -101,7 +132,7 @@ final class QuietLogFormTests: XCTestCase {
         flow.stops = [StopDraft(tmpId: "g0", name: "Bar Pisellino", category: .drinks, timeMinutes: 21 * 60 + 10), smalls]
         let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {}))
         try ScreenElements.read(view) { elements in
-            let rank = try XCTUnwrap(ScreenElements.button("Rank this night\u{00A0}→", in: elements),
+            let rank = try XCTUnwrap(ScreenElements.button(LogNightView.rankTitle, in: elements),
                                      "\(ScreenElements.labels(elements))")
             XCTAssertFalse(rank.accessibilityTraits.contains(.notEnabled), "Smalls? doesn't hold up Rank")
             XCTAssertTrue(ScreenElements.labels(elements).contains { $0.contains("best guess Smalls") })

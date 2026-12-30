@@ -3136,6 +3136,8 @@ struct RootView: View {
     @StateObject private var addedNight = AddedNightPresenter()
     /// A tagged night you already ranked: "Rank it too" opens the comparison instead.
     @State private var compareSource: FeedPost? = nil
+    /// "I was there" on a friend's night when you have a night of your own that date: its stops go on yours.
+    @State private var addToMine: FeedPost? = nil
     /// True while the add flow is on screen (not just asked for): SwiftUI can't present it
     /// over another sheet.
     @State private var addFlowOnScreen = false
@@ -3314,7 +3316,7 @@ struct RootView: View {
     private var tipsCovered: Bool {
         if !firstRunOver || showOnboarding || showDebrief || showPastNights || activityOverFeed { return true }
         if openNight != nil || auth.pendingNightId != nil || profileSheet != nil { return true }
-        return compareSource != nil || debriefEditId != nil || sideEdit != nil || whatsNew != nil || addedNight.shown != nil || ambassador.isPresenting
+        return compareSource != nil || addToMine != nil || debriefEditId != nil || sideEdit != nil || whatsNew != nil || addedNight.shown != nil || ambassador.isPresenting
     }
 
     /// Shows a line over the feed for two seconds, as Explore does. A newer one takes its place.
@@ -3529,6 +3531,9 @@ struct RootView: View {
                                 get: { debriefEditId != nil },
                                 set: { if !$0 { debriefEditId = nil } }))
             }
+            .modifier(AddToMineSheet(night: $addToMine, onDismiss: scheduleWhatsNew) { post in
+                Task { @MainActor in await openRankToo(post, asOwn: true) }
+            })
             .modifier(SideEditSheet(side: $sideEdit, model: model, onDismiss: scheduleWhatsNew))
             .fullScreenCover(isPresented: $showOnboarding, onDismiss: firstRunFinished) {
                 FirstRunFlowView(name: FirstRunName.kept, handle: auth.currentUsername,
@@ -4028,7 +4033,7 @@ struct RootView: View {
     /// Anything RootView knows is up, plus any sheet opened from deeper in the app.
     private var anythingPresented: Bool {
         showOnboarding || showPastNights || showDebrief || showAddFlow || addFlowOnScreen
-            || compareSource != nil || debriefEditId != nil || openNight != nil
+            || compareSource != nil || addToMine != nil || debriefEditId != nil || openNight != nil
             || whatsNew != nil || whatsNewOnScreen != nil || auth.passwordRecoveryPending || ambassador.isPresenting
             || Self.windowIsPresenting()
     }
@@ -4063,7 +4068,7 @@ struct RootView: View {
     /// you to a night" waits for it to close.
     private var somethingOnScreen: Bool {
         showOnboarding || showPastNights || showDebrief || showAddFlow
-            || compareSource != nil || debriefEditId != nil || sideEdit != nil || whatsNew != nil || ambassador.isPresenting
+            || compareSource != nil || addToMine != nil || debriefEditId != nil || sideEdit != nil || whatsNew != nil || ambassador.isPresenting
             || Self.windowIsPresenting()
     }
 
@@ -4460,18 +4465,23 @@ struct RootView: View {
         }
     }
 
-    /// "Rank it too": if you already ranked this night (another device, a reinstall), compare
-    /// instead of making a second copy. Otherwise rank it as your own night, linked to theirs.
+    /// "I was there" on a night you're on: if you already ranked it (another device, a reinstall), compare
+    /// instead of making a second copy. With a night of your own that date, its stops go on yours
+    /// (`AddToMyNightView`). Otherwise your photos, then rank it as your own night, linked to theirs.
+    /// `asOwn`: the server couldn't add the stops, so it's ranked as its own.
     /// If compare_night fails, the copy on this phone (filled from the server when your nights
     /// load) decides; with none, it says it couldn't check rather than risk a duplicate copy.
     @MainActor
-    private func openRankToo(_ post: FeedPost) async {
+    private func openRankToo(_ post: FeedPost, asOwn: Bool = false) async {
         guard let source = post.nightId else { return }
         openingRankToo = true
         defer { openingRankToo = false }
         // Looking for your photos of it meanwhile.
         let photos = NightAddFinder.shared.start(post)
         let me = SupabaseAPI.shared.userId?.lowercased()
+        let route = asOwn ? .rank : OverlapUI.wasThereRoute(nightDate: post.nightDate, in: model.db)
+        // Which of its stops you were at, meanwhile.
+        let shared = Task { @MainActor in route == .rank ? await Self.sharedNight(source, me: me) : nil }
         let lookup: RankTooLookup
         do {
             let rows = try await SupabaseAPI.shared.compareNight(nightId: source)
@@ -4490,8 +4500,13 @@ struct RootView: View {
         }
         switch rankTooAction(lookup: lookup, knownCopy: RankedCopies.copy(of: source)) {
         case .compare:
-            compareSource = post
+            // Your side is on your nights, not ranked yet: its page has Rank it.
+            if YourSide.isRanked(copy: RankedCopies.copy(of: source), in: model.db) { compareSource = post } else { addToMine = post }
+        case .rank where route == .addToMyNight:
+            addToMine = post
         case .rank:
+            var post = post
+            post.stops = OverlapUI.stopsIWasAt(post.stops, in: await shared.value)
             var flow = FlowState(rankingTaggedNight: post)
             if await NightAddFinder.shared.asks(source, photos) { flow.phase = "photos" }
             addPrefill = flow
@@ -4499,6 +4514,11 @@ struct RootView: View {
         case .cantCheck:
             model.report([rankTooCantCheckMessage])
         }
+    }
+
+    private static func sharedNight(_ id: String, me: String?) async -> SharedNightDisplay? {
+        guard LaunchFlags.overlappingNights, let me else { return nil }
+        return try? await OverlapServices.live.fetchSharedNight(nightId: id)?.display(for: me)
     }
 
     private func markMorningDebriefShown() {

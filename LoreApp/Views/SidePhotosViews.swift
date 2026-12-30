@@ -4,7 +4,7 @@ import LoreCore
 
 // "Add your side" begins with your photos from the night (Noah, Dec 29 2026: "it should pull
 // automatically"): the ones on the phone are there already, all picked. Every way in opens this one page
-// first: "Rank it too" and Activity in the add flow, your copy's Edit night, and the stops you were at.
+// first: "I was there" and Activity in the add flow, your copy's Edit night, and the stops you were at.
 // It never stands between you and ranking, and nothing leaves the phone before the button that says so.
 
 struct SidePhotosPage: View {
@@ -213,6 +213,29 @@ struct SideEditSheet: ViewModifier {
             SidePhotosFirst(post: open.post, onClose: { side = nil }) {
                 EditNightView(eveningId: open.copyId, model: model,
                               isPresented: Binding(get: { side != nil }, set: { if !$0 { side = nil } }))
+            }
+        }
+    }
+}
+
+/// "I was there" with a night of your own that date: your photos, then the stops you were at go on it.
+struct AddToMineSheet: ViewModifier {
+    @Binding var night: FeedPost?
+    let onDismiss: () -> Void
+    /// The server can't add stops: it's ranked as a night of its own, once this sheet is gone.
+    let onFallback: (FeedPost) -> Void
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $night, onDismiss: onDismiss) { post in
+            SidePhotosFirst(post: post, onClose: { night = nil }) {
+                AddToMyNightView(model: AddToMyNightModel(sourceNightId: post.nightId ?? "",
+                                                          ownerName: post.who == "someone" ? "" : post.who),
+                                 onFallback: {
+                                     // The photos have had their turn here.
+                                     NightAddFinder.shared.answer(post.nightId)
+                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { onFallback(post) }
+                                 },
+                                 onAdded: { NotificationCenter.default.post(name: .overlapAddedToNight, object: nil) })
             }
         }
     }

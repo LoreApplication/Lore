@@ -1746,14 +1746,14 @@ struct FeedNightFooter: View {
     var compact = false
     /// False where the page has its own Try this night button: the ••• leaves it out.
     var triesInMenu = true
+    /// False on a page opened from the owner's share link, which asks from there (`NightLinkAsk`).
+    var asks = true
     @State private var showShareCard = false
     @State private var showCompare = false
-    /// "+ Add to my night" (overlapping nights, behind the flag).
-    @State private var showAddToMyNight = false
     @State private var confirmLeave = false
     @State private var onlyMe: OnlyMeRequest?
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
+    /// Redraws "I was there" / "Compare your ranks" when the copies cache changes.
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     /// Whether your own nights are private: what their ••• offers.
     @ObservedObject private var ownVisibility = OwnNightVisibility.shared
@@ -1789,48 +1789,41 @@ struct FeedNightFooter: View {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                         dateLabel: post.dateLabel ?? "", nightDate: post.nightDate, isPresented: $showCompare)
         }
-        .sheet(isPresented: $showAddToMyNight) {
-            SidePhotosFirst(post: post, onClose: { showAddToMyNight = false }) {
-                AddToMyNightView(model: AddToMyNightModel(sourceNightId: post.nightId ?? "",
-                                                          ownerName: post.who == "someone" ? "" : post.who),
-                                 onFallback: {
-                                     // The server can't add stops yet: Rank it too, once this sheet is gone. The
-                                     // photos have had their turn here.
-                                     let night = post
-                                     NightAddFinder.shared.answer(night.nightId)
-                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                                         RankTooRouter.shared.request = night
-                                     }
-                                 },
-                                 onAdded: { NotificationCenter.default.post(name: .overlapAddedToNight, object: nil) })
-            }
-        }
         .leaveNight(post.nightId ?? "", isPresented: $confirmLeave) { showMeTagged(false) }
         .onlyMeSwitch($onlyMe)
     }
 
-    /// You were tagged: rank the night as your own, then compare ranks. With overlapping nights
-    /// on, "+ Add to my night" takes Rank it too's place (the stops you were at).
+    /// "I was there", the one way onto the night. On it already: your photos, then ranking (`RootView`
+    /// opens it), and once ranked your ranks beside theirs. Not on it: its owner is asked.
     @ViewBuilder private var taggedLine: some View {
         let textInset = CGFloat(SpruceCard.textInset)
         if let source = taggedSourceId {
-            let link = OverlapUI.taggedNightLink(ranked: YourSide.isRanked(copy: RankedCopies.copy(of: source),
-                                                                           in: MyNightsSnapshot.shared.db))
-            TextLinkButton(title: OverlapUI.title(link)) {
-                FaceliftHaptics.play(.open)
-                switch link {
-                case .compare: showCompare = true
-                case .rankItToo: RankTooRouter.shared.request = post
-                case .addToMyNight: showAddToMyNight = true
+            let ranked = YourSide.isRanked(copy: RankedCopies.copy(of: source), in: MyNightsSnapshot.shared.db)
+            Group {
+                if ranked || compact {
+                    TextLinkButton(title: OverlapUI.title(ranked: ranked) + " →") { wasThere(ranked: ranked) }
+                } else {
+                    LNButton(title: OverlapUI.title(ranked: false), glow: false) { wasThere(ranked: false) }
+                        .padding(.top, Theme.spaceMD)
                 }
             }
+            .accessibilityIdentifier("night.wasThere")
             .padding(.top, Theme.spaceXS)
             .padding(.horizontal, textInset)
         } else if let nightId = post.nightId, let left = leftNights.nights.left(nightId) {
             LeftNightLine(text: "You left this night.", night: left) { showMeTagged(true) }
                 .padding(.top, Theme.spaceXS)
                 .padding(.horizontal, textInset)
+        } else if !compact, asks, !isOwnPost, post.isServerNight, let nightId = post.nightId {
+            WasThereAsk(nightId: nightId, owner: post.who == "someone" ? nil : post.who)
+                .padding(.top, Theme.spaceMD)
+                .padding(.horizontal, textInset)
         }
+    }
+
+    private func wasThere(ranked: Bool) {
+        FaceliftHaptics.play(.open)
+        if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
     }
 
     /// The heart and comments, and the ••• at the card's edge.
@@ -2179,7 +2172,8 @@ struct FeedNightSkyPage: View {
                     .padding(.horizontal, Self.cardEdge)
                     .padding(.top, Theme.spaceLG)
             }
-            FeedNightFooter(post: $post, showScore: showScore, triesInMenu: FeedPostCard.isOwn(post))
+            FeedNightFooter(post: $post, showScore: showScore, triesInMenu: FeedPostCard.isOwn(post),
+                            asks: link?.shareToken == nil)
                 .padding(.horizontal, Self.textEdge - CGFloat(SpruceCard.textInset))
                 .padding(.top, Theme.spaceXS)
             // The route on its map, as your own night's page has it.

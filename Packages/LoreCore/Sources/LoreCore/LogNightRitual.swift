@@ -184,18 +184,16 @@ public struct LogStopState: Equatable {
 public enum BestGuess {
     /// "Smalls?" on the stop's row.
     public static func label(_ name: String) -> String { "\(name)?" }
-    /// On every stop's gut card, for a wrong place. Short: the caption is beside it, and a long name in
+    /// On every stop's gut card and a best guess's row, for a wrong place. Short: the caption is beside it, and a long name in
     /// it ("Not Le Pavillon?") broke over two lines.
     public static let change = "Change"
-    /// The optional button on a best guess's row.
-    public static let check = "Check"
     public static let sheetTitle = "Where were you?"
     public static let bestGuessTag = "best guess"
     public static let somewhereElse = "Somewhere else"
     public static let notAStop = "Not a stop"
 
     /// Rank is on once there's a stop and nothing is still being looked up. A best guess never
-    /// blocks it: the Check is optional, and rating the stop confirms it.
+    /// blocks it: changing it is optional, and rating the stop confirms it.
     public static func canRank(_ stops: [LogStopState], photosLoading: Bool) -> Bool {
         !stops.isEmpty && !photosLoading && !stops.contains { $0.lookingUp }
     }

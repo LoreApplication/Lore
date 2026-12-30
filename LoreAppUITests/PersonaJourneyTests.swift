@@ -208,56 +208,6 @@ extension SimTestCase {
         log("tap \(what)")
     }
 
-    /// After Save on the full search: people not on Lore get an invite step; skip it, as
-    /// someone sending the link later would. Back on "Who was there?", Done goes to the
-    /// page after ranking, whose Done closes the flow. Returns once the add flow has closed.
-    func finishWhoWasThere(landingOn title: String) {
-        let deadline = Date().addingTimeInterval(40)
-        Thread.sleep(forTimeInterval: 1.5)
-        // The screen's own title, not an untagged night's "Who was there? Add people" row (E1).
-        let whoScreen = app.staticTexts.matching(NSPredicate(format: "label == %@", "Who was there?")).firstMatch
-        while Date() < deadline {
-            let done = button("who.done")
-            if done.exists {
-                tap(done, "Done on Who was there?")
-                Thread.sleep(forTimeInterval: 1.5)
-                continue
-            }
-            // Launch 1.1: a new tier of your web (#363) has its own page first, one Done.
-            let momentDone = button("moment.done")
-            if momentDone.exists {
-                tap(momentDone, "Done on the new tier's page")
-                Thread.sleep(forTimeInterval: 1.5)
-                continue
-            }
-            // Once ever, after the first night: the page about Always and motion.
-            if button("always.continue").exists {
-                passAlwaysPage()
-                continue
-            }
-            // Back on the page after ranking: its Done closes the flow.
-            let endDone = button("reveal.done")
-            if endDone.exists {
-                tap(endDone, "Done on the page after ranking")
-                let closes = Date().addingTimeInterval(10)
-                while endDone.exists && Date() < closes { Thread.sleep(forTimeInterval: 0.5) }
-                if endDone.exists {
-                    XCTFail("Done on the page after ranking didn't close the add flow")
-                    return
-                }
-                continue
-            }
-            if text(containing: title).exists && !whoScreen.exists { return }
-            let skip = button("Skip")
-            if skip.exists && !whoScreen.exists {
-                tap(skip, "Skip the invite step")
-            } else {
-                Thread.sleep(forTimeInterval: 1)
-            }
-        }
-        wait(text(containing: title), "\(title) on Profile → Nights")
-    }
-
     /// Taps a switch on its right edge, where the knob is (the middle of a SwiftUI toggle row is
     /// its label, which doesn't toggle).
     func flip(_ toggle: XCUIElement) {
@@ -378,15 +328,6 @@ final class NewUserFirstNightTests: SimTestCase {
         addStop("Corner Bar")
         shot(credited ? "first-night-filled-from-link" : "first-night-filled")
 
-        let rank = rankAndReveal()
-        XCTAssertTrue(rank.contains("Your first night"), "A first night says so, got \"\(rank)\"")
-        XCTAssertTrue(text(containing: "Your next night gets ranked against this one.").exists, "what comes next, not a count")
-        shot(credited ? "reveal-from-link" : "reveal")
-
-        openWhoWasThere()
-        // The invite loop's "Who was there?": the share option, and Done always works.
-        wait(button("who.done"), "Done on Who was there?")
-        shot(credited ? "share-the-night-from-link" : "share-the-night")
         // Who was there's search lists the people you follow. Maya's invite link made the new
         // account follow her; a cold sign-up follows nobody.
         openWhoSearch()
@@ -398,11 +339,15 @@ final class NewUserFirstNightTests: SimTestCase {
             XCTAssertFalse(exists(inviter, within: 5), "A cold sign-up follows nobody, so no inviter is found")
         }
         shot(credited ? "who-was-there-search-from-link" : "who-was-there-search")
-        // Skip steps aside while a name is typed, so it never covers the results.
+        // Cancel steps aside while a name is typed, so it never covers the results.
         tap(button("Clear search"), "Clear search")
-        tap(button("Skip"))
-        // Back on "Who was there?": Done always works.
-        skipWhoWasThere()
+        tap(button("Cancel"), "Cancel the search")
+
+        let rank = rankAndReveal()
+        XCTAssertTrue(rank.contains("Your first night"), "A first night says so, got \"\(rank)\"")
+        XCTAssertTrue(text(containing: "Your next night gets ranked against this one.").exists, "what comes next, not a count")
+        shot(credited ? "reveal-from-link" : "reveal")
+        closeReveal()
 
         wait(text(containing: "First night out"), "the new night on Profile → Nights")
         shot(credited ? "nights-after-first-night-from-link" : "nights-after-first-night")
@@ -490,21 +435,21 @@ final class MultiStopNightTests: SimTestCase {
         shot("four-stops")
         addPhotos(toStop: 0, count: 2)
         addPhotos(toStop: 1, count: 1)
-        // Under the stops.
         type("Four stop Friday", into: field("night.name"))
         dismissKeyboard()
         shot("photos-added")
 
-        _ = rankAndReveal()
-        shot("reveal")
-        openWhoWasThere()
         openWhoSearch()
         addPersonOnLore("maya", shownName: "Maya Chen")
         addPersonNotOnLore("Grandma Rose")
         dismissKeyboard()
         shot("who-was-there")
         tap(button("Save"))
-        finishWhoWasThere(landingOn: "Four stop Friday")
+        shot("one-page")
+
+        _ = rankAndReveal()
+        shot("reveal")
+        closeReveal()
         openNightFromProfile("Four stop Friday")
         describeScreen("the night's page")
         wait(text(containing: "Grandma Rose"), "the typed name on the night")
@@ -584,8 +529,7 @@ final class OfflineMidLogTests: SimTestCase {
         shot("logging-offline")
 
         _ = rankAndReveal()
-        openWhoWasThere()
-        skipWhoWasThere()
+        closeReveal()
 
         wait(text(containing: "didn't save to the server"), "the didn't-save banner", timeout: 40)
         XCTAssertTrue(text(containing: "No connection").exists, "The banner says why")
@@ -649,8 +593,7 @@ final class OfflineOpenTests: SimTestCase {
         type("Ranked offline", into: field("night.name"))
         dismissKeyboard()
         _ = rankAndReveal()
-        openWhoWasThere()
-        skipWhoWasThere()
+        closeReveal()
         XCTAssertTrue(exists(text(containing: "Ranked offline"), within: 10), "The night is in your nights")
         XCTAssertTrue(exists(text(containing: "saved on this phone"), within: 10), "The line says where it is")
         XCTAssertFalse(text(containing: "didn't save to the server").exists)
@@ -710,7 +653,7 @@ final class PermissionsDeniedTests: SimTestCase {
         dismissKeyboard()
         addPhotos(toStop: 0, count: 1)
         _ = rankAndReveal()
-        closeRevealThroughWho()
+        closeReveal()
         wait(text(containing: "Denied night"), "the night on Profile → Nights")
         XCTAssertFalse(text(containing: "didn't save").exists)
         shot("logged-with-permissions-denied")
@@ -747,14 +690,14 @@ final class LargestTextAccessibilityTests: SimTestCase {
         openNewNight()
         XCTAssertTrue(button("Close").exists, "New night out's X is labelled Close")
         XCTAssertTrue(button("Another night").exists, "The calendar can be opened")
-        // Log a night v2 (#366): the stop search is in "Add a stop"'s sheet.
-        tap(wait(button("log.addAStop"), "Add a stop"), "Add a stop")
+        // Log a night v2 (#366): the stop search is in "Add a place"'s sheet.
+        tap(wait(button("log.addAStop"), "Add a place"), "Add a place")
         let search = field("log.stopSearch")
         XCTAssertEqual(search.label, "Search a place")
         addStop("Taco Spot")
         // The Rank bar steps aside while the keyboard is up.
         dismissKeyboard()
-        reveal(button("Rank this night\u{00A0}→"))
+        reveal(button("Rank it"))
         shot("log-largest")
         report += unlabeledButtons().map { "log: \($0)" }
 
@@ -762,10 +705,7 @@ final class LargestTextAccessibilityTests: SimTestCase {
         reveal(button("reveal.done"))
         shot("reveal-largest")
         report += unlabeledButtons().map { "reveal: \($0)" }
-        openWhoWasThere()
-        shot("who-was-there-largest")
-        report += unlabeledButtons().map { "who was there: \($0)" }
-        skipWhoWasThere()
+        closeReveal()
 
         let file = Self.resultsRoot.appendingPathComponent(Self.cell)
             .appendingPathComponent("unlabeled-buttons.txt")

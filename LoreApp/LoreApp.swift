@@ -2736,7 +2736,7 @@ struct PhotoShotsScreen: View {
                 if let card {
                     ShareCardEditor(data: card, isPresented: $showCard)
                 } else {
-                    ProgressView()
+                    LoreSpinner()
                 }
             }
             .task {

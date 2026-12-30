@@ -4,10 +4,12 @@ import LoreCore
 
 // The New Year's Eve group pack (when there is one and what it says: LoreCore's NewYearsPack.swift):
 //
-// - `NYEPackSlot`: in the feed, where the "Log your New Year's Eve" card sits. It looks for a pack
-//   once per feed load, only in January, and shows a card only when there is one.
-// - `NYEPackView`: the pack, full screen. Slide to open; it tears like the January 1 pack and the
-//   card comes up, to send to the group. Reduce Motion: a fade.
+// - `NYEPackPopup`: over the top of the feed, however far down it is. It looks for a pack once per
+//   feed load, only in January, and drops in when there is one. Once opened, or at accessibility text
+//   sizes, it's a card at the top of the feed instead (`NYEPackSlot`), until its X.
+// - `NYEPackView`: the pack, full screen. Slide to open: it shakes, gold leaks out, it rips, and the
+//   card spins up out of it under fireworks (NYEPackOpening.swift). Replay does it again. Reduce
+//   Motion: a fade.
 // - `NYEPackCard`: that card, on screen, on the comparison and as the image that's sent.
 //
 // It is always drawn on its own night sky, in light and dark mode, like the share card.
@@ -154,51 +156,135 @@ enum NYEPackLoader {
     }
 }
 
-/// The nights whose pack was opened, or whose card was closed, per account. As with
-/// `NewYearsEvePromptStore`, another account on this phone has its own, and deleting the account
-/// clears it.
+/// The nights whose pack was opened, and the ones whose card was closed for good, per account. As with
+/// `NewYearsEvePromptStore`, another account on this phone has its own.
 struct NYEPackStore {
     static let changed = Notification.Name("LoreNYEPackDone")
     let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
-    private func key(_ userId: String) -> String { "lore.nyePackDone.\(userId.lowercased())" }
+    private func closedKey(_ userId: String) -> String { "lore.nyePackDone.\(userId.lowercased())" }
+    private func openedKey(_ userId: String) -> String { "lore.nyePackOpened.\(userId.lowercased())" }
 
-    func isDone(_ nightId: String, userId: String?) -> Bool {
-        guard let userId else { return false }
-        return (defaults.stringArray(forKey: key(userId)) ?? []).contains(nightId.lowercased())
+    /// Closed: no card for it again.
+    func isDone(_ nightId: String, userId: String?) -> Bool { has(nightId, userId.map(closedKey)) }
+    func markDone(_ nightId: String, userId: String?) { add(nightId, userId.map(closedKey)) }
+
+    /// Opened: its card stays, to open it again.
+    func isOpened(_ nightId: String, userId: String?) -> Bool { has(nightId, userId.map(openedKey)) }
+    func markOpened(_ nightId: String, userId: String?) { add(nightId, userId.map(openedKey)) }
+
+    private func has(_ nightId: String, _ key: String?) -> Bool {
+        guard let key else { return false }
+        return (defaults.stringArray(forKey: key) ?? []).contains(nightId.lowercased())
     }
 
-    func markDone(_ nightId: String, userId: String?) {
-        guard let userId, !isDone(nightId, userId: userId) else { return }
-        defaults.set((defaults.stringArray(forKey: key(userId)) ?? []) + [nightId.lowercased()], forKey: key(userId))
+    private func add(_ nightId: String, _ key: String?) {
+        guard let key, !has(nightId, key) else { return }
+        defaults.set((defaults.stringArray(forKey: key) ?? []) + [nightId.lowercased()], forKey: key)
         NotificationCenter.default.post(name: Self.changed, object: nil)
     }
 }
 
 // MARK: - In the feed
 
-struct NYEPackSlot: View {
+/// The pack the feed has now. One for the pop-up over the feed and the card in it.
+@MainActor
+final class NYEPackFeed: ObservableObject {
+    static let shared = NYEPackFeed()
+
+    @Published private(set) var ready: NYEPackData?
+    @Published private(set) var opened = false
+    /// The pack that's up, full screen.
+    @Published var open: NYEPackData?
+    /// How tall the pop-up is: the feed starts below it.
+    @Published var popupHeight: CGFloat = 0
+    private var asked = 0
+    /// The last answer: when it came, and for which nights.
+    private var answered: (at: Date, nights: [String])?
+
+    private static var isDemo: Bool {
+        #if DEBUG
+        return NYEPackDemo.isOn
+        #else
+        return false
+        #endif
+    }
+
+    /// One question a load, and none for two minutes after an answer: going back and forth between
+    /// tabs isn't news. Not knowing (offline) leaves things as they are.
+    func look(_ nights: [String]) async {
+        #if DEBUG
+        if NYEPackDemo.isOn {
+            if asked == 0 { show(NYEPackDemo.data) }
+            asked = 1
+            return
+        }
+        #endif
+        let account = SupabaseAPI.shared.userId
+        guard !nights.isEmpty else { return show(nil) }
+        if let answered, answered.nights == nights, Date().timeIntervalSince(answered.at) < 120 { return }
+        let night = ready.flatMap { nights.contains($0.id) ? $0.id : nil } ?? nights[asked % nights.count]
+        asked += 1
+        let eve = NewYearsPack.eve(now: NewYearsClock.now(), calendar: .current)
+        do {
+            let found = try await NYEPackLoader.find(sourceNightId: night, nightDate: eve)
+            guard !Task.isCancelled, account == SupabaseAPI.shared.userId else { return }
+            answered = (Date(), nights)
+            show(found.flatMap { NYEPackStore().isDone($0.id, userId: account) ? nil : $0 })
+        } catch {
+            // Silent: the next feed load asks again.
+        }
+    }
+
+    /// Opened or closed, here or on the comparison.
+    func storeChanged() {
+        guard let ready, !Self.isDemo else { return }
+        if NYEPackStore().isDone(ready.id, userId: SupabaseAPI.shared.userId) { show(nil) } else { show(ready) }
+    }
+
+    func markOpened(_ data: NYEPackData) {
+        if Self.isDemo { withAnimation(.easeOut(duration: 0.25)) { opened = true } }
+        else { NYEPackStore().markOpened(data.id, userId: SupabaseAPI.shared.userId) }
+    }
+
+    func close(_ data: NYEPackData) {
+        if !Self.isDemo { NYEPackStore().markDone(data.id, userId: SupabaseAPI.shared.userId) }
+        show(nil)
+    }
+
+    private func show(_ data: NYEPackData?) {
+        let wasOpened = data.map { NYEPackStore().isOpened($0.id, userId: SupabaseAPI.shared.userId) } ?? false
+        guard data != ready || wasOpened != opened else { return }
+        withAnimation(.spring(response: 0.55, dampingFraction: 0.72)) {
+            ready = data
+            opened = wasOpened
+        }
+    }
+}
+
+/// Over the top of the feed. It also looks for the pack, and holds it while it's open.
+struct NYEPackPopup: View {
     @ObservedObject var model: AppModel
     /// Goes up each time the feed loads again.
     let visit: Int
-    /// The card is there, so the feed's other cards wait their turn.
+    /// The feed is the tab that's showing.
+    let isFront: Bool
+    /// There's a card, so the feed's other cards wait their turn.
     @Binding var isShowing: Bool
+    @ObservedObject private var feed = NYEPackFeed.shared
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
-    @State private var ready: NYEPackData?
-    @State private var open: NYEPackData?
-    @State private var asked = 0
-    /// The last answer: when it came, and for which nights.
-    @State private var answered: (at: Date, nights: [String])?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct Ask: Equatable {
         let visit: Int
         let nights: [String]
     }
 
-    /// The shared nights to look at: the ones your own December 31 is part of, not opened or closed
-    /// yet. One with friends on it first. Empty outside January.
+    /// The shared nights to look at: the ones your own December 31 is part of, not closed yet. One with
+    /// friends on it first. Empty outside January.
     private var nights: [String] {
         guard model.serverLibraryApplied,
               let eve = NewYearsPack.eve(now: NewYearsClock.now(), calendar: .current) else { return [] }
@@ -215,127 +301,138 @@ struct NYEPackSlot: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Always there, so the look-up runs and the open pack stays up once its card has gone.
+            // Always there, so the look-up runs and the open pack stays up once the pop-up has gone.
             Color.clear.frame(height: 0).accessibilityHidden(true)
-            if let ready {
-                NYEPackFeedCard(data: ready, onOpen: { open = ready }, onDismiss: { close(ready) })
+            if isFront, let ready = feed.ready, NYEPackSlot.floats(opened: feed.opened, typeSize: typeSize) {
+                NYEPackFeedCard(data: ready, onOpen: { feed.open = ready }, onDismiss: { feed.close(ready) })
+                    .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
                     .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM)
-                    .transition(.opacity)
+                    .background(GeometryReader { box in
+                        Color.clear
+                            .onAppear { feed.popupHeight = box.size.height }
+                            .onChange(of: box.size.height) { _, height in feed.popupHeight = height }
+                    })
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }
-        .task(id: Ask(visit: visit, nights: nights)) { await look() }
-        .onReceive(NotificationCenter.default.publisher(for: NYEPackStore.changed)) { _ in
-            if let ready, NYEPackStore().isDone(ready.id, userId: SupabaseAPI.shared.userId) { show(nil) }
-        }
-        .onChange(of: ready != nil, initial: true) { _, showing in
+        .task(id: Ask(visit: visit, nights: nights)) { await feed.look(nights) }
+        .onReceive(NotificationCenter.default.publisher(for: NYEPackStore.changed)) { _ in feed.storeChanged() }
+        .onChange(of: feed.ready != nil, initial: true) { _, showing in
             if isShowing != showing { isShowing = showing }
         }
-        .fullScreenCover(item: $open) { data in
+        .fullScreenCover(item: $feed.open) { data in
             packView(data)
         }
     }
 
     private func packView(_ data: NYEPackData) -> NYEPackView {
         #if DEBUG
-        if NYEPackDemo.isOn { return NYEPackView(data: data, fixedImages: NYEPackDemo.images) }
-        #endif
-        return NYEPackView(data: data, onOpened: { opened(data) })
-    }
-
-    /// One question a load, and none for two minutes after an answer: going back and forth between
-    /// tabs isn't news. Not knowing (offline) leaves things as they are.
-    private func look() async {
-        #if DEBUG
         if NYEPackDemo.isOn {
-            if asked == 0 { show(NYEPackDemo.data) }
-            asked = 1
-            return
+            return NYEPackView(data: data, fixedImages: NYEPackDemo.images, onOpened: { feed.markOpened(data) })
         }
         #endif
-        let nights = nights, account = SupabaseAPI.shared.userId
-        guard !nights.isEmpty else { return show(nil) }
-        if let answered, answered.nights == nights, Date().timeIntervalSince(answered.at) < 120 { return }
-        let night = ready.flatMap { nights.contains($0.id) ? $0.id : nil } ?? nights[asked % nights.count]
-        asked += 1
-        let eve = NewYearsPack.eve(now: NewYearsClock.now(), calendar: .current)
-        do {
-            let found = try await NYEPackLoader.find(sourceNightId: night, nightDate: eve)
-            guard !Task.isCancelled, account == SupabaseAPI.shared.userId else { return }
-            answered = (Date(), nights)
-            show(found.flatMap { NYEPackStore().isDone($0.id, userId: account) ? nil : $0 })
-        } catch {
-            // Silent: the next feed load asks again.
-        }
-    }
-
-    private func show(_ data: NYEPackData?) {
-        guard data != ready else { return }
-        withAnimation(.easeOut(duration: 0.25)) { ready = data }
-    }
-
-    private func opened(_ data: NYEPackData) {
-        NYEPackStore().markDone(data.id, userId: SupabaseAPI.shared.userId)
-    }
-
-    private func close(_ data: NYEPackData) {
-        #if DEBUG
-        if NYEPackDemo.isOn { return show(nil) }
-        #endif
-        NYEPackStore().markDone(data.id, userId: SupabaseAPI.shared.userId)
-        show(nil)
+        return NYEPackView(data: data, onOpened: { feed.markOpened(data) })
     }
 }
 
-/// "Your New Year's Eve pack is ready", in the look of the card that asks about that night.
+/// At the top of the feed's own page: room for the pop-up, or the card once the pack was opened.
+struct NYEPackSlot: View {
+    @ObservedObject private var feed = NYEPackFeed.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// At accessibility sizes a pop-up would cover the feed, so it scrolls with it.
+    static func floats(opened: Bool, typeSize: DynamicTypeSize) -> Bool { !opened && !typeSize.isAccessibilitySize }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let ready = feed.ready {
+                if Self.floats(opened: feed.opened, typeSize: typeSize) {
+                    Color.clear.frame(height: feed.popupHeight).accessibilityHidden(true)
+                } else {
+                    NYEPackFeedCard(data: ready, opened: feed.opened, onOpen: { feed.open = ready },
+                                    onDismiss: { feed.close(ready) })
+                        .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM)
+                        .transition(.opacity)
+                }
+            }
+        }
+    }
+}
+
+/// "Your New Year's Eve pack is ready", on the pack's own night sky in light and dark mode.
 struct NYEPackFeedCard: View {
     let data: NYEPackData
+    /// It was opened before: smaller words, and Open it again.
+    var opened = false
     let onOpen: () -> Void
     let onDismiss: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            HStack(alignment: .center, spacing: Theme.spaceSM) {
-                Text(data.pack.years)
-                    .font(Theme.caption).bold().foregroundColor(Theme.accent)
-                Spacer(minLength: Theme.spaceSM)
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            HStack(alignment: .top, spacing: Theme.spaceMD) {
+                if !typeSize.isAccessibilitySize {
+                    NYEPackThumb(stopCount: data.stopCount, moves: !opened)
+                        .padding(.top, Theme.spaceMD)
+                }
+                VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                    Text(data.pack.years)
+                        .font(Facelift.Fonts.mono(12, relativeTo: .caption))
+                        .foregroundColor(NYEInk.gold)
+                    Text(opened ? NewYearsPack.openedTitle : NewYearsPack.cardTitle)
+                        .font(Facelift.Fonts.serif(22, relativeTo: .title2))
+                        .foregroundColor(NYEInk.cream)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(data.pack.line)
+                        .font(Theme.meta).foregroundColor(NYEInk.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, Theme.spaceMD)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
                         .font(Theme.caption).fontWeight(.semibold)
-                        .foregroundColor(Theme.textSecondary)
-                        .frame(width: 44, height: 44, alignment: .trailing)
+                        .foregroundColor(NYEInk.muted)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Dismiss")
             }
-            HStack(alignment: .top, spacing: Theme.spaceLG) {
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    Text(NewYearsPack.cardTitle)
-                        .font(Theme.title).foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(data.pack.line)
-                        .font(Theme.body).foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !typeSize.isAccessibilitySize { NYEPackThumb(stopCount: data.stopCount) }
-            }
-            PrimaryButton(title: NewYearsPack.openAction, action: onOpen)
-                .padding(.top, Theme.spaceXS)
+            PrimaryButton(title: opened ? NewYearsPack.openAgain : NewYearsPack.openAction, action: onOpen)
+                .padding(.trailing, Theme.spaceLG)
         }
-        .padding(.horizontal, Theme.spaceLG)
-        .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceLG)
-        .background(Theme.accentWash)
-        .cornerRadius(Theme.radiusLG)
+        .padding(.leading, Theme.spaceLG)
+        .padding(.trailing, 0)
+        .padding(.bottom, Theme.spaceLG)
+        .background(NYETrails(strength: 0.4))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(NYEInk.gold.opacity(0.5), lineWidth: 1))
+        .environment(\.colorScheme, .dark)
     }
 }
 
 /// The sealed pack, small. Decoration.
 private struct NYEPackThumb: View {
     let stopCount: Int
+    /// A small shake now and then, while there's something to open.
+    var moves = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        if moves, !reduceMotion, !MotionEnv.still {
+            pack.phaseAnimator([0.0, -7, 6, -4, 2]) { view, degrees in
+                view.rotationEffect(.degrees(degrees))
+            } animation: { degrees in
+                // Still for a while, then the shake.
+                degrees == -7 ? .easeInOut(duration: 0.12).delay(2.2) : .easeInOut(duration: 0.12)
+            }
+        } else {
+            pack
+        }
+    }
+
+    private var pack: some View {
         VStack(spacing: 0) {
             PackCrimp().fill(NYEInk.paper).frame(width: 56, height: 9)
             NYERouteDots(stops: stopCount, radius: 2, inset: 3)
@@ -401,13 +498,16 @@ struct NYETrails: View {
 /// The full screen's sky, turning slowly. Reduce Motion: still.
 private struct NYELiveSky: View {
     let still: Bool
+    /// When the pack burst: the sky spins round once, and slows.
+    var burstAt: Date?
     @State private var since = Date()
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: still)) { time in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still)) { time in
             let elapsed = still ? 0 : time.date.timeIntervalSince(since)
             NYETrails(strength: 0.5, arc: StarTrailsSpec.arc(elapsed: elapsed, pulses: 0, still: still),
-                      turn: StarTrailsSpec.turn(elapsed: elapsed, still: still))
+                      turn: StarTrailsSpec.turn(elapsed: elapsed, still: still)
+                          + NYEOpening.skyTurn(sinceBurst: burstAt.map { time.date.timeIntervalSince($0) }))
         }
     }
 }
@@ -508,6 +608,8 @@ struct NYEPackCard: View {
     /// The image that's sent: your own name instead of "You".
     var sent = false
     var drawn: CGFloat = 1
+    /// How many people have come up, as it opens.
+    var revealed = Int.max
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var shown: [NYEPackPerson] { Array(data.people.prefix(NewYearsPack.facesShown)) }
@@ -569,7 +671,11 @@ struct NYEPackCard: View {
                 let perRow = NewYearsPack.facesPerRow(shown.count)
                 ForEach(Array(compareRows(shown.count, perRow: perRow).enumerated()), id: \.offset) { _, indexes in
                     HStack(alignment: .top, spacing: Theme.spaceXS) {
-                        ForEach(indexes, id: \.self) { column(shown[$0]) }
+                        ForEach(indexes, id: \.self) { i in
+                            column(shown[i])
+                                .scaleEffect(i < revealed ? 1 : 0.3)
+                                .opacity(i < revealed ? 1 : 0)
+                        }
                     }
                 }
             }
@@ -686,12 +792,21 @@ struct NYEPackView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.displayScale) private var displayScale
     @State private var images: NYEPackImages?
+    /// It's being opened, or it's open.
     @State private var torn = false
+    /// It's all there: the card, and the buttons.
     @State private var opened = false
     /// The torn paper has gone, and no longer takes any room.
     @State private var cleared = false
     @State private var drawn: CGFloat = 0
+    @State private var revealed = 0
+    @State private var motion = NYEPackMotion()
+    @State private var opening: Task<Void, Never>?
+    /// Goes up with each replay, so the page starts at its top.
+    @State private var run = 0
     @State private var sharing: SharedImage?
+
+    private var still: Bool { reduceMotion || MotionEnv.still }
 
     /// Your side of it is Only me: nothing about it is sent to anyone (as on the comparison).
     private var canSend: Bool {
@@ -704,12 +819,16 @@ struct NYEPackView: View {
     var body: some View {
         ScrollView {
             ZStack(alignment: .top) {
+                if torn { inside }
                 if !cleared { sealed }
-                if opened { inside }
             }
             .frame(maxWidth: .infinity)
         }
+        .id(run)
         .scrollBounceBehavior(.basedOnSize)
+        .scrollClipDisabled(!opened)
+        .backgroundPreferenceValue(NYESeamKey.self) { seam in fireworks(seam, inFront: false) }
+        .overlayPreferenceValue(NYESeamKey.self) { seam in fireworks(seam, inFront: true) }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !actionsScroll {
                 actions
@@ -725,7 +844,7 @@ struct NYEPackView: View {
         .background {
             ZStack {
                 NYEInk.page
-                NYELiveSky(still: reduceMotion || MotionEnv.still).opacity(opened ? 0.35 : 1)
+                NYELiveSky(still: still, burstAt: motion.burstAt).opacity(opened ? 0.35 : 1)
             }
             .ignoresSafeArea()
         }
@@ -745,8 +864,21 @@ struct NYEPackView: View {
             opened = true
             cleared = true
             drawn = 1
+            revealed = .max
+            motion = .landed
         }
+        .onDisappear { opening?.cancel() }
         .shareSheet($sharing)
+    }
+
+    @ViewBuilder private func fireworks(_ seam: Anchor<CGRect>?, inFront: Bool) -> some View {
+        if let tornAt = motion.tornAt, !still {
+            GeometryReader { box in
+                NYEFireworks(tornAt: tornAt, burstAt: motion.burstAt, inFront: inFront,
+                             seam: seam.map { box[$0] } ?? CGRect(x: box.size.width / 2 - 118, y: box.size.height * 0.28,
+                                                                 width: 236, height: 22))
+            }
+        }
     }
 
     private var closeButton: some View {
@@ -785,7 +917,7 @@ struct NYEPackView: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             .opacity(torn ? 0 : 1)
-            NYESealedPack(data: data, images: images, torn: torn, reduceMotion: reduceMotion)
+            NYESealedPack(data: data, images: images, torn: torn, still: still, motion: motion)
                 .onTapGesture { openPack() }
         }
         .padding(.horizontal, Theme.spaceXL)
@@ -800,15 +932,20 @@ struct NYEPackView: View {
 
     private var inside: some View {
         VStack(spacing: Theme.spaceXL) {
-            NYEPackCard(data: data, images: images ?? NYEPackImages(), drawn: drawn)
+            NYEPackCard(data: data, images: images ?? NYEPackImages(), drawn: drawn, revealed: revealed)
+                .modifier(NYECardFlip(angle: motion.angle))
                 .shadow(color: .black.opacity(0.5), radius: 24, y: 14)
+                .scaleEffect(motion.cardScale)
+                .offset(y: motion.cardY)
+                .opacity(motion.cardOpacity)
                 .frame(maxWidth: 420)
             if actionsScroll { actions }
         }
         .padding(.horizontal, Theme.spaceXL)
         .padding(.top, 60)
         .padding(.bottom, Theme.spaceXL)
-        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.92)))
+        .accessibilityHidden(!opened)
+        .transition(still ? .opacity : .identity)
     }
 
     @ViewBuilder private var actions: some View {
@@ -817,40 +954,123 @@ struct NYEPackView: View {
                 if canSend {
                     PrimaryButton(title: NewYearsPack.send, disabled: images == nil, busy: images == nil, action: send)
                 }
-                Button { dismiss() } label: {
-                    Text(NewYearsPack.done)
-                        .font(Theme.body).fontWeight(.semibold)
-                        .foregroundColor(NYEInk.cream)
-                        .frame(maxWidth: .infinity, minHeight: Theme.minTarget)
-                        .contentShape(Rectangle())
+                HStack(spacing: Theme.spaceSM) {
+                    if !still { quietButton(NewYearsPack.replay, action: replay) }
+                    quietButton(NewYearsPack.done) { dismiss() }
                 }
             }
             .transition(.opacity)
         } else {
             SlideToOpen(onOpen: openPack)
+                .id(run)
+                .opacity(torn ? 0 : 1)
+                .allowsHitTesting(!torn)
+                .animation(.easeOut(duration: 0.25), value: torn)
+        }
+    }
+
+    private func quietButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.body).fontWeight(.semibold)
+                .foregroundColor(NYEInk.cream)
+                .frame(maxWidth: .infinity, minHeight: Theme.minTarget)
+                .contentShape(Rectangle())
         }
     }
 
     private func openPack() {
         guard !torn else { return }
+        opening = Task { @MainActor in
+            if still { await fadeOpen() } else { await playOpen() }
+        }
+    }
+
+    /// The same opening once more, from the sealed pack.
+    private func replay() {
+        opening?.cancel()
+        var cut = Transaction()
+        cut.disablesAnimations = true
+        withTransaction(cut) {
+            motion = NYEPackMotion()
+            opened = false
+            cleared = false
+            torn = false
+            drawn = 0
+            revealed = 0
+            run += 1
+        }
+        opening = Task { @MainActor in
+            guard await wait(0.6) else { return }
+            await playOpen()
+        }
+    }
+
+    @MainActor private func fadeOpen() async {
         HallOfFameHaptics.marked()
-        if reduceMotion {
-            drawn = 1
-            withAnimation(.easeInOut(duration: 0.35)) {
-                torn = true
-                opened = true
-            }
-        } else {
-            withAnimation(.easeIn(duration: 0.32)) { torn = true }
-            withAnimation(.spring(response: 0.62, dampingFraction: 0.82).delay(0.22)) { opened = true }
-            withAnimation(.easeInOut(duration: 1.3).delay(0.55)) { drawn = 1 }
+        drawn = 1
+        revealed = .max
+        motion = .landed
+        withAnimation(.easeInOut(duration: 0.35)) {
+            torn = true
+            opened = true
         }
+        landed()
+        guard await wait(0.4) else { return }
+        cleared = true
+    }
+
+    /// Shakes, rips, bursts, and the card spins up out of it (`NYEOpening` has the times). Closing the
+    /// screen stops it.
+    @MainActor private func playOpen() async {
+        torn = true
+        withAnimation(.easeIn(duration: NYEOpening.shake)) { motion.charge = 1 }
+        for strength in [RevealHaptic.soft, .light, .medium] {
+            FaceliftHaptics.play(strength)
+            guard await wait(NYEOpening.shake / 3) else { return }
+        }
+        motion.tornAt = Date()
+        FaceliftHaptics.play(RevealHaptic.medium)
+        withAnimation(.easeIn(duration: NYEOpening.rip)) { motion.tear = 1 }
+        guard await wait(NYEOpening.rip) else { return }
+        motion.burstAt = Date()
+        FaceliftHaptics.play(RevealHaptic.heavy(intensity: 1))
+        withAnimation(.easeOut(duration: NYEOpening.rise)) {
+            motion.stripFlown = true
+            motion.rise()
+        }
+        guard await wait(NYEOpening.rise) else { return }
+        withAnimation(.easeIn(duration: 0.45)) { motion.paperFalls = true }
+        withAnimation(.spring(response: 0.85, dampingFraction: 0.76)) { motion.land() }
+        guard await wait(0.55) else { return }
+        FaceliftHaptics.play(RevealHaptic.heavy(intensity: 0.7))
+        withAnimation(.easeInOut(duration: 1.0)) { drawn = 1 }
+        guard await wait(0.35) else { return }
+        let count = min(data.people.count, NewYearsPack.facesShown)
+        for i in 0..<count {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.6)) { revealed = i + 1 }
+            FaceliftHaptics.play(RevealHaptic.light)
+            guard await wait(NYEOpening.betweenPeople(count)) else { return }
+        }
+        revealed = .max
+        withAnimation(.easeOut(duration: 0.35)) { opened = true }
+        FaceliftHaptics.success()
+        landed()
+        guard await wait(NYEOpening.lastFireworks) else { return }
+        cleared = true
+        motion.tornAt = nil
+        motion.burstAt = nil
+    }
+
+    private func landed() {
         onOpened()
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 900_000_000)
-            cleared = true
-            UIAccessibility.post(notification: .screenChanged, argument: NewYearsPack.title)
-        }
+        UIAccessibility.post(notification: .screenChanged, argument: NewYearsPack.title)
+    }
+
+    /// False when the screen was closed meanwhile.
+    private func wait(_ seconds: Double) async -> Bool {
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        return !Task.isCancelled
     }
 
     private func send() {
@@ -866,24 +1086,48 @@ private struct NYESealedPack: View {
     let data: NYEPackData
     let images: NYEPackImages?
     let torn: Bool
-    let reduceMotion: Bool
-
-    private var flies: Bool { torn && !reduceMotion }
+    let still: Bool
+    let motion: NYEPackMotion
 
     var body: some View {
         VStack(spacing: 0) {
-            PackCrimp()
-                .fill(NYEInk.paper)
-                .frame(width: 236, height: 22)
-                .offset(x: flies ? 40 : 0, y: flies ? -140 : 0)
-                .rotationEffect(.degrees(flies ? -14 : 0))
+            strip
+                .anchorPreference(key: NYESeamKey.self, value: .bounds) { $0 }
+                .zIndex(1)
             front
-                .offset(y: flies ? 300 : 0)
+                .overlay { if !still, !torn { NYEFoilSheen() } }
+                .overlay(alignment: .top) { leak }
+                .rotationEffect(.degrees(motion.paperFalls ? 9 : 0))
+                .offset(y: motion.paperFalls ? 760 : 0)
         }
-        .opacity(torn ? 0 : 1)
-        .shadow(color: NYEInk.gold.opacity(0.22), radius: 28, y: 10)
+        .modifier(NYEShake(charge: motion.charge))
+        .modifier(NYEFloat(on: !still && !torn))
+        .opacity(still && torn ? 0 : 1)
+        .shadow(color: NYEInk.gold.opacity(0.22 + 0.5 * motion.charge), radius: 28 + 16 * motion.charge, y: 10)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(NewYearsPack.front). \(data.pack.countLine)")
+    }
+
+    /// It rips from the left, still held at the right, then flies off.
+    private var strip: some View {
+        PackCrimp()
+            .fill(NYEInk.paper)
+            .frame(width: 236, height: 22)
+            .rotationEffect(.degrees(26 * motion.tear), anchor: .bottomTrailing)
+            .rotationEffect(.degrees(motion.stripFlown ? 220 : 0))
+            .offset(x: motion.stripFlown ? 210 : 0, y: motion.stripFlown ? -420 : 0)
+            .opacity(motion.stripFlown ? 0 : 1)
+    }
+
+    /// The gold inside, showing at the seam.
+    private var leak: some View {
+        Capsule()
+            .fill(NYEInk.gold)
+            .frame(width: 214, height: 5 + 13 * motion.tear)
+            .blur(radius: 4 + 5 * motion.tear)
+            .opacity(min(1, motion.charge * 0.8 + motion.tear))
+            .blendMode(.plusLighter)
+            .offset(y: -4)
     }
 
     private var front: some View {
@@ -933,7 +1177,14 @@ private struct NYESealedPack: View {
 /// Debug builds only: the card at the top of the feed and its pack, on made-up people and drawn
 /// pictures, any day of the year and offline. Nothing is asked of the server or remembered.
 enum NYEPackDemo {
-    static let isOn = UserDefaults.standard.bool(forKey: "LoreNYEPackDemo")
+    /// Kept once Xcode has opened Lore with it, so it's still on from the Home Screen icon. `NO` ends it.
+    static let isOn: Bool = {
+        let on = UserDefaults.standard.bool(forKey: "LoreNYEPackDemo")
+        if ProcessInfo.processInfo.arguments.contains("-LoreNYEPackDemo") {
+            UserDefaults.standard.set(on, forKey: "LoreNYEPackDemo")
+        }
+        return on
+    }()
 
     static let data = make(["Sam": 1, "Ava": 3, "Jo": 5], order: ["Sam", "Ava", "Jo"])
 

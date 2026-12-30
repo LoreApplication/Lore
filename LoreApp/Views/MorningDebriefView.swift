@@ -1837,7 +1837,7 @@ struct NightDraftCard: View {
 
     private var drafting: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            ProgressView().accessibilityHidden(true)
+            LoreSpinner().accessibilityHidden(true)
             Text(Self.draftingTitle)
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)

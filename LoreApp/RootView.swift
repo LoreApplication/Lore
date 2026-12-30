@@ -2961,7 +2961,7 @@ struct RootView: View {
     /// The New Year's Eve whose prompt was closed while this screen is up. Kept here as well as
     /// in `NewYearsEvePromptStore` so closing it redraws the feed.
     @State private var dismissedNewYearsEve: String? = nil
-    /// The feed has the "Your New Year's Eve pack is ready" card (`NYEPackSlot`).
+    /// The feed has the "Your New Year's Eve pack is ready" pop-up or card (`NYEPackPopup`).
     @State private var newYearsPackCard = false
     @State private var showDebrief = false
     /// A line over the feed (a pick saved, or why it wasn't), and whose turn it is.
@@ -3139,6 +3139,9 @@ struct RootView: View {
         NavigationStack {
             headerPages
                 .background { TabSkyGround(tab: tab, edges: [.bottom, .horizontal]) }
+                .overlay(alignment: .top) {
+                    NYEPackPopup(model: model, visit: feedVisits, isFront: tab == .feed, isShowing: $newYearsPackCard)
+                }
         }
     }
 
@@ -3164,7 +3167,7 @@ struct RootView: View {
         TabScrollPages(tab: tab, feed: {
             VStack(spacing: 0) {
                 newYearsEvePrompt
-                NYEPackSlot(model: model, visit: feedVisits, isShowing: $newYearsPackCard)
+                NYEPackSlot()
                 // Rebuilt when onboarding closes, so follows made there reach the feed.
                 FeedView(showScores: model.nightScoresVisible, visit: feedVisits,
                          joinedOffers: model.joinedOffers,

@@ -783,7 +783,7 @@ struct ProfileV2Pill: View {
                     .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.text)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                if busy { ProgressView().scaleEffect(0.7) }
+                if busy { LoreSpinner().scaleEffect(0.7) }
             }
             .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
             .frame(maxWidth: .infinity, minHeight: Theme.minTarget)

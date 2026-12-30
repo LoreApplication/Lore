@@ -585,7 +585,7 @@ struct ReportSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             Button(action: { model.askToBlock() }) {
                 HStack(spacing: Theme.spaceSM) {
-                    if flow.isBlocking { ProgressView().tint(Theme.textSecondary) }
+                    if flow.isBlocking { LoreSpinner().tint(Theme.textSecondary) }
                     Text(flow.isBlocking ? "Blocking…" : BlockCopy.button(handle: target.handle, accessibility: big))
                 }
                 .font(Theme.body).fontWeight(.semibold)
@@ -766,7 +766,7 @@ struct BlockedUsersView: View {
                 }
                 Spacer()
                 if busy.contains(user.id) {
-                    ProgressView()
+                    LoreSpinner()
                 } else {
                     Button(action: { unblock(user) }) {
                         Text("Unblock")

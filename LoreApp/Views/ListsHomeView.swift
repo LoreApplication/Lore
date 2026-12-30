@@ -578,7 +578,7 @@ struct ListsCardRow: View {
         case .chevron:
             ListsChevron()
         case .spinner:
-            ProgressView()
+            LoreSpinner()
         }
     }
 }
@@ -694,7 +694,7 @@ struct ListsSavedCard: View {
                 }
             }
             if state == .loading {
-                ProgressView()
+                LoreSpinner()
             } else {
                 // The same as the name, for a finger that goes to the arrow. VoiceOver has the name.
                 Button(action: open) {
@@ -1893,7 +1893,7 @@ struct AddPlacesToListSheet: View {
                 }
                 Spacer(minLength: 0)
                 if busy.contains(place.id) {
-                    ProgressView()
+                    LoreSpinner()
                 } else {
                     Image(systemName: added ? "checkmark.circle.fill" : "plus.circle")
                         .font(.title3).foregroundColor(Theme.accent)

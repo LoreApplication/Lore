@@ -251,7 +251,7 @@ struct PlaceHintCard: View {
         return Button(action: save) {
             HStack(spacing: Theme.spaceXS) {
                 if saveState == .saving {
-                    ProgressView().scaleEffect(0.6).frame(width: 14, height: 14)
+                    LoreSpinner().scaleEffect(0.6).frame(width: 14, height: 14)
                 } else {
                     Image(systemName: saved ? "checkmark" : "bookmark").font(Theme.caption).fontWeight(.semibold)
                 }

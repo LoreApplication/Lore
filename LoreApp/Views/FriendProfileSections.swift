@@ -178,7 +178,7 @@ struct FriendNightsTabContent: View {
                     }
             }
             if model.loadingMore {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
+                LoreSpinner().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
             } else if model.loadMoreFailed {
                 Button("Couldn't load more nights. Tap to retry.") { model.loadMore() }
                     .font(Theme.caption)
@@ -475,7 +475,7 @@ struct FriendSimpleNights: View {
                             }
                     }
                     if model.loadingMore {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
+                        LoreSpinner().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
                     } else if model.loadMoreFailed {
                         Button("Couldn't load more nights. Tap to retry.") { model.loadMore() }
                             .font(Theme.meta)

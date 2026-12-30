@@ -29,7 +29,7 @@ struct YearInReviewView: View {
                                 .font(Theme.score)
                                 .foregroundColor(Theme.text)
                             if history.isFirstLoad && hasNights {
-                                ProgressView().scaleEffect(0.7)
+                                LoreSpinner().scaleEffect(0.7)
                             }
                         }
                         Text(isCurrent ? "Every night you've logged this year, so far."

@@ -256,6 +256,45 @@ private enum RouteLoaderPainter {
     }
 }
 
+// MARK: - The small one
+
+/// Where there's only room for a spinner (a button, a row, the end of a list): three stops lighting one
+/// after another, in the tint around it. Reduce Motion, tests and screenshots: all three, still.
+struct LoreSpinner: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let stops = [CGPoint(x: 3, y: 14), CGPoint(x: 10, y: 5), CGPoint(x: 17, y: 12)]
+    private static let lap = 1.1
+
+    var body: some View {
+        let still = reduceMotion || MotionEnv.still
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still)) { time in
+            let turn = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.lap) / Self.lap
+            ZStack {
+                Path { $0.addLines(Self.stops) }
+                    .stroke(.tint, style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+                    .opacity(0.3)
+                ForEach(0..<3, id: \.self) { i in
+                    let lit = still ? 1 : Self.lit(i, turn)
+                    Circle().fill(.tint)
+                        .frame(width: 5, height: 5)
+                        .scaleEffect(0.75 + 0.45 * lit)
+                        .opacity(0.35 + 0.65 * lit)
+                        .position(Self.stops[i])
+                }
+            }
+        }
+        .frame(width: 20, height: 20)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading")
+    }
+
+    /// 0 to 1: brightest as the light passes, a third of a lap after the one before.
+    private static func lit(_ stop: Int, _ turn: Double) -> Double {
+        let distance = abs(turn - (Double(stop) + 0.5) / 3)
+        return max(0, 1 - min(distance, 1 - distance) * 3)
+    }
+}
+
 // MARK: - Lore opening
 
 /// Over the Feed's wordmark: as Lore opens its period warms to the pastels, glows and settles, once

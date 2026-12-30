@@ -441,7 +441,7 @@ struct FirstRunNameView: View {
                 .keyboardType(.asciiCapable)
                 .accessibilityLabel("Username")
             switch model.state {
-            case .checking: ProgressView()
+            case .checking: LoreSpinner()
             case .free:
                 Image(systemName: "checkmark").font(.system(size: 12, weight: .heavy)).foregroundColor(PermStyle.ink)
                     .frame(width: 24, height: 24).background(Circle().fill(PermStyle.gradient))

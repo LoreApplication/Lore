@@ -172,7 +172,7 @@ struct FeedView: View {
         let week: WeekFeedPlan? = LaunchFlags.weekRhythm && !showsFirstRun ? weekPlan : nil
         VStack(spacing: Theme.spaceMD) {
             if showsRefresh {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
+                LoreSpinner().frame(maxWidth: .infinity).padding(.vertical, 4)
             }
             FirstTipSlot(.feed)
             // Only you see this, about your own nights, and only you decide.
@@ -215,7 +215,7 @@ struct FeedView: View {
                     if let week {
                         ForEach(week.items, id: \.self) { item in weekRow(item, week) }
                         if isLoadingMore {
-                            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+                            ScreenLoading(screen: .nights, padding: Theme.spaceLG)
                         } else if loadMoreFailed {
                             Button("Couldn't load more nights. Tap to retry.") { loadMore() }
                                 .font(Theme.caption)
@@ -225,7 +225,7 @@ struct FeedView: View {
                             // Past the friends' pages: the extras load, then the feed ends warmly.
                             // Built again after a refresh, which turns a page away: appearing is
                             // what asks for the next one.
-                            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+                            ScreenLoading(screen: .nights, padding: Theme.spaceLG)
                                 .id(isRefreshing)
                                 .onAppear {
                                     loadMore()
@@ -256,7 +256,7 @@ struct FeedView: View {
                     }
 
                     if isLoadingMore {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+                        ScreenLoading(screen: .nights, padding: Theme.spaceLG)
                     } else if loadMoreFailed {
                         Button("Couldn't load more nights. Tap to retry.") { loadMore() }
                             .font(Theme.caption)
@@ -442,7 +442,7 @@ struct FeedView: View {
         Button(action: { Task { await prepareInviteAndShare() } }) {
             HStack(spacing: Theme.spaceSM) {
                 if preparingInvite {
-                    ProgressView().tint(Facelift.Colors.ink)
+                    LoreSpinner().tint(Facelift.Colors.ink)
                 } else {
                     Image(systemName: "envelope.fill").font(Theme.body)
                 }

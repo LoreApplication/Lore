@@ -929,7 +929,7 @@ struct LogNightView: View {
             if !flow.stops.isEmpty { addAStop }
             if drafting {
                 HStack(spacing: Theme.spaceSM) {
-                    ProgressView()
+                    LoreSpinner()
                     // Not "photos" when they're off: then it's from the calendar and the places Lore noticed.
                     Text(photoAccess == .allowed ? PhotoSuggestText.reading(date: flow.date)
                          : "Filling in \(PhotoSuggestText.day(flow.date))").lnMono(11.5).foregroundColor(LN.text2)
@@ -2175,7 +2175,7 @@ struct WhoWasThereView: View {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 if matching {
                     HStack(spacing: Theme.spaceSM) {
-                        ProgressView()
+                        LoreSpinner()
                         Text("Checking who's on Lore…").font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -2440,7 +2440,7 @@ struct StopSearchField: View {
                             }
                         }
                     if searcher.isSearching {
-                        ProgressView().scaleEffect(0.7).padding(.trailing, 10)
+                        LoreSpinner().scaleEffect(0.7).padding(.trailing, 10)
                     }
                 }
                 if !name.trimmingCharacters(in: .whitespaces).isEmpty {

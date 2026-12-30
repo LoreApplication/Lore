@@ -69,7 +69,7 @@ struct NightPhotosSection: View {
             HStack(spacing: Theme.spaceXS) {
                 Image(systemName: "photo.on.rectangle")
                 Text("Photos").fontWeight(.semibold)
-                if loading { ProgressView().scaleEffect(0.6) }
+                if loading { LoreSpinner().scaleEffect(0.6) }
             }
             .font(Theme.caption).foregroundColor(Theme.accent)
             .frame(minHeight: Theme.minTarget)
@@ -84,7 +84,7 @@ struct NightPhotosSection: View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack {
                 FieldLabel(label: "Photos")
-                if loading { ProgressView().scaleEffect(0.6).padding(.leading, Theme.spaceXS) }
+                if loading { LoreSpinner().scaleEffect(0.6).padding(.leading, Theme.spaceXS) }
                 Spacer()
                 if !compact {
                     Text("\(alreadySaved + images.count)/\(maxCount)")
@@ -528,7 +528,7 @@ struct PhotoPagerView: View {
                         // A link that ran out: the screen behind signs its photos again.
                         .onAppear { SignedPhotoFailure.report(urls[i]) }
                 default:
-                    ProgressView()
+                    LoreSpinner()
                 }
             })
         }
@@ -1017,7 +1017,7 @@ struct StopPhotoRetryBanner: View {
             EmptyView()
         } else if uploads.isBusy(nightId) || failed.isEmpty {
             HStack(spacing: 8) {
-                ProgressView()
+                LoreSpinner()
                 Text("Uploading \(photoCountLabel(waiting.count))…")
                     .font(.footnote)
                     .foregroundStyle(.secondary)

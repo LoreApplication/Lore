@@ -515,5 +515,6 @@ struct PlaceSheet: View {
                     }
                 }
         }
+        .closesForRanking()
     }
 }

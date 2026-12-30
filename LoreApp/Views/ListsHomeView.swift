@@ -1469,6 +1469,7 @@ struct ListsShelfListView: View {
                            ))
             }
         }
+        .closesForRanking()
     }
 
     private func tap(_ spot: ListShelfSpot, place: PlaceRef) {
@@ -1804,6 +1805,7 @@ struct UserListDetailView: View {
                     }
                 }
         }
+        .closesForRanking()
     }
 
     @ViewBuilder

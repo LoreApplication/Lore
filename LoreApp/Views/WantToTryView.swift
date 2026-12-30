@@ -88,6 +88,7 @@ struct WantToTryView: View {
             }
         }
         .failureHaptic(addError)
+        .closesForRanking()
     }
 
     // MARK: Add

@@ -836,6 +836,7 @@ struct PeopleSearchSheet: View {
     var body: some View {
         PeopleSearchView(nights: nights, places: places, startWithContacts: startWithContacts,
                          onClose: { dismiss() }, onNight: onNight, onPlace: onPlace, fixture: fixture)
+            .closesForRanking()
     }
 }
 

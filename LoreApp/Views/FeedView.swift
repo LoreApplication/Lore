@@ -2134,9 +2134,8 @@ struct FeedNightSkyPage: View {
         .modifier(TryNightChrome(draft: $trying))
         .onAppear { if !FeedPostCard.isOwn(post) { ExploreLeadStore.shared.opened(post.nightId) } }
         // Ranking this night comes up from the root view, so the page makes way for it.
-        .onReceive(RankTooRouter.shared.$request) { asked in
-            if let id = asked?.nightId, id == post.nightId { onClose() }
-        }
+        // Any night's: another can be open over this one, from a profile.
+        .onReceive(RankTooRouter.shared.$request) { if $0 != nil { onClose() } }
     }
 
     /// A friend's night to try. Your own keeps it in the •••.

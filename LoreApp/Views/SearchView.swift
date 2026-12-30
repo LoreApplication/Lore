@@ -91,6 +91,7 @@ struct SearchView: View {
                     get: { detailSpot != nil }, set: { if !$0 { detailSpot = nil } }))
             }
         }
+        .closesForRanking()
     }
 
     // MARK: Search field

@@ -419,6 +419,7 @@ struct CircleNightsSheet: View {
             FriendNightPage(nightId: item.value,
                             loaded: posts.first { ($0.nightId ?? $0.id).lowercased() == item.value.lowercased() })
         }
+        .closesForRanking()
     }
 
     @ViewBuilder private var content: some View {

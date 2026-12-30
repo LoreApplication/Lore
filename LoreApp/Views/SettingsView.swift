@@ -24,8 +24,6 @@ struct SettingsView: View {
     @ObservedObject private var push = PushManager.shared
     /// The Photo nudges switch (`PhotoNudgePreference`), on unless turned off.
     @AppStorage(PhotoNudgePreference.key) private var photoNudgesOn = true
-    /// The On this day switch (`OnThisDayPreference`), on unless turned off.
-    @AppStorage(OnThisDayPreference.key) private var onThisDayOn = true
     @AppStorage(AppearancePreference.storageKey)
     private var appearanceRaw = AppearancePreference.defaultValue.rawValue
     @Environment(\.openURL) private var openURL
@@ -297,7 +295,6 @@ struct SettingsView: View {
             .accessibilityHint(state.opensSystemSettings ? "Opens Lore in the Settings app" : "")
             if state == .on {
                 photoNudgesToggle
-                onThisDayToggle
             }
         } header: {
             header("Notifications")
@@ -384,36 +381,6 @@ struct SettingsView: View {
         .tint(Theme.accent)
     }
 
-    /// On this day: one note a year after a Hall of Fame night (`OnThisDayScheduler`).
-    @ViewBuilder
-    private var onThisDayToggle: some View {
-        let title = OnThisDay.settingsTitle
-        let isOn = Binding(get: { onThisDayOn }, set: { on in
-            if on {
-                OnThisDayPreference.set(true)
-                Task { await OnThisDayScheduler.refresh() }
-            } else {
-                OnThisDayScheduler.turnOff()
-            }
-            onThisDayOn = on
-        })
-        Group {
-            if SettingsView.toggleStacks(at: typeSize) {
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    rowLabel(title, icon: "sparkles")
-                        .accessibilityHidden(true)
-                    Toggle(title, isOn: isOn)
-                        .labelsHidden()
-                }
-            } else {
-                Toggle(isOn: isOn) {
-                    rowLabel(title, icon: "sparkles")
-                }
-            }
-        }
-        .tint(Theme.accent)
-    }
-
     private func rowLabel(_ title: String, icon: String) -> some View {
         SettingsRowLabel(title: title, icon: icon)
     }
@@ -465,7 +432,7 @@ struct SettingsView: View {
     /// The section's footer: with notifications on, what Photo nudges and On this day do too.
     private func notificationsSectionFooter(_ state: NotificationRowState) -> String {
         guard state == .on else { return notificationsFooter(state) }
-        return [notificationsFooter(state), EveningNudgeCopy.settingsFooter, OnThisDay.settingsFooter]
+        return [notificationsFooter(state), EveningNudgeCopy.settingsFooter]
             .joined(separator: "\n\n")
     }
 

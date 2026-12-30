@@ -1858,9 +1858,10 @@ struct LogNightShotScreen: View {
     /// `first` is an empty form with no night logged yet.
     /// `evening` is that same night at 11 PM (Tonight leads), `earlier` a date from the calendar with one
     /// of your own stops still on it.
-    static let steps = ["sun", "stars", "first", "stops", "evening", "earlier", "drag", "time", "time-drag", "left", "left-add", "named", "guess", "add", "nophotos", "photos", "photos-added",
+    /// `faces` and `reveal-faces`: the photos have faces in them and nobody is on the night (`FacesAsk`).
+    static let steps = ["sun", "stars", "first", "stops", "faces", "evening", "earlier", "drag", "time", "time-drag", "left", "left-add", "named", "guess", "add", "nophotos", "photos", "photos-added",
                         "photos-empty", "photos-off", "gut", "gut-guess",
-                        "showdown", "faceoff", "faceoff-plain", "landed", "night", "reveal", "reveal-good", "reveal-meh", "reveal-first", "reveal-many", "reveal-reduce",
+                        "showdown", "faceoff", "faceoff-plain", "landed", "night", "reveal", "reveal-good", "reveal-meh", "reveal-first", "reveal-many", "reveal-reduce", "reveal-faces",
                         "end"]
     /// Dark (the mockup's default) for every step, and light for the four the mockup shows light,
     /// the photo places and a stop's time.
@@ -1906,6 +1907,9 @@ struct LogNightShotScreen: View {
                          clock: { Self.at(23, 11) }, whoFaces: [])
         case "stops", "named":
             LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false, clock: Self.clock, whoFaces: Self.faces)
+        case "faces":
+            LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false, clock: Self.clock, whoFaces: Self.faces,
+                         asksAboutFaces: true)
         case "evening":
             LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false, clock: { Self.at(19, 23) })
         case "earlier":
@@ -1952,6 +1956,7 @@ struct LogNightShotScreen: View {
         case "reveal-meh": reveal(Self.result(.meh, position: 11))
         case "reveal-first": reveal(Self.firstNight)
         case "reveal-many": reveal(Self.longNight)
+        case "reveal-faces": reveal(Self.result(.loved, position: 2), asksAboutFaces: true)
         case "reveal-reduce":
             RevealStepView(result: Self.result(.loved, position: 1), onDone: {}, onWho: {}, reduceMotionOverride: true)
         case "end":
@@ -1963,8 +1968,8 @@ struct LogNightShotScreen: View {
         }
     }
 
-    private func reveal(_ result: RevealResult) -> some View {
-        RevealStepView(result: result, onDone: {}, onWho: {},
+    private func reveal(_ result: RevealResult, asksAboutFaces: Bool = false) -> some View {
+        RevealStepView(result: result, onDone: {}, onWho: {}, asksAboutFaces: asksAboutFaces,
                        faces: result.isFirstLog ? [] : ["Sam", "Ava", "Jo"].map(ShareEndShotScreen.face), animatesIn: false)
     }
 

@@ -809,6 +809,8 @@ struct RevealStepView: View {
     var sendTo: [String] = []
     /// Who joined the plan you sent for this evening and isn't on the night yet, by first name.
     var joinedPlan: [String] = []
+    /// The night's photos have faces in them and nobody is on it: the row asks who they were (`FacesAsk`).
+    var asksAboutFaces: Bool = false
     /// Faces for the row to "Who was there?", as far as they're loaded.
     var faces: [WhoFaceSuggestion] = []
     /// One more thing tonight changed: "You're up to 5 nights with Ava".
@@ -1040,10 +1042,10 @@ struct RevealStepView: View {
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(sendTo.isEmpty ? ShareEnding.who(person: people) : batchInviteTitle(sendTo)).ln(16, .semibold).foregroundColor(LN.text)
+                    Text(sendTo.isEmpty ? ShareEnding.who(person: people, faces: asksAboutFaces) : batchInviteTitle(sendTo)).ln(16, .semibold).foregroundColor(LN.text)
                         .fixedSize(horizontal: false, vertical: true)
                     // The same height whoever turns up: names that arrive late move nothing.
-                    Text(sendTo.isEmpty ? ShareEnding.whoSub(joinedPlan: joinedPlan) : ShareEnding.sendSub(sendTo)).ln(14).foregroundColor(LN.text2)
+                    Text(sendTo.isEmpty ? ShareEnding.whoSub(joinedPlan: joinedPlan, faces: asksAboutFaces) : ShareEnding.sendSub(sendTo)).ln(14).foregroundColor(LN.text2)
                         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1, reservesSpace: true)
                 }
                 .multilineTextAlignment(.leading)

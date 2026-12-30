@@ -394,6 +394,8 @@ struct WhoSuggestionsView: View {
     var onBack: (() -> Void)? = nil
     let onSearch: () -> Void
     let onDone: () -> Void
+    /// The night's photos have faces in them: "Looks like you were out with people. Who were they?"
+    var asksAboutFaces = false
     /// False draws everything in place at once (screenshots).
     var animatesIn = true
 
@@ -529,11 +531,19 @@ struct WhoSuggestionsView: View {
     /// .wh2: "Who was there?" (32, upright serif) and its mono line.
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(WhoSuggestionLayout.title)
+            if asksAboutFaces {
+                // Read with the title below, as one sentence.
+                Text(FacesAsk.lead).scaledFont(size: 17)
+                    .foregroundColor(Facelift.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
+            }
+            Text(asksAboutFaces ? FacesAsk.question : WhoSuggestionLayout.title)
                 .font(WhoFont.upright(32, relativeTo: .largeTitle))
                 .tracking(-0.64)
                 .foregroundColor(Facelift.Colors.text)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(asksAboutFaces ? FacesAsk.title : WhoSuggestionLayout.title)
                 .accessibilityAddTraits(.isHeader)
             Text(WhoSuggestionLayout.subtitle).font(Facelift.Fonts.mono(12, relativeTo: .caption))
                 .foregroundColor(Facelift.Colors.textSecondary)
@@ -1381,12 +1391,12 @@ private struct WhoRise: ViewModifier {
 }
 
 #if DEBUG
-// MARK: - Screenshots (`invite-who`, `invite-who-added`, `invite-who-new`, `invite-who-new-picked`, `-dark`, `-light`)
+// MARK: - Screenshots (`invite-who`, `invite-who-added`, `invite-who-faces-dark`, `invite-who-new`, `invite-who-new-picked`, `-dark`, `-light`)
 
 enum InviteWhoShots {
     static let screens = ["invite-who", "invite-who-dark", "invite-who-light", "invite-who-added", "invite-who-new",
                           "invite-who-new-picked", "invite-who-new-dark", "invite-who-new-contacts",
-                          "invite-who-new-contacts-dark", "invite-who-story-hint", "invite-card"]
+                          "invite-who-new-contacts-dark", "invite-who-story-hint", "invite-who-faces-dark", "invite-card"]
 
     static let sam = WhoPastPerson(name: "Sam", friend: nil, nights: 3, lastDate: "2026-12-12")
     static let ava = WhoPastPerson(name: "Ava Brooks", friend: SBFriend(id: "0de00000-0000-4000-8000-0000000000a2",
@@ -1464,7 +1474,7 @@ struct InviteWhoShotScreen: View {
             history: history, book: book, overlap: overlap, card: InviteWhoShots.card, sharer: sharer,
             tokenMaker: PendingTokenMaker(nightId: nil),
             picked: picked, sender: sender,
-            onBack: {}, onSearch: {}, onDone: {}, animatesIn: false)
+            onBack: {}, onSearch: {}, onDone: {}, asksAboutFaces: name == "invite-who-faces-dark", animatesIn: false)
             .preferredColorScheme(name.hasSuffix("-light") ? .light : .dark)
             .onAppear {
                 if name == "invite-who-added" || name == "invite-who-story-hint" {

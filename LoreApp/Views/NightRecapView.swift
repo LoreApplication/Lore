@@ -46,6 +46,7 @@ struct NightRecapView: View {
     @State private var friendPhotos: [String] = []
     /// Who reacted: their stars in the night's sky. Asked for again when the page opens.
     @State private var reactions: [NightReaction]
+    @State private var reactionsRead = false
     @State private var pick = StarPick()
     /// The ones you took off, by their path: gone at once, and back if the server didn't.
     @State private var takenOff: Set<String> = []
@@ -428,8 +429,8 @@ struct NightRecapView: View {
             }
             .task {
                 guard fixture == nil, SupabaseAPI.isUUID(eveningId) else { tagsChecked = true; return }
-                tagFetch = await NightTagFetch.load(nightIds: [eveningId])
-                tagsChecked = true
+                let tags = await NightTagFetch.load(nightIds: [eveningId])
+                arriveCalmly(reduceMotion: reduceMotion) { (tagFetch, tagsChecked) = (tags, true) }
             }
             // Overlapping nights: does nothing with the flag off.
             .task {
@@ -441,14 +442,16 @@ struct NightRecapView: View {
             .task { await loadComments() }
             .task {
                 if let found = await SupabaseAPI.shared.fetchReactions(nightIds: [eveningId]) {
-                    reactions = found[eveningId.lowercased()] ?? []
+                    let stars = found[eveningId.lowercased()] ?? []
+                    ReactionWrites.shared.remember(stars, on: eveningId)
+                    arriveCalmly(reduceMotion: reduceMotion) { (reactions, reactionsRead) = (stars, true) }
                 }
             }
             .task {
                 guard fixture == nil, onServer else { return }
                 await hallOfFame.load()
                 if let found = await SupabaseAPI.shared.fetchHallOfFamePeople(nightIds: [eveningId]) {
-                    hallOfFamePeople = found[eveningId.lowercased()] ?? []
+                    arriveCalmly(reduceMotion: reduceMotion) { hallOfFamePeople = found[eveningId.lowercased()] ?? [] }
                 }
             }
             .hallOfFameSend($hallOfFameSend)
@@ -1288,7 +1291,8 @@ extension NightRecapView {
 
     /// Everyone's stars but anyone blocked's.
     private var stars: [NightReaction] {
-        Reactions.shown(reactions, viewerId: SupabaseAPI.shared.userId, blockedIds: SupabaseAPI.shared.blockedIds)
+        Reactions.shown(reactions.isEmpty && !reactionsRead ? ReactionWrites.shared.remembered(eveningId) : reactions,
+                        viewerId: SupabaseAPI.shared.userId, blockedIds: SupabaseAPI.shared.blockedIds)
     }
 
     // MARK: V4 · the print
@@ -1302,6 +1306,7 @@ extension NightRecapView {
                 if !stars.isEmpty {
                     NightStars(stars: stars, night: eveningId, onPage: true, moves: pager == nil, pick: $pick)
                         .onNightSky(shadow: false)
+                        .transition(.opacity)
                 }
                 if topPhoto != nil {
                     skyPhoto(aspect: 361.0 / 276.0, radius: 22)

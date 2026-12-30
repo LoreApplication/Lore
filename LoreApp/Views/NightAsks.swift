@@ -77,7 +77,8 @@ final class NightAsksModel: ObservableObject {
     /// The asks, fresh. A failed load (offline, or before the migration) keeps what's shown.
     func load(blockedIds: Set<String> = SupabaseAPI.shared.blockedIds) async {
         guard let fresh = try? await service.myAsks() else { return }
-        asks = NightAskRules.inbox(fresh, now: now(), blockedIds: blockedIds)
+        let now = now()
+        arriveCalmly { asks = NightAskRules.inbox(fresh, now: now, blockedIds: blockedIds) }
     }
 
     func answer(_ ask: NightAsk, add: Bool) async {
@@ -325,7 +326,8 @@ struct WasThereAsk: View {
         .failureHaptic(failure)
         .task(id: nightId) {
             guard settled == nil else { return }
-            offered = (try? await askable(nightId)) ?? false
+            let canAsk = (try? await askable(nightId)) ?? false
+            arriveCalmly { offered = canAsk }
         }
     }
 
@@ -337,7 +339,8 @@ struct WasThereAsk: View {
         failure = nil
         defer { busy = false }
         do {
-            settled = NightAskRules.askedLine(try await ask(nightId), owner: owner)
+            let answer = try await ask(nightId)
+            arriveCalmly { settled = NightAskRules.askedLine(answer, owner: owner) }
             // Activity's own question about this night has its answer.
             ActivityPromptsModel.shared.answeredOnRoute(friendNights: [nightId])
         } catch {

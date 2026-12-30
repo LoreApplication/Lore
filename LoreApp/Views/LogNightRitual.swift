@@ -135,7 +135,7 @@ enum LNHaptics {
     }
 
     static func selection() {
-        MainActor.assumeIsolated { FaceliftHaptics.play(.tab) }
+        MainActor.assumeIsolated { FaceliftHaptics.selection() }
     }
 }
 
@@ -247,13 +247,10 @@ struct LNPressStyle: ButtonStyle {
     var scale: CGFloat = 0.97
     /// Told as a finger lands on it and as it leaves.
     var onPress: ((Bool) -> Void)? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
-            .opacity(configuration.isPressed && reduceMotion && scale < 1 ? 0.7 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .pressFeel(configuration.isPressed, scale: scale)
             .onChange(of: configuration.isPressed) { _, down in onPress?(down) }
     }
 }
@@ -293,8 +290,11 @@ struct LNScreen<Content: View, Actions: View>: View {
                         .padding(.horizontal, LN.edge)
                         .padding(.top, actionsTop)
                         .padding(.bottom, actionsBottom)
+                        .transition(.opacity)
                 }
             }
+            // It fades with the keyboard, rather than blinking out and back.
+            .animation(MotionEnv.still ? nil : Facelift.Motion.quick, value: keyboardUp)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                 if hidesActionsWithKeyboard { keyboardUp = true }
             }

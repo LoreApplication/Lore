@@ -590,7 +590,7 @@ struct ProfileTileGround: View {
     private var covered: Bool { sky?.resting == true && !isPresented }
 
     private var live: Bool {
-        ProfileHeaderDrift.isLive(reduceMotion: reduceOverride ?? systemReduceMotion, still: MotionEnv.still)
+        ProfileHeaderDrift.isLive(reduceMotion: reduceOverride ?? systemReduceMotion, still: MotionEnv.still || MotionEnv.savesPower)
     }
 
     var body: some View {
@@ -1040,7 +1040,7 @@ struct ProfileV2OwnPage: View {
             if reduceMotion {
                 proxy.scrollTo(ProfileScrollID.night(id), anchor: .center)
             } else {
-                withAnimation { proxy.scrollTo(ProfileScrollID.night(id), anchor: .center) }
+                withAnimation(Facelift.Motion.push) { proxy.scrollTo(ProfileScrollID.night(id), anchor: .center) }
             }
             scrollToNight = nil
         }
@@ -1049,7 +1049,7 @@ struct ProfileV2OwnPage: View {
             if reduceMotion {
                 proxy.scrollTo(ProfileScrollID.top, anchor: .top)
             } else {
-                withAnimation { proxy.scrollTo(ProfileScrollID.top, anchor: .top) }
+                withAnimation(Facelift.Motion.push) { proxy.scrollTo(ProfileScrollID.top, anchor: .top) }
             }
         }
         }
@@ -1270,7 +1270,7 @@ struct FriendProfileV2Page: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: popup != nil)
+        .animation(reduceMotion ? nil : Facelift.Motion.quick, value: popup != nil)
         .background(Facelift.Colors.background.ignoresSafeArea())
         .task(id: "mutuals|\(model.userId)") {
             if let extrasFixture {

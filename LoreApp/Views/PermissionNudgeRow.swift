@@ -143,7 +143,7 @@ struct PermissionNudgeSlot: View {
 
     private func close(_ nudge: PermissionNudge) {
         LNHaptics.selection()
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+        withAnimation(reduceMotion ? nil : Facelift.Motion.quick) {
             log.close(nudge.permission, in: moment, at: services.now())
         }
         services.store.save(log)

@@ -61,6 +61,11 @@ final class NightTakesModel: ObservableObject {
     /// A read that fails leaves what is shown.
     func load() async {
         guard !busy, let answer = try? await service.load(nightId), !busy else { return }
+        // Under the top of a page that's already on screen.
+        arriveCalmly { show(answer) }
+    }
+
+    private func show(_ answer: NightTakesAnswer) {
         switch answer {
         case .everyone(let takes):
             let me = meId()?.lowercased()

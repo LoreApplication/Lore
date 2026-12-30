@@ -220,7 +220,7 @@ final class FirstStepsStore: ObservableObject {
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
             guard let self, self.card == closing else { return }
-            withAnimation(.easeInOut(duration: 0.3)) { self.card = nil }
+            withAnimation(Facelift.Motion.quick) { self.card = nil }
         }
     }
 

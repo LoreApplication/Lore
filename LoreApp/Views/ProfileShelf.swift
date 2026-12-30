@@ -205,7 +205,7 @@ struct OwnNightsTab: View {
         guard !isPreview else { return }
         error = nil
         let problem = await store.set(value)
-        withAnimation { error = problem }
+        withAnimation(Facelift.Motion.quick) { error = problem }
         UIAccessibility.post(notification: .announcement,
                              argument: problem ?? (value ? "Your #1 night is back" : ProfileShelf.hiddenLine))
     }

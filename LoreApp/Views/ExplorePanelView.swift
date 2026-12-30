@@ -492,7 +492,7 @@ struct ExplorePanelView<Browse: View, Night: View>: View {
                         .transition(.opacity)
                     }
                 }
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: nightOpen)
+                .animation(reduceMotion ? nil : Facelift.Motion.quick, value: nightOpen)
             }
             .accessibilityAction(named: Text(detent == .low ? "Show more" : "Show less")) { motion.toggle() }
             .modifier(ExplorePanelSlide(motion: motion, total: total))

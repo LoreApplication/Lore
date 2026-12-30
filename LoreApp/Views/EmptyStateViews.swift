@@ -21,7 +21,7 @@ struct ScreenStateMark: View {
     var isEmptyScreen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var still: Bool { reduceMotion || MotionEnv.still || (isEmptyScreen && screen == .people) }
+    private var still: Bool { reduceMotion || MotionEnv.still || (isEmptyScreen && (MotionEnv.savesPower || screen == .people)) }
 
     var body: some View {
         let kind = screen.mark

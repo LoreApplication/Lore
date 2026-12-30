@@ -293,7 +293,7 @@ struct LoginView: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: ageGate.dialog)
+        .animation(Facelift.Motion.quick, value: ageGate.dialog)
     }
 
     /// Apple's own button, as in the App Clip. The same one on both forms: Apple knows whether the

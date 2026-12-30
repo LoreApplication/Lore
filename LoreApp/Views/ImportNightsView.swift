@@ -685,7 +685,7 @@ struct ImportCardView: View {
                         stopCard(stop, number: i + 1)
                         if let gap = gaps.first(where: { $0.from.id == stop.id }) {
                             ImportGapRow(gap: gap, onAdd: { addingPlace = AddingPlace(gap: gap) }) {
-                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { onPutAwayGap(gap) }
+                                withAnimation(reduceMotion ? nil : Facelift.Motion.quick) { onPutAwayGap(gap) }
                             }
                             .transition(.opacity)
                         }
@@ -848,7 +848,7 @@ struct ImportCardView: View {
     /// "Change" opens the stop, and "Done" closes it again.
     private func changeButton(_ stop: MatchedStop, open: Bool) -> some View {
         Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { expanded = open ? nil : stop.id }
+            withAnimation(reduceMotion ? nil : Facelift.Motion.quick) { expanded = open ? nil : stop.id }
         } label: {
             Text(open ? Self.doneAction : Self.changeAction)
                 .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
@@ -925,7 +925,7 @@ struct ImportCardView: View {
                 // Opens the stop: more places nearby, Search and "Someone's place".
                 ImportChoiceRow(name: Self.elsewhere, detail: Self.elsewhereDetail, icon: "magnifyingglass",
                                 label: "\(Self.elsewhere), not \(stop.place.name)") {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { expanded = stop.id }
+                    withAnimation(reduceMotion ? nil : Facelift.Motion.quick) { expanded = stop.id }
                 }
                 .accessibilityIdentifier("stop.\(number).elsewhere")
             }
@@ -964,7 +964,7 @@ struct ImportCardView: View {
 
     private func remove(_ stop: MatchedStop) {
         FaceliftHaptics.answer(adds: false)
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+        withAnimation(reduceMotion ? nil : Facelift.Motion.quick) {
             if expanded == stop.id { expanded = nil }
             onRemoveStop(stop.id)
         }
@@ -1149,7 +1149,7 @@ struct SwipeToRemove<Content: View>: View {
             .scrollDisabled(!enabled)
             .onChange(of: enabled) { _, on in
                 guard !on else { return }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { scroll.scrollTo("row", anchor: .leading) }
+                withAnimation(reduceMotion ? nil : Facelift.Motion.quick) { scroll.scrollTo("row", anchor: .leading) }
             }
         }
     }

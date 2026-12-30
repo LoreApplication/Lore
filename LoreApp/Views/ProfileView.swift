@@ -465,7 +465,7 @@ struct ProfileView: View {
         #endif
         // Offline, the last known rank stays up instead of the row going away.
         let fetch = await SupabaseAPI.shared.fetchMyCityRank()
-        cityRank = cityRankAfterLoad(fetch, current: cityRank)
+        arriveCalmly { cityRank = cityRankAfterLoad(fetch, current: cityRank) }
         if case .answered(let bucket) = fetch, SupabaseAPI.shared.isLoggedIn {
             CityRankMemory(userId: SupabaseAPI.shared.userId).remember(bucket)
         }
@@ -478,7 +478,7 @@ struct ProfileView: View {
         if let shot = ProfileShotData.current { followingCount = shot.following; return }
         #endif
         if let ids = try? await SupabaseAPI.shared.fetchFollowedIds() {
-            followingCount = ids.count
+            arriveCalmly { followingCount = ids.count }
         }
     }
 

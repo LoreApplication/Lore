@@ -98,7 +98,7 @@ struct FirstRunFollowView: View {
                 FirstRunQuietButton(title: FollowRuleCopy.goOn, action: onDone)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: model.page.phase)
+        .animation(Facelift.Motion.quick, value: model.page.phase)
         .task {
             // Saved while another step was up: Back doesn't say it isn't.
             model.page.saverChanged(isWaiting: saver.isWaiting)

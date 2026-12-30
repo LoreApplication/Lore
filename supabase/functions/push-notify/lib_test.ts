@@ -24,6 +24,8 @@ import {
   nightAlert,
   nudgeAlert,
   parsePayload,
+  pushKindIsQuiet,
+  quietPushSummary,
   rankTakeAlert,
   rankTakeTargets,
   pemToDer,
@@ -842,6 +844,42 @@ Deno.test("nudgeAlert wording: dry, no names of who wasn't asked", () => {
     body: "Riley and Ben ranked it. Where does it land for you?",
   });
   assert.equal(nudgeAlert(target({ ranked_by: null })).body, "Where does it land for you?");
+});
+
+Deno.test("quiet pushes: friend-night and the digest send nothing; kept kinds still go", () => {
+  assert.equal(pushKindIsQuiet("friend_night"), true);
+  assert.equal(pushKindIsQuiet("night_digest"), true);
+  for (const kind of ["night_tag", "follow", "follow_request", "rank_take", "verdict_nudge", "report_alert", "test"] as const) {
+    assert.equal(pushKindIsQuiet(kind), false, kind);
+  }
+  assert.deepEqual(quietPushSummary(), EMPTY);
+});
+
+Deno.test("handleRequest: a quiet night insert still answers 202", async () => {
+  const { h, calls } = handlers({
+    notifyNight: () => Promise.resolve(quietPushSummary()),
+  });
+  const res = await handleRequest(post(nightInsert), h);
+  assert.equal(res.status, 202);
+  await Promise.all(calls.background);
+  assert.deepEqual(JSON.parse(calls.logs[0]), {
+    table: "nights",
+    id: NIGHT_ID,
+    ...EMPTY,
+  });
+});
+
+Deno.test("handleRequest: a quiet DIGEST still answers 202 and sends nothing", async () => {
+  const body = { type: "DIGEST", since: "2027-01-01T23:00:00Z", until: "2027-01-02T23:00:00Z" };
+  const { h, calls } = handlers({
+    notifyDigest: () => Promise.resolve(quietPushSummary()),
+  });
+  assert.equal((await handleRequest(post(body), h)).status, 202);
+  await Promise.all(calls.background);
+  assert.deepEqual(JSON.parse(calls.logs[0]), {
+    digest: { since: "2027-01-01T23:00:00.000Z", until: "2027-01-02T23:00:00.000Z" },
+    ...EMPTY,
+  });
 });
 
 Deno.test("digestAlert wording", () => {

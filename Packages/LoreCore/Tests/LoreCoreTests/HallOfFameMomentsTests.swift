@@ -140,6 +140,12 @@ final class OnThisDayTests: XCTestCase {
         }
     }
 
+    /// The note is off, so Settings doesn't promise one.
+    func testSettingsFooterPromisesNoNote() {
+        XCTAssertFalse(OnThisDay.settingsFooter.contains("one note"), OnThisDay.settingsFooter)
+        XCTAssertTrue(OnThisDay.settingsFooter.contains("no longer sends a note"), OnThisDay.settingsFooter)
+    }
+
     // MARK: Dates
 
     func testAnniversaryIsTheSameDayNextYear() {

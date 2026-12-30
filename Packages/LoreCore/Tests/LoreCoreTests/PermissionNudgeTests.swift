@@ -71,9 +71,9 @@ final class PermissionNudgeTests: XCTestCase {
 
     func testNotificationsNeedSomeoneToHearFrom() {
         let off = PermissionNudgeAnswers(notifications: .notAsked)
-        XCTAssertEqual(nudge(sam, off)?.title, "Want to know when Sam adds to this night?")
-        XCTAssertEqual(nudge(.addedPeople(["Sam", "Ava"]), off)?.title, "Want to know when Sam or Ava adds to this night?")
-        XCTAssertEqual(nudge(.addedPeople(["Sam", "Ava", "Jo"]), off)?.title, "Want to know when your friends add to this night?")
+        XCTAssertEqual(nudge(sam, off)?.title, "Want to know when Sam tags you?")
+        XCTAssertEqual(nudge(.addedPeople(["Sam", "Ava"]), off)?.title, "Want to know when Sam or Ava tags you?")
+        XCTAssertEqual(nudge(.addedPeople(["Sam", "Ava", "Jo"]), off)?.title, "Want to know when your friends tag you?")
         XCTAssertNil(nudge(.addedPeople([]), off))
     }
 
@@ -243,12 +243,18 @@ final class PermissionNudgeTests: XCTestCase {
         }
     }
 
-    /// The row only promises what the server's digest sends: photos, lines and stops.
-    func testTheNotificationRowPromisesOnlyTheDigest() {
-        for detail in [PermissionNudgeCopy.notificationsDetail, PermissionNudgeCopy.notificationsOffDetail,
-                       PermissionNudgeCopy.notificationsTitle(["Sam"])] {
-            XCTAssertFalse(detail.contains("take"), detail)
+    /// The daily "added to" push is off, so the row never says photos, lines or stops come to the lock
+    /// screen. It names what still pushes: tags and follows.
+    func testTheNotificationRowPromisesOnlyWhatStillPushes() {
+        let lines = [PermissionNudgeCopy.notificationsDetail, PermissionNudgeCopy.notificationsOffDetail]
+        for line in lines + [PermissionNudgeCopy.notificationsTitle(["Sam"]),
+                             PermissionNudgeCopy.notificationsTitle(["Sam", "Ava"]),
+                             PermissionNudgeCopy.notificationsTitle(["Sam", "Ava", "Jo"])] {
+            for gone in ["take", "one notification a day", "roundup", "adds to", "add to"] {
+                XCTAssertFalse(line.lowercased().contains(gone), line)
+            }
         }
+        for line in lines { XCTAssertTrue(line.contains("tags or follows you"), line) }
     }
 
     func testTheLogSurvivesBeingSaved() throws {

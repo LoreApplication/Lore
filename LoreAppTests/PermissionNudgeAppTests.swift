@@ -83,7 +83,7 @@ final class PermissionNudgeAppTests: XCTestCase {
                                                ask: { _ in }, store: store())
         try ScreenElements.read(AddedPeopleNudge(people: [sam], services: services)) { elements in
             let labels = ScreenElements.labels(elements)
-            XCTAssertTrue(labels.contains { $0.contains("Want to know when Sam adds to this night?") }, "\(labels)")
+            XCTAssertTrue(labels.contains { $0.contains("Want to know when Sam tags you?") }, "\(labels)")
         }
         try ScreenElements.read(AddedPeopleNudge(people: [], services: services)) { elements in
             XCTAssertNil(ScreenElements.button(PermissionNudgeCopy.notificationsButton, in: elements))

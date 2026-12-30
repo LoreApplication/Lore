@@ -341,17 +341,17 @@ public enum PermissionStepsCopy {
     public static let placesLaterSubtitle = "You'd search for each stop yourself."
 
     // 6 · The morning after. iOS's prompt comes next, so it names everything Lore sends: the morning
-    // reminder, the evening photo one, follows, tags, ranks, and friends' nights.
+    // reminder, the evening photo one, follows, tags, and ranks.
     // It used to say "One a day, at most", which friends' nights break.
     public static let notifyTitle = "The morning"
     public static let notifyTitleEmphasis = "after."
-    public static let notifySubtitle = "Reminders, friends' nights, and when someone follows or tags you or ranks your night. Turn them off any time."
+    public static let notifySubtitle = "Reminders, and when someone follows or tags you or ranks your night. Turn them off any time."
     public static let notifyTime = "11:00"
-    /// The preview shows what Lore really sends: the morning reminder, and a friend's night as
+    /// The preview shows what Lore really sends: the morning reminder, and a tag as
     /// `push-notify` words it (their username).
     public static let pushTitle = LastNightReminderCopy.title
     public static let pushBody = LastNightReminderCopy.body
-    public static let pushAlso = "sam logged a night"
+    public static let pushAlso = "sam tagged you in a night"
     public static let notifyAction = "Continue"
     public static let notifyOnTitle = "You're set."
     /// The reminder is set when Lore is used that night (`lastNightReminderDate`). One line: the preview is right under it.

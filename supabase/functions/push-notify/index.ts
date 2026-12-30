@@ -1,6 +1,7 @@
-// push-notify: turns a new night, a new friend tag, a follow, or a verdict nudge into push notifications,
-// sends the daily shared-night digest, and tells the accounts that look after reports that one is
-// waiting (docs/report-block.md, "Get told when a report arrives").
+// push-notify: turns a tag, a follow, a rank ask, or a verdict nudge into push notifications,
+// and tells the accounts that look after reports that one is waiting
+// (docs/report-block.md, "Get told when a report arrives"). A logged night and the
+// nightly digest stay in the app: those two calls answer and send nothing.
 //
 // DEPLOYED to uuvmkntzriiwnrqbjdtg on 2026-12-08 (version 1, JWT verification off).
 // This copy is AHEAD of version 1 (the logic moved to lib.ts, with tests in
@@ -45,6 +46,8 @@ import {
   mintProviderToken,
   nightAlert,
   nudgeAlert,
+  pushKindIsQuiet,
+  quietPushSummary,
   ProviderTokenCache,
   rankTakeAlert,
   rankTakeTargets,
@@ -95,9 +98,11 @@ Deno.serve((req) =>
 
 // --- The two notifications ---
 
-// An author's nights past 5 in an hour or 10 in a day come back with no targets
-// (supabase/migrations/20261222140000_rate_limits_and_scaling.sql), so nothing is sent.
+// Friend-night pushes are off: a logged night shows in the feed. The webhook
+// still answers, so 1.0 and the nights trigger keep working. Undo by sending
+// again (and restoring push_targets_for_night).
 async function notifyNight(nightId: string): Promise<Summary> {
+  if (pushKindIsQuiet("friend_night")) return quietPushSummary();
   await new Promise((resolve) => setTimeout(resolve, TAG_GRACE_MS));
   const targets = await targetsFrom("push_targets_for_night", { p_night_id: nightId });
   return send(targets, "friend_night", nightAlert);
@@ -134,9 +139,10 @@ async function notifyRankTake(takeId: string): Promise<Summary> {
   return send(rankTakeTargets(targets), "rank_take", rankTakeAlert);
 }
 
-// One push per person per day for everything others added to nights they were on
-// (supabase/migrations/20261213210000_shared_night_contributions.sql, section 7).
+// The nightly "added to" digest is off: contributions show in Activity.
+// DIGEST calls still answer, so a leftover cron job stays harmless.
 async function notifyDigest(since: string, until: string): Promise<Summary> {
+  if (pushKindIsQuiet("night_digest")) return quietPushSummary();
   const targets = await targetsFrom("push_targets_for_shared_night_digest", {
     p_since: since,
     p_until: until,

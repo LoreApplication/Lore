@@ -260,18 +260,19 @@ public enum PermissionNudgeCopy {
             : "Your iPhone asks next. You can say no."
     }
 
-    // What the server sends the night's owner today: one digest a day of the photos, lines and stops
-    // others added (`push_targets_for_shared_night_digest`). A gut take alone sends nothing.
-    public static let notificationsDetail = "If they add a photo, a line or a stop, you get one notification a day."
+    // What people add to a night stays in Activity: the daily "added to" push is off
+    // (`push_targets_for_shared_night_digest` returns nobody). So the row promises tags and follows,
+    // which do push.
+    public static let notificationsDetail = "You'd hear when someone tags or follows you. What they add here is in Activity."
     public static let notificationsButton = "Continue"
-    public static let notificationsOffDetail = "Notifications are off for Lore. Turn them on in Settings and photos, lines and stops they add come in one daily roundup."
+    public static let notificationsOffDetail = "Notifications are off for Lore. Turn them on in Settings to hear when someone tags or follows you."
 
-    /// "Want to know when Sam adds to this night?"
+    /// "Want to know when Sam tags you?"
     public static func notificationsTitle(_ names: [String]) -> String {
         switch names.count {
-        case 1: return "Want to know when \(names[0]) adds to this night?"
-        case 2: return "Want to know when \(names[0]) or \(names[1]) adds to this night?"
-        default: return "Want to know when your friends add to this night?"
+        case 1: return "Want to know when \(names[0]) tags you?"
+        case 2: return "Want to know when \(names[0]) or \(names[1]) tags you?"
+        default: return "Want to know when your friends tag you?"
         }
     }
 

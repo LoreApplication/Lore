@@ -190,16 +190,16 @@ create function pg_temp.push(i int) returns int language sql volatile as
   $$select count(*)::int from public.push_targets_for_night(pg_temp.n(i))$$;
 set local role service_role;
 select is(pg_temp.push(100), 0, '2: a private night goes to nobody');
-select is(array(select pg_temp.push(i) from generate_series(101, 105) i), array[2, 2, 2, 2, 2],
-          '2: five nights in an hour go to both followers (the private one used no place)');
+select is(array(select pg_temp.push(i) from generate_series(101, 105) i), array[0, 0, 0, 0, 0],
+          '2: five public nights send no friend-night push');
 select is(pg_temp.push(106), 0, '2: the sixth goes to nobody');
-select is(pg_temp.push(103), 2, '2: asking again about one that went out gets the same answer (push-notify''s pages)');
+select is(pg_temp.push(103), 0, '2: asking again still sends no friend-night push');
 select is((select count(*)::int from public.push_targets_for_night(pg_temp.n(1))), 0, '2: a night nobody has a phone for');
 reset role;
 select is((select count(*)::int from lore_private.night_push_log where author_id = pg_temp.u(4)), 0, '2: uses no place');
 -- Deleting and adding the same night again.
 delete from public.nights where id = pg_temp.n(105);
-select is((select count(*)::int from lore_private.night_push_log where author_id = pg_temp.u(1)), 5, '2: a deleted night keeps its place');
+select is((select count(*)::int from lore_private.night_push_log where author_id = pg_temp.u(1)), 0, '2: a quiet friend-night ask writes no log');
 insert into public.nights (id, user_id, title, person, date) values (pg_temp.n(105), pg_temp.u(1), 'Push 105', '', pg_temp.day(1));
 select is(pg_temp.push(105), 0, '2: so adding it again under the same id sends nothing');
 update public.nights set id = pg_temp.n(130) where id = pg_temp.n(101);
@@ -207,15 +207,15 @@ insert into public.nights (id, user_id, title, person, date) values (pg_temp.n(1
 select is(pg_temp.push(101), 0, '2: nor does moving a night to a new id and reusing the old one');
 -- Someone else's nights.
 insert into public.follows (follower_id, following_id) values (pg_temp.u(2), pg_temp.u(4));
-select is(pg_temp.push(2), 1, '2: another author isn''t held back');
+select is(pg_temp.push(2), 0, '2: another author also sends no friend-night push');
 -- Later that day, then the next.
 update lore_private.night_push_log set pushed_at = now() - interval '61 minutes' where author_id = pg_temp.u(1);
-select is(array(select pg_temp.push(i) from generate_series(106, 110) i), array[2, 2, 2, 2, 2], '2: an hour later there are five more');
+select is(array(select pg_temp.push(i) from generate_series(106, 110) i), array[0, 0, 0, 0, 0], '2: an hour later still no friend-night push');
 update lore_private.night_push_log set pushed_at = now() - interval '2 hours' where author_id = pg_temp.u(1);
 select is(pg_temp.push(111), 0, '2: ten in a day is the most');
 update lore_private.night_push_log set pushed_at = now() - interval '49 hours' where author_id = pg_temp.u(1);
-select is(pg_temp.push(111), 2, '2: the next day it goes out again');
-select is((select count(*)::int from lore_private.night_push_log where author_id = pg_temp.u(1)), 1, '2: and the old rows are gone');
+select is(pg_temp.push(111), 0, '2: the next day still sends no friend-night push');
+select is((select count(*)::int from lore_private.night_push_log where author_id = pg_temp.u(1)), 0, '2: and no night push log is written');
 select ok(has_function_privilege('service_role', 'public.push_targets_for_night(uuid)', 'execute')
           and not has_function_privilege('authenticated', 'public.push_targets_for_night(uuid)', 'execute')
           and not has_function_privilege('anon', 'public.push_targets_for_night(uuid)', 'execute'), '2: only push-notify can ask');

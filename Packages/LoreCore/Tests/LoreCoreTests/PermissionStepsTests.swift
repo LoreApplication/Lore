@@ -225,7 +225,7 @@ final class PermissionStepsTests: XCTestCase {
     func testEachStepSaysWhyAndWhatDoesNotHappen() {
         XCTAssertEqual(PermissionStepsCopy.peopleSubtitle, "See which friends are already here. Nobody gets a message.")
         XCTAssertEqual(PermissionStepsCopy.notifySubtitle,
-                       "Reminders, friends' nights, and when someone follows or tags you or ranks your night. Turn them off any time.")
+                       "Reminders, and when someone follows or tags you or ranks your night. Turn them off any time.")
         XCTAssertEqual(PermissionStepsCopy.asksNext, "Your iPhone asks next. You can say no.")
         for line in [PermissionStepsCopy.peopleSubtitle, PermissionStepsCopy.placesSubtitle] {
             XCTAssertLessThanOrEqual(line.count, 80, line)
@@ -257,12 +257,12 @@ final class PermissionStepsTests: XCTestCase {
     }
 
     /// The page before iOS's notifications prompt names what Lore sends. It promised "One a day, at most"
-    /// and "That's it", while `push-notify` sends one for every night a friend logs.
+    /// and "That's it". A friend logging a night no longer pushes.
     func testTheNotificationsPageDoesNotPromiseLessThanItSends() {
         let page = [PermissionStepsCopy.notifyTitle, PermissionStepsCopy.notifyTitleEmphasis,
                     PermissionStepsCopy.notifySubtitle].joined(separator: " ").lowercased()
         for promise in ["one a day", "at most", "that's it", "one push"] { XCTAssertFalse(page.contains(promise), promise) }
-        XCTAssertTrue(page.contains("friends' nights"))
+        XCTAssertFalse(page.contains("friends' nights"))
         XCTAssertTrue(page.contains("reminder"))
         XCTAssertTrue(page.contains("follow"))
         XCTAssertTrue(page.contains("tag"))
@@ -273,13 +273,15 @@ final class PermissionStepsTests: XCTestCase {
     func testThePreviewIsWhatLoreSends() throws {
         XCTAssertEqual(PermissionStepsCopy.pushTitle, LastNightReminderCopy.title)
         XCTAssertEqual(PermissionStepsCopy.pushBody, LastNightReminderCopy.body)
-        XCTAssertEqual(PermissionStepsCopy.pushAlso, "sam logged a night")
+        XCTAssertEqual(PermissionStepsCopy.pushAlso, "sam tagged you in a night")
         var root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
         for _ in 0..<5 { root.deleteLastPathComponent() }
         let push = try String(contentsOf: root.appendingPathComponent("supabase/functions/push-notify/lib.ts"), encoding: .utf8)
-        XCTAssertTrue(push.contains("${who(t)} logged a night"))
+        XCTAssertTrue(push.contains("${who(t)} tagged you in a night"))
+        XCTAssertFalse(PermissionStepsCopy.pushAlso.contains("logged a night"))
         // The preview is right under it on the page: one line of 44 letters.
         XCTAssertLessThanOrEqual(PermissionStepsCopy.notifyOnSubtitle.count, 44)
+        XCTAssertLessThanOrEqual(PermissionStepsCopy.pushAlso.count, 44)
     }
 
     /// App Review 5.1.1(ii): the text on iOS's prompt says what the data is for. Always says it works

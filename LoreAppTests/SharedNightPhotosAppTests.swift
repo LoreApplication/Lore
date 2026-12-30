@@ -181,6 +181,76 @@ final class SharedNightPhotosAppTests: XCTestCase {
         XCTAssertEqual(nights.map(NYEPackLoader.photos(of:)), [[signed(ava, copy, "mine")], [signed(sam, original, "a")]])
     }
 
+    // MARK: Explore reads what the feed didn't bring
+
+    private func route(_ id: String, _ kind: ExploreRouteKind = .friend) -> ExploreRoute {
+        ExploreRoute(id: id, kind: kind, nightId: id, title: "WV Holiday Bar Crawl", stops: [])
+    }
+
+    private var nightReads: Int { StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }.count }
+
+    func testExploreLoadsANightTheFeedNeverDid() async {
+        let night = row(original, by: sam, photos: ["a"])
+        serve(page: [night], sides: [night])
+        let explore = ExplorePhotoIndex()
+        await explore.load([route(original)])
+        XCTAssertEqual(explore.photos[original], [signed(sam, original, "a")])
+    }
+
+    /// Joined without adding any: the others' photos. The same for an original with none of its own,
+    /// which the feed's empty card must not take away again.
+    func testExploreShowsTheOthersPhotosOnANightWithNoneOfItsOwn() async {
+        let joined = row(copy, by: ava, from: original)
+        serve(page: [joined], sides: [row(original, by: sam, photos: ["a"]), joined])
+        let explore = ExplorePhotoIndex()
+        await explore.load([route(copy)])
+        XCTAssertEqual(explore.photos[copy], [signed(sam, original, "a")])
+
+        let empty = FeedPost(id: copy, who: "ava", initials: "A", when: "2h", title: "Out", person: "", score: 8,
+                             stops: [], rankContext: "", comments: 0)
+        explore.record([empty])
+        XCTAssertEqual(explore.photos[copy], [signed(sam, original, "a")])
+        explore.removePhotos(addedBy: [sam])
+        XCTAssertNil(explore.cover(nightId: copy))
+    }
+
+    func testExploreNeverShowsABlockedPhotographers() async {
+        UserDefaults.standard.set([sam], forKey: "sb.blocked")
+        let joined = row(copy, by: ava, from: original)
+        serve(page: [joined], sides: [row(original, by: sam, photos: ["a"]), joined])
+        let explore = ExplorePhotoIndex()
+        await explore.load([route(copy)])
+        XCTAssertNil(explore.cover(nightId: copy))
+    }
+
+    /// With photos or without, a night is asked about once until you sign out. Lore's own picks never.
+    func testExploreAsksOncePerNight() async {
+        let night = row(original, by: sam)
+        serve(page: [night], sides: [night])
+        let explore = ExplorePhotoIndex()
+        await explore.load([route(original), route(original), route(copy, .pick)])
+        let reads = nightReads
+        XCTAssertNil(explore.cover(nightId: original))
+        await explore.load([route(original)])
+        XCTAssertEqual(nightReads, reads)
+        explore.clear()
+        await explore.load([route(original)])
+        XCTAssertGreaterThan(nightReads, reads)
+    }
+
+    func testAFailedReadKeepsExploresLookAndIsTriedNextTime() async {
+        StubNetwork.start { _ in (500, "{}") }
+        let explore = ExplorePhotoIndex()
+        await explore.load([route(original)])
+        XCTAssertTrue(explore.photos.isEmpty)
+        XCTAssertEqual(nightReads, 1, "not again on its own")
+
+        let night = row(original, by: sam, photos: ["a"])
+        serve(page: [night], sides: [night])
+        await explore.load([route(original)])
+        XCTAssertEqual(explore.photos[original], [signed(sam, original, "a")])
+    }
+
     // MARK: A night's own page
 
     /// Your original has photos, or none: opened on its own page, it shows its copies' too.

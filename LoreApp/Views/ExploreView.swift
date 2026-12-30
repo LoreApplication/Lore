@@ -103,7 +103,7 @@ struct ExploreView: View {
     @ObservedObject private var blocks = BlockList.shared
     /// Whether your own nights are private, for "Try this night" on a night of yours.
     @ObservedObject private var ownVisibility = OwnNightVisibility.shared
-    /// The photos the feed already loaded, for the cards' photo counts.
+    /// The nights' photos, for the cards' pictures and photo counts.
     @ObservedObject private var photoIndex = ExplorePhotoIndex.shared
     /// The map was sent to a place (not an area or a night): a load landing leaves it there.
     @State private var atPlace = false
@@ -220,6 +220,12 @@ struct ExploreView: View {
         // Room around the area, so a tap near its edge doesn't close it.
         return ExploreMapFocus(areaId: focusArea?.id, center: middle,
                                radiusMeters: max(h?.radiusMeters ?? 0, reach) + 500, venues: venues)
+    }
+
+    /// The nights on screen, once the server's are in. Nil: nothing to read yet (and screenshots).
+    private var photoKey: [String]? {
+        guard !skipsLoad, explore.hasLoaded, !explore.loading else { return nil }
+        return lists.allIds + [selectedId ?? ""]
     }
 
     /// Where the first load stands. Screenshots hand their nights in, so they're loaded.
@@ -469,6 +475,11 @@ struct ExploreView: View {
                                     openPlan: $weekOpenPlan, onBack: { closeWeekDraft() }))
         .task { if LaunchFlags.weekRhythm && !skipsLoad { await weekPlans.refresh() } }
         .task { if LaunchFlags.weekRhythm && !skipsLoad { await weekSaved.refresh() } }
+        // The photos the feed didn't bring, once the nights are on screen.
+        .task(id: photoKey) {
+            guard photoKey != nil else { return }
+            await photoIndex.load(lists.browse + lists.people + allRoutes)
+        }
         // Saving there changes the same Want to try as the bookmark here.
         .sheet(item: $placePage, onDismiss: { if !skipsLoad { Task { await weekSaved.refresh() } } }) { place in
             PlaceSheet(place: place, model: model,

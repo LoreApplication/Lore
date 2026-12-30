@@ -92,7 +92,7 @@ final class MotionPassAppTests: XCTestCase {
         XCTAssertEqual(plays { FaceliftHaptics.play(.open) }, ["open"])
         XCTAssertEqual(plays { FaceliftHaptics.success() }, ["saved"])
         XCTAssertEqual(plays { FaceliftHaptics.error() }, ["failed"])
-        XCTAssertEqual(plays { LNHaptics.selection() }, ["tab"])
+        XCTAssertEqual(plays { LNHaptics.selection() }, ["selection"], "as every other picker")
         XCTAssertEqual(plays { LNHaptics.play(.soft) }.count, 1)
         XCTAssertEqual(plays { LNHaptics.play(RevealTier.great.haptics) }.count, 1, "a pattern is one haptic")
     }

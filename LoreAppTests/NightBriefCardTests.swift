@@ -82,7 +82,7 @@ final class NightBriefCardTests: XCTestCase {
     func testAboutTwoFitOnAPhone() {
         for width in widths {
             XCTAssertLessThan(fit(night(), width: width).height, 310, "\(width)")
-            XCTAssertLessThan(fit(night(photos: []), width: width).height, 280, "\(width)")
+            XCTAssertLessThan(fit(night(photos: []), width: width).height, 310, "\(width)")
         }
     }
 

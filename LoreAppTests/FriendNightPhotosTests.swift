@@ -241,7 +241,9 @@ final class FriendNightPhotosTests: XCTestCase {
         store.retry(night)
         await settle(store) { store.items.isEmpty }
         XCTAssertEqual(sent.dropFirst().map(\.isRetry), [true, true])
-        XCTAssertEqual(sent[0].id, sent[1].id)
+        // Whichever was on the phone first went first, so either order is right.
+        XCTAssertEqual(Set(sent.dropFirst().map(\.id)).count, 2)
+        XCTAssertTrue(sent.dropFirst().contains { $0.id == sent[0].id }, "the same photo again")
     }
 
     /// Left out after a try whose answer never came: it may be on the night, so it's taken off.

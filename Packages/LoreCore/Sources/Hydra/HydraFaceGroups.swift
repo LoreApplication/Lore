@@ -2,16 +2,15 @@ import Foundation
 
 // MARK: - The same face in a stop's photos
 //
-// Groups the faces in one stop's photos by how alike they look, so the app could say "these people
-// were in your photos" when asking who was there. It never says who: a group is a number, a few
-// photos, and a face to show. The person picks the friend.
+// Groups the faces in one stop's photos by how alike they look. It never says who: a group is a
+// number and a few photos.
 //
-// Everything stays on the phone and in memory. The app's Vision calls (FaceGrouper.swift) make a
-// print per face, this groups them, and the prints are gone when the screen is. Nothing here can be
-// written to disk: `FacePrint` is deliberately not Codable.
+// Nothing uses it: the app only counts faces (`HydraFaceCount`), and Deepvision's harness stopped
+// grouping them in V6. `HydraFaceReader` makes a print per face, this groups them, all in memory.
+// Nothing here can be written to disk: `HydraFacePrint` is deliberately not Codable.
 
 /// A face found in a photo, as numbers that are close for faces that look alike.
-public struct FacePrint: Equatable, Sendable {
+public struct HydraFacePrint: Equatable, Sendable {
     /// Which face this is (made up for this run, not an identity).
     public let id: String
     public let photoId: String
@@ -25,14 +24,14 @@ public struct FacePrint: Equatable, Sendable {
 }
 
 /// One person's faces across a stop's photos.
-public struct FaceGroup: Equatable, Sendable {
+public struct HydraFaceGroup: Equatable, Sendable {
     /// In the order they were given. The first is the one to show.
     public let faceIds: [String]
     /// The photos they're in, in order, each once.
     public let photoIds: [String]
 }
 
-public enum FaceGroupSuggest {
+public enum HydraFaceGroups {
     /// Faces further apart than this (0 the same, 2 opposite) are different people. Set on the
     /// cautious side: one person split in two is a smaller mistake than two people made one.
     public static let maxDistance = 0.6
@@ -42,7 +41,7 @@ public enum FaceGroupSuggest {
     /// The faces grouped by person, the one in the most photos first. Two faces in the same photo
     /// are never the same person. Each pass joins the two groups closest on average, until none are
     /// within `maxDistance`.
-    public static func groups(_ prints: [FacePrint], maxDistance: Double = FaceGroupSuggest.maxDistance) -> [FaceGroup] {
+    public static func groups(_ prints: [HydraFacePrint], maxDistance: Double = HydraFaceGroups.maxDistance) -> [HydraFaceGroup] {
         let faces = prints.filter { length($0.vector) > 0 }.prefix(maxFaces).map { ($0, unit($0.vector)) }
         let distances = faces.map { a in faces.map { b in distance(a.1, b.1) } }
         var groups = faces.indices.map { [$0] }
@@ -65,7 +64,7 @@ public enum FaceGroupSuggest {
             let sorted = members.sorted()
             var seen = Set<String>()
             return (first: sorted[0],
-                    group: FaceGroup(faceIds: sorted.map { faces[$0].0.id },
+                    group: HydraFaceGroup(faceIds: sorted.map { faces[$0].0.id },
                                      photoIds: sorted.map { faces[$0].0.photoId }.filter { seen.insert($0).inserted }))
         }
         .sorted { ($1.group.photoIds.count, $0.first) < ($0.group.photoIds.count, $1.first) }
@@ -74,7 +73,7 @@ public enum FaceGroupSuggest {
 
     /// The people worth asking about: in at least two of the stop's photos. Someone in just one may
     /// have been walking by. One of them may be the person whose phone it is.
-    public static func companions(_ prints: [FacePrint], maxDistance: Double = FaceGroupSuggest.maxDistance) -> [FaceGroup] {
+    public static func companions(_ prints: [HydraFacePrint], maxDistance: Double = HydraFaceGroups.maxDistance) -> [HydraFaceGroup] {
         groups(prints, maxDistance: maxDistance).filter { $0.photoIds.count >= 2 }
     }
 

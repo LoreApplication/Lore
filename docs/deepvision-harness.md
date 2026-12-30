@@ -32,7 +32,7 @@ ImageIO, when it was taken, latitude and longitude, how accurate the fix was (ho
 altitude and how fast the phone was going; for a clip, with AVFoundation, the QuickTime creation
 date and location (the ISO 6709 text, with altitude) and its accuracy. A clip counts like a photo:
 eight frames are pulled out across it, and its two sharpest are read for words and looked at for
-the scene (the sharpest stands in for faces). A Live Photo copied off a phone is a photo and a
+the scene. A Live Photo copied off a phone is a photo and a
 short clip with one name (`IMG_4021.HEIC` and `IMG_4021.MOV`, 6 seconds at most): the clip is the
 same moment, so it isn't counted as media of its own, and its sharpest frames are read with the
 photo. A file with no time can't say when it was, so it's left out, and the report lists it with

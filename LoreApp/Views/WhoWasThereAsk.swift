@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 import LoreCore
-import DeepvisionVision
+import Hydra
 
 /// E1 (Noah, Dec 17; on every night since Dec 23): one quiet row on a night of yours, on its card in
 /// Nights, on its page and on Edit night: "Who was there? · Add people", or "Anyone else? · Add
@@ -71,7 +71,7 @@ struct WhoWasThereAskRow: View {
 // MARK: - Faces in the night's photos
 
 /// Whether a night's photos have at least two faces in them, looked for on the phone with Apple's Vision
-/// (`DeepvisionFaceCount`: a count, never who). Nothing is kept, logged or sent.
+/// (Hydra V2, `HydraFaceCount`: a count, never who). Nothing is kept, logged or sent.
 struct NightFaceFinder: Sendable {
     /// How many faces are in one photo. Throws when the phone can't look.
     var count: @Sendable (UIImage) throws -> Int = NightFaceFinder.vision
@@ -95,7 +95,7 @@ struct NightFaceFinder: Sendable {
 
     @Sendable static func vision(_ photo: UIImage) throws -> Int {
         guard let picture = photo.cgImage else { return 0 }
-        return try DeepvisionFaceCount.faces(in: picture, orientation: .init(photo.imageOrientation))
+        return try HydraFaceCount.faces(in: picture, orientation: .init(photo.imageOrientation))
     }
 }
 

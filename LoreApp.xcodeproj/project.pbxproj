@@ -201,6 +201,7 @@
 		3EE4A0010000000000000003 /* WeekRhythmShots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EE4A0020000000000000003 /* WeekRhythmShots.swift */; };
 		5A7E0001000000000000A001 /* WhatsNewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E0002000000000000A001 /* WhatsNewView.swift */; };
 		4F1C9A2E6B7D4E0C8A3B5D24 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4F1C9A2E6B7D4E0C8A3B5D22 /* LoreCore */; };
+		4D7A00000000000000000002 /* Hydra in Frameworks */ = {isa = PBXBuildFile; productRef = 4D7A00000000000000000001 /* Hydra */; };
 		4F1C9A2E6B7D4E0C8A3B5D25 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4F1C9A2E6B7D4E0C8A3B5D23 /* LoreCore */; };
 		FACE11F7000000000000B001 /* FaceliftTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A001 /* FaceliftTheme.swift */; };
 		FACE11F7000000000000B002 /* FaceliftHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A002 /* FaceliftHaptics.swift */; };
@@ -592,6 +593,7 @@
 			files = (
 				CD2E67E52FF1DA47004A59CE /* MapKit.framework in Frameworks */,
 				4F1C9A2E6B7D4E0C8A3B5D24 /* LoreCore in Frameworks */,
+				4D7A00000000000000000002 /* Hydra in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -949,6 +951,7 @@
 			name = LoreApp;
 			packageProductDependencies = (
 				4F1C9A2E6B7D4E0C8A3B5D22 /* LoreCore */,
+				4D7A00000000000000000001 /* Hydra */,
 			);
 			productName = LoreApp;
 			productReference = E42A1AE622D145AE9290B833 /* LoreApp.app */;
@@ -1925,6 +1928,10 @@
 		31D6E7000000000000000007 /* LoreCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LoreCore;
+		};
+		4D7A00000000000000000001 /* Hydra */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Hydra;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

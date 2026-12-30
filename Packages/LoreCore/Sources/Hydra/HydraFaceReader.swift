@@ -1,28 +1,28 @@
 import CoreGraphics
 import Foundation
 import ImageIO
-import LoreCore
 import Vision
 
-// MARK: - Deepvision's eyes: faces
+// MARK: - Alike faces across photos (nothing uses this)
 //
 // Finds the faces in one photo and makes a print of each (numbers that are close for faces that
-// look alike), on the device, so `FaceGroupSuggest` can tell "the same two people are in these
-// photos". It never says who anyone is. The prints go back to the caller in memory; `FacePrint`
+// look alike), on the device, so `HydraFaceGroups` can tell "the same two people are in these
+// photos". It never says who anyone is. The prints go back to the caller in memory; `HydraFacePrint`
 // can't be saved.
+//
+// Only Deepvision's harness on a Mac ever called it, and it doesn't since Deepvision V6. The app only
+// counts (`HydraFaceCount`), and `HydraBoundaryTests` fails if it starts to use this.
 //
 // Apple's Vision has no public "is this the same person" call. So each face is cut out of the
 // photo and given Vision's general picture print. That's good at "these two cut-outs look alike"
 // and weaker than a real face match: lighting and angle can split one person in two. It's why the
-// result is only ever a count ("2 people in two or more photos") that nudges a suggestion.
+// result is only ever a count ("2 people in two or more photos").
 
-public enum DeepvisionFaceReader {
+public enum HydraFaceReader {
     /// The long side photos are shrunk to before faces are looked for.
     public static let longSide = 1280
     /// The most faces printed per photo. A crowd shot isn't who you were with.
     public static let maxFacesPerPhoto = 6
-    /// A face smaller than this share of the photo's height is someone in the background.
-    public static let minFaceHeight = 0.06
     /// How much of the photo around the face is kept in its cut-out, as a share of the face's
     /// size on each side: hair and the edge of the head help tell people apart.
     public static let margin = 0.15
@@ -34,7 +34,7 @@ public enum DeepvisionFaceReader {
     /// A print of each face in `image`, the biggest first. Empty when there are none. Throws when
     /// Vision can't look for faces here at all.
     public static func prints(in image: CGImage, photoId: String,
-                              orientation: CGImagePropertyOrientation = .up) throws -> [FacePrint] {
+                              orientation: CGImagePropertyOrientation = .up) throws -> [HydraFacePrint] {
         let find = VNDetectFaceRectanglesRequest()
         do {
             try VNImageRequestHandler(cgImage: image, orientation: orientation).perform([find])
@@ -42,11 +42,11 @@ public enum DeepvisionFaceReader {
             throw FaceError.unavailable(error.localizedDescription)
         }
         let faces = (find.results ?? [])
-            .filter { Double($0.boundingBox.height) >= minFaceHeight }
+            .filter { Double($0.boundingBox.height) >= HydraFaceCount.minFaceHeight }
             .sorted { $0.boundingBox.width * $0.boundingBox.height > $1.boundingBox.width * $1.boundingBox.height }
             .prefix(maxFacesPerPhoto)
 
-        var out: [FacePrint] = []
+        var out: [HydraFacePrint] = []
         for (i, face) in faces.enumerated() {
             guard let cut = cutOut(face.boundingBox, of: image, orientation: orientation) else { continue }
             let request = VNGenerateImageFeaturePrintRequest()
@@ -56,7 +56,7 @@ public enum DeepvisionFaceReader {
                 throw FaceError.unavailable(error.localizedDescription)
             }
             guard let vector = (request.results?.first).flatMap(floats), !vector.isEmpty else { continue }
-            out.append(FacePrint(id: "\(photoId)#\(i)", photoId: photoId, vector: vector))
+            out.append(HydraFacePrint(id: "\(photoId)#\(i)", photoId: photoId, vector: vector))
         }
         return out
     }
@@ -64,8 +64,7 @@ public enum DeepvisionFaceReader {
     /// The part of `image` a face is in. Vision's box is a share of the upright picture, measured
     /// from the bottom left; a picture that's stored upright cuts straight across.
     private static func cutOut(_ box: CGRect, of image: CGImage, orientation: CGImagePropertyOrientation) -> CGImage? {
-        // Only upright pictures are cut: every caller hands one over (`DeepvisionImage.load`
-        // turns them, and the app asks the photo library for one).
+        // Only upright pictures are cut: a caller turns the others first.
         guard orientation == .up else { return nil }
         let width = Double(image.width), height = Double(image.height)
         let grown = box.insetBy(dx: -box.width * margin, dy: -box.height * margin)

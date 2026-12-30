@@ -16,28 +16,6 @@ struct FaceOffSide {
     let identifier: String
 }
 
-/// What was tapped on the stage.
-enum FaceOffAnswer: Equatable {
-    case pick(rightWon: Bool), tooTough, skip
-
-    /// The same answer about the new place, which is on the right in tonight's showdown and on the left
-    /// against your history.
-    func forRanker(newIsRight: Bool) -> LogRanker.Answer {
-        switch self {
-        case .pick(let rightWon): return .choose(newIsBetter: rightWon == newIsRight)
-        case .tooTough: return .tooTough
-        case .skip: return .skip
-        }
-    }
-}
-
-/// The ranks an answer settles ("#2"), by card. Empty while there's more to ask.
-struct FaceOffLanding: Equatable {
-    var left: String? = nil
-    var right: String? = nil
-    var isEmpty: Bool { left == nil && right == nil }
-}
-
 struct FaceOffStage<Header: View>: View {
     let left: FaceOffSide
     let right: FaceOffSide
@@ -49,14 +27,11 @@ struct FaceOffStage<Header: View>: View {
     let onUndo: () -> Void
     /// Screenshots show the tapped state, and stay on it.
     var initialWinnerIsRight: Bool? = nil
-    /// The ranks an answer settles: each shows on its card as the cards slide off to the next place.
-    var landing: (FaceOffAnswer) -> FaceOffLanding = { _ in FaceOffLanding() }
     @ViewBuilder let header: Header
-    /// The answer being shown, before it goes in.
-    @State private var answer: FaceOffAnswer? = nil
-    @State private var landed = FaceOffLanding()
-    /// The cards are on their way off.
-    @State private var leaving = false
+    /// The pick being shown, before it goes in.
+    @State private var winnerIsRight: Bool? = nil
+    /// Drops the second tap of a double tap on where the last place landed.
+    @State private var tapGate = AnswerTapGate()
     /// The cards have slid in from their sides (`FaceOffMotion`).
     @State private var entered = false
     /// The winner is at its peak (1.06), before it settles at 1.03.
@@ -66,12 +41,6 @@ struct FaceOffStage<Header: View>: View {
 
     private var stacked: Bool { typeSize.isAccessibilitySize }
     private var holdsStill: Bool { initialWinnerIsRight != nil }
-    private var winnerIsRight: Bool? {
-        if case .pick(let rightWon) = answer { return rightWon }
-        return nil
-    }
-    /// Low Power Mode holds still too.
-    private var slidesOff: Bool { !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -89,14 +58,12 @@ struct FaceOffStage<Header: View>: View {
             if !stacked { actions.padding(.horizontal, LN.edge).padding(.top, 8).padding(.bottom, 12) }
         }
         .onAppear {
-            if answer == nil, let won = initialWinnerIsRight {
-                answer = .pick(rightWon: won)
-                landed = landing(.pick(rightWon: won))
-            }
+            if winnerIsRight == nil { winnerIsRight = initialWinnerIsRight }
             entered = true
+            tapGate.shown(at: ProcessInfo.processInfo.systemUptime)
         }
-        .modifier(FaceOffAnswerTask(answer: answer, active: !holdsStill, landed: !landed.isEmpty,
-                                    reduceMotion: reduceMotion, swells: $swells, leaving: $leaving, onDone: send))
+        .modifier(FaceOffAnswerTask(winnerIsRight: winnerIsRight, active: !holdsStill,
+                                    reduceMotion: reduceMotion, swells: $swells, onDone: onPick))
     }
 
     private func page(photoHeight: CGFloat) -> some View {
@@ -108,7 +75,6 @@ struct FaceOffStage<Header: View>: View {
                     card(left, isRight: false, photoHeight: 120)
                     card(right, isRight: true, photoHeight: 120)
                 }
-                .modifier(FaceOffLeave(leaving: leaving, slides: slidesOff))
                 actions.padding(.top, Theme.spaceLG)
             } else {
                 HStack(alignment: .top, spacing: 14) {
@@ -118,10 +84,9 @@ struct FaceOffStage<Header: View>: View {
                 // Both take the taller card's height, however long a name or a list of stops is.
                 .fixedSize(horizontal: false, vertical: true)
                 .overlay(alignment: .top) {
-                    VsDisc(landed: entered, answered: answer != nil, holdsStill: holdsStill)
+                    VsDisc(landed: entered, answered: winnerIsRight != nil, holdsStill: holdsStill)
                         .padding(.top, (photoHeight - VsDisc.size) / 2)
                 }
-                .modifier(FaceOffLeave(leaving: leaving, slides: slidesOff))
             }
             Spacer(minLength: Theme.spaceXL)
         }
@@ -129,11 +94,9 @@ struct FaceOffStage<Header: View>: View {
 
     private func card(_ side: FaceOffSide, isRight: Bool, photoHeight: CGFloat) -> some View {
         let won = winnerIsRight == isRight
-        let rank = isRight ? landed.right : landed.left
-        // A card with its rank on it isn't dimmed: the rank is what to read.
-        let lost = winnerIsRight != nil && !won && rank == nil
+        let lost = winnerIsRight != nil && !won
         return Button(action: { pick(isRight) }) {
-            LNFaceOffCard(card: side.card, tag: side.tag, rank: rank, won: won, lost: lost, compact: stacked,
+            LNFaceOffCard(card: side.card, tag: side.tag, won: won, lost: lost, compact: stacked,
                           photoHeight: photoHeight, fillsHeight: !stacked)
                 .modifier(FaceOffOutcome(isRight: isRight, won: won, lost: lost, swells: swells, flat: stacked,
                                          reduceMotion: reduceMotion))
@@ -153,11 +116,10 @@ struct FaceOffStage<Header: View>: View {
     /// Too tough and Skip; once a card wins, "Employees Only takes it" in their place.
     private var actions: some View {
         ZStack {
-            RankQuietActions(pillStyle: true, canUndo: canUndo, onTooTough: { give(.tooTough) }, onSkip: { give(.skip) },
-                             onUndo: onUndo)
-                .opacity(answer == nil ? 1 : 0)
-                .disabled(answer != nil)
-                .accessibilityHidden(answer != nil)
+            RankQuietActions(pillStyle: true, canUndo: canUndo, onTooTough: onTooTough, onSkip: onSkip, onUndo: onUndo)
+                .opacity(winnerIsRight == nil ? 1 : 0)
+                .disabled(winnerIsRight != nil)
+                .accessibilityHidden(winnerIsRight != nil)
             if let winnerIsRight {
                 Text(RankFunCopy.takesIt(winnerIsRight ? right.card.title : left.card.title))
                     .lnSerif(19).foregroundColor(LN.text)
@@ -168,40 +130,20 @@ struct FaceOffStage<Header: View>: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func pick(_ isRight: Bool) {
-        guard answer == nil else { return }
-        LNHaptics.play(.medium)
-        give(.pick(rightWon: isRight))
-    }
-
     /// The tap is the answer: the winner swells past its rest size and settles (1.06, then 1.03), the
-    /// loser slides back, and after a beat the flow moves on (`FaceOffAnswerTask`). The answer that
-    /// settles a place shows its rank on its card first. Too tough and Skip go in at once unless they
-    /// settle one. Tests and the simulator journeys always answer at once.
-    private func give(_ given: FaceOffAnswer) {
-        guard answer == nil else { return }
-        let ranks = landing(given)
-        var picked = false
-        if case .pick = given { picked = true }
-        guard !MotionEnv.still, picked || !ranks.isEmpty else {
-            send(given)
+    /// loser slides back, and after a beat the flow moves on (`FaceOffAnswerTask`). Tests and the
+    /// simulator journeys always answer at once.
+    private func pick(_ isRight: Bool) {
+        guard winnerIsRight == nil,
+              MotionEnv.still || tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+        LNHaptics.play(.medium)
+        guard !MotionEnv.still else {
+            onPick(isRight)
             return
         }
         withAnimation(FaceOffAnswerTask.animation(reduceMotion: reduceMotion)) {
-            answer = given
-            landed = ranks
-            swells = picked && !reduceMotion
-        }
-        for (side, rank) in [(left, ranks.left), (right, ranks.right)] {
-            if let rank { UIAccessibility.post(notification: .announcement, argument: "\(side.card.title), \(rank)") }
-        }
-    }
-
-    private func send(_ given: FaceOffAnswer) {
-        switch given {
-        case .pick(let rightWon): onPick(rightWon)
-        case .tooTough: onTooTough()
-        case .skip: onSkip()
+            winnerIsRight = isRight
+            swells = !reduceMotion
         }
     }
 }
@@ -258,31 +200,15 @@ private struct FaceOffOutcome: ViewModifier {
     }
 }
 
-/// The cards going off to the left, to make way for the next place. A fade in place when nothing slides.
-private struct FaceOffLeave: ViewModifier {
-    let leaving: Bool
-    let slides: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .offset(x: leaving && slides ? -CGFloat(FaceOffMotion.leaveSlide) : 0)
-            .opacity(leaving ? 0 : 1)
-    }
-}
-
-/// After the tap: the winner settles from its peak at `winnerSettleAfter`, a settled place's card
-/// slides off, and the answer goes in once `FaceOffMotion.hold` is up. Leaving the screen first (Undo)
-/// cancels it, so a late answer never lands on another question.
+/// After the tap: the winner settles from its peak at `winnerSettleAfter`, and the answer goes in once
+/// `FaceOffMotion.answerHold` is up. Leaving the screen first (Undo) cancels it, so a late answer never lands on another question.
 private struct FaceOffAnswerTask: ViewModifier {
-    let answer: FaceOffAnswer?
+    let winnerIsRight: Bool?
     /// False for a screenshot of the tapped state: it stays on it.
     let active: Bool
-    /// The answer settled a place, whose rank is on its card.
-    let landed: Bool
     let reduceMotion: Bool
     @Binding var swells: Bool
-    @Binding var leaving: Bool
-    let onDone: (FaceOffAnswer) -> Void
+    let onDone: (Bool) -> Void
 
     /// The answer's spring; a crossfade with Reduce Motion.
     static func animation(reduceMotion: Bool) -> Animation {
@@ -291,18 +217,12 @@ private struct FaceOffAnswerTask: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content.task(id: answer) {
-            guard active, let answer else { return }
-            let hold = FaceOffMotion.hold(landed: landed)
-            let leave = landed ? FaceOffMotion.leaveDuration : 0
+        content.task(id: winnerIsRight) {
+            guard active, let winnerIsRight else { return }
             guard await rest(FaceOffMotion.winnerSettleAfter) else { return }
             withAnimation(Self.animation(reduceMotion: reduceMotion)) { swells = false }
-            guard await rest(hold - leave - FaceOffMotion.winnerSettleAfter) else { return }
-            if landed {
-                withAnimation(.easeIn(duration: leave)) { leaving = true }
-                guard await rest(leave) else { return }
-            }
-            onDone(answer)
+            guard await rest(FaceOffMotion.answerHold - FaceOffMotion.winnerSettleAfter) else { return }
+            onDone(winnerIsRight)
         }
     }
 

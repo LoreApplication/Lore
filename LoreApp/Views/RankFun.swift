@@ -3,7 +3,7 @@ import UIKit
 import LoreCore
 
 // The capped, fun ranking inside logging (mockups/rank-fun, R3 final): a gut take per stop,
-// tonight's showdown, history face-offs with a live chip (a place's rank shows on its card as it goes),
+// tonight's showdown, history face-offs with a live chip, where each place landed,
 // and the night's face-offs. The logic is LoreCore's `LogRanker`;
 // these views only draw its steps. One left edge, at most one accent action per screen, the
 // serif only for names and headlines.
@@ -19,6 +19,12 @@ struct RankFunFlowView: View {
     /// on the gut card.
     var guesses: [String: [DraftPlaceCandidate]] = [:]
     var onChangePlace: (String, ImportPlace) -> Void = { _, _ in }
+    /// Screenshots: where this answer puts its place.
+    var heldAnswer: LogRanker.Answer? = nil
+    /// An answer that placed something, shown before it goes in.
+    @State private var landed: RankLanded? = nil
+    /// Goes up when a landing is taken back, so its question comes up fresh.
+    @State private var asked = 0
     /// The face flying up to the ribbon after a gut take.
     @State private var flight: RankFaceFlight? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -27,8 +33,19 @@ struct RankFunFlowView: View {
         GeometryReader { geo in
             VStack(alignment: .leading, spacing: 0) {
                 if let r = session.ranker {
-                    header(r, label: stepKicker(r), highlight: r.currentStopIndex)
-                    stepView(r, size: geo.size)
+                    header(landed?.after ?? r, label: landed.map(landedKicker) ?? stepKicker(r), highlight: r.currentStopIndex)
+                    ZStack(alignment: .topLeading) {
+                        if let landed {
+                            RankLandedView(places: landed.places, name: { session.work.items[$0]?.name },
+                                           onDone: { moveOn(landed) })
+                                .id(landed.id)
+                                .transition(.opacity)
+                        } else {
+                            stepView(r, size: geo.size).id(asked).transition(.opacity)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .animation(MotionEnv.still ? nil : Facelift.Motion.crossfade, value: landed?.id)
                 }
             }
             .overlay {
@@ -38,10 +55,50 @@ struct RankFunFlowView: View {
             }
         }
         .background(LN.bg)
+        .onAppear { if let heldAnswer { show(heldAnswer) } }
         .task {
             guard loadsPhotos else { return }
             await session.loadPhotos()
         }
+    }
+
+    // MARK: Where a place landed
+
+    /// An answer about a stop. One that settles a place shows where it landed, then goes in. Tests and
+    /// the simulator journeys answer at once.
+    private func give(_ answer: LogRanker.Answer) {
+        guard landed == nil else { return }
+        if MotionEnv.still || !show(answer) { session.answer(answer) }
+    }
+
+    /// False when the answer places nothing.
+    @discardableResult
+    private func show(_ answer: LogRanker.Answer) -> Bool {
+        guard let r = session.ranker else { return false }
+        let places = r.landings(after: answer)
+        guard !places.isEmpty else { return false }
+        var after = r
+        after.answer(answer)
+        landed = RankLanded(answer: answer, places: places, after: after)
+        return true
+    }
+
+    /// Undo, or Close: the answer never goes in, and its question is asked again.
+    private func takeBack() {
+        guard landed != nil else { return }
+        landed = nil
+        asked += 1
+    }
+
+    private func moveOn(_ shown: RankLanded) {
+        guard landed?.id == shown.id else { return }
+        session.answer(shown.answer)
+        landed = nil
+    }
+
+    /// "employees only · drinks", or "tonight's spots" for several.
+    private func landedKicker(_ l: RankLanded) -> String {
+        l.places.count == 1 ? kicker(for: l.places[0].placement.stopId) : "tonight's spots"
     }
 
     // MARK: The top: Undo, what this is, Close, and the ribbon
@@ -49,17 +106,21 @@ struct RankFunFlowView: View {
     private func header(_ r: LogRanker, label: String, highlight: Int?) -> some View {
         VStack(spacing: 0) {
             LNTopBar(label: label) {
-                if session.canUndo {
+                if session.canUndo || landed != nil {
                     LNCircleButton(systemName: "arrow.uturn.backward", label: "Undo") {
                         LNHaptics.selection()
-                        session.undoCompare()
+                        if landed != nil { takeBack() } else { session.undoCompare() }
                     }
                 } else {
                     Color.clear.frame(width: 44, height: 44)
                 }
             } right: {
                 if let onClose {
-                    LNCircleButton(systemName: "xmark", label: "Close", action: onClose)
+                    LNCircleButton(systemName: "xmark", label: "Close") {
+                        // The landing would move on, and could save the night, behind "Discard?".
+                        takeBack()
+                        onClose()
+                    }
                 } else {
                     Color.clear.frame(width: 44, height: 44)
                 }
@@ -118,7 +179,7 @@ struct RankFunFlowView: View {
                 RankGutView(venue: v, image: session.stopImages[v.id], isFirst: i == 0,
                             canUndo: false,
                             onUndo: { session.undoCompare() },
-                            onPick: { session.logGut($0) },
+                            onPick: { give(.gut($0)) },
                             next: next.map { (session.stopImages[$0.id], $0.category) },
                             guessAlternatives: guesses[v.id],
                             city: PlaceSearchCity.ofNight(r.stops.compactMap { session.work.items[$0.id]?.searchSpot },
@@ -132,13 +193,9 @@ struct RankFunFlowView: View {
                 // Route order left to right: the earlier stop (already in the order) on the left.
                 RankShowdownView(left: a, right: b, bucket: r.bands[newId] ?? .loved,
                                  images: session.stopImages, canUndo: false,
-                                 landing: { answer in
-                                     let ranks = r.landings(after: answer)
-                                     return FaceOffLanding(left: ranks[a.id], right: ranks[b.id])
-                                 },
-                                 onPick: { rightWins in session.answerCompare(newIsBetter: rightWins) },
-                                 onSkip: { session.skipCompare() },
-                                 onTooTough: { session.tooTough() },
+                                 onPick: { rightWins in give(.choose(newIsBetter: rightWins)) },
+                                 onSkip: { give(.skip) },
+                                 onTooTough: { give(.tooTough) },
                                  onUndo: { session.undoCompare() })
                     .id("showdown-\(newId)-\(opp)")
             }
@@ -154,9 +211,8 @@ struct RankFunFlowView: View {
                     },
                     question: RankFunCopy.compareQuestion, nightChip: nil,
                     canUndo: false,
-                    landing: { r.landings(after: $0)[v.id] },
-                    onPick: { session.answerCompare(newIsBetter: $0) },
-                    onSkip: { session.skipCompare() }, onTooTough: { session.tooTough() },
+                    onPick: { give(.choose(newIsBetter: $0)) },
+                    onSkip: { give(.skip) }, onTooTough: { give(.tooTough) },
                     onUndo: { session.undoCompare() })
                     .id("compare-\(v.id)-\(opp)")
             }
@@ -212,6 +268,128 @@ struct RankFaceFlight: Equatable {
     let from: CGPoint
     let to: CGPoint
     let stopIndex: Int
+}
+
+// MARK: - Where a place landed
+
+/// An answer that placed something, waiting to go in.
+struct RankLanded {
+    let id = UUID()
+    let answer: LogRanker.Answer
+    let places: [SpotLanding]
+    /// The ranking with that answer in: the ribbon already shows it.
+    let after: LogRanker
+}
+
+/// "#3 of 24, Employees Only, in your bars", in its spot between the places above and below it. It moves
+/// on by itself, or at a tap. With VoiceOver it reads itself out and waits. Several placed by one answer
+/// are listed without their neighbours.
+struct RankLandedView: View {
+    let places: [SpotLanding]
+    let name: (String) -> String?
+    let onDone: () -> Void
+    /// The neighbours have made room.
+    @State private var open = false
+    /// Drops the second tap of a double tap on the answer.
+    @State private var tapGate = AnswerTapGate()
+    @AccessibilityFocusState private var focused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var holdsStill: Bool { reduceMotion || MotionEnv.still || MotionEnv.savesPower }
+
+    var body: some View {
+        GeometryReader { geo in
+            ScrollView {
+                Button {
+                    if tapGate.accept(at: ProcessInfo.processInfo.systemUptime) { onDone() }
+                } label: {
+                    page
+                        .padding(.horizontal, LN.edge).padding(.vertical, 24)
+                        .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(spoken)
+                .accessibilityHint("Goes on")
+                .accessibilityFocused($focused)
+                .accessibilityIdentifier("rank.landed")
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .onAppear {
+            tapGate.shown(at: ProcessInfo.processInfo.systemUptime)
+            withAnimation(holdsStill ? nil : Facelift.Motion.settle) { open = true }
+        }
+        .task(id: voiceOver) {
+            if voiceOver {
+                focused = true
+                return
+            }
+            guard !MotionEnv.still else { return }
+            try? await Task.sleep(nanoseconds: UInt64(LandedMotion.hold(places: places.count) * 1_000_000_000))
+            if !Task.isCancelled { onDone() }
+        }
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        if places.count == 1, let l = places.first {
+            let shift = open || holdsStill ? 0 : CGFloat(LandedMotion.part)
+            VStack(alignment: .leading, spacing: 22) {
+                neighbour(l.aboveId, rank: l.placement.position - 1).offset(y: shift)
+                place(l.placement, large: true)
+                neighbour(l.belowId, rank: l.placement.position + 1).offset(y: -shift)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 26) {
+                ForEach(places, id: \.placement.stopId) { place($0.placement, large: false) }
+            }
+        }
+    }
+
+    /// The final page's colors: a #1 in pink.
+    private func place(_ p: SpotPlacement, large isLarge: Bool) -> some View {
+        // Accessibility sizes are big enough already.
+        let large = isLarge && !typeSize.isAccessibilitySize
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: large ? 10 : 8) {
+                Text(RankFunCopy.rankText(p)).lnSerif(large ? 72 : 40)
+                    .foregroundColor(p.position == 1 ? LN.pink : LN.text)
+                if let of = RankFunCopy.ofTotal(p) {
+                    Text(of).lnSerif(large ? 26 : 19).foregroundColor(LN.text2)
+                }
+            }
+            .lineLimit(1).minimumScaleFactor(0.4)
+            Text(name(p.stopId) ?? "").lnSerif(large ? 31 : 22).foregroundColor(LN.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(RankFunCopy.inYourList(p)).ln(14.5).foregroundColor(LN.text2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .multilineTextAlignment(.leading)
+    }
+
+    /// "#2  Attaboy", quiet.
+    @ViewBuilder
+    private func neighbour(_ id: String?, rank: Int) -> some View {
+        if let name = id.flatMap(name) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("#\(rank)").lnSerif(19)
+                Text(name).ln(16)
+            }
+            .foregroundColor(LN.text2)
+            .lineLimit(1)
+        }
+    }
+
+    private var spoken: String {
+        let alone = places.count == 1
+        return places.map { l in
+            RankFunCopy.landedSpoken(name: name(l.placement.stopId) ?? "", l.placement,
+                                     above: alone ? l.aboveId.flatMap(name) : nil, below: alone ? l.belowId.flatMap(name) : nil)
+        }.joined(separator: ". ")
+    }
 }
 
 // MARK: - Header: one line over a 2 px bar (the old rank header; the wait screen keeps it)
@@ -748,8 +926,6 @@ struct RankShowdownView: View {
     let bucket: Bucket
     let images: [String: UIImage]
     let canUndo: Bool
-    /// The rank an answer gives either stop, if it settles it.
-    var landing: (LogRanker.Answer) -> FaceOffLanding = { _ in FaceOffLanding() }
     /// True when the right card (the stop being placed) won.
     let onPick: (Bool) -> Void
     let onSkip: () -> Void
@@ -764,8 +940,7 @@ struct RankShowdownView: View {
                      // (LoreAppUITests).
                      right: side(right, identifier: "rank.compare.new"),
                      canUndo: canUndo, onPick: onPick, onTooTough: onTooTough, onSkip: onSkip, onUndo: onUndo,
-                     initialWinnerIsRight: initialWinnerIsRight,
-                     landing: { landing($0.forRanker(newIsRight: true)) }) {
+                     initialWinnerIsRight: initialWinnerIsRight) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(kicker).ln(12).foregroundColor(LN.text2)
                 Text(RankFunCopy.showdownTitle(left.name, right.name))
@@ -808,8 +983,6 @@ struct RankCompareView: View {
     let canUndo: Bool
     /// Over the new card: "tonight". Nothing on a night from months ago.
     var newTag: String? = "tonight"
-    /// The rank an answer gives the new card's place ("#2"), if it settles it.
-    var landing: (LogRanker.Answer) -> String? = { _ in nil }
     /// Screenshots show the tapped state.
     var initialWinnerIsRight: Bool? = nil
     let onPick: (Bool) -> Void
@@ -823,8 +996,7 @@ struct RankCompareView: View {
         FaceOffStage(left: side(newCard, isNew: true), right: side(oppCard, isNew: false),
                      canUndo: canUndo, onPick: { rightWon in onPick(!rightWon) },
                      onTooTough: onTooTough, onSkip: onSkip, onUndo: onUndo,
-                     initialWinnerIsRight: initialWinnerIsRight,
-                     landing: { FaceOffLanding(left: landing($0.forRanker(newIsRight: false))) }) {
+                     initialWinnerIsRight: initialWinnerIsRight) {
             VStack(alignment: .leading, spacing: Theme.spaceMD) {
                 if let chip = chip {
                     Label(chip, systemImage: "arrow.up")

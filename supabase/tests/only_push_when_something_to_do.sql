@@ -112,13 +112,6 @@ insert into public.follow_requests (requester_id, target_id) values (pg_temp.u(2
 select is((select count(*)::int from public.push_targets_for_follow_request(pg_temp.u(2), pg_temp.u(4))),
           1, 'asking to follow Kai still notifies Kai');
 
-insert into public.verdict_nudges (night_id, from_user, to_user)
-values (pg_temp.n(1), pg_temp.u(1), pg_temp.u(3));
-select is((select count(*)::int from public.push_targets_for_verdict_nudge(
-             (select id from public.verdict_nudges
-              where night_id = pg_temp.n(1) and to_user = pg_temp.u(3)))),
-          1, 'a verdict nudge still goes to the person waiting');
-
 insert into public.nights (id, user_id, title, person, date, visibility, tagged_from_night_id)
 values (pg_temp.n(2), pg_temp.u(2), 'Friday dinner', '', '2026-12-20', 'public', pg_temp.n(1));
 update public.nights set bucket = 'fine', rank_index = 1 where id = pg_temp.n(2);
@@ -129,6 +122,18 @@ select is((select count(*)::int from public.push_targets_for_rank_take(
           1, 'Alex, who has not ranked it, still gets the rank ask');
 select is((select count(*)::int from public.push_targets_for_night(pg_temp.n(2))),
           0, 'Sam ranking a copy still sends no friend-night push');
+
+-- A second night, so the nudge is not skipped by the rank ask above.
+insert into public.nights (id, user_id, title, person, date, bucket, visibility)
+values (pg_temp.n(4), pg_temp.u(1), 'Saturday dinner', '', '2026-12-21', 'loved', 'public');
+insert into public.night_tags (night_id, tagged_user_id, tagged_by)
+values (pg_temp.n(4), pg_temp.u(3), pg_temp.u(1));
+insert into public.verdict_nudges (night_id, from_user, to_user)
+values (pg_temp.n(4), pg_temp.u(1), pg_temp.u(3));
+select is((select count(*)::int from public.push_targets_for_verdict_nudge(
+             (select id from public.verdict_nudges
+              where night_id = pg_temp.n(4) and to_user = pg_temp.u(3)))),
+          1, 'a verdict nudge still goes to the person waiting');
 
 -- 3. The nightly digest sends nothing, including the two old bugs.
 -- A private contributor on a night someone else can read used to be named.

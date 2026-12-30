@@ -3753,6 +3753,10 @@ struct RootView: View {
             // Back online: nights kept on the phone go now, without waiting for Try again.
             .onReceive(NotificationCenter.default.publisher(for: ConnectionWatch.cameBack)) { _ in
                 model.connectionCameBack()
+                FriendNightPhotos.shared.connectionCameBack()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: FriendNightPhotos.gaveUp)) { note in
+                if let line = note.object as? String { model.report([line]) }
             }
             .onReceive(PushManager.shared.$pendingRoute) { route in openPushRoute(route) }
             .modifier(FollowRequestRecount(count: $followRequests))

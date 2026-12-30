@@ -56,7 +56,10 @@ final class NightAddPhotosTests: XCTestCase {
         XCTAssertEqual(NightAddPhotos.add(6, of: 6), "Add them")
         XCTAssertEqual(NightAddPhotos.add(1, of: 1), "Add it")
         XCTAssertEqual(NightAddPhotos.add(4, of: 6), "Add 4")
-        XCTAssertEqual(NightAddPhotos.notAdded(2, .offline), "No connection. 2 photos couldn't be added.")
+        XCTAssertEqual(NightAddPhotos.notAdded(2, .offline), "No connection. 2 photos still to add.")
+        XCTAssertEqual(NightAddPhotos.gaveUp(1, .refused),
+                       "1 photo couldn't be added to a friend's night. You're not on it any more, or can't see it.")
+        XCTAssertEqual(NightAddPhotos.gaveUp(3, .full), "3 photos couldn't be added to a friend's night. You can add up to 30.")
         XCTAssertEqual([.offline, .failed, .refused, .full].map(\NightAddPhotos.Problem.canRetry), [true, true, false, false])
     }
 

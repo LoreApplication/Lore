@@ -223,7 +223,7 @@ enum PickedPhoto {
 
 /// Carries a finished UIImage out of the detached resize task. The image isn't mutated after it
 /// is drawn.
-private struct PickedImage: @unchecked Sendable {
+struct PickedImage: @unchecked Sendable {
     let image: UIImage?
 }
 
@@ -321,6 +321,15 @@ enum UploadJPEGs {
             PickedImage(image: input.image.map { screenCopy(of: $0) })
         }.value
         return made.image ?? image
+    }
+
+    /// The same from a photo's own upload JPEG, which stays as it is.
+    static func screenCopy(ofUpload jpeg: Data) -> UIImage? {
+        autoreleasepool {
+            guard let small = UIImage(data: jpeg)?.preparedForUpload(maxPixels: screenPixels) else { return nil }
+            keep(jpeg, on: small, isLarger: true)
+            return small
+        }
     }
 
     /// `image`'s upload bytes are known already (a draft's file).
@@ -1459,6 +1468,8 @@ private struct AddedPhotoBar: View {
     let onDeleted: (String) -> Void
     @StateObject private var deletion = NightPhotoDeletion(send: {
         try await SupabaseAPI.shared.removePhotoFromFriendsNight($1, nightId: $0)
+        // It may have made it without this phone hearing so: it isn't added again.
+        await FriendNightPhotos.shared.removed($1)
     })
     @State private var confirming = false
 

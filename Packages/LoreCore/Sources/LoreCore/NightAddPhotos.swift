@@ -76,10 +76,23 @@ public enum NightAddPhotos {
     public static func notAdded(_ count: Int, _ problem: Problem) -> String {
         let line = "\(photos(count)) couldn't be added."
         switch problem {
-        case .offline: return "No connection. \(line)"
+        case .offline: return waiting(count)
         case .failed: return line
         case .refused: return "\(line) You're not on this night any more, or can't see it."
         case .full: return "\(line) You can add up to \(limit) to a friend's night."
+        }
+    }
+
+    /// They go by themselves once there's a connection.
+    public static func waiting(_ count: Int) -> String { "No connection. \(photos(count)) still to add." }
+
+    /// After Lore gave up on ones it was adding by itself, wherever you are.
+    public static func gaveUp(_ count: Int, _ problem: Problem) -> String {
+        let line = "\(photos(count)) couldn't be added to a friend's night."
+        switch problem {
+        case .refused: return "\(line) You're not on it any more, or can't see it."
+        case .full: return "\(line) You can add up to \(limit)."
+        case .offline, .failed: return line
         }
     }
 

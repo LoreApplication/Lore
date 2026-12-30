@@ -480,7 +480,7 @@ final class DeepvisionV2AppTests: XCTestCase {
     // MARK: The morning draft: answers
 
     private func asking(feedback: DeepvisionFeedbackOutbox,
-                        dismissals: NightDraftDismissalStore = .shared) -> AutoDraftModel {
+                        dismissals: NightDraftDismissalStore? = nil) -> AutoDraftModel {
         let places = [cornerBar, sideBar, lateRoom].map(candidate)
         let choices = places.enumerated().map { i, p in
             DeepvisionOption(place: p, distance: 20 + Double(i) * 4, score: -1 - Double(i), confidence: 0.2)

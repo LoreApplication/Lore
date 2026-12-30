@@ -13,7 +13,7 @@ final class AppleSignInTests: XCTestCase {
     private var realVisits: VisitMonitoring!
     private let api = SupabaseAPI.shared
     /// What Supabase says to Apple's identity token, and what `apple-revoke` answers.
-    private static let accepted = (200, FakeSignUpServer.session)
+    private nonisolated static let accepted = (200, FakeSignUpServer.session)
 
     override func setUp() async throws {
         // Signing in marks the phone as having had an account.

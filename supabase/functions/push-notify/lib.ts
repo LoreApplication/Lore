@@ -54,6 +54,21 @@ export type Summary = {
   removed: number;
 };
 
+export const EMPTY_SUMMARY: Summary = { devices: 0, sent: 0, failed: {}, removed: 0 };
+
+/**
+ * Friend-night and the nightly digest stay in the app. A push goes out only
+ * when there's something for the person to do, plus "followed you".
+ */
+export function pushKindIsQuiet(kind: Kind): boolean {
+  return kind === "friend_night" || kind === "night_digest";
+}
+
+/** What a quiet kind reports: the webhook still succeeds, and nobody is sent. */
+export function quietPushSummary(): Summary {
+  return { ...EMPTY_SUMMARY };
+}
+
 export type SendResult = { ok: boolean; status: number; reason: string; diedAt?: number };
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

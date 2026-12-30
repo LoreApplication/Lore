@@ -237,7 +237,8 @@ insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
 select is((select count(*)::int from public.push_targets_for_tag(pg_temp.t(6))),
           0, 'the night''s owner is not told they were tagged');
 
--- Friend-night targets stay for a night that is not a ranked copy.
+-- Friend-night targets stay installed, and send nothing
+-- (20261229180000_only_push_when_something_to_do.sql).
 select ok(to_regprocedure('public.push_targets_for_night(uuid)') is not null,
           'push_targets_for_night is still there');
 
@@ -280,7 +281,7 @@ select is((select count(*)::int from public.push_targets_for_night(pg_temp.n(5))
           0, 'people on the shared night get no friend-night push for the copy');
 select is((select count(*)::int from public.push_targets_for_night(pg_temp.n(5))
            where user_id = pg_temp.u(4)),
-          1, 'a follower outside the night still gets the friend-night push');
+          0, 'a follower outside the night gets no friend-night push either');
 
 -- A contribution on the copy is not digested to someone on the shared night.
 insert into public.night_tags (night_id, tagged_user_id, tagged_by)

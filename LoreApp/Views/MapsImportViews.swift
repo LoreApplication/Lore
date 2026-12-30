@@ -5,14 +5,14 @@ import LoreCore
 // Maps import's screens (Dec 19 Growth bits mockup, "Share to Lore"):
 // - the "Bring your saved spots" card on Want to try (`WantToTryMapsImportSection`)
 // - "Bring your Google Maps saves": the three steps, then "Matching your spots", then the result
-//   (`MapsImportSheet`)
+//   (`MapsImportSheet`), also opened from Lists → Import from Maps
 // - Review: spots with no match, to find or skip (`MapsReviewView`)
 // - "Save to Want to try" for one place shared from Maps (`SaveToWantToTrySheet`)
 // The rules and every line of copy are in LoreCore (MapsImport.swift, MapsLink.swift).
 
 // MARK: - On Want to try
 
-/// The card (until it's closed or an import is done, then only its link), and a quiet Review row while spots wait.
+/// The card (until it's closed or an import is done), and a quiet Review row while spots wait.
 struct WantToTryMapsImportSection: View {
     var knownSpots: [Venue] = []
     /// After an import or a review: Want to try reloads.
@@ -31,14 +31,12 @@ struct WantToTryMapsImportSection: View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             if showsCard {
                 MapsImportCardView(onImport: { sheet = .importSaves }, onDismiss: dismissCard)
-            } else {
-                TextLinkButton(title: MapsImportCopy.linkTitle, action: { sheet = .importSaves })
             }
             if waiting > 0 {
                 reviewRow
             }
         }
-        .padding(.bottom, 20)
+        .padding(.bottom, (showsCard || waiting > 0) ? 20 : 0)
         .sheet(item: $sheet, onDismiss: refresh) { shown in
             switch shown {
             case .importSaves:

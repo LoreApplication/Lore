@@ -37,6 +37,19 @@ final class ListsPlaceJourneyTests: SimTestCase {
         wait(button("lists.wantToTry"), "Lists again")
     }
 
+    /// Someone with nothing saved can bring their places in from Maps.
+    func testImportFromMapsIsThereWithNothingSaved() {
+        launch("empty")
+        wait(button("tab.lists"), "the tabs", timeout: 40)
+        goToTab("lists")
+        let row = button("lists.importMaps")
+        scrollTo(row, "Import from Maps")
+        XCTAssertFalse(button("lists.wantToTry").exists, "no empty Want to try")
+        shot("lists-import-row")
+        tap(row, "Import from Maps")
+        wait(text(containing: "Bring your Google Maps saves"), "the import")
+    }
+
     /// The map folds out, a tapped pin says when you were last there, its line opens the place, and the
     /// map folds back.
     func testTheMapFoldsOutAndAPinOpensItsPlace() {

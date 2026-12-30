@@ -66,6 +66,7 @@ struct ListsHomeView: View {
     private enum ListsSheet: Identifiable {
         case shelf(ListShelfKind)
         case wantToTry
+        case importMaps
         case newList
         case userList(String)
         case place(PlaceRef)
@@ -74,6 +75,7 @@ struct ListsHomeView: View {
             switch self {
             case .shelf(let kind): return "shelf-\(kind.rawValue)"
             case .wantToTry: return "want-to-try"
+            case .importMaps: return "import-maps"
             case .newList: return "new-list"
             case .userList(let listId): return "list-\(listId)"
             case .place(let place): return "place-\(place.id)"
@@ -375,7 +377,7 @@ struct ListsHomeView: View {
             sectionTitle("Your lists", trailing: count)
             UserListsRows(model: userLists, picture: { listFace($0, index) },
                           onOpen: { sheet = .userList($0.id) },
-                          onNew: { sheet = .newList })
+                          onNew: { sheet = .newList }, onImport: { sheet = .importMaps })
                 .padding(.horizontal, Self.cardEdge)
         }
     }
@@ -390,6 +392,8 @@ struct ListsHomeView: View {
         case .wantToTry:
             WantToTryView(library: model, isPresented: sheetShown, saved: saved, lists: userLists,
                           placeNights: placeNights)
+        case .importMaps:
+            MapsImportSheet(knownSpots: Array(model.db.items.values), isPresented: sheetShown)
         case .newList:
             NewListSheet(model: userLists, isPresented: sheetShown, onCreated: openWhenClosed)
         case .userList(let listId):
@@ -1658,9 +1662,16 @@ struct UserListsRows: View {
     var picture: (SBUserList) -> ListPicture? = { _ in nil }
     var onOpen: (SBUserList) -> Void
     var onNew: () -> Void
+    /// Places saved in Google or Apple Maps. Always there, whatever the lists are doing.
+    var onImport: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) { rows }
+        VStack(alignment: .leading, spacing: 0) {
+            rows
+            ListsRowDivider()
+            row(icon: "map", title: MapsImportCopy.linkTitle, subtitle: MapsImportCopy.linkLine, action: onImport)
+                .accessibilityIdentifier("lists.importMaps")
+        }
             .listsRowsCard()
     }
 

@@ -208,6 +208,25 @@ final class ListsHomeTests: XCTestCase {
     }
     #endif
 
+    /// Bringing places in from Maps never waits for a saved place, a list, or the lists to load.
+    func testImportFromMapsIsAlwaysOnLists() throws {
+        let none = UserListsModel()
+        none.loaded = true
+        let failed = UserListsModel()
+        failed.loaded = true
+        failed.loadError = "Couldn't load your lists. Try again."
+        for (what, lists) in [("loading", UserListsModel()), ("none yet", none), ("failed", failed)] {
+            var opened = 0
+            try ScreenElements.read(UserListsRows(model: lists, onOpen: { _ in }, onNew: {}, onImport: { opened += 1 })) { elements in
+                let row = try XCTUnwrap(ScreenElements.button("Import from Maps, Bring your saved places", in: elements),
+                                        "\(what): \(ScreenElements.labels(elements))")
+                XCTAssertGreaterThanOrEqual(row.accessibilityFrame.height, 44, what)
+                _ = row.accessibilityActivate()
+            }
+            XCTAssertEqual(opened, 1, what)
+        }
+    }
+
     func testTheMenuFitsTheScreenAtXLText() {
         let model = AppModel()
         var db = emptyDatabase()

@@ -452,7 +452,9 @@ public enum MapsImportCopy {
     public static let pasteNotALink = "That isn't a Maps link. Copy the place's link in Maps and try again."
     public static let openTakeout = "Open Google Takeout"
     public static let chooseDownload = "Choose the download"
+    /// The row on Lists.
     public static let linkTitle = "Import from Maps"
+    public static let linkLine = "Bring your saved places"
 
     // Matching and the result.
     public static let matching = "Matching your spots"

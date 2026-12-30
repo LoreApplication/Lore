@@ -4480,7 +4480,9 @@ struct RootView: View {
         guard model.serverLibraryApplied else { return nil }
         return NightDraftRules.promptNight(
             now: Date(), calendar: .current, loggedNightDates: loggedNightDates,
-            debriefShownNight: LastNightReminderScheduler.debriefShownNight())
+            debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
+            // "+", the feed's card and the reminder all open the one half typed.
+            typedNight: LogDraftStore.shared.savedNight())
     }
 
     /// Your recent nights for the evening photo nudge (`usualNightInputs`), once they've loaded

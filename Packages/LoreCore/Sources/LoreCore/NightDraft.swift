@@ -416,10 +416,11 @@ public enum NightDraftRules {
     /// The night the morning debrief may offer a draft for at `now`, or nil: last night
     /// (`draftNight`), when it isn't logged and the debrief hasn't already asked about it.
     /// The app then checks the phone has something to draft it from (`hasDraftMaterial`).
+    /// `typedNight` is the night of a draft half typed on New night out: ranking a second one would wipe it.
     public static func promptNight(now: Date, calendar: Calendar, loggedNightDates: Set<String>,
-                                   debriefShownNight: String?) -> String? {
+                                   debriefShownNight: String?, typedNight: String? = nil) -> String? {
         guard let night = draftNight(now: now, calendar: calendar),
-              !loggedNightDates.contains(night), debriefShownNight != night else { return nil }
+              !loggedNightDates.contains(night), debriefShownNight != night, typedNight != night else { return nil }
         return night
     }
 

@@ -372,6 +372,15 @@ final class PhotoSuggestTests: XCTestCase {
         }
     }
 
+    /// Regression: a fast double tap on a nearby place put it on the night twice.
+    func testTwoTapsOnANearbyPlaceAddOneStop() {
+        let eo = DraftPlaceCandidate(name: "Employees Only", category: .drinks, latitude: 40.7339, longitude: -74.0055)
+        var stops = [StopDraft(tmpId: "mine", name: "Smalls", category: .activity, timeMinutes: 23 * 60)]
+        XCTAssertTrue(AddStopSheet.add(eo, at: 60, as: "new", to: &stops))
+        XCTAssertFalse(AddStopSheet.add(eo, at: 60, as: "new", to: &stops))
+        XCTAssertEqual(stops.map(\.name), ["Smalls", "Employees Only"])
+    }
+
     // MARK: What was chosen on the morning's draft
 
     private struct AnsweredScreen: View {

@@ -176,7 +176,8 @@ struct StarTray: View {
 // MARK: - The constellation
 
 /// Everyone's stars in the night's sky, joined in the order they reacted. A tap on one says whose it
-/// is; anywhere else, `onElse`. VoiceOver reads them from the line under the night.
+/// is; anywhere else goes to what's under them. When they draw closer, each glides to its new place.
+/// VoiceOver reads them from the line under the night.
 struct NightStars: View {
     /// Newest first, as `FeedPost.stars`.
     let stars: [NightReaction]
@@ -186,11 +187,13 @@ struct NightStars: View {
     /// It may blink: on a card, only when it's the one nearest the middle.
     var moves = true
     @Binding var pick: StarPick
-    var onElse: (() -> Void)?
 
     @ObservedObject private var stage = NightCardStage.shared
     /// How far your star has got, 0 to 1.
     @State private var birth = 1.0
+    /// Where they were before the last change, and how far they've got from there, 0 to 1.
+    @State private var before = StarPlaces()
+    @State private var moved = 1.0
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.faceliftReduceMotion) private var reduceOverride
@@ -215,20 +218,30 @@ struct NightStars: View {
         let blinks = allowed(inSight: moves && (onPage || stage.active == night) && !tabPageHidden && scenePhase == .active)
         GeometryReader { geo in
             let points = sky.points(width: Double(geo.size.width), night: night)
+            let places = StarPlaces(ids: shown.map(\.userId), points: points, scale: sky.scale(in: Double(geo.size.width)),
+                                    width: Double(geo.size.width))
             ZStack(alignment: .topLeading) {
-                StarsCanvas(stars: zip(shown, points).map { .init(kind: $0.kind, at: CGPoint(x: $1.x, y: $1.y)) },
-                            scale: CGFloat(sky.scale), newest: pick.joined != nil, blink: blinks ? 1 : 0, birth: birth)
+                StarsCanvas(stars: zip(shown, points).map { star, at in
+                                let to = CGPoint(x: at.x, y: at.y)
+                                return .init(kind: star.kind, from: before.at[star.userId] ?? to, to: to)
+                            },
+                            fromScale: CGFloat(before.scale ?? places.scale ?? 1), scale: CGFloat(places.scale ?? 1),
+                            newest: pick.joined != nil, blink: blinks ? 1 : 0, birth: birth, moved: moved)
                     .animation(.easeInOut(duration: 1.2), value: blinks)
-                    .contentShape(Rectangle())
+                    .onChange(of: places) { old, new in settle(from: old, to: new) }
+                    .contentShape(StarTaps(points: points))
                     .gesture(SpatialTapGesture().onEnded { tap($0.location, shown, points) })
                 ForEach(Array(zip(shown, points).enumerated()), id: \.element.0.userId) { _, star in
                     if sky.named || (onPage && pick.who == star.0.userId) {
                         name(star.0.name, under: star.1, sky: sky, width: geo.size.width)
+                            .transition(.opacity)
                     }
                 }
             }
         }
         .frame(height: CGFloat(sky.height))
+        // On the page, another row makes room for itself.
+        .animation(Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceOverride ?? systemReduceMotion), value: sky)
         .accessibilityHidden(true)
         .onChange(of: pick.joined, initial: true) { _, at in
             guard let at, Date().timeIntervalSince(at) < 0.5, allowed(inSight: true) else { return }
@@ -245,11 +258,20 @@ struct NightStars: View {
         }
     }
 
-    private func tap(_ at: CGPoint, _ shown: [NightReaction], _ points: [NightSkyPoint]) {
-        guard let i = Constellation.nearest(points, x: Double(at.x), y: Double(at.y)), shown.indices.contains(i) else {
-            onElse?()
-            return
+    /// Everyone still here glides from where they were. Not when the card itself changed width.
+    private func settle(from old: StarPlaces, to new: StarPlaces) {
+        let anyMoved = old.at.contains { star in new.at[star.key].map { $0 != star.value } ?? false }
+        guard anyMoved, old.width == new.width, allowed(inSight: true) else { return }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { (before, moved) = (old, 0) }
+        Task { @MainActor in
+            withAnimation(Facelift.Motion.glide) { moved = 1 }
         }
+    }
+
+    private func tap(_ at: CGPoint, _ shown: [NightReaction], _ points: [NightSkyPoint]) {
+        guard let i = Constellation.nearest(points, x: Double(at.x), y: Double(at.y)), shown.indices.contains(i) else { return }
         pick.who = pick.who == shown[i].userId ? nil : shown[i].userId
     }
 
@@ -267,23 +289,55 @@ struct NightStars: View {
     }
 }
 
-/// The stars, their glow and the lines between them. `blink` (0 to 1) and `birth` animate.
+/// Where each person's star is, and how big they all are.
+private struct StarPlaces: Equatable {
+    var at: [String: CGPoint] = [:]
+    var scale: Double?
+    var width = 0.0
+
+    init() {}
+
+    init(ids: [String], points: [NightSkyPoint], scale: Double, width: Double) {
+        at = Dictionary(zip(ids, points.map { CGPoint(x: $0.x, y: $0.y) }), uniquingKeysWith: { first, _ in first })
+        self.scale = scale
+        self.width = width
+    }
+}
+
+/// Only the stars take a tap: between them, what's under them does.
+private struct StarTaps: Shape {
+    let points: [NightSkyPoint]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let reach = CGFloat(Constellation.tapReach)
+        for p in points {
+            path.addEllipse(in: CGRect(x: p.x - reach, y: p.y - reach, width: reach * 2, height: reach * 2))
+        }
+        return path
+    }
+}
+
+/// The stars, their glow and the lines between them. `blink` (0 to 1), `birth` and `moved` animate.
 private struct StarsCanvas: View, Animatable {
     struct Star {
         let kind: ReactionKind
-        let at: CGPoint
+        let from: CGPoint
+        let to: CGPoint
     }
 
     let stars: [Star]
+    let fromScale: CGFloat
     let scale: CGFloat
     /// The last star is the one being born.
     let newest: Bool
     var blink: Double
     var birth: Double
+    var moved: Double
 
-    var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(blink, birth) }
-        set { (blink, birth) = (newValue.first, newValue.second) }
+    var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
+        get { AnimatablePair(blink, AnimatablePair(birth, moved)) }
+        set { (blink, birth, moved) = (newValue.first, newValue.second.first, newValue.second.second) }
     }
 
     var body: some View {
@@ -293,9 +347,11 @@ private struct StarsCanvas: View, Animatable {
     }
 
     private func draw(_ context: GraphicsContext, at time: TimeInterval) {
-        let last = stars.count - 1
+        let last = stars.count - 1, moved = CGFloat(moved)
+        let scale = fromScale + (scale - fromScale) * moved
+        let at = stars.map { CGPoint(x: $0.from.x + ($0.to.x - $0.from.x) * moved, y: $0.from.y + ($0.to.y - $0.from.y) * moved) }
         for i in stars.indices.dropFirst() {
-            let from = stars[i - 1].at, to = stars[i].at
+            let from = at[i - 1], to = at[i]
             // The line runs out to the new star as it comes up.
             let far = newest && i == last ? min(1, birth / 0.7) : 1
             var line = Path()
@@ -309,7 +365,7 @@ private struct StarsCanvas: View, Animatable {
             let grown = born < 0.6 ? 0.2 + 1.3 * born / 0.6 : 1.5 - 0.5 * (born - 0.6) / 0.4
             var c = context
             c.opacity = Constellation.glow(i, at: time, amount: blink) * min(1, born / 0.6)
-            c.translateBy(x: star.at.x, y: star.at.y)
+            c.translateBy(x: at[i].x, y: at[i].y)
             c.scaleBy(x: scale * grown, y: scale * grown)
             StarPainter.glow(star.kind, in: c)
             StarPainter.draw(star.kind, in: c)

@@ -84,7 +84,7 @@ public enum NightAddPhotos {
     }
 
     /// They go by themselves once there's a connection.
-    public static func waiting(_ count: Int) -> String { "No connection. \(photos(count)) still to add." }
+    public static func waiting(_ count: Int) -> String { "No connection. \(photos(count)) will be added once you're back online." }
 
     /// After Lore gave up on ones it was adding by itself, wherever you are.
     public static func gaveUp(_ count: Int, _ problem: Problem) -> String {

@@ -2,7 +2,8 @@ import Foundation
 
 /// Where everyone's stars go in a night's sky (Noah and Ben, Dec 29 2026). They're joined in the order
 /// people reacted, up and down from left to right, then back along the next row. A new one takes the
-/// next place and the others stay put, until a row fills and they draw closer to make room. Each night
+/// next place and the others stay put, until a row fills and they draw closer to make room. On a card they
+/// always take the same strip of sky, so the card is the same height with one star, forty or none. Each night
 /// has a shape of its own, the same on every phone.
 public struct Constellation: Equatable, Sendable {
     /// The most stars drawn: the newest.
@@ -11,6 +12,8 @@ public struct Constellation: Equatable, Sendable {
     public static let mostNamed = 10
     /// A star reaches this far from its middle at full size.
     public static let reach = 20.0
+    /// The strip of sky they have on a card, however many there are.
+    public static let cardHeight = 66.0
     /// Under a star, for its name.
     public static let nameHeight = 24.0
 
@@ -29,14 +32,19 @@ public struct Constellation: Equatable, Sendable {
         let n = min(max(0, count), Self.most)
         self.count = n
         self.named = named && n <= Self.mostNamed
-        let card: Double, page: Double
+        let page: Double
         switch n {
-        case ...5: (columns, rows, scale, card, page) = (5, n == 0 ? 0 : 1, 1, 88, 100)
-        case ...10: (columns, rows, scale, card, page) = (5, 2, 0.85, 66, 84)
-        case ...21: (columns, rows, scale, card, page) = (7, 3, 0.62, 48, 60)
-        default: (columns, rows, scale, card, page) = (10, 4, 0.46, 38, 48)
+        case ...5: (columns, rows, scale, page) = (5, n == 0 ? 0 : 1, 1, 100)
+        case ...10: (columns, rows, scale, page) = (5, 2, onPage ? 0.85 : 0.75, 84)
+        case ...21: (columns, rows, scale, page) = (7, 3, onPage ? 0.62 : 0.52, 60)
+        default: (columns, rows, scale, page) = (10, 4, onPage ? 0.46 : 0.4, 48)
         }
-        rowHeight = (onPage ? page : card) + (self.named ? Self.nameHeight : 0)
+        rowHeight = (onPage ? page : Self.cardHeight / Double(max(1, rows))) + (self.named ? Self.nameHeight : 0)
+    }
+
+    /// How big its stars are in `width`: smaller where a column is narrower than one.
+    public func scale(in width: Double) -> Double {
+        min(scale, max(0, width) / Double(columns) / (2 * Self.reach))
     }
 
     /// Each star's middle, the first to react first. `night` is the night's id.
@@ -44,7 +52,8 @@ public struct Constellation: Equatable, Sendable {
         guard count > 0, width > 0 else { return [] }
         let cell = width / Double(columns), sky = rowHeight - (named ? Self.nameHeight : 0)
         // How far a star can be from the middle of its place and still be inside it.
-        let up = max(0, sky / 2 - Self.reach * scale), across = min(8, max(0, cell / 2 - Self.reach * scale))
+        let reach = Self.reach * scale(in: width)
+        let up = max(0, sky / 2 - reach), across = min(8, max(0, cell / 2 - reach))
         let night = night.lowercased()
         let first = NightSkyDrift.seed(night) < 0.5 ? 1.0 : -1.0
         return (0..<count).map { i in
@@ -57,10 +66,13 @@ public struct Constellation: Equatable, Sendable {
         }
     }
 
-    /// The star under a finger: the nearest within half a tap target.
+    /// How far from a star a tap still counts: half a tap target, and a little.
+    public static let tapReach = 26.0
+
+    /// The star under a finger: the nearest within `tapReach`.
     public static func nearest(_ points: [NightSkyPoint], x: Double, y: Double) -> Int? {
         func away(_ i: Int) -> Double { hypot(points[i].x - x, points[i].y - y) }
-        return points.indices.min { away($0) < away($1) }.flatMap { away($0) <= 26 ? $0 : nil }
+        return points.indices.min { away($0) < away($1) }.flatMap { away($0) <= tapReach ? $0 : nil }
     }
 
     /// How bright star `i` is at `time`: a slow blink, each in its own time. `amount` 0 holds it still.

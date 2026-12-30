@@ -89,13 +89,13 @@ final class ConstellationTests: XCTestCase {
     /// Every star is whole, inside the sky and off its neighbours, on a small phone and a big one.
     func testEveryStarHasRoom() {
         for count in 1...Constellation.most {
-            for width in [264.0, 341, 408] {
+            for width in [130.0, 207, 264, 341, 408] {
                 for (onPage, named) in [(false, false), (true, false), (true, true)] {
                     let sky = Constellation(count: count, onPage: onPage, named: named)
                     let at = sky.points(width: width, night: night)
                     let label = "\(count) in \(width), page \(onPage), named \(named)"
                     XCTAssertEqual(at.count, count, label)
-                    let reach = Constellation.reach * sky.scale
+                    let reach = Constellation.reach * sky.scale(in: width)
                     for p in at {
                         XCTAssertGreaterThanOrEqual(p.x, reach - 0.01, label)
                         XCTAssertLessThanOrEqual(p.x, width - reach + 0.01, label)
@@ -116,10 +116,21 @@ final class ConstellationTests: XCTestCase {
     func testOneFiveAndForty() {
         let one = Constellation(count: 1), five = Constellation(count: 5), forty = Constellation(count: 40)
         XCTAssertEqual([one.rows, five.rows, forty.rows], [1, 1, 4])
-        XCTAssertEqual(one.height, five.height, "the card doesn't grow until a sixth")
-        XCTAssertLessThanOrEqual(forty.height, 160, "and never by much")
         XCTAssertEqual(Constellation(count: 0).height, 0)
         XCTAssertEqual(Constellation(count: 600), forty, "the newest 40 are drawn")
+    }
+
+    /// A card is as tall with forty stars as with one.
+    func testOnACardTheyAlwaysTakeTheSameStrip() {
+        for count in 1...Constellation.most {
+            XCTAssertEqual(Constellation(count: count).height, Constellation.cardHeight, accuracy: 0.001, "\(count)")
+        }
+    }
+
+    func testTheyOnlyShrinkWhereThereIsNoRoom() {
+        let five = Constellation(count: 5)
+        XCTAssertEqual(five.scale(in: 341), 1)
+        XCTAssertEqual(five.scale(in: 130), 0.65, accuracy: 0.001)
     }
 
     func testANewStarLeavesTheOthersWhereTheyAre() {

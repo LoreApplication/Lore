@@ -255,7 +255,7 @@ final class InviteLoopTests: XCTestCase {
         }
         XCTAssertEqual(NightAskRules.sharedLine(owner: "Noah Butler"), "noah shared this night")
         XCTAssertEqual(NightAskRules.askedTitle(owner: "Noah"), "Asked Noah.")
-        XCTAssertEqual(NightAskRules.askNote(owner: "Noah"), "Nothing about you shows on the night until Noah adds you.")
+        XCTAssertEqual(NightAskRules.askNote(owner: "Noah"), "This asks Noah to add you. Nothing about you shows on the night until then.")
         XCTAssertEqual(NightAskRules.askedNote(owner: nil), "If they add you, the night shows up on your Lore.")
         for line in [NightAskRules.askedNote(owner: "Noah"), NightAskRules.askedTitle(owner: "Noah")] {
             XCTAssertFalse(line.lowercased().contains("ignore"))

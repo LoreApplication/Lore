@@ -301,7 +301,7 @@ public enum ActivityInbox {
             return ("\(who) gave their take on ", night ?? "your night", "")
         case .ranked:
             // Only that they did: the night's page decides what you see of their rank.
-            return ("\(who) ranked ", night ?? "a night you were on", "")
+            return ("\(who) ranked ", night ?? "a night you were on", " too")
         case .followRequest:
             return ("Follow requests", nil, "")
         }

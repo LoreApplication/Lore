@@ -667,6 +667,26 @@ final class LogDraftAutosaveTests: XCTestCase {
         XCTAssertEqual(Set(WhoPeople(person: withMia.person, tagged: withMia.tagged).pending), ["Mia", "Leo"])
     }
 
+    /// Who joined your plan is ticked by Lore as the page opens: with nothing touched there's no draft, and
+    /// X just closes. (A draft here would also keep the plan's places out of the night the next morning.)
+    func testPeopleLoreTickedAreNotADraft() {
+        let ava = SBFriend(id: "ava", username: "ava", displayName: "Ava", avatarUrl: nil)
+        let session = LogDraftSession(store: store())
+        var flow = open(session)
+        let empty = WhoPeople(person: "", tagged: [])
+        session.peopleFilledIn(WhoPeople(person: "", tagged: [ava]), before: empty)
+        flow.tagged = [ava]
+        session.flowChanged(flow)
+        XCTAssertFalse(store().hasDraft)
+        XCTAssertEqual(session.closeAction(for: flow), .closeNow)
+
+        // Taking her off is yours.
+        flow.tagged = []
+        session.flowChanged(flow)
+        XCTAssertTrue(store().hasDraft)
+        XCTAssertEqual(session.closeAction(for: flow), .confirmDiscard)
+    }
+
     /// A form that opens already filled in (screenshots, a future prefill) is a draft at once.
     func testAFilledNewNightIsSavedWhenItOpens() {
         let s = store()

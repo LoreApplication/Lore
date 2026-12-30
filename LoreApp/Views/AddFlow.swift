@@ -373,8 +373,10 @@ struct AddFlowView: View {
         let date = flow.date
         // Another night: whoever joined the plan for the last one goes with it.
         if pagePicks.date != date {
-            var people = WhoPeople(person: flow.person, tagged: tagged)
+            let before = WhoPeople(person: flow.person, tagged: tagged)
+            var people = before
             pagePicks.ids.forEach { people.untag(id: $0) }
+            draft.peopleFilledIn(people, before: before)
             tagged = people.tagged
             flow.person = people.person
             pagePicks = (date, [])
@@ -385,10 +387,12 @@ struct AddFlowView: View {
             planJoiners = found.joiners
             // The ones you follow are ticked already, as on any "Who was there?". A draft has your own ticks.
             if asksWhoWasThere, !draft.restored {
-                var people = WhoPeople(person: flow.person, tagged: tagged)
+                let before = WhoPeople(person: flow.person, tagged: tagged)
+                var people = before
                 for f in planPicks.picks(from: found.joiners, tagged: tagged, followedIds: found.followedIds) where people.tag(f) {
                     pagePicks.ids.insert(f.id)
                 }
+                draft.peopleFilledIn(people, before: before)
                 tagged = people.tagged
                 flow.person = people.person
             }
@@ -3457,6 +3461,12 @@ final class LogDraftSession: ObservableObject {
     func hasContent(_ flow: FlowState) -> Bool {
         LogDraftRules.hasContent(title: flow.title, stopCount: flow.stops.count, date: flow.date,
                                  startDate: startDate ?? flow.date, peopleChanged: peopleChanged(flow))
+    }
+
+    /// Lore put people on the night by itself (who joined your plan), or took those off again. On an
+    /// untouched page that's how it opened, not something typed to keep or to ask about.
+    func peopleFilledIn(_ people: WhoPeople, before: WhoPeople) {
+        if before == startPeople { startPeople = people }
     }
 
     private func peopleChanged(_ flow: FlowState) -> Bool {

@@ -1,0 +1,93 @@
+    1.4s start JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs cell=smoke-iphone15-light-default
+   37.9s launch scenario=new args=-LoreFakeServer new -settings.appearance light -LoreNewYearsNow 2027-12-31T20:00:00
+   53.9s slow: 11.3 s found Sign up as the first screen
+   75.8s tap field 
+   78.4s type "Casey"
+   84.9s tap Continue
+   88.1s tap field you@email.com
+   90.4s type "casey@fake.lore"
+   94.4s tap field Password
+   96.0s type "lorefake1"
+   99.5s tap Sign up
+  101.8s tap I'm 18 or older
+  108.8s slow: 6.9 s found Make it yours
+  109.3s probe first-run: 55 elements, snapshot 0.6 s
+  112.7s screenshot 01-first-run
+  120.4s tap a first-run step
+  127.4s tap a first-run step
+  140.5s system alert "“Lore” would like full access to your Photo Library.": tapped Allow Full Access
+  147.3s tap a first-run step
+  154.7s tap a first-run step
+  161.7s tap a first-run step
+  163.9s system alert "“Lore” would like to access your Contacts.": tapped Continue
+  169.1s contacts page: tapped Share All 6 Contacts
+  175.5s tap a first-run step
+  177.6s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+  184.1s tap a first-run step
+  191.4s tap a first-run step
+  196.4s system alert "“Lore” Would Like to Send You Notifications": tapped Allow
+  203.7s tap a first-run step
+  209.2s probe after-first-run: 95 elements, snapshot 0.4 s
+  209.5s screenshot 02-after-first-run
+  213.4s probe your-own-page: 95 elements, snapshot 0.1 s
+  213.8s screenshot 03-your-own-page
+  215.7s tap the profile's tip
+  221.9s tap tab feed
+  250.6s FAIL: Timed out after 20 s waiting for what the feed is for, once
+  250.8s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "new year's eve · dec 31" @20,110
+  48 id= "Lore" @20,66
+  9 id= "Activity" @342,73
+  1 id= "Vertical scroll bar, 2 pages" @369,157
+  1 id= "Vertical scroll bar, 2 pages" @369,157
+  48 id= "Did you go out over the weekend?" @42,155
+  9 id=guide.yes "Yes" @42,222
+  9 id=guide.no "No" @124,222
+  9 id=firstNight "Your first night goes here, Add one from your photos" @24,296
+  48 id= "Your first night goes here" @38,456
+  48 id= "Add one from your photos" @38,483
+  1 id= "Vertical scroll bar, 1 page" @369,157
+  1 id= "Vertical scroll bar, 1 page" @369,157
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @30,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @95,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @264,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "C" @335,748
+  48 id= "you" @346,801
+  9 id=tab.add "Log a night" @164,758
+  252.4s screenshot failure
+  252.5s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "new year's eve · dec 31" @20,110
+  48 id= "Lore" @20,66
+  9 id= "Activity" @342,73
+  1 id= "Vertical scroll bar, 2 pages" @369,157
+  1 id= "Vertical scroll bar, 2 pages" @369,157
+  48 id= "Did you go out over the weekend?" @42,155
+  9 id=guide.yes "Yes" @42,222
+  9 id=guide.no "No" @124,222
+  9 id=firstNight "Your first night goes here, Add one from your photos" @24,296
+  48 id= "Your first night goes here" @38,456
+  48 id= "Add one from your photos" @38,483
+  1 id= "Vertical scroll bar, 1 page" @369,157
+  1 id= "Vertical scroll bar, 1 page" @369,157
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @30,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @95,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @264,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "C" @335,748
+  48 id= "you" @346,801
+  9 id=tab.add "Log a night" @164,758
+  252.5s FAILED
+  252.5s app_errors reported by the app: 16
+  252.5s hangs: 2026-12-30T18:44:30.206Z main thread blocked 5.9 s
+2026-12-30T18:44:39.557Z main thread blocked 10.6 s
+2026-12-30T18:45:25.272Z main thread blocked 6.0 s
+

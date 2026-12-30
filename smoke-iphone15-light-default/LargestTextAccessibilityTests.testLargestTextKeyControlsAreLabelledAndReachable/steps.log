@@ -1,0 +1,63 @@
+  259.1s start LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable cell=smoke-iphone15-light-default
+  280.0s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+  311.6s scrolled the feed to Dumplings, then dancing after 2 swipes
+  326.1s probe feed-largest: 160 elements, snapshot 0.2 s
+  326.4s screenshot 01-feed-largest
+  330.9s tap tab profile
+  333.3s probe profile-largest: 76 elements, snapshot 0.1 s
+  333.6s screenshot 02-profile-largest
+  337.9s tap + Log a night
+  350.7s revealed "log.addAStop" Button after 2 swipes
+  350.7s slow: 9.0 s scrolling to "log.addAStop" Button
+  351.3s tap Add a place
+  359.0s tap field Search a place
+  361.1s type "Taco Spot"
+  366.0s tap add stop Taco Spot
+  371.3s revealed "Rank it" Button after 1 swipes
+  371.4s probe log-largest: 59 elements, snapshot 0.1 s
+  371.6s screenshot 03-log-largest
+  407.2s slow: 33.0 s scrolling to "night.name" TextField
+  443.5s slow: 34.7 s scrolling to "night.name" TextField
+  447.0s screenshot failure
+  447.0s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=xmark "Close" @12,-1414
+  48 id= "New night out" @84,-1415
+  1 id= "When" @16,-1366
+  9 id= "Tonight" @16,-1366
+  48 id= "Tonight" @30,-1360
+  48 id= "dec 30" @40,-1313
+  9 id= "Last night" @182,-1366
+  48 id= "Last night" @196,-1360
+  48 id= "dec 29" @227,-1313
+  9 id= "Monday" @16,-1258
+  48 id= "Mon" @45,-1252
+  48 id= "dec 28" @30,-1206
+  9 id= "Sunday" @161,-1258
+  48 id= "Sun" @195,-1252
+  48 id= "dec 27" @175,-1206
+  9 id=log.anotherNight "Another night" @16,-1151
+  49 id=night.name "Name the night" @0,0
+  1 id= "Horizontal scroll bar, 1 page" @16,-829
+  9 id=pencil "Type a name" @342,-866
+  48 id= "Who was there?" @16,-773
+  48 id= "Where you went" @16,-107
+  48 id= "chelsea, ny" @16,52
+  43 id= "The night so far: Taco Spot, 7:00 PM" @18,109
+  48 id= "7 PM" @18,109
+  48 id= "9" @135,109
+  48 id= "11" @218,109
+  48 id= "1 AM" @292,109
+  43 id=moon "Do Not Disturb" @379,141
+  9 id= "Stop 1: Taco Spot, 7:00 PM. Change" @16,168
+  48 id= "7 pm" @34,178
+  48 id= "Taco Spot" @34,226
+  48 id= "restaurant" @34,281
+  9 id=xmark "Remove Taco Spot" @340,230
+  9 id=log.addAStop "Add a place" @16,342
+  40 id=night.onlyMe.switch "Only me" @16,690
+  9 id= "Rank it" @16,758
+  1 id= "Vertical scroll bar, 3 pages" @369,100
+  1 id= "Vertical scroll bar, 3 pages" @369,100
+  447.0s FAILED
+  447.0s app_errors reported by the app: 20

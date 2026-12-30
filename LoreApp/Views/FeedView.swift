@@ -1337,7 +1337,7 @@ extension FeedView {
     @ViewBuilder fileprivate var leadCard: some View {
         if !FeatureFlags.current.hintCards && !FeatureFlags.current.wereYouOut {
             EmptyView()
-        } else if let info = wereYouOut {
+        } else if wereYouOut != nil {
             WereYouOutCard(onOut: { answerWereYouOut(.out) },
                            onNotThisTime: { answerWereYouOut(.notThisTime) })
                 .transition(.opacity)

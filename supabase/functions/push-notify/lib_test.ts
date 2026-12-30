@@ -457,6 +457,24 @@ Deno.test("buildApnsRequest: sandbox vs production host, headers and body", () =
   assert.equal(prod.url, `https://api.push.apple.com/3/device/${TOKEN_A}`);
 });
 
+Deno.test("buildApnsRequest: a rank take opens the night on 1.0.1 too, and keeps its own collapse id", () => {
+  const req = buildApnsRequest(target(), "rank_take", { title: "t" }, "J", { bundleId: "b", nowSeconds: 0 })!;
+  assert.equal(req.headers["apns-collapse-id"], `take-${NIGHT_ID}`);
+  // 1.0.1 opens nothing for a type it doesn't know.
+  assert.equal(JSON.parse(req.body).type, "friend_night");
+  assert.equal(JSON.parse(req.body).night_id, NIGHT_ID);
+});
+
+Deno.test("a follow waits for the new account's profile before asking who to tell", async () => {
+  const src = await Deno.readTextFile(new URL("./index.ts", import.meta.url));
+  for (const [fn, rpc] of [["notifyFollow", "push_targets_for_follow"], ["notifyFollowRequest", "push_targets_for_follow_request"]]) {
+    const body = src.split(`async function ${fn}(`)[1].split("\n}")[0];
+    const wait = body.indexOf("await profileGrace()");
+    assert.ok(wait >= 0 && wait < body.indexOf(`"${rpc}"`), fn);
+  }
+  assert.match(src, /const profileGrace = .*setTimeout\(resolve, TAG_GRACE_MS\)/);
+});
+
 Deno.test("buildApnsRequest: test push has no night and no collapse id", () => {
   const t = target({ night_id: "", actor: "", night_title: "" });
   const req = buildApnsRequest(t, "test", { title: "Lore" }, "J", {

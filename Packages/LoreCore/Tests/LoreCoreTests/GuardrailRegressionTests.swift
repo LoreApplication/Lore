@@ -110,6 +110,18 @@ final class GuardrailRegressionTests: XCTestCase {
         XCTAssertEqual(RankFunCopy.streak(weeks: 7), "7-week streak")
     }
 
+    // MARK: Blocks
+
+    /// Someone blocked while a page of the feed loads: every page is checked again once it's in, the
+    /// first one too. It used to bring their cards back.
+    func testEveryFeedPageLeavesOutSomeoneBlockedWhileItLoaded() throws {
+        let feed = try codeLines("LoreApp/Views/FeedView.swift").map { $0.trimmingCharacters(in: .whitespaces) }
+        let first = try XCTUnwrap(feed.firstIndex(of: "posts = page"), "the first page is put on screen elsewhere now")
+        XCTAssertEqual(feed[first + 1], "hideBlocked()")
+        let next = try XCTUnwrap(feed.firstIndex(of: "posts.append(contentsOf: fresh)"), "later pages are added elsewhere now")
+        XCTAssertTrue(feed[next...].prefix(5).contains("hideBlocked()"))
+    }
+
     // MARK: Year in Review
 
     func testYearInReviewShowsTheLongestWeeklyStreak() throws {

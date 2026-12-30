@@ -129,12 +129,6 @@ final class LogNightFormTests: XCTestCase {
         XCTAssertEqual(LogNightDates.other("2025-12-31", now: at(20, 11), calendar: newYork).day, "dec 31, 2025")
     }
 
-    func testTheMapIsSmallerOnASmallPhone() {
-        XCTAssertEqual(LogNightLayout.mapHeight(page: 0), 110)
-        XCTAssertEqual(LogNightLayout.mapHeight(page: 560), 140)
-        XCTAssertEqual(LogNightLayout.mapHeight(page: 1_600), 206)
-    }
-
     // MARK: The draft on disk
 
     func testADraftKeepsWhatLoreFilledInAndOlderOnesStillOpen() throws {

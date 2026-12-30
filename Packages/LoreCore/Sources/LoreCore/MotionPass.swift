@@ -90,10 +90,6 @@ public enum PinDropPlan {
     public static func landTime(_ index: Int) -> Double { dropTime(index) + landAfter }
     /// When every pin is down.
     public static func settleTime(count: Int) -> Double { firstDrop + Double(max(0, count)) * gap + settleAfter }
-
-    /// How far the route has drawn once `shown` pins are down, in segments: 0 with one pin,
-    /// 1 with two. Never negative.
-    public static func routeHead(shown: Int) -> Double { Double(max(0, shown - 1)) }
 }
 
 /// A route drawn part of the way.

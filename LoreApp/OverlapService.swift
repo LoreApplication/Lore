@@ -11,28 +11,31 @@ import LoreCore
 /// Every place the flag changes a screen asks here, so a test can check that with the flag off
 /// each screen keeps its old view. `flag` is the feature flag unless a test or screenshot passes one.
 enum OverlapUI {
-    /// What a feed card of a friend's night you were tagged on offers.
-    enum TaggedNightLink: Equatable {
-        /// "You were there. Rank it too →": copies the whole night (the old path).
-        case rankItToo
-        /// "Compare your ranks →": you already ranked it.
-        case compare
-        /// "You were there. Add your side →": the stops you were tagged at, one by one or all at once.
+    /// Where "I was there" goes on a night you're on. Your photos of it come first either way.
+    enum WasThereRoute: Equatable {
+        /// Ranking it, as a night of your own.
+        case rank
+        /// You have a night of your own that date already: the stops you were at go on it.
         case addToMyNight
     }
 
-    static func taggedNightLink(ranked: Bool, flag: Bool = LaunchFlags.overlappingNights) -> TaggedNightLink {
-        if ranked { return .compare }
-        return flag ? .addToMyNight : .rankItToo
+    static func wasThereRoute(nightDate: String?, in db: AppDatabase,
+                              flag: Bool = LaunchFlags.overlappingNights) -> WasThereRoute {
+        guard flag, let day = nightDate?.prefix(10), !day.isEmpty,
+              db.evenings.values.contains(where: { $0.date.prefix(10) == day }) else { return .rank }
+        return .addToMyNight
     }
 
-    /// The feed card's link text for `link`.
-    static func title(_ link: TaggedNightLink) -> String {
-        switch link {
-        case .rankItToo: return "You were there. Rank it too →"
-        case .compare: return "Compare your ranks →"
-        case .addToMyNight: return "You were there. Add your side →"
-        }
+    /// On a night you're on: "I was there", then your ranks beside theirs.
+    static func title(ranked: Bool) -> String { ranked ? "Compare your ranks" : NightAskRules.wasThere }
+
+    /// Only the stops you were at, when the server says which ("Sam was at two of the three"). Every stop when
+    /// it can't, or names none.
+    static func stopsIWasAt(_ stops: [FeedStop], in night: SharedNightDisplay?) -> [FeedStop] {
+        guard let night else { return stops }
+        let mine = Set(night.stops.filter { $0.peopleIds.contains(night.meId) }.map { whoKey($0.name) })
+        let kept = stops.filter { mine.contains(whoKey($0.name)) }
+        return kept.isEmpty ? stops : kept
     }
 
     /// "New group from here" between the stops on "Who was there?": only with two stops or more.
@@ -53,10 +56,7 @@ enum OverlapUI {
     static func showsAutoLinkSetting(flag: Bool = LaunchFlags.overlappingNights) -> Bool { flag }
 
     /// The line under "You've been added to a night" after an invite link is claimed.
-    static func claimedNightMessage(flag: Bool = LaunchFlags.overlappingNights) -> String {
-        flag ? "It's in your feed. Add your side when you're ready."
-             : "It's in your feed. Rank it too when you're ready."
-    }
+    static let claimedNightMessage = "It's in your feed. Add your side when you're ready."
 }
 
 extension Notification.Name {

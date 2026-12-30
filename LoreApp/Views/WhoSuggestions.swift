@@ -769,11 +769,7 @@ struct WhoSuggestionsView: View {
         FaceliftHaptics.answer(adds: !added)
         withAnimation(toggleAnimation) {
             var p = people
-            if let f = face.person.friend {
-                if added { p.untag(id: f.id) } else { p.tag(f) }
-            } else {
-                if added { p.removePending(face.person.name) } else { p.addPending(face.person.name) }
-            }
+            p.toggle(face)
             tagged = p.tagged
             person = p.person
         }

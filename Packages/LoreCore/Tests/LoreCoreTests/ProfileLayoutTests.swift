@@ -144,8 +144,8 @@ final class ProfileLayoutTests: XCTestCase {
     func testTaggedStripBeforeRanking() {
         let strip = taggedNightStrip(copyId: nil, rankedIds: ["a"], score: nil, scoresVisible: true)
         XCTAssertEqual(strip, .rankIt)
-        XCTAssertEqual(strip.lead, "You were there.")
-        XCTAssertEqual(strip.action, "Rank it too")
+        XCTAssertEqual(strip.lead, "You\u{2019}re on this night.")
+        XCTAssertEqual(strip.action, "I was there")
     }
 
     func testTaggedStripAfterRanking() {

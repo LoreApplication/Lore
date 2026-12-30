@@ -805,6 +805,8 @@ struct RevealStepView: View {
     let onDone: () -> Void
     /// To "Who was there?". Nil leaves the row out: an Only me night, or a friend's you ranked.
     var onWho: (() -> Void)? = nil
+    /// People on the night from its own page who aren't on Lore: the row sends it to them instead.
+    var sendTo: [String] = []
     /// Who joined the plan you sent for this evening and isn't on the night yet, by first name.
     var joinedPlan: [String] = []
     /// Faces for the row to "Who was there?", as far as they're loaded.
@@ -1038,16 +1040,16 @@ struct RevealStepView: View {
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(ShareEnding.who(person: people)).ln(16, .semibold).foregroundColor(LN.text)
+                    Text(sendTo.isEmpty ? ShareEnding.who(person: people) : batchInviteTitle(sendTo)).ln(16, .semibold).foregroundColor(LN.text)
                         .fixedSize(horizontal: false, vertical: true)
                     // The same height whoever turns up: names that arrive late move nothing.
-                    Text(ShareEnding.whoSub(joinedPlan: joinedPlan)).ln(14).foregroundColor(LN.text2)
+                    Text(sendTo.isEmpty ? ShareEnding.whoSub(joinedPlan: joinedPlan) : ShareEnding.sendSub(sendTo)).ln(14).foregroundColor(LN.text2)
                         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1, reservesSpace: true)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 // Large text needs the row's width.
-                if !typeSize.isAccessibilitySize { rowFaces }
+                if !typeSize.isAccessibilitySize, sendTo.isEmpty { rowFaces }
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
                     .foregroundColor(LN.text2)
                     .accessibilityHidden(true)

@@ -2138,7 +2138,7 @@ private struct ShotTapTargets: View {
                     TextLinkButton(title: "Search everyone you follow") {}
                 }
                 ShotTapRow(label: "Feed · tagged night") {
-                    TextLinkButton(title: "You were there. Rank it too →") {}
+                    TextLinkButton(title: "I was there →") {}
                 }
                 ShotTapRow(label: "Feed · tagged night, ranked") { TextLinkButton(title: "Compare your ranks →") {} }
                 ShotTapRow(label: "Night recap") { TextLinkButton(title: "Compare with friends") {} }

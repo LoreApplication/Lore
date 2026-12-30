@@ -162,9 +162,3 @@ public enum LogNightDates {
                               day: text(withYear ? "MMM d, yyyy" : "MMM d").lowercased())
     }
 }
-
-public enum LogNightLayout {
-    /// The map over the stops: a quarter of the page, so the first stops are on screen under it on a small
-    /// phone too. `page` is the height that scrolls, 0 until it's known.
-    public static func mapHeight(page: Double) -> Double { min(206, max(110, page * 0.25)) }
-}

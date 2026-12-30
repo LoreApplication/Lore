@@ -705,10 +705,10 @@ class SimTestCase: XCTestCase {
 
     /// Adds a typed stop on New night out.
     func addStop(_ name: String) {
-        // Log a night v2: the search is in "Add a stop".
+        // Log a night v2: the search is in "Add a place".
         if !exists(fieldIfThere("log.stopSearch"), within: 2) {
             dismissKeyboard()
-            tap(wait(button("log.addAStop"), "Add a stop"), "Add a stop")
+            tap(wait(button("log.addAStop"), "Add a place"), "Add a place")
         }
         let search = field("log.stopSearch")
         type(name, into: search)
@@ -764,8 +764,7 @@ class SimTestCase: XCTestCase {
 
     /// The add flow after the details: ranking, then the one page after it.
     func rankAndReveal(file: StaticString = #filePath, line: UInt = #line) -> String {
-        // A non-breaking space before the arrow, as on the button (AddFlow.swift).
-        let rankButton = button("Rank this night\u{00A0}→")
+        let rankButton = button("Rank it")
         // A night isn't ranked without a name (Dec 28 2026).
         let name = field("night.name")
         reveal(name, file: file, line: line)
@@ -775,37 +774,21 @@ class SimTestCase: XCTestCase {
         reveal(rankButton, file: file, line: line)
         let deadline = Date().addingTimeInterval(20)
         while !rankButton.isEnabled && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
-        tap(rankButton, "Rank this night", file: file, line: line)
+        tap(rankButton, "Rank it", file: file, line: line)
         rankUntil({ $0.contains("reveal.done") })
         let rank = wait(element("reveal.rank"), "the reveal's rank")
         log("reveal: \(rank.label)")
         return rank.label
     }
 
-    /// From the page after ranking to "Who was there?", whose Done comes back to it.
-    func openWhoWasThere(file: StaticString = #filePath, line: UInt = #line) {
-        let row = wait(button("reveal.who"), "the row to Who was there?", file: file, line: line)
-        reveal(row, file: file, line: line)
-        tap(row, "Who was there?", file: file, line: line)
-        wait(button("who.done"), "Who was there?", timeout: 20, file: file, line: line)
-    }
-
-    /// Done on the page after ranking, with nobody on the night: it opens "Who was there?" first, once,
-    /// and Done there closes the flow without coming back.
-    func closeRevealThroughWho(file: StaticString = #filePath, line: UInt = #line) {
-        tap(wait(button("reveal.done"), "the page after ranking", file: file, line: line), "Done", file: file, line: line)
-        let done = wait(button("who.done"), "Who was there?, from Done", timeout: 20, file: file, line: line)
-        tap(done, "Done on Who was there?", file: file, line: line)
-        closeRankMoment(file: file, line: line)
-        if exists(button("always.continue"), within: 3) { passAlwaysPage(file: file, line: line) }
-        XCTAssertFalse(button("reveal.done").exists, "Done there ends the flow", file: file, line: line)
-    }
-
-    /// Done on the page after ranking, once "Who was there?" has been opened: it closes the flow.
+    /// Done on the page after ranking: it closes the flow. The night's page asked who was there, so nothing
+    /// asks again; a new tier of your web can have its own page first.
     func closeReveal(file: StaticString = #filePath, line: UInt = #line) {
         let done = wait(button("reveal.done"), "the page after ranking", timeout: 20, file: file, line: line)
         reveal(done, file: file, line: line)
         tap(done, "Done on the page after ranking", file: file, line: line)
+        closeRankMoment(file: file, line: line)
+        XCTAssertFalse(button("who.done").exists, "Who was there? was on the night's page", file: file, line: line)
         if exists(button("always.continue"), within: 3) { passAlwaysPage(file: file, line: line) }
     }
 
@@ -823,17 +806,8 @@ class SimTestCase: XCTestCase {
         }
     }
 
-    /// "Who was there?" (the invite loop's suggestions, Dec 19) closed with Done (nothing added),
-    /// then Done on the page after ranking: the add flow is done. Done always works.
-    func skipWhoWasThere(file: StaticString = #filePath, line: UInt = #line) {
-        let done = wait(button("who.done"), "Done on Who was there?", timeout: 20, file: file, line: line)
-        tap(done, "Done on Who was there?", file: file, line: line)
-        closeRankMoment(file: file, line: line)
-        closeReveal(file: file, line: line)
-    }
-
     /// Launch 1.1: a new tier of your web (#363, "It\u{2019}s a table now") shows once, on its own
-    /// page after "Who was there?" with one Done, before the page after ranking comes back. Most nights have none.
+    /// page after the one after ranking, with one Done. Most nights have none.
     func closeRankMoment(file: StaticString = #filePath, line: UInt = #line) {
         let done = button("moment.done")
         if exists(done, within: 4) {
@@ -841,14 +815,14 @@ class SimTestCase: XCTestCase {
         }
     }
 
-    /// "Search for someone" on "Who was there?": the full search (people you follow, past
-    /// nights, contacts). Its Save or Skip comes back to "Who was there?".
-    /// Already on the search (a second person added in a row, #366's helpers): nothing to open.
+    /// Find, under "Who was there?" on the night's page: the full search (people you follow, past nights,
+    /// contacts). Its Save or Cancel comes back to the page.
+    /// Already on the search (a second person added in a row): nothing to open.
     func openWhoSearch(file: StaticString = #filePath, line: UInt = #line) {
         if exists(fieldIfThere("Search people"), within: 2) { return }
-        let search = wait(button("who.search"), "Search for someone", timeout: 20, file: file, line: line)
+        let search = wait(button("who.search"), "Find", timeout: 20, file: file, line: line)
         reveal(search, file: file, line: line)
-        tap(search, "Search for someone", file: file, line: line)
+        tap(search, "Find", file: file, line: line)
         _ = field("Search people")
     }
 }

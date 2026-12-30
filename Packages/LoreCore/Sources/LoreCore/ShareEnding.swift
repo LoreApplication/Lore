@@ -22,8 +22,13 @@ public enum ShareEnding {
         return "\(WhoQuick.andList(shown)) joined your plan"
     }
 
+    /// Under the row that sends the night to the people on it who aren't on Lore.
+    public static func sendSub(_ names: [String]) -> String {
+        names.count == 1 ? "Isn\u{2019}t on Lore yet" : "Aren\u{2019}t on Lore yet"
+    }
+
     /// Whether the page's Done opens "Who was there?" first: once a night at most, and only when it has
-    /// someone to ask about.
+    /// someone to ask about. Never for a night added on the one page, which had it.
     /// - offered: the page has the row (not an Only me night, nor a friend's you ranked).
     /// - opened: it has been opened since this night was ranked.
     /// - onNight: how many people are on the night.

@@ -26,23 +26,40 @@ final class OverlapAppTests: XCTestCase {
     }
 
     func testTheDefaultsFollowTheFlag() {
-        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: false), .addToMyNight)
-        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: true), .compare)
         XCTAssertTrue(OverlapUI.offersNewGroup(stopCount: 4))
         XCTAssertTrue(OverlapUI.showsSharedSection(OverlapDemo.diverging.display(for: me)))
         XCTAssertTrue(OverlapUI.showsMorningSuggestions())
         XCTAssertTrue(OverlapUI.showsAutoLinkSetting())
-        XCTAssertEqual(OverlapUI.claimedNightMessage(), "It's in your feed. Add your side when you're ready.")
+        XCTAssertEqual(OverlapUI.claimedNightMessage, "It's in your feed. Add your side when you're ready.")
         XCTAssertTrue(AppModel().overlapLinkingOn)
     }
 
     // MARK: Flag off: the old views
 
-    func testFlagOffKeepsRankItTooOnTheFeedCard() {
-        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: false, flag: false), .rankItToo)
-        XCTAssertEqual(OverlapUI.title(.rankItToo), "You were there. Rank it too →")
-        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: true, flag: false), .compare)
-        XCTAssertEqual(OverlapUI.title(.compare), "Compare your ranks →")
+    /// One button (Noah, Dec 29 2026). It ranks the night as yours, unless you have a night of your own that
+    /// date: then its stops go on that one, so nobody ends up with two nights on one date.
+    func testIWasThereGoesWhereItShould() {
+        XCTAssertEqual(OverlapUI.title(ranked: false), "I was there")
+        XCTAssertEqual(OverlapUI.title(ranked: true), "Compare your ranks")
+        var db = AppDatabase()
+        XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: "2026-12-19", in: db), .rank)
+        db.evenings["mine"] = Evening(id: "mine", title: "Dante", person: "", date: "2026-12-19", stopIds: [])
+        XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: "2026-12-19", in: db), .addToMyNight)
+        XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: "2026-12-18", in: db), .rank)
+        XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: nil, in: db), .rank)
+        XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: "2026-12-19", in: db, flag: false), .rank)
+    }
+
+    /// Tagged at some of the stops, only those are ranked as yours. All of them when nobody can say.
+    func testOnlyTheStopsYouWereAtAreYours() {
+        func stop(_ name: String) -> FeedStop { FeedStop(name: name, category: .drinks, subtype: nil, highlight: false, repeatCount: 1) }
+        let night = OverlapDemo.diverging.display(for: me)
+        let all = night.stops.map { stop($0.name) }
+        let mine = night.stops.filter { $0.peopleIds.contains(me) }.map(\.name)
+        XCTAssertLessThan(mine.count, all.count, "the demo night splits up")
+        XCTAssertEqual(OverlapUI.stopsIWasAt(all, in: night).map(\.name), mine)
+        XCTAssertEqual(OverlapUI.stopsIWasAt(all, in: nil).count, all.count)
+        XCTAssertEqual(OverlapUI.stopsIWasAt([stop("Smalls")], in: night).map(\.name), ["Smalls"])
     }
 
     func testFlagOffShowsNoNewGroupSharedSectionOrSuggestions() {
@@ -51,13 +68,9 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertTrue(display.hasLinkedFriends)
         XCTAssertFalse(OverlapUI.showsSharedSection(display, flag: false), "the night page stays as it is")
         XCTAssertFalse(OverlapUI.showsMorningSuggestions(flag: false))
-        XCTAssertEqual(OverlapUI.claimedNightMessage(flag: false), "It's in your feed. Rank it too when you're ready.")
     }
 
     func testFlagOnUsesTheNewViews() {
-        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: false, flag: true), .addToMyNight)
-        XCTAssertEqual(OverlapUI.title(.addToMyNight), "You were there. Add your side →")
-        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: true, flag: true), .compare)
         XCTAssertTrue(OverlapUI.offersNewGroup(stopCount: 2, flag: true))
         XCTAssertFalse(OverlapUI.offersNewGroup(stopCount: 1, flag: true), "one stop has nothing to split")
         XCTAssertTrue(OverlapUI.showsSharedSection(OverlapDemo.diverging.display(for: me), flag: true))

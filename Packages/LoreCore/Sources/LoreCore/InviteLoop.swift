@@ -462,9 +462,21 @@ public enum NightAskRules {
         case gone
     }
 
-    /// "Ask Noah to add you", or "Ask to be added" when the owner isn't named.
+    /// The one button on a friend's night: your side of it when you're on it, an ask when you aren't.
+    public static let wasThere = "I was there"
+
+    /// What it does for someone who isn't on the night, for VoiceOver: "Ask Noah to add you".
     public static func askTitle(owner: String?) -> String {
         owner.map { "Ask \(inviteFirstName($0)) to add you" } ?? "Ask to be added"
+    }
+
+    /// The words after an ask from the night itself, when it didn't leave the owner's row in place. Never why.
+    public static func askedLine(_ result: AskResult, owner: String?) -> String {
+        switch result {
+        case .asked: return askedTitle(owner: owner)
+        case .onNight: return ActivityPromptCopy.alreadyOn
+        case .own, .expired, .invalid: return ActivityPromptCopy.askClosed
+        }
     }
 
     public static let askHeading = "Were you here?"

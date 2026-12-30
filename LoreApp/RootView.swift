@@ -3424,7 +3424,11 @@ struct RootView: View {
                 // other nights? (Asked of you only.)
                 if applied { Task { await model.refreshJoinedOffers() } }
                 // Which nights are logged is known now: a reminder about one of them goes.
-                if applied { LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates) }
+                if applied {
+                    let logged = loggedNightDates
+                    LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: logged)
+                    Task { await LastNightReminderScheduler.refreshNewYears(loggedNightDates: logged) }
+                }
             }
     }
 
@@ -3487,10 +3491,13 @@ struct RootView: View {
             model.retryUnsavedNightsQuietly()
             if mainNav.hasActivity { Task { await activity.refreshForDot() } }
             LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
+            let logged = knownLoggedNightDates
             let nights = eveningNudgeNights
+            // January 1's reminder first: the nudge leaves New Year's Eve to it.
             // Then "On this day", which sees the nudge and gives way to it (one push a day).
             let hallOfFameNights = OnThisDayScheduler.knownNights(model: model)
             Task {
+                await LastNightReminderScheduler.refreshNewYears(loggedNightDates: logged)
                 await EveningNudgeScheduler.refresh(nights: nights)
                 await OnThisDayScheduler.refresh(nights: hallOfFameNights)
             }
@@ -3503,13 +3510,11 @@ struct RootView: View {
             // Tonight's photo nudge first, then the morning reminder, which steps aside for a
             // night the nudge has (one push a night). Kept running briefly in the background.
             // "On this day" last: it gives way to both on their day (one push a day).
-            // Left before your nights loaded: the ones kept on the phone, or the reminder would ask
-            // about a night that's logged.
-            let logged = model.serverLibraryApplied
-                ? loggedNightDates : loggedNightDates.union(EveningNudgeScheduler.loadNights().keys)
+            let logged = knownLoggedNightDates
             let nights = eveningNudgeNights
             let hallOfFameNights = OnThisDayScheduler.knownNights(model: model)
             EveningNudgeScheduler.withBackgroundTime {
+                await LastNightReminderScheduler.refreshNewYears(loggedNightDates: logged)
                 await EveningNudgeScheduler.refresh(nights: nights)
                 await LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: logged)
                 await OnThisDayScheduler.refresh(nights: hallOfFameNights)
@@ -4124,6 +4129,13 @@ struct RootView: View {
     /// The nights (evenings) already logged, for the reminder.
     private var loggedNightDates: Set<String> {
         LastNightReminderScheduler.loggedNightDates(model.db.evenings.values, calendar: .current)
+    }
+
+    /// Those, and until your nights have loaded the ones kept on the phone, or a reminder would ask
+    /// about a night that's logged.
+    private var knownLoggedNightDates: Set<String> {
+        model.serverLibraryApplied
+            ? loggedNightDates : loggedNightDates.union(EveningNudgeScheduler.loadNights().keys)
     }
 
     /// "Rank it too": if you already ranked this night (another device, a reinstall), compare

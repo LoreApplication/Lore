@@ -145,11 +145,11 @@ final class EveningNudgeTests: XCTestCase {
                                  dropsLastNightReminder: true))
     }
 
-    // MARK: Copy: no place names, no guilt, points to the Camera
+    // MARK: Copy: no place names, no guilt, short
 
     func testLocationNudgeIsGeneric() {
         let copy = EveningNudgeCopy.forTrigger(.settledIn, weekday: 6)
-        XCTAssertEqual(copy.title, "Settled in somewhere good?")
+        XCTAssertEqual(copy.title, "Out somewhere good?")
     }
 
     func testNoNudgeNamesAPlace() {
@@ -166,20 +166,20 @@ final class EveningNudgeTests: XCTestCase {
         }
     }
 
-    func testCopyInvitesAndPointsToTheCamera() {
+    func testCopyInvitesAndIsShort() {
         let banned = ["don't miss", "miss out", "missing out", "crew", "priya", "tacos and a long walk",
                       "streak", "haven't", "everyone", "last chance", "friends are", "you missed"]
         for trigger in EveningNudgeTrigger.allCases {
             let copy = EveningNudgeCopy.forTrigger(trigger, weekday: 6)
             let text = (copy.title + " " + copy.body).lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
             for phrase in banned { XCTAssertFalse(text.contains(phrase), "\(trigger): \"\(phrase)\" in \(text)") }
-            XCTAssertTrue(copy.body.contains("camera"), "\(trigger) should point to the Camera")
-            XCTAssertTrue(copy.body.contains("in the morning"), "\(trigger) should say Lore finds the photos later")
+            XCTAssertEqual(copy.body, "Take a picture!", "\(trigger)")
         }
         for line in [EveningNudgeCopy.turnOffAction, EveningNudgeCopy.settingsTitle, EveningNudgeCopy.settingsFooter] {
             for phrase in banned { XCTAssertFalse(line.lowercased().contains(phrase)) }
         }
-        XCTAssertEqual(EveningNudgeCopy.forTrigger(.usualNight, weekday: 6).title, "Fridays tend to be good to you")
+        XCTAssertTrue(EveningNudgeCopy.settingsFooter.contains("Lore finds them in the morning"))
+        XCTAssertEqual(EveningNudgeCopy.forTrigger(.usualNight, weekday: 6).title, "Friday night out?")
     }
 
     // MARK: Usual night

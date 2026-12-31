@@ -21,9 +21,24 @@ enum OverlapUI {
 
     static func wasThereRoute(nightDate: String?, in db: AppDatabase,
                               flag: Bool = LaunchFlags.overlappingNights) -> WasThereRoute {
-        guard flag, let day = nightDate?.prefix(10), !day.isEmpty,
-              db.evenings.values.contains(where: { $0.date.prefix(10) == day }) else { return .rank }
-        return .addToMyNight
+        guard flag else { return .rank }
+        let own = SharedNightJoin.ownNightId(on: nightDate, evenings: db.evenings.values.map { ($0.id, $0.date) })
+        return own == nil ? .rank : .addToMyNight
+    }
+
+    /// The night of yours on `nightDate`, if you already logged one.
+    static func ownNightId(on nightDate: String?, in db: AppDatabase) -> String? {
+        SharedNightJoin.ownNightId(on: nightDate, evenings: db.evenings.values.map { ($0.id, $0.date) })
+    }
+
+    /// Stops of your night that date, for merging onto a friend's shorter night and for finding photos.
+    static func ownStops(on nightDate: String?, in db: AppDatabase) -> [SharedNightJoinStop] {
+        guard let id = ownNightId(on: nightDate, in: db), let evening = db.evenings[id] else { return [] }
+        return evening.stopIds.compactMap { sid in
+            guard let v = db.items[sid] else { return nil }
+            return SharedNightJoinStop(name: v.name, timeMinutes: v.timeMinutes, category: v.category.rawValue,
+                                       area: v.area, latitude: v.latitude, longitude: v.longitude, subtype: v.subtype)
+        }
     }
 
     /// On a night you're on: "I was there", then your ranks beside theirs.
@@ -910,8 +925,12 @@ final class AddToMyNightModel: ObservableObject {
             }
         }
         held = []
-        // Some landed even when others didn't: your night has them now.
-        if !committed.isEmpty { onCommitted() }
+        // Some landed even when others didn't: your night has them now. Link so extra stops of
+        // yours show on the shared night, in time order.
+        if !committed.isEmpty {
+            if let mine = myNightId { _ = await service.linkMyNight(nightId: mine) }
+            onCommitted()
+        }
         guard !failed else {
             phase = .failed
             message = nil
@@ -1271,6 +1290,18 @@ enum OverlapDemo {
                                 peopleIds: [sam, me], addedBy: sam),
                 OverlapStop(id: "s-joes", name: "Joe's Pizza", category: .dinner, timeMinutes: 50,
                                 peopleIds: [sam], addedBy: sam)])
+
+    /// Grace's night: one stop. You (Ben) logged that place and Smalls after. The shared route
+    /// keeps both, in time order.
+    static let graceNight = OverlapNight(
+        nightId: "0de00000-0000-4000-8000-0000000000d7", title: "Friday at Dante", date: "2026-12-18",
+        ownerId: sam,
+        people: [OverlapPerson(id: sam, name: "Grace"),
+                 OverlapPerson(id: me, name: "Ben", isMe: true, hasOwnNight: true)],
+        stops: [OverlapStop(id: "g-dante", name: "Dante", category: .drinks, timeMinutes: 21 * 60,
+                                peopleIds: [sam, me], addedBy: sam, addStopId: "g-dante"),
+                OverlapStop(id: "g-smalls", name: "Smalls", category: .drinks, timeMinutes: 23 * 60,
+                                peopleIds: [me], addedBy: me, isOnMyNight: true)])
 
     /// Kemi's 30th: a house party you were tagged at.
     static let kemisNight = OverlapNight(

@@ -3448,8 +3448,11 @@ struct RootView: View {
             // A tapped notification's night goes first: it's often the same one.
             .addedNightSheet(addedNight, auth: auth,
                              isBusy: { somethingOnScreen || openNight != nil || pushedNight != nil }) { night in
-                switch AddYoursRoute.route(nightId: night.nightId, knownCopy: RankedCopies.copy(of: night.nightId)) {
+                let own = OverlapUI.ownNightId(on: night.rankPost.nightDate, in: model.db)
+                switch AddYoursRoute.route(nightId: night.nightId, knownCopy: RankedCopies.copy(of: night.nightId),
+                                           ownNightId: own) {
                 case .edit(let copyId): sideEdit = SideEdit(copyId: copyId, post: night.rankPost)
+                case .addToExisting: addToMine = night.rankPost
                 case .rankIt: rankToo.request = night.rankPost
                 }
             }
@@ -4540,7 +4543,9 @@ struct RootView: View {
         case .rank:
             var post = post
             post.stops = OverlapUI.stopsIWasAt(post.stops, in: await shared.value)
-            var flow = FlowState(rankingTaggedNight: post)
+            let mine = OverlapUI.ownStops(on: post.nightDate, in: model.db)
+            var flow = mine.isEmpty ? FlowState(rankingTaggedNight: post)
+                                    : FlowState(rankingTaggedNight: post, merging: mine)
             if await NightAddFinder.shared.asks(source, photos) { flow.phase = "photos" }
             addPrefill = flow
             showAddFlow = true

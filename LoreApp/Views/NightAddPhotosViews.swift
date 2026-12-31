@@ -372,11 +372,22 @@ final class NightAddModel: ObservableObject {
         guard let window = NightAddPhotos.window(date: date, loggedAt: post.postedAt ?? postedAt,
                                                  stopMinutes: post.stops.map(\.timeMinutes), calendar: calendar) else { return }
         let photos = await library.photos(from: window.start, to: window.end)
-        found = NightAddPhotos.fromNight(photos, window: window, stops: post.stops.map { stop in
+        var spots: [ImportSpot?] = post.stops.map { stop in
             let spot = PrivatePlace.coordinates(subtype: stop.subtype, latitude: stop.latitude, longitude: stop.longitude)
             guard let latitude = spot.latitude, let longitude = spot.longitude else { return nil }
             return ImportSpot(latitude: latitude, longitude: longitude)
-        }, homes: NightDraftRules.sleepPlaces(in: visits, now: now, calendar: calendar))
+        }
+        // Your own night that date may have stops the friend didn't log: photos from those stay.
+        for stop in OverlapUI.ownStops(on: post.nightDate, in: MyNightsSnapshot.shared.db) {
+            let spot = PrivatePlace.coordinates(subtype: stop.subtype, latitude: stop.latitude, longitude: stop.longitude)
+            if let latitude = spot.latitude, let longitude = spot.longitude {
+                spots.append(ImportSpot(latitude: latitude, longitude: longitude))
+            } else {
+                spots.append(nil)
+            }
+        }
+        found = NightAddPhotos.fromNight(photos, window: window, stops: spots,
+                                         homes: NightDraftRules.sleepPlaces(in: visits, now: now, calendar: calendar))
     }
 
     /// The night's page offers them only from the whole library: with some photos picked, what's missing

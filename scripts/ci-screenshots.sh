@@ -37,6 +37,7 @@ night-only-me night-only-me-dark edit-only-me edit-only-me-dark
 who-faster who-faster-dark who-invite-batch autodraft-card autodraft-photo-ask autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
 overlap-settings overlap-settings-failed
+overlap-join-more-stops-dark overlap-join-more-stops-added-dark
 login-failed signup-after-failed-login age-gate-signup age-gate-ask-again age-gate-confirm
 age-gate-under-18 feed-card place-callout follow-requests unfollow-confirm
 share-editor feed-card-end share-editor-end share-editor-link-end feed-card-dark place-callout-dark

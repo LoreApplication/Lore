@@ -114,11 +114,22 @@ struct AddedNight: Identifiable, Equatable {
 enum AddYoursRoute: Equatable {
     /// Edit night, on the viewer's copy.
     case edit(copyId: String)
+    /// A night of yours that date already: the friend's stops go on it.
+    case addToExisting
     /// "Rank it too", which makes the copy.
     case rankIt
 
     static func route(nightId: String, knownCopy: String?) -> AddYoursRoute {
-        knownCopy.map { .edit(copyId: $0) } ?? .rankIt
+        route(nightId: nightId, knownCopy: knownCopy, ownNightId: nil)
+    }
+
+    /// `ownNightId`: your night on the friend's date, when you logged one of your own.
+    static func route(nightId: String, knownCopy: String?, ownNightId: String?) -> AddYoursRoute {
+        switch SharedNightJoin.route(knownCopy: knownCopy, ownNightId: ownNightId) {
+        case .editCopy(let copyId): return .edit(copyId: copyId)
+        case .addToExisting: return .addToExisting
+        case .rankCopy: return .rankIt
+        }
     }
 }
 

@@ -244,12 +244,24 @@ struct FaceliftCircle: View {
     let symbol: String
     var glass = false
     var size: CGFloat = Facelift.minTarget
+    /// Tapped, and waiting: the small loader in place of the symbol, in the same circle.
+    var busy = false
 
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 18, weight: .semibold))
             .foregroundColor(glass ? .white : Facelift.Colors.text)
+            .opacity(busy ? 0 : 1)
             .frame(width: size, height: size)
+            .overlay {
+                if busy {
+                    if glass {
+                        SmallRouteLoader(size: .inline).environment(\.colorScheme, .dark)
+                    } else {
+                        SmallRouteLoader(size: .inline)
+                    }
+                }
+            }
             .background {
                 if glass {
                     Circle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)

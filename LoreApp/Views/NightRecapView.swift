@@ -60,7 +60,7 @@ struct NightRecapView: View {
     @State private var showShareCard = false
     /// The night's photos have been asked for once, so the share card has the ones there are.
     @State private var photosTried = false
-    /// Share is waiting for them.
+    /// Share is waiting for them, and its button says so.
     @State private var openingShareCard = false
     @State private var showCompare = false
     @ObservedObject private var ownPhoto = OwnPhoto.shared
@@ -683,9 +683,12 @@ struct NightRecapView: View {
             Spacer(minLength: 0)
             if ev != nil {
                 if !hidesSharing {
-                    Button { Task { await openShareCard() } } label: { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
+                    Button { Task { await openShareCard() } } label: {
+                        FaceliftCircle(symbol: "square.and.arrow.up", glass: true, busy: openingShareCard)
+                    }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Share this night")
+                        .accessibilityValue(openingShareCard ? "Getting your photos…" : "")
                 }
                 moreMenu
             }

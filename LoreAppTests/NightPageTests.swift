@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import LoreCore
 @testable import LoreApp
 
@@ -18,6 +19,15 @@ final class NightPageTests: XCTestCase {
     func testMenuGlyphsAreSet() {
         for item in NightPageMenuItem.allCases {
             XCTAssertFalse(item.systemImage.isEmpty, item.rawValue)
+        }
+    }
+
+    /// Share while it waits for the photos: the same circle, so nothing in the bar moves.
+    @MainActor
+    func testABusyCircleKeepsItsSize() {
+        for busy in [false, true] {
+            let host = UIHostingController(rootView: FaceliftCircle(symbol: "square.and.arrow.up", glass: true, busy: busy))
+            XCTAssertEqual(host.sizeThatFits(in: CGSize(width: 390, height: 844)), CGSize(width: 44, height: 44), "\(busy)")
         }
     }
 

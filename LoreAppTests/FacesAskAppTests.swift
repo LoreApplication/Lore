@@ -206,7 +206,8 @@ final class FacesAskAppTests: XCTestCase {
     private func waitForTheLook(_ eyes: Eyes) {
         let giveUp = Date().addingTimeInterval(20)
         while eyes.looks == 0, Date() < giveUp { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        // The look has only started: its answer still has to come back to the main thread and redraw the page.
+        RunLoop.main.run(until: Date().addingTimeInterval(2))
     }
 
     private func labels(_ root: UIView) -> [String] { ScreenElements.labels(ScreenElements.elements(in: root)) }

@@ -465,7 +465,7 @@ final class RankSession: ObservableObject {
     /// Never once it's finished: the night is saved by then.
     var canUndo: Bool { !finished && (ranker?.canUndo ?? engine?.canUndo ?? false) }
 
-    /// The X. Not once ranking has finished: the night is saved while its photos are being
+    /// The X, and Back on the first question. Not once ranking has finished: the night is saved while its photos are being
     /// prepared, and going back to rank it again saved it twice.
     var canLeave: Bool { !finished }
 

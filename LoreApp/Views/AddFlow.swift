@@ -176,7 +176,9 @@ struct AddFlowView: View {
                     // "Rank it too" and a suggested past night open straight on ranking, so they
                     // need their own way out.
                     RankStepView(flow: $flow, session: session, model: model,
-                                 onClose: opensOnRanking ? closeFlow : (opensDraftOnRanking ? backToDetails : nil))
+                                 onClose: opensOnRanking ? closeFlow : (opensDraftOnRanking ? backToDetails : nil),
+                                 // A new night came from its page: back to it, until something is answered.
+                                 onBack: opensOnRanking || opensDraftOnRanking ? nil : backToDetails)
                         .padding(session.ranker == nil ? Self.edgePadding : 0)
                 } else {
                     // Your nights haven't loaded yet: ranking now would rank against an empty list.
@@ -637,13 +639,19 @@ struct AddFlowView: View {
         rankSession = model.newNightRankSession(flow)
     }
 
-    /// Back to the night's details, kept as they were: from the rank step's wait, or from a
-    /// drafted night's ranking. Ranking starts over when "Rank it" is tapped again.
+    /// Back to the night's details, kept as they were: from the rank step's wait, from its first
+    /// question, or from a drafted night's ranking. Ranking starts over when "Rank it" is tapped again.
     private func backToDetails() {
         rankSession = nil
         flow.phase = "log"
-        flow.title = Self.titleBackOnDetails(flow.title, date: flow.date, username: auth.currentUsername,
-                                              askedAboutNewYearsEve: newYearsEve)
+        // Only these can have a made-up name. On any other night it was typed, whatever it says.
+        if opensDraftOnRanking || newYearsEve {
+            flow.title = Self.titleBackOnDetails(flow.title, date: flow.date, username: auth.currentUsername,
+                                                 askedAboutNewYearsEve: newYearsEve)
+        }
+        logMemory.putBackPeople(on: &flow)
+        // A place changed while ranking is in the draft too.
+        draft.flowChanged(flow)
     }
 
     /// The name field on the way back to the details. The made-up name ("Ben's Friday night")
@@ -859,6 +867,21 @@ struct LogNightMemory {
     var awayFills: [String: LogNightFill] = [:]
     /// The nights whose morning draft's own answers are on the form (`LogNightView.carryAnswers`).
     var carried: Set<String> = []
+    /// Who was on an Only me night when it went to ranking, which has nobody on it. They're there again
+    /// on the way back, for when Only me goes off.
+    private(set) var peopleOff: WhoPeople? = nil
+
+    mutating func keepPeople(of flow: FlowState) {
+        let people = WhoPeople(person: flow.person, tagged: flow.tagged)
+        if !people.icons().isEmpty { peopleOff = people }
+    }
+
+    mutating func putBackPeople(on flow: inout FlowState) {
+        guard let people = peopleOff else { return }
+        flow.person = people.person
+        flow.tagged = people.tagged
+        peopleOff = nil
+    }
 }
 
 /// Log a night, one page (Noah, Dec 29 2026): which night (`LNNightChoices`), its name, who was there, where
@@ -1372,6 +1395,7 @@ struct LogNightView: View {
         if flow.title.isEmpty, isNYE { flow.title = autoName }
         // Nobody is on an Only me night: "Who was there?" isn't on its page.
         if flow.onlyMe {
+            held.wrappedValue.keepPeople(of: flow)
             flow.person = ""
             flow.tagged = []
         }

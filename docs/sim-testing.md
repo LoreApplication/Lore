@@ -87,6 +87,8 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
    search and rank controls have labels and can be reached; every on-screen button on feed,
    profile, logging and the reveal has a VoiceOver label (any without one fails the test and is
    listed in `unlabeled-buttons.txt`).
+   **Back out of ranking** (`BackOutOfRankingTests`): the first question goes back to the night's page
+   with everything on it, a stop is added, and it's ranked after all.
 
 8. **A friend joins from an invite** (`InvitedFriendJourneyTests.swift`): Noah logs a night and
    adds Sam from his contacts (not on Lore); the invite text has the link with Noah's code and

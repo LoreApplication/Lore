@@ -740,6 +740,32 @@ final class LargestTextAccessibilityTests: SimTestCase {
     }
 }
 
+final class BackOutOfRankingTests: SimTestCase {
+    /// Ranking's first question goes back to the night's page, with everything still on it.
+    func testBackOutOfRanking() {
+        launch("regular")
+        waitForFeed()
+        openNewNight()
+        addStop("Corner Bar")
+        type("Not ready yet", into: field("night.name"))
+        dismissKeyboard()
+        reveal(button("Rank it"))
+        // Off while the stop's place is looked up.
+        let deadline = Date().addingTimeInterval(20)
+        while !button("Rank it").isEnabled && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
+        tapWhenSettled(button("Rank it"), "Rank it")
+        wait(button("rank.bucket.loved"), "the first question")
+        shot("first-question")
+        tap(button("Back"), "Back")
+        wait(button("log.addAStop"), "the night's page")
+        XCTAssertEqual(field("night.name").value as? String, "Not ready yet")
+        XCTAssertTrue(text(containing: "Corner Bar").exists, "the stop is still on it")
+        addStop("Jazz Cellar")
+        _ = rankAndReveal()
+        closeReveal()
+    }
+}
+
 /// Sign-up from a night's link, and "Who can follow you?" (Dec 28 2026).
 final class SignUpChoicesTests: SimTestCase {
     private func signUp(_ username: String) {

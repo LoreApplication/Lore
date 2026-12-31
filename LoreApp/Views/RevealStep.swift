@@ -35,15 +35,18 @@ struct RankStepView: View {
     @ObservedObject var model: AppModel
     /// Shows a close button. Nothing is saved until ranking finishes, so closing loses nothing.
     var onClose: (() -> Void)? = nil
+    /// Back to the night's page, on the first question of a new night. Undo is there after an answer.
+    var onBack: (() -> Void)? = nil
     /// Made by the add flow (which keeps it) only once the library has loaded, so the night is
     /// ranked against every night you have (`AppModel.newNightRankSession`).
     @ObservedObject private var session: RankSession
 
     init(flow: Binding<FlowState>, session: RankSession, model: AppModel,
-         onClose: (() -> Void)? = nil) {
+         onClose: (() -> Void)? = nil, onBack: (() -> Void)? = nil) {
         _flow = flow
         self.model = model
         self.onClose = onClose
+        self.onBack = onBack
         _session = ObservedObject(wrappedValue: session)
     }
 
@@ -53,7 +56,8 @@ struct RankStepView: View {
     var body: some View {
         Group {
             if session.ranker != nil {
-                RankFunFlowView(session: session, onClose: session.canLeave ? onClose : nil, guesses: guesses,
+                RankFunFlowView(session: session, onClose: session.canLeave ? onClose : nil,
+                                onBack: session.canLeave ? onBack : nil, guesses: guesses,
                                 onChangePlace: { venueId, place in changePlace(venueId, to: place) })
             } else {
                 // A suggested past night (#231): one take for the night, on the bucket-then-compare UI.

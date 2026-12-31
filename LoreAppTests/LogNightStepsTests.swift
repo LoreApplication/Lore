@@ -18,9 +18,10 @@ final class LogNightStepsTests: XCTestCase {
         @ObservedObject var box: Box
         var draft = LogDraftSession(store: nil)
         var faces: [WhoFaceSuggestion]? = LogNightStepsTests.faces
+        var sky = true
         var body: some View {
             LogNightView(flow: $box.flow, auth: AuthModel(), draft: draft, onClose: { box.closed = true }, animatesIn: false,
-                         memory: $box.memory, whoFaces: box.flow.onlyMe ? nil : faces, inSteps: true)
+                         memory: $box.memory, whoFaces: box.flow.onlyMe ? nil : faces, inSteps: true, skyBuilds: sky)
         }
     }
 
@@ -65,7 +66,7 @@ final class LogNightStepsTests: XCTestCase {
                 try tap("Next", root)
                 said = labels(root)
                 XCTAssertTrue(said.contains("Who was there?"), "\(size): \(said)")
-                XCTAssertFalse(said.contains("Close") || said.contains("Where did you go?"), "\(said)")
+                XCTAssertFalse(said.contains("Where did you go?"), "\(said)")
                 XCTAssertNotNil(ScreenElements.button("Just me", in: ScreenElements.elements(in: root)), "nobody yet: \(said)")
                 try tap(Self.faces[0].label(added: false), root)
                 XCTAssertEqual(b.flow.tagged, [Self.ava])
@@ -169,6 +170,65 @@ final class LogNightStepsTests: XCTestCase {
             XCTAssertTrue(said.contains(LogDraftSession.restoredNote.lowercased()), "\(said)")
         }
         XCTAssertEqual(b.flow.stops.map(\.name), ["Dante"])
+    }
+
+    /// Finish later is one tap from any of them.
+    func testTheXIsOnEveryScreen() throws {
+        for sky in [true, false] {
+            for step in LogNightStep.allCases {
+                let b = box(stops: 1)
+                b.memory.step = step
+                try onScreen(Page(box: b, sky: sky)) { root in
+                    XCTAssertEqual(labels(root).contains("Back"), step != .places, "\(step): \(labels(root))")
+                    b.flow = box().flow   // Nothing on it, so there's nothing to ask about.
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+                    try tap("Close", root)
+                }
+                XCTAssertTrue(b.closed, "\(step), sky \(sky)")
+            }
+        }
+    }
+
+    /// One thing to VoiceOver, on every screen: the places, who was there and the name.
+    func testTheSkySaysWhatsOnTheNight() throws {
+        let b = box()
+        try onScreen(Page(box: b)) { root in
+            b.flow.stops = box(stops: 2).flow.stops.reversed()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            XCTAssertTrue(labels(root).contains("Dante, Smalls"), "in the night's order: \(labels(root))")
+            try tap("Next", root)
+            try tap(Self.faces[0].label(added: false), root)
+            XCTAssertTrue(labels(root).contains("Dante, Smalls. Ava"), "\(labels(root))")
+            try tap("Next", root)
+            b.flow.title = "WV Holiday Bar Crawl"
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            XCTAssertTrue(labels(root).contains("Dante, Smalls. Ava. WV Holiday Bar Crawl"), "\(labels(root))")
+            try tap("Rank it", root)
+        }
+        XCTAssertGreaterThan(b.memory.skyHeight, 0, "it leaves with the night")
+    }
+
+    /// At the accessibility sizes, and with the flag off, the steps are as they were.
+    func testWithoutTheSkyTheStepsAreAsTheyWere() throws {
+        for (sky, size) in [(false, DynamicTypeSize.large), (true, .accessibility3)] {
+            let b = box(stops: 2, title: "WV Holiday Bar Crawl")
+            try onScreen(Page(box: b, sky: sky), size: size) { root in
+                XCTAssertFalse(labels(root).contains { $0.hasPrefix("Dante, Smalls") }, "\(size): \(labels(root))")
+                XCTAssertTrue(labels(root).contains { $0.hasPrefix("Stop 1: Dante") }, "\(size): \(labels(root))")
+                try tap("Next", root)
+                try tap("Just me", root)
+                try tap("Rank it", root)
+            }
+            XCTAssertEqual(b.flow.phase, "rank")
+            XCTAssertEqual(b.memory.skyHeight, 0)
+        }
+    }
+
+    func testNobodyIsOnTheSkyOfAnOnlyMeNight() {
+        var flow = box(stops: 2, title: "Late one", onlyMe: true).flow
+        flow.tagged = [Self.ava]
+        XCTAssertEqual(LogNightSkyNight(flow).spoken, "Dante, Smalls. Late one")
+        XCTAssertEqual(LogNightSkyNight(flow, shown: 1).places.map(\.name), ["Dante"], "one at a time from the photos")
     }
 
     /// "No photos from Wed, Dec 30." isn't worth a line here. Which photos Lore can see still is.

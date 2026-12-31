@@ -78,7 +78,9 @@ struct LNWhoSees: View {
 // MARK: - Screenshots: each screen as it first looks, with nothing answered on it
 
 struct LogStepShotScreen: View {
-    static let screens = ["where", "who", "name"].flatMap { ["lognight-step-\($0)", "lognight-step-\($0)-dark"] }
+    /// `sky-…`: with the night on the sky over them. One place, a full night, and its name.
+    static let screens = ["step-where", "step-who", "step-name", "sky-one", "sky-full", "sky-name"]
+        .flatMap { ["lognight-\($0)", "lognight-\($0)-dark"] }
 
     static func memory(_ step: LogNightStep) -> LogNightMemory {
         var m = LogNightMemory()
@@ -89,9 +91,14 @@ struct LogStepShotScreen: View {
     let name: String
 
     var body: some View {
-        let step: LogNightStep = name.contains("who") ? .people : name.contains("name") ? .name : .places
-        var flow = LogNightShotScreen.flow(named: false)
-        if step == .places { flow.stops = [] }
+        let full = name.contains("sky-full")
+        let step: LogNightStep = name.contains("who") || full ? .people : name.contains("name") ? .name : .places
+        var flow = LogNightShotScreen.flow(named: name.contains("sky-name"))
+        if step == .places { flow.stops = name.contains("sky") ? Array(flow.stops.prefix(1)) : [] }
+        if full || name.contains("sky-name") {
+            // More than there's room for on the full one: four, then "+2".
+            flow.person = full ? "Ava, Leo, Mia, Jo, Sam and Nia" : "Ava and Leo"
+        }
         return LogNightView(flow: .constant(flow), auth: LogNightShotScreen.auth, onClose: {},
                             pastPlaces: LogNightShotScreen.pastPlaces, animatesIn: false, clock: LogNightShotScreen.clock,
                             memory: .constant(Self.memory(step)), whoFaces: LogNightShotScreen.faces)

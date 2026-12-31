@@ -107,6 +107,8 @@ struct AddFlowView: View {
     @State private var pastPlaces: [LogPastPlace] = []
     /// The log form's, kept through ranking and back.
     @State private var logMemory = LogNightMemory()
+    /// The night's sky, on its way from its name to ranking.
+    @State private var skyLeaving: LogNightSkyNight? = nil
 
     /// The space around every step of the flow.
     static let edgePadding: CGFloat = 18
@@ -285,6 +287,7 @@ struct AddFlowView: View {
         // "Who was there?" (#357) and the page after it (#363's `RankMomentPage`) lay out their own
         // edges, as do Log a night v2's screens (#366).
         .padding(phaseOwnsEdges || flow.phase == "moment" ? 0 : Self.edgePadding)
+        .overlay { skyHandoff }
         .modifier(LogNightSunOpening(opening: $sunOpening, contentHidden: $hiddenUnderSun,
                                      folded: sunFolded ?? false, playsHaptics: sunPlaysHaptics,
                                      flipsPlus: sunFolded != nil))
@@ -294,6 +297,11 @@ struct AddFlowView: View {
             // A morning draft opened on ranking goes back to its name, so its people may never have been asked about.
             if old == "log", phase == "rank" {
                 whoOnPage = whoOnPage || !inSteps || logMemory.askedWho || onNightCount > 0
+                if logMemory.skyHeight > 0, !MotionEnv.still, !UIAccessibility.isReduceMotionEnabled {
+                    skyLeaving = LogNightSkyNight(flow)
+                }
+            } else {
+                skyLeaving = nil
             }
             if phase == "reveal" {
                 draft.nightSaved()
@@ -351,6 +359,12 @@ struct AddFlowView: View {
         .onChange(of: model.rankGate) { _, _ in startRankingIfReady() }
         .looksForFaces(facesAsk, in: flow.stops.flatMap(\.photos) + flow.photos, offered: asksWhoWasThere,
                        onNight: onNightCount)
+    }
+
+    @ViewBuilder private var skyHandoff: some View {
+        if let skyLeaving {
+            LogNightSkyHandoff(night: skyLeaving, height: logMemory.skyHeight) { self.skyLeaving = nil }
+        }
     }
 
     private var onNightCount: Int { WhoPeople(person: flow.person, tagged: tagged).icons().count }
@@ -872,6 +886,8 @@ struct LogNightMemory {
     var step: LogNightStep? = nil
     /// "Who was there?" has been up.
     var askedWho = false
+    /// How tall the night's sky was as it went to ranking. 0 without one.
+    var skyHeight = 0.0
     /// Who was on an Only me night when it went to ranking, which has nobody on it. They're there again
     /// on the way back, for when Only me goes off.
     private(set) var peopleOff: WhoPeople? = nil
@@ -946,6 +962,10 @@ struct LogNightView: View {
     var onFindPeople: () -> Void = {}
     /// Three short screens, or the one page.
     var inSteps = LaunchFlags.nightInSteps
+    /// The night's sky fills in over the three screens.
+    var skyBuilds = LaunchFlags.nightSkyBuilds
+    /// How tall the screen is, less with the keyboard up. 0 until it's known.
+    @State private var room: CGFloat = 0
     /// Next, or Rank it, was tapped too soon: the line over it says what's missing, until it isn't.
     @State private var asked = false
     /// The date's choices are open, in place of its pill.
@@ -1090,20 +1110,53 @@ struct LogNightView: View {
 
     /// One question, with one button under it that's always on: tapped too soon, it says why.
     private var stepPage: some View {
-        let step = self.step
+        VStack(spacing: 0) {
+            // It stays while the questions change under it.
+            if showsSky { sky }
+            stepScreen
+        }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { room = $0 }
+        .background(LN.bg)
+    }
+
+    /// At the accessibility text sizes the words need the room, so there's the ribbon in the page instead.
+    private var showsSky: Bool { skyBuilds && !typeSize.isAccessibilitySize }
+    private var skyHeight: Double { NightSkyBuild.height(room: Double(room)) }
+
+    /// Dark on a light page too: it's the night.
+    private var sky: some View {
+        LogNightSky(night: LogNightSkyNight(flow, shown: shownPins), height: skyHeight, waits: sheet != nil,
+                    filling: shownPins != nil)
+            .frame(height: CGFloat(skyHeight))
+            .overlay(alignment: .top) { stepBar }
+            .environment(\.colorScheme, .dark)
+            .animation(MotionEnv.still || reduceMotion ? nil : Facelift.Motion.quick, value: skyHeight)
+    }
+
+    /// Close is always one tap away, so Finish later is too.
+    private var stepBar: some View {
         let count = "\((steps.firstIndex(of: step) ?? 0) + 1) of \(steps.count)"
+        return LNTopBar(label: count, spoken: "\(EmptyStateAction.logNight.buttonTitle), \(count)") {
+            if step == .places {
+                LNCircleButton(systemName: "xmark", label: "Close", action: closeTapped)
+            } else {
+                LNCircleButton(systemName: "chevron.left", label: "Back", action: back)
+            }
+        } right: {
+            if step == .places {
+                Color.clear.frame(width: 44, height: 44)
+            } else {
+                LNCircleButton(systemName: "xmark", label: "Close", action: closeTapped)
+            }
+        }
+    }
+
+    private var stepScreen: some View {
+        let step = self.step
         // The name's own button stays over the keyboard: it's all that's left to do.
         return LNScreen(hidesActionsWithKeyboard: step != .name) {
             VStack(alignment: .leading, spacing: 0) {
-                LNTopBar(label: count, spoken: "\(EmptyStateAction.logNight.buttonTitle), \(count)") {
-                    if step == .places {
-                        LNCircleButton(systemName: "xmark", label: "Close", action: closeTapped)
-                    } else {
-                        LNCircleButton(systemName: "chevron.left", label: "Back", action: back)
-                    }
-                } right: {
-                    Color.clear.frame(width: 44, height: 44)
-                }
+                if !showsSky { stepBar }
                 VStack(alignment: .leading, spacing: 9) {
                     switch step {
                     case .places: placesStep
@@ -1111,6 +1164,7 @@ struct LogNightView: View {
                     case .name: nameStep
                     }
                 }
+                .padding(.top, showsSky ? Theme.spaceMD : 0)
                 .padding(.horizontal, LN.edge)
                 .padding(.bottom, Theme.spaceLG)
             }
@@ -1153,7 +1207,7 @@ struct LogNightView: View {
             LNNightPill(date: flow.date, now: now, openedOn: openedOn) { choosingNight = true }
         }
         if let note = restoredOn == .places ? note : placesNote { quiet(note) }
-        if !flow.stops.isEmpty { ribbon }
+        if !flow.stops.isEmpty, !showsSky { ribbon }
         stopsSection
     }
 
@@ -1596,6 +1650,7 @@ struct LogNightView: View {
             nameFocused = true
             return
         }
+        held.wrappedValue.skyHeight = inSteps && showsSky ? skyHeight : 0
         flow.phase = "rank"
     }
 

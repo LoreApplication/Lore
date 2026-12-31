@@ -119,4 +119,8 @@ public enum LaunchFlags {
     /// notifications leave sign-up and are asked for when they're first useful. No new data. Off would
     /// mean the six steps, as before.
     public static let simpleSignUp = true
+
+    /// A feed card's photo fills the card's width (Noah, Dec 31 2026: "they're a bit small"). The map stays on
+    /// the night's page, and leads the card of a night with no photo. Off would mean them side by side.
+    public static let bigFeedPhotos = true
 }

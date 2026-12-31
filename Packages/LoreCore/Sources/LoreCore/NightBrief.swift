@@ -126,6 +126,9 @@ public struct NightBrief: Equatable, Identifiable {
         return NightTurns.photos(photos.filter { $0 != side }, picked: picked)
     }
 
+    /// The same with no tile beside the lead: every photo can have its turn.
+    public var allTurns: [String] { NightTurns.photos(photos, picked: picked) }
+
     /// The count on the cover, when there are more photos than it.
     public var photoCount: Int? { photos.count > 1 ? photos.count : nil }
 
@@ -154,6 +157,8 @@ public struct NightBrief: Equatable, Identifiable {
 public enum NightBriefLayout {
     /// The top row with a photo in it.
     public static let photoHeight = 150.0
+    /// A photo across the whole card, in the feed.
+    public static let bigPhotoHeight = 280.0
     /// The map leading alone: its pins sit under the strip of sky the stars go in (`Constellation`).
     public static let mapHeight = 150.0
     /// The sky leading alone: the stars, with the moon at the end of them.

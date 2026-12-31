@@ -94,22 +94,23 @@ public struct LogDraftStop: Codable, Equatable {
 public enum LogCloseAction: Equatable {
     /// Nothing was entered: close straight away.
     case closeNow
-    /// Something was entered: ask "Discard this night?" first.
+    /// Something was entered: ask first (Finish later, or Discard).
     case confirmDiscard
 }
 
 public enum LogDraftRules {
     /// Whether anything has been entered on New night out: a name, a stop (and so any time, star
-    /// or photo, which all live on stops), who was there, or a date other than the one the screen opened with.
+    /// or photo, which all live on stops), who was there, Only me, or a date other than the one the screen
+    /// opened with.
     /// A name of only spaces or newlines doesn't count.
     public static func hasContent(title: String, stopCount: Int, date: String, startDate: String,
-                                  peopleChanged: Bool = false) -> Bool {
+                                  peopleChanged: Bool = false, onlyMe: Bool = false) -> Bool {
         if !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
-        if stopCount > 0 || peopleChanged { return true }
+        if stopCount > 0 || peopleChanged || onlyMe { return true }
         return date != startDate
     }
 
-    /// Whether closing would lose something. Not a new date alone: it's one tap to pick again.
+    /// Whether closing would lose something. Not a new date or Only me alone: it's one tap to pick again.
     public static func losesSomething(title: String, stopCount: Int, peopleChanged: Bool = false) -> Bool {
         hasContent(title: title, stopCount: stopCount, date: "", startDate: "", peopleChanged: peopleChanged)
     }
@@ -121,6 +122,12 @@ public enum LogDraftRules {
 
     /// A draft last saved longer ago than this is deleted instead of restored (Ben, Dec 10: 7 days).
     public static let maxAge: TimeInterval = 7 * 24 * 60 * 60
+
+    // What the X asks on a half-logged night.
+    public static let finishLater = "Finish later"
+    public static let finishLaterTitle = "Finish this night later?"
+    public static let finishLaterMessage = "Lore keeps it on this phone for \(Int(maxAge / 86_400)) days. Tap + to pick it up again."
+    public static let finishLaterFailed = "Lore couldn't save this night on your phone. Try again, or tap outside to keep editing."
 
     /// Whether the draft was last saved more than `maxAge` before `now`.
     public static func isExpired(_ draft: LogDraft, now: Date) -> Bool {

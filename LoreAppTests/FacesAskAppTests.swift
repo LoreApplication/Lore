@@ -76,8 +76,9 @@ final class FacesAskAppTests: XCTestCase {
 
     func testOneFaceKeepsThePlainQuestionAndTwoFacesGiveTheNewWords() throws {
         for faces in [1, 2] {
-            let shown = Shown()
-            try onScreen(ranked(photos: [photo()]), savedModel(), finder(Eyes(), faces: faces), shown: shown) { root in
+            let shown = Shown(), eyes = Eyes()
+            try onScreen(ranked(photos: [photo()]), savedModel(), finder(eyes, faces: faces), shown: shown) { root in
+                waitForTheLook(eyes)
                 try tap("Done", in: root)
                 let seen = labels(root)
                 XCTAssertEqual(seen.contains(FacesAsk.title), faces == 2, "face count: " + String(faces) + ", " + String(describing: seen))
@@ -201,6 +202,13 @@ final class FacesAskAppTests: XCTestCase {
         }
     }
 
+    /// Which question Done opens depends on the look, which a busy Mac can take seconds to get to.
+    private func waitForTheLook(_ eyes: Eyes) {
+        let giveUp = Date().addingTimeInterval(20)
+        while eyes.looks == 0, Date() < giveUp { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    }
+
     private func labels(_ root: UIView) -> [String] { ScreenElements.labels(ScreenElements.elements(in: root)) }
 
     private func tap(_ label: String, in root: UIView) throws {
@@ -215,6 +223,7 @@ final class FacesAskAppTests: XCTestCase {
     func testAfterRankingFacesChangeTheOneQuestionAndSkippingItEndsTheLog() throws {
         let shown = Shown(), model = savedModel(), eyes = Eyes()
         try onScreen(ranked(photos: [photo()]), model, finder(eyes, faces: 2), shown: shown) { root in
+            waitForTheLook(eyes)
             try tap("Done", in: root)
             XCTAssertTrue(labels(root).contains(FacesAsk.title), "\(labels(root))")
             XCTAssertFalse(labels(root).contains("Who was there?"), "one question, not two: \(labels(root))")
@@ -300,9 +309,15 @@ final class FacesAskAppTests: XCTestCase {
     // MARK: What leaves the phone
 
     func testLookingSendsAndKeepsNothing() async {
+        // A screen from an earlier test can still be loading its own things: wait until that's over.
+        var before = -1
+        for _ in 0..<40 where before != StubNetwork.requests.count {
+            before = StubNetwork.requests.count
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
         let defaults = Set(UserDefaults.standard.dictionaryRepresentation().keys)
         _ = await looked(ask(finder(Eyes(), faces: 4)), [photo()])
-        XCTAssertTrue(StubNetwork.requests.isEmpty, "\(StubNetwork.requests.map(\.path))")
+        XCTAssertEqual(StubNetwork.requests.count, before, "\(StubNetwork.requests.map(\.path))")
         let added = Set(UserDefaults.standard.dictionaryRepresentation().keys).subtracting(defaults)
         XCTAssertFalse(added.contains { $0.lowercased().contains("face") }, "\(added)")
     }

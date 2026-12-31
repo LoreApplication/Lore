@@ -74,7 +74,7 @@ private struct SpotsFirstRun: View {
             VStack(spacing: Theme.spaceSM) {
                 Image(systemName: "mappin").font(Theme.display).foregroundColor(Theme.border)
                     .accessibilityHidden(true)
-                Text("No spots yet. Every stop you log lands here, ranked against places like it.")
+                Text("No spots yet. Every stop you add lands here, ranked against places like it.")
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -84,7 +84,7 @@ private struct SpotsFirstRun: View {
 
             exampleSection
 
-            PrimaryButton(title: "Log last night →", action: onLogLastNight)
+            PrimaryButton(title: EmptyStateAction.logNight.buttonTitle, action: onLogLastNight)
         }
     }
 

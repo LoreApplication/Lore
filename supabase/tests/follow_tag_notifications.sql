@@ -328,15 +328,18 @@ select ok((select not asked from lore_private.rank_take_push_log
            where night_id = pg_temp.n(1) and ranker_id = pg_temp.u(2) and recipient_id = pg_temp.u(1)),
           'Maya, who already ranked it, was recorded and not asked');
 
+-- The nights ranked from here on are tonight's: after the push above, a past one would stay quiet
+-- (20261230120000_batch_past_night_rank_pushes.sql).
+
 -- An Only me ranking is not announced. The take waits until the copy is
 -- public, and a send while the copy is private writes no log.
 insert into public.nights (id, user_id, title, person, date, bucket, visibility) values
-  (pg_temp.n(8), pg_temp.u(1), 'Only me rank', '', '2026-12-26', 'loved', 'public');
+  (pg_temp.n(8), pg_temp.u(1), 'Only me rank', '', to_char(now() at time zone 'UTC', 'YYYY-MM-DD'), 'loved', 'public');
 insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
   (pg_temp.t(11), pg_temp.n(8), pg_temp.u(2), pg_temp.u(1)),
   (pg_temp.t(12), pg_temp.n(8), pg_temp.u(3), pg_temp.u(1));
 insert into public.nights (id, user_id, title, person, date, visibility, tagged_from_night_id)
-values (pg_temp.n(9), pg_temp.u(2), 'Only me rank', '', '2026-12-26', 'private', pg_temp.n(8));
+values (pg_temp.n(9), pg_temp.u(2), 'Only me rank', '', to_char(now() at time zone 'UTC', 'YYYY-MM-DD'), 'private', pg_temp.n(8));
 update public.nights set bucket = 'fine', rank_index = 1 where id = pg_temp.n(9);
 select is((select count(*)::int from public.rank_takes
            where night_id = pg_temp.n(8) and ranker_id = pg_temp.u(2)),
@@ -362,7 +365,7 @@ select is((select count(*)::int from public.push_targets_for_rank_take(
 -- skipped is not logged, so following later can still get the push.
 update public.users set is_private = true where id = pg_temp.u(4);
 insert into public.nights (id, user_id, title, person, date, visibility) values
-  (pg_temp.n(10), pg_temp.u(1), 'Private ranker', '', '2026-12-27', 'public');
+  (pg_temp.n(10), pg_temp.u(1), 'Private ranker', '', to_char(now() at time zone 'UTC', 'YYYY-MM-DD'), 'public');
 insert into public.follows (follower_id, following_id) values (pg_temp.u(1), pg_temp.u(4))
 on conflict do nothing;
 delete from public.follows where follower_id = pg_temp.u(3) and following_id = pg_temp.u(4);
@@ -370,7 +373,7 @@ insert into public.night_tags (id, night_id, tagged_user_id, tagged_by) values
   (pg_temp.t(13), pg_temp.n(10), pg_temp.u(4), pg_temp.u(1)),
   (pg_temp.t(14), pg_temp.n(10), pg_temp.u(3), pg_temp.u(1));
 insert into public.nights (id, user_id, title, person, date, visibility, tagged_from_night_id)
-values (pg_temp.n(11), pg_temp.u(4), 'Private ranker', '', '2026-12-27', 'public', pg_temp.n(10));
+values (pg_temp.n(11), pg_temp.u(4), 'Private ranker', '', to_char(now() at time zone 'UTC', 'YYYY-MM-DD'), 'public', pg_temp.n(10));
 update public.nights set bucket = 'fine', rank_index = 1 where id = pg_temp.n(11);
 select is((select count(*)::int from public.rank_takes
            where night_id = pg_temp.n(10) and ranker_id = pg_temp.u(4)),

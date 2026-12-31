@@ -78,6 +78,28 @@ final class QuietLogFormTests: XCTestCase {
         }
     }
 
+    /// Grey, Rank it says what it's waiting for. Ready, it says nothing.
+    func testRankSaysWhyItIsOff() throws {
+        var lookingUp = stops()
+        lookingUp[2].pending = true
+        for (stops, line) in [([], "Add a place first"), (lookingUp, "Finding the place…"), (self.stops(), nil)] {
+            var flow = FlowState()
+            flow.title = "WV Holiday Bar Crawl"   // Without a name it's off too, and the field says why.
+            flow.date = "2026-12-12"
+            flow.stops = stops
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {}))
+                try ScreenElements.read(view, size: size, height: 3_000) { elements in
+                    let labels = ScreenElements.labels(elements)
+                    let rank = try XCTUnwrap(ScreenElements.button("Rank it", in: elements), "\(labels)")
+                    XCTAssertEqual(rank.accessibilityTraits.contains(.notEnabled), line != nil, "\(line ?? "ready") \(size)")
+                    let said = labels.filter { ["Add a place first", "Finding the place…", "Getting your photos…"].contains($0) }
+                    XCTAssertEqual(said, line.map { [$0] } ?? [], "\(size): \(labels)")
+                }
+            }
+        }
+    }
+
     /// Noah, Dec 24: it wasn't clear a night can be named. The field and its pencil are there before
     /// the first stop too, on screen and big enough to tap.
     func testTheNameCanBeTypedBeforeAndAfterTheFirstStop() throws {

@@ -486,6 +486,10 @@ final class AppModel: ObservableObject {
             if StopPhotoUploads.shared.bringBack(ownerId: userId) {
                 StopPhotoUploads.shared.retryFailed(except: nightsNotYetSaved)
             }
+            // And its photos for friends' nights.
+            if SavedFriendPhoto.bringBack(owner: userId) {
+                Task { await FriendNightPhotos.shared.resume() }
+            }
             refreshEditConflicts()
             // Only now does `db` hold the server's library, so counts read from it are real.
             libraryLoaded = true
@@ -691,6 +695,9 @@ final class AppModel: ObservableObject {
     private var nightsNotYetSaved: Set<String> {
         unsavedNights.union(syncingNights).subtracting(syncedNights).union(nightsWaitingForLibrary)
     }
+
+    /// Its first save has landed: friends, and the feed, can have it.
+    func isOnServer(_ id: String) -> Bool { !nightsNotYetSaved.contains(id) }
 
     /// `id` when this night of yours can offer "Text the link", else nil.
     func textLinkNightId(_ id: String) -> String? {
@@ -2698,12 +2705,14 @@ final class AppModel: ObservableObject {
             next.highlights.remove(sid)
         }
 
-        // New stops (not in the database) are held back until they are ranked.
+        // New stops (not in the database) are held back until they are ranked. One that comes last only
+        // takes the night's end over then (`saveRankedNewStop`): it may still be removed.
+        let onNight = ordered.filter { next.items[$0.tmpId] != nil }
         for s in ordered where next.items[s.tmpId] != nil {
             if s.highlight { next.highlights.insert(s.tmpId) }
             else { next.highlights.remove(s.tmpId) }
             next.items[s.tmpId]?.timeMinutes = s.savedTime
-            next.items[s.tmpId]?.leftMinutes = ordered.leftToSave(s.tmpId)
+            next.items[s.tmpId]?.leftMinutes = onNight.leftToSave(s.tmpId)
             next.items[s.tmpId]?.name = s.name
             moveStop(s.tmpId, to: s.category, in: &next)
             if s.placeChanged {
@@ -2737,7 +2746,7 @@ final class AppModel: ObservableObject {
                             timeMinutes: v == nil ? s.savedTime : v?.timeMinutes,
                             latitude: v?.latitude ?? s.latitude, longitude: v?.longitude ?? s.longitude,
                             savesUnranked: v != nil && bucket == nil,
-                            leftMinutes: ordered.leftToSave(s.tmpId))
+                            leftMinutes: onNight.leftToSave(s.tmpId))
         }
         let (nightRows, stopRows) = rankRows(next)
         let server = editNightServer
@@ -2926,6 +2935,7 @@ final class AppModel: ObservableObject {
         StopPhotoUploads.shared.discard(nightId: id)
         if let source = RankedCopies.source(of: id) { RankedCopies.forget(source: source, copy: id) }
         hallOfFame.forget(nightId: id)
+        OfflineCopies.drop(night: id)
     }
 
     /// Where a deleted night's Hall of Fame mark is dropped. Tests swap it.
@@ -2945,6 +2955,9 @@ final class AppModel: ObservableObject {
         // `next` was copied when the stop was added: a night switched since stays switched.
         var next = next
         next.keepPrivacy(from: db)
+        // The night goes on to the new stop, so it no longer ends where it did.
+        let ended = Self.oldEnds(on: params.nightId, in: next)
+        for id in ended { next.items[id]?.leftMinutes = nil }
         db = next
         localEditCount += 1
         let userId = SupabaseAPI.shared.userId
@@ -2977,9 +2990,12 @@ final class AppModel: ObservableObject {
             if isServerUUID(params.nightId) && !held {
                 do {
                     if let checkError { throw checkError }
-                    try await server.saveRankedNewStop(params)
-                } catch let error where isStopAlreadySaved(error) {
-                    // Its id was made on this phone: an earlier try saved it and only its reply was lost.
+                    do {
+                        try await server.saveRankedNewStop(params)
+                    } catch let error where isStopAlreadySaved(error) {
+                        // Its id was made on this phone: an earlier try saved it and only its reply was lost.
+                    }
+                    for id in ended { try await server.clearStopEnd(stopId: id, nightId: params.nightId) }
                 } catch {
                     let line = saveFailureMessage(error, lead: AppModel.stopEditLead)
                     // The places it moved weren't sent either: they go with the next resend.
@@ -3008,6 +3024,13 @@ final class AppModel: ObservableObject {
             }
             self.report(messages)
         }
+    }
+
+    /// The stops with an end that aren't where the night ends.
+    private static func oldEnds(on nightId: String, in db: AppDatabase) -> [String] {
+        let stops = (db.evenings[nightId]?.stopIds ?? []).compactMap { db.items[$0] }
+        let last = StopDraft.saved(stops, highlights: []).lastStopId
+        return stops.filter { $0.leftMinutes != nil && $0.id != last }.map(\.id)
     }
 
     // MARK: "I was there" on a shared route
@@ -3172,6 +3195,8 @@ struct RootView: View {
     /// Someone a friend's night brought, until first run's steps start: the night opens before them
     /// (`NightFirst`).
     @State private var nightGoesFirst = false
+    /// The night sign-up just ended on, at the top of the feed until you leave it.
+    @ObservedObject private var firstNight = FirstNightArrival.shared
     /// The night they came for: the server has none to show, or couldn't be asked.
     @State private var firstNightLook: FirstRunNightLook?
     /// "Rank it too" is finding out whether it's ranked already.
@@ -3198,6 +3223,9 @@ struct RootView: View {
     @ObservedObject private var logWith = LogNightWithRouter.shared
     /// Bumped each time a tab is switched to, so it reloads its data in place (`TabScrollPages`).
     @State private var feedVisits = 0
+    /// Feed or Profile: the one shown, or the one waiting under Explore, Lists or Activity. The header
+    /// keeps its shape for it, so nothing moves on coming back.
+    @State private var headerPage: AppTab = .feed
     @State private var profileVisits = 0
     @Environment(\.scenePhase) private var scenePhase
     /// Explore v1: the map's nights survive switching tabs; Activity's dot.
@@ -3229,6 +3257,10 @@ struct RootView: View {
     var body: some View {
         lifecycle(moreModifiers(presentations(mainContent)))
             .task(id: nightGoesFirst) { await startFirstRunAfterTheNight() }
+            .modifier(NightOutAskHost(isCalm: {
+                Onboarding.isDone && firstRunOver && !nightGoesFirst && !anythingPresented && !anythingInTheWay
+            }))
+            .task(id: firstNight.nightId) { await showFirstNightOnceSaved() }
             .modifier(FollowRuleHost())
     }
 
@@ -3236,18 +3268,17 @@ struct RootView: View {
     // with every sheet and handler inline, it was "unable to type-check this expression in
     // reasonable time". No behaviour change.
 
-    /// Rebuilds the feed when onboarding closes.
+    /// Rebuilds the feed when onboarding closes. (Never for a tab: `mainContent` keeps it.)
     private var feedIdentity: String { "\(showOnboarding)" }
 
     private var mainContent: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
             VStack(spacing: 0) {
-                if tab.isFullBleed {
-                    fullBleedTab
-                } else {
-                    // Profile v2: Activity from Feed's bell goes over the header and Feed, which
-                    // stay built underneath (hidden), so Back finds Feed where it was.
+                // Feed and Profile stay built, hidden, while Explore, Lists or Activity is over them:
+                // coming back finds the feed where it was. It used to be thrown away, and loaded from
+                // nothing every time you came back (Noah, Dec 30 2026).
+                KeptUnderFullBleed(tab: tab) {
                     VStack(spacing: 0) { headerTab }
                         .allowsHitTesting(!activityOverFeed)
                         .accessibilityHidden(activityOverFeed)
@@ -3256,6 +3287,8 @@ struct RootView: View {
                                 ActivityView(model: model, activity: activity, onBack: { activityOpen = false })
                             }
                         }
+                } over: {
+                    fullBleedTab
                 }
             }
             // The tab bar shows on every tab. Full-screen moments cover it: onboarding and
@@ -3338,12 +3371,13 @@ struct RootView: View {
     /// Feed and Profile: under the header.
     @ViewBuilder private var headerTab: some View {
         VStack(spacing: 0) { headerRows }
-            .background { TabSkyGround(tab: tab, edges: [.top, .horizontal]) }
+            // Not drawn while another tab is over it: that one has its own.
+            .background { if !tab.isFullBleed { TabSkyGround(tab: tab, edges: [.top, .horizontal]) } }
         // The ground goes inside the stack: a NavigationStack has an opaque one of its own, which
         // would cover anything behind it.
         NavigationStack {
             headerPages
-                .background { TabSkyGround(tab: tab, edges: [.bottom, .horizontal]) }
+                .background { if !tab.isFullBleed { TabSkyGround(tab: tab, edges: [.bottom, .horizontal]) } }
                 .overlay(alignment: .top) {
                     NYEPackPopup(model: model, visit: feedVisits, isFront: tab == .feed, isShowing: $newYearsPackCard)
                 }
@@ -3352,7 +3386,7 @@ struct RootView: View {
 
     /// The header, and the banners under it.
     @ViewBuilder private var headerRows: some View {
-        HeaderView(tab: tab, onProfileSheet: { profileSheet = $0 }, followRequests: followRequests,
+        HeaderView(tab: tab.isFullBleed ? headerPage : tab, onProfileSheet: { profileSheet = $0 }, followRequests: followRequests,
                    activityBell: mainNav.hasActivityBell, activityDot: activity.hasUnread,
                    onActivity: { activityOpen = true })
         if let message = model.syncMessage {
@@ -3389,13 +3423,11 @@ struct RootView: View {
                              explore.open(route)
                              tapTab(.explore)
                          },
-                         onAddWeekend: { openAddFlowForLastNight() },
                          weekNumbers: {
                              lastWeekNumbers.value(for: "\(model.dbRevision)|\(currentNightDate(now: Date(), calendar: .current))") {
                                  model.weekNumbers()
                              }
                          },
-                         onToast: { showFeedToast($0) },
                          onFollowing: { skyFollowing = $0 })
                     .id(feedIdentity)
             }
@@ -3433,7 +3465,8 @@ struct RootView: View {
                 scheduleWhatsNew()
             }) { night in
                 // A share link's token lets someone not on the night ask to be added (invite loop).
-                OpenedNightPage(nightId: night.value, shareToken: auth.shareToken(forNight: night.value), model: model)
+                OpenedNightPage(nightId: night.value, shareToken: auth.shareToken(forNight: night.value), model: model,
+                                fromLink: auth.nightsFromLinks.contains(night.value.lowercased()))
                     .id(night.value)
             }
             .task(id: auth.pendingNightId) { await openPendingNight() }
@@ -3544,11 +3577,60 @@ struct RootView: View {
             })
             .modifier(SideEditSheet(side: $sideEdit, model: model, onDismiss: scheduleWhatsNew))
             .fullScreenCover(isPresented: $showOnboarding, onDismiss: firstRunFinished) {
-                FirstRunFlowView(name: FirstRunName.kept, handle: auth.currentUsername,
-                                 loggedDates: { loggedNightDates }) { back in
-                    permissionSteps(onBack: back)
+                if LaunchFlags.simpleSignUp {
+                    SimpleStartView(app: model, handle: auth.currentUsername, loggedDates: { loggedNightDates }) { night in
+                        firstNight.nightId = night
+                        endSignUp()
+                        showOnboarding = false
+                    }
+                } else {
+                    FirstRunFlowView(name: FirstRunName.kept, handle: auth.currentUsername,
+                                     loggedDates: { loggedNightDates }) { back in
+                        permissionSteps(onBack: back)
+                    }
                 }
             }
+    }
+
+    private func endSignUp() {
+        Onboarding.markDone()
+        PermissionNudgeStore().finishOnboarding()
+    }
+
+    /// Sign-up that ends on one night, or no pages at all: closed after the night was saved, or after a
+    /// friend's night was seen, or an account with nights already (a new phone).
+    @MainActor
+    private func beginSimpleStart() async {
+        let store = SimpleStartStore()
+        var isOver = store.start == .done || (!store.hasBegun && FirstRunBegan().seenNight != nil)
+        if !isOver, !store.hasBegun, FirstRunName.kept.isEmpty {
+            await waitForLibrary()
+            isOver = !model.db.evenings.isEmpty
+        }
+        guard !Task.isCancelled, auth.isLoggedIn, !Onboarding.isDone, !showOnboarding else { return }
+        if isOver { skipSignUpPages() } else { showFirstRunSteps() }
+    }
+
+    /// The look through their photos waits on the profile (`PastNightsRow`).
+    private func skipSignUpPages() {
+        if model.db.evenings.isEmpty, SimpleStartStore().saved == nil { FoundNightsStore().change { $0.startFresh() } }
+        endSignUp()
+        firstRunFinished()
+    }
+
+    /// The feed loaded before the night, or its photos, had landed: again once they have.
+    @MainActor
+    private func showFirstNightOnceSaved() async {
+        guard let id = firstNight.nightId, let me = SupabaseAPI.shared.userId else { return }
+        // It's up there itself, so its outline on the feed doesn't light too.
+        defer { FirstStepsStore.shared.seen(.night) }
+        func waits() -> Bool { !model.isOnServer(id) || model.outbox?.night(id, ownerId: me) != nil }
+        guard waits() else { return }
+        for _ in 0..<60 where waits() {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled else { return }
+        }
+        if !waits() { feedVisits += 1 }
     }
 
     /// First run is over (`FirstRunEnding`). A friend's night that couldn't open before the steps opens now
@@ -3563,6 +3645,8 @@ struct RootView: View {
         // A claimed night's sheet comes up now (`AddedNightPresenter`), so it needs no keeping.
         if auth.pendingNightId == nil { HeldNight().keep(nil) }
         if auth.pendingNightId != nil { return }
+        // On the feed, with the night they added first. New Year's Eve is a card there.
+        if LaunchFlags.simpleSignUp { return tab = .feed }
         if case .newYearsEve(let night) = ending { return openNewYearsEve(night) }
         tab = .profile
         // With nights already on it, the page opens on them by itself.
@@ -3589,7 +3673,13 @@ struct RootView: View {
 
     /// First run opens on the night they came for, once, else on its steps.
     private func beginFirstRun() {
-        if cameForANight, !FirstRunBegan().hasBegun { nightGoesFirst = true } else { showFirstRunSteps() }
+        if cameForANight, !FirstRunBegan().hasBegun {
+            nightGoesFirst = true
+        } else if LaunchFlags.simpleSignUp {
+            Task { await beginSimpleStart() }
+        } else {
+            showFirstRunSteps()
+        }
     }
 
     private func showFirstRunSteps() {
@@ -3608,7 +3698,7 @@ struct RootView: View {
             guard !Task.isCancelled else { return }
             // In the background nothing opens, and no time passes.
             guard UIApplication.shared.applicationState == .active else { continue }
-            if let night = addedNight.shown {
+            if let night = addedNight.shown ?? addedNight.straightOn {
                 FirstRunBegan().begin(night: night.date)
                 // Up now, so it needs no keeping.
                 if auth.pendingNightId == nil { HeldNight().keep(nil) }
@@ -3621,7 +3711,8 @@ struct RootView: View {
                 while !Task.isCancelled, firstNightNow.isBusy { try? await Task.sleep(nanoseconds: 400_000_000) }
                 guard !Task.isCancelled else { return }
             }
-            showFirstRunSteps()
+            // They have what they came for, so nothing more is asked.
+            if LaunchFlags.simpleSignUp, first.hasSeenNight { skipSignUpPages() } else { showFirstRunSteps() }
             nightGoesFirst = false
             return
         }
@@ -3709,7 +3800,11 @@ struct RootView: View {
                 WhatsNewEvaluator.live.recordVersion(userId: SupabaseAPI.shared.userId)
                 scheduleWhatsNew()
             }
-            .onChange(of: tab) { _, _ in scheduleWhatsNew() }
+            .onChange(of: tab) { _, now in
+                if !now.isFullBleed { headerPage = now }
+                if now != .feed { firstNight.nightId = nil }
+                scheduleWhatsNew()
+            }
             // The draft waits for your nights to load (`autoDraftNight`), so it can come up then.
             .onChange(of: model.serverLibraryApplied) { _, applied in
                 if applied, Onboarding.isDone { presentMorningDebriefIfNeeded() }
@@ -3717,7 +3812,11 @@ struct RootView: View {
                 // other nights? (Asked of you only.)
                 if applied { Task { await model.refreshJoinedOffers() } }
                 // Which nights are logged is known now: a reminder about one of them goes.
-                if applied { LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates) }
+                if applied {
+                    let logged = loggedNightDates
+                    LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: logged)
+                    Task { await LastNightReminderScheduler.refreshNewYears(loggedNightDates: logged) }
+                }
             }
     }
 
@@ -3792,10 +3891,13 @@ struct RootView: View {
             model.retryUnsavedNightsQuietly()
             if mainNav.hasActivity { Task { await activity.refreshForDot() } }
             LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
+            let logged = knownLoggedNightDates
             let nights = eveningNudgeNights
+            // January 1's reminder, whatever the nudge does: New Year's Eve gets both.
             // Then "On this day", which sees the nudge and gives way to it (one push a day).
             let hallOfFameNights = OnThisDayScheduler.knownNights(model: model)
             Task {
+                await LastNightReminderScheduler.refreshNewYears(loggedNightDates: logged)
                 await EveningNudgeScheduler.refresh(nights: nights)
                 await OnThisDayScheduler.refresh(nights: hallOfFameNights)
             }
@@ -3805,16 +3907,15 @@ struct RootView: View {
             newYearsEvePromptSeen()
             scheduleWhatsNew()
         case .background:
+            firstNight.nightId = nil
             // Tonight's photo nudge first, then the morning reminder, which steps aside for a
             // night the nudge has (one push a night). Kept running briefly in the background.
             // "On this day" last: it gives way to both on their day (one push a day).
-            // Left before your nights loaded: the ones kept on the phone, or the reminder would ask
-            // about a night that's logged.
-            let logged = model.serverLibraryApplied
-                ? loggedNightDates : loggedNightDates.union(EveningNudgeScheduler.loadNights().keys)
+            let logged = knownLoggedNightDates
             let nights = eveningNudgeNights
             let hallOfFameNights = OnThisDayScheduler.knownNights(model: model)
             EveningNudgeScheduler.withBackgroundTime {
+                await LastNightReminderScheduler.refreshNewYears(loggedNightDates: logged)
                 await EveningNudgeScheduler.refresh(nights: nights)
                 await LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: logged)
                 await OnThisDayScheduler.refresh(nights: hallOfFameNights)
@@ -4132,6 +4233,11 @@ struct RootView: View {
                 // Something may have come up while it was asked.
                 guard canOpenPendingNight else { continue }
             }
+            if await addedNight.openSaid(id) {
+                auth.pendingNightId = nil
+                return
+            }
+            guard !Task.isCancelled, canOpenPendingNight else { continue }
             pushedNight = nil
             openNight = IdentifiableStr(value: id)
             auth.pendingNightId = nil
@@ -4341,7 +4447,7 @@ struct RootView: View {
 
     /// At the top of the feed January 1 to 7, until that night is logged or the card is closed.
     @ViewBuilder private var newYearsEvePrompt: some View {
-        if let night = newYearsEvePromptDate {
+        if let night = newYearsEvePromptDate, firstNight.nightId == nil {
             NewYearsEvePromptCard(
                 onLog: { openNewYearsEve(night) },
                 onRegularNight: { showAddFlow = true },
@@ -4360,7 +4466,7 @@ struct RootView: View {
     /// the morning debrief counts as shown and the "Out last night?" reminder for that night is
     /// dropped. Not before 7 AM, while the night is still going: then the reminder stays set.
     private func newYearsEvePromptSeen() {
-        guard let night = newYearsEvePromptDate, tab == .feed, !showOnboarding,
+        guard let night = newYearsEvePromptDate, tab == .feed, !showOnboarding, firstNight.nightId == nil,
               nightIsOver(night, now: NewYearsClock.now(), calendar: .current) else { return }
         newYearsEveAsked(night)
     }
@@ -4480,7 +4586,9 @@ struct RootView: View {
         guard model.serverLibraryApplied else { return nil }
         return NightDraftRules.promptNight(
             now: Date(), calendar: .current, loggedNightDates: loggedNightDates,
-            debriefShownNight: LastNightReminderScheduler.debriefShownNight())
+            debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
+            // "+", the feed's card and the reminder all open the one half typed.
+            typedNight: LogDraftStore.shared.savedNight())
     }
 
     /// Your recent nights for the evening photo nudge (`usualNightInputs`), once they've loaded
@@ -4496,6 +4604,13 @@ struct RootView: View {
         return lastLoggedDates.value(for: .init(revision: model.dbRevision, calendar: calendar)) {
             LastNightReminderScheduler.loggedNightDates(model.db.evenings.values, calendar: calendar)
         }
+    }
+
+    /// Those, and until your nights have loaded the ones kept on the phone, or a reminder would ask
+    /// about a night that's logged.
+    private var knownLoggedNightDates: Set<String> {
+        model.serverLibraryApplied
+            ? loggedNightDates : loggedNightDates.union(EveningNudgeScheduler.loadNights().keys)
     }
 
     /// "I was there" on a night you're on: if you already ranked it (another device, a reinstall), compare
@@ -4645,6 +4760,24 @@ struct OrbitScrollProbe: View {
         .frame(height: 0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// Feed and Profile, and over them Explore, Lists or Activity, which come and go. What's under stays
+/// built, unseen, so it is where you left it.
+struct KeptUnderFullBleed<Under: View, Over: View>: View {
+    let tab: AppTab
+    @ViewBuilder let under: () -> Under
+    @ViewBuilder let over: () -> Over
+
+    var body: some View {
+        ZStack {
+            under()
+                .opacity(tab.isFullBleed ? 0 : 1)
+                .allowsHitTesting(!tab.isFullBleed)
+                .accessibilityHidden(tab.isFullBleed)
+            if tab.isFullBleed { over() }
+        }
     }
 }
 

@@ -311,30 +311,6 @@ struct WeekTile {
     let photoURL: String?
 }
 
-/// "Out last week? Add it": the one warm row when you logged nothing last week.
-struct WeekAddRow: View {
-    /// Your name, for your face.
-    let meName: String
-    let onAdd: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        WeekType.row(typeSize, spacing: 12) {
-            WeekFace(name: meName, size: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(WeekCopy.addRowTitle).font(WeekType.serif(19)).foregroundColor(Facelift.Colors.text)
-                Text(WeekCopy.addRowLine).scaledFont(size: 13).foregroundColor(Facelift.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            WeekPill(title: WeekCopy.addRowButton, gradient: true, horizontal: 18, action: onAdd)
-        }
-        .padding(.top, 12).padding(.bottom, 12).padding(.leading, 14).padding(.trailing, 12)
-        .weekCard(28)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// The one recap of last week (`.recap`): a curated look at your nights and your friends' on the dark
 /// ground, Monday to Wednesday until its X. "See your recap" opens your own numbers and Share
 /// (`WeeklyRecapView`).
@@ -669,9 +645,6 @@ struct WeekPlaceCardView: View {
     let onOpen: () -> Void
     let onSave: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var pop = false
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: onOpen) {
@@ -685,12 +658,8 @@ struct WeekPlaceCardView: View {
             .accessibilityHint("Opens the place")
             .overlay(alignment: .topTrailing) {
                 Button {
-                    FaceliftHaptics.answer(adds: !saved)
+                    FaceliftHaptics.play(.open)
                     onSave()
-                    if !saved && !reduceMotion {
-                        pop = true
-                        withAnimation(Facelift.Motion.pop) { pop = false }
-                    }
                 } label: {
                     Image(systemName: saved ? "bookmark.fill" : "bookmark")
                         .font(.system(size: 15, weight: .semibold))
@@ -700,7 +669,6 @@ struct WeekPlaceCardView: View {
                             if saved { Circle().fill(Color(red: 0xFF / 255, green: 0xF6 / 255, blue: 0xEE / 255)) }
                             else { Circle().fill(.ultraThinMaterial).overlay(Circle().fill(Color(red: 20 / 255, green: 18 / 255, blue: 16 / 255).opacity(0.42))) }
                         }
-                        .scaleEffect(pop ? 1.18 : 1)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }

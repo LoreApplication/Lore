@@ -161,7 +161,7 @@ final class FriendNightPhotos: ObservableObject {
     /// The page has them now.
     func taken(_ nightId: String) { landed[nightId.lowercased()] = nil }
 
-    /// Signing out. The ones on the phone go with the other copies (`OfflineCopies.clear`).
+    /// Signing out. The ones on the phone are set aside (`OfflineCopies.clear`).
     func removeAll() {
         generation += 1
         items = []
@@ -497,7 +497,9 @@ final class NightAddFinder {
     func answer(_ nightId: String?) { answered = nightId?.lowercased() }
 
     /// Whether ranking this night begins with your photos.
-    func asks(_ nightId: String, _ model: NightAddModel) async -> Bool {
+    /// Never with one button (`LaunchFlags.inviteIsTheNight`): they're added from the night's page.
+    func asks(_ nightId: String, _ model: NightAddModel, oneButton: Bool = LaunchFlags.inviteIsTheNight) async -> Bool {
+        guard !oneButton else { return false }
         if answered == nightId.lowercased() {
             answered = nil
             return false

@@ -61,6 +61,9 @@ final class AuthModel: ObservableObject {
     /// share link can ask to be added (the invite loop). In memory; the one for the night
     /// that waits is kept with it (`HeldNight`).
     private(set) var nightShareTokens: [String: String] = [:]
+    /// Nights a link opened, not a notification or a row in Activity: someone on one gets the night with
+    /// "I was there" (`InvitedNightView`).
+    private(set) var nightsFromLinks: Set<String> = []
     /// When set, the add-night flow prefills this date (yyyy-MM-dd) instead of today.
     @Published var prefillNightDate: String? = nil
     /// Set when a stored session turned out to have no profile (a sign-up that stopped
@@ -210,6 +213,7 @@ final class AuthModel: ObservableObject {
         if pendingPlanToken == nil, let token = plan.current() { pendingPlanToken = token }
         guard pendingNightId == nil, let night = held.current() else { return }
         if let token = held.shareToken() { nightShareTokens[night.lowercased()] = token }
+        nightsFromLinks.insert(night.lowercased())
         pendingNightId = night
     }
 
@@ -230,6 +234,7 @@ final class AuthModel: ObservableObject {
         pendingInvite = PlainInvite.from(url)
         if let night = NightLink.nightId(from: url) {
             if let token = NightShareLink.shareToken(from: url) { nightShareTokens[night] = token }
+            nightsFromLinks.insert(night)
             pendingNightId = night
         }
     }
@@ -300,6 +305,7 @@ final class AuthModel: ObservableObject {
         // The account the claim is for: a log out (and someone else's sign-in) during the network
         // calls must not hand this account's night notice to the next one.
         let account = SupabaseAPI.shared.userId
+        let token = store.claimable(by: account)
         let result: NightClaimRunner.Outcome
         if let claim {
             result = await NightClaimRunner.run(store: store, claim: claim)
@@ -316,6 +322,7 @@ final class AuthModel: ObservableObject {
         }
         guard isLoggedIn, account != nil, SupabaseAPI.shared.userId == account else { return }
         if case .claimed(let notice, let nightId) = result {
+            SaidThereStore(defaults: store.defaults).claimed(token: token, night: nightId)
             claimedNightNotice = notice
             claimedNightId = nightId
         } else if case .claimed(let notice, let nightId) = byPhone {
@@ -759,7 +766,7 @@ final class AuthModel: ObservableObject {
         } else {
             StopPhotoUploads.shared.setAside(fallbackOwner: owner)
         }
-        // The ones on their way to a friend's night go with the session.
+        // The ones on their way to a friend's night stop. Those on the phone are set aside below.
         FriendNightPhotos.shared.removeAll()
         NightAddFinder.shared.removeAll()
         if !keepsDrafts {
@@ -794,8 +801,9 @@ final class AuthModel: ObservableObject {
         // Photos and avatars the image loader kept. The cache is large; don't leave this
         // account's photos for the next person.
         URLCache.shared.removeAllCachedResponses()
-        // The last library, feed, friends' nights and photos, kept for opening Lore offline.
-        OfflineCopies.clear()
+        // The last library, feed, friends' nights and photos, kept for opening Lore offline. Photos waiting
+        // for a friend's night are set aside for this account, as its stop photos are.
+        OfflineCopies.clear(deleted: forGood, owner: owner)
         // The feed's night photos that Explore's cards lead with.
         ExplorePhotoIndex.shared.clear()
         // The New Year's Eve pack: its friends' names, ranks and faces.
@@ -819,7 +827,10 @@ final class AuthModel: ObservableObject {
         MapsSaveRouter.shared.request = nil
         // An invite link's unclaimed night: it was for whoever opened the link, not the next
         // person to sign in here.
-        if !(keepsNewInvite && PendingClaimStore().waitsForNextSignIn) { PendingClaimStore().clear() }
+        if !(keepsNewInvite && PendingClaimStore().waitsForNextSignIn) {
+            PendingClaimStore().clear()
+            SaidThereStore().clear()
+        }
         // The "Top x% in NYC" kept for an offline Profile.
         CityRankMemory.removeAll()
         // Activity's rows and the bell's dot: they are this account's.

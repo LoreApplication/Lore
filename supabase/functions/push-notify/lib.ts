@@ -415,7 +415,9 @@ export function buildApnsRequest(
   const aps: Record<string, unknown> = { alert, sound: "default" };
   // The app registers this category with "Mute nudges for this night" and "Mute all nudges".
   if (kind === "verdict_nudge") aps.category = "VERDICT_NUDGE";
-  const body: Record<string, unknown> = { aps, type: kind };
+  // 1.0.1 doesn't know "rank_take" and opens nothing for it. "friend_night" opens the night there,
+  // and in 1.1 the same page as "rank_take" (PushRoute).
+  const body: Record<string, unknown> = { aps, type: kind === "rank_take" ? "friend_night" : kind };
   if (t.night_id) {
     // A rank take stays beside the tag or friend-night push for the same
     // night. A later take for that night replaces the earlier take.

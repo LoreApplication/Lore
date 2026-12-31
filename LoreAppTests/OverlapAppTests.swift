@@ -31,7 +31,7 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertTrue(OverlapUI.showsSharedSection(OverlapDemo.diverging.display(for: me)))
         XCTAssertTrue(OverlapUI.showsMorningSuggestions())
         XCTAssertTrue(OverlapUI.showsAutoLinkSetting())
-        XCTAssertEqual(OverlapUI.claimedNightMessage, "It's in your feed. Add your side when you're ready.")
+        XCTAssertEqual(OverlapUI.claimedNightMessage, "It's in your feed. Tap I was there when you're ready.")
         XCTAssertTrue(AppModel().overlapLinkingOn)
     }
 

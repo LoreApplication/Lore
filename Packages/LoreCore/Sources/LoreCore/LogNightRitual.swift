@@ -197,7 +197,14 @@ public enum BestGuess {
     /// Rank is on once there's a stop and nothing is still being looked up. A best guess never
     /// blocks it: changing it is optional, and rating the stop confirms it.
     public static func canRank(_ stops: [LogStopState], photosLoading: Bool) -> Bool {
-        !stops.isEmpty && !photosLoading && !stops.contains { $0.lookingUp }
+        rankWaitsFor(stops, photosLoading: photosLoading) == nil
+    }
+
+    /// The line under "Rank it" while it's off: what it waits for. Nil once it's on.
+    public static func rankWaitsFor(_ stops: [LogStopState], photosLoading: Bool) -> String? {
+        if stops.isEmpty { return "Add a place first" }
+        if stops.contains(where: \.lookingUp) { return "Finding the place…" }
+        return photosLoading ? "Getting your photos…" : nil
     }
 
     /// The places "Where were you?" offers on a gut card: the ones of the guess's own kind first, then

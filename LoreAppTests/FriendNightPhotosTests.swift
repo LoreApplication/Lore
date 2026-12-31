@@ -349,6 +349,39 @@ final class FriendNightPhotosTests: XCTestCase {
         XCTAssertTrue(theirs.items.isEmpty)
     }
 
+    /// Regression: photos still waiting for a friend's night were deleted by a log out, or a refused session.
+    func testTheyWaitForTheirAccountToSignInAgain() async {
+        let ids = await closedMidWay(2)
+        OfflineCopies.clear()
+        session.signIn(sam)
+        XCTAssertFalse(SavedFriendPhoto.bringBack(owner: sam))
+        XCTAssertFalse(SavedFriendPhoto.bringBack(owner: me), "not while someone else is signed in")
+        XCTAssertTrue(SavedFriendPhoto.waiting(for: sam, except: []).isEmpty)
+        OfflineCopies.clear()
+
+        session.signIn(me)
+        XCTAssertTrue(kept.isEmpty, "set aside")
+        XCTAssertTrue(SavedFriendPhoto.bringBack(owner: me))
+        XCTAssertEqual(kept.map(\.id), ids)
+        var sent: [String] = []
+        let next = FriendNightPhotos(send: { _, _, id, _ in sent.append(id); return "https://x/\(id)" }, undo: { _, _ in })
+        await next.resume()
+        await settle(next) { next.items.isEmpty && !sent.isEmpty }
+        XCTAssertEqual(sent, ids)
+        XCTAssertTrue(kept.isEmpty)
+        XCTAssertFalse(SavedFriendPhoto.bringBack(owner: me), "once")
+    }
+
+    /// Those set aside earlier and those still on their way.
+    func testDeletingTheAccountDeletesThem() async {
+        _ = await closedMidWay(1)
+        OfflineCopies.clear()
+        _ = await closedMidWay(1)
+        OfflineCopies.clear(deleted: true, owner: me)
+        XCTAssertTrue(kept.isEmpty)
+        XCTAssertFalse(SavedFriendPhoto.bringBack(owner: me))
+    }
+
     /// The account changes between the file and the row: the row isn't asked for with the next one's session.
     func testAnAccountSwitchMidUploadStopsIt() async {
         let session = session!, sam = sam

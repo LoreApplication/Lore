@@ -84,6 +84,28 @@ final class EditNightDateFieldTests: XCTestCase {
         try check(picker, host.view)
     }
 
+    /// Regression: opened before the night was here, the sheet stayed blank and Save wrote that over the
+    /// night: no name, no stops. Now Save waits, and the night comes in when it's there.
+    func testANightThatIsntHereYetCantBeSavedOver() throws {
+        let model = model()
+        let night = model.db
+        model.db = emptyDatabase()
+        try ScreenElements.onScreen(EditNightView(eveningId: nightId, model: model, isPresented: .constant(true)),
+                                    height: 1_600) { root in
+            let blank = ScreenElements.elements(in: root)
+            let waits = try XCTUnwrap(ScreenElements.button("Save changes", in: blank), "\(ScreenElements.labels(blank))")
+            XCTAssertTrue(waits.accessibilityTraits.contains(.notEnabled))
+            model.db = night
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            let filled = ScreenElements.elements(in: root)
+            let saves = try XCTUnwrap(ScreenElements.button("Save changes", in: filled), "\(ScreenElements.labels(filled))")
+            XCTAssertFalse(saves.accessibilityTraits.contains(.notEnabled))
+            let values = filled.compactMap(\.accessibilityValue)
+            let title = try XCTUnwrap(night.evenings[nightId]?.title)
+            XCTAssertTrue(values.contains(title), "its name is in the field: \(values)")
+        }
+    }
+
     /// A night can't be moved to a future day: the picker stops at today.
     func testEditNightDateExcludesFutureDays() throws {
         try withDatePicker { picker, _ in

@@ -7,7 +7,7 @@ import Foundation
 
 /// The one next step an empty state offers.
 public enum EmptyStateAction: String, Equatable, Sendable {
-    /// The add flow, dated last night (Profile's and Lists' "Log last night").
+    /// The add flow, dated last night (Profile's and Lists' "Add a night").
     case logNight
     /// The share sheet with your invite link (Feed's and Profile's Invite).
     case inviteFriends
@@ -15,7 +15,7 @@ public enum EmptyStateAction: String, Equatable, Sendable {
     /// The button's title. No arrows or exclamation points (docs/style-guide.md).
     public var buttonTitle: String {
         switch self {
-        case .logNight: return "Log a night"
+        case .logNight: return "Add a night"
         case .inviteFriends: return "Invite friends"
         }
     }
@@ -37,11 +37,11 @@ public struct EmptyStateCopy: Equatable, Sendable {
 public enum EmptyStates {
     /// Your profile's Nights tab with no nights yet.
     public static let profileNights = EmptyStateCopy(
-        line: "Every night you log lands here.", action: .logNight)
+        line: "Every night you add lands here.", action: .logNight)
 
     /// Your profile's Gallery with no photos yet (no nights, or nights without photos).
     public static let profileGallery = EmptyStateCopy(
-        line: "Add photos when you log a night and they show up here.", action: .logNight)
+        line: "Photos you add to a night show up here.", action: .logNight)
 
     /// Activity with nothing in it yet.
     public static let activity = EmptyStateCopy(

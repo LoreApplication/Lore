@@ -1,8 +1,8 @@
 import SwiftUI
 import LoreCore
 
-/// Where Edit night opens. The night page's ••• opens it on the part it named: "Add a stop" on
-/// the add-a-stop search (focused), "Add photos" on the stops (each stop takes its photos). The
+/// Where Edit night opens. The night page's ••• opens it at the top, its "Add a stop" on the
+/// add-a-stop search (focused) and its "Add yours" on the stops (each stop takes its photos). The
 /// shared route's Edit opens it on that stop.
 enum EditNightFocus: Equatable {
     case details, addStop, photos
@@ -117,7 +117,7 @@ struct EditNightView: View {
             if !openedStopIds.contains(s.tmpId) {
                 out[s.tmpId] = "Save the night first. Then you can add photos to this stop."
             } else if photoIndex.stopsLoaded && photoIndex.serverStopIds[s.tmpId] == nil {
-                out[s.tmpId] = "This stop isn't on the server, so photos can't attach to it."
+                out[s.tmpId] = "This stop is only on this phone, so photos can't be added to it."
             }
         }
         return out
@@ -129,6 +129,9 @@ struct EditNightView: View {
     @State private var typedPlace = ""
     /// Save was tapped with a place still typed: the line that says so.
     @State private var notAddedYet: String? = nil
+    /// Goes up each time Save says so, to scroll to the line.
+    @State private var notAddedAsks = 0
+    private static let notAddedAnchor = "edit-night-not-added"
 
     /// The night as it was read into the fields (`hasUnsavedChanges`).
     @State private var openedAs: LogDraftSignature? = nil
@@ -210,7 +213,7 @@ struct EditNightView: View {
                                  : "Drag a stop's dot to change its time.")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             if !nightIsOnServer {
-                                Text("Photos can't attach to this night. It only exists on this phone, so there's no server row to link them to.")
+                                Text("This night is only on this phone, so photos can't be added to it.")
                                     .font(Theme.caption)
                                     .foregroundColor(Theme.textSecondary)
                             }
@@ -253,18 +256,21 @@ struct EditNightView: View {
                             .font(Theme.caption).foregroundColor(Theme.text)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("editNight.notAdded")
+                            .id(Self.notAddedAnchor)
                     }
-                    PrimaryButton(title: loading ? "Saving…" : "Save changes",
-                                  disabled: loading || newStops != nil || photosLoading
-                                    || stops.contains(where: { $0.pending })
-                                    || !NightName.isNamed(title)) {
-                        save()
-                    }
-                    .padding(.top, Theme.spaceXS)
                 }
                 .padding(18)
             }
             .onAppear { openOnFocus(proxy) }
+            // Save is in the top bar, and the line can be a long way down the page.
+            .onChange(of: notAddedAsks) { _, _ in
+                // Once the line is on the page.
+                DispatchQueue.main.async {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                        proxy.scrollTo(Self.notAddedAnchor, anchor: .center)
+                    }
+                }
+            }
             // Nothing changes under a save that is waiting for its photos.
             .allowsHitTesting(!loading)
             }
@@ -278,13 +284,22 @@ struct EditNightView: View {
                         .foregroundColor(Theme.textSecondary)
                         .disabled(loading)
                 }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(loading ? "Saving…" : "Save") { save() }
+                        .fontWeight(.semibold)
+                        .foregroundColor(cantSave ? Theme.textSecondary : Theme.accent)
+                        .disabled(cantSave)
+                        .accessibilityLabel(loading ? "Saving…" : "Save changes")
+                }
             }
         }
         // Once: appearing again (a picker over the whole screen closing) mustn't undo what was edited.
-        .onAppear {
-            guard !populated else { return }
-            populated = true
-            populate()
+        .onAppear { populateOnce() }
+        // Opened before the night was here: it comes in with your nights.
+        .onChange(of: model.db.evenings[eveningId] != nil) { _, isHere in
+            guard isHere, !populated else { return }
+            populateOnce()
+            Task { await loadPhotos() }
         }
         .task {
             guard SupabaseAPI.isUUID(eveningId) else { return }
@@ -379,8 +394,10 @@ struct EditNightView: View {
                                      starredStopIds: photoIndex.starredStopIds[eveningId] ?? [])
     }
 
-    private func populate() {
-        guard let ev = model.db.evenings[eveningId] else { return }
+    /// Only once the night is here: a blank form saved over it would take its name and every stop.
+    private func populateOnce() {
+        guard !populated, let ev = model.db.evenings[eveningId] else { return }
+        populated = true
         title = ev.title
         date = ev.date
         openedStopIds = ev.stopIds.filter { model.db.items[$0] != nil }
@@ -421,21 +438,27 @@ struct EditNightView: View {
     /// The night's city, for the search.
     private var searchCity: PlaceSearchCity? { PlaceSearchCity.ofNight(stops.map(\.searchSpot)) }
 
-    /// Over Save, when it was tapped with a place typed but not added. Nil with nothing typed.
+    /// Under the search, when Save was tapped with a place typed but not added. Nil with nothing typed.
     static func notAddedLine(_ typed: String) -> String? {
         let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? nil : "Tap + to add “\(name)”, or clear it to save."
+    }
+
+    private var cantSave: Bool {
+        !populated || loading || newStops != nil || photosLoading
+            || stops.contains(where: { $0.pending }) || !NightName.isNamed(title)
     }
 
     @MainActor
     private func save() {
         // The sheet stays open after Save while new stops are ranked. A second Save would
         // stage the same photos again and start the ranking over, so it only runs once.
-        guard newStops == nil, !loading else { return }
+        guard populated, newStops == nil, !loading else { return }
         guard NightName.isNamed(title) else { return }
         // A place typed but not added isn't dropped: it's added or cleared first.
         if let line = Self.notAddedLine(typedPlace) {
             notAddedYet = line
+            notAddedAsks += 1
             UIAccessibility.post(notification: .announcement, argument: line)
             return
         }

@@ -95,6 +95,8 @@ extension FlowState {
     init(rankingTaggedNight post: FeedPost) {
         self.init()
         phase = "rank"
+        nightOnly = LaunchFlags.inviteIsTheNight
+        nightTake = nightOnly ? post.knownTake : nil
         title = post.title
         person = post.who == "someone" ? "" : post.who
         date = post.nightDate.map { String($0.prefix(10)) } ?? todayLabel()

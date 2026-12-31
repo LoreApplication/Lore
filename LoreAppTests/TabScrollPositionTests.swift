@@ -57,6 +57,49 @@ final class TabScrollPositionTests: XCTestCase {
         try checkEachTabKeepsItsOwnScrollPosition(profileScrollsItself: false)
     }
 
+    /// Explore, Lists and Activity go over the feed. It used to be thrown away under them, and load
+    /// from nothing each time you came back (Noah, Dec 30 2026).
+    func testTheFeedStaysBuiltUnderEveryOtherTab() {
+        final class Builds { var feed = 0; var over = 0 }
+        struct Built: View {
+            let onBuilt: () -> Void
+            @State private var isBuilt = false
+            var body: some View {
+                Color.clear.onAppear {
+                    guard !isBuilt else { return }
+                    isBuilt = true
+                    onBuilt()
+                }
+            }
+        }
+        struct Pages: View {
+            @ObservedObject var selection: Selection
+            let builds: Builds
+            var body: some View {
+                KeptUnderFullBleed(tab: selection.tab) {
+                    TabScrollPages(tab: selection.tab, feed: { Built { builds.feed += 1 } },
+                                   profile: { Color.clear })
+                } over: {
+                    Built { builds.over += 1 }
+                }
+            }
+        }
+        let selection = Selection()
+        let builds = Builds()
+        let host = UIHostingController(rootView: Pages(selection: selection, builds: builds))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        settle(host)
+        for tab in [AppTab.explore, .feed, .lists, .feed, .activity, .profile, .feed] {
+            selection.tab = tab
+            settle(host)
+        }
+        XCTAssertEqual(builds.feed, 1, "the feed is built once")
+        XCTAssertEqual(builds.over, 3, "the others come and go")
+    }
+
     /// RootView's Profile is a ScrollView already (its Nights/Spots/Map/Stats bar pins): it isn't
     /// put in a second one, and keeps its place the same way.
     func testAProfileThatScrollsItselfKeepsItsOwnScrollPosition() throws {

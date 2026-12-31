@@ -150,7 +150,6 @@ final class WeekRhythmTests: XCTestCase {
         let w = try XCTUnwrap(WeekRhythm.lastWeek(before: Self.monday, calendar: Self.ny))
         let r = try XCTUnwrap(WeekRecap.make(nights: Self.weekend, window: w))
         XCTAssertTrue(r.hasYourNight)
-        XCTAssertFalse(r.showsAddRow)
         XCTAssertEqual(r.title, "Your week")
         XCTAssertEqual(r.dates, "mon, dec 7 \u{2013} sun, dec 13")
         XCTAssertEqual(r.line, "Your crawl with Sam and Ava made #2 of your nights. Your friends posted six more.")
@@ -164,19 +163,16 @@ final class WeekRhythmTests: XCTestCase {
         XCTAssertEqual(WeekRecap.tileLabel(r.tiles[0]), "Your night, WV Holiday Bar Crawl, Saturday, with Sam and Ava")
     }
 
-    func testNothingLoggedGetsOneWarmRowAndTheFriendsWeekend() throws {
+    func testNothingLoggedStillShowsTheFriendsWeek() throws {
         let w = try XCTUnwrap(WeekRhythm.lastWeek(before: Self.monday, calendar: Self.ny))
         let friends = Self.weekend.filter { !$0.isMine }
         let r = try XCTUnwrap(WeekRecap.make(nights: friends, window: w))
         XCTAssertFalse(r.hasYourNight)
-        XCTAssertTrue(r.showsAddRow)
         XCTAssertEqual(r.title, "Last week")
         XCTAssertEqual(r.line, "Ava, Ben, Sam and Jake posted six nights, most of them in the West Village.")
         XCTAssertEqual(r.tiles.count, 3)
         XCTAssertEqual(r.footLead, "3 more")
         XCTAssertEqual(r.allLabel, "All 6")
-        XCTAssertEqual(WeekCopy.addRowTitle, "Out last week?")
-        XCTAssertEqual(WeekCopy.addRowButton, "Add it")
     }
 
     func testALowRankIsNeverSaid() throws {
@@ -580,9 +576,9 @@ final class WeekRhythmTests: XCTestCase {
     func testOpeningAPlanLinkSaysWhatHappened() {
         let joined = PlanJoinNotice(status: "joined", planTitle: "Saturday in the West Village", ownerName: "Sam")
         XCTAssertEqual(joined.title, "You're on the plan")
-        XCTAssertEqual(joined.message, "Saturday in the West Village, from Sam. Whoever sent it confirms who came when they log the night.")
+        XCTAssertEqual(joined.message, "Saturday in the West Village, from Sam. Whoever sent it confirms who came when they add the night.")
         XCTAssertEqual(PlanJoinNotice(status: "joined", planTitle: nil, ownerName: nil).message,
-                       "Whoever sent it confirms who came when they log the night.")
+                       "Whoever sent it confirms who came when they add the night.")
         XCTAssertEqual(PlanJoinNotice(status: "already", planTitle: "T", ownerName: nil).title, "You're already on this plan")
         // The server shows a plan it won't let you join only to its owner.
         XCTAssertEqual(PlanJoinNotice(status: "unavailable", planTitle: "T", ownerName: "Noah").title, "This is your plan")
@@ -735,7 +731,7 @@ final class WeekRhythmTests: XCTestCase {
         let plan = WeekFeedPlan.make(nights: Self.weekend.filter { !$0.isMine }, mine: [], saved: [], seen: [], publicNights: [],
                                      catalog: [], trend: WeekTrendRow(area: "Lower East Side", places: ["Attaboy", "Double Chicken Please"]),
                                      finished: false, now: Self.monday, calendar: Self.ny)
-        XCTAssertEqual(plan.recap?.showsAddRow, true)
+        XCTAssertEqual(plan.recap?.hasYourNight, false)
         XCTAssertEqual(plan.dayRow?.title, "The Lower East Side was up")
         XCTAssertNotEqual(plan.items.last, .caughtUp, "not finished yet: the feed keeps loading")
     }
@@ -842,8 +838,7 @@ final class WeekRhythmTests: XCTestCase {
     }
 
     func testTheCopyIsWarm() {
-        let lines = [WeekCopy.caughtUpTitle, WeekCopy.caughtUpLine, WeekCopy.browseExplore, WeekCopy.addRowTitle,
-                     WeekCopy.addRowLine, WeekCopy.sendTitle, WeekCopy.sendLine, WeekCopy.sendFine, WeekCopy.ideaTitle,
+        let lines = [WeekCopy.caughtUpTitle, WeekCopy.caughtUpLine, WeekCopy.browseExplore, WeekCopy.sendTitle, WeekCopy.sendLine, WeekCopy.sendFine, WeekCopy.ideaTitle,
                      WeekCopy.buildTitle]
         XCTAssertEqual(WeekCopy.caughtUpTitle, "You're all caught up")
         XCTAssertEqual(WeekCopy.sendTitle, "Send the plan")

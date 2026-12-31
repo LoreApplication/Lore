@@ -66,34 +66,64 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(both.lists[.dinner]?.map(\.id), ["d1", "lucien", "d2", "carbone"])
     }
 
-    /// The rank a face-off's answer gives its stop shows on the card with that answer, before it goes in.
+    /// Where an answer puts its stop shows before the answer goes in.
     func testAnAnswerSaysWhereItPutsItsStop() {
         let r0 = LogRanker(stops: [LogRankStop(id: "lucien", category: .dinner), LogRankStop(id: "carbone", category: .dinner)],
                            nightId: "n", lists: [.dinner: [RankedItem(id: "d1", bucket: .loved), RankedItem(id: "d2", bucket: .fine)]],
                            nights: items(["n1"], .loved))
         var r = r0
-        XCTAssertEqual(r.landings(after: .skip), [:], "a gut take places nothing")
+        XCTAssertEqual(ranks(r, after: .skip), [:], "a gut take places nothing")
         r.gut(.loved); r.gut(.meh)
         XCTAssertEqual(r.step, .compare(stop: 0, opponentId: "d1"))
-        XCTAssertEqual(r.landings(after: .choose(newIsBetter: true)), ["lucien": "#1", "carbone": "#4"])
-        XCTAssertEqual(r.landings(after: .choose(newIsBetter: false)), ["lucien": "#2", "carbone": "#4"])
-        XCTAssertEqual(r.landings(after: .tooTough)["lucien"], "#2")
+        XCTAssertEqual(ranks(r, after: .choose(newIsBetter: true)), ["lucien": "#1", "carbone": "#4"])
+        XCTAssertEqual(ranks(r, after: .choose(newIsBetter: false)), ["lucien": "#2", "carbone": "#4"])
+        XCTAssertEqual(ranks(r, after: .tooTough)["lucien"], "#2")
         XCTAssertEqual(r.step, .compare(stop: 0, opponentId: "d1"), "asking changes nothing")
 
         // An answer with more to ask places nothing, and neither does the night's.
         var more = LogRanker(stops: [LogRankStop(id: "dante", category: .drinks)], nightId: "n",
                              lists: [.drinks: items(["a", "b", "c"], .loved)], nights: items(["n1"], .loved))
         more.gut(.loved)
-        XCTAssertEqual(more.landings(after: .choose(newIsBetter: true)), [:])
+        XCTAssertEqual(ranks(more, after: .choose(newIsBetter: true)), [:])
         more.choose(newIsBetter: true)
-        XCTAssertEqual(more.landings(after: .choose(newIsBetter: false)), ["dante": "#2"])
+        XCTAssertEqual(ranks(more, after: .choose(newIsBetter: false)), ["dante": "#2"])
         more.choose(newIsBetter: false)
         guard case .night = more.step else { return XCTFail("the night is next") }
-        XCTAssertEqual(more.landings(after: .choose(newIsBetter: true)), [:])
+        XCTAssertEqual(ranks(more, after: .choose(newIsBetter: true)), [:])
     }
 
-    /// Whatever is answered, the rank on the card is where the stop then stands.
-    func testTheRankOnTheCardIsTrue() {
+    /// The ranks an answer would give, by stop.
+    private func ranks(_ r: LogRanker, after answer: LogRanker.Answer) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: r.landings(after: answer).map { ($0.placement.stopId, RankFunCopy.rankText($0.placement)) })
+    }
+
+    func testALandingHasItsListsSizeAndItsNeighbours() throws {
+        var r = LogRanker(stops: [LogRankStop(id: "dante", category: .drinks)], nightId: "n",
+                          lists: [.drinks: items(["a", "b"], .loved) + items(["c"], .meh)], nights: items(["n1"], .loved))
+        // The only Good one goes straight between the bands: its gut take places it.
+        let gut = try XCTUnwrap(r.landings(after: .gut(.fine)).first)
+        XCTAssertEqual([gut.aboveId, gut.belowId], ["b", "c"])
+        XCTAssertEqual(gut.placement.position, 3)
+        XCTAssertEqual(gut.placement.total, 4)
+        XCTAssertEqual(RankFunCopy.ofTotal(gut.placement), "of 4")
+        XCTAssertEqual(RankFunCopy.landedSpoken(name: "Dante", gut.placement, above: "Smalls", below: "Attaboy"),
+                       "Dante, #3 of 4 in your bars, below Smalls, above Attaboy")
+
+        // Last in its list: never "#4 of 4".
+        r.gut(.meh)
+        let last = try XCTUnwrap(r.landings(after: .choose(newIsBetter: false)).first)
+        XCTAssertNil(last.belowId)
+        XCTAssertNil(RankFunCopy.ofTotal(last.placement))
+        XCTAssertEqual(RankFunCopy.landedSpoken(name: "Dante", last.placement, above: "Smalls"), "Dante, #4 in your bars, below Smalls")
+
+        // The only one of its kind has nothing to land between.
+        let club = LogRanker(stops: [LogRankStop(id: "smalls", category: .club)], nightId: "n",
+                             lists: [.drinks: items(["a"], .loved)], nights: items(["n1"], .loved))
+        XCTAssertEqual(club.landings(after: .gut(.loved)), [])
+    }
+
+    /// Whatever is answered, the rank shown is where the stop then stands.
+    func testTheRankShownIsTrue() {
         for seed in UInt64(0)..<60 {
             var rand = Rand(state: seed &+ 5)
             var r = LogRanker(stops: (0..<4).map { LogRankStop(id: "s\($0)", category: $0 == 3 ? .club : .drinks) }, nightId: "n",
@@ -102,7 +132,7 @@ final class LogRankerTests: XCTestCase {
                 if case .gut = r.step { r.gut(rand.next(3) == 0 ? .fine : .loved); continue }
                 let answers: [LogRanker.Answer] = [.choose(newIsBetter: true), .choose(newIsBetter: false), .skip, .tooTough]
                 let answer = answers[rand.next(4)]
-                let said = r.landings(after: answer)
+                let said = ranks(r, after: answer)
                 r.answer(answer)
                 for (id, rank) in said {
                     let at = r.lists[id == "s3" ? .club : .drinks]?.firstIndex { $0.id == id }
@@ -458,7 +488,7 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(r.stopTaps["dante"], 2, "1 gut take + 1 face-off")
         if let p = p { XCTAssertEqual(RankFunCopy.rankText(p), "~#16") }
         XCTAssertTrue(r.anyEstimated)
-        XCTAssertEqual(RankFunCopy.sharpen, "We'll sharpen this as you log more")
+        XCTAssertEqual(RankFunCopy.sharpen, "We'll sharpen this as you add more")
         // No other nights: the night is placed without a question.
         XCTAssertTrue(r.isDone)
         XCTAssertEqual(r.night?.position, 1)
@@ -506,10 +536,10 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(r.night?.position, 1)
         XCTAssertEqual(r.lists[LoreCore.Category.drinks]?.map { $0.id }, ["b", "a"])
         XCTAssertTrue(r.placements.allSatisfy { $0.faceOffs == 0 })
-        // No rank on a card on the first log: there's nothing it came in ahead of.
+        // No rank between places on the first log: there's nothing it came in ahead of.
         r.undo()
         XCTAssertEqual(r.step, .showdown(newId: "b", opponentId: "a"))
-        XCTAssertEqual(r.landings(after: .choose(newIsBetter: true)), [:])
+        XCTAssertEqual(ranks(r, after: .choose(newIsBetter: true)), [:])
     }
 
     func testFirstLogWithOneStopAsksNothing() {

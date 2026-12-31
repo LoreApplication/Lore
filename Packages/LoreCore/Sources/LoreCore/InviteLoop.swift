@@ -465,6 +465,11 @@ public enum NightAskRules {
     /// The one button on a friend's night: your side of it when you're on it, an ask when you aren't.
     public static let wasThere = "I was there"
 
+    /// The button for someone who isn't on the night. Only someone the owner tagged says "I was there".
+    public static func askButton(owner: String?, invite: Bool = LaunchFlags.inviteIsTheNight) -> String {
+        invite ? askTitle(owner: owner) : wasThere
+    }
+
     /// What it does for someone who isn't on the night, for VoiceOver: "Ask Noah to add you".
     public static func askTitle(owner: String?) -> String {
         owner.map { "Ask \(inviteFirstName($0)) to add you" } ?? "Ask to be added"

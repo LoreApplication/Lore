@@ -576,6 +576,8 @@ protocol EditNightServer {
     func saveEditedStops(nightId: String, ordered: [SyncStop], removed: Set<String>) async throws
     func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws
     func saveRankedNewStop(_ params: AddStopWithRankParams) async throws
+    /// The night doesn't end at this stop any more: a new one comes after it.
+    func clearStopEnd(stopId: String, nightId: String) async throws
     /// Marks matching open Want to Try rows done, as every other stop insert does.
     func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws
     /// After a night's save was sent again: brings the stops an earlier try left on the server up
@@ -606,6 +608,8 @@ extension EditNightServer {
     func saveEditedStops(nightId: String, ordered: [SyncStop], removed: Set<String>) async throws {
         try await saveEditedStops(nightId: nightId, ordered: ordered)
     }
+    /// Tests' stand-ins that keep no ends.
+    func clearStopEnd(stopId: String, nightId: String) async throws {}
     /// Tests' stand-ins hold no stops from an earlier try.
     func refreshSavedStops(nightId: String, ordered: [SyncStop]) async throws {}
     /// Tests' stand-ins have no other device.
@@ -1490,7 +1494,10 @@ final class SupabaseAPI {
         try? FileManager.default.removeItem(at: file)
         guard let handoff = ClipHandoff.decode(data, now: now) else { return }
         // First run ends on the night their take is on (`AuthModel.restoreHeldNight`, `firstRunFinished`).
-        if let night = handoff.nightId, Self.isUUID(night) { HeldNight().keep(night) }
+        if let night = handoff.nightId, Self.isUUID(night) {
+            HeldNight().keep(night)
+            if handoff.saidThere == true { SaidThereStore().save(night: night, gut: handoff.gut) }
+        }
         adoptClipSession(accessToken: handoff.accessToken, refreshToken: handoff.refreshToken,
                          userId: handoff.userId, username: handoff.username)
     }
@@ -4817,9 +4824,18 @@ final class SupabaseAPI {
     /// The end of a stop whose row has just been saved: `add_stop_with_rank` has no input for it. Throws
     /// only what a later try can fix. A server that refuses it doesn't make the stop look unsaved.
     private func saveStopEnd(_ left: Int?, stopId: String, nightId: String) async throws {
-        guard let left, stopEndsLive != false, isServerUUID(stopId) else { return }
+        guard let left else { return }
+        try await patchStopEnd(left, stopId: stopId, nightId: nightId)
+    }
+
+    func clearStopEnd(stopId: String, nightId: String) async throws {
+        try await patchStopEnd(NSNull(), stopId: stopId, nightId: nightId)
+    }
+
+    private func patchStopEnd(_ end: Any, stopId: String, nightId: String) async throws {
+        guard stopEndsLive != false, isServerUUID(stopId) else { return }
         do {
-            try await patchStop(stopId, nightId: nightId, [Self.stopEnd: left])
+            try await patchStop(stopId, nightId: nightId, [Self.stopEnd: end])
         } catch let error where Self.isMissingStopEnd(error) {
             stopEndsLive = false
         } catch {

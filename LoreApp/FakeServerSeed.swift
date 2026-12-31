@@ -136,6 +136,14 @@ enum FakeSeed {
             for r in m.incoming { b.request(ids[r]!, id) }
             for r in m.sent { b.request(id, ids[r]!) }
             b.addMyNights(userId: id, count: m.nights)
+            if m.nights > 0 {
+                // Saved earlier, so Lists has its Want to try row.
+                let place = FakePlaces.all[1]
+                b.add("want_to_do", ["id": b.id(kind: 5, 200), "user_id": id, "place_name": place.name, "place_id": NSNull(),
+                                     "lat": place.latitude, "lng": place.longitude, "note": NSNull(),
+                                     "source_night_id": NSNull(), "done_at": NSNull(),
+                                     "created_at": FakeStore.isoTimestamp(Date().addingTimeInterval(-86_400))])
+            }
         }
 
         // Friends' nights.

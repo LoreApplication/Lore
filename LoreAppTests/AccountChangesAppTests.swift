@@ -87,6 +87,19 @@ final class AccountChangesAppTests: XCTestCase {
         XCTAssertEqual(sent("POST", "/rest/v1/rpc/change_username").count, 0)
     }
 
+    /// The rest of Edit profile saves only once this has nothing to say.
+    func testTypingYourOwnNameBackWithoutItsCapitalsStopsNothing() async {
+        serveUsername(mine: (200, #"{"username":"Ava","changes_left":2,"next_change_at":null}"#))
+        let model = await loadedUsername()
+        model.field?.typed("Av")
+        model.field?.typed("ava")
+        await model.field?.settle()
+        XCTAssertNil(model.problem)
+        let line = await model.save()
+        XCTAssertNil(line)
+        XCTAssertEqual(sent("POST", "/rest/v1/rpc/change_username").count, 0, "and no change is used up")
+    }
+
     func testWhatTheServerSaysIsShown() async {
         for (reply, expected) in [((200, #""taken""#), "That username's taken. Try another."),
                                   ((200, #""limit""#), "You can't change it again yet."),

@@ -42,4 +42,17 @@ final class OwnNightsReadTests: XCTestCase {
             XCTAssertFalse(OwnNightsRead.mayChange(method: method, path: path), path)
         }
     }
+
+    /// 1.1's own reads. Not listed, one counted as a change to your nights (so every profile or venue opened
+    /// loaded all of them again), and on dead Wi-Fi it waited a minute.
+    func testNewReadsAreReads() {
+        for name in ["ambassador_status", "city_pulse", "my_username", "plan_invite", "profile_for_old_username", "venue_goes_with"] {
+            let path = "/rest/v1/rpc/" + name
+            XCTAssertFalse(OwnNightsRead.mayChange(method: "POST", path: path), name)
+            XCTAssertEqual(ReadLimits.limit(method: "POST", path: path), ReadLimits.seconds, name)
+        }
+        for name in ["ambassador_welcomed", "change_username", "join_open_plan"] {
+            XCTAssertNil(ReadLimits.limit(method: "POST", path: "/rest/v1/rpc/" + name), name)
+        }
+    }
 }

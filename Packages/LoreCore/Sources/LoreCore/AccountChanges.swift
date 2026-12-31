@@ -51,6 +51,12 @@ public enum UsernameChange {
         }
     }
 
+    /// Still your username. The field takes no capitals and 1.0 did: "SamNYC" typed back in is "samnyc",
+    /// which the server says is taken, by you.
+    public static func isUnchanged(_ status: Status, typed: String) -> Bool {
+        typed.lowercased() == status.username.lowercased()
+    }
+
     /// The line under the field. `typed` is what's in it, `state` what the check says about that.
     public static func note(_ status: Status, typed: String, state: FirstRunHandle.State,
                             timeZone: TimeZone = .current) -> String {
@@ -63,7 +69,7 @@ public enum UsernameChange {
             f.dateFormat = "MMMM d"
             return "You can change it again after \(f.string(from: next))."
         }
-        guard typed != status.username else {
+        guard !isUnchanged(status, typed: typed) else {
             let often: String
             switch status.changesLeft {
             case 1: often = "You can change it once more for now."
@@ -84,7 +90,7 @@ public enum UsernameChange {
 
     /// What stops Save before the server is asked, or nil. An unchanged one never does.
     public static func problem(_ status: Status, typed: String, state: FirstRunHandle.State) -> String? {
-        guard typed != status.username else { return nil }
+        guard !isUnchanged(status, typed: typed) else { return nil }
         if status.changesLeft <= 0 { return limit }
         if typed.isEmpty { return "Choose a username." }
         // As it's typed (`FirstRunHandle.slug`), so only the length is left to be wrong.

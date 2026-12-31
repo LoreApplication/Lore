@@ -178,6 +178,13 @@ public struct PlanDraft: Equatable {
     public private(set) var startsAt: Date
     public private(set) var stops: [Stop] = []
     private var made = 0
+    /// The stop whose time is being picked, and the night's start before it was. The wheel says every time
+    /// it passes: measured from the start it last made, a plan's one stop moved a day on each time round.
+    private var timing: (id: String, from: Date)?
+
+    public static func == (a: PlanDraft, b: PlanDraft) -> Bool {
+        a.name == b.name && a.look == b.look && a.startsAt == b.startsAt && a.stops == b.stops
+    }
 
     public init(startsAt: Date, look: PlanLook = .midnight) {
         self.startsAt = startsAt
@@ -220,6 +227,7 @@ public struct PlanDraft: Equatable {
     /// Adds a place after the last one.
     public mutating func add(_ place: InviteStop) {
         guard !isFull else { return }
+        timing = nil
         made += 1
         var place = place
         place.at = stops.last.map { $0.at.addingTimeInterval(Self.step) } ?? startsAt
@@ -229,6 +237,7 @@ public struct PlanDraft: Equatable {
     /// The whole night moves with its start.
     public mutating func start(at date: Date) {
         let by = date.timeIntervalSince(startsAt)
+        timing = nil
         startsAt = date
         for i in stops.indices { stops[i].place.at = stops[i].at.addingTimeInterval(by) }
     }
@@ -238,15 +247,18 @@ public struct PlanDraft: Equatable {
     public mutating func setTime(_ id: String, to clock: Date, calendar: Calendar) {
         guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
         func minutes(_ d: Date) -> Int { calendar.component(.hour, from: d) * 60 + calendar.component(.minute, from: d) }
-        let after = (minutes(clock) - minutes(startsAt) + 24 * 60) % (24 * 60)
+        let start = timing.flatMap { $0.id == id ? $0.from : nil } ?? startsAt
+        timing = (id, start)
+        let after = (minutes(clock) - minutes(start) + 24 * 60) % (24 * 60)
         let offset = after <= 14 * 60 ? after : after - 24 * 60
-        stops[i].place.at = startsAt.addingTimeInterval(Double(offset) * 60)
+        stops[i].place.at = start.addingTimeInterval(Double(offset) * 60)
         sort()
     }
 
     /// Without the first stop, the rest keep the night's start.
     public mutating func remove(_ id: String) {
         guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
+        timing = nil
         stops.remove(at: i)
         guard i == 0, let first = stops.first else { return }
         let by = startsAt.timeIntervalSince(first.at)

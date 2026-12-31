@@ -320,7 +320,11 @@ struct YearReview {
 
     /// This year once it has a night; before that (early January), the latest year that does.
     /// "This year" follows the night it is at `now` (`nightDay`), like `years(for:)`.
-    static func defaultYear(for nights: [StatNight], now: Date = Date(), calendar: Calendar = .current) -> Int {
+    /// While the year that ended has a Jan 1 pack (`packYear`), it's that year, so the pack is there
+    /// on opening even once January has a night.
+    static func defaultYear(for nights: [StatNight], packYear: Int? = nil, now: Date = Date(),
+                            calendar: Calendar = .current) -> Int {
+        if let packYear { return packYear }
         let thisYear = calendar.component(.year, from: nightDay(of: now, calendar: calendar))
         let withNights = Set(nights.compactMap { n in n.day.map { calendar.component(.year, from: $0) } })
         if withNights.contains(thisYear) { return thisYear }

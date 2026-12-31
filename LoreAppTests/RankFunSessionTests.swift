@@ -51,7 +51,7 @@ final class RankFunSessionTests: XCTestCase {
         let s = RankSession(flow: flow(), db: library())
         var wentBack = 0
         try ScreenElements.onScreen(RankFunFlowView(session: s, onBack: { wentBack += 1 }, loadsPhotos: false), height: 844) { root in
-            func button(_ label: String) -> NSObject? { ScreenElements.button(label, in: ScreenElements.elements(in: root)) }
+            @MainActor func button(_ label: String) -> NSObject? { ScreenElements.button(label, in: ScreenElements.elements(in: root)) }
             XCTAssertNil(button("Undo"))
             XCTAssertTrue(try XCTUnwrap(button("Back")).accessibilityActivate())
             XCTAssertEqual(wentBack, 1)

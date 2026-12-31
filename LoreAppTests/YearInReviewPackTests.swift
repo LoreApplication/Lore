@@ -10,12 +10,20 @@ final class YearInReviewPackTests: XCTestCase {
     private var savedMarks: [HallOfFameMark] = []
     private var savedFetch: (() async -> [HallOfFameMark]?)!
     private var savedWrite: ((String, Bool) async throws -> HallOfFameWrite)!
+    /// The simulator can still have an account on it. Opening the pack saves that it was seen, so it's
+    /// cleared before each test and put back after.
+    private var seenKey: String? { SupabaseAPI.shared.userId.map(JanFirstPackPresenter.seenKey) }
+    private var savedSeen: Any?
 
     override func setUp() async throws {
         let store = HallOfFameStore.shared
         savedMarks = store.marks
         savedFetch = store.fetch
         savedWrite = store.write
+        if let seenKey {
+            savedSeen = UserDefaults.standard.object(forKey: seenKey)
+            UserDefaults.standard.removeObject(forKey: seenKey)
+        }
     }
 
     override func tearDown() async throws {
@@ -24,6 +32,7 @@ final class YearInReviewPackTests: XCTestCase {
         store.fetch = savedFetch
         store.write = savedWrite
         JanFirstPackPresenter.shared.onScreen = false
+        if let seenKey { UserDefaults.standard.set(savedSeen, forKey: seenKey) }
     }
 
     private func at(_ year: Int, _ month: Int, _ day: Int) -> Date {
@@ -64,7 +73,8 @@ final class YearInReviewPackTests: XCTestCase {
     func testThePackIsThereWithTooFewNightsForYearInReview() throws {
         let model = library(few: true)
         XCTAssertLessThan(model.db.evenings.count, ProfileUnlocks.yearInReviewNights)
-        XCTAssertTrue(try labels(page(model, at: at(2027, 1, 6))).contains(card))
+        let shown = try labels(page(model, at: at(2027, 1, 6)))
+        XCTAssertTrue(shown.contains(card), "\(shown)")
     }
 
     func testNoPackBeforeNewYearsNorAfterJanuaryNorWithNothingMarked() throws {

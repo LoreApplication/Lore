@@ -116,13 +116,15 @@ public enum NightRibbonText {
 // MARK: - The name: chips, with the auto name as the default
 
 public enum NightNameChips {
-    /// The chips under the night's name. The auto name ("Noah's Saturday night") comes first and
-    /// is the default, so nothing needs typing. Then a calendar event's title, then names from the
-    /// date, the neighborhood and the stops: December + West Village + 2 or more bars is
-    /// "WV Holiday Bar Crawl" and "West Village crawl".
+    /// The chips under the night's name. A calendar event's title comes first when there is one,
+    /// then names from the date, the neighborhood and the stops: December + West Village + 2 or
+    /// more bars is "WV Holiday Bar Crawl" and "West Village crawl". `autoName` is kept so older
+    /// callers still compile; a blank one is left out, and Lore no longer invents a default name.
     public static func suggestions(autoName: String, date: String, areas: [String?], categories: [Category],
                                    eventTitle: String? = nil, limit: Int = 4) -> [String] {
-        var out: [String] = [autoName]
+        var out: [String] = []
+        let auto = autoName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !auto.isEmpty { out.append(auto) }
         if let t = eventTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty { out.append(t) }
         let area = mainArea(areas)
         let bars = categories.filter { $0 == .drinks || $0 == .club }.count

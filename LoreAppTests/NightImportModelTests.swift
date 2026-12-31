@@ -612,16 +612,16 @@ final class NightImportModelTests: XCTestCase {
 
     // MARK: The night's name
 
-    /// The calendar's name is filled in, ready to change. Photos alone have no name to give.
+    /// Suggested nights start unnamed. The person types a name; Lore does not fill one in.
     func testTheEventsNameIsFilledInAndCanBeChanged() async throws {
         let calendar = FakeCalendar(.allowed, [event("Friday dinner", 4, location: "Dante")])
         let m = model(calendar, FakePhotos(.allowed, photos(8, 21, at: westlight)), places(dante, westlight))
         await m.scan()
-        XCTAssertEqual(try card(m).title, "", "the usual name, for a night from photos")
+        XCTAssertEqual(try card(m).title, "", "a night from photos starts unnamed")
         XCTAssertFalse(try card(m).namedFromCalendar)
         await m.skip()
-        XCTAssertEqual(try card(m).title, "Friday dinner")
-        XCTAssertTrue(try card(m).namedFromCalendar)
+        XCTAssertEqual(try card(m).title, "", "a calendar night starts unnamed too")
+        XCTAssertFalse(try card(m).namedFromCalendar)
         m.setTitle("Friday dinner with Sam")
         XCTAssertEqual(try card(m).title, "Friday dinner with Sam")
         XCTAssertFalse(try card(m).namedFromCalendar)
@@ -629,7 +629,7 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(try card(m).title, "", "cleared stays cleared")
     }
 
-    /// Two events in one night: the first one names it, until its stop is removed.
+    /// Two events in one night: neither names it. A typed name stays when a stop is removed.
     func testTheNameGoesWithTheStopItCameFrom() async throws {
         let dinner = event("Friday dinner", 4, location: "Dante")
         let party = ImportEvent(id: "2", title: "Rooftop birthday", startsAt: at(4, 22), endsAt: at(4, 23),
@@ -640,12 +640,12 @@ final class NightImportModelTests: XCTestCase {
             let m = model(FakeCalendar(.allowed, [dinner, party]), FakePhotos(.denied), places(dante, westlight))
             await m.scan()
             XCTAssertEqual(try card(m).stops.map(\.place.name), ["Dante", "Westlight"])
-            XCTAssertEqual(try card(m).title, "Friday dinner")
+            XCTAssertEqual(try card(m).title, "")
             return m
         }
         let m = try await cardWithBoth()
         m.removeStop(try card(m).stops[0].id)
-        XCTAssertEqual(try card(m).title, "Rooftop birthday")
+        XCTAssertEqual(try card(m).title, "")
         m.removeStop(try card(m).stops[0].id)
         XCTAssertEqual(try card(m).title, "")
 
@@ -673,7 +673,7 @@ final class NightImportModelTests: XCTestCase {
         let flow = FlowState(importing: importCard(), username: "maya")
         XCTAssertEqual(flow.phase, "rank")
         XCTAssertEqual(flow.date, "2026-12-05")
-        XCTAssertEqual(flow.title, "Sarah's birthday", "the event's name, unless it was changed on the card")
+        XCTAssertEqual(flow.title, "", "a suggested night starts unnamed")
         XCTAssertEqual(flow.stops.map(\.name), ["Caffe Reggio", "Westlight"])
         XCTAssertEqual(flow.stops.map(\.category), [.dinner, .drinks])
         XCTAssertEqual(flow.stops.map(\.timeMinutes), [20 * 60, 30])
@@ -683,7 +683,7 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertNil(flow.taggedFromNightId)
 
         XCTAssertEqual(FlowState(importing: importCard(title: " "), username: "maya").title,
-                       "Maya's Saturday night", "a cleared name gets the usual one")
+                       "", "a blank name stays blank: no default is generated")
         XCTAssertEqual(FlowState(importing: importCard(title: " Two\nbars "), username: "").title, "Two bars")
         XCTAssertEqual(FlowState(importing: importCard(title: "Two bars"), username: "").title, "Two bars")
     }
@@ -710,14 +710,14 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(session.work.eveningRank, [night.id])
     }
 
-    /// Usernames are lowercase, and a night's name starts with a capital.
-    func testTheUsualNameStartsWithACapital() {
-        func name(_ username: String) -> String { autoTitle(date: "2026-12-05", username: username) }
-        XCTAssertEqual(name("sam"), "Sam's Saturday night")
-        XCTAssertEqual(name(" james "), "James' Saturday night")
-        XCTAssertEqual(name("jordanLee"), "JordanLee's Saturday night", "only the first letter changes")
-        XCTAssertEqual(name("_sam"), "_sam's Saturday night")
-        XCTAssertEqual(name(""), "Your Saturday night")
+    /// A kept night with no typed name stays unnamed, whatever the username.
+    func testAKeptNightWithNoNameStaysUnnamed() {
+        for username in ["sam", " james ", "jordanLee", "_sam", ""] {
+            XCTAssertEqual(FlowState(importing: importCard(), username: username).title, "",
+                           "username \(username.debugDescription) does not invent a name")
+        }
+        XCTAssertFalse(NightName.isNamed("  "))
+        XCTAssertTrue(NightName.isNamed("Saturday night"))
     }
 
     /// Keeping one must not replace a night the person is in the middle of logging.

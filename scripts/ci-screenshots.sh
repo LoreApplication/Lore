@@ -91,6 +91,7 @@ night night-dark night-friend night-friend-dark night-public night-public-dark n
 night-page night-page-dark night-page-details night-page-details-dark lists-dark lists-rerank-dark lists-rerank-pick-dark
 night-page-favorite night-page-favorite-dark night-page-split night-page-split-dark night-page-draws night-page-draws-dark
 year-awards year-awards-dark year-awards-few year-awards-few-dark year-awards-image year-awards-image-dark
+year-pack year-pack-dark year-pack-few year-pack-few-dark year-pack-open year-pack-open-dark year-pack-profile year-pack-profile-dark
 lists-map lists-map-dark lists-ten-dark lists-ten-dark@2 lists-detail-empty-dark lists-detail-dark lists-add-places-dark lists-want-to-try lists-want-to-try-dark
 place-photos place-photos-dark place-map place-map-dark place-new place-new-dark place-unknown place-unknown-dark place-venue place-venue-dark place-venue@2
 feed-cards feed-cards-dark night-page-scrolled night-page-scrolled-dark profile-v2-nights-dark activity-requests-dark
@@ -141,7 +142,7 @@ loading-feed loading-explore loading-launch loading-feed-dark loading-explore-da
 # Only at the accessibility sizes, after the list above: the next page down (`@2`) of screens whose
 # content or buttons are below the fold there.
 XL_SCREENS="rank-recap@2 rank-reveal@2 rank-year@4 rank-profile-top10@2 rank-showdown@2
-rank-compare@2 rank-night@2 rank-night-dark@2
+rank-compare@2 rank-night@2 rank-night-dark@2 year-pack-dark@2 year-pack-open-dark@2 year-pack-profile-dark@2
 log-draft@2 log-empty@2 stop-search-map@2 who-selected@2 who-contacts@2 who-contacts@3 who-faster@2
 who-faster@3 who-invite-batch@2 autodraft-card@2 autodraft-photo-ask@2 autodraft-photo-ask@3 autodraft-log@2
 login-failed@2 age-gate-signup@2 signup-after-failed-login@2 signup-first-launch@2 signup-first-launch@3
@@ -224,6 +225,8 @@ wait_for() {
     stop-search-map*) echo 6 ;;
     # feed-own*-night scrolls to your night 1 s after the feed lays out.
     feed-own*) echo 6 ;;
+    # The page comes up, then the pack over it.
+    year-pack-open*) echo 7 ;;
     # rank-*: the made-up nights load, then the page scrolls 1.5 s later.
     rank-*) echo 7 ;;
     # The cards' maps are drawn from Apple's tiles.

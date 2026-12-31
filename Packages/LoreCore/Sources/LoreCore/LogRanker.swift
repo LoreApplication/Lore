@@ -25,9 +25,17 @@ public struct LogRankCaps: Equatable {
     public var perStop: Int = 6
     /// Every tap of the whole log before the night's placement, which always completes.
     public var perLog: Int = 16
+    /// Face-offs for the night itself. Nil: as many as its exact place takes.
+    public var night: Int? = nil
 
     public init() {}
     public static let standard = LogRankCaps()
+    /// A friend's night you were on, as one tap: at most one face-off, and only with nights to compare.
+    public static let invitedNight: LogRankCaps = {
+        var caps = LogRankCaps()
+        caps.night = 1
+        return caps
+    }()
 }
 
 /// One of tonight's stops, in route order.
@@ -483,13 +491,14 @@ public struct LogRanker {
     }
 
     /// Opens the night's face-offs in `nightBand`: halving inside the band until its exact place
-    /// is found. No cap (not even `perLog`), so the night always lands exactly where it belongs.
+    /// is found. No cap (not even `perLog`), so the night always lands exactly where it belongs, unless
+    /// `caps.night` keeps it to a few questions: then what's left open is estimated.
     /// Never estimated: when Skip has passed over every night left in the window, the night takes
     /// the window's edge its answers point to, as an exact place (an estimate there read as
     /// "~#4" on a night you did rank).
     private mutating func startNight() {
         let band = nightBand ?? .fine
-        let limits = InsertLimits(maxAnswers: Int.max, estimateWhenCapped: false)
+        let limits = InsertLimits(maxAnswers: caps.night ?? Int.max, estimateWhenCapped: caps.night != nil)
         var e = RankingEngine(items: nights, config: config)
         let s = e.beginInsert(id: nightId, bucket: band, limits: limits)
         engine = e

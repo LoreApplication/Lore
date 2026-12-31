@@ -12,8 +12,8 @@ import XCTest
 ///    (open sign-up: no code box; the link's code is sent with the sign-up).
 /// 3. Sam signs up and answers the 18+ check. The night is claimed (he's tagged on it, by Noah) and opens
 ///    at once; first run's steps follow when he closes it.
-/// 4. Sam sees the night in his feed as one he was at and adds his side: his photos come first (skipped),
-///    then ranking, and it's in his Nights.
+/// 4. Sam sees the night in his feed as one he was at and says "I was there": one question about the whole
+///    night (it's his first, so no face-off), and it's in his Nights.
 /// 5. Noah opens Lore again: Sam is tagged on the night, and is in Your people.
 ///
 /// It takes several minutes (three launches, two rankings), so it runs in the nightly matrix,
@@ -66,7 +66,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
         log("invite text: \(message.replacingOccurrences(of: "\n", with: " / "))")
         XCTAssertTrue(message.contains(Self.nightTitle), "The text names the night: \(message)")
         XCTAssertTrue(message.contains("Noah"), "The text says who it's from: \(message)")
-        XCTAssertTrue(message.contains("Your spot is saved"), "The link holds Sam's spot: \(message)")
+        XCTAssertTrue(message.contains("You were there, so it's yours too"), "The link holds Sam's spot: \(message)")
         let invite = try XCTUnwrap(Self.inviteLink(in: message),
                                    "No invite link with a code and a claim token in: \(message)")
         log("invite link: code \(invite.code), token \(invite.token.prefix(6))…")
@@ -112,12 +112,12 @@ final class InvitedFriendJourneyTests: SimTestCase {
         }
         tap(adult, "I'm 18 or older")
         // The night first, the moment the account exists: no step and no permission before it.
-        let later = button("Later")
-        wait(later, "Noah's night, before anything else", timeout: 40)
+        let later = button("invite.close")
+        wait(button("invite.wasThere"), "Noah's night and its one button, before anything else", timeout: 40)
         XCTAssertFalse(button("firstRun.next").exists, "first run's steps come after the night")
         XCTAssertTrue(text(containing: Self.nightTitle).exists, "the night itself")
         shot("sam-night-first")
-        tap(later, "Later")
+        tap(later, "Close")
         wait(button("firstRun.next"), "then first run's steps", timeout: 20)
         let claimLine = settleNewAccount() ?? "Noah added you to a night (sheet)"
         log("claim shown: \(claimLine)")
@@ -180,30 +180,22 @@ final class InvitedFriendJourneyTests: SimTestCase {
         if let addProblem { fail(addProblem) }
     }
 
-    /// Sam's "Add yours" on the night he was added to: ranking it as his own, so it's in his
+    /// Sam's "I was there" on the night he was added to: ranking it as his own, so it's in his
     /// Nights. Nil when it worked, else what went wrong (with screenshots).
     private func addTheNightToSamsNights() -> String? {
-        // "I was there": his photos of it, then ranking.
+        // "I was there": "How was the night?", and nothing before it.
         let deadline = Date().addingTimeInterval(30)
         var names = Set<String>()
-        var photosFirst = false
         while Date() < deadline {
             names = buttonNames()
-            // His photos come first (`SidePhotosPage`). A fresh phone hasn't been asked for them.
-            if !photosFirst, let onward = ["side.skip", "side.next"].map({ button($0) }).first(where: isThereAndEnabled) {
-                photosFirst = true
-                shot("sam-photos-first")
-                XCTAssertTrue(text(containing: "Your photos from this night").exists, "adding your side begins with your photos")
-                tap(onward, "on without photos")
-                continue
-            }
+            XCTAssertFalse(button("side.skip").exists, "his photos come later")
             if names.contains("rank.bucket.loved") || names.contains("rank.compare.new") || names.contains("reveal.done") { break }
             if button("log.addAStop").exists { break }
             handleSystemAlerts()
             Thread.sleep(forTimeInterval: 1)
         }
         shot("sam-after-add")
-        XCTAssertTrue(photosFirst, "the photos page came up once, before ranking")
+        XCTAssertTrue(text(containing: "How was the night?").exists, "the whole night, not each place")
         let ranking = names.contains("rank.bucket.loved") || names.contains("rank.compare.new") || names.contains("reveal.done")
         guard ranking else {
             describeScreen("after I was there")
@@ -365,10 +357,10 @@ final class InvitedFriendJourneyTests: SimTestCase {
             // At large text the sheet's buttons and the intro's can be below the fold: they count
             // when their own screen is up (its text is there), and `tap` scrolls to them. Else
             // the tabs looked usable under the cover, and every tap after this missed.
-            let later = button("Later")
-            if isUsable(later) || (later.exists && text(containing: "added you to a night").exists) {
+            let later = button("invite.close")
+            if isUsable(later) {
                 if claimLine == nil { claimLine = "Noah added you to a night (sheet)"; shot("sam-night-claimed") }
-                tap(later, "Later")
+                tap(later, "Close")
                 continue
             }
             // First run (a full-screen cover with no way out but through): the quiet way on after

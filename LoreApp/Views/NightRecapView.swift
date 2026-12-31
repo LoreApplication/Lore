@@ -614,6 +614,10 @@ struct NightRecapView: View {
                 } else {
                     route
                 }
+                if fixture == nil {
+                    RankPlacesRow(model: model, nightId: eveningId)
+                        .padding(.horizontal, Self.textEdge - Self.cardEdge)
+                }
                 RouteAddStopButton { FaceliftHaptics.play(.open); editing = EditNightOpen(focus: .addStop) }
                     .padding(.horizontal, Self.textEdge - Self.cardEdge)
                     .disabled(deleting)

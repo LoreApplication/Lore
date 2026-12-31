@@ -224,13 +224,16 @@ struct LoreApp: App {
            DeferredInvite().current()?.webURL != url {
             DeferredInvite().clear()
             if let code = Invite.code(from: url) {
-                DeferredInvite().save(InviteLink(code: code, claimToken: Invite.claimToken(from: url), nightId: nil))
+                DeferredInvite().save(InviteLink(code: code, claimToken: Invite.claimToken(from: url), nightId: nil,
+                                                saidThere: InviteLink.saidThere(from: url)))
             }
         }
         // lore://invite/CODE?t=TOKEN: someone added this person to a night. Kept until it is
         // claimed after sign-up or log-in; claimed now if they're already signed in.
         if let token = Invite.claimToken(from: url) {
             PendingClaimStore().save(token)
+            // "I was there", tapped on the web page: kept with the spot, so it isn't asked again.
+            if InviteLink.saidThere(from: url) { SaidThereStore().save(token: token) }
             if auth.isLoggedIn { Task { await auth.claimPendingNight() } }
         }
     }

@@ -1494,7 +1494,10 @@ final class SupabaseAPI {
         try? FileManager.default.removeItem(at: file)
         guard let handoff = ClipHandoff.decode(data, now: now) else { return }
         // First run ends on the night their take is on (`AuthModel.restoreHeldNight`, `firstRunFinished`).
-        if let night = handoff.nightId, Self.isUUID(night) { HeldNight().keep(night) }
+        if let night = handoff.nightId, Self.isUUID(night) {
+            HeldNight().keep(night)
+            if handoff.saidThere == true { SaidThereStore().save(night: night, gut: handoff.gut) }
+        }
         adoptClipSession(accessToken: handoff.accessToken, refreshToken: handoff.refreshToken,
                          userId: handoff.userId, username: handoff.username)
     }

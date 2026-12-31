@@ -128,6 +128,7 @@ struct RankStepView: View {
         // The session ranks a copy of model.db; a library load waits until this closes.
         .onAppear {
             model.rankingSessionStarted()
+            session.giveKnownTake()
             // Encoded while the night is ranked, so saving it at the end has only bytes to write.
             UploadJPEGs.warm(uploadPhotos)
         }
@@ -858,6 +859,9 @@ struct RevealStepView: View {
                     ForEach(Array(result.spots.enumerated()), id: \.element.id) { i, spot in
                         spotRow(spot).modifier(comesIn(i + 1))
                     }
+                    if result.nightOnly {
+                        InvitedNightStops(stops: result.stops.map { ($0.name, nil) }).modifier(comesIn(1))
+                    }
                     after.modifier(comesIn(result.spots.count + 1))
                 }
                 .padding(.horizontal, Self.edge).padding(.top, 14)
@@ -920,6 +924,12 @@ struct RevealStepView: View {
             Color.clear.overlay {
                 if let photo = result.photos.first?.image {
                     Image(uiImage: photo).resizable().scaledToFill()
+                } else if let url = result.coverURL.flatMap(URL.init(string:)) {
+                    CachedImage(url: url) { phase in
+                        if let image = phase.image { image.resizable().scaledToFill() } else {
+                            LNSkyArt(seed: result.title + result.date, category: nil, stopCount: result.stopCount)
+                        }
+                    }
                 } else {
                     LNSkyArt(seed: result.title + result.date, category: nil, stopCount: result.stopCount)
                 }

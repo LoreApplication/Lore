@@ -136,6 +136,11 @@ struct FlowState {
     var taggedFromNightId: String? = nil
     /// That night, for its first page, your photos ("photos").
     var taggedFrom: FeedPost? = nil
+    /// The night as a whole, in one tap and at most one face-off: its places are ranked later, from its page
+    /// (`LaunchFlags.inviteIsTheNight`).
+    var nightOnly: Bool = false
+    /// "How was the night?", answered in the App Clip already.
+    var nightTake: Bucket? = nil
     /// A suggested past night from "Add past nights" (`FlowState.init(importing:)`).
     var isImport: Bool = false
     /// "Only me": the night is saved private from the start. Shared unless it's turned on.
@@ -180,6 +185,10 @@ struct RevealResult {
     var positionEstimated: Bool = false
     /// Something was placed by estimate: the reveal says it will sharpen.
     var anyEstimated: Bool = false
+    /// Ranked as a whole: the page lists its places without ranks, over the friend's photo.
+    var nightOnly: Bool = false
+    /// The friend's photo for the top of the page. Never on the share card.
+    var coverURL: String? = nil
     /// No history before tonight.
     var isFirstLog: Bool = false
 }
@@ -266,6 +275,10 @@ final class RankSession: ObservableObject {
 
     let flowTitle: String
     let flowPerson: String
+    /// Only the night is asked about (`FlowState.nightOnly`), with the friend's photo of it.
+    private(set) var nightOnly = false
+    private(set) var nightPhotoURL: String? = nil
+    private var nightTake: Bucket? = nil
 
     /// Set when this session re-ranks an existing night or stop instead of logging a new night.
     let rerankTarget: RerankTarget?
@@ -283,6 +296,9 @@ final class RankSession: ObservableObject {
         flowDate = flow.date
         rerankTarget = nil
         originalBucket = nil
+        nightOnly = flow.nightOnly
+        nightPhotoURL = flow.taggedFrom?.photosCoverFirst.first
+        nightTake = flow.nightTake
 
         var stopIds: [String] = []
         // Order stops along the night's timeline (after-midnight hours last).
@@ -305,7 +321,7 @@ final class RankSession: ObservableObject {
         // No stops to rank ("Rank it too" on a friend's night whose stops never saved):
         // go straight to the night, instead of a blank "Stop 1 of 0" card.
         oneTake = flow.isImport
-        if newStops.isEmpty || oneTake {
+        if newStops.isEmpty || oneTake || nightOnly {
             stage = "evening"
             mode = "eveningTriage"
         }
@@ -322,8 +338,9 @@ final class RankSession: ObservableObject {
         }
         // A suggested past night ("Add past nights", #231) keeps its one take: the night only.
         if !flow.isImport {
-            ranker = LogRanker(stops: newStops.map { LogRankStop(id: $0.id, category: $0.category) },
-                               nightId: eveningId, lists: lists, nights: nights, config: engineConfig)
+            ranker = LogRanker(stops: nightOnly ? [] : newStops.map { LogRankStop(id: $0.id, category: $0.category) },
+                               nightId: eveningId, lists: lists, nights: nights, config: engineConfig,
+                               caps: nightOnly ? .invitedNight : .standard)
         }
     }
 
@@ -638,6 +655,13 @@ final class RankSession: ObservableObject {
         }
     }
 
+    /// The take given in the App Clip, once the rank step is up to save it.
+    func giveKnownTake() {
+        guard let take = nightTake, ranker?.step == .nightGut else { return }
+        nightTake = nil
+        logGut(take)
+    }
+
     /// An answer about one of tonight's stops, once it has shown where that put it.
     func answer(_ answer: LogRanker.Answer) { updateLog { $0.answer(answer) } }
 
@@ -670,6 +694,12 @@ final class RankSession: ObservableObject {
             work.catRanks[c] = mergeRankedOrder(into: work.catRanks[c] ?? [], ranked: ranked.map(\.id))
         }
         for (id, b) in r.bands { work.items[id]?.bucket = b }
+        // Not asked about: on their lists without a rank, as a stop added from a friend's night is.
+        if nightOnly {
+            for stop in newStops where work.catRanks[stop.category]?.contains(stop.id) != true {
+                work.catRanks[stop.category, default: []].append(stop.id)
+            }
+        }
         work.eveningRank = mergeRankedOrder(into: work.eveningRank, ranked: r.nights.map(\.id))
         work.eveningBucket[eveningId] = r.night?.bucket ?? r.nightBand ?? .fine
         agg = r.stopAverageScore ?? 0
@@ -803,7 +833,9 @@ final class RankSession: ObservableObject {
         result?.spots = revealSpots()
         result?.stopCount = newStops.count
         result?.anyEstimated = ranker?.anyEstimated ?? !estimated.isEmpty
-        result?.positionEstimated = estimated.contains(eveningId)
+        result?.positionEstimated = estimated.contains(eveningId) || (ranker?.night?.estimated ?? false)
+        result?.nightOnly = nightOnly
+        result?.coverURL = nightOnly ? nightPhotoURL : nil
         if let r = ranker {
             result?.taps = r.taps
             result?.isFirstLog = r.isFirstLog

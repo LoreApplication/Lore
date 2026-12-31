@@ -3,13 +3,13 @@ import LoreCore
 
 // The bottom nav, "Orbit" (nav round 2, Dec 19 pick): the tabs are planets on one dashed arc,
 // the tab you're on fills in and gets a small moon that slowly goes around it, and Log a night
-// is a glowing pastel sun in the middle that sends out two soft rings when tapped, while its plus
-// flips over once like a coin (`OrbitFlippingPlus`). Sizes and
+// is a plain pastel sun in the middle that dips when tapped. No rings, halo, grain or flip (Noah,
+// Dec 31 2026: too busy). Sizes and
 // places come from LoreCore's `OrbitNav`, where they are tested.
 //
 // Accessibility: every planet and the sun are at least 44 pt; the labels grow with Dynamic Type
 // up to XXL and past that a long press shows the large content viewer (as iOS's own tab bar
-// does); Reduce Motion holds the moon still and drops the rings and presses; Reduce
+// does); Reduce Motion holds the moon still and drops the presses; Reduce
 // Transparency makes the fade behind the nav solid; colors follow light and dark.
 
 /// The colors the nav draws with (FaceliftPalette's nav values).
@@ -438,24 +438,10 @@ struct OrbitLabel: View {
     }
 }
 
-/// The sun's plus (the mockup's `ic("plus", 30, 2.7)`), which turns over once like a coin on each
-/// tap (`OrbitNav.plusFlip`). Only the plus turns: it's the one small layer SwiftUI has to spin,
-/// and the sun and its rings are left alone. With Reduce Motion it stays still.
-struct OrbitFlippingPlus: View {
-    /// Taps so far; each one flips it.
-    let taps: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.orbitStillFlip) private var stillFlip
-    @State private var turn: Double = 0
-
+/// The sun's plus (the mockup's `ic("plus", 30, 2.7)`).
+struct OrbitPlus: View {
     var body: some View {
-        OrbitIconView(icon: .plus, size: 30, lineWidth: 2.7)
-            .foregroundStyle(Facelift.Colors.ink)
-            .rotation3DEffect(.degrees(stillFlip ?? turn), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-            .onChange(of: taps) { _, _ in
-                guard let flip = OrbitNav.plusFlip(reduceMotion: reduceMotion) else { return }
-                withAnimation(.spring(response: flip.response, dampingFraction: flip.damping)) { turn += flip.degrees }
-            }
+        OrbitIconView(icon: .plus, size: 30, lineWidth: 2.7).foregroundStyle(Facelift.Colors.ink)
     }
 }
 
@@ -463,21 +449,11 @@ private struct OrbitCoveredKey: EnvironmentKey {
     static let defaultValue = false
 }
 
-private struct OrbitStillFlipKey: EnvironmentKey {
-    static let defaultValue: Double? = nil
-}
-
 extension EnvironmentValues {
     /// Something full screen is over the nav: its moon rests.
     var orbitCovered: Bool {
         get { self[OrbitCoveredKey.self] }
         set { self[OrbitCoveredKey.self] = newValue }
-    }
-
-    /// Screenshots: the plus held part way through its flip, in degrees.
-    var orbitStillFlip: Double? {
-        get { self[OrbitStillFlipKey.self] }
-        set { self[OrbitStillFlipKey.self] = newValue }
     }
 }
 
@@ -491,9 +467,9 @@ private struct OrbitSunPressStyle: ButtonStyle {
     }
 }
 
-/// Log a night: the glowing pastel sun, with its rings.
+/// Log a night: the pastel sun, one plain circle with a plus.
 struct OrbitSun: View {
-    /// Taps so far; each one sends out the rings and flips the plus.
+    /// Taps so far; with no finger (VoiceOver), each one plays the dip.
     let taps: Int
     /// A finger is on it: it stays dipped until the finger lifts.
     var held = false
@@ -504,46 +480,21 @@ struct OrbitSun: View {
     @Environment(\.newYears) private var newYears
     @State private var flare = false
     @State private var bright = false
-    @State private var bursts: [Int] = []
 
     var body: some View {
         let d = CGFloat(OrbitNav.sunDiameter)
         let glow: Color = newYears == nil ? OrbitColors.glow : NewYearsStyle.sunGlow
         let fill: LinearGradient = newYears == nil ? Facelift.Gradients.pastel : NewYearsStyle.sun
-        ZStack {
-            ForEach(bursts, id: \.self) { _ in
-                ZStack {
-                    ForEach(Array(OrbitNav.sunRings(reduceMotion: reduceMotion).enumerated()), id: \.offset) { _, ring in
-                        OrbitRingView(ring: ring, diameter: d, color: glow)
-                    }
-                }
-            }
-            // The sun scales as one, halo and glow included, as the CSS element does.
-            ZStack {
-                // `box-shadow: 0 0 0 9px` (the halo) and `0 0 46px` (dark) or `0 10px 30px`
-                // (light): the halo ring, then the glow, both from the 74 pt circle.
-                Circle()
-                    .fill(glow.opacity(colorScheme == .dark ? 0.12 : 0.18))
-                    .frame(width: d + 2 * CGFloat(OrbitNav.sunHalo), height: d + 2 * CGFloat(OrbitNav.sunHalo))
-                Circle()
-                    .fill(glow)
-                    .frame(width: d, height: d)
-                    .shadow(color: glow.opacity(colorScheme == .dark ? 0.42 : 0.45),
-                            radius: colorScheme == .dark ? 23 : 15, y: colorScheme == .dark ? 0 : 10)
-                Circle()
-                    .fill(fill)
-                    // `.grain`: the overlay noise at 0.7.
-                    .faceliftGrain()
-                    .clipShape(Circle())
-                    .overlay { OrbitFlippingPlus(taps: taps) }
-                    .brightness(bright ? 0.08 : 0)
-                    .frame(width: d, height: d)
-            }
+        Circle()
+            .fill(fill)
+            .overlay { OrbitPlus() }
+            .brightness(bright ? 0.08 : 0)
+            // One quiet shadow, to lift it off the page.
+            .shadow(color: glow.opacity(colorScheme == .dark ? 0.16 : 0.25), radius: 10, y: colorScheme == .dark ? 0 : 5)
             .scaleEffect(flare ? CGFloat(OrbitNav.sunPressScale(reduceMotion: reduceMotion)) : 1)
-        }
-        .frame(width: d, height: d)
-        .contentShape(Circle())
-        .onChange(of: taps) { _, n in
+            .frame(width: d, height: d)
+            .contentShape(Circle())
+        .onChange(of: taps) { _, _ in
             if reduceMotion {
                 // No motion: the sun only brightens for a moment.
                 withAnimation(.easeOut(duration: 0.12)) { bright = true }
@@ -555,10 +506,6 @@ struct OrbitSun: View {
             if !held {
                 withAnimation(OrbitMotion.spring(0.1)) { flare = true }
                 withAnimation(OrbitMotion.spring(0.3).delay(0.1)) { flare = false }
-            }
-            if !OrbitNav.sunRings(reduceMotion: reduceMotion).isEmpty {
-                bursts.append(n)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { bursts.removeAll { $0 == n } }
             }
         }
         .onChange(of: held) { _, down in
@@ -702,26 +649,6 @@ private struct FeedBellPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .pressFeel(configuration.isPressed, scale: 0.92)
-    }
-}
-
-/// One ring: grows from the sun's edge and fades.
-private struct OrbitRingView: View {
-    let ring: OrbitRing
-    let diameter: CGFloat
-    let color: Color
-    @State private var out = false
-
-    var body: some View {
-        Circle()
-            .strokeBorder(color, lineWidth: 2)
-            .frame(width: diameter, height: diameter)
-            .scaleEffect(out ? CGFloat(ring.endScale) : 1)
-            .opacity(out ? 0 : ring.startOpacity)
-            .allowsHitTesting(false)
-            .onAppear {
-                withAnimation(.timingCurve(0.2, 0.7, 0.3, 1, duration: ring.duration).delay(ring.delay)) { out = true }
-            }
     }
 }
 

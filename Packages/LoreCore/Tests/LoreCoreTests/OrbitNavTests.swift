@@ -198,31 +198,11 @@ final class OrbitNavTests: XCTestCase {
         XCTAssertLessThan(start.y, 0)
     }
 
-    func testSunSendsOutTwoRings() {
-        let rings = OrbitNav.sunRings(reduceMotion: false)
-        XCTAssertEqual(rings.count, 2)
-        XCTAssertEqual(rings.map(\.delay), [0, 0.18])
-        XCTAssertTrue(rings.allSatisfy { $0.endScale == 2.3 && $0.duration == 0.9 && $0.startOpacity == 0.8 })
-    }
-
-    func testReduceMotionDropsTheRingsAndPresses() {
-        XCTAssertEqual(OrbitNav.sunRings(reduceMotion: true), [])
+    func testReduceMotionDropsThePresses() {
         XCTAssertEqual(OrbitNav.planetPressScale(reduceMotion: true), 1)
         XCTAssertEqual(OrbitNav.sunPressScale(reduceMotion: true), 1)
         XCTAssertLessThan(OrbitNav.planetPressScale(reduceMotion: false), 1)
         XCTAssertLessThan(OrbitNav.sunPressScale(reduceMotion: false), 1)
-    }
-
-    /// The plus turns over once, by half turns so it lands on the same plus, and settles without a
-    /// wobble (a fast whole turn flickered) while the rings are still going out.
-    func testThePlusFlipsOnceWithTheRings() throws {
-        let flip = try XCTUnwrap(OrbitNav.plusFlip(reduceMotion: false))
-        XCTAssertEqual(flip.degrees, 180)
-        XCTAssertLessThan(flip.overshootDegrees, 5, "smooth: no wobble")
-        let ringsEnd = OrbitNav.sunRings(reduceMotion: false).map { $0.delay + $0.duration }.max() ?? 0
-        XCTAssertLessThan(flip.peakTime, 0.5, "over before the opening covers it")
-        XCTAssertLessThan(flip.peakTime, ringsEnd)
-        XCTAssertNil(OrbitNav.plusFlip(reduceMotion: true), "Reduce Motion: the sun only brightens")
     }
 
     // MARK: The fade

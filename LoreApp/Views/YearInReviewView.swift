@@ -501,6 +501,10 @@ struct YearPackShot: View {
             model.db = Self.database(few: base == "year-pack-few")
             HallOfFameStore.shared.setForScreenshots(Self.marks(model.db))
             auth.currentUsername = "riley"
+            // Not opened yet, whatever a simulator with an old account on it remembers.
+            if let me = SupabaseAPI.shared.userId {
+                UserDefaults.standard.removeObject(forKey: JanFirstPackPresenter.seenKey(me))
+            }
             // Signed out this returns at once.
             await history.load()
             ready = true

@@ -70,6 +70,9 @@ struct EditNightView: View {
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
     var focus: EditNightFocus = .details
+    /// Photos picked already, by stop, and what looks for faces in them: only tests and screenshots pass these.
+    var pickedPhotos: [String: [UIImage]] = [:]
+    var faceFinder = NightFaceFinder()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var title: String = ""
@@ -171,7 +174,8 @@ struct EditNightView: View {
                     EditNightPeople(model: model, nightId: eveningId,
                                     tagged: model.friendsOn(eveningId, fetch: tagFetch),
                                     tagsKnown: tagsChecked || !SupabaseAPI.isUUID(eveningId),
-                                    nightTitle: title, preview: invitePreview, newPhotos: stops.flatMap(\.photos))
+                                    nightTitle: title, preview: invitePreview, newPhotos: stops.flatMap(\.photos),
+                                    faceFinder: faceFinder)
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "When?")
                         // Like the logging screen's pill: no future days, and VoiceOver says "When".
@@ -403,6 +407,7 @@ struct EditNightView: View {
         openedStopIds = ev.stopIds.filter { model.db.items[$0] != nil }
         stops = StopDraft.saved(ev.stopIds.compactMap { model.db.items[$0] }, highlights: model.db.highlights)
         openedAs = Self.signature(title: title, date: date, stops: stops)
+        for i in stops.indices { stops[i].photos += pickedPhotos[stops[i].tmpId] ?? [] }
     }
 
     // MARK: Closing without saving

@@ -1961,6 +1961,8 @@ struct WhoWasThereView: View {
     let textLinkNightId: String?
     /// False while the night isn't saved: there's nothing to send yet.
     let sendsNow: Bool
+    /// Photos just added have at least two faces in them and nobody is on the night: it asks who they were (`FacesAsk`).
+    let asksAboutFaces: Bool
     @State private var query: String
     @FocusState private var searchFocused: Bool
 
@@ -2007,9 +2009,10 @@ struct WhoWasThereView: View {
          onUndoLink: @escaping (NameOnlyLinkUndo) -> Void = { _ in },
          linkOffer: WhoLinkOffer? = nil, linked: WhoLinked? = nil,
          contactsOnLore: [SBFriend] = [], preview: InviteNightPreview? = nil, textLinkNightId: String? = nil,
-         sendsNow: Bool = true) {
+         sendsNow: Bool = true, asksAboutFaces: Bool = false) {
         self.textLinkNightId = textLinkNightId
         self.sendsNow = sendsNow
+        self.asksAboutFaces = asksAboutFaces
         _person = person
         _tagged = tagged
         _openedWithPeople = State(initialValue: !person.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -2112,7 +2115,7 @@ struct WhoWasThereView: View {
         ScrollViewReader { proxy in
         ScreenWithActions(hidesActionsWithKeyboard: !whoFold(query).isEmpty) {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                    StepHeader(title: matchName.map(WhoMatchCopy.title) ?? "Who was there?",
+                    StepHeader(title: matchName.map(WhoMatchCopy.title) ?? (asksAboutFaces ? FacesAsk.title : "Who was there?"),
                                sub: matchName == nil ? "Optional. Anyone not on Lore yet gets the night when they join."
                                    : WhoMatchCopy.sub)
                         .id(Self.topID)

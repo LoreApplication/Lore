@@ -1132,10 +1132,13 @@ enum SimpleStartShots {
     static func model(photos: Photos = Photos(), places: Places? = nil, defaults: UserDefaults, userId: String = "shot",
                       now: Date = noon, save: @escaping (FlowState, Bucket) async -> RevealResult? = { _, _ in first }) -> SimpleStartModel {
         let user: () -> String? = { userId }
+        let imports = NightImportModel(calendar: NoCalendar(), photos: photos, places: places ?? Places(),
+                                       skipped: SkippedNightStore(defaults: defaults, userId: user), now: { now },
+                                       timeZone: TimeZone(identifier: "America/New_York")!)
+        // As in the app: a photo at a bar from 6 PM on makes a night, and these are all bars.
+        imports.venues = { _ in true }
         return SimpleStartModel(
-            imports: NightImportModel(calendar: NoCalendar(), photos: photos, places: places ?? Places(),
-                                      skipped: SkippedNightStore(defaults: defaults, userId: user), now: { now },
-                                      timeZone: TimeZone(identifier: "America/New_York")!),
+            imports: imports,
             images: Images(), store: SimpleStartStore(defaults: defaults, userId: user),
             found: FoundNightsStore(defaults: defaults, userId: user), now: { now }, save: save)
     }

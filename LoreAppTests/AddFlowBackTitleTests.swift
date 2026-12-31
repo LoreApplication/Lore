@@ -25,7 +25,9 @@ final class AddFlowBackTitleTests: XCTestCase {
         // Rank it again with nobody on it: they're still the ones to put back.
         memory.keepPeople(of: flow)
         memory.putBackPeople(on: &flow)
-        XCTAssertEqual(flow.person, "Leo")
+        // The typed person names everyone once somebody isn't on Lore (`WhoPeople.person`).
+        XCTAssertEqual(flow.person, "sam and Leo")
+        XCTAssertEqual(WhoPeople(person: flow.person, tagged: flow.tagged).pending, ["Leo"], "and Leo only once")
         XCTAssertEqual(flow.tagged.map(\.id), ["a"])
 
         // Once: whoever is taken off on the page after that stays off.

@@ -84,6 +84,7 @@ final class QuietLogFormTests: XCTestCase {
         lookingUp[2].pending = true
         for (stops, line) in [([], "Add a place first"), (lookingUp, "Finding the place…"), (self.stops(), nil)] {
             var flow = FlowState()
+            flow.title = "WV Holiday Bar Crawl"   // Without a name it's off too, and the field says why.
             flow.date = "2026-12-12"
             flow.stops = stops
             for size in [DynamicTypeSize.large, .accessibility3] {

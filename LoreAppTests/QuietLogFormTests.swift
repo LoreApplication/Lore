@@ -48,7 +48,7 @@ final class QuietLogFormTests: XCTestCase {
         flow.stops = stops()
         let auth = AuthModel()
         auth.currentUsername = "noah"
-        let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: auth, onClose: {}))
+        let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: auth, onClose: {}, inSteps: false))
         try ScreenElements.onScreen(view, height: 2_400) { root in
             let elements = ScreenElements.elements(in: root)
             let labels = ScreenElements.labels(elements)
@@ -88,7 +88,7 @@ final class QuietLogFormTests: XCTestCase {
             flow.date = "2026-12-12"
             flow.stops = stops
             for size in [DynamicTypeSize.large, .accessibility3] {
-                let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {}))
+                let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {}, inSteps: false))
                 try ScreenElements.read(view, size: size, height: 3_000) { elements in
                     let labels = ScreenElements.labels(elements)
                     let rank = try XCTUnwrap(ScreenElements.button("Rank it", in: elements), "\(labels)")
@@ -107,7 +107,7 @@ final class QuietLogFormTests: XCTestCase {
             var flow = FlowState()
             flow.date = "2026-12-12"
             flow.stops = withStops ? stops() : []
-            let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {}))
+            let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {}, inSteps: false))
             try ScreenElements.read(view) { elements in
                 let labels = ScreenElements.labels(elements)
                 XCTAssertTrue(labels.contains("Name the night"), "stops: \(withStops): the field: \(labels)")
@@ -126,7 +126,7 @@ final class QuietLogFormTests: XCTestCase {
         struct Page: View {
             @ObservedObject var box: Box
             let faces: [WhoFaceSuggestion]?
-            var body: some View { LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, whoFaces: faces) }
+            var body: some View { LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, whoFaces: faces, inSteps: false) }
         }
         let ava = SBFriend(id: "ava", username: "ava", displayName: "Ava", avatarUrl: nil)
         let faces = [WhoFaceSuggestion(person: WhoPastPerson(name: "Ava", friend: ava, nights: 3, lastDate: "2026-12-05")),
@@ -159,7 +159,7 @@ final class QuietLogFormTests: XCTestCase {
         var smalls = StopDraft(tmpId: "g1", name: "Smalls", category: .club, timeMinutes: 80)
         smalls.bestGuess = true
         flow.stops = [StopDraft(tmpId: "g0", name: "Bar Pisellino", category: .drinks, timeMinutes: 21 * 60 + 10), smalls]
-        let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {}))
+        let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {}, inSteps: false))
         try ScreenElements.read(view) { elements in
             let rank = try XCTUnwrap(ScreenElements.button(LogNightView.rankTitle, in: elements),
                                      "\(ScreenElements.labels(elements))")

@@ -277,7 +277,7 @@ final class FacesAskAppTests: XCTestCase {
 
     func testTheNightsPageAsksInTheSamePlace() throws {
         for faces in [true, false] {
-            let page = LogNightView(flow: .constant(FlowState()), auth: AuthModel(), onClose: {}, whoFaces: [], asksAboutFaces: faces)
+            let page = LogNightView(flow: .constant(FlowState()), auth: AuthModel(), onClose: {}, whoFaces: [], asksAboutFaces: faces, inSteps: false)
             try ScreenElements.read(XLLayoutProbe.flowPage(page)) { elements in
                 let labels = ScreenElements.labels(elements)
                 XCTAssertEqual(labels.contains(FacesAsk.title), faces, "\(labels)")
@@ -285,7 +285,7 @@ final class FacesAskAppTests: XCTestCase {
             }
         }
         // An Only me night has nobody on it, whatever its photos show.
-        let onlyMe = LogNightView(flow: .constant(FlowState()), auth: AuthModel(), onClose: {}, whoFaces: nil, asksAboutFaces: true)
+        let onlyMe = LogNightView(flow: .constant(FlowState()), auth: AuthModel(), onClose: {}, whoFaces: nil, asksAboutFaces: true, inSteps: false)
         try ScreenElements.read(XLLayoutProbe.flowPage(onlyMe)) { elements in
             XCTAssertFalse(ScreenElements.labels(elements).contains(FacesAsk.title))
         }

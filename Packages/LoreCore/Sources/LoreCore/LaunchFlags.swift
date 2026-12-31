@@ -119,4 +119,8 @@ public enum LaunchFlags {
     /// notifications leave sign-up and are asked for when they're first useful. No new data. Off would
     /// mean the six steps, as before.
     public static let simpleSignUp = true
+
+    /// Adding a night is three short screens (Noah, Dec 31 2026): where you went, who was there, its name.
+    /// What's saved, the draft and ranking don't change. Off would mean the one page that asks all of it.
+    public static let nightInSteps = true
 }

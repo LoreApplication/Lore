@@ -204,7 +204,7 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 | # | Harness screen | Caption |
 |---|---|---|
 | 1 | `night-page-sky-dark` | One of you builds the night. Everyone adds their side. |
-| 2 | `lognight-named-dark` | Add each stop, with the photos you took there. |
+| 2 | `lognight-stops-dark` | Add each stop, with the photos you took there. |
 | 3 | `lognight-faceoff-dark` | No stars. Which was better? |
 | 4 | `lognight-reveal-dark` | See where the night lands. |
 | 5 | `explore-friends-dark` | See where your friends have been going. |

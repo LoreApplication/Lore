@@ -704,11 +704,61 @@ class SimTestCase: XCTestCase {
         tap(row, "\(title) in Your nights")
     }
 
-    /// Adds a typed stop on New night out.
+    /// The three short screens of adding a night: where you went, who was there, its name.
+    enum NightStep: Int { case places = 1, people, name }
+
+    /// The one that's up. Nil anywhere else.
+    private func nightStep() -> NightStep? {
+        if fieldIfThere("night.name").exists { return .name }
+        if button("who.search").exists { return .people }
+        return button("log.addAStop").exists ? .places : nil
+    }
+
+    /// Goes there with Next and Back, as a person would.
+    func goToNightStep(_ step: NightStep, file: StaticString = #filePath, line: UInt = #line) {
+        dismissKeyboard()
+        for _ in 0..<4 {
+            let deadline = Date().addingTimeInterval(20)
+            var up = nightStep()
+            while up == nil && Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.5)
+                up = nightStep()
+            }
+            guard let up else { break }
+            if up == step { return }
+            let next = up.rawValue < step.rawValue
+            let way = button(next ? "log.next" : "Back")
+            reveal(way, above: !next, file: file, line: line)
+            tapWhenSettled(way, next ? "Next" : "Back")
+        }
+        fail("Never got to step \(step.rawValue) of adding a night", file: file, line: line)
+    }
+
+    /// Names the night, on its own screen.
+    func nameNight(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        goToNightStep(.name, file: file, line: line)
+        type(name, into: field("night.name"))
+        dismissKeyboard()
+    }
+
+    /// Rank it, on the last screen. While a stop's place is still being looked up it says so and stays.
+    func tapRankIt(file: StaticString = #filePath, line: UInt = #line) {
+        goToNightStep(.name, file: file, line: line)
+        let rank = button("Rank it")
+        reveal(rank, file: file, line: line)
+        let deadline = Date().addingTimeInterval(20)
+        repeat {
+            tapWhenSettled(rank, "Rank it")
+            Thread.sleep(forTimeInterval: 1)
+        } while rank.exists && Date() < deadline
+        XCTAssertFalse(rank.exists, "Rank it didn't go on to ranking", file: file, line: line)
+    }
+
+    /// Adds a typed stop on the first screen.
     func addStop(_ name: String) {
         // Log a night v2: the search is in "Add a place".
         if !exists(fieldIfThere("log.stopSearch"), within: 2) {
-            dismissKeyboard()
+            goToNightStep(.places)
             tap(wait(button("log.addAStop"), "Add a place"), "Add a place")
         }
         let search = field("log.stopSearch")
@@ -765,17 +815,13 @@ class SimTestCase: XCTestCase {
 
     /// The add flow after the details: ranking, then the one page after it.
     func rankAndReveal(file: StaticString = #filePath, line: UInt = #line) -> String {
-        let rankButton = button("Rank it")
+        goToNightStep(.name, file: file, line: line)
         // A night isn't ranked without a name (Dec 28 2026).
         let name = field("night.name")
-        reveal(name, above: true, file: file, line: line)
-        if (name.value as? String ?? "").isEmpty { type("A night out", into: name) }
-        // The bar steps aside while the keyboard is up (New night out), so put it down first.
+        let value = name.value as? String ?? ""
+        if value.isEmpty || value == "Type a name" { type("A night out", into: name) }
         dismissKeyboard()
-        reveal(rankButton, file: file, line: line)
-        let deadline = Date().addingTimeInterval(20)
-        while !rankButton.isEnabled && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
-        tap(rankButton, "Rank it", file: file, line: line)
+        tapRankIt(file: file, line: line)
         rankUntil({ $0.contains("reveal.done") })
         let rank = wait(element("reveal.rank"), "the reveal's rank")
         log("reveal: \(rank.label)")
@@ -816,11 +862,12 @@ class SimTestCase: XCTestCase {
         }
     }
 
-    /// Find, under "Who was there?" on the night's page: the full search (people you follow, past nights,
+    /// Find, on "Who was there?", the second screen: the full search (people you follow, past nights,
     /// contacts). Its Save or Cancel comes back to the page.
     /// Already on the search (a second person added in a row): nothing to open.
     func openWhoSearch(file: StaticString = #filePath, line: UInt = #line) {
         if exists(fieldIfThere("Search people"), within: 2) { return }
+        goToNightStep(.people, file: file, line: line)
         let search = wait(button("who.search"), "Find", timeout: 20, file: file, line: line)
         reveal(search, file: file, line: line)
         tap(search, "Find", file: file, line: line)

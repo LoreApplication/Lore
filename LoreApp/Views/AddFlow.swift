@@ -74,6 +74,8 @@ struct AddFlowView: View {
     /// A drafted night opened straight on ranking ("Rank it →"): ranking's X goes back to the
     /// night's details, filled in, rather than closing.
     private let opensDraftOnRanking: Bool
+    /// Three short screens, or the one page.
+    private let inSteps: Bool
     private let draftStore: LogDraftStore
     /// Log a night v2: the sun opens into last night when + is tapped (a new night only).
     @State private var sunOpening: Bool
@@ -113,8 +115,10 @@ struct AddFlowView: View {
     /// `draftStore` is the phone's own store unless a test passes one, as is `faceFinder` the phone's Vision.
     init(model: AppModel, auth: AuthModel, isPresented: Binding<Bool>, didLogNight: Binding<Bool>,
          prefill: FlowState? = nil, newYearsEve: Bool = false, draftStore: LogDraftStore? = nil,
-         sunFolded: Bool? = nil, faceFinder: NightFaceFinder = NightFaceFinder()) {
+         sunFolded: Bool? = nil, faceFinder: NightFaceFinder = NightFaceFinder(),
+         inSteps: Bool = LaunchFlags.nightInSteps) {
         self.model = model
+        self.inSteps = inSteps
         self.auth = auth
         self.newYearsEve = newYearsEve
         _isPresented = isPresented
@@ -287,7 +291,10 @@ struct AddFlowView: View {
         .interactiveDismissDisabled()
         // Ranking commits the night just before the reveal, so the draft has done its job.
         .onChange(of: flow.phase) { old, phase in
-            if old == "log", phase == "rank" { whoOnPage = true }
+            // A morning draft opened on ranking goes back to its name, so its people may never have been asked about.
+            if old == "log", phase == "rank" {
+                whoOnPage = whoOnPage || !inSteps || logMemory.askedWho || onNightCount > 0
+            }
             if phase == "reveal" {
                 draft.nightSaved()
                 keepPagePeople()
@@ -348,7 +355,7 @@ struct AddFlowView: View {
 
     private var onNightCount: Int { WhoPeople(person: flow.person, tagged: tagged).icons().count }
 
-    /// The night, on one page.
+    /// The night, before it's ranked.
     private var nightPage: some View {
         LogNightView(flow: $flow, auth: auth, draft: draft, newYearsEve: newYearsEve,
                      onClose: { isPresented = false },
@@ -358,7 +365,8 @@ struct AddFlowView: View {
                      // Only once your nights are known (`rankGate`).
                      firstNight: model.rankGate == .rank && model.db.evenings.isEmpty,
                      memory: $logMemory,
-                     whoFaces: whoFaces, asksAboutFaces: facesAsk.shows, onFindPeople: findPeople)
+                     whoFaces: whoFaces, asksAboutFaces: facesAsk.shows, onFindPeople: findPeople,
+                     inSteps: inSteps)
             .task { await whoBook.load() }
             .task(id: PageWhoAsk(date: flow.date, ready: model.rankGate == .rank)) { await loadPageHistory() }
             .task(id: flow.date) { await loadPageJoiners() }
@@ -647,6 +655,7 @@ struct AddFlowView: View {
                                                  askedAboutNewYearsEve: newYearsEve)
         }
         logMemory.putBackPeople(on: &flow)
+        logMemory.step = .name
         // A place changed while ranking is in the draft too.
         draft.flowChanged(flow)
     }
@@ -859,6 +868,10 @@ struct LogNightMemory {
     var awayFills: [String: LogNightFill] = [:]
     /// The nights whose morning draft's own answers are on the form (`LogNightView.carryAnswers`).
     var carried: Set<String> = []
+    /// The question that's up (`LogNightStep`). Nil until the form first opens.
+    var step: LogNightStep? = nil
+    /// "Who was there?" has been up.
+    var askedWho = false
     /// Who was on an Only me night when it went to ranking, which has nobody on it. They're there again
     /// on the way back, for when Only me goes off.
     private(set) var peopleOff: WhoPeople? = nil
@@ -876,7 +889,8 @@ struct LogNightMemory {
     }
 }
 
-/// Log a night, one page (Noah, Dec 29 2026): which night (`LNNightChoices`), its name, who was there, where
+/// Log a night: three short screens (`LogNightStep`), or, with `LaunchFlags.nightInSteps` off, one page
+/// (Noah, Dec 29 2026). It asks which night (`LNNightChoices`), its name, who was there, where
 /// you went and who sees it. The night's photos become stops with nothing to type: they come in one after
 /// the other, in time order, as the ribbon over them fills in from the real times. A best guess says so and
 /// never blocks Rank. "Add a place" opens the search, and near it are the places the photos of that date
@@ -930,6 +944,14 @@ struct LogNightView: View {
     var asksAboutFaces = false
     /// Find: the search for anyone else.
     var onFindPeople: () -> Void = {}
+    /// Three short screens, or the one page.
+    var inSteps = LaunchFlags.nightInSteps
+    /// Next, or Rank it, was tapped too soon: the line over it says what's missing, until it isn't.
+    @State private var asked = false
+    /// The date's choices are open, in place of its pill.
+    @State private var choosingNight = false
+    /// The question a night picked up again opened on, which says so.
+    @State private var restoredOn: LogNightStep? = nil
     @State private var ownMemory = LogNightMemory()
     /// Each night's draft, made once: going back to a date while it's still being read waits for the
     /// same one instead of looking everything up again.
@@ -1037,6 +1059,10 @@ struct LogNightView: View {
     /// "from 14 photos · west village", or nil with nothing to say. Never the date: that's at the top.
     private var note: String? {
         if draft.restored { return LogDraftSession.restoredNote.lowercased() }
+        return placesNote
+    }
+
+    private var placesNote: String? {
         let area = NightNameChips.mainArea(flow.stops.map(\.area))?.lowercased()
         if let count = filledFrom[flow.date]?.photoCount, count > 0, !flow.stops.isEmpty {
             return ["from \(count) photos", area].compactMap { $0 }.joined(separator: " · ")
@@ -1046,7 +1072,161 @@ struct LogNightView: View {
 
     private var now: Date { clock?() ?? (newYearsEve ? NewYearsClock.now() : Date()) }
 
-    private var page: some View {
+    @ViewBuilder private var page: some View {
+        if inSteps { stepPage } else { onePage }
+    }
+
+    // MARK: Three short screens
+
+    /// The questions this night has: nobody is on an Only me night, so it isn't asked who was there.
+    private var steps: [LogNightStep] {
+        whoFaces == nil || flow.onlyMe ? [.places, .name] : LogNightStep.allCases
+    }
+
+    private var step: LogNightStep {
+        let up = held.wrappedValue.step ?? .places
+        return steps.contains(up) ? up : .name
+    }
+
+    /// One question, with one button under it that's always on: tapped too soon, it says why.
+    private var stepPage: some View {
+        let step = self.step
+        let count = "\((steps.firstIndex(of: step) ?? 0) + 1) of \(steps.count)"
+        // The name's own button stays over the keyboard: it's all that's left to do.
+        return LNScreen(hidesActionsWithKeyboard: step != .name) {
+            VStack(alignment: .leading, spacing: 0) {
+                LNTopBar(label: count, spoken: "\(EmptyStateAction.logNight.buttonTitle), \(count)") {
+                    if step == .places {
+                        LNCircleButton(systemName: "xmark", label: "Close", action: closeTapped)
+                    } else {
+                        LNCircleButton(systemName: "chevron.left", label: "Back", action: back)
+                    }
+                } right: {
+                    Color.clear.frame(width: 44, height: 44)
+                }
+                VStack(alignment: .leading, spacing: 9) {
+                    switch step {
+                    case .places: placesStep
+                    case .people: peopleStep
+                    case .name: nameStep
+                    }
+                }
+                .padding(.horizontal, LN.edge)
+                .padding(.bottom, Theme.spaceLG)
+            }
+        } actions: {
+            VStack(spacing: Theme.spaceSM) {
+                if asked, let missing {
+                    Text(missing)
+                        .ln(13.5, .semibold).foregroundColor(LN.pink)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("log.missing")
+                }
+                LNButton(title: step == .name ? Self.rankTitle : step == .people && nobodyPicked ? Self.justMeTitle : Self.nextTitle,
+                         glow: step == .name, action: goOn)
+                    .accessibilityIdentifier(step == .name ? "log.rank" : "log.next")
+            }
+        }
+        // A screen of its own, from its top.
+        .id(step)
+        .transition(.opacity)
+        .background(LN.bg)
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    static let nextTitle = "Next"
+    static let justMeTitle = "Just me"
+    static let placesQuestion = "Where did you go?"
+    static let nameQuestion = "Name the night"
+
+    private var nobodyPicked: Bool { WhoPeople(person: flow.person, tagged: flow.tagged).icons().isEmpty }
+
+    @ViewBuilder private var placesStep: some View {
+        // The first time someone new adds a night, until it's tapped away.
+        FirstTipSlot(.log)
+        heading(whichNight ?? Self.placesQuestion, size: 28)
+        if choosingNight || whichNight == LogNightDates.firstHeadline {
+            LNNightChoices(date: $flow.date, now: now, openedOn: openedOn, firstNight: firstNight && !newYearsEve,
+                           onPicking: { choosingNight = $0 })
+        } else {
+            LNNightPill(date: flow.date, now: now, openedOn: openedOn) { choosingNight = true }
+        }
+        if let note = restoredOn == .places ? note : placesNote { quiet(note) }
+        if !flow.stops.isEmpty { ribbon }
+        stopsSection
+    }
+
+    @ViewBuilder private var peopleStep: some View {
+        heading(asksAboutFaces ? FacesAsk.title : WhoQuick.title, size: 28)
+        if restoredOn == .people { quiet(LogDraftSession.restoredNote.lowercased()) }
+        LNWhoFaces(person: $flow.person, tagged: $flow.tagged, faces: whoFaces ?? [], onFind: onFindPeople)
+            .padding(.top, Theme.spaceSM)
+    }
+
+    @ViewBuilder private var nameStep: some View {
+        heading(Self.nameQuestion, size: 28)
+        if restoredOn == .name { quiet(LogDraftSession.restoredNote.lowercased()) }
+        LNNightNameField(title: $flow.title, focused: $nameFocused, naming: $naming, asks: false)
+        if !chips.isEmpty { nameChips }
+        LNWhoSees(onlyMe: onlyMe).padding(.top, Theme.spaceSM)
+    }
+
+    private func quiet(_ words: String) -> some View { Text(words).lnMono(11.5).foregroundColor(LN.text2) }
+
+    /// What the button would still need. A place is enough to go on: only ranking waits for it to be found.
+    private var missing: String? {
+        switch step {
+        case .places: return flow.stops.isEmpty ? rankWaitsFor : nil
+        case .people: return nil
+        case .name: return NightName.isNamed(flow.title) ? rankWaitsFor : NightName.prompt
+        }
+    }
+
+    private func goOn() {
+        if let missing {
+            asked = true
+            if step == .name, !NightName.isNamed(flow.title) { nameFocused = true }
+            UIAccessibility.post(notification: .announcement, argument: missing)
+            return
+        }
+        FaceliftHaptics.answer()
+        if step == .name { rank() } else { show(1) }
+    }
+
+    private func back() {
+        FaceliftHaptics.selection()
+        show(-1)
+    }
+
+    private func show(_ way: Int) {
+        guard let i = steps.firstIndex(of: step), steps.indices.contains(i + way) else { return }
+        nameFocused = false
+        asked = false
+        choosingNight = false
+        restoredOn = nil
+        withAnimation(MotionEnv.still ? nil : Facelift.Motion.crossfade) { open(steps[i + way]) }
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+
+    private func open(_ step: LogNightStep) {
+        held.wrappedValue.step = step
+        if step == .people { held.wrappedValue.askedWho = true }
+    }
+
+    /// The first time the form opens. A night picked up again goes to its first question with no answer.
+    private func openFirstStep() {
+        guard inSteps, held.wrappedValue.step == nil else { return }
+        guard draft.restored else { return open(.places) }
+        let first = LogNightStep.firstUnfinished(stops: flow.stops.count, asksPeople: whoFaces != nil && !flow.onlyMe,
+                                                 hasPeople: !nobodyPicked)
+        open(first)
+        restoredOn = first
+    }
+
+    // MARK: One page
+
+    private var onePage: some View {
         LNScreen(hidesActionsWithKeyboard: true) {
             VStack(alignment: .leading, spacing: 0) {
                 LNTopBar(label: "add a night", spoken: isNYE ? NewYearsEvePromptCard.title : EmptyStateAction.logNight.buttonTitle) {
@@ -1068,11 +1248,7 @@ struct LogNightView: View {
                     }
                     heading(whereTitle, size: 21).padding(.top, Theme.spaceMD)
                     if let note { Text(note).lnMono(11.5).foregroundColor(LN.text2) }
-                    if !flow.stops.isEmpty {
-                        LogNightRibbon(stops: $flow.stops, shown: shownPins)
-                            .padding(.horizontal, -LN.edge)
-                            .padding(.top, typeSize.isAccessibilitySize ? NightRibbonView.labelOverhang : 0)
-                    }
+                    if !flow.stops.isEmpty { ribbon }
                     stopsSection
                     onlyMeRow
                 }
@@ -1095,9 +1271,15 @@ struct LogNightView: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
+    private var ribbon: some View {
+        LogNightRibbon(stops: $flow.stops, shown: shownPins)
+            .padding(.horizontal, -LN.edge)
+            .padding(.top, typeSize.isAccessibilitySize ? NightRibbonView.labelOverhang : 0)
+    }
+
     var body: some View {
         ScrollViewReader { scroll in
-            page.onChange(of: naming) { _, on in if on { showName(scroll) } }
+            page.onChange(of: naming) { _, on in if on, !inSteps { showName(scroll) } }
         }
         // Not the system dialog: iOS 26 draws that as a see-through glass popover. This card is solid.
         .overlay {
@@ -1119,6 +1301,7 @@ struct LogNightView: View {
             openedOn = flow.date
             carryAnswers()
             readPhotoAccess()
+            openFirstStep()
         }
         // Before the draft's own `onChange` below, so it never saves the last night's stops under this one.
         .onChange(of: flow.date) { _, date in dateChanged(to: date) }
@@ -1262,15 +1445,16 @@ struct LogNightView: View {
     }
 
     /// Who will see it, there from the start, and the one quiet choice about it. Off is shared, as ever.
-    private var onlyMeRow: some View {
-        OnlyMeRow(isOn: Binding(get: { flow.onlyMe }, set: { on in
+    private var onlyMeRow: some View { OnlyMeRow(isOn: onlyMe).padding(.top, Theme.spaceSM) }
+
+    private var onlyMe: Binding<Bool> {
+        Binding(get: { flow.onlyMe }, set: { on in
             // The switch taps by itself. It's the person's choice from here on, on any date.
             flow.onlyMe = on
             flow.filled?.onlyMe = false
             // Or the morning draft's would turn it back on the next time this opens.
             if !on { answers.shareAgain(flow.date) }
-        }))
-        .padding(.top, Theme.spaceSM)
+        })
     }
 
     /// An empty night's question about the night itself: New Year's Eve, or a first night, which can be any.
@@ -1302,7 +1486,7 @@ struct LogNightView: View {
         LNPhotoSuggestions(date: flow.date, access: suggestsPhotos ? photoAccess : nil, limited: photosLimited,
                            phase: photoSuggest.date == flow.date ? photoSuggest.phase : .reading,
                            suggestions: openSuggestions, thumbnails: photoSuggest.thumbnails,
-                           hasStops: !flow.stops.isEmpty, onAdd: add)
+                           hasStops: !flow.stops.isEmpty, skipsNoPhotos: inSteps, onAdd: add)
     }
 
     /// The one permission that would have filled this night in, if any (`PermissionNudgeRule`).

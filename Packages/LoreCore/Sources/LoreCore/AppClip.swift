@@ -30,15 +30,18 @@ public struct ClipLink: Equatable {
     public let shareToken: String?
     public let inviteCode: String?
     public let preview: ClipLinkPreview
+    /// "I was there" was tapped on the web page already (`InviteLink.saidThere`).
+    public let saidThere: Bool
 
     public init(nightId: String?, claimToken: String?, shareToken: String?, inviteCode: String?,
-                preview: ClipLinkPreview = ClipLinkPreview()) {
+                preview: ClipLinkPreview = ClipLinkPreview(), saidThere: Bool = false) {
         let link = InviteLink(code: inviteCode, claimToken: claimToken, nightId: nightId)
         self.nightId = link.nightId
         self.claimToken = link.claimToken
         self.shareToken = shareToken.flatMap(Invite.normalizedClaimToken)
         self.inviteCode = link.code
         self.preview = preview
+        self.saidThere = saidThere && link.claimToken != nil
     }
 
     /// The query name of the share token (PR #357's `NightShareLink.tokenParam`).
@@ -57,7 +60,8 @@ public struct ClipLink: Equatable {
         let share = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
             .first(where: { $0.name.lowercased() == shareParam })?.value
         let link = ClipLink(nightId: invite.nightId, claimToken: invite.claimToken, shareToken: share,
-                            inviteCode: invite.code, preview: ClipLinkPreview.parse(url))
+                            inviteCode: invite.code, preview: ClipLinkPreview.parse(url),
+                            saidThere: invite.saidThere)
         guard link.nightId != nil || link.claimToken != nil else { return nil }
         return link
     }
@@ -425,9 +429,109 @@ public enum ClipRules {
     }
 }
 
+// MARK: - The night first (`LaunchFlags.inviteIsTheNight`)
+
+/// The clip with one button: the night, "I was there", your name and Apple, on the night, then one tap.
+///
+/// Who may do what is `ClipRules`' and the server's, as before. A personal link's spot is claimed as soon
+/// as they've signed in (`claim_pending_night_tag`), so they're on the night even if they stop there. From
+/// a share there is no "I was there": they ask (`ask_to_join_night`), and rank it if they're added.
+public enum ClipInvite {
+    /// What the night's one button does.
+    public enum Button: Equatable {
+        /// The link is this person's own: "I was there".
+        case wasThere
+        /// "Ask Sam to add you".
+        case ask
+        /// An old or used link: no button, only the app.
+        case none
+    }
+
+    /// `isLive` false: only the link's own preview so far, so the kind of link says which it will be.
+    public static func button(_ night: ClipNight, link: ClipLink, isLive: Bool) -> Button {
+        guard isLive else { return link.kind == .added ? .wasThere : .ask }
+        if ClipRules.preselected(night) != nil, link.claimToken != nil { return .wasThere }
+        return night.canAsk ? .ask : .none
+    }
+
+    /// What comes after signing in.
+    public enum Next: Equatable {
+        /// On the night: "How was the night?"
+        case rank
+        /// Asked: that's all until the owner adds them.
+        case asked
+        /// One line, and back to the button.
+        case failed(String)
+    }
+
+    /// What a claim or an ask left them with. An answer nobody knows is a no.
+    public static func next(_ result: ClipTakeResult) -> Next {
+        switch result {
+        case .claimed, .onNight: return .rank
+        case .asked: return .asked
+        case .own, .expired, .invalid: return .failed(result.failure ?? ClipCopy.unavailable)
+        }
+    }
+
+    /// The status in a `claim_pending_night_tag` or `ask_to_join_night` answer: rows with a `status`.
+    public static func status(_ data: Data) -> ClipTakeResult {
+        struct Row: Decodable { let status: String? }
+        let rows = (try? JSONDecoder().decode([Row].self, from: data))
+            ?? (try? JSONDecoder().decode(Row.self, from: data)).map { [$0] } ?? []
+        return rows.first?.status.flatMap(ClipTakeResult.init(rawValue:)) ?? .invalid
+    }
+
+    /// The name already in the box: the one the owner added them by. Empty for an ask.
+    public static func startingName(_ choice: ClipChoice?, night: ClipNight) -> String {
+        guard case let .person(tag)? = choice else { return "" }
+        return night.taggedNew.first { $0.id == tag }?.name ?? ""
+    }
+
+    /// Who a new account is: what they typed, else Apple's name.
+    public static func accountName(typed: String, given: String?, family: String?) -> String? {
+        ClipRules.displayName(typed) ?? ClipRules.displayName([given, family].compactMap { $0 }.joined(separator: " "))
+    }
+
+    // MARK: The words
+
+    public static let wasThere = NightAskRules.wasThere
+    public static func addedTitle(owner: String) -> String { ClipCopy.addedTitle(owner: owner) }
+    public static func sharedTitle(owner: String) -> String {
+        owner.isEmpty ? "A night shared with you" : "\(owner) shared this night"
+    }
+    public static let nameTitle = "What do your friends call you?"
+    public static func nameNote(owner: String) -> String {
+        "that's the name \(owner.isEmpty ? "your friend" : owner) added. tap to change it"
+    }
+    public static let namePlaceholder = "Your name"
+    public static let rankTitle = RankFunCopy.nightGutQuestion
+    public static let rankNote = "one tap"
+    /// "Loved it", "Good", "Meh", as in the app.
+    public static func gutTitle(_ gut: ClipGut) -> String { RankFunCopy.spotBand(gut.bucket) }
+    public static let endTitle = "You're on the night."
+    /// "With Sam and Ava. See their photos, and add yours, in Lore." Only people who may be named.
+    public static func endDetail(owner: String, onLore: [String], hasPhotos: Bool) -> String {
+        var seen = Set<String>()
+        let names = ([owner] + onLore).map(clipFirstName).filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+        let with = names.isEmpty ? "" : "With \(sharedNightNameList(Array(names.prefix(3)))). "
+        return with + (hasPhotos ? "See their photos, and add yours, in Lore." : "Add your photos in Lore.")
+    }
+    public static func askedDetail(owner: String) -> String {
+        "If \(owner.isEmpty ? "they add" : owner + " adds") you, the night is yours to rank."
+    }
+}
+
 /// A gut take: one tap, ranked properly later in the app.
 public enum ClipGut: String, CaseIterable, Equatable, Codable {
     case loved, fine, meh
+
+    public var bucket: Bucket {
+        switch self {
+        case .loved: return .loved
+        case .fine: return .fine
+        case .meh: return .meh
+        }
+    }
 
     public var title: String {
         switch self {
@@ -638,6 +742,10 @@ public struct ClipHandoff: Codable, Equatable {
     /// The night their take is on, so the full app ends its first run there. Nil for an ask (it isn't
     /// their night until the owner adds them), and in a hand-off from before this was kept.
     public let nightId: String?
+    /// "I was there" was said in the clip, so the app doesn't ask it again. Missing in an older hand-off.
+    public var saidThere: Bool? = nil
+    /// "How was the night?", if they answered it there: the app puts the night in their lore with it.
+    public var gut: ClipGut? = nil
 
     public init(accessToken: String, refreshToken: String, userId: String, username: String, savedAt: Date,
                 nightId: String? = nil) {

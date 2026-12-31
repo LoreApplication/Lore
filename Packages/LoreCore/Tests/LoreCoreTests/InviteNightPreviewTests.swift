@@ -27,9 +27,8 @@ final class InviteNightPreviewTests: XCTestCase {
         let link = "\(base)?code=AB12CD&t=\(token)#from=Noah&title=WV%20Holiday%20Bar%20Crawl&when=2026-12-12"
             + "&stop=Dante&stop=Bar%20Pisellino&stop=Employees%20Only"
         XCTAssertEqual(message, """
-            Noah added you to WV Holiday Bar Crawl. 12 photos, and you were there.
-            Dante → Bar Pisellino → Employees Only
-            Your spot is saved: \(link)
+            I put WV Holiday Bar Crawl on Lore. You were there, so it's yours too.
+            \(link)
             """)
     }
 
@@ -50,9 +49,11 @@ final class InviteNightPreviewTests: XCTestCase {
     func testAMadeUpTitleIsNotQuoted() {
         let preview = night(title: "noahb's Friday night")
         XCTAssertNil(preview.shownTitle)
-        let text = nightInviteMessage(senderName: "Noah", preview: preview, link: "L", holdsSpot: true)
+        let text = nightInviteMessage(senderName: "Noah", preview: preview, link: "L", holdsSpot: true, oneButton: false)
         XCTAssertTrue(text.hasPrefix("Noah added you to a night you were at.\nDante"), text)
         XCTAssertFalse(text.contains("Friday night"))
+        XCTAssertEqual(nightInviteMessage(senderName: "Noah", preview: preview, link: "L", holdsSpot: true, oneButton: true),
+                       "I put Friday night on Lore. You were there, so it's yours too.\nL", "its day, without the username")
     }
 
     func testWithoutAClaimTokenTheSpotIsNotPromisedAndTheLinkCarriesNoNight() {
@@ -62,8 +63,10 @@ final class InviteNightPreviewTests: XCTestCase {
         }
         XCTAssertFalse(message.contains("spot"), message)
         XCTAssertFalse(message.contains("photo"), "nothing says they'll see them")
-        XCTAssertTrue(message.hasSuffix("It's on Lore: \(base)?code=AB12CD"), message)
-        XCTAssertTrue(message.contains("\nDante"), "the route still shows for a public night")
+        XCTAssertEqual(message, "I put WV Holiday Bar Crawl on Lore. You were there.\n\(base)?code=AB12CD")
+        let before = nightInviteMessage(senderName: "Noah", preview: night(photos: 12), link: "L", holdsSpot: false, oneButton: false)
+        XCTAssertTrue(before.hasSuffix("It's on Lore: L"), before)
+        XCTAssertTrue(before.contains("\nDante"), "the route still shows for a public night")
         // A token that isn't one counts as none.
         guard case .share(let bad) = pendingInviteAction(code: "AB12CD", senderName: "Noah",
                                                          preview: night(), claimToken: "abc") else { return XCTFail() }
@@ -94,7 +97,7 @@ final class InviteNightPreviewTests: XCTestCase {
                                                                  preview: preview, claimToken: token) else {
                 return XCTFail()
             }
-            XCTAssertEqual(message, "Noah added you to a night you were at.\nYour spot is saved: "
+            XCTAssertEqual(message, "I put a night on Lore. You were there, so it's yours too.\n"
                            + "\(base)?code=AB12CD&t=\(token)#from=Noah", "\(String(describing: isPrivate))")
             for secret in ["WV", "Holiday", "Dante", "Pisellino", "Employees", "2026", "12 photos"] {
                 XCTAssertFalse(message.contains(secret), secret)

@@ -104,4 +104,13 @@ public enum LaunchFlags {
     /// wait until you've added yours. What the server sends doesn't change. Off would mean they show at
     /// once, as before.
     public static let takesWaitForYours = true
+
+    /// A friend's invite is the night (Noah, Dec 30 2026): one text, one link, one button, "I was there".
+    /// In the app a link to a night you're on opens it with that button, which asks "How was the night?"
+    /// once, then at most one face-off, then your card; each place is ranked later, from the night's page.
+    /// In the App Clip the night comes first, then your name and Apple, then the same one tap. The web
+    /// page's "I was there" comes along through an install. Who may claim or ask doesn't change, and
+    /// nothing on the server does. Off would mean the takes on the invite, your photos first, and every
+    /// place ranked before the night, as in 1.0.
+    public static let inviteIsTheNight = true
 }

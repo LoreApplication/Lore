@@ -136,7 +136,7 @@ final class FriendBuiltNewYearsEveTests: NewYearsJourney {
         wait(text(containing: "Maya added you to last night"), "Maya's night", timeout: 40)
         XCTAssertFalse(addAStop.exists)
         shot("mayas-night")
-        tap(button("Later"), "Later")
+        tap(button("invite.close"), "Close")
         leaveAndComeBack()
         XCTAssertFalse(addAStop.exists, "nothing opens a second one by itself")
         goToTab("feed")

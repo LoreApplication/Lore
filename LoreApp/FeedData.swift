@@ -94,6 +94,8 @@ struct FeedPost: Identifiable {
     var hallOfFame: Bool = false
     /// People who put their own side of this night in their Hall of Fame (`night_hall_of_fame`).
     var hallOfFamePeople: [HallOfFamePerson] = []
+    /// "How was the night?", answered in the App Clip before Lore was here. On the night being ranked only.
+    var knownTake: Bucket? = nil
     /// Its owner hasn't ranked it, so it has no score (`score` is 0 then).
     var isUnranked = false
 

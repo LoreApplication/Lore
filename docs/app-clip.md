@@ -4,6 +4,8 @@ A friend's night opens straight from a link, with no install. They tap Loved, Fi
 
 **The App Clip only works once the app (with the clip in it) is live on the App Store and an App Clip experience is set up in App Store Connect.** Until then the link opens the web invite page, as today. The manual steps are below.
 
+**1.1 (`LaunchFlags.inviteIsTheNight`): the night first, with one button.** The night, "I was there", your name (filled in with the one the owner added) and Continue with Apple, "How was the night?" in one tap, then "You're on the night." and Lore, offered once. The spot is claimed as soon as they've signed in (`claim_pending_night_tag`), so they're on the night even if they stop there. From a share the button is "Ask Sam to add you" (`ask_to_join_night`), with no rating. "Not Jo?" on the name page asks too. No server change. The rules are `ClipInvite` in LoreCore, the screens `LoreClip/ClipInviteScreens.swift`. The hand-off says what was answered, so the app never asks it again. Off, the clip is as the table below says.
+
 ## What it does
 
 | Screen | From the mockup |

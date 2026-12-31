@@ -125,7 +125,7 @@ struct RankFunFlowView: View {
                     Color.clear.frame(width: 44, height: 44)
                 }
             }
-            NightRibbonView(stops: ribbonStops(r), highlight: highlight, landing: flight?.stopIndex)
+            if !session.nightOnly { NightRibbonView(stops: ribbonStops(r), highlight: highlight, landing: flight?.stopIndex) }
         }
     }
 
@@ -224,15 +224,22 @@ struct RankFunFlowView: View {
                                            image: session.stopImages[opp], url: session.photoURLs[opp],
                                            isNight: true, stops: nightStops(opp)),
                     chip: nil, question: RankFunCopy.nightQuestion,
-                    nightChip: RankNightBandChip(band: r.nightBand ?? .loved,
-                                                 fromSpots: r.nightBand == r.suggestedNightBand,
-                                                 onChange: { session.logGut($0) }),
+                    // One tap said how it was, and Undo changes it: nothing else to answer here.
+                    nightChip: session.nightOnly ? nil
+                        : RankNightBandChip(band: r.nightBand ?? .loved,
+                                            fromSpots: r.nightBand == r.suggestedNightBand,
+                                            onChange: { session.logGut($0) }),
                     canUndo: false,
+                    // It may be from weeks ago.
+                    newTag: session.nightOnly ? nil : "tonight",
                     onPick: { session.answerCompare(newIsBetter: $0) },
                     onSkip: { session.skipCompare() }, onTooTough: { session.tooTough() },
                     onUndo: { session.undoCompare() })
                     .id("night-\(opp)-\(r.nightBand?.rawValue ?? "")")
             }
+        case .nightGut where session.nightOnly:
+            InvitedNightGutView(title: session.flowTitle, date: session.flowDate, photoURL: session.nightPhotoURL,
+                                onPick: { session.logGut($0) })
         case .nightGut:
             RankNightGutView(title: session.flowTitle, canUndo: false,
                              onUndo: { session.undoCompare() }, onPick: { session.logGut($0) })
@@ -256,7 +263,7 @@ struct RankFunFlowView: View {
     private func tonightCard(_ r: LogRanker) -> RankCardModel {
         let image = r.stops.lazy.compactMap { session.stopImages[$0.id] }.first
         return RankCardModel(title: session.flowTitle.isEmpty ? "Tonight" : session.flowTitle,
-                             sub: "", category: nil, image: image, url: nil, isNight: true,
+                             sub: "", category: nil, image: image, url: session.nightPhotoURL, isNight: true,
                              stops: nightStops(session.eveningId))
     }
 }

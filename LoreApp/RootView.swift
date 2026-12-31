@@ -3456,7 +3456,8 @@ struct RootView: View {
                 scheduleWhatsNew()
             }) { night in
                 // A share link's token lets someone not on the night ask to be added (invite loop).
-                OpenedNightPage(nightId: night.value, shareToken: auth.shareToken(forNight: night.value), model: model)
+                OpenedNightPage(nightId: night.value, shareToken: auth.shareToken(forNight: night.value), model: model,
+                                fromLink: auth.nightsFromLinks.contains(night.value.lowercased()))
                     .id(night.value)
             }
             .task(id: auth.pendingNightId) { await openPendingNight() }
@@ -3631,7 +3632,7 @@ struct RootView: View {
             guard !Task.isCancelled else { return }
             // In the background nothing opens, and no time passes.
             guard UIApplication.shared.applicationState == .active else { continue }
-            if let night = addedNight.shown {
+            if let night = addedNight.shown ?? addedNight.straightOn {
                 FirstRunBegan().begin(night: night.date)
                 // Up now, so it needs no keeping.
                 if auth.pendingNightId == nil { HeldNight().keep(nil) }
@@ -4163,6 +4164,11 @@ struct RootView: View {
                 // Something may have come up while it was asked.
                 guard canOpenPendingNight else { continue }
             }
+            if await addedNight.openSaid(id) {
+                auth.pendingNightId = nil
+                return
+            }
+            guard !Task.isCancelled, canOpenPendingNight else { continue }
             pushedNight = nil
             openNight = IdentifiableStr(value: id)
             auth.pendingNightId = nil

@@ -1,0 +1,337 @@
+<!doctype html><html lang="en"><!--
+  Lore 1.1's invite page. NOT PUBLISHED: gh-pages still serves the 1.0 page, which 1.0.1 and 1.0.2 need.
+  To publish, once 1.1 is on the App Store: copy this over invite.html on gh-pages, and swap that branch's
+  tests/test_invite_page.py for docs/web/invite-1.1.test.mjs. Links don't change, and old links work here.
+  What differs from the 1.0 page:
+    * A link made for one person (t=) shows the night and one button, "I was there", which gets Lore. The copied
+      invite and "Open in Lore" then end in &was=1, so Lore 1.1 doesn't ask again. 1.0 ignores it and works as before.
+    * A night shared with anyone (night=) has no "I was there": "Get Lore", and they can ask inside.
+    * No times, map or names of who else was there, even when the link carries them.
+    * A night set to Only me shows the sender's name and nothing else.
+    * No "Copy invite" button: the main button copies it, as "Download on the App Store" does today.
+    * On anything but an iPhone or iPad the button shows a code to scan. It is drawn here; nothing is loaded.
+    * Safari's App Clip card (apple-itunes-app), for docs/app-clip.md, step 3.2.
+-->
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>You're invited to Lore</title><link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png"><link rel="apple-touch-icon" href="./apple-touch-icon.png"><meta name="description" content="See a friend's night out, stop by stop, and join them on Lore."><meta property="og:type" content="website"><meta property="og:site_name" content="Lore"><meta property="og:title" content="You're invited to Lore"><meta property="og:description" content="See a friend's night out, stop by stop, and join them on Lore."><meta property="og:image" content="https://loreapplication.github.io/Lore/og-invite.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="lore."><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="You're invited to Lore"><meta name="twitter:description" content="See a friend's night out, stop by stop, and join them on Lore."><meta name="twitter:image" content="https://loreapplication.github.io/Lore/og-invite.png"><meta name="apple-itunes-app" content="app-id=6844849858, app-clip-bundle-id=com.noahbutler.LoreApp.Clip, app-clip-display=card"><meta name="color-scheme" content="dark light"><meta name="robots" content="noindex"><meta name="format-detection" content="telephone=no,date=no,address=no,email=no"><style>
+:root{--bg:#141312;--card:#1F1D1B;--fill:#2B2826;--line:#2D2A27;--text:#F3EEE6;--t2:#A79F97;--ink:#1A1614;--g:linear-gradient(120deg,#F9A8C9,#FFCBA4 52%,#CDB4F6)}
+@media (prefers-color-scheme:light){:root{--bg:#FFFFFF;--card:#F6F4F1;--fill:#EEEBE7;--line:#E4E0DC;--text:#1A1614;--t2:#6B635C}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.45 -apple-system,BlinkMacSystemFont,"Inter","Helvetica Neue",Arial,sans-serif;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.sky{position:relative;height:38vh;min-height:200px;max-height:400px;background:radial-gradient(120% 90% at 78% 6%,#5a3a6a 0,#2f2238 34%,#17121c 68%,#0E0C0B 100%);overflow:hidden}
+.sky svg.stars{position:absolute;inset:0;width:100%;height:100%;fill:#fff}
+.sky::after{content:"";position:absolute;left:0;right:0;bottom:0;height:110px;background:linear-gradient(transparent,var(--bg))}
+.mark{position:absolute;z-index:1;left:24px;top:max(20px,env(safe-area-inset-top));color:#F3EEE6;line-height:0;padding:8px 0}
+.mark svg{display:block;height:32px;width:auto}
+main{flex:1;display:flex;flex-direction:column;width:100%;max-width:520px;margin:-4px auto 0;padding:0 24px 28px;position:relative}
+.mono{font:13px/1.5 ui-monospace,"SF Mono",Menlo,monospace;color:var(--t2);margin:0}
+h1{font:italic 600 38px/1.14 "New York",ui-serif,"Iowan Old Style",Georgia,serif;letter-spacing:-.6px;margin:2px 0 8px;overflow-wrap:anywhere;text-wrap:balance}
+.lead{margin:0;color:var(--t2);overflow-wrap:anywhere}
+ol{list-style:none;counter-reset:s;margin:14px 0 0;padding:0}
+li{counter-increment:s;display:flex;gap:12px;align-items:center;min-height:50px;padding:8px 0;font-weight:600;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+li:last-child{border:0}
+li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:50%;background:var(--fill);font:500 12px/28px ui-monospace,Menlo,monospace;text-align:center}
+.act{margin-top:auto;padding-top:28px;text-align:center}
+.go{display:flex;align-items:center;justify-content:center;width:100%;min-height:56px;padding:12px 24px;border:0;border-radius:99px;background:var(--g);color:var(--ink);font-weight:700;font-size:17px;line-height:1.25;font-family:inherit;text-decoration:none;box-shadow:0 10px 30px rgba(249,168,201,.22)}
+.go:active{transform:scale(.98)}.go:focus-visible,.quiet:focus-visible{outline:3px solid #CDB4F6;outline-offset:3px}
+.fine{margin:12px 0 0;color:var(--t2);font-size:14px}
+.quiet{display:inline-flex;align-items:center;min-height:44px;color:var(--text);font-size:15px;font-weight:600;text-decoration:none}
+.scan{margin:0 auto;outline:0}.scan svg{display:block;width:232px;height:232px;margin:0 auto 12px;background:#fff;border-radius:18px;padding:0}
+@media (prefers-reduced-motion:reduce){.go:active{transform:none}}
+[hidden]{display:none!important}
+</style></head><body>
+<div class="sky"><svg class="stars" viewBox="0 0 800 400" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><circle cx="697" cy="26" r="1.5" opacity="0.33"/><circle cx="208" cy="205" r="0.9" opacity="0.90"/><circle cx="300" cy="79" r="1.5" opacity="0.42"/><circle cx="270" cy="214" r="0.9" opacity="0.88"/><circle cx="114" cy="170" r="0.9" opacity="0.26"/><circle cx="636" cy="107" r="0.7" opacity="0.85"/><circle cx="120" cy="281" r="1.1" opacity="0.50"/><circle cx="755" cy="41" r="0.7" opacity="0.52"/><circle cx="105" cy="300" r="1.1" opacity="0.74"/><circle cx="409" cy="229" r="0.9" opacity="0.62"/><circle cx="518" cy="85" r="1.1" opacity="0.40"/><circle cx="562" cy="299" r="0.7" opacity="0.77"/><circle cx="403" cy="102" r="0.7" opacity="0.34"/><circle cx="509" cy="57" r="1.5" opacity="0.71"/><circle cx="11" cy="236" r="1.1" opacity="0.64"/><circle cx="536" cy="249" r="1.5" opacity="0.57"/><circle cx="442" cy="281" r="0.7" opacity="0.83"/><circle cx="254" cy="50" r="0.7" opacity="0.55"/><circle cx="466" cy="62" r="0.9" opacity="0.86"/><circle cx="491" cy="149" r="1.1" opacity="0.51"/><circle cx="757" cy="91" r="1.1" opacity="0.54"/><circle cx="319" cy="27" r="0.7" opacity="0.39"/><circle cx="707" cy="219" r="0.7" opacity="0.55"/><circle cx="483" cy="262" r="1.1" opacity="0.68"/><circle cx="20" cy="93" r="1.1" opacity="0.67"/><circle cx="81" cy="47" r="0.7" opacity="0.36"/><circle cx="296" cy="243" r="0.7" opacity="0.38"/><circle cx="484" cy="38" r="1.1" opacity="0.67"/><circle cx="653" cy="82" r="0.7" opacity="0.82"/><circle cx="639" cy="152" r="0.7" opacity="0.62"/><circle cx="606" cy="186" r="0.9" opacity="0.39"/><circle cx="525" cy="166" r="0.7" opacity="0.27"/><circle cx="291" cy="111" r="0.7" opacity="0.38"/><circle cx="540" cy="242" r="1.5" opacity="0.34"/><circle cx="335" cy="266" r="0.9" opacity="0.62"/><circle cx="737" cy="160" r="1.5" opacity="0.44"/><circle cx="520" cy="295" r="1.1" opacity="0.79"/><circle cx="67" cy="118" r="0.7" opacity="0.28"/><circle cx="122" cy="266" r="1.5" opacity="0.81"/><circle cx="270" cy="243" r="1.1" opacity="0.70"/><circle cx="341" cy="193" r="0.7" opacity="0.54"/><circle cx="343" cy="52" r="1.5" opacity="0.54"/><circle cx="636" cy="24" r="0.9" opacity="0.31"/><circle cx="451" cy="191" r="1.1" opacity="0.64"/><circle cx="379" cy="27" r="0.9" opacity="0.42"/><circle cx="94" cy="119" r="1.1" opacity="0.27"/><circle cx="178" cy="88" r="1.1" opacity="0.68"/><circle cx="571" cy="58" r="1.5" opacity="0.58"/><circle cx="41" cy="227" r="0.7" opacity="0.72"/><circle cx="147" cy="170" r="0.7" opacity="0.60"/><circle cx="562" cy="21" r="0.9" opacity="0.37"/><circle cx="259" cy="152" r="0.7" opacity="0.63"/><circle cx="458" cy="69" r="0.7" opacity="0.70"/><circle cx="322" cy="284" r="1.1" opacity="0.63"/><circle cx="366" cy="56" r="0.7" opacity="0.42"/><circle cx="358" cy="239" r="1.5" opacity="0.39"/><circle cx="462" cy="159" r="0.7" opacity="0.63"/><circle cx="452" cy="67" r="0.7" opacity="0.65"/><circle cx="509" cy="68" r="1.1" opacity="0.59"/><circle cx="504" cy="183" r="1.1" opacity="0.28"/><circle cx="439" cy="17" r="1.5" opacity="0.40"/><circle cx="320" cy="289" r="0.7" opacity="0.32"/><circle cx="413" cy="217" r="0.7" opacity="0.70"/><circle cx="239" cy="83" r="1.1" opacity="0.37"/><circle cx="626" cy="248" r="0.7" opacity="0.43"/><circle cx="415" cy="228" r="1.5" opacity="0.29"/><circle cx="694" cy="5" r="0.7" opacity="0.80"/><circle cx="89" cy="142" r="0.7" opacity="0.57"/><circle cx="763" cy="270" r="1.1" opacity="0.42"/><circle cx="479" cy="220" r="0.7" opacity="0.34"/><circle cx="180" cy="222" r="0.7" opacity="0.42"/><circle cx="505" cy="174" r="0.7" opacity="0.45"/><circle cx="796" cy="40" r="1.5" opacity="0.86"/><circle cx="30" cy="66" r="0.7" opacity="0.28"/><circle cx="94" cy="277" r="1.1" opacity="0.29"/><circle cx="40" cy="51" r="1.1" opacity="0.70"/><circle cx="321" cy="194" r="0.9" opacity="0.43"/><circle cx="156" cy="65" r="1.5" opacity="0.29"/><circle cx="375" cy="96" r="0.7" opacity="0.67"/><circle cx="504" cy="184" r="0.9" opacity="0.72"/><circle cx="481" cy="58" r="1.5" opacity="0.89"/><circle cx="593" cy="110" r="0.7" opacity="0.64"/><circle cx="282" cy="298" r="1.1" opacity="0.45"/><circle cx="219" cy="279" r="1.1" opacity="0.78"/><circle cx="29" cy="252" r="0.7" opacity="0.68"/><circle cx="185" cy="98" r="0.7" opacity="0.66"/><circle cx="178" cy="277" r="0.7" opacity="0.76"/><circle cx="196" cy="132" r="0.7" opacity="0.36"/><circle cx="503" cy="275" r="1.5" opacity="0.52"/><circle cx="553" cy="41" r="1.5" opacity="0.59"/><circle cx="359" cy="100" r="0.9" opacity="0.59"/><circle cx="650" cy="103" r="0.7" opacity="0.79"/><circle cx="46" cy="138" r="0.9" opacity="0.80"/><circle cx="439" cy="243" r="0.7" opacity="0.70"/><circle cx="717" cy="278" r="0.7" opacity="0.70"/><circle cx="418" cy="260" r="0.7" opacity="0.81"/><circle cx="638" cy="232" r="1.5" opacity="0.42"/><circle cx="691" cy="292" r="0.9" opacity="0.84"/><circle cx="465" cy="202" r="1.5" opacity="0.46"/><circle cx="498" cy="71" r="1.5" opacity="0.87"/><circle cx="409" cy="80" r="0.7" opacity="0.71"/><circle cx="405" cy="114" r="0.7" opacity="0.83"/><circle cx="101" cy="45" r="0.9" opacity="0.68"/><circle cx="494" cy="207" r="0.9" opacity="0.66"/><circle cx="531" cy="251" r="0.7" opacity="0.34"/><circle cx="565" cy="15" r="1.1" opacity="0.35"/><circle cx="502" cy="228" r="0.7" opacity="0.85"/><circle cx="134" cy="148" r="0.9" opacity="0.45"/><circle cx="503" cy="201" r="0.9" opacity="0.89"/><circle cx="414" cy="202" r="0.7" opacity="0.77"/><path d="M208 150 296 104 372 138 470 82 566 122" fill="none" stroke="#CDB4F6" stroke-opacity=".5" stroke-width="1.2"/><circle cx="208" cy="150" r="2.6" fill="#FFE9F2"/><circle cx="296" cy="104" r="2.6" fill="#FFE9F2"/><circle cx="372" cy="138" r="2.6" fill="#FFE9F2"/><circle cx="470" cy="82" r="2.6" fill="#FFE9F2"/><circle cx="566" cy="122" r="2.6" fill="#FFE9F2"/></svg><a class="mark" href="./"><svg viewBox="0 0 780.13 330.96" role="img" aria-label="Lore"><path fill="currentColor" fill-rule="evenodd" d="M85.51 0.33C66.33 2.48 49.78 11.61 39.11 25.96C34.06 32.73 31.91 37.31 31.71 41.71C31.53 45.61 33.06 47.63 36.41 47.88C39.23 48.11 41.41 46.93 46.31 42.53C50.08 39.16 53.03 36.93 55.31 35.83C64.36 31.41 70.18 36.21 69.13 47.23C68.63 52.38 67.71 56.11 63.26 70.46C61.66 75.61 57.43 89.23 53.88 100.71C36.31 157.56 31.81 172.06 25.33 192.96C21.48 205.41 15.41 225.03 11.83 236.58C2.23 267.61 1.88 268.96 0.46 278.21C-0.19 282.63 -0.14 291.28 0.56 294.48C2.96 305.18 9.71 310.96 22.13 312.88C26.08 313.51 35.78 313.48 40.88 312.86C64.48 309.98 86.26 297.08 95.83 280.38C101.96 269.68 101.81 262.36 95.51 261.58C92.68 261.21 90.18 262.61 86.26 266.66C80.06 273.08 74.93 276.38 68.41 278.13C63.21 279.53 59.01 278.88 56.61 276.28C53.18 272.58 53.11 266.38 56.26 254.06C57.01 251.13 65.93 221.88 72.56 200.58C74.48 194.41 93.06 134.26 93.88 131.58C94.13 130.76 98.41 116.91 103.38 100.83C108.36 84.73 112.86 70.18 113.38 68.46C113.91 66.73 115.31 62.23 116.46 58.46C120.26 46.11 121.21 42.21 122.13 35.01C124.43 17.26 119.11 5.93 106.51 1.83C101.46 0.18 92.56 -0.44 85.51 0.33ZM234.88 106.36C234.26 106.41 232.18 106.56 230.26 106.71C216.78 107.76 203.03 111.53 190.26 117.68C155.63 134.38 131.03 167.78 122.76 209.33C119.76 224.38 119.36 239.81 121.66 252.08C127.71 284.56 150.16 306.13 183.88 311.83C196.11 313.88 211.33 313.93 223.51 311.93C280.13 302.66 321.66 254.08 325.88 192.26C329.16 144.03 300.86 110.93 252.76 106.71C249.68 106.43 236.91 106.18 234.88 106.36ZM244.38 126.46C271.73 129.31 279.56 162.78 265.73 218.03C257.41 251.33 243.68 275.08 226.11 286.61C219.18 291.16 212.03 293.46 204.81 293.46C181.03 293.46 170.21 271.78 174.63 233.11C177.08 211.63 183.06 188.71 190.76 171.08C203.91 140.96 223.88 124.33 244.38 126.46ZM406.51 106.76C385.11 108.43 364.58 121.31 354.51 139.31C350.13 147.16 350.46 153.28 355.38 154.46C358.41 155.18 360.96 153.91 366.71 148.76C371.61 144.36 374.51 142.46 377.88 141.43C382.98 139.88 386.43 141.31 388.33 145.76C389.28 147.96 389.31 153.66 388.43 157.71C387.33 162.63 386.53 165.11 367.86 220.96C355.08 259.23 348.91 278.06 348.28 280.71C343.48 300.71 347.58 310.68 361.63 313.11C364.63 313.63 376.91 313.48 382.13 312.86C403.61 310.33 415.33 302.21 413.91 290.86C413.51 287.81 412.73 286.28 409.66 282.46C408.28 280.73 406.81 278.68 406.41 277.88C402.61 270.41 405.83 253.91 417.83 219.83C433.16 176.23 453.66 145.58 471.81 139.11C484.33 134.66 490.61 143.23 486.16 158.63C484.51 164.28 484.26 169.46 485.46 172.56C488.03 179.11 493.28 182.06 502.51 182.06C510.58 182.06 517.08 179.51 522.91 174.01C531.01 166.41 535.03 156.28 535.56 142.33C536.43 118.88 521.61 104.73 498.21 106.66C476.23 108.46 452.28 126.51 434.83 154.41C431.41 159.88 430.28 161.56 429.91 161.66C429.43 161.81 429.66 160.96 431.68 154.83C435.93 141.96 437.21 135.98 437.21 128.83C437.26 112.41 427.08 105.11 406.51 106.76ZM644.26 106.73C608.66 108.96 574.63 130.06 552.11 163.83C540.71 180.91 532.86 200.93 529.66 220.96C528.31 229.46 528.03 232.88 528.03 242.33C528.03 253.36 528.58 258.41 530.78 266.78C537.26 291.66 555.36 307.31 583.01 311.93C594.48 313.86 611.21 313.86 624.88 311.93C665.53 306.23 696.51 281.78 704.93 248.76C706.11 244.16 706.13 239.28 705.01 237.23C703.48 234.46 701.26 233.33 697.76 233.51C692.81 233.76 688.58 237.58 684.43 245.56C675.96 261.91 661.81 274.11 644.88 279.66C634.73 282.98 623.31 283.83 613.88 281.96C596.31 278.43 584.53 264.36 581.53 243.33C580.53 236.36 580.31 228.41 581.08 227.48C581.48 226.98 585.23 225.66 611.38 216.76C630.01 210.41 638.31 207.56 659.51 200.21C670.21 196.51 676.81 194.26 688.76 190.21C709.63 183.13 710.96 182.66 713.78 181.08C719.13 178.08 721.68 172.63 719.56 168.83C718.63 167.21 717.38 166.51 714.56 166.08C713.06 165.86 711.78 165.53 711.26 165.21C709.46 164.08 708.11 161.06 707.63 157.08C705.76 140.91 701.08 129.93 692.36 121.21C681.11 109.98 665.86 105.38 644.26 106.73ZM646.93 126.13C655.58 129.13 661.16 138.88 662.16 152.73C662.83 162.31 661.08 180.28 659.31 181.83C659.01 182.11 655.66 183.46 651.88 184.81C648.11 186.18 642.43 188.23 639.26 189.38C616.16 197.81 610.76 199.76 587.48 208.11C582.11 210.03 582.13 210.03 582.61 206.51C587.31 172.86 606.93 139.13 627.86 128.71C634.81 125.23 641.66 124.31 646.93 126.13ZM780.13 290.83C780.13 312.99 762.17 330.96 740.01 330.96C717.85 330.96 699.88 312.99 699.88 290.83C699.88 268.67 717.85 250.71 740.01 250.71C762.17 250.71 780.13 268.67 780.13 290.83Z"/></svg></a></div>
+<main>
+<p class="mono" id="when" hidden></p>
+<h1 id="title">You're invited to Lore</h1>
+<p class="lead" id="lead">Log and rank your nights out, and see your friends' too.</p>
+<ol id="stops" role="list" hidden></ol>
+<p class="mono" id="more" hidden></p>
+<div class="act">
+<div class="scan" id="scan" tabindex="-1" hidden><svg id="code" viewBox="0 0 10 10" role="img" aria-label="A code to scan with an iPhone" shape-rendering="crispEdges"></svg><p class="lead">Scan this with an iPhone.</p></div>
+<a class="go" id="main" href="https://apps.apple.com/app/id6844849858">Get Lore</a>
+<p class="fine" id="fine">Lore is an iPhone app.</p>
+<a class="quiet" id="open" href="#" hidden>Have Lore already? Open it</a>
+</div>
+</main>
+<script>
+(function () {
+  // The links (built in the app: docs/night-link.md. Change both ends together):
+  //   invite.html?code=<code>&t=<token>#from=<first name>&title=<title>&when=<YYYY-MM-DD>&stop=<name>   made for one person
+  //   invite.html?night=<id>&code=<code>&s=<token>#title=…&when=…&with=…&stop=<name>~<HH:MM>~<lat>,<lng>  shared with anyone
+  //   invite.html?code=<code>                                                                           a plain invite
+  // Everything after the # stays in the browser. It is whatever the link says, so it only reaches the page
+  // as plain text, and anything malformed is dropped.
+  var MAX_TEXT = 60, MAX_STOPS = 12, MAX_CODE = 300;
+  var INVITE_PAGE = "https://loreapplication.github.io/Lore/invite.html";
+  var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  function byId(id) { return document.getElementById(id); }
+  function show(id, text) { var e = byId(id); e.textContent = text; e.hidden = !text; }
+
+  function decode(raw) {
+    try { return decodeURIComponent((raw || "").replace(/\+/g, " ")); } catch (e) { return ""; }
+  }
+
+  // One line of plain text: no control or text-direction characters, at most MAX_TEXT characters.
+  function clean(value) {
+    var text = value
+      .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, "")
+      .replace(/[\u0000-\u001F\u007F-\u009F\s]+/g, " ").trim();
+    var chars = Array.from(text);
+    return chars.length > MAX_TEXT ? chars.slice(0, MAX_TEXT - 1).join("").trim() + "…" : text;
+  }
+
+  // The first word only, so a last name never shows. Nothing when it looks like a handle, an email, a
+  // phone number or a web address rather than a name.
+  function firstName(raw) {
+    var word = decode(raw).match(/[\p{L}\p{M}\p{N}\p{P}\p{S}\p{Join_Control}]+/u);
+    var name = clean(word ? word[0] : ""), plain = name.normalize("NFKC");
+    return /\p{L}/u.test(plain) && !/[\p{N}_@#:\/\\<>=]|[^.]{2}\.[^.]/u.test(plain) ? name : "";
+  }
+
+  // "2026-12-19" as a day, or null when there is no such day.
+  function readDay(text) {
+    var m = /^(20\d\d)-(\d\d)-(\d\d)$/.exec(text);
+    if (!m) return null;
+    var day = new Date(Date.UTC(+m[1], m[2] - 1, +m[3]));
+    if (day.getUTCMonth() !== m[2] - 1) return null;
+    var name = DAYS[day.getUTCDay()];
+    return { night: name + " night", label: name.slice(0, 3) + ", " + MONTHS[m[2] - 1] + " " + day.getUTCDate() };
+  }
+
+  // A stop's name. What may follow it, a time and a spot on the map, is never shown.
+  function stopName(raw) {
+    var pieces = raw.split("~");
+    if (pieces.length > 2) pieces = pieces.slice(0, -2);
+    else if (pieces.length === 2 && /^[\d:.,-]*$/.test(decode(pieces[1]))) pieces.pop();
+    return clean(decode(pieces.join("~")));
+  }
+
+  function readPreview(hash) {
+    var pairs = hash.replace(/^#/, "").split("&");
+    function all(key) {
+      return pairs.filter(function (pair) { return pair.indexOf(key + "=") === 0; })
+                  .map(function (pair) { return pair.slice(key.length + 1); });
+    }
+    return {
+      from: firstName(all("from")[0]),
+      title: clean(decode(all("title")[0])),
+      day: readDay(decode(all("when")[0])),
+      stops: all("stop").map(stopName).filter(Boolean)
+    };
+  }
+
+  // The link to scan: the same one, its preview shortened so the code stays easy to read.
+  function scannable(link, hash) {
+    var parts = hash.replace(/^#/, "").split("&").filter(function (part) { return /^(from|title|when|stop)=[\w.%~:,-]*$/.test(part); });
+    while (parts.length && (link + "#" + parts.join("&")).length > MAX_CODE) parts.pop();
+    return parts.length ? link + "#" + parts.join("&") : link;
+  }
+
+  // --- A QR code (byte mode, error correction L), as rows of true and false. After Project Nayuki's
+  // "QR Code generator" (MIT licence), cut down to what this page needs.
+  function qr(text) {
+    var ECC = [0, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26], BLOCKS = [0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4];
+    var bytes = unescape(encodeURIComponent(text)).split("").map(function (c) { return c.charCodeAt(0); });
+    function raw(v) {
+      var n = (16 * v + 128) * v + 64, a = v > 1 ? Math.floor(v / 7) + 2 : 0;
+      if (a) n -= (25 * a - 10) * a - 55;
+      return v >= 7 ? n - 36 : n;
+    }
+    var v = 1, room;
+    for (; v < ECC.length; v++) {
+      room = Math.floor(raw(v) / 8) - ECC[v] * BLOCKS[v];
+      if (4 + (v < 10 ? 8 : 16) + bytes.length * 8 <= room * 8) break;
+    }
+    if (v >= ECC.length) return null;
+
+    var bits = [];
+    function put(value, length) { for (var i = length - 1; i >= 0; i--) bits.push(value >>> i & 1); }
+    put(4, 4); put(bytes.length, v < 10 ? 8 : 16);
+    bytes.forEach(function (b) { put(b, 8); });
+    put(0, Math.min(4, room * 8 - bits.length)); put(0, (8 - bits.length % 8) % 8);
+    for (var pad = 0xEC; bits.length < room * 8; pad ^= 0xEC ^ 0x11) put(pad, 8);
+    var data = [];
+    bits.forEach(function (bit, i) { data[i >> 3] = data[i >> 3] << 1 | bit; });
+
+    function times(x, y) {
+      var z = 0;
+      for (var i = 7; i >= 0; i--) { z = z << 1 ^ (z >>> 7) * 0x11D; z ^= (y >>> i & 1) * x; }
+      return z;
+    }
+    var degree = ECC[v], divisor = [], root = 1, i, j;
+    for (i = 0; i < degree - 1; i++) divisor.push(0);
+    divisor.push(1);
+    for (i = 0; i < degree; i++) {
+      for (j = 0; j < degree; j++) divisor[j] = times(divisor[j], root) ^ (j + 1 < degree ? divisor[j + 1] : 0);
+      root = times(root, 2);
+    }
+    function remainder(block) {
+      var out = divisor.map(function () { return 0; });
+      block.forEach(function (b) {
+        var factor = b ^ out.shift();
+        out.push(0);
+        divisor.forEach(function (c, k) { out[k] ^= times(c, factor); });
+      });
+      return out;
+    }
+    var total = Math.floor(raw(v) / 8), n = BLOCKS[v], short = n - total % n, length = Math.floor(total / n), blocks = [], at = 0;
+    for (i = 0; i < n; i++) {
+      var block = data.slice(at, at + length - degree + (i < short ? 0 : 1));
+      at += block.length;
+      blocks.push({ data: block, ecc: remainder(block) });
+    }
+    var words = [];
+    for (i = 0; i <= length - degree; i++) blocks.forEach(function (b) { if (i < b.data.length) words.push(b.data[i]); });
+    for (i = 0; i < degree; i++) blocks.forEach(function (b) { words.push(b.ecc[i]); });
+
+    var size = v * 4 + 17, grid = [], fixed = [], x, y;
+    for (y = 0; y < size; y++) { grid.push([]); fixed.push([]); for (x = 0; x < size; x++) { grid[y].push(false); fixed[y].push(false); } }
+    function set(px, py, dark) { grid[py][px] = !!dark; fixed[py][px] = true; }
+    for (i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    [[3, 3], [size - 4, 3], [3, size - 4]].forEach(function (c) {
+      for (var dy = -4; dy <= 4; dy++) for (var dx = -4; dx <= 4; dx++) {
+        var d = Math.max(Math.abs(dx), Math.abs(dy)), px = c[0] + dx, py = c[1] + dy;
+        if (px >= 0 && px < size && py >= 0 && py < size) set(px, py, d !== 2 && d !== 4);
+      }
+    });
+    var spots = [];
+    if (v > 1) {
+      var count = Math.floor(v / 7) + 2, step = Math.floor((v * 8 + count * 3 + 5) / (count * 4 - 4)) * 2;
+      spots = [6];
+      for (var pos = size - 7; spots.length < count; pos -= step) spots.splice(1, 0, pos);
+    }
+    spots.forEach(function (cx, a) { spots.forEach(function (cy, b) {
+      var last = spots.length - 1;
+      if ((a === 0 && b === 0) || (a === 0 && b === last) || (a === last && b === 0)) return;
+      for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) set(cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+    }); });
+    function format(mask) {
+      var value = 1 << 3 | mask, rem = value, k;
+      for (k = 0; k < 10; k++) rem = rem << 1 ^ (rem >>> 9) * 0x537;
+      var f = (value << 10 | rem) ^ 0x5412;
+      function bit(q) { return f >>> q & 1; }
+      for (k = 0; k <= 5; k++) set(8, k, bit(k));
+      set(8, 7, bit(6)); set(8, 8, bit(7)); set(7, 8, bit(8));
+      for (k = 9; k < 15; k++) set(14 - k, 8, bit(k));
+      for (k = 0; k < 8; k++) set(size - 1 - k, 8, bit(k));
+      for (k = 8; k < 15; k++) set(8, size - 15 + k, bit(k));
+      set(8, size - 8, 1);
+    }
+    format(0);
+    if (v >= 7) {
+      var rem = v;
+      for (i = 0; i < 12; i++) rem = rem << 1 ^ (rem >>> 11) * 0x1F25;
+      for (i = 0; i < 18; i++) {
+        var a = size - 11 + i % 3, b = Math.floor(i / 3), on = (v << 12 | rem) >>> i & 1;
+        set(a, b, on); set(b, a, on);
+      }
+    }
+    var next = 0;
+    for (var right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (var row = 0; row < size; row++) for (j = 0; j < 2; j++) {
+        x = right - j;
+        y = (right + 1 & 2) === 0 ? size - 1 - row : row;
+        if (!fixed[y][x] && next < words.length * 8) { grid[y][x] = !!(words[next >> 3] >>> 7 - (next & 7) & 1); next++; }
+      }
+    }
+    // The checkerboard mask, always: every reader takes any of the eight.
+    for (y = 0; y < size; y++) for (x = 0; x < size; x++) if (!fixed[y][x] && (x + y) % 2 === 0) grid[y][x] = !grid[y][x];
+    return grid;
+  }
+
+  function drawCode(text) {
+    var grid = qr(text);
+    if (!grid) return false;
+    var d = "", svg = byId("code"), path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    grid.forEach(function (row, y) { row.forEach(function (dark, x) { if (dark) d += "M" + (x + 4) + " " + (y + 4) + "h1v1h-1z"; }); });
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "#000");
+    svg.setAttribute("viewBox", "0 0 " + (grid.length + 8) + " " + (grid.length + 8));
+    svg.appendChild(path);
+    return true;
+  }
+
+  // --- What this link is
+  var query = new URLSearchParams(window.location.search), hash = window.location.hash;
+  function token(name) { var raw = query.get(name) || ""; return /^[0-9a-f]{32}$/i.test(raw) ? raw.toLowerCase() : ""; }
+  var rawCode = query.get("code") || "", code = /^[A-Za-z0-9-]{1,40}$/.test(rawCode) ? rawCode.toUpperCase() : "";
+  var rawNight = query.get("night") || "";
+  var night = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(rawNight) ? rawNight.toLowerCase() : "";
+  var claim = !night && code ? token("t") : "", share = night ? token("s") : "";
+  // Only a link made for one person lets them say so. Lore checks it again.
+  var said = !!claim && query.get("was") === "1";
+
+  // The invite, with nothing about the night: what the button copies, and what Lore opens.
+  function link() {
+    if (night) return INVITE_PAGE + "?night=" + night + (code ? "&code=" + encodeURIComponent(code) : "") + (share ? "&s=" + share : "");
+    if (code) return INVITE_PAGE + "?code=" + encodeURIComponent(code) + (claim ? "&t=" + claim : "") + (said ? "&was=1" : "");
+    return INVITE_PAGE;
+  }
+  function appLink() {
+    if (night) {
+      var extra = [code && "code=" + encodeURIComponent(code), share && "s=" + share].filter(Boolean).join("&");
+      return "lore://night/" + night + (extra && "?" + extra);
+    }
+    return code ? "lore://invite/" + encodeURIComponent(code) + (claim ? "?t=" + claim : "") + (said ? "&was=1" : "") : "";
+  }
+
+  // --- The page
+  var isPhone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  var preview = claim || night ? readPreview(hash) : null;
+  // An Only me night carries the sender's name alone, and Lore can't open it for anyone else.
+  var opens = !!night || !!(preview && (preview.title || preview.day || preview.stops.length));
+  if (preview) {
+    var who = preview.from || "A friend", named = preview.title || (preview.day ? preview.day.night : "");
+    show("when", preview.day ? preview.day.label : "");
+    show("title", named || (claim ? who + " added you to a night" : "A friend's night out"));
+    show("lead", claim ? (named ? who + " added you to this night." : "") : "Were you there? You can ask to be added in Lore.");
+    preview.stops.slice(0, MAX_STOPS).forEach(function (name) {
+      var item = document.createElement("li");
+      item.textContent = name;
+      byId("stops").appendChild(item);
+    });
+    byId("stops").hidden = !preview.stops.length;
+    show("more", preview.stops.length > MAX_STOPS ? "+" + (preview.stops.length - MAX_STOPS) + " more" : "");
+    if (named) document.title = named + " · Lore";
+  }
+
+  function words() {
+    byId("main").textContent = claim && !said ? "I was there" : isPhone ? "Get Lore" : "Show a code to scan";
+    byId("fine").textContent = !isPhone ? "Lore is an iPhone app."
+      : opens ? "Gets Lore, then opens this night. Tap Allow Paste if your iPhone asks."
+      : code ? "Your friend's invite comes with you. Tap Allow Paste if your iPhone asks." : "Lore is an iPhone app.";
+    var app = appLink();
+    byId("open").href = app || "#";
+    byId("open").hidden = !app || !isPhone;
+    byId("open").textContent = opens ? "Have Lore already? Open this night" : "Have Lore already? Open it";
+  }
+  words();
+
+  byId("main").addEventListener("click", function (event) {
+    if (claim && !said) {
+      said = true;
+      // Kept in the address too, for coming back to this page.
+      if (window.history && window.history.replaceState) window.history.replaceState(null, "", "?" + link().split("?")[1] + hash);
+    }
+    if (!isPhone) {
+      if (!byId("scan").hidden || drawCode(scannable(link(), hash))) {
+        event.preventDefault();
+        byId("scan").hidden = false;
+        byId("main").hidden = true;
+        byId("scan").focus();
+      }
+      return;
+    }
+    // Copied, so it survives installing Lore: on its first launch Lore reads a copied invite.
+    if (code && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link()).catch(function () {});
+    words();
+  });
+
+  // A plain invite tries the app straight away on an iPhone. Not a night: that page is there to be read, and
+  // Safari answers a lore:// link it can't open with an error over it.
+  if (isPhone && code && !preview) setTimeout(function () { window.location.href = appLink(); }, 300);
+})();
+</script></body></html>

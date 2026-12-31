@@ -18,6 +18,12 @@ public struct InviteLink: Equatable {
     public let nightId: String?
     /// The share token (`s`) of a night's own share link: its holder can ask to be added.
     public let shareToken: String?
+    /// They tapped "I was there" on the web page already (`was=1`), so Lore doesn't ask again. Only ever
+    /// skips a question: the claim token still decides who is on the night.
+    public let saidThere: Bool
+
+    /// The query name of `saidThere`. Versions before 1.1 ignore it.
+    public static let saidThereParam = "was"
 
     public static let host = "loreapplication.github.io"
     public static let pagePath = "/Lore/invite.html"
@@ -26,11 +32,20 @@ public struct InviteLink: Equatable {
     static let pagePaths: Set<String> = [pagePath, "/Lore/invite"]
 
     /// Anything that isn't a valid code, token or night id is dropped (nil), never kept half-read.
-    public init(code: String?, claimToken: String?, nightId: String?, shareToken: String? = nil) {
+    public init(code: String?, claimToken: String?, nightId: String?, shareToken: String? = nil, saidThere: Bool = false) {
         self.code = code.flatMap(Self.normalizedCode)
         self.claimToken = claimToken.flatMap(Invite.normalizedClaimToken)
         self.nightId = nightId.flatMap { UUID(uuidString: $0)?.uuidString.lowercased() }
         self.shareToken = shareToken.flatMap(Invite.normalizedClaimToken)
+        self.saidThere = saidThere && self.claimToken != nil
+    }
+
+    /// Whether a link carries "I was there": the invite page's address, or `lore://invite/CODE?t=…&was=1`.
+    /// Never without a claim token, which only someone tagged has.
+    public static func saidThere(from url: URL) -> Bool {
+        guard Invite.claimToken(from: url) != nil else { return false }
+        return URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first(where: { $0.name.lowercased() == saidThereParam })?.value == "1"
     }
 
     /// Nothing to act on: the page opened with no code, token or night.
@@ -59,7 +74,7 @@ public struct InviteLink: Equatable {
             items.first(where: { $0.name.lowercased() == name })?.value
         }
         return InviteLink(code: first("code"), claimToken: first("t"), nightId: first("night"),
-                          shareToken: first(NightShareLink.tokenParam))
+                          shareToken: first(NightShareLink.tokenParam), saidThere: first(saidThereParam) == "1")
     }
 
     /// Characters a link in a sentence is often wrapped in or followed by.
@@ -93,6 +108,7 @@ public struct InviteLink: Equatable {
         if let code { items.append(URLQueryItem(name: "code", value: code)) }
         if let claimToken { items.append(URLQueryItem(name: "t", value: claimToken)) }
         if let shareToken { items.append(URLQueryItem(name: NightShareLink.tokenParam, value: shareToken)) }
+        if saidThere { items.append(URLQueryItem(name: Self.saidThereParam, value: "1")) }
         comps.queryItems = items.isEmpty ? nil : items
         return comps.url ?? URL(string: Invite.baseURL)!
     }
@@ -108,6 +124,7 @@ public struct DeferredInvite {
     public static let codeKey = "lore.deferredInvite.code"
     public static let tokenKey = "lore.deferredInvite.token"
     public static let savedKey = "lore.deferredInvite.savedAt"
+    public static let saidThereKey = "lore.deferredInvite.saidThere"
     /// How long a found invite is kept. Claim tokens last longer on the server (30 days), and
     /// `PendingClaimStore` keeps those for as long; this only decides how long sign-up is prefilled.
     public static let keepFor: TimeInterval = 7 * 24 * 60 * 60
@@ -144,6 +161,7 @@ public struct DeferredInvite {
         } else {
             defaults.removeObject(forKey: Self.tokenKey)
         }
+        defaults.set(link.saidThere, forKey: Self.saidThereKey)
         defaults.set(now.timeIntervalSince1970, forKey: Self.savedKey)
     }
 
@@ -157,7 +175,8 @@ public struct DeferredInvite {
             clear()
             return nil
         }
-        let link = InviteLink(code: code, claimToken: defaults.string(forKey: Self.tokenKey), nightId: nil)
+        let link = InviteLink(code: code, claimToken: defaults.string(forKey: Self.tokenKey), nightId: nil,
+                              saidThere: defaults.bool(forKey: Self.saidThereKey))
         guard link.code != nil else { clear(); return nil }
         return link
     }
@@ -173,6 +192,7 @@ public struct DeferredInvite {
         defaults.removeObject(forKey: Self.codeKey)
         defaults.removeObject(forKey: Self.tokenKey)
         defaults.removeObject(forKey: Self.savedKey)
+        defaults.removeObject(forKey: Self.saidThereKey)
     }
 }
 

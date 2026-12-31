@@ -30,7 +30,7 @@ public enum ListShelfKind: String, CaseIterable, Identifiable, Hashable, Sendabl
     public var title: String { "Top \(plural)" }
 
     /// What an empty shelf says: an invitation, never a failure.
-    public var emptyLine: String { "Log a few \(plural) and your top 10 shows up here." }
+    public var emptyLine: String { "Rank a few \(plural) and your top 10 shows up here." }
 }
 
 /// One place on a shelf.
@@ -591,6 +591,10 @@ public enum ListsPage {
 // MARK: - Saved
 
 public enum ListsSaved {
+    /// Whether Lists has the row: something is saved, or was imported and waits in Review, or the saved
+    /// places couldn't be read.
+    public static func isShown(rows: Int, failed: Bool, inReview: Int) -> Bool { rows > 0 || failed || inReview > 0 }
+
     /// The Want to try row's count ("18"), or nil when there are none or it isn't known yet:
     /// no "0" sitting there like a to-do.
     public static func wantToTryCount(_ openCount: Int?) -> String? {

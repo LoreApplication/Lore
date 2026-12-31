@@ -722,8 +722,6 @@ struct FlyingFace: View {
 struct LNFaceOffCard: View {
     let card: RankCardModel
     var tag: String? = nil
-    /// "#2": where the place came in, over its photo, once that's settled.
-    var rank: String? = nil
     var won = false
     var lost = false
     /// Accessibility sizes, where the cards are stacked.
@@ -747,18 +745,6 @@ struct LNFaceOffCard: View {
                             .padding(10)
                     }
                 }
-                .overlay {
-                    if let rank {
-                        ZStack {
-                            Color.black.opacity(0.5)
-                            Text(rank).lnSerif(54).foregroundStyle(LN.gradient)
-                                .lineLimit(1).minimumScaleFactor(0.4)
-                                .padding(.horizontal, 12)
-                        }
-                        .transition(.opacity)
-                    }
-                }
-                .clipped()
             VStack(alignment: .leading, spacing: 4) {
                 Text(card.title).lnSerif(19).foregroundColor(LN.text)
                     // Night cards side by side keep two lines for the title, so both stop
@@ -1627,6 +1613,8 @@ struct AddStopSheet: View {
     /// middle of the gap.
     var between: NightGap? = nil
     let onDone: () -> Void
+    /// The one stop a tap on a nearby place adds, however many taps land before the sheet is gone.
+    @State private var newStopId = IDGen.next()
     @State private var middle: [DraftPlaceCandidate] = []
     @State private var before: [DraftPlaceCandidate] = []
     @State private var after: [DraftPlaceCandidate] = []
@@ -1690,10 +1678,17 @@ struct AddStopSheet: View {
     }
 
     private func add(_ p: DraftPlaceCandidate, at minutes: Int) {
+        guard Self.add(p, at: minutes, as: newStopId, to: &stops) else { return }
         LNHaptics.selection()
-        stops.append(StopDraft(tmpId: IDGen.next(), name: p.name, category: p.category, area: p.area,
-                               pending: false, timeMinutes: minutes, latitude: p.latitude, longitude: p.longitude))
         onDone()
+    }
+
+    /// False when the stop is there already: a second tap adds nothing.
+    static func add(_ p: DraftPlaceCandidate, at minutes: Int, as id: String, to stops: inout [StopDraft]) -> Bool {
+        guard !stops.contains(where: { $0.tmpId == id }) else { return false }
+        stops.append(StopDraft(tmpId: id, name: p.name, category: p.category, area: p.area,
+                               pending: false, timeMinutes: minutes, latitude: p.latitude, longitude: p.longitude))
+        return true
     }
 
     private func loadNearby() async {
@@ -1852,12 +1847,12 @@ struct LogNightShotScreen: View {
     /// of your own stops still on it.
     static let steps = ["sun", "stars", "first", "stops", "evening", "earlier", "drag", "time", "time-drag", "left", "left-add", "named", "guess", "add", "nophotos", "photos", "photos-added",
                         "photos-empty", "photos-off", "gut", "gut-guess",
-                        "showdown", "faceoff", "faceoff-plain", "landed", "night", "reveal", "reveal-good", "reveal-meh", "reveal-first", "reveal-many", "reveal-reduce",
+                        "showdown", "faceoff", "faceoff-plain", "landed", "landed-many", "night", "reveal", "reveal-good", "reveal-meh", "reveal-first", "reveal-many", "reveal-reduce",
                         "end"]
     /// Dark (the mockup's default) for every step, and light for the four the mockup shows light,
     /// the photo places and a stop's time.
     static let screens: [String] = steps.map { "lognight-\($0)-dark" }
-        + ["first", "stops", "drag", "time", "time-drag", "left", "left-add", "photos", "gut", "reveal", "end"].map { "lognight-\($0)" }
+        + ["first", "stops", "drag", "time", "time-drag", "left", "left-add", "photos", "gut", "landed", "reveal", "end"].map { "lognight-\($0)" }
 
     let name: String
     @State private var person = ""
@@ -1928,17 +1923,8 @@ struct LogNightShotScreen: View {
             photosShot(FixtureNightDraftSources())
         case "photos-off":
             photosShot(FixtureNightDraftSources(photoAccess: .denied))
-        case "gut", "gut-guess", "showdown", "faceoff", "faceoff-plain", "night":
+        case "gut", "gut-guess", "showdown", "faceoff", "faceoff-plain", "landed", "landed-many", "night":
             RankShot(step: step)
-        case "landed":
-            // The answer that settled a place: its rank on its card, before it slides off.
-            RankCompareView(newCard: RankCardModel(title: "Employees Only", sub: "Tonight · Drinks", category: .drinks,
-                                                   image: Self.photo("neon"), url: nil),
-                            oppCard: RankCardModel(title: "Attaboy", sub: "Your #2 · Nov 20", category: .drinks, image: nil, url: nil),
-                            chip: nil, question: RankFunCopy.compareQuestion, nightChip: nil, canUndo: false,
-                            landing: { _ in "#2" }, initialWinnerIsRight: false,
-                            onPick: { _ in }, onSkip: {}, onTooTough: {}, onUndo: {})
-                .padding(.top, 60)
         case "reveal": reveal(Self.result(.loved, position: 2))
         case "reveal-good": reveal(Self.result(.fine, position: 6))
         case "reveal-meh": reveal(Self.result(.meh, position: 11))
@@ -2103,9 +2089,13 @@ struct LogNightShotScreen: View {
         var body: some View {
             RankFunFlowView(session: session, onClose: {}, loadsPhotos: false,
                             guesses: step == "gut-guess"
-                                ? [LogNightShotScreen.smallsId(session): LogNightShotScreen.stops[2].guessAlternatives] : [:])
+                                ? [LogNightShotScreen.smallsId(session): LogNightShotScreen.stops[2].guessAlternatives] : [:],
+                            heldAnswer: step.hasPrefix("landed") ? LogNightShotScreen.settles : nil)
         }
     }
+
+    /// The answer the landed shots stop on.
+    static let settles = LogRanker.Answer.choose(newIsBetter: false)
 
     static func session(_ step: String) -> RankSession {
         var f = flow(named: true)
@@ -2122,6 +2112,10 @@ struct LogNightShotScreen: View {
         case "faceoff", "faceoff-plain":
             s.logGut(.loved); s.logGut(.loved); s.logGut(.loved)
             s.answerCompare(newIsBetter: true)
+        case "landed", "landed-many":
+            let places = step == "landed" ? 1 : 2
+            s.logGut(.loved); s.logGut(places == 1 ? .fine : .meh); s.logGut(.loved)
+            for _ in 0..<20 where (s.ranker?.landings(after: settles).count ?? places) != places { s.answer(settles) }
         case "night":
             answer(s) {
                 if case .night? = s.ranker?.step { return true }

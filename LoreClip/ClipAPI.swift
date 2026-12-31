@@ -9,6 +9,8 @@ import LoreCore
 /// - A new account: `redeem_invite` with the owner's invite code when the link has one, then the
 ///   profile row, as the app's sign-up does. Sign-up is open: the code credits that friend, it is
 ///   never a gate.
+/// - `claim_pending_night_tag` and `ask_to_join_night`: the app's own claim and ask, for the clip with
+///   one button (`LaunchFlags.inviteIsTheNight`).
 /// - `clip_add_take`: the claim rule, then the take (supabase/migrations/20261220150001_app_clip.sql).
 protocol ClipServer {
     func night(for link: ClipLink) async throws -> ClipNight?
@@ -17,6 +19,10 @@ protocol ClipServer {
     func makeProfile(_ session: ClipSession, inviteCode: String?, displayName: String?, usernameBase: String) async throws -> String
     func addTake(_ session: ClipSession, night: String, gut: ClipGut, favoriteStop: String?, claimToken: String?,
                  shareToken: String?, ask: Bool) async throws -> ClipTakeResult
+    /// The personal link's spot, claimed on its own: they're on the night before they say how it was.
+    func claim(_ session: ClipSession, token: String) async throws -> ClipTakeResult
+    /// One ask, from the owner's own share link.
+    func ask(_ session: ClipSession, shareToken: String) async throws -> ClipTakeResult
     func signOut(_ session: ClipSession) async
 }
 
@@ -147,6 +153,20 @@ struct ClipAPI: ClipServer {
         let (data, status) = try await request("/rest/v1/rpc/clip_add_take", body: body, bearer: session.accessToken)
         guard (200..<300).contains(status) else { throw ClipAPIError.offline }
         return ClipTakeResult.parse(data)
+    }
+
+    func claim(_ session: ClipSession, token: String) async throws -> ClipTakeResult {
+        try await status(of: "/rest/v1/rpc/claim_pending_night_tag", body: ["token": token], session: session)
+    }
+
+    func ask(_ session: ClipSession, shareToken: String) async throws -> ClipTakeResult {
+        try await status(of: "/rest/v1/rpc/ask_to_join_night", body: ["p_token": shareToken], session: session)
+    }
+
+    private func status(of path: String, body: [String: String], session: ClipSession) async throws -> ClipTakeResult {
+        let (data, status) = try await request(path, body: body, bearer: session.accessToken)
+        guard (200..<300).contains(status) else { throw ClipAPIError.offline }
+        return ClipInvite.status(data)
     }
 
     func signOut(_ session: ClipSession) async {

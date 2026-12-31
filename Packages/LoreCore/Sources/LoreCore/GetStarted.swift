@@ -48,7 +48,7 @@ public func getStartedSteps(nights: Int, rankedNights: Int, following: Int?, unl
     return [
         GetStartedStep(kind: .account, title: "Make your account", detail: nil,
                        done: true, progress: nil, target: nil),
-        GetStartedStep(kind: .firstNight, title: "Log your first night", detail: "It becomes your #1",
+        GetStartedStep(kind: .firstNight, title: "Add your first night", detail: "It becomes your #1",
                        done: nights >= 1, progress: nil, target: nil),
         GetStartedStep(kind: .follow, title: "Follow \(followGoal) friends", detail: nil,
                        done: (following ?? 0) >= followGoal,

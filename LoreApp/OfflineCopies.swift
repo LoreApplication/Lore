@@ -41,9 +41,15 @@ enum OfflineCopies {
     /// (`AppModel.isShowingSavedLibrary`).
     static func startEmptyLibrary(owner: String) { save(SavedLibrary(emptyDatabase()), .library, owner: owner) }
 
-    /// Log out, account switch, delete account.
-    static func clear() {
+    /// Log out, account switch, delete account. Photos still on their way to friends' nights wait for
+    /// their own account to sign in again, unless it was deleted.
+    static func clear(deleted: Bool = false, owner: String? = nil) {
         lock.withLock { left = [] }
+        if !deleted {
+            SavedFriendPhoto.setAside()
+        } else if let owner {
+            SavedFriendPhoto.forgetAside(owner: owner)
+        }
         store?.clear()
         photos?.clear()
         PhotoLoader.forgetAll()
@@ -83,6 +89,12 @@ enum OfflineCopies {
         PhotoLoader.forgetAll()
         for id in people { photos?.removePerson(id, account: owner) }
         PhotoLoader.forgetAll()
+    }
+
+    /// A night of yours that was deleted: the next offline opening doesn't bring its card back.
+    static func drop(night id: String) {
+        guard let owner = SupabaseAPI.shared.userId, let store else { return }
+        store.change(SavedFeed.self, Name.feed.rawValue, for: owner) { $0.leaveOut(night: id) }
     }
 
     /// Followed again.
@@ -156,6 +168,10 @@ struct SavedFeed: Codable {
         nights.removeAll { isGone($0.ownerId) }
         for i in nights.indices { nights[i].leaveOutPeople(isGone) }
         followedIds.removeAll { isGone($0) }
+    }
+
+    mutating func leaveOut(night id: String) {
+        nights.removeAll { $0.id == id.lowercased() }
     }
 
     static func load() -> SavedFeed? {
@@ -278,7 +294,8 @@ struct SavedNightPhotos: Codable {
 }
 
 /// A photo you added to a friend's night, from the tap until it's there (`FriendNightPhotos`). As it is
-/// sent: resized, with nothing about where it was taken. A file each. Like every copy, it goes at log out.
+/// sent: resized, with nothing about where it was taken. A file each. At log out they are set aside: nothing
+/// shows or sends them until the same account signs in here again (`bringBack`).
 struct SavedFriendPhoto: Codable {
     let id: String
     let nightId: String
@@ -307,6 +324,30 @@ struct SavedFriendPhoto: Codable {
         guard let owner else { return }
         OfflineCopies.store?.remove(prefix + id, for: owner)
     }
+
+    // MARK: Signed out
+
+    /// Beside the copies, so clearing those leaves it.
+    private static var aside: SavedCopies? {
+        OfflineCopies.store.map {
+            SavedCopies(root: $0.root.deletingLastPathComponent()
+                .appendingPathComponent($0.root.lastPathComponent + "Aside", isDirectory: true))
+        }
+    }
+
+    static func setAside() {
+        guard let aside else { return }
+        OfflineCopies.store?.move(startingWith: prefix, to: aside)
+    }
+
+    /// The account signed in again: its own go back with its copies. True when there were any.
+    static func bringBack(owner: String?) -> Bool {
+        guard let owner, let store = OfflineCopies.store, SupabaseAPI.shared.isLoggedIn, isStillSignedIn(as: owner) else { return false }
+        return aside?.move(startingWith: prefix, for: owner, to: store) ?? false
+    }
+
+    /// The account was deleted.
+    static func forgetAside(owner: String) { aside?.removeAll(for: owner) }
 }
 
 // MARK: - Whether there's a connection

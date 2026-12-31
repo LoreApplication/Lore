@@ -49,7 +49,7 @@ final class FriendProfileTests: XCTestCase {
     func testNoNightsYetOffersToLogOne() {
         let s = TogetherSummary(friendFirstName: "Dana", phase: .ready, nights: 0, mutualFirstNames: ["Kemi", "Jess"])
         XCTAssertEqual(s.title, "You both go out with Kemi and Jess")
-        XCTAssertEqual(s.caption, "Log a night with Dana")
+        XCTAssertEqual(s.caption, "Add a night with Dana")
         XCTAssertEqual(s.tap, .logNight)
         XCTAssertEqual(TogetherSummary(friendFirstName: "Dana", phase: .ready, nights: 0).title, "No nights together yet")
     }

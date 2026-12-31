@@ -137,7 +137,7 @@ final class LaunchAuditWave3AppTests: XCTestCase {
         model.fetch = { [weak model] in
             asks.value += 1
             if asks.value == 1 {
-                await model?.upsert(added)
+                model?.upsert(added)
                 return [old]
             }
             return [added, old]

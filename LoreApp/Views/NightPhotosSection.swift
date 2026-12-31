@@ -1469,7 +1469,7 @@ private struct AddedPhotoBar: View {
     @StateObject private var deletion = NightPhotoDeletion(send: {
         try await SupabaseAPI.shared.removePhotoFromFriendsNight($1, nightId: $0)
         // It may have made it without this phone hearing so: it isn't added again.
-        await FriendNightPhotos.shared.removed($1)
+        FriendNightPhotos.shared.removed($1)
     })
     @State private var confirming = false
 

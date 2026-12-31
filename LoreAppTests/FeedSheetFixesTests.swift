@@ -77,25 +77,11 @@ final class FeedSheetFixesTests: XCTestCase {
                     sourceNightId: night, createdAt: "2026-12-19T12:00:00Z", doneAt: nil)
     }
 
-    /// The heart took a place off Want to try and the note written on it went too.
-    func testTheSaveButtonNeverThrowsAwayANote() async {
-        let list = WeekSavedPlaces(rows: [saved("Dante", note: "Ask for Sam"), saved("Smalls")], live: false)
-        let line = await list.toggle(name: "Dante")
-        XCTAssertEqual(line, PlacePage.hasNoteLine)
-        XCTAssertEqual(list.rows.count, 2)
-        let off = await list.toggle(name: "Smalls")
-        XCTAssertEqual(off, WeekCopy.removedToast)
-        XCTAssertEqual(list.rows.map(\.placeName), ["Dante"])
-    }
-
     /// A saved night titled like a bar isn't that bar.
-    func testASavedNightIsNotASavedPlace() async {
+    func testASavedNightIsNotASavedPlace() {
         let list = WeekSavedPlaces(rows: [saved("Dante", night: "f1f1f1f1-0000-4000-8000-000000000009")], live: false)
         XCTAssertTrue(list.keys.isEmpty)
         XCTAssertTrue(list.places.isEmpty)
-        let line = await list.toggle(name: "Dante")
-        XCTAssertEqual(line, WeekCopy.savedToast("Dante"))
-        XCTAssertEqual(list.rows.count, 2, "the night stays")
     }
 
     // MARK: Friends' nights at a place

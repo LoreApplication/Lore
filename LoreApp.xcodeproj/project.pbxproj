@@ -57,6 +57,7 @@
 		4E5945000000000000000001 /* NewYearsEveViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E5945000000000000000002 /* NewYearsEveViews.swift */; };
 		4E5945000000000000000003 /* NewYearsPackViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E5945000000000000000004 /* NewYearsPackViews.swift */; };
 		5449391F82330B39319FE7EA /* NYEPackOpening.swift in Sources */ = {isa = PBXBuildFile; fileRef = C42AFFDF4774CA4B2A22B050 /* NYEPackOpening.swift */; };
+		544F97F008B7538D04726A49 /* NYEEmblem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0806F139ECBFC33E2DAD321 /* NYEEmblem.swift */; };
 		7C0C4FE473C5EFC834CE2E64 /* WeeklyRecapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35FD468A40BD89211F27FC56 /* WeeklyRecapView.swift */; };
 		5A746ABD509501083A18E91E /* ProfileV2Screenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */; };
 		5E1F00000000000000000A03 /* ProfileShelfScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */; };
@@ -79,6 +80,7 @@
 		CB2D20022FF7504400395BE1 /* FirstRunStepsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D20012FF7504400395BE1 /* FirstRunStepsView.swift */; };
 		CB2DA1022FF7504400395BE1 /* FirstRunFollowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2DA1012FF7504400395BE1 /* FirstRunFollowView.swift */; };
 		CB2DA2022FF7504400395BE1 /* FirstRunNightStart.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2DA2012FF7504400395BE1 /* FirstRunNightStart.swift */; };
+		CB2DA2122FF7504400395BE1 /* SimpleStartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2DA2112FF7504400395BE1 /* SimpleStartView.swift */; };
 		CB24D7022FF7504400395BE1 /* NightTrackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB24D7012FF7504400395BE1 /* NightTrackView.swift */; };
 		10C24CA20000000000000002 /* LogNightCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10C24CA20000000000000001 /* LogNightCardView.swift */; };
 		CB2D24F22FF7504400395BE1 /* FollowersList.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D24F12FF7504400395BE1 /* FollowersList.swift */; };
@@ -135,6 +137,7 @@
 		CB2D30042FF7504400395BE1 /* PlaceShots.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D30032FF7504400395BE1 /* PlaceShots.swift */; };
 		CB1070010000000000000001 /* NightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1070020000000000000001 /* NightView.swift */; };
 		AB5E0B1000000000000000B1 /* AddedNightSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB5E0B1000000000000000B2 /* AddedNightSheet.swift */; };
+		17A11E0000000000000000B1 /* InvitedNightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17A11E0000000000000000B2 /* InvitedNightView.swift */; };
 		5A4EDA1E00000000000000B1 /* NightTakeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4EDA1E00000000000000B2 /* NightTakeViews.swift */; };
 		5A4EDA1E00000000000000D1 /* NightAddPhotosViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4EDA1E00000000000000D2 /* NightAddPhotosViews.swift */; };
 		5A4EDA1E00000000000000E1 /* SidePhotosViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4EDA1E00000000000000E2 /* SidePhotosViews.swift */; };
@@ -201,6 +204,7 @@
 		3EE4A0010000000000000003 /* WeekRhythmShots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EE4A0020000000000000003 /* WeekRhythmShots.swift */; };
 		5A7E0001000000000000A001 /* WhatsNewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E0002000000000000A001 /* WhatsNewView.swift */; };
 		4F1C9A2E6B7D4E0C8A3B5D24 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4F1C9A2E6B7D4E0C8A3B5D22 /* LoreCore */; };
+		4D7A00000000000000000002 /* Hydra in Frameworks */ = {isa = PBXBuildFile; productRef = 4D7A00000000000000000001 /* Hydra */; };
 		4F1C9A2E6B7D4E0C8A3B5D25 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4F1C9A2E6B7D4E0C8A3B5D23 /* LoreCore */; };
 		FACE11F7000000000000B001 /* FaceliftTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A001 /* FaceliftTheme.swift */; };
 		FACE11F7000000000000B002 /* FaceliftHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A002 /* FaceliftHaptics.swift */; };
@@ -343,6 +347,7 @@
 		4E5945000000000000000002 /* NewYearsEveViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewYearsEveViews.swift; sourceTree = "<group>"; };
 		4E5945000000000000000004 /* NewYearsPackViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewYearsPackViews.swift; sourceTree = "<group>"; };
 		C42AFFDF4774CA4B2A22B050 /* NYEPackOpening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NYEPackOpening.swift; sourceTree = "<group>"; };
+		A0806F139ECBFC33E2DAD321 /* NYEEmblem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NYEEmblem.swift; sourceTree = "<group>"; };
 		35FD468A40BD89211F27FC56 /* WeeklyRecapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyRecapView.swift; sourceTree = "<group>"; };
 		16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileV2Screenshots.swift; sourceTree = "<group>"; };
 		5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelfScreenshots.swift; sourceTree = "<group>"; };
@@ -365,6 +370,7 @@
 		CB2D20012FF7504400395BE1 /* FirstRunStepsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunStepsView.swift; sourceTree = "<group>"; };
 		CB2DA1012FF7504400395BE1 /* FirstRunFollowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunFollowView.swift; sourceTree = "<group>"; };
 		CB2DA2012FF7504400395BE1 /* FirstRunNightStart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunNightStart.swift; sourceTree = "<group>"; };
+		CB2DA2112FF7504400395BE1 /* SimpleStartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimpleStartView.swift; sourceTree = "<group>"; };
 		CB24D7012FF7504400395BE1 /* NightTrackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightTrackView.swift; sourceTree = "<group>"; };
 		10C24CA20000000000000001 /* LogNightCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogNightCardView.swift; sourceTree = "<group>"; };
 		CB2D24F12FF7504400395BE1 /* FollowersList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowersList.swift; sourceTree = "<group>"; };
@@ -421,6 +427,7 @@
 		CB2D30032FF7504400395BE1 /* PlaceShots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceShots.swift; sourceTree = "<group>"; };
 		CB1070020000000000000001 /* NightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightView.swift; sourceTree = "<group>"; };
 		AB5E0B1000000000000000B2 /* AddedNightSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddedNightSheet.swift; sourceTree = "<group>"; };
+		17A11E0000000000000000B2 /* InvitedNightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvitedNightView.swift; sourceTree = "<group>"; };
 		5A4EDA1E00000000000000B2 /* NightTakeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightTakeViews.swift; sourceTree = "<group>"; };
 		5A4EDA1E00000000000000D2 /* NightAddPhotosViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightAddPhotosViews.swift; sourceTree = "<group>"; };
 		5A4EDA1E00000000000000E2 /* SidePhotosViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidePhotosViews.swift; sourceTree = "<group>"; };
@@ -592,6 +599,7 @@
 			files = (
 				CD2E67E52FF1DA47004A59CE /* MapKit.framework in Frameworks */,
 				4F1C9A2E6B7D4E0C8A3B5D24 /* LoreCore in Frameworks */,
+				4D7A00000000000000000002 /* Hydra in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -671,6 +679,7 @@
 				4E5945000000000000000002 /* NewYearsEveViews.swift */,
 				4E5945000000000000000004 /* NewYearsPackViews.swift */,
 				C42AFFDF4774CA4B2A22B050 /* NYEPackOpening.swift */,
+				A0806F139ECBFC33E2DAD321 /* NYEEmblem.swift */,
 				35FD468A40BD89211F27FC56 /* WeeklyRecapView.swift */,
 				16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */,
 				5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */,
@@ -696,6 +705,7 @@
 				CB2D20012FF7504400395BE1 /* FirstRunStepsView.swift */,
 				CB2DA1012FF7504400395BE1 /* FirstRunFollowView.swift */,
 				CB2DA2012FF7504400395BE1 /* FirstRunNightStart.swift */,
+				CB2DA2112FF7504400395BE1 /* SimpleStartView.swift */,
 				CB24D7012FF7504400395BE1 /* NightTrackView.swift */,
 				10C24CA20000000000000001 /* LogNightCardView.swift */,
 				CB2D24F12FF7504400395BE1 /* FollowersList.swift */,
@@ -745,6 +755,7 @@
 				CB2D30032FF7504400395BE1 /* PlaceShots.swift */,
 				CB1070020000000000000001 /* NightView.swift */,
 				AB5E0B1000000000000000B2 /* AddedNightSheet.swift */,
+				17A11E0000000000000000B2 /* InvitedNightView.swift */,
 				5A4EDA1E00000000000000B2 /* NightTakeViews.swift */,
 				5A4EDA1E00000000000000D2 /* NightAddPhotosViews.swift */,
 				5A4EDA1E00000000000000E2 /* SidePhotosViews.swift */,
@@ -949,6 +960,7 @@
 			name = LoreApp;
 			packageProductDependencies = (
 				4F1C9A2E6B7D4E0C8A3B5D22 /* LoreCore */,
+				4D7A00000000000000000001 /* Hydra */,
 			);
 			productName = LoreApp;
 			productReference = E42A1AE622D145AE9290B833 /* LoreApp.app */;
@@ -1204,6 +1216,7 @@
 				4E5945000000000000000001 /* NewYearsEveViews.swift in Sources */,
 				4E5945000000000000000003 /* NewYearsPackViews.swift in Sources */,
 				5449391F82330B39319FE7EA /* NYEPackOpening.swift in Sources */,
+				544F97F008B7538D04726A49 /* NYEEmblem.swift in Sources */,
 				7C0C4FE473C5EFC834CE2E64 /* WeeklyRecapView.swift in Sources */,
 				5A746ABD509501083A18E91E /* ProfileV2Screenshots.swift in Sources */,
 				5E1F00000000000000000A03 /* ProfileShelfScreenshots.swift in Sources */,
@@ -1226,6 +1239,7 @@
 				CB2D20022FF7504400395BE1 /* FirstRunStepsView.swift in Sources */,
 				CB2DA1022FF7504400395BE1 /* FirstRunFollowView.swift in Sources */,
 				CB2DA2022FF7504400395BE1 /* FirstRunNightStart.swift in Sources */,
+				CB2DA2122FF7504400395BE1 /* SimpleStartView.swift in Sources */,
 				CB24D7022FF7504400395BE1 /* NightTrackView.swift in Sources */,
 				10C24CA20000000000000002 /* LogNightCardView.swift in Sources */,
 				CB2D24F22FF7504400395BE1 /* FollowersList.swift in Sources */,
@@ -1282,6 +1296,7 @@
 				CB2D30042FF7504400395BE1 /* PlaceShots.swift in Sources */,
 				CB1070010000000000000001 /* NightView.swift in Sources */,
 				AB5E0B1000000000000000B1 /* AddedNightSheet.swift in Sources */,
+				17A11E0000000000000000B1 /* InvitedNightView.swift in Sources */,
 				5A4EDA1E00000000000000B1 /* NightTakeViews.swift in Sources */,
 				5A4EDA1E00000000000000D1 /* NightAddPhotosViews.swift in Sources */,
 				5A4EDA1E00000000000000E1 /* SidePhotosViews.swift in Sources */,
@@ -1426,7 +1441,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.1;
@@ -1443,7 +1458,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.1;
@@ -1518,7 +1533,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = LoreApp/LoreApp.entitlements;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 6;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreApp/Info.plist;
@@ -1553,7 +1568,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = LoreApp/LoreApp.entitlements;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 6;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreApp/Info.plist;
@@ -1637,7 +1652,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.1;
@@ -1655,7 +1670,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.1;
@@ -1675,7 +1690,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = LoreClip/LoreClip.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 6;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreClip/Info.plist;
@@ -1705,7 +1720,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = LoreClip/LoreClip.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 6;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreClip/Info.plist;
@@ -1733,7 +1748,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreShare/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
@@ -1759,7 +1774,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = LoreWidget/LoreWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
@@ -1784,7 +1799,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreShare/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
@@ -1810,7 +1825,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = LoreWidget/LoreWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
@@ -1925,6 +1940,10 @@
 		31D6E7000000000000000007 /* LoreCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LoreCore;
+		};
+		4D7A00000000000000000001 /* Hydra */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Hydra;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

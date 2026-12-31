@@ -66,10 +66,10 @@ public struct PlanJoinNotice: Equatable, Sendable {
         let about = plan.isEmpty ? "" : plan + ". "
         switch status {
         case "joined":
-            self.init(title: "You're on the plan", message: about + "Whoever sent it confirms who came when they log the night.",
+            self.init(title: "You're on the plan", message: about + "Whoever sent it confirms who came when they add the night.",
                       canLeave: true)
         case "already":
-            self.init(title: "You're already on this plan", message: about + "Whoever sent it confirms who came when they log the night.",
+            self.init(title: "You're already on this plan", message: about + "Whoever sent it confirms who came when they add the night.",
                       canLeave: true)
         default:
             if let planTitle {

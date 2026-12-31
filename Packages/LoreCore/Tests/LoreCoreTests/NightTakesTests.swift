@@ -62,10 +62,10 @@ final class NightTakesTests: XCTestCase {
     }
 
     func testWhoIsWaiting() {
-        XCTAssertEqual(NightTakes.waiting(["Sam", "Ava"]), "Sam and Ava ranked this night. Add your take to see theirs.")
-        XCTAssertEqual(NightTakes.waiting(["Sam"]), "Sam ranked this night. Add your take to see theirs.")
+        XCTAssertEqual(NightTakes.waiting(["Sam", "Ava"]), "Sam and Ava ranked this night. Say how it was to see theirs.")
+        XCTAssertEqual(NightTakes.waiting(["Sam"]), "Sam ranked this night. Say how it was to see theirs.")
         XCTAssertEqual(NightTakes.waiting(["Sam", "Ava", "Jo", "Mia"]),
-                       "Sam, Ava and 2 others ranked this night. Add your take to see theirs.")
+                       "Sam, Ava and 2 others ranked this night. Say how it was to see theirs.")
         XCTAssertNil(NightTakes.waiting([]))
     }
 

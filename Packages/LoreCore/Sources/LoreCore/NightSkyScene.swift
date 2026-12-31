@@ -63,7 +63,7 @@ public struct NightSkySlot: Equatable {
     }
 }
 
-public struct NightSkyPoint: Equatable {
+public struct NightSkyPoint: Equatable, Sendable {
     public var x: Double
     public var y: Double
 

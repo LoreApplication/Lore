@@ -66,7 +66,7 @@ struct YearInReviewView: View {
                     } else {
                         VStack(spacing: 8) {
                             ScreenStateMark(screen: .nights)
-                            Text("No nights logged in \(String(year)) yet. Log one and it'll show up here.")
+                            Text("No nights in \(String(year)) yet. Add one and it'll show up here.")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                                 .multilineTextAlignment(.center)
                         }

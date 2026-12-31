@@ -162,7 +162,23 @@ final class WhoSearchTests: XCTestCase {
 
     private func text(_ title: String, photos: Int? = nil, route: String? = nil, holdsSpot: Bool = true,
                       from sender: String? = "Noah") -> String {
-        nightInviteMessage(senderName: sender, nightTitle: title, photos: photos, route: route, link: link, holdsSpot: holdsSpot)
+        nightInviteMessage(senderName: sender, nightTitle: title, photos: photos, route: route, link: link, holdsSpot: holdsSpot,
+                           oneButton: false)
+    }
+
+    /// `LaunchFlags.inviteIsTheNight`: one line in your own words, then the link.
+    func testTheTextIsOneLineAndTheLink() {
+        func one(_ title: String, holdsSpot: Bool = true) -> String {
+            nightInviteMessage(senderName: "Sam", nightTitle: title, photos: 12, route: "Dante → Smalls", link: link,
+                               holdsSpot: holdsSpot, oneButton: true)
+        }
+        XCTAssertEqual(one("WV Holiday Bar Crawl"),
+                       "I put WV Holiday Bar Crawl on Lore. You were there, so it's yours too.\n\(link)")
+        XCTAssertEqual(one("sam_k's Saturday night"), "I put Saturday night on Lore. You were there, so it's yours too.\n\(link)")
+        XCTAssertEqual(one("Your night night"), one(""))
+        XCTAssertEqual(one(" "), "I put a night on Lore. You were there, so it's yours too.\n\(link)")
+        XCTAssertEqual(one("Smalls", holdsSpot: false), "I put Smalls on Lore. You were there.\n\(link)",
+                       "without a spot it isn't said to be theirs")
     }
 
     func testTheTextLeadsWithTheNight() {

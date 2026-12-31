@@ -255,7 +255,7 @@ struct NightAskCard: View {
                 Button(action: onAsk) {
                     HStack(spacing: 8) {
                         if busy { ProgressView().progressViewStyle(RouteProgressStyle(inTint: true)).tint(Facelift.Colors.ink) }
-                        Text(NightAskRules.wasThere)
+                        Text(NightAskRules.askButton(owner: ownerName))
                     }
                     .font(.system(size: 17, weight: .bold))
                     .foregroundColor(Facelift.Colors.ink)
@@ -316,7 +316,7 @@ struct WasThereAsk: View {
                 Text(settled).ln(16, .semibold).foregroundColor(LN.text)
                     .fixedSize(horizontal: false, vertical: true)
             } else if offered {
-                LNButton(title: NightAskRules.wasThere, disabled: busy, glow: false) { Task { await tapped() } }
+                LNButton(title: NightAskRules.askButton(owner: owner), disabled: busy, glow: false) { Task { await tapped() } }
                     .accessibilityHint(NightAskRules.askTitle(owner: owner))
                     .accessibilityIdentifier("night.wasThere")
                 Text(failure ?? NightAskRules.askNote(owner: owner)).ln(14).foregroundColor(LN.text2)

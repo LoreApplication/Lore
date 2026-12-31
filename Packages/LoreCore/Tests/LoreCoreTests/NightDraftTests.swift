@@ -166,6 +166,18 @@ final class NightDraftTests: XCTestCase {
                                                    debriefShownNight: "2026-12-11"), night)
     }
 
+    /// Regression: ranking the morning's draft wiped a night half typed for the same date.
+    func testThePromptLeavesANightHalfTypedAlone() {
+        func prompt(typed: String?) -> String? {
+            NightDraftRules.promptNight(now: at(13, 10), calendar: calendar, loggedNightDates: [],
+                                        debriefShownNight: nil, typedNight: typed)
+        }
+        XCTAssertNil(prompt(typed: night))
+        XCTAssertEqual(prompt(typed: "2026-12-05"), night, "another night's isn't in the way")
+        // The feed still asks, and its card opens the typed one.
+        XCTAssertEqual(NightDraftRules.lastNightToLog(now: at(13, 10), calendar: calendar, loggedNightDates: []), night)
+    }
+
     // MARK: The visit log
 
     func testArrivalThenDepartureIsOneVisit() {

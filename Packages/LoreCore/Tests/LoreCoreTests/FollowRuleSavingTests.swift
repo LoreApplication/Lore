@@ -52,7 +52,7 @@ final class FollowRuleSavingTests: XCTestCase {
     /// A new one is Lore opened again: only what's in `defaults` is left.
     private func saver() -> FollowRuleSaving {
         let server = server!
-        return FollowRuleSaving(save: { try await server.save($0) }, read: { try await server.read() },
+        return FollowRuleSaving(save: { try await server.save($0) }, read: { try server.read() },
                                 userId: { [unowned self] in self.me }, unsaved: UnsavedPrivateChoice(defaults: defaults))
     }
 

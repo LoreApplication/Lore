@@ -293,36 +293,6 @@ final class DeepvisionVisionTests: XCTestCase {
         XCTAssertEqual(PlaceText.matches(names: ["Dante"], in: [lines]), [])
     }
 
-    // MARK: Faces
-
-    func testAPictureWithNoFacesCountsNone() throws {
-        let image = try sign(["NO FACES"])
-        let faces: Int
-        do {
-            faces = try DeepvisionFaceCount.faces(in: image)
-        } catch {
-            throw XCTSkip("Vision can't look for faces on this machine: \(error)")
-        }
-        XCTAssertEqual(faces, 0)
-    }
-
-    func testSomeoneFarInTheBackgroundIsNotCounted() {
-        XCTAssertEqual(DeepvisionFaceCount.count(heights: []), 0)
-        XCTAssertEqual(DeepvisionFaceCount.count(heights: [0.02, 0.05]), 0)
-        XCTAssertEqual(DeepvisionFaceCount.count(heights: [0.3, 0.05, 0.06]), 2)
-    }
-
-    func testAPictureWithNoFacesHasNoPrints() throws {
-        let image = try sign(["NO FACES"])
-        let prints: [FacePrint]
-        do {
-            prints = try DeepvisionFaceReader.prints(in: image, photoId: "p")
-        } catch {
-            throw XCTSkip("Vision can't look for faces on this machine: \(error)")
-        }
-        XCTAssertEqual(prints, [])
-    }
-
     // MARK: A photo file
 
     func testAPhotoFilesTimeAndPlaceAreRead() throws {

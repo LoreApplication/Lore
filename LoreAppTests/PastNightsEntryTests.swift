@@ -19,14 +19,14 @@ final class PastNightsEntryTests: XCTestCase {
     }
 
     /// The profile redesign (#191) has no empty Nights list: a new account sees the empty #1
-    /// frame instead, so "Add past nights" sits under its "Log last night →".
+    /// frame instead, so "Add past nights" sits under its "Add a night".
     func testAnEmptyNightsOffersPastNightsUnderLogLastNight() throws {
         var logged = 0, past = 0
         let nights = ScrollView {
             HeroPlaceholder(kind: .own, onAction: { logged += 1 }, onAddPastNights: { past += 1 })
         }
         try withElements(nights) { elements in
-            let log = try XCTUnwrap(button("Log last night →", in: elements), "\(elements.compactMap(\.accessibilityLabel))")
+            let log = try XCTUnwrap(button("Add a night", in: elements), "\(elements.compactMap(\.accessibilityLabel))")
             let add = try XCTUnwrap(button("Add past nights", in: elements), "\(elements.compactMap(\.accessibilityLabel))")
             XCTAssertGreaterThanOrEqual(add.accessibilityFrame.minY, log.accessibilityFrame.maxY, "the main button comes first")
             XCTAssertGreaterThanOrEqual(add.accessibilityFrame.height, 44)

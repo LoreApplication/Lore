@@ -95,6 +95,8 @@ extension FlowState {
     init(rankingTaggedNight post: FeedPost) {
         self.init()
         phase = "rank"
+        nightOnly = LaunchFlags.inviteIsTheNight
+        nightTake = nightOnly ? post.knownTake : nil
         title = post.title
         person = post.who == "someone" ? "" : post.who
         date = post.nightDate.map { String($0.prefix(10)) } ?? todayLabel()
@@ -106,6 +108,24 @@ extension FlowState {
         }
         taggedFromNightId = post.nightId
         taggedFrom = post
+    }
+
+    /// Ranking a friend's night, with any extra stops from a night of yours that date merged in
+    /// by time. Used when ranking is the fallback and you already logged more stops.
+    init(rankingTaggedNight post: FeedPost, merging mine: [SharedNightJoinStop]) {
+        self.init(rankingTaggedNight: post)
+        guard !mine.isEmpty else { return }
+        let creator = stops.map {
+            SharedNightJoinStop(name: $0.name, timeMinutes: $0.timeMinutes, category: $0.category.rawValue,
+                                area: $0.area, latitude: $0.latitude, longitude: $0.longitude, subtype: $0.subtype)
+        }
+        let merged = SharedNightJoin.merged(creator: creator, invitee: mine)
+        stops = merged.enumerated().map { i, s in
+            StopDraft(tmpId: IDGen.next(), name: s.name, category: Category(rawValue: s.category ?? "") ?? .other,
+                      highlight: false, subtype: s.subtype, area: s.area,
+                      timeMinutes: s.timeMinutes ?? defaultStopTime(i),
+                      latitude: s.latitude, longitude: s.longitude)
+        }
     }
 }
 

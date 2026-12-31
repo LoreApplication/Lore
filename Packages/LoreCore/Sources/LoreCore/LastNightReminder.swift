@@ -20,7 +20,7 @@ public let lastNightReminderLateHour = 13
 /// What the reminder says. First run shows the same words before iOS asks.
 public enum LastNightReminderCopy {
     public static let title = "Out last night?"
-    public static let body = "Log it while it's fresh."
+    public static let body = "Add it while it's fresh."
 }
 
 /// When to remind someone who leaves the app at `now` to log last night, or nil when

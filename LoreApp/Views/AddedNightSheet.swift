@@ -37,8 +37,20 @@ struct AddedNight: Identifiable, Equatable {
     /// "Noah, Ben and Jake": everyone on the night the viewer may see, without the viewer.
     let people: String?
     let stops: [LinkedNight.Stop]
-    /// The photos the night's owner added.
+    /// The photos the night's owner added. With one button (`InvitedNightView`), everyone's.
     let photoURLs: [String]
+    /// Everyone on it the viewer may see, the owner first.
+    var faces: [Face] = []
+    /// "Sam, Ava and you".
+    var peopleWithYou: String?
+    /// "How was the night?", answered in the App Clip.
+    var knownTake: Bucket?
+
+    struct Face: Equatable {
+        let id: String
+        let name: String
+        var photoURL: String?
+    }
 
     var id: String { nightId }
 
@@ -57,6 +69,11 @@ struct AddedNight: Identifiable, Equatable {
                                                  others: everyone.others))
         stops = night.stops
         self.photoURLs = photoURLs
+        faces = ([night.owner] + night.tagged).map {
+            Face(id: $0.id, name: NightLink.shownName($0) ?? "", photoURL: $0.id == night.ownerId ? night.ownerPhotoURL : nil)
+        }
+        peopleWithYou = NightLink.list(NightLink.People(names: everyone.names.filter { $0 != "You" } + ["you"],
+                                                        others: everyone.others))
     }
 
     /// Screenshots.
@@ -71,6 +88,8 @@ struct AddedNight: Identifiable, Equatable {
         self.people = people
         self.stops = stops
         self.photoURLs = photoURLs
+        faces = [Face(id: ownerId, name: ownerName)]
+        peopleWithYou = people
     }
 
     /// "Noah added you to a night"
@@ -97,7 +116,7 @@ struct AddedNight: Identifiable, Equatable {
     /// The night as a feed card, for "Rank it too".
     var rankPost: FeedPost {
         let who = ownerUsername ?? "someone"
-        return FeedPost(id: nightId, who: who, initials: String(who.prefix(1)).uppercased(), when: "",
+        var post = FeedPost(id: nightId, who: who, initials: String(who.prefix(1)).uppercased(), when: "",
                         dateLabel: formatNightDate(date), title: title, person: "", score: 0,
                         stops: stops.map {
                             // Someone's place stays one on your copy: saved as a venue, it would be public.
@@ -107,6 +126,10 @@ struct AddedNight: Identifiable, Equatable {
                                      latitude: $0.latitude, longitude: $0.longitude)
                         },
                         rankContext: "", comments: 0, ownerId: ownerId, nightDate: date, nightId: nightId)
+        post.knownTake = knownTake
+        // For the top of the pages that rank it.
+        if LaunchFlags.inviteIsTheNight { post.photoURLs = photoURLs }
+        return post
     }
 }
 
@@ -114,11 +137,28 @@ struct AddedNight: Identifiable, Equatable {
 enum AddYoursRoute: Equatable {
     /// Edit night, on the viewer's copy.
     case edit(copyId: String)
+    /// A night of yours that date already: the friend's stops go on it.
+    case addToExisting
+    /// The old join left a short copy: merge onto your night and open that.
+    case repair(nightId: String)
     /// "Rank it too", which makes the copy.
     case rankIt
 
     static func route(nightId: String, knownCopy: String?) -> AddYoursRoute {
-        knownCopy.map { .edit(copyId: $0) } ?? .rankIt
+        route(nightId: nightId, knownCopy: knownCopy, ownNightId: nil)
+    }
+
+    /// `ownNightId`: your night on the friend's date, when you logged one of your own.
+    static func route(nightId: String, knownCopy: String?, ownNightId: String?,
+                      copyStops: [SharedNightJoinStop] = [],
+                      ownStops: [SharedNightJoinStop] = []) -> AddYoursRoute {
+        switch SharedNightJoin.route(knownCopy: knownCopy, ownNightId: ownNightId,
+                                     copyStops: copyStops, ownStops: ownStops) {
+        case .editCopy(let copyId): return .edit(copyId: copyId)
+        case .addToExisting: return .addToExisting
+        case .repairOwnNight(let nightId): return .repair(nightId: nightId)
+        case .rankCopy: return .rankIt
+        }
     }
 }
 
@@ -209,12 +249,18 @@ enum AddedNightTrigger {
 enum AddedNightLoader {
     static func load(nightId: String, viewerId: String? = SupabaseAPI.shared.userId,
                      fetch: (String) async throws -> LinkedNight? = { try await SupabaseAPI.shared.fetchLinkedNight(id: $0) },
-                     photos: (String, String) async throws -> [String] = {
-                         try await SupabaseAPI.shared.fetchOwnerNightPhotos(nightId: $0, ownerId: $1)
-                     }) async -> AddedNight? {
+                     photos: (String, String) async throws -> [String] = { try await livePhotos(nightId: $0, ownerId: $1) }) async -> AddedNight? {
         guard let night = try? await fetch(nightId) else { return nil }
         let urls = (try? await photos(night.id, night.ownerId)) ?? []
         return AddedNight(night: night, viewerId: viewerId, photoURLs: urls)
+    }
+
+    /// Everyone's you may see, as on the night's page, cover first. Its owner's alone when that can't be read.
+    static func livePhotos(nightId: String, ownerId: String) async throws -> [String] {
+        if LaunchFlags.inviteIsTheNight, let night = try? await SupabaseAPI.shared.fetchFeedNight(id: nightId) {
+            return night.toFeedPost().photosCoverFirst
+        }
+        return try await SupabaseAPI.shared.fetchOwnerNightPhotos(nightId: nightId, ownerId: ownerId)
     }
 }
 
@@ -234,6 +280,12 @@ final class AddedNightPresenter: ObservableObject {
     var fetchTaggedNights: () async throws -> [TaggedNightRow] = { try await SupabaseAPI.shared.fetchTaggedNightRows() }
     /// The night on screen is last night's, opened as the morning's one prompt.
     @Published private(set) var lastNightId: String?
+
+    /// "I was there" was said on the web page or in the App Clip: this night goes on to "How was the night?"
+    /// with nothing asked first (`SaidThereStore`).
+    @Published private(set) var straightOn: AddedNight?
+    var saidThere = SaidThereStore()
+    var hasCopy: (String) -> Bool = { RankedCopies.copy(of: $0) != nil }
 
     private var working = false
     /// A claimed night is loading, or waits for its turn on screen.
@@ -291,7 +343,36 @@ final class AddedNightPresenter: ObservableObject {
             fallbackNotice = notice
             return
         }
+        if await goesStraightOn(night) { return }
         await present(night, userId: userId())
+    }
+
+    /// The night the App Clip put them on, opening in the app for the first time. False: open it as usual.
+    func openSaid(_ nightId: String) async -> Bool {
+        guard saidThere.isFor(night: nightId) else { return false }
+        isOpening = true
+        defer { isOpening = false }
+        guard let night = await load(nightId) else { return false }
+        return await goesStraightOn(night)
+    }
+
+    /// Once, and never for a night they have their own side of already.
+    private func goesStraightOn(_ night: AddedNight, isOn: Bool = LaunchFlags.inviteIsTheNight) async -> Bool {
+        guard isOn, saidThere.isFor(night: night.nightId) else { return false }
+        guard !hasCopy(night.nightId) else {
+            saidThere.clear()
+            return false
+        }
+        var night = night
+        night.knownTake = saidThere.gut(night: night.nightId)?.bucket
+        guard await waitWhileBusy() else { return false }
+        saidThere.clear()
+        if let me = userId() {
+            store.markShown(night.nightId, userId: me)
+            store.markPresented(night.nightId, userId: me)
+        }
+        straightOn = night
+        return true
     }
 
     private func present(_ night: AddedNight, userId: String?, evenIfSeen: Bool = false) async {
@@ -451,9 +532,19 @@ private struct AddedNightModifier: ViewModifier {
                     onAddYours(night)
                 }
             }) { night in
-                AddedNightSheet(night: night, isLastNight: presenter.lastNightId == night.nightId,
-                                onAddYours: { addYours = night; presenter.shown = nil },
-                                onLater: { presenter.shown = nil })
+                let isLastNight = presenter.lastNightId == night.nightId
+                if LaunchFlags.inviteIsTheNight {
+                    InvitedNightView(night: night, kicker: isLastNight ? NightTakes.lastNightHeadline(owner: night.ownerName) : nil,
+                                     onWasThere: { addYours = night; presenter.shown = nil },
+                                     onClose: { presenter.shown = nil })
+                } else {
+                    AddedNightSheet(night: night, isLastNight: isLastNight,
+                                    onAddYours: { addYours = night; presenter.shown = nil },
+                                    onLater: { presenter.shown = nil })
+                }
+            }
+            .onChange(of: presenter.straightOn?.nightId) { _, _ in
+                if let night = presenter.straightOn { onAddYours(night) }
             }
             .alert(presenter.fallbackNotice ?? "", isPresented: Binding(
                 get: { presenter.fallbackNotice != nil },
@@ -483,6 +574,7 @@ enum AddedNightShots {
     /// `added-last-night`: the same sheet as the morning's prompt.
     static let screens: Set<String> = ["added-night", "added-night-dark", "added-night-noshots",
                                        "added-last-night", "added-last-night-dark",
+                                       "invited-night", "invited-night-dark", "invited-gut", "invited-gut-dark",
                                        "signup-first-launch", "signup-invited", "signup-invited-dark",
                                        "signup-apple", "signup-apple-dark",
                                        "signup-apple-form", "signup-apple-form-dark"]
@@ -521,6 +613,12 @@ struct AddedNightShotScreen: View {
             LoginView(auth: auth, appleSignUp: .madeUp)
         case "signup-apple-form", "signup-apple-form-dark":
             LoginView(auth: auth, appleSignUp: .madeUp, username: "maya.nights")
+        case "invited-night", "invited-night-dark":
+            InvitedNightView(night: withPhotos, onWasThere: {}, onClose: {})
+        case "invited-gut", "invited-gut-dark":
+            InvitedNightGutView(title: AddedNightShots.demo.title, date: AddedNightShots.demo.date,
+                                photoURL: withPhotos.photoURLs.first, onPick: { _ in })
+                .background(LN.bg.ignoresSafeArea())
         default:
             let night = name == "added-night-noshots" ? AddedNightShots.demo : withPhotos
             Theme.background.ignoresSafeArea()

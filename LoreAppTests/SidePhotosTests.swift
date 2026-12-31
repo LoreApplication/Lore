@@ -143,20 +143,22 @@ final class SidePhotosTests: XCTestCase {
         let finder = NightAddFinder.shared
         let already = model(Library(access: .allowed, count: 6), mine: true)
         already.start(post)
-        let asksAlready = await finder.asks(night, already)
+        let asksAlready = await finder.asks(night, already, oneButton: false)
         XCTAssertFalse(asksAlready)
 
         let offline = model(Library(access: .allowed, count: 6), mine: nil)
         offline.start(post)
-        let asksOffline = await finder.asks(night, offline)
+        let asksOffline = await finder.asks(night, offline, oneButton: false)
         XCTAssertTrue(asksOffline)
 
         // Answered on the way to "Rank it too": once, then it asks as ever.
         finder.answer(night.uppercased())
-        let straightAfter = await finder.asks(night, offline)
-        let nextTime = await finder.asks(night, offline)
+        let straightAfter = await finder.asks(night, offline, oneButton: false)
+        let nextTime = await finder.asks(night, offline, oneButton: false)
         XCTAssertFalse(straightAfter)
         XCTAssertTrue(nextTime)
+        let oneButton = await finder.asks(night, offline, oneButton: true)
+        XCTAssertFalse(oneButton, "\"I was there\" goes straight to the night: photos come later")
     }
 
     /// Added with the photo picker, then "Rank it too": the same photos were offered, picked, all over again.

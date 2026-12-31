@@ -76,8 +76,9 @@ final class FacesAskAppTests: XCTestCase {
 
     func testOneFaceKeepsThePlainQuestionAndTwoFacesGiveTheNewWords() throws {
         for faces in [1, 2] {
-            let shown = Shown()
-            try onScreen(ranked(photos: [photo()]), savedModel(), finder(Eyes(), faces: faces), shown: shown) { root in
+            let shown = Shown(), eyes = Eyes()
+            try onScreen(ranked(photos: [photo()]), savedModel(), finder(eyes, faces: faces), shown: shown) { root in
+                waitForTheLook(eyes)
                 try tap("Done", in: root)
                 let seen = labels(root)
                 XCTAssertEqual(seen.contains(FacesAsk.title), faces == 2, "face count: " + String(faces) + ", " + String(describing: seen))
@@ -201,6 +202,13 @@ final class FacesAskAppTests: XCTestCase {
         }
     }
 
+    /// Which question Done opens depends on the look, which a busy Mac can take seconds to get to.
+    private func waitForTheLook(_ eyes: Eyes) {
+        let giveUp = Date().addingTimeInterval(20)
+        while eyes.looks == 0, Date() < giveUp { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    }
+
     private func labels(_ root: UIView) -> [String] { ScreenElements.labels(ScreenElements.elements(in: root)) }
 
     private func tap(_ label: String, in root: UIView) throws {
@@ -215,6 +223,7 @@ final class FacesAskAppTests: XCTestCase {
     func testAfterRankingFacesChangeTheOneQuestionAndSkippingItEndsTheLog() throws {
         let shown = Shown(), model = savedModel(), eyes = Eyes()
         try onScreen(ranked(photos: [photo()]), model, finder(eyes, faces: 2), shown: shown) { root in
+            waitForTheLook(eyes)
             try tap("Done", in: root)
             XCTAssertTrue(labels(root).contains(FacesAsk.title), "\(labels(root))")
             XCTAssertFalse(labels(root).contains("Who was there?"), "one question, not two: \(labels(root))")
@@ -300,11 +309,58 @@ final class FacesAskAppTests: XCTestCase {
     // MARK: What leaves the phone
 
     func testLookingSendsAndKeepsNothing() async {
+        // A screen from an earlier test can still be loading its own things: wait until that's over.
+        var before = -1
+        for _ in 0..<40 where before != StubNetwork.requests.count {
+            before = StubNetwork.requests.count
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
         let defaults = Set(UserDefaults.standard.dictionaryRepresentation().keys)
         _ = await looked(ask(finder(Eyes(), faces: 4)), [photo()])
-        XCTAssertTrue(StubNetwork.requests.isEmpty, "\(StubNetwork.requests.map(\.path))")
+        XCTAssertEqual(StubNetwork.requests.count, before, "\(StubNetwork.requests.map(\.path))")
         let added = Set(UserDefaults.standard.dictionaryRepresentation().keys).subtracting(defaults)
         XCTAssertFalse(added.contains { $0.lowercased().contains("face") }, "\(added)")
+    }
+
+    /// How many faces there were ends as a yes or no: the object the screens hold has no number in it.
+    func testOnlyAYesOrNoComesOutOfALook() async {
+        let ask = ask(finder(Eyes(), faces: 4))
+        let shows = await looked(ask, [photo()])
+        XCTAssertTrue(shows)
+        let kept = Mirror(reflecting: ask).children
+        XCTAssertEqual(kept.compactMap(\.label).sorted(), ["_shows", "finder", "settle"])
+        XCTAssertFalse(kept.contains { $0.value is Int }, "\(kept.map(\.label))")
+    }
+
+    /// The same night ranked and finished with a crowd in its photos and with nobody: the same requests go out,
+    /// nothing is waiting to be told to Lore's places data, and nothing on the phone or in a request says "face".
+    func testARankedNightSendsTheSameWhateverTheCount() throws {
+        var sent: [[String]] = []
+        for faces in [0, 7] {
+            StubNetwork.start { _ in (200, "[]") }
+            let shown = Shown(), model = savedModel(), eyes = Eyes(), waiting = DeepvisionFeedbackOutbox.shared.heldCount
+            try onScreen(ranked(photos: [photo()]), model, finder(eyes, faces: faces), shown: shown) { root in
+                try tap("Done", in: root)
+                XCTAssertEqual(labels(root).contains(FacesAsk.title), faces > 0, "\(labels(root))")
+                try tap("Done", in: root)
+            }
+            XCTAssertEqual(eyes.looks, 1, "it did look")
+            XCTAssertTrue(shown.logged)
+            XCTAssertEqual(DeepvisionFeedbackOutbox.shared.heldCount, waiting)
+            let requests = StubNetwork.requests
+            for one in requests {
+                let whole = "\(one.path) \(one.query) \(String(decoding: one.body ?? Data(), as: UTF8.self))".lowercased()
+                XCTAssertFalse(whole.contains("face"), whole)
+            }
+            sent.append(Set(requests.map { "\($0.method) \($0.path)" }).sorted())
+            let saved = String(describing: model.db.evenings[night]).lowercased()
+            XCTAssertFalse(saved.contains("face"), saved)
+            for case let file as URL in FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) ?? .init()
+            where file.pathExtension == "json" {
+                XCTAssertFalse(try String(contentsOf: file, encoding: .utf8).lowercased().contains("face"), file.lastPathComponent)
+            }
+        }
+        XCTAssertEqual(sent[0], sent[1])
     }
 
     /// Tagging from it is the usual save: who was there, and never who can see the night or the account.

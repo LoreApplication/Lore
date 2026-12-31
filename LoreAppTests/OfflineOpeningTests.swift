@@ -274,6 +274,20 @@ final class OfflineOpeningTests: XCTestCase {
         for order in server.orders { XCTAssertEqual(order, [b, a]) }
     }
 
+    /// Its card was still in the kept feed, and came back the next time Lore opened offline.
+    func testADeletedNightLeavesTheKeptFeed() async {
+        useOnline([a, b])
+        let m = model()
+        m.finishLoad(MyLibrary(db: library([a, b]), rankingColumnsAvailable: true), editsAtStart: 0)
+        SavedFeed.save([night(by: me, id: a.uppercased()), night(by: me, id: b), night(by: sam)], followedIds: [sam], owner: me)
+        let line = await m.deleteNight(a)
+        await m.serverWritesDone()
+        XCTAssertNil(line)
+        XCTAssertEqual(SavedFeed.load()?.nights.map(\.ownerId), [me, sam])
+        XCTAssertEqual(SavedFeed.load()?.nights.first?.id, b)
+        XCTAssertEqual(SavedFeed.load()?.followedIds, [sam])
+    }
+
     /// Ranking copied the kept library, then the server's landed before the copy came back.
     func testALibraryThatLandsBetweenCopyingAndSavingKeepsItsOrder() async {
         useOnline([a, b, c])
@@ -370,8 +384,8 @@ final class OfflineOpeningTests: XCTestCase {
 
     // MARK: Friends' nights
 
-    private func night(by owner: String, photo: String = "one") -> SBNight {
-        SBNight(id: UUID().uuidString.lowercased(), userId: owner, title: "Dante, then Smalls", person: "Jo", date: "2026-12-20",
+    private func night(by owner: String, photo: String = "one", id: String = UUID().uuidString.lowercased()) -> SBNight {
+        SBNight(id: id, userId: owner, title: "Dante, then Smalls", person: "Jo", date: "2026-12-20",
                 score: 9, createdAt: "2026-12-21T04:00:00Z", stops: [], users: SBProfileSlim(username: "sam", avatarUrl: nil),
                 nightPhotos: [SBPhotoRow(url: "\(base)/storage/v1/object/sign/night-photos/\(owner)/n/\(photo).jpg?token=secret",
                                          stopId: nil, id: "p")],

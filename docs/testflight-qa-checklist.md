@@ -19,7 +19,7 @@ A manual pass on a real iPhone before each external TestFlight build and before 
 ## Core flows
 
 - [ ] **01 Sign up, on your own and from an invite link.**
-  - Expected: there's no invite code box. With no link, the account is created once, onboarding opens, and it follows nobody from an invite. From a friend's invite link (`…/invite.html?code=…` → **Open in Lore**), Lore opens on **Sign up**, and the new account already follows that friend.
+  - Expected: there's no invite code box. With no link, the account is created once, "Start with a night you've had" opens, and it follows nobody from an invite. From a friend's invite link (`…/invite.html?code=…` → **Open in Lore**), Lore opens on **Sign up**, and the new account already follows that friend.
   - Also try:
     - an empty username ("Choose a username.")
     - a link with a wrong code, or a deleted account's code (sign-up still works; nobody is followed)
@@ -101,7 +101,7 @@ A manual pass on a real iPhone before each external TestFlight build and before 
   - Expected: after first run, a row under the finished night asks only when someone on Lore was added to it, and iOS's prompt comes only from the row's **Continue**. B gets nothing when A logs a night (it shows in the feed). When A tags B on it, B gets "{A} tagged you in a night", and tapping it opens the night.
 - [ ] **16 Contacts and location.**
   - Expected: Find Friends → contacts → **Continue** asks for access, and shows matches or "None of your contacts are on Lore yet." Denied access shows the Settings path.
-  - First run asks for While Using only, and never for motion. On While Using without iOS having offered Always, finishing a night's last page shows "Let the next one fill itself in" once ever; its one button, **Continue**, closes the flow and shows iOS's Always prompt, then motion's. Saying no to either is fine, and location isn't asked about again for 30 days. It never appears when location is Always or off, on New Year's, or on a night that had another ask. Nothing asks at sign-in. With a visit detected, the next morning's screen ("Good morning, …") offers to log last night. Everything works with location denied.
+  - Sign-up doesn't ask for location, contacts (unless you tap **Find your friends**) or notifications. iOS asks for location While Using the first time you tap a place search, and for notifications after a page about the morning, the first time Lore is opened between 6 PM and 7 AM after sign-up. Neither asks for motion. On While Using without iOS having offered Always, finishing a night's last page shows "Let the next one fill itself in" once ever; its one button, **Continue**, closes the flow and shows iOS's Always prompt, then motion's. Saying no to either is fine, and location isn't asked about again for 30 days. It never appears when location is Always or off, on New Year's, or on a night that had another ask. Nothing asks at sign-in. With a visit detected, the next morning's screen ("Good morning, …") offers to log last night. Everything works with location denied.
 
 ## Cross-cutting checks
 

@@ -6,6 +6,7 @@ import LoreCore
 // feed and in your nights"). One card for both, fed by LoreCore's `NightBrief`:
 //
 //   the photo | the route on its map      side by side on the night's own sky
+//     (in the feed the photo has the whole width: `bigPhoto`)
 //     everyone's stars (`NightStars`) over the top of the first, once someone reacted
 //   the name                    the score
 //   who, and when
@@ -34,11 +35,16 @@ struct NightBriefCard<Footer: View>: View {
     /// Who reacted, newest first: a constellation over the top of the photo. It never changes the card's height.
     let stars: [NightReaction]
     @Binding var pick: StarPick
+    /// Your own night with no score: "Rank it" in the score's place.
+    let rankIt: RankItOnCard.Offer?
+    /// The photo fills the card's width, with no map or second photo beside it.
+    let bigPhoto: Bool
     let footer: () -> Footer
 
     init(night: NightBrief, face: NightCardFace? = nil, ownerRef: FriendRef? = nil, onOpen: (() -> Void)? = nil,
          onPhotos: (() -> Void)? = nil, takesTurns: Bool = false, stars: [NightReaction] = [],
-         pick: Binding<StarPick> = .constant(StarPick()), @ViewBuilder footer: @escaping () -> Footer) {
+         pick: Binding<StarPick> = .constant(StarPick()), rankIt: RankItOnCard.Offer? = nil,
+         bigPhoto: Bool = false, @ViewBuilder footer: @escaping () -> Footer) {
         self.night = night
         self.face = face
         self.ownerRef = ownerRef
@@ -47,6 +53,8 @@ struct NightBriefCard<Footer: View>: View {
         self.takesTurns = takesTurns
         self.stars = stars
         _pick = pick
+        self.rankIt = rankIt
+        self.bigPhoto = bigPhoto
         self.footer = footer
     }
 
@@ -81,8 +89,8 @@ struct NightBriefCard<Footer: View>: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            NightBriefTiles(night: night, onPhotos: onPhotos, takesTurns: takesTurns, stars: stars, pick: $pick)
-            NightBriefWords(night: night, face: face, ownerRef: ownerRef, onOpen: onOpen)
+            NightBriefTiles(night: night, onPhotos: onPhotos, takesTurns: takesTurns, stars: stars, bigPhoto: bigPhoto, pick: $pick)
+            NightBriefWords(night: night, face: face, ownerRef: ownerRef, onOpen: onOpen, rankIt: rankIt)
                 .padding(.horizontal, CGFloat(NightSkyV4Layout.cardWordsInset - NightSkyV4Layout.cardPrintInset))
                 .padding(.top, Theme.spaceMD)
         }
@@ -128,6 +136,7 @@ private struct NightBriefTiles: View {
     let onPhotos: (() -> Void)?
     let takesTurns: Bool
     let stars: [NightReaction]
+    let bigPhoto: Bool
     @Binding var pick: StarPick
 
     @ObservedObject private var stage = NightCardStage.shared
@@ -139,6 +148,9 @@ private struct NightBriefTiles: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.tabPageHidden) private var tabPageHidden
     @Environment(\.tabSky) private var sky
+
+    /// The photos that take turns here.
+    private var turns: [String] { bigPhoto ? night.allTurns : night.turns }
 
     private func moves(inSight: Bool) -> Bool {
         NightTurns.moves(inSight: inSight, still: MotionEnv.still, reduceMotion: reduceMotion, lowPower: lowPower,
@@ -177,7 +189,7 @@ private struct NightBriefTiles: View {
         if !stage.drawn.contains(night.id) {
             withAnimation(.easeInOut(duration: NightTurns.draw)) { stage.draw(night.id) }
         }
-        let photos = night.turns
+        let photos = turns
         guard let next = NightTurns.next(after: turn, of: photos.count), let url = URL(string: photos[next]) else { return }
         let until = Date().addingTimeInterval(NightTurns.hold)
         guard (try? await PhotoLoader.image(url)) != nil,
@@ -188,6 +200,8 @@ private struct NightBriefTiles: View {
     @ViewBuilder private var tiles: some View {
         let tiles = night.tiles
         switch tiles.first {
+        case .photo? where bigPhoto:
+            lead.frame(height: CGFloat(NightBriefLayout.bigPhotoHeight))
         case .photo?:
             HStack(spacing: CGFloat(NightBriefLayout.gap)) {
                 lead
@@ -232,7 +246,7 @@ private struct NightBriefTiles: View {
     /// there again as they fade out.
     private var lead: some View {
         ZStack {
-            ForEach(Array(night.turns.prefix(turn + 1).enumerated()), id: \.offset) { i, url in
+            ForEach(Array(turns.prefix(turn + 1).enumerated()), id: \.offset) { i, url in
                 NightBriefPhoto(url: url)
                     .zIndex(Double(i))
                     .transition(.opacity)
@@ -601,6 +615,7 @@ private struct NightBriefWords: View {
     let face: NightCardFace?
     let ownerRef: FriendRef?
     let onOpen: (() -> Void)?
+    let rankIt: RankItOnCard.Offer?
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var faceBase: CGFloat = 26
@@ -624,7 +639,14 @@ private struct NightBriefWords: View {
             : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.spaceMD))
         return row {
             name.frame(maxWidth: .infinity, alignment: .leading)
-            if let score = night.score { scoreView(score) }
+            if let score = night.score {
+                scoreView(score)
+            } else if let rankIt {
+                // Its 44 pt target is taller than the row it takes.
+                RankItOnCard(offer: rankIt)
+                    .onNightSky(shadow: false)
+                    .padding(.vertical, large ? 0 : -6)
+            }
         }
     }
 

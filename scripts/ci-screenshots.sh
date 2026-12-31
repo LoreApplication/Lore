@@ -32,11 +32,12 @@ SIZES="${SIZES:-large accessibility-extra-large}"
 # Every harness screen, in an order that works: log-reopen puts back the draft log-draft saved.
 DEFAULT_SCREENS="log-draft log-draft-dark log-reopen log-discard log-keep-editing log-discard-reopen log-empty
 log-empty-dark log-empty-close log-discard-close tap-targets tap-targets-plain who who-search who-add who-selected
-who-contacts who-match who-contact-match who-contact-match-dark who-contacts-ask who-contacts-limited edit-night-people edit-night-people-dark edit-night-faces-dark who-page-faces-dark
+who-contacts who-match who-contact-match who-contact-match-dark who-contacts-ask who-contacts-limited edit-night-people edit-night-people-dark edit-night-faces-dark edit-night-added-faces-dark edit-night-who-faces-dark who-page-faces-dark
 night-only-me night-only-me-dark edit-only-me edit-only-me-dark
 who-faster who-faster-dark who-invite-batch autodraft-card autodraft-photo-ask autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
 overlap-settings overlap-settings-failed
+overlap-join-more-stops-dark overlap-join-more-stops-added-dark
 login-failed signup-after-failed-login age-gate-signup age-gate-ask-again age-gate-confirm
 age-gate-under-18 feed-card place-callout follow-requests unfollow-confirm
 share-editor feed-card-end share-editor-end share-editor-link-end feed-card-dark place-callout-dark
@@ -82,6 +83,7 @@ feed-quiet feed-quiet-own empty-profile-nights empty-profile-gallery empty-profi
 empty-activity empty-contacts-none empty-contacts-off
 share-end share-end-dark share-end-solo share-end-faces-dark profile-v2-nights-untagged night-page-solo
 added-night added-night-dark added-night-noshots added-last-night added-last-night-dark
+invited-night invited-night-dark invited-gut invited-gut-dark
 side-photos-found side-photos-found-dark side-photos-ask side-photos-ask-dark side-photos-none side-photos-none-dark
 night-take night-take-dark night-take-in night-take-in-dark night-takes-own night-takes-own-dark
 signup-first-launch signup-invited signup-invited-dark
@@ -100,7 +102,7 @@ hof-profile hof-profile-dark hof-profile-friend hof-card hof-feed hof-feed-dark 
 ambassador-welcome ambassador-welcome-dark ambassador-own ambassador-own-dark ambassador-friend ambassador-friend-dark ambassador-private ambassador-private-dark ambassador-seals ambassador-seals-dark
 intro-stack intro-ranked intro-fold intro-faces intro-end intro-reduced
 intro-stack-dark intro-ranked-dark intro-fold-dark intro-faces-dark intro-end-dark intro-reduced-dark
-first-run-name first-run-name-dark first-run-name-photo first-run-name-photo-dark first-run-follow first-run-follow-dark first-run-follow-approved first-run-follow-approved-dark first-run-follow-unsaved first-run-follow-unsaved-dark
+simple-start-photos simple-start-photos-dark simple-start-found simple-start-found-dark simple-start-last simple-start-last-dark simple-start-place simple-start-place-dark simple-start-rank simple-start-rank-dark simple-start-card simple-start-card-dark simple-start-friends simple-start-friends-dark simple-start-notify simple-start-notify-dark first-run-name first-run-name-dark first-run-name-photo first-run-name-photo-dark first-run-follow first-run-follow-dark first-run-follow-approved first-run-follow-approved-dark first-run-follow-unsaved first-run-follow-unsaved-dark
 perm-people perm-people-later perm-people-found perm-people-all perm-people-limited
 perm-places perm-places-later perm-notify perm-notify-on perm-notify-off
 perm-people-dark perm-people-later-dark perm-people-found-dark perm-people-all-dark
@@ -109,7 +111,7 @@ perm-places-later-dark
 perm-notify-dark perm-notify-on-dark perm-notify-off-dark
 nudge-location nudge-location-off nudge-motion nudge-notifications nudge-always nudge-location-dark nudge-location-off-dark nudge-motion-dark nudge-notifications-dark nudge-always-dark
 lognight-first-dark lognight-first lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-evening-dark lognight-earlier-dark lognight-drag-dark lognight-time-dark lognight-time-drag-dark lognight-left-dark lognight-left-add-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-photos-dark lognight-photos-added-dark lognight-photos-empty-dark lognight-photos-off-dark lognight-gut-dark lognight-gut-guess-dark
-lognight-showdown-dark lognight-faceoff-dark lognight-faceoff-plain-dark lognight-landed-dark lognight-night-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-first-dark lognight-reveal-many-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-drag lognight-time lognight-time-drag lognight-left lognight-left-add lognight-photos lognight-gut lognight-reveal lognight-end
+lognight-showdown-dark lognight-faceoff-dark lognight-faceoff-plain-dark lognight-landed-dark lognight-landed-many-dark lognight-landed lognight-night-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-first-dark lognight-reveal-many-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-drag lognight-time lognight-time-drag lognight-left lognight-left-add lognight-photos lognight-gut lognight-reveal lognight-end
 rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
 rank-profile-top10 rank-board-top10 rank-board-top10-dark rank-reveal rank-reveal-dark
 rank-gut rank-showdown rank-compare rank-night rank-night-dark

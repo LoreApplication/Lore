@@ -87,6 +87,37 @@ final class LogDraftAutosaveTests: XCTestCase {
         XCTAssertEqual(s.savedDraft()?.ownerId, "user-a")
     }
 
+    /// Regression: Only me by itself wasn't kept, so the night came back shared.
+    func testOnlyMeAloneIsKept() {
+        let s = store()
+        let session = LogDraftSession(store: s)
+        var flow = open(session)
+        flow.onlyMe = true
+        session.flowChanged(flow)
+        XCTAssertEqual(session.closeAction(for: flow), .closeNow, "nothing to ask about")
+        let next = LogDraftSession(store: store())
+        XCTAssertTrue(open(next).onlyMe)
+        XCTAssertTrue(next.restored)
+        flow.onlyMe = false
+        session.flowChanged(flow)
+        XCTAssertFalse(s.hasDraft)
+    }
+
+    /// A form that opens as Only me because the typed night is still puts that night back.
+    func testANightOpenedAsOnlyMeStillPicksUpWhatWasTyped() {
+        let first = LogDraftSession(store: store())
+        var flow = open(first)
+        flow.onlyMe = true
+        flow.stops = [stop("Taco Spot")]
+        first.flowChanged(flow)
+        var again = FlowState()
+        again.date = "2026-12-10"
+        again.onlyMe = true
+        LogDraftSession(store: store()).begin(&again, prefillDate: nil)
+        XCTAssertEqual(again.stops.map(\.name), ["Taco Spot"])
+        XCTAssertTrue(again.onlyMe)
+    }
+
     func testChangingOnlyTheDateSavesTheDraft() {
         let s = store()
         let session = LogDraftSession(store: s)
@@ -584,6 +615,45 @@ final class LogDraftAutosaveTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "photo files left behind")
     }
 
+    /// Finish later on the real screen: it closes with the night and its photo kept, and the next opening
+    /// picks it up.
+    func testFinishLaterClosesTheScreenAndKeepsTheNight() {
+        var shown = true
+        var flow = FlowState()
+        flow.title = "WV Holiday Bar Crawl"
+        flow.stops = [stop("Dante")]
+        flow.stops[0].photos = [photo()]
+        let window = show(store(), prefill: flow, isPresented: Binding(get: { shown }, set: { shown = $0 }))
+        defer { close(window) }
+        tap(ScreenshotHarness.tapFinishLaterNotification)
+        XCTAssertTrue(shown, "nothing was asked yet")
+
+        tap(ScreenshotHarness.tapCloseNotification)
+        tap(ScreenshotHarness.tapFinishLaterNotification)
+        settle(1)
+        XCTAssertFalse(shown, "Finish later didn't close the screen")
+        let next = LogDraftSession(store: store())
+        let back = open(next)
+        XCTAssertTrue(next.restored)
+        XCTAssertEqual(back.title, "WV Holiday Bar Crawl")
+        XCTAssertEqual(back.stops.first?.photos.count, 1)
+    }
+
+    /// The question says what the night's opening can really do.
+    func testTheCloseQuestionSaysWhatItDoes() throws {
+        try ScreenElements.read(DiscardNightDialog(title: LogDraftRules.finishLaterTitle, message: LogDraftRules.finishLaterMessage,
+                                                   onFinishLater: {}, onDiscard: {}, onKeepEditing: {})) { elements in
+            XCTAssertNotNil(ScreenElements.button("Finish later", in: elements))
+            XCTAssertNotNil(ScreenElements.button("Discard", in: elements))
+            XCTAssertNil(ScreenElements.button("Keep editing", in: elements))
+        }
+        // Edit night, and a night this opening keeps no draft of.
+        try ScreenElements.read(DiscardNightDialog(onDiscard: {}, onKeepEditing: {})) { elements in
+            XCTAssertNil(ScreenElements.button("Finish later", in: elements))
+            XCTAssertNotNil(ScreenElements.button("Keep editing", in: elements))
+        }
+    }
+
     /// The made-up feed is for screenshots: without `-LoreShotScreen` there is none.
     func testTheScreenshotFeedIsOffInNormalRuns() {
         XCTAssertNil(ScreenshotHarness.screen)
@@ -851,6 +921,78 @@ final class LogDraftAutosaveTests: XCTestCase {
         XCTAssertFalse(s.hasDraft)
         XCTAssertFalse(LogDraftSession(store: store()).restored)
         XCTAssertEqual(open(LogDraftSession(store: store())).stops.count, 0)
+    }
+
+    // MARK: Finish later
+
+    /// Closed while a photo was still being encoded, the draft was left without it.
+    func testFinishLaterWaitsForPhotosBeingSaved() async {
+        let session = LogDraftSession(store: store(), encodesInBackground: true)
+        var flow = open(session)
+        flow.title = "Smalls"
+        flow.onlyMe = true
+        flow.person = "Leo"
+        flow.stops = [stop("Dante")]
+        flow.stops[0].photos = [photo()]
+        session.flowChanged(flow)
+        XCTAssertEqual(store().photoFiles(), [], "still being encoded")
+
+        let night = flow
+        let kept = await session.keepForLater { night }
+        XCTAssertTrue(kept)
+        let next = LogDraftSession(store: store())
+        let back = open(next)
+        XCTAssertEqual(back.stops.first?.photos.count, 1)
+        XCTAssertTrue(back.onlyMe)
+        XCTAssertEqual(back.person, "Leo")
+
+        // Nothing that lands as the sheet slides away changes it.
+        flow.title = "Later"
+        session.flowChanged(flow)
+        XCTAssertEqual(store().savedDraft()?.title, "Smalls")
+    }
+
+    /// "7 days" counts from Finish later, on a night opened again and closed as it was too.
+    func testFinishLaterStartsTheSevenDaysAgain() async {
+        let start = Date(timeIntervalSince1970: 1_800_000_000), sixDays = start.addingTimeInterval(6 * 86_400)
+        let (session, reopened, _) = reopenDraft(savedAt: start, reopenedAt: sixDays)
+        XCTAssertEqual(store().savedDraft()?.savedAt, start)
+        let kept = await session.keepForLater { reopened }
+        XCTAssertTrue(kept)
+        XCTAssertEqual(store().savedDraft()?.savedAt, sixDays)
+    }
+
+    /// It never says a night is kept when it isn't.
+    func testFinishLaterSaysWhenItCouldntSave() async throws {
+        let session = LogDraftSession(store: store())
+        var flow = open(session)
+        flow.title = "Smalls"
+        try Data("x".utf8).write(to: folder)
+        let night = flow
+        let failed = await session.keepForLater { night }
+        XCTAssertFalse(failed)
+        try FileManager.default.removeItem(at: folder)
+        let kept = await session.keepForLater { night }
+        XCTAssertTrue(kept, "it can be tried again")
+    }
+
+    /// There is one draft. A filled-in opening that leaves another night's alone can't keep its own.
+    func testFinishLaterIsOnlyOfferedWhereTheNightIsKept() {
+        let s = store()
+        let typed = LogDraftSession(store: s)
+        var friday = open(typed)
+        friday.title = "Smalls"
+        typed.flowChanged(friday)
+        XCTAssertTrue(typed.canFinishLater(friday))
+
+        let other = LogDraftSession(store: s)
+        var filled = FlowState()
+        filled.date = "2026-01-10"
+        filled.stops = [stop("Dante")]
+        other.begin(&filled, prefillDate: nil)
+        XCTAssertFalse(other.canFinishLater(filled))
+        XCTAssertEqual(other.closeAction(for: filled), .confirmDiscard, "it still asks")
+        XCTAssertFalse(LogDraftSession(store: nil).canFinishLater(friday))
     }
 
     // MARK: Only a new night

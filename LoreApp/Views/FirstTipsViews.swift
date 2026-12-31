@@ -13,6 +13,8 @@ final class FirstTipsStore: ObservableObject {
 
     /// The one tip that's up.
     @Published private(set) var showing: FirstTip?
+    /// The feed is what they're looking at (`FirstTips.feedIsInSight`).
+    @Published private(set) var feedInSight = false
 
     private let defaults: UserDefaults
     private var userId: String?
@@ -49,6 +51,8 @@ final class FirstTipsStore: ObservableObject {
         self.tab = tab
         self.covered = covered
         self.isLogging = isLogging
+        let inSight = FirstTips.feedIsInSight(tab: tab, isLogging: isLogging, covered: covered)
+        if feedInSight != inSight { feedInSight = inSight }
         if let drawn, drawn != FirstTips.place(tab: tab, isLogging: isLogging) { markSeen(drawn) }
         refresh()
     }

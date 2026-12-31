@@ -217,8 +217,9 @@ final class FriendNightPhotosTests: XCTestCase {
         store.add(picture(), to: night.uppercased())
         store.add(picture(), to: night)
         XCTAssertEqual(store.items(on: night).count, 2, "there at once")
+        let ids = store.items.map(\.id)
         await settle(store) { store.items.isEmpty }
-        XCTAssertEqual(store.landed[night]?.count, 2)
+        XCTAssertEqual(store.landed[night], ids.map { "https://x/\($0)" })
         store.taken(night)
         XCTAssertNil(store.landed[night])
     }
@@ -273,6 +274,131 @@ final class FriendNightPhotosTests: XCTestCase {
         XCTAssertEqual(NightRecapView.withLanded(own, landed: [signed(me, "a") + "2"]), own, "loaded since, signed again")
     }
 
+    /// Holds a photo's write to the phone until it's let go.
+    @MainActor
+    private final class SlowKeep {
+        var held: Set<String> = []
+        private(set) var written: Set<String> = []
+
+        func keep(_ photo: SavedFriendPhoto, _ owner: String, _ turn: Int) async {
+            for _ in 0..<500 where held.contains(photo.id) { try? await Task.sleep(for: .milliseconds(10)) }
+            photo.keep(owner: owner, turn: turn)
+            written.insert(photo.id)
+        }
+    }
+
+    /// The night shows them in the order they went up, so that is the order they were added in, however
+    /// long each takes to be kept on the phone first. Another night's don't wait for them.
+    func testTheyGoUpInTheOrderTheyWereAdded() async {
+        let slow = SlowKeep()
+        var sent: [String] = []
+        let store = FriendNightPhotos(send: { _, _, id, _ in
+            sent.append(id)
+            return "https://x/\(id)"
+        }, undo: { _, _ in }, keep: { await slow.keep($0, $1, $2) })
+        for _ in 0..<3 { store.add(picture(), to: night) }
+        store.add(picture(), to: photoId)
+        let ids = store.items(on: night).map(\.id), other = store.items(on: photoId).map(\.id)
+        slow.held = [ids[0]]
+        await settle(store) { slow.written.count == 3 && sent == other }
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(sent, other, "the night's first isn't ready, so its others wait")
+        slow.held = []
+        await settle(store) { store.items.isEmpty }
+        XCTAssertEqual(sent, other + ids)
+        XCTAssertEqual(store.landed[night], ids.map { "https://x/\($0)" })
+        XCTAssertTrue(kept.isEmpty)
+    }
+
+    /// One that can't be made ready, or written to the phone, never holds up the ones after it.
+    func testOneThatCannotBeSavedDoesNotHoldUpTheOthers() async throws {
+        // A file where the folder should be: nothing can be written.
+        try Data().write(to: folder)
+        var sent: [String] = []
+        let store = FriendNightPhotos(send: { _, _, id, _ in
+            sent.append(id)
+            return "https://x/\(id)"
+        }, undo: { _, _ in })
+        store.add(picture(), to: night)
+        store.add(UIImage(), to: night)
+        store.add(picture(), to: night)
+        let ids = store.items.map(\.id)
+        await settle(store) { sent.count == 2 && store.items.count == 1 }
+        XCTAssertTrue(kept.isEmpty, "none could be written")
+        XCTAssertEqual(sent, [ids[0], ids[2]], "sent all the same, in order")
+        XCTAssertEqual(store.items.map(\.id), [ids[1]])
+        XCTAssertEqual(store.items.map(\.problem), [.failed], "there's no photo in it to send, and it says so")
+        store.drop(night)
+        XCTAssertTrue(store.items.isEmpty)
+    }
+
+    /// Signed out while the first is being written: the next account's on the same night don't wait for it.
+    func testSignedOutWhileOneIsBeingKeptTheNextAccountsStillGo() async {
+        let slow = SlowKeep()
+        var sent: [String] = []
+        let store = FriendNightPhotos(send: { _, _, id, _ in
+            sent.append(id)
+            return "https://x/\(id)"
+        }, undo: { _, _ in }, keep: { await slow.keep($0, $1, $2) })
+        store.add(picture(), to: night)
+        let first = store.items[0].id
+        slow.held = [first]
+        store.removeAll()
+        OfflineCopies.clear()
+        session.signIn(sam)
+        store.add(picture(), to: night)
+        let theirs = store.items.map(\.id)
+        await settle(store) { store.items.isEmpty }
+        XCTAssertEqual(sent, theirs)
+        slow.held = []
+        await settle(store) { slow.written.contains(first) }
+        XCTAssertTrue(slow.written.contains(first))
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(sent, theirs)
+        XCTAssertTrue(kept.isEmpty, "nothing of the last account's is left")
+    }
+
+    /// More added while the first ones wait for a connection: the first ones still go first.
+    func testMoreAddedAfterBeingOfflineGoAfterTheFirstOnes() async {
+        var offline = true
+        var sent: [String] = []
+        let store = FriendNightPhotos(send: { _, _, id, _ in
+            if offline { throw URLError(.notConnectedToInternet) }
+            sent.append(id)
+            return "https://x/\(id)"
+        }, undo: { _, _ in })
+        store.add(picture(), to: night)
+        store.add(picture(), to: night)
+        await settle(store) { store.items.allSatisfy { $0.problem == .offline } }
+        offline = false
+        store.add(picture(), to: night)
+        let ids = store.items.map(\.id)
+        await settle(store) { store.items.isEmpty }
+        XCTAssertEqual(sent, ids)
+    }
+
+    /// Left out while it was still being written to the phone: it isn't there for the next run to send.
+    func testLeftOutWhileItIsBeingKeptItIsNotSentLater() async {
+        let slow = SlowKeep()
+        let store = FriendNightPhotos(send: { _, _, _, _ in throw URLError(.notConnectedToInternet) }, undo: { _, _ in },
+                                      keep: { await slow.keep($0, $1, $2) })
+        store.add(picture(), to: night)
+        store.add(picture(), to: night)
+        let second = store.items[1].id
+        slow.held = [second]
+        await settle(store) { store.items.allSatisfy { $0.problem == .offline } }
+        XCTAssertEqual(store.items.map(\.problem), [.offline, .offline])
+        store.drop(night)
+        XCTAssertTrue(store.items.isEmpty)
+        slow.held = []
+        await settle(store) { slow.written.contains(second) && self.kept.isEmpty }
+        XCTAssertTrue(slow.written.contains(second))
+        XCTAssertTrue(kept.isEmpty)
+        let next = FriendNightPhotos(send: { _, _, _, _ in XCTFail("it was left out"); return "" }, undo: { _, _ in })
+        await next.resume()
+        XCTAssertTrue(next.items.isEmpty)
+    }
+
     /// Offline: the rest aren't each tried in turn, and trying again sends the same photos.
     func testOfflineTheyWaitForYouToTryAgain() async {
         var offline = true
@@ -284,16 +410,15 @@ final class FriendNightPhotosTests: XCTestCase {
         }, undo: { _, _ in })
         store.add(picture(), to: night)
         store.add(picture(), to: night)
+        let ids = store.items.map(\.id)
         await settle(store) { store.items.allSatisfy { $0.problem != nil } }
         XCTAssertEqual(store.items.map(\.problem), [.offline, .offline])
-        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(sent.map(\.id), [ids[0]])
         offline = false
         store.retry(night)
         await settle(store) { store.items.isEmpty }
         XCTAssertEqual(sent.dropFirst().map(\.isRetry), [true, true])
-        // Whichever was on the phone first went first, so either order is right.
-        XCTAssertEqual(Set(sent.dropFirst().map(\.id)).count, 2)
-        XCTAssertTrue(sent.dropFirst().contains { $0.id == sent[0].id }, "the same photo again")
+        XCTAssertEqual(sent.dropFirst().map(\.id), ids, "the same photos, in the order they were added")
     }
 
     /// Left out after a try whose answer never came: it may be on the night, so it's taken off.
@@ -319,6 +444,7 @@ final class FriendNightPhotosTests: XCTestCase {
         for _ in 0..<count { store.add(picture(), to: night) }
         await settle(store) { self.kept.count == count }
         XCTAssertEqual(store.items.count, count)
+        XCTAssertEqual(kept.map(\.id), store.items.map(\.id), "in the order they were added")
         store.removeAll()
         return kept.map(\.id)
     }
@@ -342,6 +468,43 @@ final class FriendNightPhotosTests: XCTestCase {
         await FriendNightPhotos(send: { _, _, _, _ in XCTFail("sent twice"); return "" }, undo: { _, _ in }).resume()
         XCTAssertEqual(sent.count, 3)
         XCTAssertEqual(next.landed[night]?.count, 3)
+    }
+
+    /// One added while the last run's are still being read from the phone goes after them, and they keep
+    /// their order even though the phone's clock was ahead when they were added.
+    func testOneAddedAsLoreOpensGoesAfterTheLastRunsOnes() async throws {
+        let turn = try XCTUnwrap(OfflineCopies.store).turn
+        let jpeg = try XCTUnwrap(picture().uploadJPEG())
+        let ahead = Date().addingTimeInterval(3600)
+        // Named so that the order they're listed in isn't the order they were added in.
+        let ids = ["c", "a", "b"].map { "\($0)1717171-7171-4171-8171-717171717171" }
+        for (i, id) in ids.enumerated() {
+            SavedFriendPhoto(id: id, nightId: night, addedAt: ahead.addingTimeInterval(Double(i)), jpeg: jpeg)
+                .keep(owner: me, turn: turn)
+        }
+        var sent: [String] = [], offline = true
+        let next = FriendNightPhotos(send: { _, _, id, _ in
+            if offline { throw URLError(.notConnectedToInternet) }
+            sent.append(id)
+            return "https://x/\(id)"
+        }, undo: { _, _ in })
+        let reading = Task { await next.resume() }
+        await Task.yield()
+        next.add(picture(), to: night)
+        let new = next.items.last?.id
+        await reading.value
+        next.add(picture(), to: night)
+        let last = next.items.last?.id
+        let all = ids + [new, last].compactMap { $0 }
+        XCTAssertEqual(next.items.map(\.id), all)
+        await settle(next) { self.kept.count == 5 && next.items.allSatisfy { $0.problem == .offline } }
+        // `new` was added before the clock was known to be ahead, so only `last` is sure to sort after.
+        XCTAssertEqual(kept.last?.id, last)
+        offline = false
+        next.retry(night)
+        await settle(next) { next.items.isEmpty }
+        XCTAssertEqual(sent, all)
+        XCTAssertTrue(kept.isEmpty)
     }
 
     /// It's on the phone before its upload starts, as it's sent and with nothing about where it was taken.
@@ -397,6 +560,39 @@ final class FriendNightPhotosTests: XCTestCase {
         XCTAssertTrue(kept.isEmpty)
         await theirs.resume()
         XCTAssertTrue(theirs.items.isEmpty)
+    }
+
+    /// Regression: photos still waiting for a friend's night were deleted by a log out, or a refused session.
+    func testTheyWaitForTheirAccountToSignInAgain() async {
+        let ids = await closedMidWay(2)
+        OfflineCopies.clear()
+        session.signIn(sam)
+        XCTAssertFalse(SavedFriendPhoto.bringBack(owner: sam))
+        XCTAssertFalse(SavedFriendPhoto.bringBack(owner: me), "not while someone else is signed in")
+        XCTAssertTrue(SavedFriendPhoto.waiting(for: sam, except: []).isEmpty)
+        OfflineCopies.clear()
+
+        session.signIn(me)
+        XCTAssertTrue(kept.isEmpty, "set aside")
+        XCTAssertTrue(SavedFriendPhoto.bringBack(owner: me))
+        XCTAssertEqual(kept.map(\.id), ids)
+        var sent: [String] = []
+        let next = FriendNightPhotos(send: { _, _, id, _ in sent.append(id); return "https://x/\(id)" }, undo: { _, _ in })
+        await next.resume()
+        await settle(next) { next.items.isEmpty && !sent.isEmpty }
+        XCTAssertEqual(sent, ids)
+        XCTAssertTrue(kept.isEmpty)
+        XCTAssertFalse(SavedFriendPhoto.bringBack(owner: me), "once")
+    }
+
+    /// Those set aside earlier and those still on their way.
+    func testDeletingTheAccountDeletesThem() async {
+        _ = await closedMidWay(1)
+        OfflineCopies.clear()
+        _ = await closedMidWay(1)
+        OfflineCopies.clear(deleted: true, owner: me)
+        XCTAssertTrue(kept.isEmpty)
+        XCTAssertFalse(SavedFriendPhoto.bringBack(owner: me))
     }
 
     /// The account changes between the file and the row: the row isn't asked for with the next one's session.

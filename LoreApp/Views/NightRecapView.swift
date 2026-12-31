@@ -633,11 +633,15 @@ struct NightRecapView: View {
                     .padding(.top, Theme.spaceMD)
                     .background(alignment: .top) { scrollMarker(NightPageAnchor.details, barBottom: barBottom) }
             }
-            // One photo is the cover itself; the grid starts at two.
+            // One photo is the cover itself; the grid, with its own "Add yours", starts at two.
             if shownPhotos.count > (othersPhotos.isEmpty ? 1 : 0) || !adding.isEmpty {
                 photos
                     .padding(.top, Theme.spaceXL)
                     .background(alignment: .top) { scrollMarker(NightPageAnchor.photos, barBottom: barBottom) }
+            } else if onServer, !orderedStops.isEmpty, photosTried || fixture != nil {
+                addPhotosButton
+                    .padding(.horizontal, Self.textEdge - Self.cardEdge)
+                    .disabled(deleting)
             }
             if onServer {
                 commentsSection
@@ -900,6 +904,17 @@ struct NightRecapView: View {
     /// A photo for each stop's pin on the map.
     private var mapPhotos: [String: String] {
         orderedStops.reduce(into: [:]) { out, stop in out[stop.id] = stopPhoto(stop.id) }
+    }
+
+    /// Under the route's "Add a stop", and drawn like it: Edit night on its stops, which take the photos.
+    private var addPhotosButton: some View {
+        Button { FaceliftHaptics.play(.open); editing = EditNightOpen(focus: .photos) } label: {
+            Label(NightAddPhotos.addPhotos, systemImage: "photo")
+                .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.textSecondary)
+                .minTapTarget(alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("night.addPhotos")
     }
 
     /// The photos, cover first. A tap opens the pager on that photo.

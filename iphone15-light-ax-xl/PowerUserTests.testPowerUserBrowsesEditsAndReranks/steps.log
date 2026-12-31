@@ -1,0 +1,113 @@
+ 3376.1s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15-light-ax-xl
+ 3386.5s launch scenario=power args=-LoreFakeServer power -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3393.3s probe feed: 125 elements, snapshot 0.8 s
+ 3393.9s screenshot 01-feed
+ 3404.2s revealed "feed.react" Button after 2 swipes
+ 3404.2s slow: 9.1 s scrolling to "feed.react" Button
+ 3406.1s tap React Legendary on the top night
+ 3409.7s tap Legendary
+ 3428.2s scrolled the feed
+ 3428.4s probe feed-scrolled: 172 elements, snapshot 0.2 s
+ 3428.7s screenshot 02-feed-scrolled
+ 3431.5s tap tab profile
+ 3435.2s probe profile: 183 elements, snapshot 0.5 s
+ 3435.5s screenshot 03-profile
+ 3477.7s dragged from 80 to 359: it was at 138, and 60 to 774 shows
+ 3481.0s dragged from 80 to 359: it was at 138, and 60 to 774 shows
+ 3484.8s dragged from 80 to 359: it was at 138, and 60 to 774 shows
+ 3488.4s dragged from 80 to 359: it was at 138, and 60 to 774 shows
+ 3492.0s dragged from 80 to 359: it was at 138, and 60 to 774 shows
+ 3495.6s dragged from 80 to 359: it was at 138, and 60 to 774 shows
+ 3499.2s dragged from 80 to 359: it was at 138, and 60 to 774 shows
+ 3502.8s dragged from 80 to 359: it was at 138, and 60 to 774 shows
+ 3506.6s dragged from 80 to 359: it was at 138, and 60 to 774 shows
+ 3510.2s dragged from 80 to 359: it was at 138, and 60 to 774 shows
+ 3513.9s dragged from 80 to 359: it was at 138, and 60 to 774 shows
+ 3517.6s dragged from 80 to 359: it was at 138, and 60 to 774 shows
+ 3521.2s dragged from 80 to 359: it was at 138, and 60 to 774 shows
+ 3524.7s dragged from 80 to 359: it was at 138, and 60 to 774 shows
+ 3526.1s slow: 50.9 s scrolling to "Nights" Button
+ 3529.8s screenshot failure
+ 3530.0s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 18 pages" @369,94
+  1 id= "Vertical scroll bar, 18 pages" @369,94
+  9 id= "Profile photo" @24,-912
+  9 id=square.and.arrow.up "Share profile" @280,-911
+  9 id=gearshape "Settings, 2 follow requests" @334,-911
+  48 id= "Jules Moreau" @24,-864
+  48 id= "@jules" @24,-704
+  48 id= "Fake account for simulator tests." @24,-657
+  48 id= "60 nights" @24,-559
+  48 id= "60" @24,-559
+  48 id= "nights" @24,-506
+  48 id= "26 weeks in a row" @24,-460
+  48 id= "26" @24,-460
+  48 id= "weeks in a row" @24,-407
+  9 id= "Following" @24,-365
+  9 id= "Edit profile" @24,-305
+  9 id= "2026 in review, 60 nights · 16 spots so far, See it →" @23,-210
+  43 id=calendar "Calendar" @46,-186
+  48 id= "2026 in review" @38,-151
+  48 id= "60 nights · 16 spots so far" @38,-92
+  48 id= "See it →" @38,-7
+  9 id= "People" @24,51
+  9 id= "Nights" @24,106
+  48 id= "nights" @24,106
+  9 id= "Gallery" @24,160
+  48 id= "gallery" @24,160
+  48 id= "Your people" @24,233
+  9 id= "Web" @310,238
+  9 id= "Leo Park, 1 night together" @24,318
+  9 id= "Leo Park, 1 night" @24,318
+  48 id= "L" @49,354
+  48 id= "Leo Park" @100,326
+  48 id= "1 night" @100,376
+  43 id=chevron.right "Forward" @369,362
+  9 id= "Maya Chen, 1 night together" @24,421
+  9 id= "Maya Chen, 1 night" @24,421
+  48 id= "M" @45,458
+  48 id= "Maya Chen" @100,429
+  48 id= "1 night" @100,479
+  43 id=chevron.right "Forward" @369,466
+  9 id= "Ava Rossi, no nights together yet" @24,525
+  9 id= "Ava Rossi, No nights yet" @24,525
+  48 id= "A" @47,562
+  48 id= "Ava Rossi" @100,533
+  48 id= "No nights yet" @100,583
+  43 id=chevron.right "Forward" @369,570
+  9 id= "Dana Kim, no nights together yet" @24,629
+  9 id= "Dana Kim, No nights yet" @24,629
+  48 id= "D" @47,665
+  48 id= "Dana Kim" @100,637
+  48 id= "No nights yet" @100,687
+  43 id=chevron.right "Forward" @369,673
+  9 id= "Ines Duarte, no nights together yet" @24,732
+  9 id= "Ines Duarte, No nights yet" @24,732
+  48 id= "I" @53,769
+  48 id= "Ines Duarte" @100,740
+  48 id= "No nights yet" @100,790
+  43 id=chevron.right "Forward" @369,777
+  9 id= "Jordan Lee, no nights together yet" @24,836
+  9 id= "Jordan Lee, No nights yet" @24,836
+  48 id= "J" @49,873
+  48 id= "Jordan Lee" @100,844
+  48 id= "No nights yet" @100,894
+  43 id=chevron.right "Forward" @369,881
+  9 id= "Kai Tanaka, no nights together yet" @24,940
+  9 id= "Kai Tanaka, No nights yet" @24,940
+  48 id= "K" @48,976
+  48 id= "Kai Tanaka" @100,948
+  48 id= "No nights yet" @100,998
+  43 id=chevron.right "Forward" @369,984
+  9 id= "Noor Haddad, no nights together yet" @24,1043
+  9 id= "Noor Haddad, No nights yet" @24,1043
+  48 id= "N" @47,1080
+  48 id= "Noor Haddad" @100,1051
+  48 id= "No nights yet" @100,1101
+  43 id=chevron.right "Forward" @369,1088
+  9 id= "Sam Ortiz, no nights together yet" @24,1147
+  9 id= "Sam Ortiz, No nights yet" @24,1147
+  48 id= "S" @48,1184
+ 3530.0s FAILED
+ 3530.0s app_errors reported by the app: 19

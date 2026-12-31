@@ -1,0 +1,100 @@
+ 1446.4s start JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs cell=iphone15promax-light-default
+ 1457.4s launch scenario=new args=-LoreFakeServer new -settings.appearance light -LoreNewYearsNow 2027-12-31T20:00:00
+ 1465.6s tap field 
+ 1467.6s type "Casey"
+ 1470.5s tap Continue
+ 1473.5s tap field you@email.com
+ 1475.2s type "casey@fake.lore"
+ 1478.3s tap field Password
+ 1479.9s type "lorefake1"
+ 1481.5s tap Sign up
+ 1483.1s tap I'm 18 or older
+ 1487.9s probe first-run: 55 elements, snapshot 0.4 s
+ 1488.4s screenshot 01-first-run
+ 1495.3s tap a first-run step
+ 1502.3s tap a first-run step
+ 1508.9s tap a first-run step
+ 1516.1s tap a first-run step
+ 1523.4s tap a first-run step
+ 1528.5s probe after-first-run: 77 elements, snapshot 0.1 s
+ 1528.8s screenshot 02-after-first-run
+ 1558.7s FAIL: Timed out after 20 s waiting for the one thing to do next
+ 1558.8s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 1 page" @407,94
+  1 id= "Vertical scroll bar, 1 page" @407,94
+  9 id= "Profile photo" @24,80
+  48 id= "@casey" @80,94
+  9 id=square.and.arrow.up "Share profile" @318,81
+  9 id=gearshape "Settings" @372,81
+  48 id= "Casey" @24,128
+  9 id= "Following" @24,187
+  9 id= "Edit profile" @120,187
+  9 id=tip.you "Your nights and your people live here. Tap + to add a night." @24,257
+  48 id= "Your nights and your people live here. Tap + to add a night." @42,272
+  43 id=xmark "Close" @385,276
+  9 id= "People" @24,338
+  48 id= "people" @24,338
+  9 id= "Nights" @121,338
+  9 id= "Gallery" @216,338
+  48 id= "gallery" @216,338
+  48 id= "Every night you log lands here." @103,488
+  9 id= "Log a night" @24,521
+  48 id= "Log a night" @24,521
+  48 id= "Past nights in your photos" @42,633
+  48 id= "find them whenever you like" @42,653
+  9 id= "Take a look" @259,629
+  9 id=xmark "Put away past nights" @368,629
+  1 id= "Vertical scroll bar, 1 page" @407,94
+  1 id= "Vertical scroll bar, 1 page" @407,94
+  9 id=tab.feed "Feed" @13,828
+  48 id= "feed" @32,883
+  9 id=tab.explore "Explore" @97,805
+  48 id= "explore" @106,882
+  9 id=tab.lists "Lists" @276,805
+  48 id= "lists" @291,882
+  9 id=tab.profile "Profile" @360,828
+  48 id= "C" @367,830
+  48 id= "you" @382,883
+  9 id=tab.add "Log a night" @183,840
+ 1559.9s screenshot failure
+ 1560.0s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 1 page" @407,94
+  1 id= "Vertical scroll bar, 1 page" @407,94
+  9 id= "Profile photo" @24,80
+  48 id= "@casey" @80,94
+  9 id=square.and.arrow.up "Share profile" @318,81
+  9 id=gearshape "Settings" @372,81
+  48 id= "Casey" @24,128
+  9 id= "Following" @24,187
+  9 id= "Edit profile" @120,187
+  9 id=tip.you "Your nights and your people live here. Tap + to add a night." @24,257
+  48 id= "Your nights and your people live here. Tap + to add a night." @42,272
+  43 id=xmark "Close" @385,276
+  9 id= "People" @24,338
+  48 id= "people" @24,338
+  9 id= "Nights" @121,338
+  9 id= "Gallery" @216,338
+  48 id= "gallery" @216,338
+  48 id= "Every night you log lands here." @103,488
+  9 id= "Log a night" @24,521
+  48 id= "Log a night" @24,521
+  48 id= "Past nights in your photos" @42,633
+  48 id= "find them whenever you like" @42,653
+  9 id= "Take a look" @259,629
+  9 id=xmark "Put away past nights" @368,629
+  1 id= "Vertical scroll bar, 1 page" @407,94
+  1 id= "Vertical scroll bar, 1 page" @407,94
+  9 id=tab.feed "Feed" @13,828
+  48 id= "feed" @32,883
+  9 id=tab.explore "Explore" @97,805
+  48 id= "explore" @106,882
+  9 id=tab.lists "Lists" @276,805
+  48 id= "lists" @291,882
+  9 id=tab.profile "Profile" @360,828
+  48 id= "C" @360,830
+  48 id= "you" @382,883
+  9 id=tab.add "Log a night" @183,840
+ 1560.0s FAILED
+ 1560.0s app_errors reported by the app: 12

@@ -1,0 +1,104 @@
+ 1326.0s start JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs cell=se3-dark-ax-xl
+ 1338.1s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreNewYearsNow 2027-12-31T20:00:00
+ 1346.8s tap field 
+ 1349.0s type "Casey"
+ 1352.7s tap Continue
+ 1356.1s tap field you@email.com
+ 1358.2s type "casey@fake.lore"
+ 1363.6s dragged from 420 to 112: it was at 604, and 60 to 533 shows
+ 1364.9s revealed "Password" SecureTextField after 1 swipes
+ 1365.6s tap field Password
+ 1367.2s type "lorefake1"
+ 1368.8s tap Sign up
+ 1370.6s tap I'm 18 or older
+ 1374.2s probe first-run: 39 elements, snapshot 0.4 s
+ 1374.5s screenshot 01-first-run
+ 1385.4s revealed "firstRun.next" Button after 1 swipes
+ 1386.1s tap a first-run step
+ 1396.2s revealed "firstRun.next" Button after 1 swipes
+ 1396.9s tap a first-run step
+ 1404.1s tap a first-run step
+ 1411.2s tap a first-run step
+ 1419.5s tap a first-run step
+ 1424.8s probe after-first-run: 77 elements, snapshot 0.1 s
+ 1425.2s screenshot 02-after-first-run
+ 1455.5s FAIL: Timed out after 20 s waiting for the one thing to do next
+ 1455.7s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  9 id= "Profile photo" @24,80
+  9 id=square.and.arrow.up "Share profile" @280,81
+  9 id=gearshape "Settings" @334,81
+  48 id= "Casey" @24,128
+  48 id= "@casey" @24,208
+  9 id= "Following" @24,257
+  9 id= "Edit profile" @24,316
+  9 id=tip.you "Your nights and your people live here. Tap + to add a night." @24,402
+  48 id= "Your nights and your people live here. Tap + to add a night." @42,417
+  43 id=xmark "Close" @329,423
+  9 id= "People" @24,673
+  48 id= "people" @24,673
+  9 id= "Nights" @24,728
+  9 id= "Gallery" @24,782
+  48 id= "gallery" @24,782
+  48 id= "Every night you log lands here." @35,941
+  9 id= "Log a night" @24,1049
+  48 id= "Log a night" @24,1049
+  48 id= "Past nights in your photos" @42,1185
+  48 id= "find them whenever you like" @42,1273
+  9 id= "Take a look" @42,1356
+  9 id=xmark "Put away past nights" @150,1356
+  1 id= "Vertical scroll bar, 2 pages" @369,94
+  1 id= "Vertical scroll bar, 2 pages" @369,94
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @24,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @85,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @256,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "C" @325,748
+  48 id= "you" @342,801
+  9 id=tab.add "Log a night" @164,758
+ 1456.5s screenshot failure
+ 1456.6s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  9 id= "Profile photo" @24,80
+  9 id=square.and.arrow.up "Share profile" @280,81
+  9 id=gearshape "Settings" @334,81
+  48 id= "Casey" @24,128
+  48 id= "@casey" @24,208
+  9 id= "Following" @24,257
+  9 id= "Edit profile" @24,316
+  9 id=tip.you "Your nights and your people live here. Tap + to add a night." @24,402
+  48 id= "Your nights and your people live here. Tap + to add a night." @42,417
+  43 id=xmark "Close" @329,423
+  9 id= "People" @24,673
+  48 id= "people" @24,673
+  9 id= "Nights" @24,728
+  9 id= "Gallery" @24,782
+  48 id= "gallery" @24,782
+  48 id= "Every night you log lands here." @35,941
+  9 id= "Log a night" @24,1049
+  48 id= "Log a night" @24,1049
+  48 id= "Past nights in your photos" @42,1185
+  48 id= "find them whenever you like" @42,1273
+  9 id= "Take a look" @42,1356
+  9 id=xmark "Put away past nights" @150,1356
+  1 id= "Vertical scroll bar, 2 pages" @369,94
+  1 id= "Vertical scroll bar, 2 pages" @369,94
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @24,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @85,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @256,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "C" @323,748
+  48 id= "you" @342,801
+  9 id=tab.add "Log a night" @164,758
+ 1456.6s FAILED
+ 1456.6s app_errors reported by the app: 12

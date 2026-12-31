@@ -1,0 +1,32 @@
+ 1345.3s start JoinsOnNewYearsDayTests.testJoiningWithNothingAllowedEndsOnTheNight cell=iphone15promax-light-default
+ 1345.3s contacts, photos and location: not asked yet
+ 1353.9s launch scenario=new args=-LoreFakeServer new -settings.appearance light -LoreNewYearsNow 2028-01-01T11:00:00
+ 1360.6s tap field 
+ 1362.6s type "Riley"
+ 1365.7s tap Continue
+ 1368.9s tap field you@email.com
+ 1370.6s type "riley@fake.lore"
+ 1373.8s tap field Password
+ 1375.3s type "lorefake1"
+ 1377.0s tap Sign up
+ 1378.8s tap I'm 18 or older
+ 1382.0s probe first-run: 55 elements, snapshot 0.4 s
+ 1382.3s screenshot 01-first-run
+ 1386.8s tap a first-run step
+ 1391.7s tap a first-run step
+ 1394.1s system alert "“Lore” would like full access to your Photo Library.": tapped Don’t Allow
+ 1398.6s tap a first-run step
+ 1404.4s tap a first-run step
+ 1406.2s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 1410.7s tap a first-run step
+ 1416.6s tap a first-run step
+ 1418.1s system alert "Allow “Lore” to use your location?": tapped Don’t Allow
+ 1423.7s tap a first-run step
+ 1428.7s probe new-years-eve: 47 elements, snapshot 0.2 s
+ 1428.9s screenshot 02-new-years-eve
+ 1431.6s tap Close
+ 1433.4s tap tab feed
+ 1434.6s probe feed-card: 65 elements, snapshot 0.1 s
+ 1434.9s screenshot 03-feed-card
+ 1437.5s left Lore and came back
+ 1444.9s app_errors reported by the app: 9

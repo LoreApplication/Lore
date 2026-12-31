@@ -1,0 +1,58 @@
+ 2578.2s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=se3-light-default
+ 2590.5s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+ 2601.8s tap field 
+ 2603.9s type "Casey"
+ 2605.3s probe sign-up-name: 92 elements, snapshot 0.1 s
+ 2605.6s screenshot 01-sign-up-name
+ 2607.9s tap Continue
+ 2610.8s tap field you@email.com
+ 2612.7s type "casey@fake.lore"
+ 2615.8s tap field Password
+ 2617.4s type "lorefake1"
+ 2617.5s probe sign-up-filled: 87 elements, snapshot 0.1 s
+ 2617.7s screenshot 02-sign-up-filled
+ 2619.4s tap Sign up
+ 2621.1s tap I'm 18 or older
+ 2624.9s probe onboarding: 55 elements, snapshot 0.7 s
+ 2625.1s screenshot 03-onboarding
+ 2634.8s tap a first-run step
+ 2642.8s tap a first-run step
+ 2652.4s tap a first-run step
+ 2660.0s tap a first-run step
+ 2670.3s tap a first-run step
+ 2677.4s tap Feed
+ 2680.4s tap +
+ 2690.6s tap Add a stop
+ 2695.1s tap field Search a place
+ 2701.0s type "Taco Spot"
+ 2717.5s tap add stop Taco Spot
+ 2724.7s tap field Name the night
+ 2727.2s type "First night out"
+ 2737.0s tap Add a stop
+ 2743.0s tap field Search a place
+ 2746.5s type "Corner Bar"
+ 2754.6s tap add stop Corner Bar
+ 2756.2s probe first-night-filled: 80 elements, snapshot 0.2 s
+ 2756.6s screenshot 04-first-night-filled
+ 2761.5s tap Rank this night
+ 2767.8s tap gut take rank.bucket.loved
+ 2775.3s tap gut take rank.bucket.loved
+ 2777.3s ranking done after 2 answers
+ 2780.5s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+ 2781.3s probe reveal: 51 elements, snapshot 0.1 s
+ 2781.6s screenshot 05-reveal
+ 2784.3s tap Done
+ 2787.8s probe share-the-night: 52 elements, snapshot 0.2 s
+ 2788.1s screenshot 06-share-the-night
+ 2796.5s tap Search for someone
+ 2801.7s tap field Search people
+ 2803.8s type "maya"
+ 2811.2s probe who-was-there-search: 102 elements, snapshot 0.1 s
+ 2811.7s screenshot 07-who-was-there-search
+ 2814.0s tap Clear search
+ 2816.4s tap Skip
+ 2819.9s tap Done on Who was there?
+ 2827.5s tap Done on the share card
+ 2832.3s probe nights-after-first-night: 91 elements, snapshot 0.1 s
+ 2832.8s screenshot 08-nights-after-first-night
+ 2832.8s app_errors reported by the app: 16

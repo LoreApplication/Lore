@@ -1,0 +1,81 @@
+    3.1s start ChaosTests.testRandomWalk cell=chaos-101
+    3.1s chaos seed=101 minutes=10.0 scenario=power
+   73.6s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   90.7s 1: swipe up
+   98.9s 2: swipe down
+  106.0s 3: tap 9 "Quiet wine night, leo, leo · Sun" id= @299,203
+  118.6s 4: back (Done)
+  124.7s 5: tap 9 "2 photos" id= @193,580
+  134.5s 6: tap 75 "" id= @201,451
+  148.2s 7: tap 43 "" id= @201,451
+  154.2s 8: back (Close/Cancel/Done)
+  162.2s 9: tap 43 "" id= @299,344
+  177.3s 10: tap 9 "" id= @375,490
+  186.4s 11: swipe left
+  194.6s 12: back (swipe down)
+  203.8s 13: tap 9 "Share" id=square.and.arrow.up @269,397
+  215.1s 14: swipe up
+  221.6s 15: tap 43 "LoreWordmark" id= @109,113
+  229.4s 16: swipe up
+  236.2s 17: tap 9 "Night photo" id= @58,653
+  242.8s 18: tap 43 "LoreWordmark" id= @109,113
+  249.0s 19: swipe up
+  255.5s 20: tap 43 "photo.on.rectangle" id=photo.on.rectangle @32,725
+  274.4s 21: tap 43 "Photo, August 08, 2012, 9:29 PM" id=PXGGridLayout-Info @335,513
+  281.2s 22: tap 9 "Library photo" id= @142,653
+  287.8s 23: back (Close/Cancel/Done)
+  295.3s 24: tap 9 "" id= @56,490
+  303.6s 25: tap 75 "" id= @149,439
+  311.6s 26: tap 43 "face.smiling.inverse" id=face.smiling.inverse @35,489
+  320.0s 27: tap 75 "" id= @149,481
+  327.8s 28: back (Done)
+  334.2s 29: tap 9 "Feed" id=tab.feed @44,782
+  341.7s 30: tap 9 "Photos, 2" id= @134,633
+  349.7s 31: swipe down
+  357.2s 32: tap 9 "More options for @maya" id= @375,771
+  366.5s 33: tap 43 "Unfollow" id=person.crop.circle.badge.minus @182,679
+  372.3s 34: swipe up
+  379.0s 35: tap 9 "Close" id=xmark @38,90
+  385.9s 36: tap 9 "maya, maya with Leo" id= @240,569
+  393.9s 37: tap 9 "Nights" id= @156,521
+  402.3s 38: swipe down
+  411.4s 39: swipe up
+  418.8s 40: swipe down (dismiss)
+  427.7s 41: back (Done)
+  434.1s 42: tap 9 "Cover photo" id= @201,261
+  440.6s 43: tap 9 "Close" id=xmark @364,92
+  448.1s 44: tap 9 "" id= @56,771
+  455.8s 45: back (swipe down)
+  463.3s 46: tap 9 "Comments" id= @128,771
+  471.5s 47: tap 9 "More options for @leo" id= @362,176
+  481.9s 48: tap 9 "Block @leo" id=hand.raised @259,227
+  488.5s 49: swipe up
+  495.1s 50: swipe up
+  502.5s 51: back (Done)
+  508.9s 52: swipe down
+  515.3s 53: swipe down (dismiss)
+  521.6s 54: tap 9 "Close" id=xmark @38,90
+  527.7s 55: tap 43 "" id= @134,633
+  534.3s 56: tap 9 "You were there. Add your side →" id= @152,719
+  541.3s 57: tap 9 "Loved it" id=rank.bucket.loved @74,734
+  547.6s 58: tap 9 "Undo" id=arrow.uturn.backward @34,88
+  554.1s 59: back (Close/Cancel/Done)
+  561.0s 60: tap 9 "2 photos" id= @193,580
+  567.3s 61: tap 43 "" id= @201,451
+  573.5s 62: tap 9 "Close" id=xmark @364,92
+  580.8s 63: back (swipe down)
+  587.9s 64: tap 9 "Feed" id=tab.feed @44,782
+  594.7s 65: tap 43 "" id= @299,420
+  601.1s 66: swipe left
+  611.3s 67: tap 43 "More" id=ellipsis @352,110
+  621.4s 68: swipe up
+  631.6s 69: tap 43 "" id= @134,844
+  644.2s 70: tap 9 "" id= @375,700
+  653.3s 71: back (Close/Cancel/Done)
+  664.1s 72: tap 9 "More options for @leo" id= @352,110
+  673.7s 73: back (swipe down)
+  683.4s 74: tap 9 "" id= @353,110
+  688.1s chaos finished: 74 steps, no crash, hang or blank screen
+  688.4s probe chaos-end: 37 elements, snapshot 0.2 s
+  689.4s screenshot 01-chaos-end
+  689.5s app_errors reported by the app: 26

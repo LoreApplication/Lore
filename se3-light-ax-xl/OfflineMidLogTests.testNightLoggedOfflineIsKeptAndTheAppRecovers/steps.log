@@ -1,0 +1,62 @@
+ 2904.2s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=se3-light-ax-xl
+ 2915.4s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 2925.9s tap + Log a night
+ 2934.0s tap Add a stop
+ 2938.2s tap field Search a place
+ 2940.7s type "Wine Bar"
+ 2946.5s tap add stop Wine Bar
+ 2952.2s tap field Name the night
+ 2956.1s type "Offline night"
+ 2958.5s network: OFFLINE
+ 2966.2s tap Add a stop
+ 2970.6s tap field Search a place
+ 2972.9s type "Slice Shop"
+ 2978.6s tap add stop Slice Shop
+ 2980.0s probe logging-offline: 74 elements, snapshot 0.1 s
+ 2980.5s screenshot 01-logging-offline
+ 2984.7s tap Rank this night
+ 2989.7s tap gut take rank.bucket.loved
+ 2994.7s tap gut take rank.bucket.loved
+ 2999.6s tap compare rank.compare.new
+ 3007.6s tap compare rank.compare.new
+ 3016.4s tap compare rank.compare.new
+ 3021.8s tap compare rank.compare.new
+ 3022.3s ranking done after 6 answers
+ 3023.6s reveal: #1, of your 9 nights, Great night, New #1 night
+ 3032.8s revealed "reveal.done" Button after 2 swipes
+ 3032.8s slow: 7.8 s scrolling to "reveal.done" Button
+ 3033.6s tap Done
+ 3037.8s tap Done on Who was there?
+ 3045.4s tap Done on the share card
+ 3061.4s probe offline-banner: 240 elements, snapshot 0.5 s
+ 3062.5s screenshot 02-offline-banner
+ 3062.5s network: online
+ 3065.9s tap dismiss the banner
+ 3070.0s tap tab feed
+ 3087.8s dragged from 80 to 411: it was at 85, and 60 to 774 shows
+ 3091.5s dragged from 80 to 411: it was at 85, and 60 to 774 shows
+ 3095.4s dragged from 80 to 411: it was at 85, and 60 to 774 shows
+ 3099.3s dragged from 80 to 411: it was at 85, and 60 to 774 shows
+ 3103.1s dragged from 80 to 411: it was at 85, and 60 to 774 shows
+ 3107.1s dragged from 80 to 411: it was at 85, and 60 to 774 shows
+ 3111.2s dragged from 80 to 411: it was at 85, and 60 to 774 shows
+ 3115.2s dragged from 80 to 411: it was at 85, and 60 to 774 shows
+ 3118.9s dragged from 80 to 411: it was at 85, and 60 to 774 shows
+ 3123.2s dragged from 80 to 411: it was at 85, and 60 to 774 shows
+ 3127.4s dragged from 80 to 411: it was at 85, and 60 to 774 shows
+ 3131.4s dragged from 80 to 411: it was at 85, and 60 to 774 shows
+ 3132.6s slow: 58.4 s scrolling to "feed.react" Button
+ 3134.1s tap React Legendary, back online
+ 3140.3s tap Legendary
+ 3144.9s probe back-online: 195 elements, snapshot 0.2 s
+ 3145.3s screenshot 03-back-online
+ 3148.7s tap tab profile
+ 3154.1s tap Profile's Nights tab
+ 3159.2s tap Offline night on the Nights tab
+ 3164.3s tap •••
+ 3172.0s tap Edit details on Offline night
+ 3188.6s offline night reached the server after reconnecting
+ 3188.9s probe offline-night-after-reconnect: 118 elements, snapshot 0.2 s
+ 3189.2s screenshot 04-offline-night-after-reconnect
+ 3192.1s tap Cancel
+ 3192.4s app_errors reported by the app: 21

@@ -1,0 +1,7 @@
+  527.1s start ExplorePanelJourneyTests.testTheNavBarStaysBehindTheKeyboard cell=se3-dark-ax-xl
+  540.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  550.6s tap tab explore
+  557.0s tap Explore's search
+  562.4s probe explore-search-keyboard: 215 elements, snapshot 0.2 s
+  562.8s screenshot 01-explore-search-keyboard
+  563.1s app_errors reported by the app: 17

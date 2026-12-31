@@ -1,0 +1,47 @@
+ 2815.3s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=iphone15promax-light-ax-xl
+ 2815.3s contacts, photos and location: not asked yet
+ 2839.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 2850.5s probe feed-location-denied: 129 elements, snapshot 1.2 s
+ 2851.1s screenshot 01-feed-location-denied
+ 2860.6s tap tab explore
+ 2868.7s tap Explore's search
+ 2890.2s slow: 21.5 s found the search's contacts button
+ 2916.1s tap contacts in Explore's search
+ 2922.1s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 2923.3s slow: 7.2 s found the contacts-off message
+ 2923.4s probe contacts-denied: 122 elements, snapshot 0.1 s
+ 2923.8s screenshot 02-contacts-denied
+ 2925.5s tap Cancel the search
+ 2928.1s tap + Log a night
+ 2935.9s tap Add a stop
+ 2941.8s tap field Search a place
+ 2944.1s type "Taco Spot"
+ 2950.9s tap add stop Taco Spot
+ 2956.5s tap field Name the night
+ 2958.6s type "Denied night"
+ 2964.3s tap stop 1
+ 2970.6s revealed "photos.add" Button after 1 swipes
+ 2971.4s tap photos for stop 1
+ 2992.7s picked photo 1
+ 2994.5s probe photo-picker: 115 elements, snapshot 1.3 s
+ 2994.9s screenshot 03-photo-picker
+ 3002.1s tap picker Done
+ 3010.5s tap Done on the stop's sheet
+ 3017.2s tap Rank this night
+ 3023.6s tap gut take rank.bucket.loved
+ 3031.3s tap compare rank.compare.new
+ 3041.0s tap compare rank.compare.new
+ 3048.8s tap compare rank.compare.new
+ 3049.2s ranking done after 4 answers
+ 3051.1s reveal: #1, of your 9 nights, Great night, New #1 night
+ 3062.4s revealed "reveal.done" Button after 2 swipes
+ 3062.4s slow: 9.2 s scrolling to "reveal.done" Button
+ 3063.6s tap Done
+ 3069.0s tap Done on Who was there?
+ 3078.1s tap Done on the share card
+ 3093.1s probe logged-with-permissions-denied: 241 elements, snapshot 0.9 s
+ 3094.0s screenshot 04-logged-with-permissions-denied
+ 3094.2s app_errors reported by the app: 23
+ 3094.2s hangs: 2026-12-30T23:52:17.001Z main thread blocked 12.2 s
+2026-12-30T23:52:36.322Z main thread blocked 16.2 s
+

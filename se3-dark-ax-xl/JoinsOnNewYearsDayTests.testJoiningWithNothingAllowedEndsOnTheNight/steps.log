@@ -1,0 +1,36 @@
+ 1207.0s start JoinsOnNewYearsDayTests.testJoiningWithNothingAllowedEndsOnTheNight cell=se3-dark-ax-xl
+ 1207.1s contacts, photos and location: not asked yet
+ 1219.5s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreNewYearsNow 2028-01-01T11:00:00
+ 1225.8s tap field 
+ 1227.8s type "Riley"
+ 1231.1s tap Continue
+ 1234.1s tap field you@email.com
+ 1235.8s type "riley@fake.lore"
+ 1240.9s dragged from 420 to 112: it was at 604, and 60 to 533 shows
+ 1242.1s revealed "Password" SecureTextField after 1 swipes
+ 1242.9s tap field Password
+ 1245.3s type "lorefake1"
+ 1247.0s tap Sign up
+ 1251.4s tap I'm 18 or older
+ 1252.6s probe first-run: 39 elements, snapshot 0.1 s
+ 1252.9s screenshot 01-first-run
+ 1263.2s revealed "firstRun.next" Button after 1 swipes
+ 1264.2s tap a first-run step
+ 1272.2s revealed "firstRun.next" Button after 1 swipes
+ 1272.9s tap a first-run step
+ 1275.6s system alert "“Lore” would like full access to your Photo Library.": tapped Don’t Allow
+ 1280.2s tap a first-run step
+ 1285.8s tap a first-run step
+ 1287.7s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 1292.3s tap a first-run step
+ 1297.5s tap a first-run step
+ 1299.1s system alert "Allow “Lore” to use your location?": tapped Don’t Allow
+ 1304.0s tap a first-run step
+ 1308.4s probe new-years-eve: 47 elements, snapshot 0.1 s
+ 1308.6s screenshot 02-new-years-eve
+ 1310.9s tap Close
+ 1312.9s tap tab feed
+ 1314.1s probe feed-card: 65 elements, snapshot 0.1 s
+ 1314.4s screenshot 03-feed-card
+ 1316.9s left Lore and came back
+ 1324.4s app_errors reported by the app: 9

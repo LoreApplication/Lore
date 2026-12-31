@@ -1,0 +1,55 @@
+ 3258.4s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=se3-dark-ax-xl
+ 3272.7s launch scenario=power args=-LoreFakeServer power -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3293.0s probe feed: 130 elements, snapshot 0.2 s
+ 3293.5s screenshot 01-feed
+ 3330.6s revealed "feed.react" Button after 2 swipes
+ 3330.6s slow: 34.5 s scrolling to "feed.react" Button
+ 3333.4s tap React Legendary on the top night
+ 3340.4s tap Legendary
+ 3345.6s slow: 5.1 s found the reaction to stick
+ 3380.8s scrolled the feed
+ 3381.6s probe feed-scrolled: 193 elements, snapshot 0.7 s
+ 3382.0s screenshot 02-feed-scrolled
+ 3400.4s tap tab profile
+ 3412.5s probe profile: 183 elements, snapshot 0.2 s
+ 3412.9s screenshot 03-profile
+ 3422.0s tap Profile's Nights tab
+ 3446.1s probe nights-list: 251 elements, snapshot 0.8 s
+ 3446.8s screenshot 04-nights-list
+ 3447.3s probe nights-list size: 251 elements, snapshot 0.6 s
+ 3471.6s tap Profile's Nights tab
+ 3478.0s tap Best night of the year on the Nights tab
+ 3490.2s tap •••
+ 3499.1s tap Edit details on Best night of the year
+ 3509.7s tap field e.g. WV Holiday Bar Crawl
+ 3518.7s type "Best night, edited"
+ 3534.0s revealed "Re-rank night" Button after 1 swipes
+ 3534.0s slow: 10.0 s scrolling to "Re-rank night" Button
+ 3549.4s tap Re-rank night
+ 3578.7s slow: 29.2 s found the re-rank's gut take
+ 3581.4s probe rerank: 31 elements, snapshot 2.7 s
+ 3582.2s screenshot 05-rerank
+ 3596.2s tap gut take rank.bucket.loved
+ 3603.3s tap compare rank.compare.new
+ 3635.1s tap compare rank.compare.new
+ 3665.9s tap compare rank.compare.new
+ 3675.9s tap compare rank.compare.new
+ 3700.5s slow: 22.4 s found Button (First Match)
+ 3705.7s tap compare rank.compare.new
+ 3706.8s ranking done after 6 answers
+ 3727.1s revealed "Save changes" Button after 3 swipes
+ 3727.1s slow: 17.9 s scrolling to "Save changes" Button
+ 3730.6s tap Save changes
+ 3733.0s probe nights-after-edit: 93 elements, snapshot 0.3 s
+ 3733.7s screenshot 06-nights-after-edit
+ 3733.8s app_errors reported by the app: 23
+ 3733.8s hangs: 2026-12-30T20:32:56.019Z main thread blocked 13.3 s
+2026-12-30T20:33:34.695Z main thread blocked 10.0 s
+2026-12-30T20:34:59.783Z main thread blocked 5.3 s
+2026-12-30T20:37:11.190Z main thread blocked 6.4 s
+2026-12-30T20:37:28.623Z main thread blocked 9.6 s
+2026-12-30T20:37:40.828Z main thread blocked 10.9 s
+2026-12-30T20:37:59.014Z main thread blocked 6.0 s
+2026-12-30T20:39:36.704Z main thread blocked 10.8 s
+2026-12-30T20:39:48.670Z main thread blocked 8.3 s
+

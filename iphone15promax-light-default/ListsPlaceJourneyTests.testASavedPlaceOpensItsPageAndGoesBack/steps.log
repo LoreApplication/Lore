@@ -1,0 +1,17 @@
+ 1726.1s start ListsPlaceJourneyTests.testASavedPlaceOpensItsPageAndGoesBack cell=iphone15promax-light-default
+ 1744.0s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+ 1756.4s tap tab lists
+ 1759.4s tap the Want to try card
+ 1764.7s tap field Search or type a name…
+ 1767.0s type "Corner Bar"
+ 1772.9s tap Add to list
+ 1779.9s tap Corner Bar on Want to try
+ 1784.6s probe place-page: 81 elements, snapshot 0.2 s
+ 1784.9s screenshot 01-place-page
+ 1788.6s tap Back
+ 1793.7s tap Done
+ 1795.1s probe lists-with-a-saved-place: 108 elements, snapshot 0.2 s
+ 1795.5s screenshot 02-lists-with-a-saved-place
+ 1798.0s tap Corner Bar's picture on Lists
+ 1802.9s tap Done
+ 1804.1s app_errors reported by the app: 15

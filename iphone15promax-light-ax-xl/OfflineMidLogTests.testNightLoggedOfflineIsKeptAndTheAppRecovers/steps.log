@@ -1,0 +1,58 @@
+ 2417.2s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=iphone15promax-light-ax-xl
+ 2425.7s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 2434.7s tap + Log a night
+ 2443.6s tap Add a stop
+ 2449.3s tap field Search a place
+ 2451.5s type "Wine Bar"
+ 2458.5s tap add stop Wine Bar
+ 2464.6s tap field Name the night
+ 2472.2s type "Offline night"
+ 2475.6s network: OFFLINE
+ 2485.0s tap Add a stop
+ 2490.0s tap field Search a place
+ 2494.6s type "Slice Shop"
+ 2506.3s slow: 8.0 s found + for Slice Shop in the search box
+ 2514.8s slow: 8.5 s found Button (First Match)
+ 2523.8s tap add stop Slice Shop
+ 2527.4s probe logging-offline: 74 elements, snapshot 0.4 s
+ 2527.9s screenshot 01-logging-offline
+ 2543.5s tap Rank this night
+ 2594.0s tap gut take rank.bucket.loved
+ 2612.2s tap gut take rank.bucket.loved
+ 2622.2s tap compare rank.compare.new
+ 2637.0s tap compare rank.compare.new
+ 2645.5s tap compare rank.compare.new
+ 2651.8s tap compare rank.compare.new
+ 2652.6s ranking done after 6 answers
+ 2654.9s reveal: #1, of your 9 nights, Great night, New #1 night
+ 2668.2s revealed "reveal.done" Button after 2 swipes
+ 2668.2s slow: 10.3 s scrolling to "reveal.done" Button
+ 2669.9s tap Done
+ 2675.0s tap Done on Who was there?
+ 2683.3s tap Done on the share card
+ 2694.6s probe offline-banner: 240 elements, snapshot 0.6 s
+ 2695.3s screenshot 02-offline-banner
+ 2695.3s network: online
+ 2698.5s tap dismiss the banner
+ 2701.0s tap tab feed
+ 2710.1s revealed "feed.react" Button after 1 swipes
+ 2710.1s slow: 5.9 s scrolling to "feed.react" Button
+ 2711.7s tap React Legendary, back online
+ 2716.1s tap Legendary
+ 2720.1s probe back-online: 165 elements, snapshot 0.2 s
+ 2720.6s screenshot 03-back-online
+ 2722.9s tap tab profile
+ 2728.1s tap Profile's Nights tab
+ 2732.5s tap Offline night on the Nights tab
+ 2738.6s tap •••
+ 2747.8s tap Edit details on Offline night
+ 2774.3s offline night reached the server after reconnecting
+ 2775.8s probe offline-night-after-reconnect: 118 elements, snapshot 1.5 s
+ 2776.3s screenshot 04-offline-night-after-reconnect
+ 2786.5s slow: 10.2 s found Button (First Match)
+ 2809.8s tap Cancel
+ 2809.9s app_errors reported by the app: 23
+ 2810.0s hangs: 2026-12-30T23:46:55.704Z main thread blocked 7.4 s
+2026-12-30T23:47:05.360Z main thread blocked 5.4 s
+2026-12-30T23:50:25.873Z main thread blocked 5.9 s
+

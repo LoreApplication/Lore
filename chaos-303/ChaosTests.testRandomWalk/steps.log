@@ -1,0 +1,37 @@
+    0.8s start ChaosTests.testRandomWalk cell=chaos-303
+    0.8s chaos seed=303 minutes=10.0 scenario=empty
+   22.0s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   37.5s 1: swipe up
+   44.6s 2: tap 9 "Photos, 2" id= @134,287
+   50.7s 3: back (Close/Cancel/Done)
+   57.1s 4: tap 9 "All 2" id= @349,98
+   63.1s 5: swipe up
+   69.1s 6: swipe down
+   76.0s 7: tap 9 "Dumplings, then dancing" id= @121,480
+   82.6s 8: tap 9 "Try this night" id=night.try @201,629
+   88.6s 9: tap 9 "Send the plan" id= @337,442
+  115.4s STALL at step 10 (recovered): UI answered in 4.4 s, then 0.1 s; watchdog: 2026-12-30T19:10:50.029Z main thread blocked 6.4 s; after: tap "Send the plan" id=
+  139.2s 10: swipe down
+  146.9s STALL at step 11 (recovered): UI answered in 0.1 s, then 0.2 s; watchdog: 2026-12-30T19:11:27.101Z main thread blocked 8.1 s; after: tap "Send the plan" id=
+  148.9s 11: swipe left
+  158.0s 12: swipe left
+  175.4s 13: tap 43 "LoreWordmark" id= @92,678
+  183.7s 14: tap 9 "Close" id=xmark @356,324
+  191.5s 15: tap 43 "" id= @201,271
+  199.3s 16: tap 9 "Try this night" id=night.try @201,629
+  214.2s 17: tap 9 "" id= @375,690
+  221.9s 18: swipe up
+  229.7s 19: tap 9 "Back to the night" id=chevron.left @38,49
+  237.4s 20: swipe up
+  243.9s 21: swipe left
+  251.1s 22: tap 43 "" id= @201,271
+  257.2s 23: swipe left
+  264.4s 24: tap 9 "" id= @56,690
+  302.1s screenshot failure
+  302.1s screen (at failure): app not answering, state 3
+  302.1s FAILED
+  302.1s app_errors reported by the app: 16
+  302.1s hangs: 2026-12-30T19:10:50.029Z main thread blocked 6.4 s
+2026-12-30T19:11:27.101Z main thread blocked 8.1 s
+2026-12-30T19:13:50.392Z main thread blocked 13.7 s
+

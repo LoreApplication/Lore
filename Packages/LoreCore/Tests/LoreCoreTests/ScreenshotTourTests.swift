@@ -251,7 +251,8 @@ final class ScreenshotTourTests: XCTestCase {
     func testTheOrbitNavIsInTheTour() throws {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/Views/ProfileV2Screenshots.swift")
-        for name in ["nav-orbit-feed", "nav-orbit-feed-dark", "nav-orbit-you", "nav-orbit-you-dark"] {
+        for name in ["nav-orbit-feed", "nav-orbit-feed-dark", "nav-orbit-you", "nav-orbit-you-dark",
+                     "nav-orbit-flip-dark"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }

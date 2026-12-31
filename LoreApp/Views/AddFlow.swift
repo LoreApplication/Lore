@@ -283,7 +283,7 @@ struct AddFlowView: View {
         .padding(phaseOwnsEdges || flow.phase == "moment" ? 0 : Self.edgePadding)
         .modifier(LogNightSunOpening(opening: $sunOpening, contentHidden: $hiddenUnderSun,
                                      folded: sunFolded ?? false, playsHaptics: sunPlaysHaptics,
-                                     showsPlus: sunFolded != nil))
+                                     flipsPlus: sunFolded != nil))
         .interactiveDismissDisabled()
         // Ranking commits the night just before the reveal, so the draft has done its job.
         .onChange(of: flow.phase) { old, phase in

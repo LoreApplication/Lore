@@ -509,9 +509,9 @@ struct SunOpeningOverlay: View {
     /// Play the opening's own medium-then-soft. Off when the nav's sun was tapped: the nav played
     /// that pair at the tap (`FaceliftHapticPlan.sunOpeningPlaysOwnHaptics`).
     var playsHaptics = true
-    /// Opened from the nav's sun: this sun covers it the moment + is tapped, so the plus is here too,
-    /// and fades as the sun grows past it.
-    var showsPlus = false
+    /// Opened from the nav's sun: this sun covers it the moment + is tapped, so the plus's flip
+    /// (`OrbitFlippingPlus`) plays here, over the opening, and fades as the sun grows past it.
+    var flipsPlus = false
     /// The sun now covers the screen: what's under it can show.
     var onCovered: () -> Void = {}
     let onDone: () -> Void
@@ -519,7 +519,9 @@ struct SunOpeningOverlay: View {
     @State private var scale: CGFloat = 1
     @State private var dusk: Double = 0
     @State private var stars: Double = 0
+    @State private var wave: Bool = false
     @State private var gone = false
+    @State private var plusTaps = 0
     @State private var plusShown = true
     private var reduce: Bool { reduceMotionOverride ?? systemReduceMotion }
 
@@ -548,6 +550,15 @@ struct SunOpeningOverlay: View {
                 if reduce {
                     LN.bg.opacity(gone ? 0 : 1)
                 } else {
+                    // One soft ring. The nav's own two are under this.
+                    ForEach(0..<1, id: \.self) { i in
+                        Circle().stroke(LN.g1, lineWidth: 2)
+                            .frame(width: Self.sunSize * startScale, height: Self.sunSize * startScale)
+                            .scaleEffect(wave ? 2.3 : 1)
+                            .opacity(wave ? 0 : 0.4)
+                            .animation(.timingCurve(0.2, 0.7, 0.3, 1, duration: 0.8).delay(Double(i) * 0.15), value: wave)
+                            .position(center)
+                    }
                     ZStack {
                         Circle().fill(RadialGradient(stops: [
                             .init(color: Color(red: 1, green: 0xF1 / 255, blue: 0xE6 / 255), location: 0),
@@ -558,8 +569,8 @@ struct SunOpeningOverlay: View {
                     .frame(width: Self.sunSize, height: Self.sunSize)
                     .scaleEffect(scale * startScale)
                     .position(center)
-                    if showsPlus {
-                        OrbitPlus()
+                    if flipsPlus {
+                        OrbitFlippingPlus(taps: plusTaps)
                             .scaleEffect(startScale)
                             .opacity(plusShown ? 1 : 0)
                             .position(center)
@@ -601,8 +612,10 @@ struct SunOpeningOverlay: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { onDone() }
             return
         }
-        if showsPlus {
-            withAnimation(.easeInOut(duration: 0.22).delay(0.05)) { plusShown = false }
+        wave = true
+        if flipsPlus {
+            plusTaps += 1
+            withAnimation(.easeInOut(duration: 0.22).delay(0.2)) { plusShown = false }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) { onCovered() }
         withAnimation(.timingCurve(0.45, 0, 0.2, 1, duration: 0.6)) { scale = k }
@@ -624,8 +637,8 @@ struct LogNightSunOpening: ViewModifier {
     let folded: Bool
     /// The opening plays its own haptic pair (false when the nav's sun already did).
     var playsHaptics = true
-    /// Opened from the nav's sun, which has the plus on it (`SunOpeningOverlay.showsPlus`).
-    var showsPlus = false
+    /// Opened from the nav's sun, whose plus is mid-flip (`SunOpeningOverlay.flipsPlus`).
+    var flipsPlus = false
 
     private var ground: Color { contentHidden ? Color.clear : LN.bg }
 
@@ -636,7 +649,7 @@ struct LogNightSunOpening: ViewModifier {
             .presentationBackground(ground)
             .overlay {
                 if opening {
-                    SunOpeningOverlay(folded: folded, playsHaptics: playsHaptics, showsPlus: showsPlus,
+                    SunOpeningOverlay(folded: folded, playsHaptics: playsHaptics, flipsPlus: flipsPlus,
                                       onCovered: { contentHidden = false }) {
                         contentHidden = false
                         opening = false

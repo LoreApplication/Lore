@@ -1054,8 +1054,8 @@ struct ProfileV2OwnPage: View {
         }
         }
         .task(id: visit) {
-            await tiers.load(userId: fixture == nil ? me.id : nil)
-            await people.load()
+            let userId = fixture == nil ? me.id : nil
+            await people.load(beside: { await WebTierStore.shared.load(userId: userId) })
             // Your web is a table now: Profile opens on People, now (unless you picked a tab) and
             // from now on. "Two of you" stays on Nights.
             guard fixture == nil, !people.sections.isEmpty else { return }

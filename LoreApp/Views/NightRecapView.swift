@@ -492,7 +492,10 @@ struct NightRecapView: View {
             .sheet(isPresented: $pickingTop) {
                 NightTopPicker(nightId: eveningId, photos: photoRefs.filter { $0.id != nil }, picks: startingPicks)
             }
-            .sheet(isPresented: $showRerank) {
+            .sheet(isPresented: $showRerank, onDismiss: {
+                // The friend's night it came from: "I was there" on its card turns into "Compare your ranks".
+                if sourceId != nil { rankedCopies.changed() }
+            }) {
                 RerankView(target: .night(eveningId), model: model, isPresented: $showRerank)
             }
             .sheet(isPresented: $showComments, onDismiss: { Task { await loadComments() } }) {
@@ -808,6 +811,7 @@ struct NightRecapView: View {
                 .overlay(Capsule().strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
                 .padding(.top, 14)
             }
+            if canRank { RankItChip { showRerank = true }.padding(.top, Theme.spaceSM) }
             let line = NightHeaderLines.timesAndPlace(rows) ?? (rows.isEmpty ? meta.lead : "")
             if !line.isEmpty {
                 Text(line)
@@ -1038,7 +1042,7 @@ struct NightRecapView: View {
     /// The •••'s items (the facelift's ••• circle in the top bar).
     @ViewBuilder private var moreMenuItems: some View {
         ForEach(menuItems, id: \.self) { item in
-            Button { run(item) } label: { Label(item == .setCover && picksTop ? NightTopPicker.title : item.title, systemImage: item.systemImage) }
+            Button { run(item) } label: { Label(menuTitle(item), systemImage: item.systemImage) }
         }
         hallOfFameMenuItem
         if onServer { OnlyMeMenuItem(nightId: eveningId, ask: { onlyMe = $0 }) }
@@ -1053,6 +1057,12 @@ struct NightRecapView: View {
         Button(role: .destructive) { confirmDelete = true } label: {
             Label("Delete night", systemImage: "trash")
         }
+    }
+
+    private func menuTitle(_ item: NightPageMenuItem) -> String {
+        if item == .setCover && picksTop { return NightTopPicker.title }
+        if item == .rerank && canRank { return RankYourSideButton.title }
+        return item.title
     }
 
     private func run(_ item: NightPageMenuItem) {
@@ -1293,6 +1303,11 @@ extension NightRecapView {
         return String(format: "%.1f", score)
     }
 
+    /// You haven't ranked it, so there's no score: "Rank it" is in its place.
+    private var canRank: Bool {
+        YourSide.toRank(copy: eveningId, in: model.db) != nil && model.eveningScores[eveningId] == nil
+    }
+
     /// Everyone's stars but anyone blocked's.
     private var stars: [NightReaction] {
         Reactions.shown(reactions.isEmpty && !reactionsRead ? ReactionWrites.shared.remembered(eveningId) : reactions,
@@ -1519,8 +1534,9 @@ extension NightRecapView {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
-        if skyScore != nil || line != nil {
+        if skyScore != nil || canRank || line != nil {
             layout {
+                if canRank { RankItChip { showRerank = true }.onNightSky(shadow: false) }
                 if let score = skyScore {
                     NightSkyScore(text: score, caption: "your score", size: scoreSize, captionSize: skyCaptionSize)
                         .onNightSky(shadow: false)

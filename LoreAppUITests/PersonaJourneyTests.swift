@@ -578,7 +578,7 @@ final class OfflineMidLogTests: SimTestCase {
         goToTab("profile")
         editNightFromProfile("Offline night")
         // Edit night loads the night's stops from the server; stops it can't find say so.
-        let notOnServer = text(containing: "isn't on the server")
+        let notOnServer = text(containing: "photos can't be added to it")
         if exists(notOnServer, within: 15) {
             log("FINDING: back online, the night logged offline is still only on this phone (no retry; lost on relaunch)")
         } else {

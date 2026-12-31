@@ -416,8 +416,6 @@ NavigationStack {
                 FieldLabel(label: "Who with?")
                 AppTextField(placeholder: "A name or nickname", text: $person)
             }
-            PrimaryButton(title: saving ? "Saving…" : "Save changes", disabled: saving) { save() }
-                .padding(.top, Theme.spaceXS)
         }
         .padding(18)
     }
@@ -428,12 +426,16 @@ NavigationStack {
         ToolbarItem(placement: .navigationBarLeading) {
             Button("Cancel") { isPresented = false }.foregroundColor(Theme.textSecondary)
         }
+        ToolbarItem(placement: .navigationBarTrailing) {
+            Button(saving ? "Saving…" : "Save") { save() }.fontWeight(.semibold)
+                .foregroundColor(saving ? Theme.textSecondary : Theme.accent).disabled(saving)
+        }
     }
 }
 ```
 
 - Title is inline, sentence case, and names the task: "Edit night", "Edit profile", "Share card".
-- The primary button is the last item in the scroll content, not a toolbar item and not pinned.
+- On a form longer than the screen (`EditNightView`), Save is in the top bar opposite Cancel, and nowhere else. When it can't save yet it scrolls to the line that says why. On a short sheet the primary button is the last item in the scroll content, not pinned.
 - A read-only field is `border` at low opacity, `textSecondary` text, no stroke, with a line under it when there is something to say ("You can change it again after January 27.").
 
 **Flow sheet** (`AddFlowView`): no nav bar. The early steps start with `StepHeader` (`display` title, `caption` subtitle in `textSecondary`). The first step passes `onClose`. Ranking a new night has a back arrow on its first question, which goes back to the night's page with everything still on it; after an answer the same spot is Undo. A ranking opened from somewhere else (a suggested past night, "Rank it too") has an X instead. `.padding(18)`, `Theme.background`, and `.interactiveDismissDisabled()` so a swipe cannot throw away a half-logged night. Ranking steps show `ProgressDots` under the header. A step that advances by button puts it at the bottom with a trailing "→"; the last step's button names where you land ("See it in your rankings").

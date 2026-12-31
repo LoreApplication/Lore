@@ -651,7 +651,7 @@ class SimTestCase: XCTestCase {
     }
 
     /// From Profile: opens Edit night on the night titled `title`. The #1 night is the card at the
-    /// top: it opens the night's page, whose ••• has Edit details. Every other night is a row in
+    /// top: it opens the night's page, whose ••• has Edit night too. Every other night is a row in
     /// Your nights below it, with Edit night on a long press (NightsView `simpleRows`).
     func editNightFromProfile(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
         // Profile v2 (People · Nights · Gallery): the #1 card ("#1 all time, <month>: <title>"), a
@@ -665,7 +665,7 @@ class SimTestCase: XCTestCase {
                                                        ": ", title)).firstMatch
             tap(day, "\(title) on the Nights tab", file: file, line: line)
             tap(wait(button("More"), "the night page's •••", file: file, line: line), "•••", file: file, line: line)
-            tap(button("Edit details"), "Edit details on \(title)", file: file, line: line)
+            tap(button("Edit night"), "Edit night on \(title)", file: file, line: line)
             return
         }
         let hero = profileHeroCard(title)
@@ -674,7 +674,7 @@ class SimTestCase: XCTestCase {
             for _ in 0..<12 where !hero.isHittable { app.swipeDown(velocity: .fast) }
             tap(hero, "the #1 night's card (\(title))", file: file, line: line)
             tap(wait(button("More"), "the night page's •••", file: file, line: line), "•••", file: file, line: line)
-            tap(button("Edit details"), "Edit details on \(title)", file: file, line: line)
+            tap(button("Edit night"), "Edit night on \(title)", file: file, line: line)
             return
         }
         let row = profileNightRow(title)

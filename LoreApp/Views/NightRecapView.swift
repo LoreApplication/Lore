@@ -7,7 +7,7 @@ import LoreCore
 /// Top to bottom: the cover photo, the title (serif) with one grey meta line, the people line
 /// ("You, Sam, Ben and Maya") with its faces and, when everyone has ranked it, one verdict line,
 /// then the route, the photos three across, and the comments. One accent button (Share). Every
-/// other action sits in the one •••: Add a stop, Add photos, Set cover, Re-rank, Edit details.
+/// other action sits in the one •••: Edit night, Set cover, Re-rank.
 /// Tap the thing: the cover and each photo open the photo pager (Set as cover is in it too), a
 /// stop opens Maps, the people line opens who ranked what. Mockup:
 /// cards-v2/round3/night-before-after.png.
@@ -906,7 +906,7 @@ struct NightRecapView: View {
     private var photos: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
             NightPhotosGrid(urls: shownPhotos, includesOthers: !othersPhotos.isEmpty, known: knownPeople,
-                            onAdd: onServer ? { run(.addPhotos) } : nil, adding: adding, onOpen: open(photo:))
+                            onAdd: onServer ? { FaceliftHaptics.play(.open); editing = EditNightOpen(focus: .photos) } : nil, adding: adding, onOpen: open(photo:))
             if let sourceId, adding.contains(where: { $0.problem != nil }) {
                 PhotosNotAdded(nightId: sourceId, uploads: myPhotos)
             }
@@ -1054,12 +1054,10 @@ struct NightRecapView: View {
     private func run(_ item: NightPageMenuItem) {
         FaceliftHaptics.play(.open)
         switch item {
-        case .addStop: editing = EditNightOpen(focus: .addStop)
-        case .addPhotos: editing = EditNightOpen(focus: .photos)
+        case .editNight: editing = EditNightOpen(focus: .details)
         // Without the picks: the photos, on the cover; "Set as cover" is under each of the others.
         case .setCover: if picksTop { pickingTop = true } else { pager = PhotoPage(index: 0) }
         case .rerank: showRerank = true
-        case .editDetails: editing = EditNightOpen(focus: .details)
         }
     }
 
@@ -1209,7 +1207,7 @@ struct NightRecapView: View {
     }
 }
 
-/// Which part of Edit night the ••• opened.
+/// Which part of Edit night the page opened.
 struct EditNightOpen: Identifiable {
     let id = UUID()
     let focus: EditNightFocus
@@ -1229,11 +1227,9 @@ extension NightPageMenuItem {
     /// The glyph beside each item in the ••• menu.
     var systemImage: String {
         switch self {
-        case .addStop: return "plus"
-        case .addPhotos: return "photo"
+        case .editNight: return "pencil"
         case .setCover: return "star"
         case .rerank: return "arrow.up.arrow.down"
-        case .editDetails: return "pencil"
         }
     }
 }

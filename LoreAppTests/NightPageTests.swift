@@ -7,11 +7,11 @@ import LoreCore
 /// of you"; no verdict without the data; no people line on a solo night). Offline: made-up data only.
 final class NightPageTests: XCTestCase {
 
-    func testEditNightOpensOnThePartTheMenuNamed() {
-        XCTAssertNil(EditNightFocus.details.anchor, "Edit details opens at the top")
+    func testEditNightOpensOnThePartThePageNamed() {
+        XCTAssertNil(EditNightFocus.details.anchor, "Edit night in the ••• opens at the top")
         XCTAssertEqual(EditNightFocus.addStop.anchor, EditNightFocus.addStopAnchor)
         XCTAssertEqual(EditNightFocus.photos.anchor, EditNightFocus.stopsAnchor,
-                       "photos are added per stop, so Add photos opens on the stops")
+                       "photos are added per stop, so Add yours opens on the stops")
         XCTAssertNotEqual(EditNightFocus.addStopAnchor, EditNightFocus.stopsAnchor)
     }
 

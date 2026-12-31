@@ -32,9 +32,6 @@ final class Shelf<Value>: @unchecked Sendable {
 struct HarnessRun {
     let options: DeepvisionHarnessOptions
 
-    /// The most photos of a stop looked at for faces.
-    static let maxFacePhotos = NightDraftRules.maxPhotosPerStop
-
     private func seconds(since start: Date) -> Double { Date().timeIntervalSince(start) }
 
     func report() async throws -> DeepvisionReport {
@@ -202,36 +199,33 @@ struct HarnessRun {
                          + "\(daytime.count - kept) left out. Each is listed under \"Photos and clips\".")
         }
 
-        // 4. Vision: the words in each stop's sharpest photos, what they show, and the faces in a
-        //    few of them. A clip gives its sharpest frames, and so does a Live Photo's own clip.
+        // 4. Vision: the words in each stop's sharpest photos, and what they show. A clip
+        //    gives its sharpest frames, and so does a Live Photo's own clip.
         let visionStarted = Date()
         let images = Shelf<CGImage>()
         let sharpness = Shelf<Double>()
         let looksAtPictures = options.useText || options.useScene
         let toMeasure = looksAtPictures ? stops.flatMap { PhotoSharpness.toMeasure($0.photoIds) } : []
-        let toFace = options.useFaces
-            ? stops.flatMap { NightDraftRules.pickPhotos($0.photoIds, max: Self.maxFacePhotos) } : []
-        let toLoad = Array(Set(toMeasure + toFace)).sorted()
-        let measured = Set(toMeasure)
+        let toLoad = Array(Set(toMeasure)).sorted()
         let urlOf = urls
         /// The frames read from a clip, or from a photo's Live Photo clip, by the photo or clip's id.
         var frames: [String: [CGImage]] = [:]
         for id in toLoad {
             let isClip = videoIds.contains(id)
-            guard let clip = isClip ? urlOf[id] : (measured.contains(id) ? livePhotoClips[id] : nil) else { continue }
+            guard let clip = isClip ? urlOf[id] : livePhotoClips[id] else { continue }
             let found = await DeepvisionVideo.keyframes(clip, longSide: DeepvisionTextReader.longSide)
             frames[id] = found.map(\.image)
             // A clip stands in the stop as its sharpest frame.
             guard isClip, let best = found.max(by: { ($0.sharpness ?? -1) < ($1.sharpness ?? -1) }) else { continue }
             images.put(best.image, for: id)
-            if measured.contains(id), let sharp = best.sharpness { sharpness.put(sharp, for: id) }
+            if let sharp = best.sharpness { sharpness.put(sharp, for: id) }
         }
         await Self.concurrently(toLoad.count) { i in
             let id = toLoad[i]
             guard !videoIds.contains(id), let url = urlOf[id],
                   let image = DeepvisionImage.load(url, longSide: DeepvisionTextReader.longSide) else { return }
             images.put(image, for: id)
-            if measured.contains(id), let sharp = DeepvisionImage.sharpness(image) { sharpness.put(sharp, for: id) }
+            if let sharp = DeepvisionImage.sharpness(image) { sharpness.put(sharp, for: id) }
         }
         let framesOf = frames
 
@@ -239,7 +233,6 @@ struct HarnessRun {
             PhotoSharpness.sharpest(PhotoSharpness.toMeasure(stop.photoIds).map { (id: $0, sharpness: sharpness[$0]) })
         }
         let words = Shelf<[String]>()
-        let faces = Shelf<[FacePrint]>()
         let trouble = Shelf<String>()
         // Vision loads its text model the first time it's asked, once per run here and once per
         // launch on the phone. Timed apart, so the reading time is what a stop really adds.
@@ -266,7 +259,7 @@ struct HarnessRun {
         // What each picture shows. A clip's frames, and a Live Photo's, count as one picture.
         let scenes = Shelf<PhotoScene>()
         let toSee = options.useScene ? Array(Set(toMeasure)).sorted() : []
-        // A photo that might be a stop all by itself gets a second look past the faces in it.
+        // A photo that might be a stop all by itself gets a second look past the people in it.
         let alone = Set(stops.filter { $0.photoIds.count <= DeepvisionTransit.maxPhotos }.flatMap(\.photoIds))
         // Vision loads its classifier the first time it's asked, as with words. Timed apart.
         var sceneWarmSeconds = 0.0
@@ -315,14 +308,6 @@ struct HarnessRun {
                          + " a lone photo from inside a vehicle: left out as in transit.")
         }
         stops = transit.stops
-        await Self.concurrently(toFace.count) { i in
-            guard let image = images[toFace[i]] else { return }
-            do {
-                faces.put(try DeepvisionFaceReader.prints(in: image, photoId: toFace[i]), for: toFace[i])
-            } catch {
-                trouble.put(error.localizedDescription, for: "faces")
-            }
-        }
         latency.visionSeconds = seconds(since: visionStarted)
         if !options.useText {
             notes.append("Reading words was turned off (--no-ocr): the OCR hint is absent.")
@@ -335,13 +320,6 @@ struct HarnessRun {
                          + String(format: "%.2f s", readSeconds) + " for \(stopsRead) "
                          + (stopsRead == 1 ? "stop" : "stops")
                          + String(format: ", after Vision's one-time start-up of %.2f s.", warmSeconds))
-        }
-        if !options.useFaces {
-            notes.append("Grouping faces was turned off (--no-faces).")
-        } else if let problem = trouble["faces"] {
-            notes.append("Vision couldn't look for faces on this Mac (\(problem)): no faces were grouped.")
-        } else if !toFace.isEmpty, toFace.allSatisfy({ (faces[$0] ?? []).isEmpty }) {
-            notes.append("Faces: none found in the photos.")
         }
 
         // 5. The places each stop could be.
@@ -396,7 +374,6 @@ struct HarnessRun {
         var closerStops = 0, closerPhotos = 0, closerNewWords = 0, closerSeconds = 0.0
         for (index, stop) in stops.enumerated() {
             var text = stop.photoIds.compactMap { words[$0] }.filter { !$0.isEmpty }
-            let prints = stop.photoIds.flatMap { faces[$0] ?? [] }
             let nearby = candidates[stop.id] ?? []
             let ask = DeepvisionNight.enrichmentRequest(for: stop, candidates: nearby)
             let earlier = DeepvisionNight.earlier(resolved)
@@ -404,7 +381,6 @@ struct HarnessRun {
                 DeepvisionNight.resolve(
                     stop, candidates: nearby, events: events, altitudes: altitudes, photoText: text,
                     crowd: DeepvisionFixtures.crowd(for: stop, in: areas),
-                    companions: FaceGroupSuggest.companions(prints).count,
                     scene: StopScene.pooling(stop.photoIds.compactMap { sceneOf[$0] }),
                     position: (index, stops.count), earlier: earlier,
                     enrichments: enrichments, transit: transit.readings[stop.id] ?? .venue)

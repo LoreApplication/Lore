@@ -11,7 +11,6 @@ final class DeepvisionHarnessInputTests: XCTestCase {
         XCTAssertEqual(options.folder, "~/night")
         XCTAssertTrue(options.useMaps)
         XCTAssertTrue(options.useText)
-        XCTAssertTrue(options.useFaces)
         XCTAssertFalse(options.help)
         XCTAssertFalse(options.makeSample)
         XCTAssertNil(options.calendar)
@@ -23,7 +22,7 @@ final class DeepvisionHarnessInputTests: XCTestCase {
         let options = try DeepvisionHarnessOptions.parse([
             "--calendar", "c.json", "--venues", "v.json", "photos", "--crowd", "s.json", "--visits", "vi.json",
             "--motion", "m.json", "--truth", "t.json", "--json", "out.json", "--timezone", "America/New_York",
-            "--no-maps", "--no-ocr", "--no-faces",
+            "--no-maps", "--no-ocr", "--no-scene",
         ])
         XCTAssertEqual(options.folder, "photos")
         XCTAssertEqual(options.calendar, "c.json")
@@ -36,7 +35,7 @@ final class DeepvisionHarnessInputTests: XCTestCase {
         XCTAssertEqual(options.timeZone?.identifier, "America/New_York")
         XCTAssertFalse(options.useMaps)
         XCTAssertFalse(options.useText)
-        XCTAssertFalse(options.useFaces)
+        XCTAssertFalse(options.useScene)
     }
 
     func testAnOptionCanCarryItsValueAfterAnEqualsSign() throws {

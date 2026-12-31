@@ -113,7 +113,7 @@ final class PastNightDotsXLTests: XCTestCase {
         .frame(width: 220)
         try ScreenElements.read(line) { elements in
             let labels = ScreenElements.labels(elements)
-            func frame(_ label: String) throws -> CGRect {
+            @MainActor func frame(_ label: String) throws -> CGRect {
                 try XCTUnwrap(elements.first { $0.accessibilityLabel == label }, "\(labels)").accessibilityFrame
             }
             let date = try frame("Dec 4, 2026"), who = try frame("with a lot of old friends")

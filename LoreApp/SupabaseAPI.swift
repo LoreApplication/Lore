@@ -7120,7 +7120,7 @@ extension SupabaseAPI {
                                   prefer: "return=representation")
         struct Row: Decodable { let share_in_trends: Bool }
         guard let saved = try decode([Row].self, data).first?.share_in_trends else {
-            throw Err.api(AnonymousTrendsModel.saveFailed)
+            throw Err.api(await AnonymousTrendsModel.saveFailed)
         }
         return saved
     }

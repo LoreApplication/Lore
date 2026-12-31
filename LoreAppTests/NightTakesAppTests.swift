@@ -69,7 +69,7 @@ final class NightTakesAppTests: XCTestCase {
         let benTook = NightTakesAnswer.everyone([NightTake(userId: ben, name: "Ben", gut: .loved)])
         var during: Bool?
         var saving: NightTakesModel?
-        let m = model(benTook, add: { _, _, _ in during = await saving?.isIn; return .onNight })
+        let m = model(benTook, add: { _, _, _ in during = saving?.isIn; return .onNight })
         saving = m
         await m.load()
         XCTAssertFalse(m.isIn)

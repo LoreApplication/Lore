@@ -930,7 +930,7 @@ final class OverlapAppTests: XCTestCase {
     }
 
     func testTheSavePathAndTheMorningUseTheAccountsValueFromTheServer() async throws {
-        try await withSignedInUser(me) {
+        await withSignedInUser(me) {
             defer { StubNetwork.stop() }
             stubAutoLink(false)
             let service = FakeOverlapService(nights: [OverlapDemo.diverging])
@@ -1047,7 +1047,7 @@ final class OverlapAppTests: XCTestCase {
     }
 
     func testNoRowBackIsAFailureNotTheDefault() async throws {
-        try await withSignedInUser(me) {
+        await withSignedInUser(me) {
             StubNetwork.start { _ in (200, "[]") }
             defer { StubNetwork.stop() }
             do {

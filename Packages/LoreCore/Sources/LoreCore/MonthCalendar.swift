@@ -19,14 +19,14 @@ public struct CalendarMonth: Hashable, Comparable, Sendable {
         gregorian.timeZone = TimeZone(identifier: "GMT") ?? .current
         // The phone's language and region, on the Gregorian calendar: a locale that names its own
         // calendar ("@calendar=japanese") otherwise adds an era to the pattern ("December AD 2026").
-        var parts = Locale.components(fromIdentifier: locale.identifier)
+        var parts = NSLocale.components(fromLocaleIdentifier: locale.identifier)
         parts["calendar"] = "gregorian"
         guard let date = gregorian.date(from: DateComponents(year: year, month: month, day: 1)) else {
             return "\(month)/\(year)"
         }
         return DateLabelFormatters.shared.string(
             date, "MMMMy", template: true,
-            locale: Locale(identifier: Locale.identifier(fromComponents: parts)), calendar: gregorian)
+            locale: Locale(identifier: NSLocale.localeIdentifier(fromComponents: parts)), calendar: gregorian)
     }
 
     public init(year: Int, month: Int) {

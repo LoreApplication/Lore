@@ -1,13 +1,13 @@
 import Foundation
 
-// MARK: - Deepvision
+// MARK: - Deepvision V6
 //
 // Deepvision is Lore's one place for deciding where a stop was. Every hint about a stop goes
 // through the same scorer (`Deepvision.rank`), so the hints can back each other up or disagree:
 //
 //   Photos     where they were taken and how good that fix was (PlaceGuess.swift,
-//              PhotoMetadataSignals.swift), the words on a sign or a menu (PlaceText.swift), how high
-//              up they were, and the faces in them (FaceGroupSuggest.swift).
+//              PhotoMetadataSignals.swift), the words on a sign or a menu (PlaceText.swift), and how
+//              high up they were.
 //   Calendar   the evening's plans around the stop's time and place (CalendarVenueMatch.swift).
 //   The phone  how long it stayed and how it was moving (VisitMotionFilter.swift), and your own
 //              places and corrections (`PlaceHistory`).
@@ -47,6 +47,10 @@ import Foundation
 // Both photo flows call this through `matchStop` (NightImport.swift) and
 // `NightDraftRules.pickVenue` (NightDraft.swift), and so does the Deepvision test harness
 // (DeepvisionNight.swift). With no hints beyond the location, a guess is what it always was.
+//
+// V6 (Dec 30, 2026): Deepvision isn't told about faces. Counting them is Hydra V2's, a module of its
+// own (Sources/Hydra) that knows nothing of places, and neither one imports the other
+// (`HydraBoundaryTests`). "V6" is a name for people: it isn't stored or sent anywhere.
 //
 // Everything here runs on the phone. The only thing that can leave it is the crowd question
 // (`DeepvisionCrowdQuery`), and only when the app asks it.
@@ -124,8 +128,6 @@ public struct DeepvisionSignals: Equatable, Sendable {
     public var level: StopLevel?
     /// What the stop's visit turned out to be (`VisitMotionFilter.read`).
     public var visit: VisitReading?
-    /// How many people show up in at least two of the stop's photos (`FaceGroupSuggest.companions`).
-    public var companions: Int
     /// What the stop's photos and clips look like, pooled (`StopScene.pooling`). Nil: not looked at.
     public var scene: StopScene?
     /// When the stop was, how long, and where it came in the night. Nil: only the hour is known,
@@ -142,7 +144,7 @@ public struct DeepvisionSignals: Equatable, Sendable {
 
     public init(photoText: [[String]] = [], plans: [PlannedVenue] = [], witnessed: Bool = false,
                 crowd: DeepvisionCrowd? = nil, level: StopLevel? = nil, visit: VisitReading? = nil,
-                companions: Int = 0, scene: StopScene? = nil, stay: StopStay? = nil,
+                scene: StopScene? = nil, stay: StopStay? = nil,
                 enrichments: [PlaceEnrichment] = [], transit: DeepvisionTransit.Reading = .venue) {
         self.photoText = photoText
         self.plans = plans
@@ -150,7 +152,6 @@ public struct DeepvisionSignals: Equatable, Sendable {
         self.crowd = crowd
         self.level = level
         self.visit = visit
-        self.companions = companions
         self.scene = scene
         self.stay = stay
         self.enrichments = enrichments
@@ -639,7 +640,7 @@ public enum Deepvision {
                                timeZone: TimeZone, photoIds: [String] = [], photoText: [[String]] = [],
                                events: [ImportEvent] = [], crowd: DeepvisionCrowd? = nil,
                                altitudes: [LocatedAltitude] = [], visit: VisitReading? = nil,
-                               companions: Int = 0, scene: StopScene? = nil, stay: StopStay? = nil,
+                               scene: StopScene? = nil, stay: StopStay? = nil,
                                enrichments: [PlaceEnrichment] = [],
                                transit: DeepvisionTransit.Reading = .venue) -> DeepvisionSignals {
         let plans = events.isEmpty ? [] : CalendarVenueMatch.plans(
@@ -650,7 +651,7 @@ public enum Deepvision {
         let stay = stay ?? self.stay(arrival: arrival, departure: departure, timeZone: timeZone,
                                      photoCount: photoIds.count, visit: visit)
         return DeepvisionSignals(photoText: photoText, plans: plans, witnessed: !photoIds.isEmpty || visit?.isStop == true,
-                                 crowd: crowd, level: level, visit: visit, companions: companions, scene: scene,
+                                 crowd: crowd, level: level, visit: visit, scene: scene,
                                  stay: stay, enrichments: enrichments, transit: transit)
     }
 
@@ -675,7 +676,7 @@ public enum Deepvision {
     /// (`DeepvisionSequence`).
     public static func signals(for stop: SuggestedStop, photoText: [[String]] = [], events: [ImportEvent] = [],
                                altitudes: [LocatedAltitude] = [], crowd: DeepvisionCrowd? = nil,
-                               companions: Int = 0, scene: StopScene? = nil,
+                               scene: StopScene? = nil,
                                position: (index: Int, count: Int) = (0, 1), earlier: [StopStay.Earlier] = [],
                                enrichments: [PlaceEnrichment] = [],
                                transit: DeepvisionTransit.Reading = .venue) -> DeepvisionSignals {
@@ -684,12 +685,12 @@ public enum Deepvision {
                              isNextDay: stop.isNextDay, earlier: earlier)
         guard let latitude = stop.latitude, let longitude = stop.longitude else {
             return DeepvisionSignals(photoText: photoText, witnessed: stop.photoCount > 0, crowd: crowd,
-                                     companions: companions, scene: scene, stay: stay, enrichments: enrichments,
+                                     scene: scene, stay: stay, enrichments: enrichments,
                                      transit: transit)
         }
         return signals(arrival: stop.arrivedAt, departure: stop.departedAt, latitude: latitude, longitude: longitude,
                        timeZone: stop.timeZone, photoIds: stop.photoIds, photoText: photoText, events: events,
-                       crowd: crowd, altitudes: altitudes, companions: companions, scene: scene, stay: stay,
+                       crowd: crowd, altitudes: altitudes, scene: scene, stay: stay,
                        enrichments: enrichments, transit: transit)
     }
 
@@ -705,23 +706,18 @@ public enum Deepvision {
 
     // MARK: Who was there
 
-    /// A friend to offer as a tag for a stop, and how likely.
+    /// A friend to offer as a tag for a stop.
     public struct TagSuggestion: Equatable, Sendable {
         public let friend: ColocatedFriend
-        /// They logged the same venue, and the stop's photos show company. Otherwise a maybe.
-        public let isLikely: Bool
     }
 
     /// The friends to offer as tags once the stop's place is `place`: the ones Lore found there
-    /// (`DeepvisionCrowd.suggestedTags`), likelier when they logged the same venue and the photos
-    /// have the same faces in more than one (`companions`). Suggestions only: nothing is tagged
-    /// until the person taps.
+    /// (`DeepvisionCrowd.suggestedTags`), whoever is in the photos. Suggestions only: nothing is
+    /// tagged until the person taps.
     public static func tagSuggestions(_ signals: DeepvisionSignals, place: String?,
                                       alreadyTagged: Set<String> = []) -> [TagSuggestion] {
         guard let crowd = signals.crowd else { return [] }
-        return crowd.suggestedTags(place: place, alreadyTagged: alreadyTagged).map {
-            TagSuggestion(friend: $0, isLikely: $0.atVenue && signals.companions > 0)
-        }
+        return crowd.suggestedTags(place: place, alreadyTagged: alreadyTagged).map { TagSuggestion(friend: $0) }
     }
 
     // MARK: A group's best answer

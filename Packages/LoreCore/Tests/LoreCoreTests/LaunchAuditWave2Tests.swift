@@ -167,6 +167,20 @@ final class LaunchAuditWave2Tests: XCTestCase {
         XCTAssertEqual(LateLoad.tags(shown: ["X"], openedWith: nil, loaded: ["Brunch"]), ["Brunch"])
     }
 
+    /// A refresh used to drop the feed to its first page, with a loader under it that could spin for
+    /// good (Noah, Dec 30 2026).
+    func testARefreshBringsBackAsMuchAsWasShown() {
+        func goesOn(shown: Int, loaded: Int, ended: Bool = false, more: Bool = true, pages: Int = 1) -> Bool {
+            FeedPaging.refreshGoesOn(shown: shown, loaded: loaded, hadEnded: ended, hasMore: more, pages: pages)
+        }
+        XCTAssertFalse(goesOn(shown: 0, loaded: 20), "a first load shows its first page straight away")
+        XCTAssertTrue(goesOn(shown: 40, loaded: 20))
+        XCTAssertFalse(goesOn(shown: 40, loaded: 40))
+        XCTAssertTrue(goesOn(shown: 22, loaded: 22, ended: true), "a feed read to its end is read to it again")
+        XCTAssertFalse(goesOn(shown: 22, loaded: 22, ended: true, more: false))
+        XCTAssertFalse(goesOn(shown: 400, loaded: 120, pages: FeedPaging.refreshPages), "never without end")
+    }
+
     // MARK: #20, feed paging
 
     func testTheNextPageRowComesBackAfterEveryLoad() {

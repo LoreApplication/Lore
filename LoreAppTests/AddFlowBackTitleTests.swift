@@ -2,16 +2,14 @@ import XCTest
 import LoreCore
 @testable import LoreApp
 
-/// Launch bug bash: the made-up night name written in when ranking began stayed in the field
-/// after going back to the details, so changing the date saved a Saturday as "Ben's Friday night".
+/// Ranking no longer writes a made-up night name in, so going back to the details keeps
+/// whatever the person typed, including a blank field.
 final class AddFlowBackTitleTests: XCTestCase {
-    func testTheMadeUpNameGoesBackToBeingThePlaceholder() {
-        let friday = "2026-12-11"
-        let made = autoTitle(date: friday, username: "ben")
-        XCTAssertEqual(AddFlowView.titleBackOnDetails(made, date: friday, username: "ben",
+    func testABlankNameStaysBlank() {
+        XCTAssertEqual(AddFlowView.titleBackOnDetails("", date: "2026-12-11", username: "ben",
                                                       askedAboutNewYearsEve: false), "")
-        XCTAssertEqual(AddFlowView.titleBackOnDetails(LogNightView.newYearsEveName, date: "2026-12-31",
-                                                      username: "ben", askedAboutNewYearsEve: true), "")
+        XCTAssertEqual(AddFlowView.titleBackOnDetails("   ", date: "2026-12-31",
+                                                      username: "ben", askedAboutNewYearsEve: true), "   ")
     }
 
     func testATypedNameIsKept() {
@@ -19,5 +17,8 @@ final class AddFlowBackTitleTests: XCTestCase {
                                                       askedAboutNewYearsEve: false), "Holiday crawl")
         XCTAssertEqual(AddFlowView.titleBackOnDetails("New Year's Eve", date: "2026-12-31", username: "ben",
                                                       askedAboutNewYearsEve: false), "New Year's Eve")
+        XCTAssertEqual(AddFlowView.titleBackOnDetails("Ben's Friday night", date: "2026-12-11", username: "ben",
+                                                      askedAboutNewYearsEve: false), "Ben's Friday night",
+                       "an existing generated name is left as stored")
     }
 }

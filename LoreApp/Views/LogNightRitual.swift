@@ -1006,7 +1006,7 @@ struct LNNightChoices: View {
 /// The night isn't ranked without a name; one of yours gets a clear button while it's being edited.
 struct LNNightNameField: View {
     @Binding var title: String
-    /// The name the night has with nothing typed ("New Year's Eve"). Nil asks for one.
+    /// Unused: a new night starts empty. Kept so older call sites still compile.
     var givenName: String? = nil
     @FocusState.Binding var focused: Bool
     /// The name is being changed: its suggestions show.
@@ -1039,7 +1039,7 @@ struct LNNightNameField: View {
     }
 
     private var field: some View {
-        TextField("", text: $title, axis: .vertical)
+        TextField("", text: $title, prompt: Text(NightName.placeholder).foregroundColor(LN.text2), axis: .vertical)
             .lnSerif(size).tracking(-0.02 * size)
             .foregroundColor(LN.text)
             .lineLimit(1...3)
@@ -1050,23 +1050,15 @@ struct LNNightNameField: View {
                 if t.contains("\n") { title = singleLineText(t); focused = false }
             }
             .accessibilityLabel("Name the night")
-            .accessibilityHint(title.isEmpty && givenName == nil ? NightNameField.question : "")
+            .accessibilityHint(NightName.isNamed(title) ? "" : NightName.prompt)
             // Simulator tests find the field by this (LoreAppUITests).
             .accessibilityIdentifier("night.name")
     }
 
-    /// The name it has with nothing typed ("New Year's Eve").
+    /// Empty on purpose: a new night has no stand-in name.
     @ViewBuilder
     private var standIn: some View {
-        if title.isEmpty, let givenName {
-            Text(givenName)
-                .lnSerif(size).tracking(-0.02 * size)
-                .foregroundColor(focused ? LN.text2 : LN.text)
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+        EmptyView()
     }
 
     /// The pencil, or, while a name of yours is being edited, the clear button.

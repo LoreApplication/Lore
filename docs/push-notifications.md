@@ -1,6 +1,6 @@
 # Push notifications
 
-Lore notifies you when someone follows you, when you are tagged in a night, when someone on a night you were on ranks it, and when a night's verdict is waiting on you. A push goes out only when there's something for you to do, plus "followed you". A friend logging a night, the nightly "added to" digest, and On this day stay in the app.
+Lore notifies you when someone follows you, when you are tagged in a night, when someone on a night you were on ranks it, and when a night's verdict is waiting on you. A push goes out only when there's something for you to do, plus "followed you". A friend logging a night, the nightly "added to" digest, and On this day stay in the app. Settings has no On this day switch: Lore no longer sends that notification, and the "A year ago tonight" page and the On this day feed card are still in the app.
 
 **Status (Dec 9, 2026):** everything is built and on `main`, except the two things that need Noah: the Apple key and the secrets. Specifically:
 - `device_tokens`, `register_device_token`, `push_targets_for_night` and `push_targets_for_tag` are applied.
@@ -168,6 +168,8 @@ The app's second local notification (`EveningNudgeScheduler` in `LoreApp/PushNot
 Added Dec 9 from the Consultant's push library, checked against `supabase/functions/push-notify/index.ts` and `20261210210002_push_webhooks.sql` on `main`. **Nothing here is wired up.** The wording that ships is still the two lines in `notifyNight` / `notifyTag`. Lines are written as **title** / body. Consultant's numbering is kept; numbers missing from it were removed before the audit.
 
 ### Rules for any push copy
+
+The card, footer and "maya logged a night" quoted in the first two rules below are from Dec 9, 2026. From 1.1, a friend logging a night sends no push and shows in the feed.
 
 - **The promise.** The in-app card says "Only about people you follow. Nothing else." The Settings footer says "Lore tells you when someone you follow logs a night or tags you in one." A push that isn't about someone the person follows (reminders, recaps, weekend prompts) breaks that promise. Change the card and the footer first, and give those pushes their own switch. There is no in-app switch today, only iOS Settings.
 - **Names.** Lore has no first name. Use `{username}`, as typed and lowercase, like today's "maya logged a night". `display_name` is optional and often empty. The Consultant's `{firstName}` is written as `{username}` below.

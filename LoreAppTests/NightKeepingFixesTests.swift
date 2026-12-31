@@ -61,8 +61,11 @@ final class NightKeepingFixesTests: XCTestCase {
             EditNightView.titleToSave(typed, was: was, date: "2026-12-19", username: "noah")
         }
         XCTAssertEqual(saved("  Smalls ", was: "Old"), "Smalls")
-        XCTAssertEqual(saved("   ", was: "Karaoke"), "Karaoke")
-        XCTAssertEqual(saved("", was: ""), autoTitle(date: "2026-12-19", username: "noah"))
+        XCTAssertEqual(saved("   ", was: "Karaoke"), "", "whitespace is not a name")
+        XCTAssertEqual(saved("", was: ""), "", "no default name is generated")
+        XCTAssertFalse(NightName.isNamed(saved("   ", was: "Karaoke")))
+        XCTAssertEqual(saved("Noah's Saturday night", was: "Noah's Saturday night"), "Noah's Saturday night",
+                       "an existing generated name stays until the person changes it")
     }
 
     // MARK: Places you've been

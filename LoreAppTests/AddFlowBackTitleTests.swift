@@ -18,7 +18,7 @@ final class AddFlowBackTitleTests: XCTestCase {
         var memory = LogNightMemory()
         var flow = FlowState()
         flow.person = "Leo"
-        flow.tagged = [SBFriend(id: "a", username: "sam")]
+        flow.tagged = [SBFriend(id: "a", username: "sam", displayName: nil, avatarUrl: nil)]
         memory.keepPeople(of: flow)
         flow.person = ""
         flow.tagged = []

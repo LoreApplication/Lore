@@ -33,7 +33,7 @@ All five are for everyone.
 
 ## 1.0.2: registered
 
-`lore-1.0.2`, version `1.0.2`, in `WhatsNewCatalog.releases`, with Xcode's Version at 1.0.2 (build 4). A small update for New Year's Eve: anyone who opened 1.0.1 or 1.0 sees this popup once. Someone going straight from 1.0 sees only this one, not 1.0.1's after it.
+`lore-1.0.2`, version `1.0.2`, in `WhatsNewCatalog.releases`, with Xcode's Version at 1.0.2 (build 5). A small update for New Year's Eve: anyone who opened 1.0.1 or 1.0 sees this popup once. Someone going straight from 1.0 sees only this one, not 1.0.1's after it.
 
 | Highlight | What it is |
 |---|---|

@@ -87,6 +87,13 @@ struct FeedPost: Identifiable {
     var hallOfFame: Bool = false
     /// People who put their own side of this night in their Hall of Fame (`night_hall_of_fame`).
     var hallOfFamePeople: [HallOfFamePerson] = []
+    /// Its owner hasn't ranked it, so it has no score (`score` is 0 then).
+    var isUnranked = false
+
+    /// The score to show: none for a night nobody has ranked, never "0.0" (Noah, Dec 30 2026).
+    var shownScore: Double? { isUnranked ? nil : score }
+    /// Loved, Fine or Meh from that score.
+    var shownBandLabel: String? { shownScore.map { bandForScore($0).label } }
 
     /// A night that exists on the server, so likes and comments can be saved against it.
     var isServerNight: Bool { ownerId != nil && SupabaseAPI.isServerNightId(id) }
@@ -184,6 +191,7 @@ extension SBNight {
                         tagged: tagged,
                         rankContext: rankCtx,
                         comments: 0, ownerId: userId, nightDate: date, nightId: id)
+        post.isUnranked = score == nil
         post.coverURL = cover?.url
         post.friendPhotoURLs = friendPhotoURLs
         post.rankPosition = FriendRank.position(rankIndex: rankIndex)

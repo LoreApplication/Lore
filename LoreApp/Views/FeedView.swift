@@ -70,6 +70,8 @@ struct FeedView: View {
     /// (`WeekFeedPaging`), your own nights (ranked, for the recap and On this day), your saved
     /// places (the plans), the nights already seen when the feed loaded, and the card being shared.
     @State private var weekPaging = WeekFeedPaging()
+    /// The loader at the feed's end is on screen.
+    @State private var endOnScreen = false
     @StateObject private var weekOwn = WeekOwnNights()
     @State private var weekSeen: Set<String> = WeekSeenStore.shared.seen
     /// The nights already seen, shown again after everything new (`SeenAgainStore`), and whether the
@@ -214,23 +216,17 @@ struct FeedView: View {
                 postsStack {
                     if let week {
                         ForEach(week.items, id: \.self) { item in weekRow(item, week) }
-                        if isLoadingMore {
-                            ScreenLoading(screen: .nights, padding: Theme.spaceLG)
-                        } else if loadMoreFailed {
+                        if loadMoreFailed, !isLoadingMore {
                             Button("Couldn't load more nights. Tap to retry.") { loadMore() }
                                 .font(Theme.caption)
                                 .tabSkyScrim()
                                 .frame(maxWidth: .infinity).padding(.vertical, 8)
-                        } else if !(week.items.last == .caughtUp) {
+                        } else if isLoadingMore || !(week.items.last == .caughtUp) {
                             // Past the friends' pages: the extras load, then the feed ends warmly.
-                            // Built again after a refresh, which turns a page away: appearing is
-                            // what asks for the next one.
+                            // `feedEnd` asks for the next page, for as long as this is here.
                             ScreenLoading(screen: .nights, padding: Theme.spaceLG)
-                                .id(isRefreshing)
-                                .onAppear {
-                                    loadMore()
-                                    syncWeekPaging()
-                                }
+                                .onAppear { endOnScreen = true }
+                                .onDisappear { endOnScreen = false }
                         }
                     } else {
                     if let top = layout.hintAtTop, top < inline.count {
@@ -292,6 +288,13 @@ struct FeedView: View {
                 .accessibilityHidden(true)
         }
         .task { await loadFirstPage() }
+        // Not from the loader's own appearing: that comes once, and was turned away when something
+        // was still loading, or the feed was covered. It then spun for good (Noah, Dec 30 2026).
+        .onChange(of: feedEnd) { _, end in
+            guard end.onScreen else { return }
+            loadMore()
+            syncWeekPaging()
+        }
         .riseInScope("feed")
         .task { if LaunchFlags.weekRhythm && SupabaseAPI.shared.isLoggedIn { await weekSaved.refresh() } }
         .sheet(item: $weekShare) { post in
@@ -611,7 +614,10 @@ struct FeedView: View {
         let perf = PerfSignpost.begin("feed.firstPage")
         defer { PerfSignpost.end(perf) }
         // The week's rhythm starts over with the friends' pages, and reads the seen nights again.
-        weekPaging = WeekFeedPaging()
+        // A feed already read to its end keeps its end while it loads again, instead of a loader
+        // coming back at the bottom each time.
+        let hadEnded = weekPaging.finished && !posts.isEmpty
+        if !hadEnded { weekPaging = WeekFeedPaging() }
         weekSeen = WeekSeenStore.shared.seen
         // The nights you've just scrolled past join the ones you've seen, rather than vanish.
         // (A new day's order waits for the counts instead.)
@@ -627,9 +633,25 @@ struct FeedView: View {
             // 20261216165822_ranked_feed_own_nights.sql the relevance feed ranks your nights in
             // too. Following nobody, your nights still load once the relevance feed runs out.
             var fresh = EngagementFeedLoader.Cursor()
-            let nights = try await EngagementFeedLoader.next(
+            var nights = try await EngagementFeedLoader.next(
                 &fresh, followedIds: FeedView.feedAuthors(ids, me: api.userId), service: engagement,
                 newest: { try await api.fetchFeed(followedIds: $0, offset: $1) })
+            // Loading again brings back as much as was on screen, so the feed doesn't drop to its first
+            // page, with a loader under it, each time you follow someone or come back to Lore.
+            var pages = 1
+            while FeedPaging.refreshGoesOn(shown: posts.count, loaded: nights.count, hadEnded: hadEnded,
+                                           hasMore: fresh.hasMore, pages: pages) {
+                guard gen == generation else { return }
+                var next = fresh
+                guard let more = try? await EngagementFeedLoader.next(
+                    &next, followedIds: FeedView.feedAuthors(ids, me: api.userId), service: engagement,
+                    newest: { try await api.fetchFeed(followedIds: $0, offset: $1) },
+                    previousAuthors: nights.suffix(feedSpreadMaxRun).map(\.userId)) else { break }
+                var seen = Set(nights.map { $0.id.lowercased() })
+                nights += more.filter { seen.insert($0.id.lowercased()).inserted }
+                fresh = next
+                pages += 1
+            }
             guard gen == generation else { return }
             let previous = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             posts = nights.map { night in
@@ -644,6 +666,7 @@ struct FeedView: View {
             ownNightsAtLoad = ownNights
             cursor = fresh
             hasMore = fresh.hasMore
+            if hadEnded, fresh.hasMore { weekPaging = WeekFeedPaging() }
             loadError = nil
             loadMoreFailed = false
         } catch {
@@ -663,7 +686,26 @@ struct FeedView: View {
             await loadWeekMine()
             syncWeekPaging()
             await loadTrending()
+            // The next page is on its way before you get there. (A refresh asks once it's over.)
+            if gen == generation { loadMore() }
         }
+    }
+
+    /// What decides whether the feed's end asks for more. Any change asks again.
+    private struct FeedEnd: Equatable {
+        let onScreen: Bool
+        let busy: Bool
+        let countsLoading: Bool
+        let hasMore: Bool
+        let nights: Int
+        let generation: Int
+        let paging: WeekFeedPaging
+    }
+
+    private var feedEnd: FeedEnd {
+        FeedEnd(onScreen: endOnScreen, busy: isLoading || isRefreshing || isLoadingMore || loadMoreFailed,
+                countsLoading: countsLoading, hasMore: hasMore, nights: posts.count, generation: generation,
+                paging: weekPaging)
     }
 
     /// Signs the loaded cards' photo links again before they run out, and those of your own nights
@@ -745,6 +787,7 @@ struct FeedView: View {
         } while refreshQueued
         isRefreshing = false
         showsRefresh = false
+        loadMore()
     }
 
     /// Your own night was open: its card shows what it says now, or goes when you deleted it.
@@ -1478,8 +1521,8 @@ struct FeedPostCard: View {
     /// score alone. A night with no photos keeps its text-only card.
     static func cardContent(_ post: FeedPost, showScore: Bool, photoCount: Int) -> NightCardContent {
         NightCardContent.feed(title: post.title, who: post.who, person: post.person, dateLine: post.dateLine,
-                              stops: post.stops.map(\.name), score: post.score, scoresVisible: showScore,
-                              bandLabel: bandForScore(post.score).label, rankPosition: post.rankPosition,
+                              stops: post.stops.map(\.name), score: post.shownScore, scoresVisible: showScore,
+                              bandLabel: post.shownBandLabel ?? "", rankPosition: post.rankPosition,
                               isOwn: isOwn(post), photoCount: photoCount, firstStopPlaced: false)
     }
 
@@ -1549,11 +1592,11 @@ struct FeedPostCard: View {
         // the card is a public picture, and "with Sam" would read as being out with you.
         let mine = isMine(post, me: SupabaseAPI.shared.userId)
         return ShareCardData(
-            title: post.title, person: mine ? post.person : "", score: mine && showScore ? post.score : nil,
+            title: post.title, person: mine ? post.person : "", score: mine && showScore ? post.shownScore : nil,
             dateLabel: post.shareDateLabel ?? post.dateLabel ?? post.when,
             venues: post.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
             photoURLs: NightCover.leading(cover, in: urls), photoStops: photoStops,
-            bandLabel: mine ? bandForScore(post.score).label : nil,
+            bandLabel: mine ? post.shownBandLabel : nil,
             nightDate: post.nightDate ?? "",
             coverURL: cover,
             // The share card's sky is over the last of these.

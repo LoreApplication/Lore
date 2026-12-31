@@ -15,9 +15,10 @@ import LoreCore
 //   stops while a card is open. Faces bob a little as they turn.
 // - Faces are matte tones with grain and a ring in the page colour, or their profile photo, or a
 //   photo from your latest night together (with their initial on a chip). Private accounts are
-//   greyed with a lock, someone not on Lore is a dashed circle. Invite is on their card.
-// - Nothing is written under the faces (`PeopleWebStyle.showsNames`), and the rings are faint.
-//   One-night people fade as you log more (never you, on someone else's web).
+//   greyed with a lock, someone not on Lore is a dashed circle with "Invite" in the gradient.
+// - Names keep clear of faces and each other (`PeopleWebStyle.showsNames`), and the rings are faint. On
+//   your own web the count sits beside the name in DM Mono from 2 nights ("Ben 12"). One-night people
+//   fade as you log more (never you, on someone else's web).
 // - A tap on a face opens a big card over the page: the photo of your latest night together, the
 //   face, name and count, See nights (the gradient pill) and View full profile. A tap off it, or
 //   ✕, puts it away.
@@ -58,9 +59,9 @@ enum PeopleWebStyle {
     static let bandOpacityLight: [Double] = [0.1, 0.075, 0.055]
     static let hairOpacityDark = 0.12
     static let hairOpacityLight = 0.22
-    /// Nothing is written under the faces (Noah, Dec 31 2026: too busy): a tap says who it is, and the
-    /// list has every name.
-    static let showsNames = false
+    /// Names and counts under the faces (Ben, Dec 31 2026). Off would leave only the faces: a tap says who
+    /// it is, and the list has every name.
+    static let showsNames = true
     /// The page's left edge for the words above the web.
     static let textEdge: CGFloat = 24
 }

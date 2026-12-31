@@ -1679,8 +1679,8 @@ struct FeedPostCard: View {
         })
     }
 
-    /// The night page, abbreviated (`NightBriefCard`, Noah, Dec 23): the photo beside the route's
-    /// map on the night's sky, the name and score, who and when, the stops. A tap opens the full
+    /// The night page, abbreviated (`NightBriefCard`, Noah, Dec 23): the photo across it (beside
+    /// the route's map with `LaunchFlags.bigFeedPhotos` off) on the night's sky, the name and score, who and when, the stops. A tap opens the full
     /// night (`OpenedFeedNight`), which grows out of the card; the photo count opens the photos.
     /// Under it the feed's own footer (`FeedNightFooter`). A night whose date isn't known has no
     /// sky, so no full page: its card has the photos and the footer.
@@ -1694,7 +1694,8 @@ struct FeedPostCard: View {
                        onOpen: night.moment == nil ? nil : { setExpanded(true, haptic: true) },
                        onPhotos: { FaceliftHaptics.play(.open); showPhotos = true },
                        takesTurns: !expanded && !showPhotos && ranking == nil,
-                       stars: post.isServerNight ? post.stars : [], pick: $pick, rankIt: rankIt) {
+                       stars: post.isServerNight ? post.stars : [], pick: $pick, rankIt: rankIt,
+                       bigPhoto: LaunchFlags.bigFeedPhotos) {
             FeedNightFooter(post: $post, showScore: showScore, compact: true, pick: $pick)
         }
         .modifier(NightSkyZoomSource(id: post.id, namespace: zoom))

@@ -15,10 +15,9 @@ import LoreCore
 //   stops while a card is open. Faces bob a little as they turn.
 // - Faces are matte tones with grain and a ring in the page colour, or their profile photo, or a
 //   photo from your latest night together (with their initial on a chip). Private accounts are
-//   greyed with a lock, someone not on Lore is a dashed circle with "Invite" in the gradient.
-// - Names keep clear of faces and each other. On your own web the count sits beside the name in
-//   DM Mono from 2 nights ("Ben 12"). One-night people fade as you log more (never you, on
-//   someone else's web).
+//   greyed with a lock, someone not on Lore is a dashed circle. Invite is on their card.
+// - Nothing is written under the faces (`PeopleWebStyle.showsNames`), and the rings are faint.
+//   One-night people fade as you log more (never you, on someone else's web).
 // - A tap on a face opens a big card over the page: the photo of your latest night together, the
 //   face, name and count, See nights (the gradient pill) and View full profile. A tap off it, or
 //   ✕, puts it away.
@@ -55,10 +54,13 @@ enum PeopleWebStyle {
     static let centerDiameter: Double = 58
     /// Each ring's band width, inner to outer, and how strong it is in dark and light.
     static let bandWidths: [Double] = [30, 26, 24]
-    static let bandOpacityDark: [Double] = [0.16, 0.11, 0.08]
-    static let bandOpacityLight: [Double] = [0.32, 0.24, 0.17]
-    static let hairOpacityDark = 0.35
-    static let hairOpacityLight = 0.6
+    static let bandOpacityDark: [Double] = [0.05, 0.035, 0.025]
+    static let bandOpacityLight: [Double] = [0.1, 0.075, 0.055]
+    static let hairOpacityDark = 0.12
+    static let hairOpacityLight = 0.22
+    /// Nothing is written under the faces (Noah, Dec 31 2026: too busy): a tap says who it is, and the
+    /// list has every name.
+    static let showsNames = false
     /// The page's left edge for the words above the web.
     static let textEdge: CGFloat = 24
 }
@@ -238,7 +240,7 @@ struct PeopleTabView<ListContent: View>: View {
     private func tierWeb(_ tier: WebTier) -> some View {
         let faces = Dictionary(people.map { ($0.id, PeopleFacePhoto.face(for: $0, nights: nights(for: $0))) },
                                uniquingKeysWith: { a, _ in a })
-        let labels = memory.labels(for: people, isOwn: isOwn, privateCount: 0, typeSize: typeSize)
+        let labels = PeopleWebStyle.showsNames ? memory.labels(for: people, isOwn: isOwn, privateCount: 0, typeSize: typeSize) : []
         let pad: Double? = tier == .table ? 16 : nil
         let height = PeopleWeb.layout(people: [], tier: tier, width: 1, pad: pad).drawnHeight
         let isOrbiting = self.orbits
@@ -276,7 +278,7 @@ struct PeopleTabView<ListContent: View>: View {
         // Never you, on someone else's web: `opacity(for:)` keeps `.you` at full strength.
         let fades = Dictionary(people.map { ($0.id, density.opacity(for: $0, loggedNights: loggedNights)) },
                                uniquingKeysWith: { a, _ in a })
-        let labels = memory.labels(for: people, isOwn: isOwn, privateCount: privateCount, typeSize: typeSize)
+        let labels = PeopleWebStyle.showsNames ? memory.labels(for: people, isOwn: isOwn, privateCount: privateCount, typeSize: typeSize) : []
         let isOrbiting = self.orbits
         let isRunning = self.running
         return VStack(alignment: .leading, spacing: 0) {
@@ -998,7 +1000,7 @@ struct PeopleSharedWebView: View {
 
     var body: some View {
         let apart = self.apart
-        let labels = memory.labels(for: people, isOwn: !apart, privateCount: 0, typeSize: typeSize)
+        let labels = PeopleWebStyle.showsNames ? memory.labels(for: people, isOwn: !apart, privateCount: 0, typeSize: typeSize) : []
         let faces = Dictionary(people.map { ($0.id, PeopleFacePhoto.face(for: $0, nights: [])) },
                                uniquingKeysWith: { a, _ in a })
         let isOrbiting = orbits, isRunning = running

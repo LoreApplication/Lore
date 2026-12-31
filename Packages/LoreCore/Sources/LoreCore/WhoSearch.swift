@@ -329,8 +329,9 @@ public func inviteSenderFirstName(_ displayName: String?) -> String {
     whoSpaced(displayName ?? "").split(separator: " ").first.map(String.init) ?? "A friend"
 }
 
-/// Whether a night's title is the one Lore made up when none was typed ("Noah's Friday night",
-/// `autoTitle`). The text then says "a night" instead of repeating it.
+/// Whether a night's title is one Lore used to make up when none was typed ("Noah's Friday night").
+/// New nights are named by the person; this still recognizes names already stored. The text then
+/// says "a night" instead of repeating it.
 public func isAutoNightTitle(_ title: String) -> Bool {
     let t = whoSpaced(title)
     let pattern = #"^(?:.+'s?|Your) (?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|night) night$"#

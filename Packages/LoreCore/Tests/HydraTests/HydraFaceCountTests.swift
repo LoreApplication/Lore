@@ -32,15 +32,4 @@ final class HydraFaceCountTests: XCTestCase {
         XCTAssertEqual(HydraFaceCount.count(heights: [0.02, 0.05]), 0)
         XCTAssertEqual(HydraFaceCount.count(heights: [0.3, 0.05, 0.06]), 2)
     }
-
-    func testAPictureWithNoFacesHasNoPrints() throws {
-        let image = try picture()
-        let prints: [HydraFacePrint]
-        do {
-            prints = try HydraFaceReader.prints(in: image, photoId: "p")
-        } catch {
-            throw XCTSkip("Vision can't look for faces on this machine: \(error)")
-        }
-        XCTAssertEqual(prints, [])
-    }
 }

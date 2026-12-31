@@ -55,7 +55,7 @@ final class HydraBoundaryTests: XCTestCase {
 
         // Nothing that could take the count anywhere either: no network, no storage, no UI, no LoreCore.
         let hydra = Self.sources.filter { $0.key.hasPrefix("Packages/LoreCore/Sources/Hydra/") }
-        XCTAssertGreaterThanOrEqual(hydra.count, 3)
+        XCTAssertGreaterThanOrEqual(hydra.count, 1)
         for (path, code) in hydra {
             XCTAssertTrue(Self.imports(in: code).isSubset(of: ["CoreGraphics", "Foundation", "ImageIO", "Vision"]),
                           "\(path): \(Self.imports(in: code).sorted())")
@@ -68,8 +68,7 @@ final class HydraBoundaryTests: XCTestCase {
 
     func testOnlyHydraLooksForFaces() {
         let looking = Self.sources.filter { !Self.matches(#"\b(VNDetectFace\w*|VNFaceObservation|DetectFace\w*Request|CIDetector\w*|VNGenerateImageFeaturePrint\w*)\b"#, in: $0.value).isEmpty }
-        XCTAssertEqual(looking.keys.sorted(), ["Packages/LoreCore/Sources/Hydra/HydraFaceCount.swift",
-                                               "Packages/LoreCore/Sources/Hydra/HydraFaceReader.swift"])
+        XCTAssertEqual(looking.keys.sorted(), ["Packages/LoreCore/Sources/Hydra/HydraFaceCount.swift"])
     }
 
     /// The app counts. It never tells faces apart.

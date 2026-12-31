@@ -106,11 +106,11 @@ final class MotionPassTests: XCTestCase {
         XCTAssertLessThan(FaceOffMotion.winnerSettleAfter, FaceOffMotion.answerHold)
     }
 
-    /// Noah and Ben, Dec 30 2026: long enough to read where a place landed, and it still moves on by itself.
-    func testWhereAPlaceLandedIsUpForAboutASecondAndAHalf() {
-        XCTAssertEqual(LandedMotion.hold(places: 1), 1.6)
-        XCTAssertEqual(LandedMotion.hold(places: 2), 2.1, accuracy: 0.001)
-        XCTAssertEqual(LandedMotion.hold(places: 12), 2.6, "a long night never waits for all of them")
+    /// Noah, Dec 31 2026: two seconds to read where a place landed, then it moves on by itself, with no tap.
+    func testWhereAPlaceLandedIsUpForTwoSeconds() {
+        XCTAssertEqual(LandedMotion.hold(places: 1), 2)
+        XCTAssertEqual(LandedMotion.hold(places: 2), 2.5, accuracy: 0.001)
+        XCTAssertEqual(LandedMotion.hold(places: 12), 3, "a long night never waits for all of them")
     }
 
     func testThePlacesComeInOneAfterTheOther() {

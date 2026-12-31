@@ -296,16 +296,14 @@ struct RankLanded {
 }
 
 /// "#3 of 24, Employees Only, in your bars", in its spot between the places above and below it. It moves
-/// on by itself, or at a tap. With VoiceOver it reads itself out and waits. Several placed by one answer
-/// are listed without their neighbours.
+/// on by itself, and a tap does nothing (Noah, Dec 31 2026). With VoiceOver it reads itself out and waits
+/// to be told to go on. Several placed by one answer are listed without their neighbours.
 struct RankLandedView: View {
     let places: [SpotLanding]
     let name: (String) -> String?
     let onDone: () -> Void
     /// The neighbours have made room.
     @State private var open = false
-    /// Drops the second tap of a double tap on the answer.
-    @State private var tapGate = AnswerTapGate()
     @AccessibilityFocusState private var focused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -316,24 +314,20 @@ struct RankLandedView: View {
     var body: some View {
         GeometryReader { geo in
             ScrollView {
-                Button {
-                    if tapGate.accept(at: ProcessInfo.processInfo.systemUptime) { onDone() }
-                } label: {
-                    page
-                        .padding(.horizontal, LN.edge).padding(.vertical, 24)
-                        .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(spoken)
-                .accessibilityHint("Goes on")
-                .accessibilityFocused($focused)
-                .accessibilityIdentifier("rank.landed")
+                page
+                    .padding(.horizontal, LN.edge).padding(.vertical, 24)
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .leading)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(spoken)
+                    .accessibilityHint("Goes on")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { onDone() }
+                    .accessibilityFocused($focused)
+                    .accessibilityIdentifier("rank.landed")
             }
             .scrollBounceBehavior(.basedOnSize)
         }
         .onAppear {
-            tapGate.shown(at: ProcessInfo.processInfo.systemUptime)
             withAnimation(holdsStill ? nil : Facelift.Motion.settle) { open = true }
         }
         .task(id: voiceOver) {

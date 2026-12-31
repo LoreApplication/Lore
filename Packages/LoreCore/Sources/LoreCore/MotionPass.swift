@@ -203,8 +203,8 @@ public enum LandedMotion {
     /// Points its neighbours move apart to make room for it.
     public static let part = 16.0
 
-    /// How long it's up: 1.6 s, and a little more when one answer placed several.
-    public static func hold(places: Int) -> Double { min(2.6, 1.6 + 0.5 * Double(max(0, places - 1))) }
+    /// How long it's up: 2 s, and a little more when one answer placed several.
+    public static func hold(places: Int) -> Double { min(3, 2 + 0.5 * Double(max(0, places - 1))) }
 }
 
 // MARK: - The page after ranking

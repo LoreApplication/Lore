@@ -108,7 +108,7 @@ struct HallOfFameFace: View {
             Text(String(name.prefix(1)).uppercased())
                 .font(.system(size: (size * 0.4).rounded(), weight: .bold)).foregroundColor(HallOfFameInk.ink)
             if let photoURL, let url = URL(string: photoURL) {
-                CachedImage(url: url) { phase in
+                CachedImage(url: url, tile: size) { phase in
                     if case .success(let image) = phase { image.resizable().scaledToFill() } else { Color.clear }
                 }
             }
@@ -141,6 +141,7 @@ struct HallOfFameOrb: View {
     /// dark backing and gold bezel are what keep it crisp there.
     var outlined = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.tabPageHidden) private var tabPageHidden
     @State private var breathe = false
 
     private var still: Bool { reduceMotion || !breathes || MotionEnv.still || MotionEnv.savesPower }
@@ -162,10 +163,20 @@ struct HallOfFameOrb: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
-        .onAppear {
-            guard filled, !still else { return }
-            withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true).delay(phase)) { breathe = true }
+        .onAppear { if !tabPageHidden { startBreathing() } }
+        // Under another tab it rests, or it would be worked out every frame for nobody.
+        .onChange(of: tabPageHidden) { _, hidden in
+            var stopped = Transaction()
+            stopped.disablesAnimations = true
+            withTransaction(stopped) { breathe = false }
+            // Next turn, so it starts from rest.
+            if !hidden { Task { @MainActor in startBreathing() } }
         }
+    }
+
+    private func startBreathing() {
+        guard filled, !still else { return }
+        withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true).delay(phase)) { breathe = true }
     }
 
     /// The warm glow just outside the bezel. Its own view, a little wider than `size`, so the

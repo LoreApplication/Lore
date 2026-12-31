@@ -20,10 +20,117 @@ enum OverlapUI {
     }
 
     static func wasThereRoute(nightDate: String?, in db: AppDatabase,
-                              flag: Bool = LaunchFlags.overlappingNights) -> WasThereRoute {
-        guard flag, let day = nightDate?.prefix(10), !day.isEmpty,
-              db.evenings.values.contains(where: { $0.date.prefix(10) == day }) else { return .rank }
-        return .addToMyNight
+                              flag: Bool = LaunchFlags.overlappingNights,
+                              friendStops: [SharedNightJoinStop] = [],
+                              excluding: String? = nil) -> WasThereRoute {
+        guard flag else { return .rank }
+        let own = ownNightId(on: nightDate, in: db, friendStops: friendStops, excluding: excluding)
+        return own == nil ? .rank : .addToMyNight
+    }
+
+    /// The night of yours on `nightDate`, if you already logged one. Two that date: the one that
+    /// shares a place with the friend's night, else the greater time overlap, else the latest-started.
+    static func ownNightId(on nightDate: String?, in db: AppDatabase,
+                           friendStops: [SharedNightJoinStop] = [],
+                           excluding: String? = nil) -> String? {
+        SharedNightJoin.ownNightId(on: nightDate, nights: joinNights(in: db),
+                                   friendStops: friendStops, excluding: excluding)
+    }
+
+    /// Stops of one of your nights.
+    static func stops(of nightId: String?, in db: AppDatabase) -> [SharedNightJoinStop] {
+        guard let nightId, let evening = db.evenings[nightId] ?? db.evenings[nightId.lowercased()] else { return [] }
+        return evening.stopIds.compactMap { sid in
+            guard let v = db.items[sid] else { return nil }
+            return SharedNightJoinStop(name: v.name, timeMinutes: v.timeMinutes, category: v.category.rawValue,
+                                       area: v.area, latitude: v.latitude, longitude: v.longitude, subtype: v.subtype)
+        }
+    }
+
+    /// Stops of your night that date, for merging onto a friend's shorter night and for finding photos.
+    static func ownStops(on nightDate: String?, in db: AppDatabase,
+                         friendStops: [SharedNightJoinStop] = [],
+                         excluding: String? = nil) -> [SharedNightJoinStop] {
+        stops(of: ownNightId(on: nightDate, in: db, friendStops: friendStops, excluding: excluding), in: db)
+    }
+
+    static func joinStops(_ stops: [FeedStop]) -> [SharedNightJoinStop] {
+        stops.map {
+            SharedNightJoinStop(name: $0.name, timeMinutes: $0.timeMinutes, category: $0.category.rawValue,
+                                area: $0.area, latitude: $0.latitude, longitude: $0.longitude, subtype: $0.subtype)
+        }
+    }
+
+    static func joinNights(in db: AppDatabase) -> [SharedNightJoinNight] {
+        db.evenings.values.map { evening in
+            SharedNightJoinNight(id: evening.id, date: evening.date, stops: stops(of: evening.id, in: db))
+        }
+    }
+
+    /// The short copy from the old join, and your own night that date with extra stops.
+    static func brokenJoin(copyId: String?, post: FeedPost, in db: AppDatabase) -> (copyId: String, ownNightId: String)? {
+        let friend = joinStops(post.stops)
+        let own = ownNightId(on: post.nightDate, in: db, friendStops: friend, excluding: copyId)
+        switch SharedNightJoin.route(knownCopy: copyId, ownNightId: own,
+                                     copyStops: stops(of: copyId, in: db),
+                                     ownStops: stops(of: own, in: db)) {
+        case .repairOwnNight(let nightId):
+            guard let copyId else { return nil }
+            return (copyId, nightId)
+        default:
+            return nil
+        }
+    }
+
+    /// Puts the union of the short copy and your night onto your night, in time order.
+    /// Places already on yours stay. A place only on the copy is cloned onto yours.
+    @discardableResult
+    static func repairBrokenJoin(copyId: String, ownNightId: String, in db: inout AppDatabase) -> [String] {
+        let copyStops = stops(of: copyId, in: db)
+        let ownStops = stops(of: ownNightId, in: db)
+        let merged = SharedNightJoin.merged(creator: copyStops, invitee: ownStops)
+        guard var evening = db.evenings[ownNightId] ?? db.evenings[ownNightId.lowercased()] else {
+            return merged.map(\.name)
+        }
+        let nightId = evening.id
+        var byKey: [String: String] = [:]
+        for sid in evening.stopIds {
+            guard let v = db.items[sid] else { continue }
+            byKey[whoKey(v.name)] = sid
+        }
+        let copyEvening = db.evenings[copyId] ?? db.evenings[copyId.lowercased()]
+        for stop in merged where byKey[stop.placeKey] == nil {
+            let source = copyEvening?.stopIds.compactMap { db.items[$0] }.first { whoKey($0.name) == stop.placeKey }
+            let id = IDGen.next()
+            let category = source?.category ?? Category(rawValue: stop.category ?? "") ?? .other
+            db.items[id] = Venue(id: id, name: source?.name ?? stop.name,
+                                 category: category,
+                                 eveningId: nightId, bucket: source?.bucket, subtype: source?.subtype ?? stop.subtype,
+                                 area: source?.area ?? stop.area, price: source?.price,
+                                 timeMinutes: source?.timeMinutes ?? stop.timeMinutes,
+                                 latitude: source?.latitude ?? stop.latitude,
+                                 longitude: source?.longitude ?? stop.longitude,
+                                 leftMinutes: source?.leftMinutes)
+            if source?.bucket != nil {
+                db.catRanks[category, default: []].append(id)
+            }
+            byKey[stop.placeKey] = id
+        }
+        evening.stopIds = merged.compactMap { byKey[$0.placeKey] }
+        db.evenings[nightId] = evening
+        return evening.stopIds.compactMap { db.items[$0]?.name }
+    }
+
+    /// Writes the repaired night: the union is on yours, in time order, and Edit night can open it.
+    @MainActor
+    static func saveRepair(model: AppModel, copyId: String, ownNightId: String) {
+        var db = model.db
+        repairBrokenJoin(copyId: copyId, ownNightId: ownNightId, in: &db)
+        model.db = db
+        guard let evening = db.evenings[ownNightId] ?? db.evenings[ownNightId.lowercased()] else { return }
+        let drafts = StopDraft.saved(evening.stopIds.compactMap { db.items[$0] }, highlights: db.highlights)
+        model.updateNight(eveningId: evening.id, title: evening.title, person: evening.person,
+                          date: evening.date, stops: drafts)
     }
 
     /// On a night you're on: "I was there", then your ranks beside theirs.
@@ -910,8 +1017,12 @@ final class AddToMyNightModel: ObservableObject {
             }
         }
         held = []
-        // Some landed even when others didn't: your night has them now.
-        if !committed.isEmpty { onCommitted() }
+        // Some landed even when others didn't: your night has them now. Link so extra stops of
+        // yours show on the shared night, in time order.
+        if !committed.isEmpty {
+            if let mine = myNightId { _ = await service.linkMyNight(nightId: mine) }
+            onCommitted()
+        }
         guard !failed else {
             phase = .failed
             message = nil
@@ -1271,6 +1382,18 @@ enum OverlapDemo {
                                 peopleIds: [sam, me], addedBy: sam),
                 OverlapStop(id: "s-joes", name: "Joe's Pizza", category: .dinner, timeMinutes: 50,
                                 peopleIds: [sam], addedBy: sam)])
+
+    /// Grace's night: one stop. You (Ben) logged that place and Smalls after. The shared route
+    /// keeps both, in time order.
+    static let graceNight = OverlapNight(
+        nightId: "0de00000-0000-4000-8000-0000000000d7", title: "Friday at Dante", date: "2026-12-18",
+        ownerId: sam,
+        people: [OverlapPerson(id: sam, name: "Grace"),
+                 OverlapPerson(id: me, name: "Ben", isMe: true, hasOwnNight: true)],
+        stops: [OverlapStop(id: "g-dante", name: "Dante", category: .drinks, timeMinutes: 21 * 60,
+                                peopleIds: [sam, me], addedBy: sam, addStopId: "g-dante"),
+                OverlapStop(id: "g-smalls", name: "Smalls", category: .drinks, timeMinutes: 23 * 60,
+                                peopleIds: [me], addedBy: me, isOnMyNight: true)])
 
     /// Kemi's 30th: a house party you were tagged at.
     static let kemisNight = OverlapNight(

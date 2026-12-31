@@ -24,8 +24,13 @@ final class FindableByNumberModel: ObservableObject {
     var fetch: () async throws -> Bool? = { try await SupabaseAPI.shared.fetchFindableByNumber() }
     var save: (Bool) async throws -> Bool = { try await SupabaseAPI.shared.setFindableByNumber($0) }
 
+    /// Goes up with every change. The page reads the setting again each time it shows, and an answer
+    /// asked for before a change is the old one.
+    private var changes = 0
+
     func load() async {
-        guard let value = try? await fetch() else { return }
+        let asked = changes
+        guard let value = try? await fetch(), asked == changes else { return }
         isOn = value
         available = true
     }
@@ -34,6 +39,7 @@ final class FindableByNumberModel: ObservableObject {
     func set(_ on: Bool) async {
         guard available, !saving, on != isOn else { return }
         isOn = on
+        changes += 1
         saving = true
         failure = nil
         do {

@@ -420,6 +420,7 @@ struct AddFlowView: View {
         if pagePicks.date != date {
             let before = WhoPeople(person: flow.person, tagged: tagged)
             var people = before
+            planPicks.takeBack(pagePicks.ids.filter { id in tagged.contains { $0.id == id } })
             pagePicks.ids.forEach { people.untag(id: $0) }
             draft.peopleFilledIn(people, before: before)
             tagged = people.tagged
@@ -1435,17 +1436,19 @@ struct LogNightView: View {
     private func rank() {
         // A night name is one line: no newline is ever saved (see `singleLineText`).
         flow.title = NightName.saved(flow.title)
-        // Nobody is on an Only me night: "Who was there?" isn't on its page.
-        if flow.onlyMe {
-            held.wrappedValue.keepPeople(of: flow)
-            flow.person = ""
-            flow.tagged = []
-        }
         // A name you typed is what you'll know the night by when you compare it with others.
         guard NightName.isNamed(flow.title) else {
             naming = true
             nameFocused = true
             return
+        }
+        // Nobody is on an Only me night: "Who was there?" isn't on its page. Only now: still on the page,
+        // turning Only me off again brings back who you added.
+        if flow.onlyMe {
+            // Kept, so they're back on the way out of ranking (Noah, 8ad7f8140).
+            held.wrappedValue.keepPeople(of: flow)
+            flow.person = ""
+            flow.tagged = []
         }
         flow.phase = "rank"
     }

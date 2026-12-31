@@ -387,8 +387,18 @@ public struct PlanSend: Equatable {
 public struct PlanJoinPreselection: Equatable {
     private var offered: Set<String> = []
     private var unpicked: Set<String> = []
+    /// Taken off by the page itself, for another date. Not yet told of by `tagsChanged`.
+    private var takenBack: Set<String> = []
 
     public init() {}
+
+    /// The night moved to another date, so these picks (still on it) go with the old one: nobody took
+    /// them off, and the plan for the new date can pick them again.
+    public mutating func takeBack<Ids: Sequence>(_ ids: Ids) where Ids.Element == String {
+        let ids = Set(ids.map { $0.lowercased() })
+        offered.subtract(ids)
+        takenBack.formUnion(ids)
+    }
 
     /// The friends who joined your plans for the evening dated `nightDate` ("yyyy-MM-dd"), each
     /// once. The evening changes at 5 AM, as everywhere in the week's rhythm. Never from an
@@ -415,7 +425,9 @@ public struct PlanJoinPreselection: Equatable {
 
     /// The tags changed from `old` to `new`, ids both: whoever went was taken off on purpose.
     public mutating func tagsChanged(from old: [String], to new: [String]) {
-        unpicked.formUnion(Set(old.map { $0.lowercased() }).subtracting(new.map { $0.lowercased() }))
+        let gone = Set(old.map { $0.lowercased() }).subtracting(new.map { $0.lowercased() })
+        unpicked.formUnion(gone.subtracting(takenBack))
+        takenBack.subtract(gone)
     }
 
     /// Who to pick now: the joiners you follow (`PlanJoinRules.preselected`) not offered before, not
@@ -424,6 +436,8 @@ public struct PlanJoinPreselection: Equatable {
         let fresh = PlanJoinRules.preselected(joinedIds: joiners.map(\.id), followedIds: followedIds,
                                               alreadyTagged: Set(tagged.map(\.id)).union(offered).union(unpicked))
         offered.formUnion(joiners.map { $0.id.lowercased() })
+        // On the night again before `tagsChanged` heard: the next time they go, someone took them off.
+        takenBack.subtract(fresh.map { $0.lowercased() })
         return fresh.compactMap { id in joiners.first { $0.id == id } }
     }
 }

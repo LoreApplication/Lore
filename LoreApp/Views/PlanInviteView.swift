@@ -95,7 +95,7 @@ struct PlanInviteView: View {
             .task { if refreshes { await reload() } }
             .sheet(item: $sheet) { which in
                 switch which {
-                case .people: PlanPeopleSheet(invite: shown, onRemove: invite.isMine ? remove : nil)
+                case .people: PlanPeopleSheet(invite: shown, problem: problem, onRemove: invite.isMine ? remove : nil)
                 case .code: if let link = invite.link { PlanCodeSheet(title: invite.title, link: link) }
                 case .share(let text): ShareSheet(items: [text])
                 }
@@ -172,7 +172,7 @@ struct PlanInviteView: View {
 
     @ViewBuilder private var whosIn: some View {
         if let line = PlanInviteCopy.whosIn(people, me: SupabaseAPI.shared.userId) {
-            Button { FaceliftHaptics.play(.open); sheet = .people } label: {
+            Button { FaceliftHaptics.play(.open); problem = nil; sheet = .people } label: {
                 HStack(spacing: 13) {
                     HStack(spacing: -11) {
                         ForEach(Array(people.prefix(4).enumerated()), id: \.element.id) { i, p in
@@ -319,8 +319,14 @@ struct PlanInviteView: View {
 
     private func remove(_ friend: SBFriend) {
         FaceliftHaptics.answer(adds: false)
+        problem = nil
         Task { @MainActor in
-            if let line = await plans.remove(PlanJoiner(userId: friend.id, friend: friend), from: invite.id) { show(line) }
+            if let line = await plans.remove(PlanJoiner(userId: friend.id, friend: friend), from: invite.id) {
+                show(line)
+            } else {
+                // Who it shows when Your plans hasn't loaded.
+                invite.people.removeAll { $0.id == friend.id }
+            }
         }
     }
 
@@ -344,6 +350,8 @@ struct PlanInviteView: View {
 /// Who's in, by name and face. On your own plan each can be taken off.
 struct PlanPeopleSheet: View {
     let invite: PlanInvite
+    /// Why someone couldn't be taken off. Here: the page's own line is behind this sheet.
+    var problem: String? = nil
     let onRemove: ((SBFriend) -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -367,6 +375,10 @@ struct PlanPeopleSheet: View {
                         }
                     }
                     .padding(.vertical, 8)
+                }
+                if let problem {
+                    Text(problem).scaledFont(size: 14, weight: .semibold).foregroundColor(Facelift.Colors.text)
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 10)
                 }
                 if onRemove != nil && !invite.people.isEmpty {
                     Text(invite.linkJoins ? PlanInviteCopy.removeFine : PlanCopy.removeFine)
@@ -430,7 +442,7 @@ struct PlanCodeSheet: View {
 /// `plan-…` screens: made-up plans, no session, no network. New York, Dec 30 2026.
 struct PlanShot: View {
     static let names = ["plan-row", "plan-make-empty", "plan-make", "plan-start", "plan-stop", "plan-invite", "plan-in", "plan-now",
-                        "plan-owner", "plan-people", "plan-hosted", "plan-code", "plan-log-card"]
+                        "plan-owner", "plan-people", "plan-people-failed", "plan-hosted", "plan-code", "plan-log-card"]
     static let screens = names + names.map { $0 + "-dark" }
 
     let name: String
@@ -491,6 +503,9 @@ struct PlanShot: View {
         case "plan-now": shown(Self.invite(isIn: true), now: Self.at(30, 21, 40))
         case "plan-owner": shown(Self.invite(mine: true))
         case "plan-people": PlanPeopleSheet(invite: Self.invite(mine: true), onRemove: { _ in }).background(Facelift.Colors.background)
+        case "plan-people-failed":
+            PlanPeopleSheet(invite: Self.invite(mine: true), problem: PlanCopy.removeFailed, onRemove: { _ in })
+                .background(Facelift.Colors.background)
         case "plan-hosted": shown(Self.hosted)
         case "plan-code":
             if let link = Self.link { PlanCodeSheet(title: "WV Holiday Bar Crawl", link: link).background(Facelift.Colors.background) }

@@ -243,13 +243,16 @@ struct SavedNightPhotos: Codable {
     var rows: [String: [SBNightPhotoRow]] = [:]
     var stops: [String: [SBStopRef]] = [:]
 
+    /// Nil when this phone never heard about any of these nights: that isn't "no photos".
     static func rows(for ids: [String]) -> [SBNightPhotoRow]? {
-        guard let saved = OfflineCopies.load(SavedNightPhotos.self, .photos) else { return nil }
+        guard let saved = OfflineCopies.load(SavedNightPhotos.self, .photos),
+              ids.contains(where: { saved.rows[$0.lowercased()] != nil }) else { return nil }
         return ids.flatMap { saved.rows[$0.lowercased()] ?? [] }
     }
 
     static func stops(for ids: [String]) -> [SBStopRef]? {
-        guard let saved = OfflineCopies.load(SavedNightPhotos.self, .photos) else { return nil }
+        guard let saved = OfflineCopies.load(SavedNightPhotos.self, .photos),
+              ids.contains(where: { saved.stops[$0.lowercased()] != nil }) else { return nil }
         return ids.flatMap { saved.stops[$0.lowercased()] ?? [] }
     }
 
@@ -267,8 +270,8 @@ struct SavedNightPhotos: Codable {
         store.change(SavedNightPhotos.self, OfflineCopies.Name.photos.rawValue, for: owner, turn: turn,
                      creating: SavedNightPhotos()) { saved in
             for id in ids.map({ $0.lowercased() }) {
-                saved.rows[id] = byNight[id]
-                if let stopsByNight { saved.stops[id] = stopsByNight[id] }
+                saved.rows[id] = byNight[id] ?? []
+                if let stopsByNight { saved.stops[id] = stopsByNight[id] ?? [] }
             }
         }
     }

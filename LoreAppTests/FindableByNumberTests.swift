@@ -68,6 +68,20 @@ final class FindableByNumberTests: XCTestCase {
         XCTAssertNil(model.failure)
     }
 
+    /// Turned off while the page was still reading the setting again: the late answer said On.
+    func testAnAnswerFromBeforeTheChangeIsDropped() async {
+        let model = FindableByNumberModel()
+        model.fetch = { true }
+        model.save = { $0 }
+        await model.load()
+        model.fetch = {
+            await model.set(false)
+            return true
+        }
+        await model.load()
+        XCTAssertFalse(model.isOn)
+    }
+
     // MARK: The Feed's contacts
 
     private final class Asked: @unchecked Sendable { var phones: [[String]] = [] }

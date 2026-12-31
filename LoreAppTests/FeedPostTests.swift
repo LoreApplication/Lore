@@ -254,6 +254,48 @@ final class FeedPostTests: XCTestCase {
         XCTAssertEqual(ago(3.5 * 86400), "3d")
     }
 
+    // MARK: A fresh page
+
+    private func card(_ id: String, comments: Int = 0, reaction: ReactionKind? = nil) -> FeedPost {
+        var post = FeedPost(id: id, who: "sam", initials: "S", when: "2h", title: "Out", person: "", score: 8, stops: [],
+                            rankContext: "", comments: comments)
+        post.myReaction = reaction
+        return post
+    }
+
+    /// The first page waits a moment for its stars: one given on a saved card meanwhile was lost.
+    func testAStarGivenWhileAFreshPageWaitsStays() {
+        let before = [card("a"), card("b"), card("c")]
+        let now = [card("a", reaction: .planet), card("b"), card("c", comments: 1)]
+        // What the server said: `b` has a new comment, `d` is new.
+        var page = [card("d"), card("a"), card("b", comments: 4), card("c")]
+        let kept = page.keepSocialChanges(from: now, since: Dictionary(uniqueKeysWithValues: before.map { ($0.id, $0) }))
+        XCTAssertEqual(kept, ["a", "c"])
+        XCTAssertEqual(page.map(\.id), ["d", "a", "b", "c"])
+        XCTAssertEqual(page[1].myReaction, .planet)
+        XCTAssertEqual(page.map(\.comments), [0, 0, 4, 1])
+    }
+
+    // MARK: See their nights
+
+    /// It stood on the first feed after a request, an unfollow or a block too, with nobody's nights to see.
+    func testSeeTheirNightsIsForSomeoneYouFollowNow() {
+        var follows = NewFollows()
+        follows.heard(.requested, of: "A")
+        XCTAssertTrue(follows.isEmpty, "a private account hasn't said yes yet")
+        follows.heard(.following, of: "A")
+        XCTAssertFalse(follows.isEmpty)
+        follows.heard(.none, of: "a")
+        XCTAssertTrue(follows.isEmpty)
+        follows.heard(.following, of: "B")
+        follows.leaveOut(["b"])
+        XCTAssertTrue(follows.isEmpty, "blocked")
+        var waiting = NewFollows()
+        waiting.heard(.following, of: "C")
+        follows.putBack(waiting)
+        XCTAssertFalse(follows.isEmpty, "the load failed, so they're still to come")
+    }
+
     func testTimeAgoReadsFractionalSecondsAndRejectsJunk() {
         let fractional = ISO8601DateFormatter()
         fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

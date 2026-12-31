@@ -53,6 +53,7 @@ struct FeedView: View {
     @State private var followingSuggested: Set<String> = []
     /// Someone was followed, unfollowed or blocked, and the nights here are still the ones from before.
     @State private var followsChanged = false
+    @State private var newFollows = NewFollows()
     /// The app was in the background.
     @State private var wasAway = false
     @Environment(\.tabPageHidden) private var tabPageHidden
@@ -389,7 +390,8 @@ struct FeedView: View {
         // the feed twice for each follow made from the suggested row.) The nights wait until you
         // leave the feed or load it again: changing at once, the page jumped under the finger that
         // had just tapped Follow (Noah, Dec 29 2026).
-        .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
+            if let change = followStateChange(note) { newFollows.heard(change.state, of: change.userId) }
             followsChanged = true
             catchUpIfAway()
         }
@@ -398,6 +400,7 @@ struct FeedView: View {
         // as a follow does: the server has dropped the follow, so the pages are counted differently.
         .onChange(of: blocks.ids) { _, _ in
             hideBlocked()
+            newFollows.leaveOut(blocks.ids)
             followsChanged = true
             catchUpIfAway()
         }
@@ -567,7 +570,7 @@ struct FeedView: View {
     /// waits.
     @ViewBuilder private func firstRun(_ plan: WeekFeedPlan?) -> some View {
         // Your first follows, made right here: the page waits for you, not the other way round.
-        if followsChanged {
+        if !newFollows.isEmpty {
             PrimaryButton(title: "See their nights") { Task { await refresh() } }
         }
         if topCard == nil, !tipIsUp {
@@ -725,8 +728,9 @@ struct FeedView: View {
         let ranked = Task { try await service.fetchRankedFeedBatch(offset: 0) }
         defer { ranked.cancel() }
         // Before the follows are read: one made meanwhile still waits for the next load.
-        let waited = followsChanged
+        let waited = followsChanged, waitedFor = newFollows
         followsChanged = false
+        newFollows = NewFollows()
         do {
             let ids = try await api.fetchFollowedIds()
             // The relevance feed while it lasts (#198), then main's newest-first pager. The
@@ -752,9 +756,12 @@ struct FeedView: View {
             if previous.isEmpty || showsSaved {
                 let known = await Self.addMarks(to: &page, within: Self.marksWait)
                 guard gen == generation else { return }
-                cameWithMarks = known
+                // A star or a comment made on a saved card during that wait is newer than the page.
+                cameWithMarks = known.subtracting(page.keepSocialChanges(from: posts, since: previous))
             }
             posts = page
+            // And someone blocked during it stays gone.
+            hideBlocked()
             followedIds = ids
             onFollowing(ids.count)
             showsSaved = false
@@ -768,6 +775,7 @@ struct FeedView: View {
             loadMoreFailed = false
         } catch {
             if waited { followsChanged = true }
+            newFollows.putBack(waitedFor)
             // Whatever was already on screen stays. With nothing loaded that is the empty
             // state.
             if gen == generation && !isCancellation(error) {
@@ -1580,6 +1588,38 @@ extension FeedPost {
         hallOfFame = old.hallOfFame
         hallOfFamePeople = old.hallOfFamePeople
     }
+}
+
+extension Array where Element == FeedPost {
+    /// Takes over what changed on the cards on screen (`now`) after this page was filled from them
+    /// (`before`). Returns the nights it did that for.
+    mutating func keepSocialChanges(from now: [FeedPost], since before: [String: FeedPost]) -> Set<String> {
+        let onScreen = Dictionary(now.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var changed = Set<String>()
+        for i in indices {
+            guard let old = before[self[i].id], let new = onScreen[self[i].id],
+                  new.myReaction != old.myReaction || new.likedByMe != old.likedByMe || new.comments != old.comments else { continue }
+            self[i].keepSocial(of: new)
+            changed.insert(self[i].id)
+        }
+        return changed
+    }
+}
+
+/// Who you've followed since the feed last loaded: what "See their nights" is about. A request, an
+/// unfollow or a block has no nights to see.
+struct NewFollows: Equatable {
+    private var ids: Set<String> = []
+    var isEmpty: Bool { ids.isEmpty }
+
+    mutating func heard(_ state: FollowState, of userId: String) {
+        if state == .following { ids.insert(userId.lowercased()) } else { ids.remove(userId.lowercased()) }
+    }
+
+    mutating func leaveOut(_ blocked: Set<String>) { ids.subtract(blocked.map { $0.lowercased() }) }
+
+    /// The load they were waiting for failed.
+    mutating func putBack(_ earlier: NewFollows) { ids.formUnion(earlier.ids) }
 }
 
 /// The "✦ rank context" line shows only when there is something to say. An empty one left a lone

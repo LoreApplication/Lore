@@ -223,6 +223,56 @@ final class FriendNightPhotosTests: XCTestCase {
         XCTAssertNil(store.landed[night])
     }
 
+    /// Taken off on your own copy before the friend's page was opened: it came back there, broken.
+    func testOneTakenOffAfterItLandedStaysOff() async {
+        let store = FriendNightPhotos(send: { [me, base] _, night, id, _ in
+            "\(base)/storage/v1/object/sign/night-photos/\(me)/\(night)/\(id).jpg?token=t"
+        }, undo: { _, _ in })
+        store.add(picture(), to: night)
+        store.add(picture(), to: night)
+        let ids = store.items.map(\.id)
+        await settle(store) { store.items.isEmpty }
+        store.removed(signed(me, ids[0]) + "2")
+        XCTAssertEqual(store.landed[night], [signed(me, ids[1])], "signed again, it's still the same photo")
+        store.removed(signed(me, ids[1]))
+        XCTAssertNil(store.landed[night])
+    }
+
+    /// Two friends' nights at once: the first to finish took the news of both, and the other never said so.
+    func testTwoNightsAtOnceEachSayTheyLanded() async {
+        let other = "61616161-6161-4161-8161-616161616162"
+        var held: [String: CheckedContinuation<Void, Never>] = [:]
+        var tries: [String: Int] = [:]
+        let store = FriendNightPhotos(send: { _, night, id, _ in
+            tries[night, default: 0] += 1
+            // `other`'s first is up at once, and its second is still on its way when `night` finishes.
+            if night != other || tries[night] == 2 { await withCheckedContinuation { held[night] = $0 } }
+            if tries[other] == 2, night == other { throw URLError(.notConnectedToInternet) }
+            return "https://x/\(id)"
+        }, undo: { _, _ in })
+        var said = 0
+        let token = NotificationCenter.default.addObserver(forName: FriendNightPhotos.didLand, object: nil, queue: nil) { _ in said += 1 }
+        defer { NotificationCenter.default.removeObserver(token) }
+        store.add(picture(), to: night)
+        store.add(picture(), to: other)
+        store.add(picture(), to: other)
+        await settle(store) { held.count == 2 }
+        XCTAssertEqual(store.landed[other]?.count, 1)
+        held[night]?.resume()
+        await settle(store) { said == 1 }
+        XCTAssertEqual(said, 1)
+        held[other]?.resume()
+        await settle(store) { said == 2 }
+        XCTAssertEqual(said, 2, "the other night's page has one to load too")
+    }
+
+    /// On your copy, each left the page as it landed, until all of them were up.
+    func testOnYourCopyOnesThatLandedStayOnThePage() {
+        let own = [signed(me, "a")]
+        XCTAssertEqual(NightRecapView.withLanded(own, landed: [signed(me, "b")]), own + [signed(me, "b")])
+        XCTAssertEqual(NightRecapView.withLanded(own, landed: [signed(me, "a") + "2"]), own, "loaded since, signed again")
+    }
+
     /// Offline: the rest aren't each tried in turn, and trying again sends the same photos.
     func testOfflineTheyWaitForYouToTryAgain() async {
         var offline = true

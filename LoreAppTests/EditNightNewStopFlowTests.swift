@@ -261,6 +261,19 @@ final class EditNightNewStopFlowTests: XCTestCase {
         XCTAssertTrue(server.savedTogether.isEmpty)
     }
 
+    /// A later stop added and taken off again leaves the night ending where and when it did.
+    func testRemovingTheNewStopKeepsWhenTheNightEnded() async {
+        let (m, server) = model()
+        m.db.items[bar]?.leftMinutes = 90
+        var late = cafeDraft
+        late.timeMinutes = 23 * 60
+        var q = save(m, adding: [late])
+        q.remove(cafe)
+        await serverWritesDone(m)
+        XCTAssertEqual(m.db.items[bar]?.leftMinutes, 90)
+        XCTAssertEqual(server.editedStops.last?.first { $0.id == bar }?.leftMinutes, 90)
+    }
+
     /// The "This item isn't in your rankings anymore" case: the night is gone, so the sheet has
     /// nothing to rank. The new stop is dropped, unsaved, and Edit Night can close.
     func testItemNoLongerExistsDropsTheStopUnsaved() async {

@@ -128,6 +128,39 @@ final class OwnPhotoTests: XCTestCase {
         XCTAssertFalse(s.isMissing)
     }
 
+    // MARK: Edit profile
+
+    /// Remove photo, then Cancel, used to erase a photo that hadn't uploaded: it never came back.
+    func testCancelInEditProfileKeepsAPhotoStillWaiting() async {
+        let s = store()
+        s.upload = { _ in throw URLError(.notConnectedToInternet) }
+        await s.keep(image(), for: uid)
+        let profile = ProfileModel(ownPhoto: s)
+        profile.beginEditing()
+        profile.removeAvatar()
+        XCTAssertNil(profile.photoOnPhone, "the initial shows at once")
+        profile.cancelEditing()
+        XCTAssertNotNil(profile.photoOnPhone)
+        XCTAssertTrue(waits, "and it's still sent later")
+
+        profile.beginEditing()
+        profile.removeAvatar()
+        profile.endEditing()
+        XCTAssertNil(profile.photoOnPhone)
+        XCTAssertFalse(waits, "Save makes it so")
+    }
+
+    /// It reached the server while Edit profile had it off: Save has to take it off there too.
+    func testAPhotoThatArrivesWhileItIsTakenOff() async {
+        let profile = ProfileModel(ownPhoto: store())
+        profile.beginEditing()
+        profile.removeAvatar()
+        profile.ownPhotoArrived("new.jpg")
+        XCTAssertNil(profile.avatarUrl)
+        profile.cancelEditing()
+        XCTAssertEqual(profile.avatarUrl, "new.jpg")
+    }
+
     // MARK: Sign-up
 
     func testSignUpHandsThePhotoOverOnceItHasLoaded() async throws {

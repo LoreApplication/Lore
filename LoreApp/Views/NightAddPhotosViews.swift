@@ -48,7 +48,8 @@ final class FriendNightPhotos: ObservableObject {
     /// The least time between two tries begun by the connection coming back.
     private let gap: TimeInterval
     private var sending: Set<String> = []
-    private var landedNow = 0
+    /// The nights with some that made it since their last `didLand`.
+    private var landedNow: Set<String> = []
     /// Goes up when the account changes: what was on its way is let go.
     private var generation = 0
     /// Done with since Lore opened, so one being read from the phone meanwhile isn't put back.
@@ -156,6 +157,11 @@ final class FriendNightPhotos: ObservableObject {
         let gone = items.filter { path.hasSuffix("/\($0.nightId)/\($0.id).jpg") }
         forget(gone)
         items.removeAll { item in gone.contains { $0.id == item.id } }
+        // Taken off on your own copy, before the friend's page had it: it would come back there, broken.
+        for (night, links) in landed {
+            let left = links.filter { StorageObjectRef.path($0, bucket: "night-photos")?.lowercased() != path.lowercased() }
+            if left.count < links.count { landed[night] = left.isEmpty ? nil : left }
+        }
     }
 
     /// The page has them now.
@@ -167,7 +173,7 @@ final class FriendNightPhotos: ObservableObject {
         items = []
         landed = [:]
         sending = []
-        landedNow = 0
+        landedNow = []
         done = []
         backOnline?.cancel()
         backOnline = nil
@@ -195,8 +201,7 @@ final class FriendNightPhotos: ObservableObject {
             }
             guard generation == started else { return }
             sending.remove(night)
-            guard landedNow > 0 else { return }
-            landedNow = 0
+            guard landedNow.remove(night) != nil else { return }
             NotificationCenter.default.post(name: Self.didLand, object: nil)
             if let copy = RankedCopies.copy(of: night) {
                 NotificationCenter.default.post(name: .ownNightClosed, object: copy)
@@ -220,7 +225,7 @@ final class FriendNightPhotos: ObservableObject {
             guard items.contains(where: { $0.id == item.id }) else { return }
             if let shown { PhotoLoader.keep(shown, for: link) }
             landed[item.nightId, default: []].append(link)
-            landedNow += 1
+            landedNow.insert(item.nightId)
             items.removeAll { $0.id == item.id }
         } catch {
             guard generation == started else { return }
@@ -446,13 +451,15 @@ final class NightAddModel: ObservableObject {
         chosen.append(id)
     }
 
-    private func add(_ count: Int, to nightId: String, read: (Int) async -> UIImage?) async {
+    /// Internal, not private, so tests can add what a picker would (a `PhotosPickerItem` can't be made).
+    func add(_ count: Int, to nightId: String, read: (Int) async -> UIImage?) async {
         guard !getting, count > 0 else { return }
         getting = true
         // Left while they're read: each is only safe once `uploads` has it.
         let hold = BackgroundHold(name: "lore.friendNightPhotos.read")
         defer { hold.end() }
         missed = 0
+        var some = false
         let me = SupabaseAPI.shared.userId
         for i in 0..<count {
             let image = await read(i)
@@ -461,7 +468,10 @@ final class NightAddModel: ObservableObject {
             guard let image else { missed += 1; continue }
             if lastAdded.count < NightDraftRules.maxPhotosPerStop { lastAdded.append(image) }
             uploads.add(image, to: nightId)
+            some = true
         }
+        // Whichever way they were picked: the ones found on the phone aren't offered again on top.
+        if some { hasMine = true }
         getting = false
     }
 }

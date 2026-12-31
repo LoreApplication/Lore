@@ -98,9 +98,10 @@ extension Array where Element == StopDraft {
         }?.element.tmpId
     }
 
-    /// The end to save for the stop `id`: only the last has one, and only after it started.
+    /// The end to save for the stop `id`: only the last has one, and only after it started. None while the
+    /// server has nowhere to keep it: it would show until your nights load again, then be gone.
     func leftToSave(_ id: String) -> Int? {
-        guard id == lastStopId, let stop = first(where: { $0.tmpId == id }) else { return nil }
+        guard SupabaseAPI.shared.stopEndsLive != false, id == lastStopId, let stop = first(where: { $0.tmpId == id }) else { return nil }
         return NightEnd.kept(stop.leftMinutes, after: stop.savedTime)
     }
 

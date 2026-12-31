@@ -2698,12 +2698,16 @@ final class AppModel: ObservableObject {
             next.highlights.remove(sid)
         }
 
+        // The night ends at the last stop that's on it. One still to be ranked may come off again
+        // ("Remove this stop"), and the end of the one before it with it.
+        let onNight = ordered.filter { next.items[$0.tmpId] != nil }
+
         // New stops (not in the database) are held back until they are ranked.
         for s in ordered where next.items[s.tmpId] != nil {
             if s.highlight { next.highlights.insert(s.tmpId) }
             else { next.highlights.remove(s.tmpId) }
             next.items[s.tmpId]?.timeMinutes = s.savedTime
-            next.items[s.tmpId]?.leftMinutes = ordered.leftToSave(s.tmpId)
+            next.items[s.tmpId]?.leftMinutes = onNight.leftToSave(s.tmpId)
             next.items[s.tmpId]?.name = s.name
             moveStop(s.tmpId, to: s.category, in: &next)
             if s.placeChanged {
@@ -2737,7 +2741,7 @@ final class AppModel: ObservableObject {
                             timeMinutes: v == nil ? s.savedTime : v?.timeMinutes,
                             latitude: v?.latitude ?? s.latitude, longitude: v?.longitude ?? s.longitude,
                             savesUnranked: v != nil && bucket == nil,
-                            leftMinutes: ordered.leftToSave(s.tmpId))
+                            leftMinutes: onNight.leftToSave(s.tmpId))
         }
         let (nightRows, stopRows) = rankRows(next)
         let server = editNightServer

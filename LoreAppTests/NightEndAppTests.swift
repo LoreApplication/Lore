@@ -31,6 +31,16 @@ final class NightEndAppTests: XCTestCase {
         XCTAssertNil(stops.leftToSave("smalls"), "it can't end before it starts")
     }
 
+    /// The log said "to 1:30 AM" on a server that can't keep it, and the saved night lost it later.
+    func testNoEndIsShownWhenTheServerCantKeepIt() {
+        SupabaseAPI.shared.stopEndsLive = false
+        var flow = FlowState()
+        flow.stops = [draft("smalls", 23 * 60, left: 90)]
+        XCTAssertNil(flow.stops.leftToSave("smalls"))
+        let session = RankSession(flow: flow, db: emptyDatabase())
+        XCTAssertEqual(session.work.items.values.map(\.leftMinutes), [nil])
+    }
+
     func testANewNightKeepsIt() {
         var flow = FlowState()
         flow.stops = [draft("smalls", 23 * 60, left: 90), draft("dante", 21 * 60, left: 22 * 60)]

@@ -912,23 +912,8 @@ struct OwnHallOfFameShelf: View {
         }
     }
 
-    /// All January: the year whose Jan 1 pack the shelf can open again (`JanFirstPack.reopenYear`).
-    private var packYear: Int? {
-        guard !isPreview else { return nil }
-        return JanFirstPack.reopenYear(now: Date(), calendar: .current, marks: store.marks)
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HallOfFameShelf(nights: nights, onOpen: { open = ProfileV2NightID(value: $0) }, edge: NightsTabLook.edge)
-            if let year = packYear, !nights.isEmpty {
-                JanFirstPackReopenRow(year: year) {
-                    JanFirstPackPresenter.shared.open = JanFirstPackPresenter.Open(year: year)
-                }
-                .padding(.horizontal, NightsTabLook.edge)
-                .padding(.top, Theme.spaceSM)
-            }
-        }
+        HallOfFameShelf(nights: nights, onOpen: { open = ProfileV2NightID(value: $0) }, edge: NightsTabLook.edge)
             .task(id: visit) {
                 guard !isPreview else { return }
                 await store.load()

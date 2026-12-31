@@ -17,6 +17,8 @@ import LoreCore
 // - `profile-v2-friend-people`: the List button on his People tab: everyone, then "+2 private".
 // - `profile-v2-friend-popup`(-dark), `-popup-one`: a tap on his name: the small sheet with your
 //   nights together and "View full profile".
+// - `profile-v2-bio-short-dark`, `-long-dark`, `-none-dark`: your header in dark mode with a short
+//   bio, a long one that wraps, and none. The bio sits inside the colored card.
 //
 // With the flag on (the launch build), the older `profile-…` names (`ProfileShots.screens`) draw
 // the same people on v2 too: your profile on People (on Nights for `profile-own-scrolled`) with
@@ -33,7 +35,12 @@ enum ProfileV2Shots {
                           "profile-v2-friend-dark", "profile-v2-friend-one", "profile-v2-friend-zero",
                           "profile-v2-friend-people", "profile-v2-friend-popup", "profile-v2-friend-popup-dark",
                           "profile-v2-friend-popup-one",
-                          "profile-v2-leaderboard-dark", "profile-v2-city-rank-dark"]
+                          "profile-v2-leaderboard-dark", "profile-v2-city-rank-dark",
+                          "profile-v2-bio-short-dark", "profile-v2-bio-long-dark", "profile-v2-bio-none-dark"]
+
+    /// Dark-mode header shots: a short bio, a long one that wraps, and none.
+    static let shortBio = "Hello"
+    static let longBio = "Natural wine, late dinners, and any karaoke bar that stays open past two, then one more stop if the night still has it."
 
     private static func id(_ n: Int) -> String { String(format: "0de00000-0000-4000-8000-0000000000e%d", n) }
 
@@ -216,6 +223,7 @@ struct ProfileV2ShotScreen: View {
         switch name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name {
         case "profile-v2-nights", UntaggedNightShots.nightsScreen: return .nights
         case "profile-v2-gallery": return .gallery
+        case "profile-v2-bio-short", "profile-v2-bio-long", "profile-v2-bio-none": return .nights
         default: return .people
         }
     }
@@ -228,6 +236,15 @@ struct ProfileV2ShotScreen: View {
             fixture.opensCityRankInfo = true
         } else if base == "profile-v2-leaderboard" {
             fixture.cityRank = .top10
+        } else if base == "profile-v2-bio-short" {
+            fixture.bio = ProfileV2Shots.shortBio
+            fixture.tasteTags = []
+        } else if base == "profile-v2-bio-long" {
+            fixture.bio = ProfileV2Shots.longBio
+            fixture.tasteTags = []
+        } else if base == "profile-v2-bio-none" {
+            fixture.bio = ""
+            fixture.tasteTags = []
         }
         return fixture
     }

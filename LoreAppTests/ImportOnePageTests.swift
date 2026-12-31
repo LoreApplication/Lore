@@ -118,8 +118,9 @@ final class ImportOnePageTests: XCTestCase {
         for blank in ["", "  "] {
             try ScreenElements.read(view(try card(m), name: blank, onKeep: { XCTFail("ranked with no name") }), height: 667) { elements in
                 let labels = ScreenElements.labels(elements)
-                XCTAssertTrue(labels.contains(NightNameField.question), "\(labels)")
-                XCTAssertTrue(try XCTUnwrap(ScreenElements.button(ImportCardView.keepAction, in: elements)).accessibilityActivate())
+                XCTAssertTrue(labels.contains(NightName.prompt), "\(labels)")
+                let keep = try XCTUnwrap(ScreenElements.button(ImportCardView.keepAction, in: elements), "\(labels)")
+                XCTAssertTrue(keep.accessibilityTraits.contains(.notEnabled), "Keep waits for a name: \(labels)")
             }
         }
     }
@@ -202,7 +203,7 @@ final class ImportOnePageTests: XCTestCase {
         let gap = try XCTUnwrap(try card(m).gaps.first)
         var closed: [NightGap] = []
         for size in [DynamicTypeSize.large, .accessibility3] {
-            try ScreenElements.read(view(try card(m), onPutAwayGap: { closed.append($0) }), size: size, height: 5_000) { elements in
+            try ScreenElements.read(view(try card(m), onPutAwayGap: { closed.append($0) }, name: "Saturday"), size: size, height: 5_000) { elements in
                 let labels = ScreenElements.labels(elements)
                 XCTAssertEqual(labels.filter { $0 == ImportGapRow.addLabel(gap) }.count, 1, "\(labels)")
                 let row = try XCTUnwrap(ScreenElements.button(ImportGapRow.addLabel(gap), in: elements)).accessibilityFrame

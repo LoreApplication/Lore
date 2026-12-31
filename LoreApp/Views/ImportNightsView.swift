@@ -660,11 +660,6 @@ struct ImportCardView: View {
                 }
                 VStack(alignment: .leading, spacing: Theme.spaceXS) {
                     NightNameField(title: $title, focused: $naming)
-                    if card.namedFromCalendar {
-                        Text(Self.calendarNameNote)
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                 }
                 if Self.showsMap(card) {
                     ImportPhotoMap(stops: card.stops, selected: expanded, photos: photos,
@@ -699,7 +694,7 @@ struct ImportCardView: View {
         } actions: {
             VStack(spacing: Theme.spaceXS) {
                 PrimaryButton(title: preparing ? Self.preparingAction : Self.keepAction,
-                              disabled: card.stops.isEmpty || preparing, action: keep)
+                              disabled: card.stops.isEmpty || preparing || !NightName.isNamed(title), action: keep)
                 link(Self.skipAction, color: Theme.textSecondary, action: onSkip)
             }
         }
@@ -1079,17 +1074,17 @@ struct NightNameField: View {
     var givenName: String? = nil
     @FocusState.Binding var focused: Bool
 
-    static func isNamed(_ title: String) -> Bool { !singleLineText(title).isEmpty }
+    static func isNamed(_ title: String) -> Bool { NightName.isNamed(title) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            Text(Self.question)
+            Text(NightName.isNamed(title) ? Self.question : NightName.prompt)
                 .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
                 TextField("", text: $title,
-                          prompt: Text(givenName ?? Self.prompt)
-                              .foregroundColor(givenName == nil ? Theme.textSecondary : Theme.text),
+                          prompt: Text(NightName.placeholder)
+                              .foregroundColor(Theme.textSecondary),
                           axis: .vertical)
                     .font(Theme.title).foregroundColor(Theme.text)
                     .lineLimit(1...3)

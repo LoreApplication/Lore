@@ -1413,12 +1413,11 @@ final class AutoDraftModel: ObservableObject {
         guard !Task.isCancelled, !kept.isEmpty else { return nil }
         var flow = FlowState()
         flow.date = nightDate
-        let typed = singleLineText(title)
-        flow.title = typed.isEmpty ? suggestedTitle : typed
+        let typed = NightName.saved(title)
+        flow.title = typed
         flow.onlyMe = onlyMe
-        // Only the name Lore made up goes if the date is changed. A typed one, and Only me, are the
-        // person's: they stay on any date.
-        flow.filled = typed.isEmpty ? LogNightFill(night: nightDate, title: flow.title) : nil
+        // A typed name stays on any date. Lore no longer fills one in.
+        flow.filled = nil
         for stop in kept {
             let subtype = stop.isPrivatePlace ? PrivatePlace.subtype : nil
             let spot = stop.savedSpot
@@ -1897,7 +1896,7 @@ struct NightDraftCard: View {
         }
         .padding(.top, Theme.spaceMD)
 
-        NightNameField(title: $draft.title, givenName: draft.eventName, focused: $naming)
+        NightNameField(title: $draft.title, focused: $naming)
             .padding(.top, Theme.spaceSM)
 
         VStack(spacing: Theme.spaceSM) {
@@ -1917,7 +1916,7 @@ struct NightDraftCard: View {
 
         VStack(spacing: Theme.spaceXS) {
             PrimaryButton(title: draft.opening ? "Getting your photos…" : Self.rankAction,
-                          disabled: draft.includedStops.isEmpty || draft.opening) {
+                          disabled: draft.includedStops.isEmpty || draft.opening || !NightName.isNamed(draft.title)) {
                 rank()
             }
             secondaryActions
@@ -1952,8 +1951,8 @@ struct NightDraftCard: View {
     /// The add flow for the draft, on ranking.
     private func rank() {
         guard !draft.opening else { return }
-        // Named by you, or by your own calendar: it's what you'll know the night by in the ranking.
-        guard draft.eventName != nil || NightNameField.isNamed(draft.title) else {
+        // Named by you: it's what you'll know the night by in the ranking.
+        guard NightName.isNamed(draft.title) else {
             FaceliftHaptics.selection()
             naming = true
             return

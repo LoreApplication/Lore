@@ -153,8 +153,13 @@ final class ScreenshotTourTests: XCTestCase {
         let screens = try defaultScreens()
         for name in ["lists", "lists-dark", "nav-activity", "nav-feed", "feed-card", "feed-card-dark",
                      "profile-v2-nights", "profile-v2-friend", "night-page", "night-page-dark",
-                     "night-page-details", "night-page-details-dark"] {
+                     "night-page-details", "night-page-details-dark",
+                     "profile-v2-bio-short-dark", "profile-v2-bio-long-dark", "profile-v2-bio-none-dark"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+        }
+        let profileShots = try text("LoreApp/Views/ProfileV2Screenshots.swift")
+        for name in ["profile-v2-bio-short-dark", "profile-v2-bio-long-dark", "profile-v2-bio-none-dark"] {
+            XCTAssertTrue(profileShots.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
         let nightPage = try text("LoreApp/Views/NightRecapView.swift")
         XCTAssertTrue(nightPage.contains("\"night-page-details\""), "night-page-details isn't a harness screen")

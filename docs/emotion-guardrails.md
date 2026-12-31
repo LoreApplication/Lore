@@ -15,7 +15,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Logging
 - **Evoke:** proud and quick. **Avoid:** homework.
-- Only one stop and the gut take are required. The name is optional (an auto-title fills in), and so are the date, times, star, photos and who was there.
+- Only one stop, a name the person types, and the gut take are required. The date, times, star, photos and who was there stay optional. A blank name leaves Rank / Save off; there is no auto-title.
 - A basic night (one stop, gut take, a couple of face-offs) takes under 60 s from + to the reveal.
 - There are no red "incomplete" states, no required-field errors and no progress meters on the form. A disabled button is enough.
 - Nothing is lost. The draft autosaves, and the X asks before discarding a night (already true).

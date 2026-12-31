@@ -158,9 +158,15 @@ struct EditNightView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "What was the night?")
-                        AppTextField(placeholder: "e.g. WV Holiday Bar Crawl", text: $title)
+                        AppTextField(placeholder: NightName.placeholder, text: $title)
                             // Simulator tests find the field by this, not its example (LoreAppUITests).
                             .accessibilityIdentifier("night.name")
+                        if !NightName.isNamed(title) {
+                            Text(NightName.prompt)
+                                .font(Theme.caption).foregroundColor(Theme.accent)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("night.namePrompt")
+                        }
                     }
                     EditNightPeople(model: model, nightId: eveningId,
                                     tagged: model.friendsOn(eveningId, fetch: tagFetch),
@@ -440,7 +446,7 @@ struct EditNightView: View {
 
     private var cantSave: Bool {
         !populated || loading || newStops != nil || photosLoading
-            || stops.contains(where: { $0.pending })
+            || stops.contains(where: { $0.pending }) || !NightName.isNamed(title)
     }
 
     @MainActor
@@ -448,6 +454,7 @@ struct EditNightView: View {
         // The sheet stays open after Save while new stops are ranked. A second Save would
         // stage the same photos again and start the ranking over, so it only runs once.
         guard populated, newStops == nil, !loading else { return }
+        guard NightName.isNamed(title) else { return }
         // A place typed but not added isn't dropped: it's added or cleared first.
         if let line = Self.notAddedLine(typedPlace) {
             notAddedYet = line
@@ -470,13 +477,11 @@ struct EditNightView: View {
         }
     }
 
-    /// A night always has a name: with the field cleared it keeps the one it had, or gets the name
-    /// Lore gives a night.
-    static func titleToSave(_ typed: String, was: String?, date: String, username: String) -> String {
-        let kept = singleLineText(typed)
-        if !kept.isEmpty { return kept }
-        let old = singleLineText(was ?? "")
-        return old.isEmpty ? autoTitle(date: date, username: username) : old
+    /// The name Save writes. Blank or whitespace is not a name: the caller leaves the night unsaved.
+    /// Existing stored names are left alone until the person types a new one.
+    static func titleToSave(_ typed: String, was: String? = nil, date: String = "", username: String = "") -> String {
+        _ = (was, date, username)
+        return NightName.saved(typed)
     }
 
     @MainActor
@@ -487,9 +492,13 @@ struct EditNightView: View {
         // each is saved only once it is ranked, with its rank (below).
         let added = Set(newStopIds(current: stops.map { $0.tmpId }, opened: openedStopIds))
         // Who was there saves on its own (`EditNightPeople`): the night keeps the people it has now.
+        let savedTitle = Self.titleToSave(title)
+        guard NightName.isNamed(savedTitle) else {
+            loading = false
+            return
+        }
         let timeline = model.updateNight(eveningId: eveningId,
-                                         title: Self.titleToSave(title, was: model.db.evenings[eveningId]?.title,
-                                                                 date: date, username: SupabaseAPI.shared.storedUsername ?? ""),
+                                         title: savedTitle,
                                          person: model.db.evenings[eveningId]?.person ?? "",
                                          date: date, stops: stops, opened: openedStopIds)
         model.hallOfFame.dateChanged(nightId: eveningId, day: date)

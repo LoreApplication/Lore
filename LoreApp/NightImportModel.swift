@@ -283,7 +283,7 @@ struct ImportResumeStore {
 struct ImportCard: Equatable, Identifiable {
     let date: String
     var stops: [MatchedStop]
-    /// Starts as the calendar event's name, when there is one. Empty: the night gets the usual name.
+    /// Starts empty: the person names the night. A calendar event can still suggest a name as a hint.
     var title: String
     /// Takes picked for single stops, by stop id. A stop that isn't here copies the night's.
     private(set) var takes: [String: Bucket] = [:]
@@ -302,7 +302,7 @@ struct ImportCard: Equatable, Identifiable {
     init(date: String, stops: [MatchedStop], clipIds: Set<String> = []) {
         self.date = date
         self.stops = stops
-        title = suggestedNightName(stops) ?? ""
+        title = ""
         unchecked = clipIds.intersection(stops.flatMap(\.photoIds))
     }
 
@@ -1291,8 +1291,8 @@ extension FlowState {
         self.init()
         isImport = true
         phase = "rank"
-        let name = singleLineText(card.title)
-        title = name.isEmpty ? autoTitle(date: card.date, username: username) : name
+        _ = username
+        title = NightName.saved(card.title)
         date = card.date
         onlyMe = card.onlyMe
         stops = card.stops.map { s in

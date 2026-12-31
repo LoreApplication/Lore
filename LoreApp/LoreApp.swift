@@ -248,6 +248,8 @@ struct LoreApp: App {
 /// - `log-discard`: the same, then the X is tapped, so "Finish this night later?" shows.
 /// - `log-reopen`: New night out opened empty, so it puts back the draft the last run saved.
 /// - `log-empty`: no draft on the phone, New night out opened empty.
+/// - `log-empty-dark`: the same empty name field, in Dark mode.
+/// - `log-draft-dark`: New night out with a named night, in Dark mode.
 /// - `log-empty-close`: the app's real tabs (`RootView`, on the feed, with made-up nights), New
 ///   night out opened empty from there, then the X tapped: it closes with no dialog, back to the
 ///   feed.

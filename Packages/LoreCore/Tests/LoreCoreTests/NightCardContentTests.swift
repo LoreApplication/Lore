@@ -21,7 +21,7 @@ final class NightCardContentTests: XCTestCase {
     private let pisellino = ExploreStop(name: "Bar Pisellino",
                                         coordinate: ExploreCoordinate(latitude: 40.7330, longitude: -74.0034))
 
-    private func feed(score: Double = 8.94, scoresVisible: Bool = true, rank: Int? = nil, isOwn: Bool = false,
+    private func feed(score: Double? = 8.94, scoresVisible: Bool = true, rank: Int? = nil, isOwn: Bool = false,
                       photos: Int = 0, placed: Bool = false, person: String = "Jake and Sam") -> NightCardContent {
         NightCardContent.feed(title: "WV Holiday Bar Crawl", who: "maya", person: person,
                               dateLine: "Dec 19, 2025 · 10h", stops: ["Dante", " ", "Bar Pisellino"],
@@ -30,6 +30,13 @@ final class NightCardContentTests: XCTestCase {
     }
 
     // MARK: Feed
+
+    /// A night its owner never ranked read "0.0", the worst score there is (Noah, Dec 30 2026).
+    func testANightNobodyRankedShowsNoScore() {
+        XCTAssertEqual(feed(score: nil).chip, .none)
+        XCTAssertEqual(feed(score: nil, scoresVisible: false, rank: 2, isOwn: true).chip, .none)
+        XCTAssertEqual(feed(score: 0).chip, .score(text: "0.0", visible: true), "a real 0.0 still shows")
+    }
 
     func testAFeedPostsWords() {
         let card = feed()

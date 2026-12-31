@@ -534,8 +534,8 @@ struct FriendSimpleNights: View {
                 rows.append(TogetherRow(id: id, title: post.title, date: post.nightDate ?? "",
                                         coverURL: post.photosCoverFirst.first,
                                         myRank: copy.flatMap { myRank[$0.lowercased()] },
-                                        score: simpleRowScore(post.score, scoresVisible: showScores,
-                                                              bandLabel: bandForScore(post.score).label)))
+                                        score: simpleRowScore(post.shownScore, scoresVisible: showScores,
+                                                              bandLabel: post.shownBandLabel)))
             } else if let key = db.evenings.keys.first(where: { $0.lowercased() == id }), let ev = db.evenings[key] {
                 rows.append(TogetherRow(id: id, title: ev.title, date: ev.date, coverURL: nil,
                                         myRank: myRank[id],
@@ -563,8 +563,8 @@ struct FriendNightRow: View {
     var body: some View {
         let row = SimpleNightRow(rank: rank, coverURL: post.photosCoverFirst.first, title: post.title,
                                  meta: nightRowMeta(person: post.person, date: post.nightDate ?? ""),
-                                 score: simpleRowScore(post.score, scoresVisible: showScores,
-                                                       bandLabel: bandForScore(post.score).label),
+                                 score: simpleRowScore(post.shownScore, scoresVisible: showScores,
+                                                       bandLabel: post.shownBandLabel),
                                  widestRank: widestRank)
         if let source = taggedSourceId {
             let ranked = RankedCopies.copy(of: source) != nil

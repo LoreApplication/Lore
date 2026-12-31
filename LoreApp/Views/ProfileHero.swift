@@ -91,7 +91,7 @@ struct NightHeroContent {
             nightId: post.id, title: post.title, person: post.person, date: post.nightDate ?? "",
             start: post.stops.first?.timeMinutes,
             stops: post.stops.map { RouteStop(name: keepingNumbersWithLabels($0.name), starred: $0.highlight) },
-            score: post.score, band: bandForScore(post.score), scoresVisible: scoresVisible,
+            score: post.shownScore, band: bandForScore(post.shownScore), scoresVisible: scoresVisible,
             total: total, photoURLs: photos)
     }
 

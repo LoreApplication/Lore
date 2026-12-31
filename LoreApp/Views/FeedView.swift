@@ -77,6 +77,8 @@ struct FeedView: View {
     /// (`WeekFeedPaging`), your own nights (ranked, for the recap and On this day), your saved
     /// places (the plans), the nights already seen when the feed loaded, and the card being shared.
     @State private var weekPaging = WeekFeedPaging()
+    /// The loader at the feed's end is on screen.
+    @State private var endOnScreen = false
     @StateObject private var weekOwn = WeekOwnNights()
     @State private var weekSeen: Set<String> = WeekSeenStore.shared.seen
     /// The nights already seen, shown again after everything new (`SeenAgainStore`), and whether the
@@ -227,23 +229,17 @@ struct FeedView: View {
                 postsStack {
                     if let week {
                         ForEach(week.items, id: \.self) { item in weekRow(item, week) }
-                        if isLoadingMore {
-                            LineLoader().frame(maxWidth: .infinity).padding(.vertical, 8)
-                        } else if loadMoreFailed {
+                        if loadMoreFailed, !isLoadingMore {
                             Button("Couldn't load more nights. Tap to retry.") { loadMore() }
                                 .font(Theme.caption)
                                 .tabSkyScrim()
                                 .frame(maxWidth: .infinity).padding(.vertical, 8)
-                        } else if !(week.items.last == .caughtUp) {
+                        } else if isLoadingMore || !(week.items.last == .caughtUp) {
                             // Past the friends' pages: the extras load, then the feed ends warmly.
-                            // Built again after a refresh, which turns a page away: appearing is
-                            // what asks for the next one.
+                            // `feedEnd` asks for the next page, for as long as this is here.
                             LineLoader().frame(maxWidth: .infinity).padding(.vertical, 8)
-                                .id(isRefreshing)
-                                .onAppear {
-                                    loadMore()
-                                    syncWeekPaging()
-                                }
+                                .onAppear { endOnScreen = true }
+                                .onDisappear { endOnScreen = false }
                         }
                     } else {
                     if let top = layout.hintAtTop, top < inline.count {
@@ -323,6 +319,13 @@ struct FeedView: View {
                 .accessibilityHidden(true)
         }
         .task { await loadFirstPage() }
+        // Not from the loader's own appearing: that comes once, and was turned away when something
+        // was still loading, or the feed was covered. It then spun for good (Noah, Dec 30 2026).
+        .onChange(of: feedEnd) { _, end in
+            guard end.onScreen else { return }
+            loadMore()
+            syncWeekPaging()
+        }
         .riseInScope("feed")
         .task { if LaunchFlags.weekRhythm && SupabaseAPI.shared.isLoggedIn { await weekSaved.refresh() } }
         .sheet(item: $weekShare) { post in
@@ -740,12 +743,28 @@ struct FeedView: View {
             // 20261216165822_ranked_feed_own_nights.sql the relevance feed ranks your nights in
             // too. Following nobody, your nights still load once the relevance feed runs out.
             var fresh = EngagementFeedLoader.Cursor()
-            let nights = try await EngagementFeedLoader.next(
+            var nights = try await EngagementFeedLoader.next(
                 &fresh, followedIds: FeedView.feedAuthors(ids, me: api.userId), service: service,
                 newest: { try await api.fetchFeed(followedIds: $0, offset: $1) },
                 firstRanked: {
                     try await withTaskCancellationHandler { try await ranked.value } onCancel: { ranked.cancel() }
                 })
+            // Loading again brings back as much as was on screen, so the feed doesn't drop to its first
+            // page, with a loader under it, each time you follow someone or come back to Lore.
+            var pages = 1
+            while FeedPaging.refreshGoesOn(shown: posts.count, loaded: nights.count, hadEnded: hadEnded,
+                                           hasMore: fresh.hasMore, pages: pages) {
+                guard gen == generation else { return }
+                var next = fresh
+                guard let more = try? await EngagementFeedLoader.next(
+                    &next, followedIds: FeedView.feedAuthors(ids, me: api.userId), service: service,
+                    newest: { try await api.fetchFeed(followedIds: $0, offset: $1) },
+                    previousAuthors: nights.suffix(feedSpreadMaxRun).map(\.userId)) else { break }
+                var seen = Set(nights.map { $0.id.lowercased() })
+                nights += more.filter { seen.insert($0.id.lowercased()).inserted }
+                fresh = next
+                pages += 1
+            }
             guard gen == generation else { return }
             let previous = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             var page = nights.map { night in
@@ -801,7 +820,26 @@ struct FeedView: View {
             guard gen == generation else { return }
             syncWeekPaging()
             await loadTrending()
+            // The next page is on its way before you get there. (A refresh asks once it's over.)
+            if gen == generation { loadMore() }
         }
+    }
+
+    /// What decides whether the feed's end asks for more. Any change asks again.
+    private struct FeedEnd: Equatable {
+        let onScreen: Bool
+        let busy: Bool
+        let countsLoading: Bool
+        let hasMore: Bool
+        let nights: Int
+        let generation: Int
+        let paging: WeekFeedPaging
+    }
+
+    private var feedEnd: FeedEnd {
+        FeedEnd(onScreen: endOnScreen, busy: isLoading || isRefreshing || isLoadingMore || loadMoreFailed,
+                countsLoading: countsLoading, hasMore: hasMore, nights: posts.count, generation: generation,
+                paging: weekPaging)
     }
 
     /// Signs the loaded cards' photo links again before they run out, and those of your own nights
@@ -922,6 +960,7 @@ struct FeedView: View {
         } while refreshQueued
         isRefreshing = false
         showsRefresh = false
+        loadMore()
     }
 
     /// Your own night was open: its card shows what it says now, or goes when you deleted it.

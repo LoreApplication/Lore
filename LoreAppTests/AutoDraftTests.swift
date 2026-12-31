@@ -756,7 +756,7 @@ final class AutoDraftAuditDec13Tests: XCTestCase {
             let labels = ScreenElements.labels(elements)
             XCTAssertNotNil(ScreenElements.button(AddPlaceSheet.action, in: elements), "\(labels)")
             XCTAssertTrue(labels.contains(NightNameField.label), "\(labels)")
-            XCTAssertFalse(labels.contains("Edit details"), "\(labels)")
+            XCTAssertFalse(labels.contains("Edit night"), "\(labels)")
         }
     }
 

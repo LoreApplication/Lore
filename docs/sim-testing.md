@@ -69,6 +69,8 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
    night's name, re-rank it, the list shows the new name.
 3. **Four-stop night**: 4 stops, photos on two of them (system photo picker), rank, tag Maya plus
    "Grandma Rose" (not on Lore), the night's own page shows both and nothing failed to save.
+   **A night half finished** (`UnfinishedNightTests`, with the personas): the X's Finish later closes a
+   half-logged night, and + opens it again as it was.
 4. **Private account**: starts private, accepts one of two requests, goes public (the rest are
    accepted), goes private again.
 5. **Offline mid-log**: the connection drops while logging; ranking still works, the banner says
@@ -85,6 +87,8 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
    search and rank controls have labels and can be reached; every on-screen button on feed,
    profile, logging and the reveal has a VoiceOver label (any without one fails the test and is
    listed in `unlabeled-buttons.txt`).
+   **Back out of ranking** (`BackOutOfRankingTests`): the first question goes back to the night's page
+   with everything on it, a stop is added, and it's ranked after all.
 
 8. **A friend joins from an invite** (`InvitedFriendJourneyTests.swift`): Noah logs a night and
    adds Sam from his contacts (not on Lore); the invite text has the link with Noah's code and

@@ -73,7 +73,7 @@ new account.
 20. Go to **Profile → Your people**. *Check:* Ben's new account (his username) is there.
 21. Open the night. *Check:* Ben's @username is on it. (The "with" line still saying "Ben" is
     fine.)
-22. ••• → **Edit details**. *Check:* Ben is no longer under "Not on Lore yet".
+22. ••• → **Edit night**. *Check:* Ben is no longer under "Not on Lore yet".
 
 ## Clean up
 

@@ -460,6 +460,31 @@ final class MultiStopNightTests: SimTestCase {
     }
 }
 
+// MARK: - 3b. A night half finished
+
+final class UnfinishedNightTests: SimTestCase {
+    /// The X keeps a half-logged night: Finish later closes it, and + has it as it was.
+    func testFinishLaterKeepsTheNight() {
+        launch("regular")
+        waitForFeed()
+        openNewNight()
+        addStop("Corner Bar")
+        type("Half a night", into: field("night.name"))
+        dismissKeyboard()
+
+        tap(button("Close"), "Close")
+        wait(button("Finish later"), "Finish later")
+        shot("finish-later")
+        tap(button("Finish later"), "Finish later")
+        waitForFeed()
+        openNewNight()
+        wait(text(containing: "Picked up where you left off"), "the night, picked up again")
+        XCTAssertEqual(field("night.name").value as? String, "Half a night")
+        XCTAssertTrue(text(containing: "Corner Bar").exists, "the stop is still on it")
+        shot("picked-up")
+    }
+}
+
 // MARK: - 4. A private account
 
 final class PrivateAccountTests: SimTestCase {
@@ -553,7 +578,7 @@ final class OfflineMidLogTests: SimTestCase {
         goToTab("profile")
         editNightFromProfile("Offline night")
         // Edit night loads the night's stops from the server; stops it can't find say so.
-        let notOnServer = text(containing: "isn't on the server")
+        let notOnServer = text(containing: "photos can't be added to it")
         if exists(notOnServer, within: 15) {
             log("FINDING: back online, the night logged offline is still only on this phone (no retry; lost on relaunch)")
         } else {
@@ -712,6 +737,32 @@ final class LargestTextAccessibilityTests: SimTestCase {
             .appendingPathComponent("unlabeled-buttons.txt")
         try? report.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
         XCTAssertTrue(report.isEmpty, "Buttons VoiceOver can't name:\n" + report.joined(separator: "\n"))
+    }
+}
+
+final class BackOutOfRankingTests: SimTestCase {
+    /// Ranking's first question goes back to the night's page, with everything still on it.
+    func testBackOutOfRanking() {
+        launch("regular")
+        waitForFeed()
+        openNewNight()
+        addStop("Corner Bar")
+        type("Not ready yet", into: field("night.name"))
+        dismissKeyboard()
+        reveal(button("Rank it"))
+        // Off while the stop's place is looked up.
+        let deadline = Date().addingTimeInterval(20)
+        while !button("Rank it").isEnabled && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
+        tapWhenSettled(button("Rank it"), "Rank it")
+        wait(button("rank.bucket.loved"), "the first question")
+        shot("first-question")
+        tap(button("Back"), "Back")
+        wait(button("log.addAStop"), "the night's page")
+        XCTAssertEqual(field("night.name").value as? String, "Not ready yet")
+        XCTAssertTrue(text(containing: "Corner Bar").exists, "the stop is still on it")
+        addStop("Jazz Cellar")
+        _ = rankAndReveal()
+        closeReveal()
     }
 }
 

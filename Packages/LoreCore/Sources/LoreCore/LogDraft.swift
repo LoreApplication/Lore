@@ -94,7 +94,7 @@ public struct LogDraftStop: Codable, Equatable {
 public enum LogCloseAction: Equatable {
     /// Nothing was entered: close straight away.
     case closeNow
-    /// Something was entered: ask "Discard this night?" first.
+    /// Something was entered: ask first (Finish later, or Discard).
     case confirmDiscard
 }
 
@@ -122,6 +122,12 @@ public enum LogDraftRules {
 
     /// A draft last saved longer ago than this is deleted instead of restored (Ben, Dec 10: 7 days).
     public static let maxAge: TimeInterval = 7 * 24 * 60 * 60
+
+    // What the X asks on a half-logged night.
+    public static let finishLater = "Finish later"
+    public static let finishLaterTitle = "Finish this night later?"
+    public static let finishLaterMessage = "Lore keeps it on this phone for \(Int(maxAge / 86_400)) days. Tap + to pick it up again."
+    public static let finishLaterFailed = "Lore couldn't save this night on your phone. Try again, or tap outside to keep editing."
 
     /// Whether the draft was last saved more than `maxAge` before `now`.
     public static func isExpired(_ draft: LogDraft, now: Date) -> Bool {

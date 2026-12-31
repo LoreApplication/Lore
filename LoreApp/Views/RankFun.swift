@@ -13,6 +13,8 @@ import LoreCore
 struct RankFunFlowView: View {
     @ObservedObject var session: RankSession
     var onClose: (() -> Void)? = nil
+    /// Back to the night's page, where Undo goes once something is answered.
+    var onBack: (() -> Void)? = nil
     /// Screenshots turn this off: they inject photos instead.
     var loadsPhotos: Bool = true
     /// Log a night v2: tonight's best guesses by venue id, with the other places nearby, for "Change"
@@ -101,7 +103,7 @@ struct RankFunFlowView: View {
         l.places.count == 1 ? kicker(for: l.places[0].placement.stopId) : "tonight's spots"
     }
 
-    // MARK: The top: Undo, what this is, Close, and the ribbon
+    // MARK: The top: Back or Undo, what this is, Close, and the ribbon
 
     private func header(_ r: LogRanker, label: String, highlight: Int?) -> some View {
         VStack(spacing: 0) {
@@ -110,6 +112,11 @@ struct RankFunFlowView: View {
                     LNCircleButton(systemName: "arrow.uturn.backward", label: "Undo") {
                         LNHaptics.selection()
                         if landed != nil { takeBack() } else { session.undoCompare() }
+                    }
+                } else if let onBack {
+                    LNCircleButton(systemName: "arrow.left", label: "Back") {
+                        LNHaptics.selection()
+                        onBack()
                     }
                 } else {
                     Color.clear.frame(width: 44, height: 44)

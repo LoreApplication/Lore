@@ -7,7 +7,7 @@ import LoreCore
 /// Top to bottom: the cover photo, the title (serif) with one grey meta line, the people line
 /// ("You, Sam, Ben and Maya") with its faces and, when everyone has ranked it, one verdict line,
 /// then the route, the photos three across, and the comments. One accent button (Share). Every
-/// other action sits in the one •••: Add a stop, Add photos, Set cover, Re-rank, Edit details.
+/// other action sits in the one •••: Edit night, Set cover, Re-rank.
 /// Tap the thing: the cover and each photo open the photo pager (Set as cover is in it too), a
 /// stop opens Maps, the people line opens who ranked what. Mockup:
 /// cards-v2/round3/night-before-after.png.
@@ -60,7 +60,7 @@ struct NightRecapView: View {
     @State private var showShareCard = false
     /// The night's photos have been asked for once, so the share card has the ones there are.
     @State private var photosTried = false
-    /// Share is waiting for them.
+    /// Share is waiting for them, and its button says so.
     @State private var openingShareCard = false
     @State private var showCompare = false
     @ObservedObject private var ownPhoto = OwnPhoto.shared
@@ -640,11 +640,15 @@ struct NightRecapView: View {
                     .padding(.top, Theme.spaceMD)
                     .background(alignment: .top) { scrollMarker(NightPageAnchor.details, barBottom: barBottom) }
             }
-            // One photo is the cover itself; the grid starts at two.
+            // One photo is the cover itself; the grid, with its own "Add yours", starts at two.
             if shownPhotos.count > (othersPhotos.isEmpty ? 1 : 0) || !adding.isEmpty {
                 photos
                     .padding(.top, Theme.spaceXL)
                     .background(alignment: .top) { scrollMarker(NightPageAnchor.photos, barBottom: barBottom) }
+            } else if onServer, !orderedStops.isEmpty, photosTried || fixture != nil {
+                addPhotosButton
+                    .padding(.horizontal, Self.textEdge - Self.cardEdge)
+                    .disabled(deleting)
             }
             if onServer {
                 commentsSection
@@ -686,9 +690,12 @@ struct NightRecapView: View {
             Spacer(minLength: 0)
             if ev != nil {
                 if !hidesSharing {
-                    Button { Task { await openShareCard() } } label: { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
+                    Button { Task { await openShareCard() } } label: {
+                        FaceliftCircle(symbol: "square.and.arrow.up", glass: true, busy: openingShareCard)
+                    }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Share this night")
+                        .accessibilityValue(openingShareCard ? "Getting your photos…" : "")
                 }
                 moreMenu
             }
@@ -910,11 +917,22 @@ struct NightRecapView: View {
         orderedStops.reduce(into: [:]) { out, stop in out[stop.id] = stopPhoto(stop.id) }
     }
 
+    /// Under the route's "Add a stop", and drawn like it: Edit night on its stops, which take the photos.
+    private var addPhotosButton: some View {
+        Button { FaceliftHaptics.play(.open); editing = EditNightOpen(focus: .photos) } label: {
+            Label(NightAddPhotos.addPhotos, systemImage: "photo")
+                .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.textSecondary)
+                .minTapTarget(alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("night.addPhotos")
+    }
+
     /// The photos, cover first. A tap opens the pager on that photo.
     private var photos: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
             NightPhotosGrid(urls: shownPhotos, includesOthers: !othersPhotos.isEmpty, known: knownPeople,
-                            onAdd: onServer ? { run(.addPhotos) } : nil, adding: adding, onOpen: open(photo:))
+                            onAdd: onServer ? { FaceliftHaptics.play(.open); editing = EditNightOpen(focus: .photos) } : nil, adding: adding, onOpen: open(photo:))
             if let sourceId, adding.contains(where: { $0.problem != nil }) {
                 PhotosNotAdded(nightId: sourceId, uploads: myPhotos)
             }
@@ -1068,12 +1086,10 @@ struct NightRecapView: View {
     private func run(_ item: NightPageMenuItem) {
         FaceliftHaptics.play(.open)
         switch item {
-        case .addStop: editing = EditNightOpen(focus: .addStop)
-        case .addPhotos: editing = EditNightOpen(focus: .photos)
+        case .editNight: editing = EditNightOpen(focus: .details)
         // Without the picks: the photos, on the cover; "Set as cover" is under each of the others.
         case .setCover: if picksTop { pickingTop = true } else { pager = PhotoPage(index: 0) }
         case .rerank: showRerank = true
-        case .editDetails: editing = EditNightOpen(focus: .details)
         }
     }
 
@@ -1223,7 +1239,7 @@ struct NightRecapView: View {
     }
 }
 
-/// Which part of Edit night the ••• opened.
+/// Which part of Edit night the page opened.
 struct EditNightOpen: Identifiable {
     let id = UUID()
     let focus: EditNightFocus
@@ -1243,11 +1259,9 @@ extension NightPageMenuItem {
     /// The glyph beside each item in the ••• menu.
     var systemImage: String {
         switch self {
-        case .addStop: return "plus"
-        case .addPhotos: return "photo"
+        case .editNight: return "pencil"
         case .setCover: return "star"
         case .rerank: return "arrow.up.arrow.down"
-        case .editDetails: return "pencil"
         }
     }
 }

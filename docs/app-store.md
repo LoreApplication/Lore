@@ -229,7 +229,7 @@ PERMISSIONS (all optional)
 - Location: While Using in setup. After the first saved night, one page explains Always and Motion & Fitness, says no to either is fine, and its one button, Continue, goes to iOS's two prompts. Always lets Lore notice places you stop (visit detection, no route, no background mode) and draft the night for the next morning. The page comes once. The draft sends each stop's spot, rounded to about 11 m, to our server to compare with places logged on Lore; that check isn't stored. If the person keeps the night, the confirmed place and rounded spot are stored to improve guesses.
 - Motion: tells a stop from the ride there. Read on the phone only.
 - Calendar: asked only from Add past nights (also in Settings); once allowed, the morning draft reads it too. Read on the phone only.
-- Notifications: the morning after a night out, friends' activity, and two optional reminders with their own switches in Settings.
+- Notifications: the morning after a night out, new followers, tags, and friends who have ranked a shared night, and an optional evening photo nudge with its own switch in Settings.
 Explore and the feed send the usual area, rounded to about 1 km. Google Places gets a place's name and pin for opening hours, nothing about the person.
 
 SAFETY

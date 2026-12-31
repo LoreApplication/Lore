@@ -226,6 +226,7 @@ final class PhotoSuggestTests: XCTestCase {
     func testAStopYouAddCanBeRankedWhileThePhotosAreStillBeingRead() throws {
         let box = LiveBox()
         box.flow.date = saturday
+        box.flow.title = "Smalls"
         let slow = HeldLookup(sources())
         defer { slow.release() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {

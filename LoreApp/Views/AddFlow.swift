@@ -121,9 +121,6 @@ struct AddFlowView: View {
         _didLogNight = didLogNight
         var start = prefill ?? FlowState()
         opensDraftOnRanking = start.phase == "rank" && start.taggedFromNightId == nil && !start.isImport
-        if opensDraftOnRanking, start.title.isEmpty {
-            start.title = autoTitle(date: start.date, username: auth.currentUsername)
-        }
         // A new night opens on the night you mean: last night the morning after, until it's
         // logged (`defaultLogNightDate`). A prompt's or a draft's date still wins (`draft.begin`).
         if prefill == nil {
@@ -646,17 +643,12 @@ struct AddFlowView: View {
                                               askedAboutNewYearsEve: newYearsEve)
     }
 
-    /// The name field on the way back to the details. The made-up name ("Ben's Friday night")
-    /// was written in when ranking began; left in, it went stale if the date was then changed
-    /// (a Saturday night saved as "Ben's Friday night"). It goes back to being the field's
-    /// placeholder, which follows the date. A name the person typed is kept.
-    /// "New Year's Eve" is made up only when the prompt asked about it (`askedAboutNewYearsEve`):
-    /// typed on any other opening, it came back as "Ben's Thursday night".
+    /// The name on the way back to the details. Ranking no longer writes a made-up name in, so
+    /// whatever is on the night stays: a typed name, or a blank field waiting for one.
     static func titleBackOnDetails(_ title: String, date: String, username: String,
                                    askedAboutNewYearsEve: Bool) -> String {
-        var auto: Set<String> = [autoTitle(date: date, username: username)]
-        if askedAboutNewYearsEve { auto.insert(LogNightView.newYearsEveName) }
-        return auto.contains(title) ? "" : title
+        _ = (date, username, askedAboutNewYearsEve)
+        return title
     }
 
     /// Whether the page after ranking has the row to "Who was there?".
@@ -985,7 +977,6 @@ struct LogNightView: View {
 
     static let rankTitle = "Rank it"
     static let newYearsEveNote = "Same as any night."
-    static let newYearsEveName = "New Year's Eve"
 
     /// The stops, which the screen scrolls to while a stop is being searched.
     static let stopsSectionID = "log.stopsSection"
@@ -994,10 +985,8 @@ struct LogNightView: View {
     /// Kept for the stop cards' old hint (QuietLogFormTests).
     static let stopsHint = "Add them in the order you went."
 
-    /// The name the night gets if nothing is picked ("Noah's Saturday night").
-    private var autoName: String {
-        isNYE ? Self.newYearsEveName : autoTitle(date: flow.date, username: auth.currentUsername)
-    }
+    /// Rank needs a stop, and a name the person typed.
+    private var canRank: Bool { ready && NightName.isNamed(flow.title) }
 
     /// The stops in the night's order (after-midnight last).
     private var ordered: [StopDraft] {
@@ -1005,10 +994,10 @@ struct LogNightView: View {
     }
 
     private var chips: [String] {
-        Array(NightNameChips.suggestions(autoName: autoName, date: flow.date, areas: flow.stops.map(\.area),
-                                         categories: flow.stops.map(\.category),
-                                         // The calendar event is the photos' night's: not on another date.
-                                         eventTitle: filledFrom[flow.date]?.eventTitle).dropFirst())
+        NightNameChips.suggestions(autoName: "", date: flow.date, areas: flow.stops.map(\.area),
+                                   categories: flow.stops.map(\.category),
+                                   // The calendar event is the photos' night's: not on another date.
+                                   eventTitle: filledFrom[flow.date]?.eventTitle)
     }
 
     /// "from 14 photos · west village", or nil with nothing to say. Never the date: that's at the top.
@@ -1057,7 +1046,7 @@ struct LogNightView: View {
                 .padding(.bottom, Theme.spaceLG)
             }
         } actions: {
-            LNButton(title: Self.rankTitle, disabled: !ready, glow: ready) { FaceliftHaptics.answer(); rank() }
+            LNButton(title: Self.rankTitle, disabled: !canRank, glow: canRank) { FaceliftHaptics.answer(); rank() }
         }
         .background(LN.bg)
         .scrollDismissesKeyboard(.interactively)
@@ -1125,7 +1114,14 @@ struct LogNightView: View {
     /// The night's name on one line, and its suggestions while it's being changed.
     private var nameBlock: some View {
         VStack(alignment: .leading, spacing: 9) {
-            LNNightNameField(title: $flow.title, givenName: isNYE ? autoName : nil, focused: $nameFocused, naming: $naming)
+            LNNightNameField(title: $flow.title, focused: $nameFocused, naming: $naming)
+            if !NightName.isNamed(flow.title) {
+                Text(NightName.prompt)
+                    .ln(13.5, .semibold)
+                    .foregroundColor(LN.pink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("night.namePrompt")
+            }
             if naming, !chips.isEmpty { nameChips }
         }
         .padding(.top, Theme.spaceSM)
@@ -1354,15 +1350,14 @@ struct LogNightView: View {
 
     private func rank() {
         // A night name is one line: no newline is ever saved (see `singleLineText`).
-        flow.title = singleLineText(flow.title)
-        if flow.title.isEmpty, isNYE { flow.title = autoName }
+        flow.title = NightName.saved(flow.title)
         // Nobody is on an Only me night: "Who was there?" isn't on its page.
         if flow.onlyMe {
             flow.person = ""
             flow.tagged = []
         }
         // A name you typed is what you'll know the night by when you compare it with others.
-        guard !flow.title.isEmpty else {
+        guard NightName.isNamed(flow.title) else {
             naming = true
             nameFocused = true
             return
@@ -2640,17 +2635,6 @@ struct WhoUndo {
 /// The second line of a "From your nights" result: "On 1 of your nights", "On 3 of your nights".
 func whoPastNightsLine(_ nights: Int) -> String {
     "On \(nights) of your nights"
-}
-
-/// e.g. "Noah's Friday night". Usernames are lowercase, so the first letter is raised.
-func autoTitle(date: String, username: String) -> String {
-    let weekday = isoDate(date).map { d -> String in
-        let f = DateFormatter(); f.dateFormat = "EEEE"; return f.string(from: d)
-    } ?? "night"
-    let typed = username.trimmingCharacters(in: .whitespaces)
-    let name = typed.prefix(1).uppercased() + typed.dropFirst()
-    let possessive = name.isEmpty ? "Your" : (name.hasSuffix("s") ? "\(name)'" : "\(name)'s")
-    return "\(possessive) \(weekday) night"
 }
 
 // New stops' times: `defaultStopTime` in LoreCore (DatesAndLabels.swift).

@@ -18,19 +18,6 @@ import LoreCore
 // that day. Only when notifications are already allowed (this never asks), and one tap mutes
 // it, on the notification and in Settings.
 
-/// The On this day switch (Settings → Notifications). On unless turned off, on this phone.
-enum OnThisDayPreference {
-    static let key = "lore.onThisDay.on"
-
-    static func isOn(_ defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: key) as? Bool ?? true
-    }
-
-    static func set(_ on: Bool, defaults: UserDefaults = .standard) {
-        defaults.set(on, forKey: key)
-    }
-}
-
 enum OnThisDayScheduler {
     static let identifier = "lore.onThisDay"
     static let categoryId = "lore.onThisDay"
@@ -119,15 +106,14 @@ enum OnThisDayScheduler {
         }
     }
 
-    /// "Turn off On this day" on the notification, or the Settings switch.
+    /// "Turn off On this day" on a notification delivered earlier.
     static func turnOff(defaults: UserDefaults = .standard) {
-        OnThisDayPreference.set(false, defaults: defaults)
         LocalPushLog.clearIfNotFired(id: identifier, defaults: defaults)
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
     }
 
     /// Log out and account deletion: the push and the nights kept for it belong to the account
-    /// that left. The switch stays (it's this phone's).
+    /// that left.
     static func cancel(defaults: UserDefaults = .standard) {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [identifier])

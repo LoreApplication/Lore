@@ -1666,6 +1666,8 @@ private struct ActivityShotScreen: View {
 enum OverlapShots {
     static let screens = [
         "overlap-log", "overlap-log-split", "overlap-friend-night", "overlap-friend-night-added",
+        "overlap-join-more-stops", "overlap-join-more-stops-added",
+        "overlap-join-more-stops-dark", "overlap-join-more-stops-added-dark",
         "overlap-private-place", "overlap-shared-simple", "overlap-shared-diverging", "overlap-ranks",
         "overlap-two-groups", "overlap-two-groups-theirs", "overlap-moment", "overlap-card",
         "overlap-morning", "overlap-morning-added",
@@ -1700,7 +1702,7 @@ enum OverlapShots {
 
     static func service() -> FakeOverlapService {
         FakeOverlapService(nights: [OverlapDemo.samsNight, OverlapDemo.kemisNight, OverlapDemo.twoGroups,
-                                    OverlapDemo.diverging, OverlapDemo.together])
+                                    OverlapDemo.diverging, OverlapDemo.together, OverlapDemo.graceNight])
     }
 
     /// The confetti, mid-burst, so a still shows it.
@@ -1752,6 +1754,10 @@ struct OverlapShotScreen: View {
             friendNight(OverlapDemo.samsNight, owner: "Sam")
         case "overlap-friend-night-added":
             friendNight(OverlapDemo.samsNight, owner: "Sam", added: true)
+        case "overlap-join-more-stops":
+            friendNight(OverlapDemo.graceNight, owner: "Grace")
+        case "overlap-join-more-stops-added":
+            friendNight(OverlapDemo.graceNight, owner: "Grace", added: true)
         case "overlap-private-place":
             friendNight(OverlapDemo.kemisNight, owner: "Kemi")
         case "overlap-shared-simple":

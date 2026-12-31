@@ -57,10 +57,10 @@ enum IncomingLinks {
         if let kept = store.current() { return kept }
         // hasStrings and detectPatterns don't show the paste prompt; reading `string` does.
         guard due, wanted(), pasteboard.hasStrings else { return nil }
-        let patterns: Set<UIPasteboard.DetectionPattern> = [.probableWebURL]
+        let patterns: Set<PartialKeyPath<UIPasteboard.DetectedValues>> = [\.probableWebURL]
         let looksLikeWebURL = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
-            pasteboard.detectPatterns(for: patterns) { (result: Result<Set<UIPasteboard.DetectionPattern>, Error>) in
-                let found = (try? result.get())?.contains(.probableWebURL) ?? false
+            pasteboard.detectPatterns(for: patterns) { (result: Result<Set<PartialKeyPath<UIPasteboard.DetectedValues>>, Error>) in
+                let found = (try? result.get())?.contains(\.probableWebURL) ?? false
                 done.resume(returning: found)
             }
         }

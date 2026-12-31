@@ -223,7 +223,7 @@ final class EveningNudgeTests: XCTestCase {
         XCTAssertEqual(inputs.count, 2)
         XCTAssertEqual(inputs["2026-12-11"], .some(23 * 60))
         XCTAssertEqual(inputs["2026-12-04"], .some(nil))
-        XCTAssertNil(inputs["2026-10-01"] as Int??)
+        XCTAssertFalse(inputs.keys.contains("2026-10-01"))
     }
 
     // MARK: Calendar plan

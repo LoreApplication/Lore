@@ -1725,7 +1725,7 @@ struct LogNightView: View {
 
     /// The row was answered, or photos were turned on in Settings: that night's photos, now.
     private func permissionAnswered(_ permission: NudgePermission) {
-        guard permission == .photos, let photoSource else { return }
+        guard permission == .photos, photoSource != nil else { return }
         readPhotoAccess()
         guard photoAccess == .allowed else { return }
         tried.remove(flow.date)

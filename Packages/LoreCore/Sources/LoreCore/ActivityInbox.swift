@@ -10,8 +10,8 @@ import Foundation
 // nudges invite ("Rank yours?"), and nothing says someone removed you.
 
 /// One `my_activity` row.
-public struct ActivityEvent: Decodable, Equatable, Identifiable {
-    public enum Kind: String, Decodable, Equatable {
+public struct ActivityEvent: Decodable, Equatable, Identifiable, Sendable {
+    public enum Kind: String, Decodable, Equatable, Sendable {
         case like, comment, tag, photos, line, stop, nudge, follower
         case followRequest = "follow_request"
         /// Someone joined from your invite: your link or code, or a spot you saved for them on a night.

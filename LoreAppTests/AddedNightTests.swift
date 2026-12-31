@@ -225,6 +225,27 @@ final class AddedNightTests: XCTestCase {
         XCTAssertEqual(AddYoursRoute.route(nightId: n1, knownCopy: nil), .rankIt)
     }
 
+    /// You already logged that date, with more stops than the friend: add onto yours, don't rank a
+    /// second copy of their shorter night.
+    func testAddYoursAddsOntoANightYouAlreadyLogged() {
+        XCTAssertEqual(AddYoursRoute.route(nightId: n1, knownCopy: nil, ownNightId: "mine"), .addToExisting)
+        XCTAssertEqual(AddYoursRoute.route(nightId: n1, knownCopy: n2, ownNightId: "mine"), .edit(copyId: n2),
+                       "a ranked copy still wins when the nights have the same stops")
+        XCTAssertEqual(AddYoursRoute.route(nightId: n1, knownCopy: nil, ownNightId: nil), .rankIt)
+    }
+
+    /// Already broken: a short ranked copy, and your own night that date still has the extra stop.
+    /// Add your side repairs onto yours instead of opening the short copy.
+    func testAddYoursRepairsAPreBrokenShortCopy() {
+        let copy = [SharedNightJoinStop(name: "Dante", timeMinutes: 21 * 60)]
+        let mine = [SharedNightJoinStop(name: "Dante", timeMinutes: 21 * 60),
+                    SharedNightJoinStop(name: "Smalls", timeMinutes: 23 * 60)]
+        XCTAssertEqual(AddYoursRoute.route(nightId: n1, knownCopy: n2, ownNightId: "mine",
+                                           copyStops: copy, ownStops: mine),
+                       .repair(nightId: "mine"))
+        XCTAssertEqual(SharedNightJoin.merged(creator: copy, invitee: mine).map(\.name), ["Dante", "Smalls"])
+    }
+
     func testRankItTooGetsTheNightsStops() {
         let post = AddedNightShots.demo.rankPost
         XCTAssertEqual(post.nightId, AddedNightShots.demo.nightId)
@@ -234,6 +255,32 @@ final class AddedNightTests: XCTestCase {
         let flow = FlowState(rankingTaggedNight: post)
         XCTAssertEqual(flow.taggedFromNightId, AddedNightShots.demo.nightId)
         XCTAssertEqual(flow.date, "2026-12-12")
+    }
+
+    /// Ranking a friend's shorter night keeps your extra stop, in time order.
+    func testRankingAFriendsNightKeepsYourExtraStop() {
+        var post = AddedNightShots.demo.rankPost
+        post.stops = [FeedStop(name: "Dante", category: .drinks, subtype: nil, highlight: false, repeatCount: 1,
+                               timeMinutes: 21 * 60)]
+        let mine = [SharedNightJoinStop(name: "Dante", timeMinutes: 21 * 60),
+                    SharedNightJoinStop(name: "Smalls", timeMinutes: 23 * 60, category: "Drinks")]
+        let flow = FlowState(rankingTaggedNight: post, merging: mine)
+        XCTAssertEqual(flow.stops.map(\.name), ["Dante", "Smalls"])
+        XCTAssertEqual(flow.taggedFromNightId, AddedNightShots.demo.nightId)
+    }
+
+    func testRankingWhenTheFriendHasMoreStopsKeepsTheirs() {
+        let post = AddedNightShots.demo.rankPost
+        let mine = [SharedNightJoinStop(name: post.stops[0].name, timeMinutes: post.stops[0].timeMinutes)]
+        let flow = FlowState(rankingTaggedNight: post, merging: mine)
+        XCTAssertEqual(flow.stops.map(\.name), post.stops.map(\.name))
+    }
+
+    func testRankingWhenYouHaveTheSameStops() {
+        let post = AddedNightShots.demo.rankPost
+        let mine = post.stops.map { SharedNightJoinStop(name: $0.name, timeMinutes: $0.timeMinutes) }
+        let flow = FlowState(rankingTaggedNight: post, merging: mine)
+        XCTAssertEqual(flow.stops.map(\.name), post.stops.map(\.name))
     }
 
     /// Saved as a venue, a friend's home on your copy was public: on your feed card and the maps.

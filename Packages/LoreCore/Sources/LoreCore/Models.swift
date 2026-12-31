@@ -1,6 +1,6 @@
 import Foundation
 
-public enum Category: String, CaseIterable, Identifiable, Codable {
+public enum Category: String, CaseIterable, Identifiable, Codable, Sendable {
     case dinner = "Dinner", drinks = "Drinks", club = "Club"
     case activity = "Activity", coffee = "Coffee", other = "Other"
     public var id: String { rawValue }
@@ -17,7 +17,7 @@ public enum Category: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-public enum Bucket: String, Codable {
+public enum Bucket: String, Codable, Sendable {
     case loved, fine, meh
     public var rank: Int { switch self { case .loved: return 0; case .fine: return 1; case .meh: return 2 } }
 }

@@ -682,7 +682,8 @@ enum WeekDraftWriter {
     /// already there: a half-logged night is never replaced. Only one a tried night left, untouched
     /// since, gives way. Returns whether it was written.
     @discardableResult
-    static func save(_ draft: WeekDraft, date: String, store: LogDraftStore = .shared) -> Bool {
+    static func save(_ draft: WeekDraft, date: String, store: LogDraftStore? = nil) -> Bool {
+        let store = store ?? .shared
         if store.hasDraft {
             guard let tried, store.savedDraft() == tried else { return false }
         }

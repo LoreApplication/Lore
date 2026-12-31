@@ -3481,8 +3481,18 @@ struct RootView: View {
             // A tapped notification's night goes first: it's often the same one.
             .addedNightSheet(addedNight, auth: auth,
                              isBusy: { somethingOnScreen || openNight != nil || pushedNight != nil }) { night in
-                switch AddYoursRoute.route(nightId: night.nightId, knownCopy: RankedCopies.copy(of: night.nightId)) {
+                let copy = RankedCopies.copy(of: night.nightId)
+                let friend = OverlapUI.joinStops(night.rankPost.stops)
+                let own = OverlapUI.ownNightId(on: night.rankPost.nightDate, in: model.db,
+                                               friendStops: friend, excluding: copy)
+                switch AddYoursRoute.route(nightId: night.nightId, knownCopy: copy, ownNightId: own,
+                                           copyStops: OverlapUI.stops(of: copy, in: model.db),
+                                           ownStops: OverlapUI.stops(of: own, in: model.db)) {
                 case .edit(let copyId): sideEdit = SideEdit(copyId: copyId, post: night.rankPost)
+                case .addToExisting: addToMine = night.rankPost
+                case .repair(let nightId):
+                    if let copy { OverlapUI.saveRepair(model: model, copyId: copy, ownNightId: nightId) }
+                    sideEdit = SideEdit(copyId: nightId, post: night.rankPost)
                 case .rankIt: rankToo.request = night.rankPost
                 }
             }
@@ -4627,7 +4637,15 @@ struct RootView: View {
         // Looking for your photos of it meanwhile.
         let photos = NightAddFinder.shared.start(post)
         let me = SupabaseAPI.shared.userId?.lowercased()
-        let route = asOwn ? .rank : OverlapUI.wasThereRoute(nightDate: post.nightDate, in: model.db)
+        let friendStops = OverlapUI.joinStops(post.stops)
+        let knownCopy = RankedCopies.copy(of: source)
+        if !asOwn, let repair = OverlapUI.brokenJoin(copyId: knownCopy, post: post, in: model.db) {
+            OverlapUI.saveRepair(model: model, copyId: repair.copyId, ownNightId: repair.ownNightId)
+            sideEdit = SideEdit(copyId: repair.ownNightId, post: post)
+            return
+        }
+        let route = asOwn ? .rank : OverlapUI.wasThereRoute(nightDate: post.nightDate, in: model.db,
+                                                            friendStops: friendStops, excluding: knownCopy)
         // Which of its stops you were at, meanwhile.
         let shared = Task { @MainActor in route == .rank ? await Self.sharedNight(source, me: me) : nil }
         let lookup: RankTooLookup
@@ -4646,6 +4664,11 @@ struct RootView: View {
         for _ in 0..<20 where Self.windowIsPresenting() {
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
+        if !asOwn, let repair = OverlapUI.brokenJoin(copyId: RankedCopies.copy(of: source), post: post, in: model.db) {
+            OverlapUI.saveRepair(model: model, copyId: repair.copyId, ownNightId: repair.ownNightId)
+            sideEdit = SideEdit(copyId: repair.ownNightId, post: post)
+            return
+        }
         switch rankTooAction(lookup: lookup, knownCopy: RankedCopies.copy(of: source)) {
         case .compare:
             // Your side is on your nights, not ranked yet: its page has Rank it.
@@ -4655,7 +4678,9 @@ struct RootView: View {
         case .rank:
             var post = post
             post.stops = OverlapUI.stopsIWasAt(post.stops, in: await shared.value)
-            var flow = FlowState(rankingTaggedNight: post)
+            let mine = OverlapUI.ownStops(on: post.nightDate, in: model.db, friendStops: friendStops)
+            var flow = mine.isEmpty ? FlowState(rankingTaggedNight: post)
+                                    : FlowState(rankingTaggedNight: post, merging: mine)
             if await NightAddFinder.shared.asks(source, photos) { flow.phase = "photos" }
             addPrefill = flow
             showAddFlow = true

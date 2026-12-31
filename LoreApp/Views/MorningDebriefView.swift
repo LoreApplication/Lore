@@ -707,14 +707,14 @@ final class AutoDraftModel: ObservableObject {
     init(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
          now: @escaping () -> Date = Date.init, loggedPlaces: @escaping () async -> [KnownPlace] = { [] },
          corrections: PlaceCorrectionStore? = nil, feedback: DeepvisionFeedbackOutbox? = nil,
-         dismissals: NightDraftDismissalStore = .shared, edits: NightDraftEditStore? = nil) {
+         dismissals: NightDraftDismissalStore? = nil, edits: NightDraftEditStore? = nil) {
         self.nightDate = nightDate
         self.sources = sources
         self.edits = edits
         owner = edits?.userId()
         self.calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
         self.now = now
-        self.dismissals = dismissals
+        self.dismissals = dismissals ?? .shared
         self.loggedPlaces = loggedPlaces
         self.corrections = corrections
         self.feedback = feedback
@@ -741,11 +741,11 @@ final class AutoDraftModel: ObservableObject {
     /// A finished draft, for screenshots and layout tests.
     init(nightDate: String, readyStops: [ReviewStop], sources: NightDraftSources,
          thumbnails: [String: UIImage] = [:], calendar: Calendar = .current,
-         feedback: DeepvisionFeedbackOutbox? = nil, dismissals: NightDraftDismissalStore = .shared) {
+         feedback: DeepvisionFeedbackOutbox? = nil, dismissals: NightDraftDismissalStore? = nil) {
         self.nightDate = nightDate
         self.sources = sources
         self.calendar = calendar
-        self.dismissals = dismissals
+        self.dismissals = dismissals ?? .shared
         edits = nil
         owner = nil
         now = Date.init
@@ -766,7 +766,8 @@ final class AutoDraftModel: ObservableObject {
     /// A night you said wasn't a night out has none, until new photos turn up in its window
     /// (`NightDraftDismissalStore`).
     static func hasMaterial(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
-                            now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) -> Bool {
+                            now: Date = Date(), dismissals: NightDraftDismissalStore? = nil) -> Bool {
+        let dismissals = dismissals ?? .shared
         let calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
         guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
               let photoWindow = NightDraftRules.photoWindow(nightDate: nightDate, calendar: calendar),
@@ -778,7 +779,8 @@ final class AutoDraftModel: ObservableObject {
     /// `hasMaterial`, with the calendar and the photo library read off the main thread: what "Log
     /// last night" and the check on opening Lore use, so neither waits on EventKit or PhotoKit.
     static func hasMaterialAsync(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
-                                 now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) async -> Bool {
+                                 now: Date = Date(), dismissals: NightDraftDismissalStore? = nil) async -> Bool {
+        let dismissals = dismissals ?? .shared
         let calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
         guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
               let photoWindow = NightDraftRules.photoWindow(nightDate: nightDate, calendar: calendar) else { return false }

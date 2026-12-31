@@ -143,14 +143,15 @@ final class QuietLogFormTests: XCTestCase {
         box.flow.tagged = [ava]
         box.flow.person = "Leo"
         box.flow.onlyMe = true
-        func rank() throws {
+        func rank(enabled: Bool = true) throws {
             try ScreenElements.read(XLLayoutProbe.flowPage(Page(box: box))) { elements in
                 let button = try XCTUnwrap(ScreenElements.button(LogNightView.rankTitle, in: elements), "\(ScreenElements.labels(elements))")
-                XCTAssertTrue(button.accessibilityActivate())
+                // With no name, Rank is off until one is typed (#444), so it can't be tapped.
+                XCTAssertEqual(button.accessibilityActivate(), enabled)
                 RunLoop.main.run(until: Date().addingTimeInterval(0.2))
             }
         }
-        try rank()
+        try rank(enabled: false)
         XCTAssertNotEqual(box.flow.phase, "rank", "it asks for a name first")
         XCTAssertEqual(box.flow.tagged, [ava])
         XCTAssertEqual(box.flow.person, "Leo")

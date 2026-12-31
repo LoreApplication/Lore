@@ -235,18 +235,40 @@ wait_for() {
   esac
 }
 
+# A slow simulator sometimes hasn't drawn the app yet and still shows the launch screen.
+# A blank picture is about 76 KB and the emptiest real screen about 118 KB.
+looks_blank() {
+  [[ "$(stat -f %z "$1")" -lt 100000 ]]
+}
+
 shoot() {
   local screen="$1" file="$2"
   xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
   xcrun simctl launch "$UDID" "$BUNDLE_ID" -LoreShotScreen "$screen" >/dev/null
   sleep "$(wait_for "$screen")"
   xcrun simctl io "$UDID" screenshot --type=png "$file" >/dev/null
-  # A slow simulator sometimes hasn't drawn the app yet. A blank picture is about 76 KB and the
-  # emptiest real screen about 118 KB, so anything under 100 KB gets one more, longer, look.
-  if [[ "$(stat -f %z "$file")" -lt 100000 ]]; then
+  if looks_blank "$file"; then
     echo "  $screen looks blank; taking it again"
     sleep 8
     xcrun simctl io "$UDID" screenshot --type=png "$file" >/dev/null
+  fi
+  if looks_blank "$file"; then
+    # Give a slow launch a little longer without restarting the scenario.
+    echo "  $screen is still blank; waiting longer"
+    sleep 15
+    xcrun simctl io "$UDID" screenshot --type=png "$file" >/dev/null
+  fi
+  if looks_blank "$file"; then
+    # Restart the whole scenario, including its scripted taps. If this also stays blank,
+    # leave the capture for the diff harness to flag.
+    echo "  $screen is still blank; relaunching the app"
+    xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" -LoreShotScreen "$screen" >/dev/null
+    sleep "$(( $(wait_for "$screen") + 8 ))"
+    xcrun simctl io "$UDID" screenshot --type=png "$file" >/dev/null
+    if looks_blank "$file"; then
+      sleep 8
+      xcrun simctl io "$UDID" screenshot --type=png "$file" >/dev/null
+    fi
   fi
 }
 

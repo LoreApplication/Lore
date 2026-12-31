@@ -116,6 +116,8 @@ enum AddYoursRoute: Equatable {
     case edit(copyId: String)
     /// A night of yours that date already: the friend's stops go on it.
     case addToExisting
+    /// The old join left a short copy: merge onto your night and open that.
+    case repair(nightId: String)
     /// "Rank it too", which makes the copy.
     case rankIt
 
@@ -124,10 +126,14 @@ enum AddYoursRoute: Equatable {
     }
 
     /// `ownNightId`: your night on the friend's date, when you logged one of your own.
-    static func route(nightId: String, knownCopy: String?, ownNightId: String?) -> AddYoursRoute {
-        switch SharedNightJoin.route(knownCopy: knownCopy, ownNightId: ownNightId) {
+    static func route(nightId: String, knownCopy: String?, ownNightId: String?,
+                      copyStops: [SharedNightJoinStop] = [],
+                      ownStops: [SharedNightJoinStop] = []) -> AddYoursRoute {
+        switch SharedNightJoin.route(knownCopy: knownCopy, ownNightId: ownNightId,
+                                     copyStops: copyStops, ownStops: ownStops) {
         case .editCopy(let copyId): return .edit(copyId: copyId)
         case .addToExisting: return .addToExisting
+        case .repairOwnNight(let nightId): return .repair(nightId: nightId)
         case .rankCopy: return .rankIt
         }
     }

@@ -230,8 +230,20 @@ final class AddedNightTests: XCTestCase {
     func testAddYoursAddsOntoANightYouAlreadyLogged() {
         XCTAssertEqual(AddYoursRoute.route(nightId: n1, knownCopy: nil, ownNightId: "mine"), .addToExisting)
         XCTAssertEqual(AddYoursRoute.route(nightId: n1, knownCopy: n2, ownNightId: "mine"), .edit(copyId: n2),
-                       "a ranked copy still wins")
+                       "a ranked copy still wins when the nights have the same stops")
         XCTAssertEqual(AddYoursRoute.route(nightId: n1, knownCopy: nil, ownNightId: nil), .rankIt)
+    }
+
+    /// Already broken: a short ranked copy, and your own night that date still has the extra stop.
+    /// Add your side repairs onto yours instead of opening the short copy.
+    func testAddYoursRepairsAPreBrokenShortCopy() {
+        let copy = [SharedNightJoinStop(name: "Dante", timeMinutes: 21 * 60)]
+        let mine = [SharedNightJoinStop(name: "Dante", timeMinutes: 21 * 60),
+                    SharedNightJoinStop(name: "Smalls", timeMinutes: 23 * 60)]
+        XCTAssertEqual(AddYoursRoute.route(nightId: n1, knownCopy: n2, ownNightId: "mine",
+                                           copyStops: copy, ownStops: mine),
+                       .repair(nightId: "mine"))
+        XCTAssertEqual(SharedNightJoin.merged(creator: copy, invitee: mine).map(\.name), ["Dante", "Smalls"])
     }
 
     func testRankItTooGetsTheNightsStops() {

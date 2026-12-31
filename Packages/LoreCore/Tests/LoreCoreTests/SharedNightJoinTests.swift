@@ -7,6 +7,10 @@ final class SharedNightJoinTests: XCTestCase {
         SharedNightJoinStop(name: name, timeMinutes: time)
     }
 
+    private func night(_ id: String, _ date: String, _ stops: [SharedNightJoinStop]) -> SharedNightJoinNight {
+        SharedNightJoinNight(id: id, date: date, stops: stops)
+    }
+
     /// Grace logged one stop. Ben logged that place and one more, later. The extra stop stays,
     /// in time order.
     func testCreatorHasFewerStopsThanTheInvitee() {
@@ -57,5 +61,71 @@ final class SharedNightJoinTests: XCTestCase {
         XCTAssertEqual(SharedNightJoin.route(knownCopy: nil, ownNightId: "mine"), .addToExisting(nightId: "mine"))
         XCTAssertEqual(SharedNightJoin.route(knownCopy: nil, ownNightId: nil), .rankCopy)
         XCTAssertEqual(SharedNightJoin.route(knownCopy: "", ownNightId: ""), .rankCopy)
+    }
+
+    /// Already broken: the short ranked copy is only Dante, and Ben's own night still has Smalls.
+    /// Reopening merges the union onto his night and opens that, not the short copy.
+    func testAPreBrokenShortCopyRepairsOntoTheOwnNight() {
+        let copy = [stop("Dante", 21 * 60)]
+        let own = [stop("Dante", 21 * 60), stop("Smalls", 23 * 60)]
+        XCTAssertTrue(SharedNightJoin.copyIsShort(copyStops: copy, ownStops: own))
+        XCTAssertEqual(SharedNightJoin.merged(creator: copy, invitee: own).map(\.name), ["Dante", "Smalls"])
+        XCTAssertEqual(SharedNightJoin.route(knownCopy: "short-copy", ownNightId: "mine",
+                                             copyStops: copy, ownStops: own),
+                       .repairOwnNight(nightId: "mine"))
+        XCTAssertEqual(SharedNightJoin.route(knownCopy: "mine", ownNightId: "mine",
+                                             copyStops: own, ownStops: own),
+                       .editCopy("mine"), "the copy is the night itself: nothing to repair")
+        XCTAssertEqual(SharedNightJoin.route(knownCopy: "copy", ownNightId: "mine",
+                                             copyStops: own, ownStops: own),
+                       .editCopy("copy"), "same stops: the ranked copy still opens")
+    }
+
+    /// Two nights that date: pick the one that shares a place with the friend's night, even when
+    /// it is listed second.
+    func testTwoNightsPrefersTheOneThatSharesAStop() {
+        let friend = [stop("Dante", 21 * 60)]
+        let nights = [
+            night("other", "2026-12-12", [stop("Lucien", 19 * 60)]),
+            night("shared", "2026-12-12", [stop("Dante", 21 * 60), stop("Smalls", 23 * 60)]),
+        ]
+        XCTAssertEqual(SharedNightJoin.ownNightId(on: "2026-12-12", nights: nights, friendStops: friend), "shared")
+        XCTAssertEqual(SharedNightJoin.ownNightId(on: "2026-12-12", nights: nights.reversed(), friendStops: friend),
+                       "shared")
+    }
+
+    /// Neither night shares a place: pick the one whose time range overlaps the friend's most.
+    func testTwoNightsPrefersTheGreaterTimeOverlap() {
+        let friend = [stop("Dante", 21 * 60), stop("Smalls", 23 * 60)]
+        let nights = [
+            night("early", "2026-12-12", [stop("Breakfast", 10 * 60), stop("Lunch", 13 * 60)]),
+            night("evening", "2026-12-12", [stop("Drinks", 20 * 60), stop("Late", 23 * 60 + 30)]),
+        ]
+        XCTAssertEqual(SharedNightJoin.ownNightId(on: "2026-12-12", nights: nights, friendStops: friend), "evening")
+        XCTAssertEqual(SharedNightJoin.ownNightId(on: "2026-12-12", nights: nights.reversed(), friendStops: friend),
+                       "evening")
+    }
+
+    /// No shared place and the same overlap: the latest-started night wins.
+    func testTwoNightsFallsBackToTheLatestStarted() {
+        let friend = [stop("Dante", 22 * 60)]
+        let nights = [
+            night("early", "2026-12-12", [stop("Coffee", 18 * 60)]),
+            night("late", "2026-12-12", [stop("Club", 23 * 60)]),
+        ]
+        XCTAssertEqual(SharedNightJoin.ownNightId(on: "2026-12-12", nights: nights, friendStops: friend), "late")
+        XCTAssertEqual(SharedNightJoin.ownNightId(on: "2026-12-12", nights: nights.reversed(), friendStops: friend),
+                       "late")
+    }
+
+    /// The short copy is skipped so the original night with the extra stop is the one found.
+    func testOwnNightSkipsTheShortCopy() {
+        let friend = [stop("Dante", 21 * 60)]
+        let nights = [
+            night("short-copy", "2026-12-12", [stop("Dante", 21 * 60)]),
+            night("mine", "2026-12-12", [stop("Dante", 21 * 60), stop("Smalls", 23 * 60)]),
+        ]
+        XCTAssertEqual(SharedNightJoin.ownNightId(on: "2026-12-12", nights: nights, friendStops: friend,
+                                                  excluding: "short-copy"), "mine")
     }
 }

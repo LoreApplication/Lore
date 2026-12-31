@@ -80,6 +80,60 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: "2026-12-18", in: db), .rank, "another date is a new copy")
     }
 
+    /// Two nights that date: the one that shares a place with the friend's night, not whichever
+    /// `evenings.values` happens to yield first.
+    func testOwnNightPicksTheNightThatSharesAStop() {
+        var db = AppDatabase()
+        db.items["l"] = Venue(id: "l", name: "Lucien", category: .dinner, eveningId: "other", timeMinutes: 19 * 60)
+        db.evenings["other"] = Evening(id: "other", title: "Lucien", person: "", date: "2026-12-19", stopIds: ["l"])
+        db.items["a"] = Venue(id: "a", name: "Dante", category: .drinks, eveningId: "mine", timeMinutes: 21 * 60)
+        db.items["b"] = Venue(id: "b", name: "Smalls", category: .drinks, eveningId: "mine", timeMinutes: 23 * 60)
+        db.evenings["mine"] = Evening(id: "mine", title: "Dante, then Smalls", person: "", date: "2026-12-19",
+                                      stopIds: ["a", "b"])
+        let friend = [SharedNightJoinStop(name: "Dante", timeMinutes: 21 * 60)]
+        XCTAssertEqual(OverlapUI.ownNightId(on: "2026-12-19", in: db, friendStops: friend), "mine")
+        XCTAssertEqual(OverlapUI.ownStops(on: "2026-12-19", in: db, friendStops: friend).map(\.name),
+                       ["Dante", "Smalls"])
+    }
+
+    /// Already broken: short copy on Lore, your own night still has Smalls. Repair puts the union
+    /// on yours, in time order.
+    func testAPreBrokenShortCopyRepairsOntoYourNight() {
+        var db = AppDatabase()
+        db.items["c"] = Venue(id: "c", name: "Dante", category: .drinks, eveningId: "short", timeMinutes: 21 * 60)
+        db.evenings["short"] = Evening(id: "short", title: "Friday at Dante", person: "", date: "2026-12-19",
+                                       stopIds: ["c"])
+        db.items["a"] = Venue(id: "a", name: "Dante", category: .drinks, eveningId: "mine", timeMinutes: 21 * 60)
+        db.items["b"] = Venue(id: "b", name: "Smalls", category: .drinks, eveningId: "mine", timeMinutes: 23 * 60)
+        db.evenings["mine"] = Evening(id: "mine", title: "Dante, then Smalls", person: "", date: "2026-12-19",
+                                      stopIds: ["a", "b"])
+        let post = FeedPost(id: "grace", who: "Grace", initials: "G", when: "", title: "Friday at Dante",
+                            person: "", score: 0,
+                            stops: [FeedStop(name: "Dante", category: .drinks, subtype: nil, highlight: false,
+                                             repeatCount: 1, timeMinutes: 21 * 60)],
+                            rankContext: "", comments: 0, nightDate: "2026-12-19", nightId: "grace")
+        let repair = OverlapUI.brokenJoin(copyId: "short", post: post, in: db)
+        XCTAssertEqual(repair?.ownNightId, "mine")
+        XCTAssertEqual(OverlapUI.repairBrokenJoin(copyId: "short", ownNightId: "mine", in: &db),
+                       ["Dante", "Smalls"])
+        XCTAssertEqual(db.evenings["mine"]?.stopIds.compactMap { db.items[$0]?.name }, ["Dante", "Smalls"])
+    }
+
+    /// The short copy has a place your night doesn't: repair clones it onto yours, in time order.
+    func testRepairClonesACopyStopYourNightLacks() {
+        var db = AppDatabase()
+        db.items["c1"] = Venue(id: "c1", name: "Dante", category: .drinks, eveningId: "short", timeMinutes: 21 * 60)
+        db.items["c2"] = Venue(id: "c2", name: "Lucien", category: .dinner, eveningId: "short", timeMinutes: 19 * 60)
+        db.evenings["short"] = Evening(id: "short", title: "Friday", person: "", date: "2026-12-19",
+                                       stopIds: ["c2", "c1"])
+        db.items["a"] = Venue(id: "a", name: "Dante", category: .drinks, eveningId: "mine", timeMinutes: 21 * 60)
+        db.items["b"] = Venue(id: "b", name: "Smalls", category: .drinks, eveningId: "mine", timeMinutes: 23 * 60)
+        db.evenings["mine"] = Evening(id: "mine", title: "Dante, then Smalls", person: "", date: "2026-12-19",
+                                      stopIds: ["a", "b"])
+        XCTAssertEqual(OverlapUI.repairBrokenJoin(copyId: "short", ownNightId: "mine", in: &db),
+                       ["Lucien", "Dante", "Smalls"])
+    }
+
     /// Tagged at some of the stops, only those are ranked as yours. All of them when nobody can say.
     func testOnlyTheStopsYouWereAtAreYours() {
         func stop(_ name: String) -> FeedStop { FeedStop(name: name, category: .drinks, subtype: nil, highlight: false, repeatCount: 1) }

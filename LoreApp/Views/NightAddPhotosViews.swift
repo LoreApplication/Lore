@@ -378,7 +378,8 @@ final class NightAddModel: ObservableObject {
             return ImportSpot(latitude: latitude, longitude: longitude)
         }
         // Your own night that date may have stops the friend didn't log: photos from those stay.
-        for stop in OverlapUI.ownStops(on: post.nightDate, in: MyNightsSnapshot.shared.db) {
+        for stop in OverlapUI.ownStops(on: post.nightDate, in: MyNightsSnapshot.shared.db,
+                                       friendStops: OverlapUI.joinStops(post.stops)) {
             let spot = PrivatePlace.coordinates(subtype: stop.subtype, latitude: stop.latitude, longitude: stop.longitude)
             if let latitude = spot.latitude, let longitude = spot.longitude {
                 spots.append(ImportSpot(latitude: latitude, longitude: longitude))

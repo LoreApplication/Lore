@@ -309,7 +309,7 @@ final class NewUserFirstNightTests: SimTestCase {
         type(username.capitalized, into: field("firstRun.name"))
         wait(text(containing: "@\(username) is yours"), "the username filled in from the name")
         shot(credited ? "sign-up-name-from-link" : "sign-up-name")
-        tap(button("firstRun.next"), "Continue")
+        tap(button("firstRun.email"), "Use email instead")
         type(email, into: field("you@email.com"))
         type(Seed.password, into: field("Password"))
         shot(credited ? "sign-up-filled-from-link" : "sign-up-filled")
@@ -715,12 +715,12 @@ final class LargestTextAccessibilityTests: SimTestCase {
     }
 }
 
-/// Sign-up from a night's link, and "Who can follow you?" (Dec 28 2026).
+/// Sign-up from a night's link, and one that ends on a night of their own.
 final class SignUpChoicesTests: SimTestCase {
     private func signUp(_ username: String) {
         type(username.capitalized, into: field("firstRun.name"))
         wait(text(containing: "@\(username) is yours"), "the username filled in from the name")
-        tap(button("firstRun.next"), "Continue")
+        tap(button("firstRun.email"), "Use email instead")
         type("\(username)@fake.lore", into: field("you@email.com"))
         type(Seed.password, into: field("Password"))
         tap(button("Sign up"), "Sign up")
@@ -742,24 +742,25 @@ final class SignUpChoicesTests: SimTestCase {
         walkFirstRun(shots: "steps-after-a-gone-night")
     }
 
-    /// No connection at "People you approve": it says so and stays on the question, and goes on once it's
-    /// saved.
-    func testPeopleYouApproveWithNoConnection() {
+    /// No photo night: yes to last night, one place, one tap, and the feed opens with it on top.
+    func testSignUpEndsOnANight() {
         launch("new")
         signUp("casey")
-        tap(button("firstRun.next"), "Looks good")
-        tap(button("firstRun.startFresh"), "Start fresh")
-        wait(button("firstRun.anyone"), "Who can follow you?")
-        XCTAssertTrue(button("firstRun.anyone").isSelected, "Anyone on Lore is picked already")
-        tap(button("firstRun.approved"), "People you approve")
-        shot("people-you-approve")
-        setOffline(true)
-        tap(button("firstRun.next"), "Continue")
-        wait(text(containing: "This isn't saved yet"), "that it isn't saved", timeout: 20)
-        XCTAssertTrue(button("firstRun.approved").exists, "still on the question")
-        shot("not-saved")
-        setOffline(false)
-        tap(button("firstRun.next"), "Try again")
-        XCTAssertTrue(button("firstRun.approved").waitForNonExistence(timeout: 20), "saved: on to the next step")
+        tap(button("start.notNow"), "Not now")
+        shot("last-night")
+        tap(button("start.yes"), "Yes")
+        type("Taco Spot", into: field("log.stopSearch"))
+        tap(wait(button("Add Taco Spot as a stop"), "+ for Taco Spot"), "add Taco Spot")
+        dismissKeyboard()
+        shot("one-place")
+        tap(button("start.add"), "Add a night")
+        shot("how-was-it")
+        tap(button("start.take.loved"), "Loved it")
+        wait(text(containing: "Your first night"), "their card")
+        shot("their-card")
+        tap(button("start.done"), "Done")
+        wait(button("tab.feed"), "the feed")
+        wait(text(containing: "Taco Spot"), "the night, on the feed", timeout: 30)
+        shot("feed-with-the-night")
     }
 }

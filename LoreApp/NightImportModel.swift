@@ -728,7 +728,10 @@ final class NightImportModel: ObservableObject {
     /// when those run out.
     private var readRecentOnly = false
     /// Every night the last read suggested, so reading further back doesn't bring one up again.
-    private var suggested: Set<String> = []
+    private(set) var suggested: Set<String> = []
+    /// Sign-up: the best nights first (`SimpleStart.bestFirst`), and only this many of them. Nil: newest
+    /// first, as far back as they go.
+    var bestFirst: Int?
 
     // MARK: The nights after the card
 
@@ -874,8 +877,10 @@ final class NightImportModel: ObservableObject {
         }.value
         let nights = await found.settled(known: known, ask: venues ?? { _ in nil })
         suggested.formUnion(nights.map(\.date))
-        lookback = NightLookback(nights, now: end, timeZone: zone)
-        queue = []
+        lookback = NightLookback(bestFirst == nil ? nights : [], now: end, timeZone: zone)
+        queue = bestFirst == nil ? [] : SimpleStart.bestFirst(nights)
+        // The rest of the two years isn't read for one night.
+        if bestFirst != nil { readRecentOnly = false }
     }
 
     /// Goes on to older nights, from the last screen.
@@ -921,6 +926,13 @@ final class NightImportModel: ObservableObject {
         feedback?.discard(nightDate: card.date)
         let left = edits.all[card.date]
         lastSkipped = queue.first { $0.date == card.date }.map { Skipped(night: $0, edits: left) }
+        await finishCard(card)
+    }
+
+    /// Sign-up's "Not this one": on to the next best. Unlike `skip`, it can still be offered later.
+    func pass() async {
+        guard case .card(let card) = phase else { return }
+        feedback?.discard(nightDate: card.date)
         await finishCard(card)
     }
 
@@ -1039,7 +1051,8 @@ final class NightImportModel: ObservableObject {
 
     /// The closest night after the card that isn't looked up yet.
     private func nextAhead() -> SuggestedNight? {
-        guard case .card(let card) = phase, isOpen, skipped.userId() == account else { return nil }
+        guard case .card(let card) = phase, isOpen, skipped.userId() == account,
+              bestFirst.map({ turnedUp < $0 }) ?? true else { return nil }
         var coming = queue.filter { $0.date != card.date }
         if coming.isEmpty {
             // The card is the last of these: the ones `showNext` would go on to.
@@ -1092,7 +1105,7 @@ final class NightImportModel: ObservableObject {
     /// few turned up. The two after it are looked up while it's on screen (`lookAhead`).
     private func showNext() async {
         phase = .working
-        while true {
+        while bestFirst.map({ turnedUp < $0 }) ?? true {
             if queue.isEmpty { queue = lookback.next(shown: turnedUp) }
             if queue.isEmpty, readRecentOnly, !lookback.hasOlder {
                 // The nights already found are done: the rest of the two years, now.

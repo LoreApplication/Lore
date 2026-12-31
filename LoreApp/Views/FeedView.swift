@@ -104,6 +104,7 @@ struct FeedView: View {
     @State private var showWeekNumbers = false
     /// The guide and the first night's outline (FirstStepsViews.swift).
     @ObservedObject private var firstSteps = FirstStepsStore.shared
+    @ObservedObject private var firstNight = FirstNightArrival.shared
     /// While the feed's first-open tip is up, nothing else at the top asks for anything.
     @ObservedObject private var tips = FirstTipsStore.shared
     /// Opens Explore (the lead row, the day's row and the feed's end).
@@ -177,6 +178,14 @@ struct FeedView: View {
                        nightOwnerIds: posts.map(\.ownerId), hasMore: hasMore)
     }
 
+    /// Straight from sign-up: the night they just added leads, in no week's order, and what the feed asks
+    /// waits for the next time. Finding friends goes under it.
+    private var showsArrival: Bool {
+        firstNight.nightId != nil && (isLoading || posts.first.map(firstNight.isIt) == true)
+    }
+
+    private var showsNightOutline: Bool { emptyState != .none && !showsArrival }
+
     var body: some View {
         // Where the hint cards and People you might know go among the nights (`feedLayout`).
         let flags = FeatureFlags.current
@@ -188,8 +197,9 @@ struct FeedView: View {
             : FeedLayout()
         // The week's rhythm: what leads today, and the feed's order to its end.
         let today: WeekFeedPlan? = LaunchFlags.weekRhythm ? weekPlan : nil
-        let week = showsFirstRun ? nil : today
-        let top = topCard(today)
+        let arrived: Bool = showsArrival
+        let week: WeekFeedPlan? = showsFirstRun || arrived ? nil : today
+        let top: FeedTopCard? = arrived ? nil : topCard(today)
         VStack(spacing: Theme.spaceMD) {
             if showsRefresh {
                 LineLoader().frame(maxWidth: .infinity).padding(.vertical, 4)
@@ -212,9 +222,9 @@ struct FeedView: View {
             case .guide, .newYears, nil: EmptyView()
             }
             // The outline is where your first night goes, so it stays with a card above it.
-            FirstStepsFeed(showsGuide: top == .guide, showsNight: emptyState != .none,
+            FirstStepsFeed(showsGuide: top == .guide, showsNight: showsNightOutline,
                            suggested: suggested, following: followingSuggested)
-            if showsFirstRun { firstRun(today, top: top) }
+            if showsFirstRun, !arrived { firstRun(today, top: top) }
 
             if isLoading {
                 ScreenLoading(screen: .nights, padding: 110)
@@ -282,6 +292,8 @@ struct FeedView: View {
                     }
                     }
                 }
+
+                if showsFirstRun, arrived { firstRun(today, top: .invite) }
 
                 if week == nil && !posts.isEmpty && !hasMore && !loadMoreFailed {
                     Text("You're all caught up.")
@@ -505,7 +517,7 @@ struct FeedView: View {
     /// The feed is in, and what's waiting at its top isn't about a real night or person.
     private var tipFits: Bool {
         let isLoaded = !isLoading && loadError == nil && (firstSteps.ready || firstSteps.record.retired)
-        return FirstTips.feedIsFree(isLoaded: isLoaded, topCard: asking, logCard: logCard)
+        return firstNight.nightId == nil && FirstTips.feedIsFree(isLoaded: isLoaded, topCard: asking, logCard: logCard)
     }
 
     /// The feed is in and the guide has had its say, so the card never comes up only to be replaced.
@@ -782,6 +794,7 @@ struct FeedView: View {
             posts = page
             // Someone blocked while this loaded.
             hideBlocked()
+            posts = firstNight.onTop(posts)
             followedIds = ids
             onFollowing(ids.count)
             showsSaved = false

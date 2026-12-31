@@ -165,13 +165,14 @@ final class GuardrailRegressionTests: XCTestCase {
         XCTAssertTrue(doc.contains("`LogRankCaps`"), "the doc should name the code it follows")
     }
 
-    /// Permissions are asked in onboarding now (Dec 2026), in a fixed order, and a no is always fine.
-    func testGuardrailDocAsksPermissionsInOnboarding() throws {
+    /// Contacts, location and notifications left sign-up (Noah, Dec 30 2026), and a no is always fine.
+    func testGuardrailDocAsksForEachPermissionWhenItIsFirstUseful() throws {
         let doc = try text("docs/emotion-guardrails.md")
-        XCTAssertFalse(doc.contains("never at sign-up"), "the never-at-sign-up rule was overruled in Dec 2026")
-        XCTAssertTrue(doc.contains("**Contacts**, then location **While Using**, then **notifications**"),
-                      "the doc should give the onboarding order")
-        XCTAssertTrue(doc.contains("**Always** and motion wait for the first night"), "one location ask at sign-up")
+        XCTAssertTrue(doc.contains("Contacts, location and notifications aren't asked for at sign-up"))
+        XCTAssertFalse(doc.contains("Permissions are asked during onboarding"), "the order at sign-up was replaced")
+        XCTAssertTrue(doc.contains("the first time someone searches for a place"), "location")
+        XCTAssertTrue(doc.contains("the first time Lore is opened on a night out"), "notifications")
+        XCTAssertTrue(doc.contains("**Always** and motion wait for the first night"), "one location ask before that")
         XCTAssertTrue(doc.contains("a page before an iOS prompt never has a way past the prompt"), "App Review 5.1.1(iv)")
         XCTAssertTrue(doc.contains("says that no is fine"), "a no is always fine, and said")
     }

@@ -696,6 +696,9 @@ final class AppModel: ObservableObject {
         unsavedNights.union(syncingNights).subtracting(syncedNights).union(nightsWaitingForLibrary)
     }
 
+    /// Its first save has landed: friends, and the feed, can have it.
+    func isOnServer(_ id: String) -> Bool { !nightsNotYetSaved.contains(id) }
+
     /// `id` when this night of yours can offer "Text the link", else nil.
     func textLinkNightId(_ id: String) -> String? {
         TextNightLink.isOffered(nightId: id, isOwnNight: db.evenings[id] != nil,
@@ -3192,6 +3195,8 @@ struct RootView: View {
     /// Someone a friend's night brought, until first run's steps start: the night opens before them
     /// (`NightFirst`).
     @State private var nightGoesFirst = false
+    /// The night sign-up just ended on, at the top of the feed until you leave it.
+    @ObservedObject private var firstNight = FirstNightArrival.shared
     /// The night they came for: the server has none to show, or couldn't be asked.
     @State private var firstNightLook: FirstRunNightLook?
     /// "Rank it too" is finding out whether it's ranked already.
@@ -3252,6 +3257,10 @@ struct RootView: View {
     var body: some View {
         lifecycle(moreModifiers(presentations(mainContent)))
             .task(id: nightGoesFirst) { await startFirstRunAfterTheNight() }
+            .modifier(NightOutAskHost(isCalm: {
+                Onboarding.isDone && firstRunOver && !nightGoesFirst && !anythingPresented && !anythingInTheWay
+            }))
+            .task(id: firstNight.nightId) { await showFirstNightOnceSaved() }
             .modifier(FollowRuleHost())
     }
 
@@ -3567,11 +3576,60 @@ struct RootView: View {
             })
             .modifier(SideEditSheet(side: $sideEdit, model: model, onDismiss: scheduleWhatsNew))
             .fullScreenCover(isPresented: $showOnboarding, onDismiss: firstRunFinished) {
-                FirstRunFlowView(name: FirstRunName.kept, handle: auth.currentUsername,
-                                 loggedDates: { loggedNightDates }) { back in
-                    permissionSteps(onBack: back)
+                if LaunchFlags.simpleSignUp {
+                    SimpleStartView(app: model, handle: auth.currentUsername, loggedDates: { loggedNightDates }) { night in
+                        firstNight.nightId = night
+                        endSignUp()
+                        showOnboarding = false
+                    }
+                } else {
+                    FirstRunFlowView(name: FirstRunName.kept, handle: auth.currentUsername,
+                                     loggedDates: { loggedNightDates }) { back in
+                        permissionSteps(onBack: back)
+                    }
                 }
             }
+    }
+
+    private func endSignUp() {
+        Onboarding.markDone()
+        PermissionNudgeStore().finishOnboarding()
+    }
+
+    /// Sign-up that ends on one night, or no pages at all: closed after the night was saved, or after a
+    /// friend's night was seen, or an account with nights already (a new phone).
+    @MainActor
+    private func beginSimpleStart() async {
+        let store = SimpleStartStore()
+        var isOver = store.start == .done || (!store.hasBegun && FirstRunBegan().seenNight != nil)
+        if !isOver, !store.hasBegun, FirstRunName.kept.isEmpty {
+            await waitForLibrary()
+            isOver = !model.db.evenings.isEmpty
+        }
+        guard !Task.isCancelled, auth.isLoggedIn, !Onboarding.isDone, !showOnboarding else { return }
+        if isOver { skipSignUpPages() } else { showFirstRunSteps() }
+    }
+
+    /// The look through their photos waits on the profile (`PastNightsRow`).
+    private func skipSignUpPages() {
+        if model.db.evenings.isEmpty, SimpleStartStore().saved == nil { FoundNightsStore().change { $0.startFresh() } }
+        endSignUp()
+        firstRunFinished()
+    }
+
+    /// The feed loaded before the night, or its photos, had landed: again once they have.
+    @MainActor
+    private func showFirstNightOnceSaved() async {
+        guard let id = firstNight.nightId, let me = SupabaseAPI.shared.userId else { return }
+        // It's up there itself, so its outline on the feed doesn't light too.
+        defer { FirstStepsStore.shared.seen(.night) }
+        func waits() -> Bool { !model.isOnServer(id) || model.outbox?.night(id, ownerId: me) != nil }
+        guard waits() else { return }
+        for _ in 0..<60 where waits() {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled else { return }
+        }
+        if !waits() { feedVisits += 1 }
     }
 
     /// First run is over (`FirstRunEnding`). A friend's night that couldn't open before the steps opens now
@@ -3586,6 +3644,8 @@ struct RootView: View {
         // A claimed night's sheet comes up now (`AddedNightPresenter`), so it needs no keeping.
         if auth.pendingNightId == nil { HeldNight().keep(nil) }
         if auth.pendingNightId != nil { return }
+        // On the feed, with the night they added first. New Year's Eve is a card there.
+        if LaunchFlags.simpleSignUp { return tab = .feed }
         if case .newYearsEve(let night) = ending { return openNewYearsEve(night) }
         tab = .profile
         // With nights already on it, the page opens on them by itself.
@@ -3612,7 +3672,13 @@ struct RootView: View {
 
     /// First run opens on the night they came for, once, else on its steps.
     private func beginFirstRun() {
-        if cameForANight, !FirstRunBegan().hasBegun { nightGoesFirst = true } else { showFirstRunSteps() }
+        if cameForANight, !FirstRunBegan().hasBegun {
+            nightGoesFirst = true
+        } else if LaunchFlags.simpleSignUp {
+            Task { await beginSimpleStart() }
+        } else {
+            showFirstRunSteps()
+        }
     }
 
     private func showFirstRunSteps() {
@@ -3644,7 +3710,8 @@ struct RootView: View {
                 while !Task.isCancelled, firstNightNow.isBusy { try? await Task.sleep(nanoseconds: 400_000_000) }
                 guard !Task.isCancelled else { return }
             }
-            showFirstRunSteps()
+            // They have what they came for, so nothing more is asked.
+            if LaunchFlags.simpleSignUp, first.hasSeenNight { skipSignUpPages() } else { showFirstRunSteps() }
             nightGoesFirst = false
             return
         }
@@ -3734,6 +3801,7 @@ struct RootView: View {
             }
             .onChange(of: tab) { _, now in
                 if !now.isFullBleed { headerPage = now }
+                if now != .feed { firstNight.nightId = nil }
                 scheduleWhatsNew()
             }
             // The draft waits for your nights to load (`autoDraftNight`), so it can come up then.
@@ -3838,6 +3906,7 @@ struct RootView: View {
             newYearsEvePromptSeen()
             scheduleWhatsNew()
         case .background:
+            firstNight.nightId = nil
             // Tonight's photo nudge first, then the morning reminder, which steps aside for a
             // night the nudge has (one push a night). Kept running briefly in the background.
             // "On this day" last: it gives way to both on their day (one push a day).
@@ -4372,7 +4441,7 @@ struct RootView: View {
 
     /// At the top of the feed January 1 to 7, until that night is logged or the card is closed.
     @ViewBuilder private var newYearsEvePrompt: some View {
-        if let night = newYearsEvePromptDate {
+        if let night = newYearsEvePromptDate, firstNight.nightId == nil {
             NewYearsEvePromptCard(
                 onLog: { openNewYearsEve(night) },
                 onRegularNight: { showAddFlow = true },
@@ -4391,7 +4460,7 @@ struct RootView: View {
     /// the morning debrief counts as shown and the "Out last night?" reminder for that night is
     /// dropped. Not before 7 AM, while the night is still going: then the reminder stays set.
     private func newYearsEvePromptSeen() {
-        guard let night = newYearsEvePromptDate, tab == .feed, !showOnboarding,
+        guard let night = newYearsEvePromptDate, tab == .feed, !showOnboarding, firstNight.nightId == nil,
               nightIsOver(night, now: NewYearsClock.now(), calendar: .current) else { return }
         newYearsEveAsked(night)
     }

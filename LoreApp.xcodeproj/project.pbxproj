@@ -80,6 +80,7 @@
 		CB2D20022FF7504400395BE1 /* FirstRunStepsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D20012FF7504400395BE1 /* FirstRunStepsView.swift */; };
 		CB2DA1022FF7504400395BE1 /* FirstRunFollowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2DA1012FF7504400395BE1 /* FirstRunFollowView.swift */; };
 		CB2DA2022FF7504400395BE1 /* FirstRunNightStart.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2DA2012FF7504400395BE1 /* FirstRunNightStart.swift */; };
+		CB2DA2122FF7504400395BE1 /* SimpleStartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2DA2112FF7504400395BE1 /* SimpleStartView.swift */; };
 		CB24D7022FF7504400395BE1 /* NightTrackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB24D7012FF7504400395BE1 /* NightTrackView.swift */; };
 		10C24CA20000000000000002 /* LogNightCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10C24CA20000000000000001 /* LogNightCardView.swift */; };
 		CB2D24F22FF7504400395BE1 /* FollowersList.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D24F12FF7504400395BE1 /* FollowersList.swift */; };
@@ -367,6 +368,7 @@
 		CB2D20012FF7504400395BE1 /* FirstRunStepsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunStepsView.swift; sourceTree = "<group>"; };
 		CB2DA1012FF7504400395BE1 /* FirstRunFollowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunFollowView.swift; sourceTree = "<group>"; };
 		CB2DA2012FF7504400395BE1 /* FirstRunNightStart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunNightStart.swift; sourceTree = "<group>"; };
+		CB2DA2112FF7504400395BE1 /* SimpleStartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimpleStartView.swift; sourceTree = "<group>"; };
 		CB24D7012FF7504400395BE1 /* NightTrackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightTrackView.swift; sourceTree = "<group>"; };
 		10C24CA20000000000000001 /* LogNightCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogNightCardView.swift; sourceTree = "<group>"; };
 		CB2D24F12FF7504400395BE1 /* FollowersList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowersList.swift; sourceTree = "<group>"; };
@@ -699,6 +701,7 @@
 				CB2D20012FF7504400395BE1 /* FirstRunStepsView.swift */,
 				CB2DA1012FF7504400395BE1 /* FirstRunFollowView.swift */,
 				CB2DA2012FF7504400395BE1 /* FirstRunNightStart.swift */,
+				CB2DA2112FF7504400395BE1 /* SimpleStartView.swift */,
 				CB24D7012FF7504400395BE1 /* NightTrackView.swift */,
 				10C24CA20000000000000001 /* LogNightCardView.swift */,
 				CB2D24F12FF7504400395BE1 /* FollowersList.swift */,
@@ -1230,6 +1233,7 @@
 				CB2D20022FF7504400395BE1 /* FirstRunStepsView.swift in Sources */,
 				CB2DA1022FF7504400395BE1 /* FirstRunFollowView.swift in Sources */,
 				CB2DA2022FF7504400395BE1 /* FirstRunNightStart.swift in Sources */,
+				CB2DA2122FF7504400395BE1 /* SimpleStartView.swift in Sources */,
 				CB24D7022FF7504400395BE1 /* NightTrackView.swift in Sources */,
 				10C24CA20000000000000002 /* LogNightCardView.swift in Sources */,
 				CB2D24F22FF7504400395BE1 /* FollowersList.swift in Sources */,

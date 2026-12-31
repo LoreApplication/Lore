@@ -90,7 +90,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
         type(Self.samUsername, into: field("Username"), clearing: true)
         wait(text(containing: "@\(Self.samUsername) is yours"), "the username is free")
         dismissKeyboard()
-        tap(button("firstRun.next"), "Continue")
+        tap(button("firstRun.email"), "Use email instead")
         wait(button("Sign up and get the night"), "sign-up holding Sam's spot from the link", timeout: 30)
         shot("sam-sign-up-from-link")
 
@@ -114,11 +114,13 @@ final class InvitedFriendJourneyTests: SimTestCase {
         // The night first, the moment the account exists: no step and no permission before it.
         let later = button("Later")
         wait(later, "Noah's night, before anything else", timeout: 40)
-        XCTAssertFalse(button("firstRun.next").exists, "first run's steps come after the night")
+        XCTAssertFalse(button("start.findNight").exists, "no step before the night")
         XCTAssertTrue(text(containing: Self.nightTitle).exists, "the night itself")
         shot("sam-night-first")
         tap(later, "Later")
-        wait(button("firstRun.next"), "then first run's steps", timeout: 20)
+        // He has what he came for: straight to the tabs, with nothing more asked.
+        wait(button("tab.feed"), "then the feed", timeout: 20)
+        XCTAssertFalse(button("start.findNight").waitForExistence(timeout: 3), "no steps after it either")
         let claimLine = settleNewAccount() ?? "Noah added you to a night (sheet)"
         log("claim shown: \(claimLine)")
 
@@ -374,15 +376,9 @@ final class InvitedFriendJourneyTests: SimTestCase {
             // First run (a full-screen cover with no way out but through): the quiet way on after
             // a no, else the step's main button. `exists`, not `isUsable`: at large text on a small
             // phone these end the scrolling page, below the fold, and `tap` scrolls to them.
-            if let step = ["firstRun.quiet", "perm.notNow", "perm.next", "perm.cta", "firstRun.next"]
+            if let step = ["start.notNow", "start.no", "start.openLore"]
                 .map({ button($0) }).first(where: isThereAndEnabled) {
                 tap(step, "a first-run step")
-                continue
-            }
-            // "Who can follow you?": Anyone on Lore is already picked, and Continue is firstRun.next.
-            // If that button is still coming up, wait rather than treating the tabs as ready.
-            if button("firstRun.anyone").exists {
-                Thread.sleep(forTimeInterval: 0.5)
                 continue
             }
             let close = button("Close")

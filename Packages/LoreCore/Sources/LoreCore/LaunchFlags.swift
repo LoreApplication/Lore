@@ -104,4 +104,10 @@ public enum LaunchFlags {
     /// wait until you've added yours. What the server sends doesn't change. Off would mean they show at
     /// once, as before.
     public static let takesWaitForYours = true
+
+    /// Sign-up ends on one night (Noah, Dec 30 2026; `SimpleStart`): name and account on one page, the
+    /// best night in your photos, one tap for how it was, its card, then the feed. Contacts, location and
+    /// notifications leave sign-up and are asked for when they're first useful. No new data. Off would
+    /// mean the six steps, as before.
+    public static let simpleSignUp = true
 }

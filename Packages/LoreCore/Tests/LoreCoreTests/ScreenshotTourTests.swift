@@ -420,6 +420,16 @@ final class ScreenshotTourTests: XCTestCase {
         XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("FirstRunFollowShot.screens.contains(name)"))
     }
 
+    /// Sign-up that ends on one night, and the ask on a night out.
+    func testSimpleSignUpIsInTheTour() throws {
+        let screens = try defaultScreens()
+        for page in ["photos", "found", "last", "place", "rank", "card", "friends", "notify"] {
+            XCTAssertTrue(screens.contains("simple-start-\(page)") && screens.contains("simple-start-\(page)-dark"),
+                          "\(page) isn't shot on PRs")
+        }
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("SimpleStartShot.screens.contains(name)"))
+    }
+
     /// Log a night v2: every step of the approved mockup is shot on PRs (dark, plus the light
     /// ones the mockup shows), and each is a step of the harness's LogNightShotScreen.
     func testEveryLogANightStepIsInTheTour() throws {

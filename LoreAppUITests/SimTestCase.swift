@@ -274,7 +274,7 @@ class SimTestCase: XCTestCase {
         wait(button("start.findNight"), "your photos", timeout: 40)
         shot(shots)
         let end = Date().addingTimeInterval(180)
-        let steps = ["start.notNow", "start.no", "start.openLore"]
+        let steps = ["start.findNight", "start.notNow", "start.pass", "start.no", "start.friends", "start.openLore"]
         while Date() < end {
             if handleSystemAlerts(force: true) { continue }
             if let ending, ending.exists { return }

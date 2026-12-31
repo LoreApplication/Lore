@@ -67,7 +67,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 ### Sign-up ends on one night (Noah, Dec 30 2026; `SimpleStart` in LoreCore)
 - **Evoke:** "that was a good one." **Avoid:** a queue of questions, nights you didn't pick, and any doubt about who sees them.
 - Name and account on one page, your photos, one night, how it was, its card, then the feed with that night on top. This replaces the six steps (behind `LaunchFlags.simpleSignUp`). The name font and color are on the profile, where they always were.
-- Photos are asked for only after "Find a night". It names what the tap does and sits beside a way on without it. One reason, strictly true: "Lore looks at when and where your photos were taken. They stay on your phone unless you add them."
+- Photos are asked for only after sign-up's "Start with a night you've had" page. Its one button is Continue, and it says no is fine: a no goes on without photos. One reason, strictly true: "Lore looks at when and where your photos were taken. They stay on your phone unless you add them."
 - One night at a time, the best first: most places, then most photos, then most recent. Three at most, then it asks about last night. Only the photos on the card go up. A place can be changed with a tap, and a guess has its "?".
 - "People who follow you will see it. Change" is the one line about privacy, on the page where it matters. "Only people you approve will see it." counts only once the server says so. Until then it says anyone may still be able to follow, and Lore keeps trying (`FollowRuleSaver`).
 - One tap for the whole night ("Loved it", "Good", "Meh"), and nothing to compare it with.

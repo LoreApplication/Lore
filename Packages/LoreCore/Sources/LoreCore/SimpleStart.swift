@@ -129,9 +129,11 @@ public enum SimpleStartCopy {
     // Your photos
     public static let photosTitle = "Start with a night you've had"
     /// Strictly true: the look runs on the phone, and only a spot goes out, to Apple Maps, to name it.
-    public static let photosLine = "Lore looks at when and where your photos were taken. They stay on your phone unless you add them."
-    /// Names what the tap does, beside a way on without it.
-    public static let photosAction = "Find a night"
+    public static let photosLine = "Lore looks at when and where your photos were taken. They stay on your phone unless you add them. " + noIsFine
+    /// On both pages before one of iOS's prompts, in place of a way past it.
+    public static let noIsFine = "Saying no is fine."
+    /// Right before iOS's prompt, so it says Continue (docs/emotion-guardrails.md).
+    public static let photosAction = "Continue"
     public static let notNow = "Not now"
     public static let looking = "Looking for a night…"
 
@@ -169,7 +171,7 @@ public enum SimpleStartCopy {
     public static let done = "Done"
 
     // Friends
-    public static let friendsAction = "Find your friends"
+    public static let friendsAction = "Continue"
     public static let openLore = "Open Lore"
     public static let nobodyTitle = "None of your contacts are on Lore yet"
     public static let nobodyLine = "Invite someone you go out with."

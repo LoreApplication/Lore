@@ -368,7 +368,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
             // First run (a full-screen cover with no way out but through): the quiet way on after
             // a no, else the step's main button. `exists`, not `isUsable`: at large text on a small
             // phone these end the scrolling page, below the fold, and `tap` scrolls to them.
-            if let step = ["start.notNow", "start.no", "start.openLore"]
+            if let step = ["start.findNight", "start.notNow", "start.pass", "start.no", "start.friends", "start.openLore"]
                 .map({ button($0) }).first(where: isThereAndEnabled) {
                 tap(step, "a first-run step")
                 continue

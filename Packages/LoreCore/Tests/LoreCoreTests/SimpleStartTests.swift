@@ -126,9 +126,9 @@ final class SimpleStartTests: XCTestCase {
         XCTAssertEqual(SimpleStartCopy.day("2026-12-19"), "sat, dec 19")
         XCTAssertEqual(SimpleStartCopy.saved("2026-12-19"), "saved · sat, dec 19")
         XCTAssertTrue(SimpleStartCopy.photosLine.contains("stay on your phone unless you add them"))
-        // Right before iOS's prompts: they name what the tap does, never iOS's own words.
-        for button in [SimpleStartCopy.photosAction, SimpleStartCopy.friendsAction] {
-            for word in ["allow", "enable", "turn on"] { XCTAssertFalse(button.lowercased().contains(word), button) }
-        }
+        // Right before iOS's prompts: Continue, and the page says no is fine rather than offer a way past.
+        XCTAssertEqual(SimpleStartCopy.photosAction, "Continue")
+        XCTAssertEqual(SimpleStartCopy.friendsAction, "Continue")
+        XCTAssertTrue(SimpleStartCopy.photosLine.hasSuffix(SimpleStartCopy.noIsFine))
     }
 }

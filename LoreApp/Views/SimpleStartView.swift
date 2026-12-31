@@ -150,7 +150,7 @@ final class SimpleStartModel: ObservableObject {
 
     // MARK: Your photos
 
-    /// "Find a night": iOS's prompt if it hasn't answered, then the look.
+    /// Continue: iOS's prompt if it hasn't answered, then the look.
     func find() async {
         guard page == .photos, !askingPhotos else { return }
         askingPhotos = true
@@ -390,11 +390,10 @@ struct SimplePhotosPage: View {
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .accessibilityHidden(true)
         } actions: {
-            Group {
-                FirstRunButton(title: SimpleStartCopy.photosAction, identifier: "start.findNight") {
-                    Task { await model.find() }
-                }
-                FirstRunQuietButton(title: SimpleStartCopy.notNow, identifier: "start.notNow", action: model.skipPhotos)
+            // The only button: iOS's prompt is next, and a no there goes on without photos. A page before
+            // a prompt never has a way past it (App Review 5.1.1(iv)).
+            FirstRunButton(title: SimpleStartCopy.photosAction, identifier: "start.findNight") {
+                Task { await model.find() }
             }
             .disabled(model.askingPhotos)
         }
@@ -891,7 +890,7 @@ struct SimpleFriendsPage: View {
             if isLooking {
                 FirstRunButton(title: steps.checkingContacts ? PermissionStepsCopy.peopleChecking : SimpleStartCopy.friendsAction,
                                disabled: steps.busy, identifier: "start.friends") { Task { await steps.findMyPeople() } }
-                FirstRunQuietButton(title: SimpleStartCopy.openLore, identifier: "start.openLore", action: onDone)
+                // No way past iOS's prompt here either: a no opens Lore.
             } else if steps.foundPeople.isEmpty {
                 FirstRunButton(title: SimpleStartCopy.invite, disabled: preparingInvite, identifier: "start.invite") {
                     Task { await invite() }
@@ -912,7 +911,8 @@ struct SimpleFriendsPage: View {
                 + Text(PermissionStepsCopy.peopleTitleEmphasis).italic().foregroundStyle(PermStyle.gradient))
                 .font(Facelift.Fonts.card(33, relativeTo: .largeTitle)).tracking(-0.5)
                 .accessibilityAddTraits(.isHeader)
-            Text(PermissionStepsCopy.peopleSubtitle).font(.system(.subheadline)).foregroundColor(PermStyle.text2)
+            Text(PermissionStepsCopy.peopleSubtitle + " " + SimpleStartCopy.noIsFine)
+                .font(.system(.subheadline)).foregroundColor(PermStyle.text2)
             if let line = steps.toast ?? (steps.matchFailed ? "Couldn't check your contacts. Try again." : nil) {
                 Text(line).font(.system(.subheadline)).foregroundColor(PermStyle.text)
             }

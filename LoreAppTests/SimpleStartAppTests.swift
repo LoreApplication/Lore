@@ -263,10 +263,17 @@ final class SimpleStartAppTests: XCTestCase {
 
     func testEveryPageHasItsButtons() throws {
         let m = model()
-        try check(SimplePhotosPage(model: m), has: [SimpleStartCopy.photosAction, SimpleStartCopy.notNow])
+        try check(SimplePhotosPage(model: m), has: [SimpleStartCopy.photosAction])
+        // App Review 5.1.1(iv): one button on each, and it goes to iOS's prompt.
+        try ScreenElements.read(SimplePhotosPage(model: m)) { elements in
+            XCTAssertNil(ScreenElements.button(SimpleStartCopy.notNow, in: elements))
+        }
+        try ScreenElements.read(SimpleFriendsPage(myName: "Jo", onDone: {})) { elements in
+            XCTAssertNil(ScreenElements.button(SimpleStartCopy.openLore, in: elements))
+        }
         m.skipPhotos()
         try check(SimpleLastNightPage(model: m), has: [SimpleStartCopy.yes, SimpleStartCopy.no])
-        try check(SimpleFriendsPage(myName: "Jo", onDone: {}), has: [SimpleStartCopy.friendsAction, SimpleStartCopy.openLore])
+        try check(SimpleFriendsPage(myName: "Jo", onDone: {}), has: [SimpleStartCopy.friendsAction])
         try check(NightOutAskPage {}, has: [PermissionStepsCopy.notifyAction])
         m.wentOut(true)
         m.stops = [StopDraft(tmpId: "a", name: "Dante", category: .drinks)]

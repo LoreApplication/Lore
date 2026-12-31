@@ -797,7 +797,8 @@ final class SignUpChoicesTests: SimTestCase {
     func testSignUpEndsOnANight() {
         launch("new")
         signUp("casey")
-        tap(button("start.notNow"), "Not now")
+        tap(button("start.findNight"), "Continue, then no to photos")
+        handleSystemAlerts(force: true)
         shot("last-night")
         tap(button("start.yes"), "Yes")
         type("Taco Spot", into: field("log.stopSearch"))

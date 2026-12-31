@@ -973,6 +973,7 @@ struct FeedView: View {
                   let i = posts.firstIndex(where: { $0.nightId == id }) {
             var fresh = night.toFeedPost()
             fresh.keepSocial(of: posts[i])
+            fresh.takeOwnRank(from: OnlyMeHost.model)
             posts[i] = fresh
         }
         // The recap and On this day read your nights from here.
@@ -1622,6 +1623,17 @@ extension FeedPost {
     }
 }
 
+extension FeedPost {
+    /// Your own night, ranked on this phone while its rank is still on its way to the server.
+    @MainActor
+    mutating func takeOwnRank(from model: AppModel?) {
+        guard isUnranked, FeedPostCard.isOwn(self), let model, let id = model.db.ownNightId(nightId),
+              model.db.eveningBucket[id] != nil, let mine = model.eveningScores[id] else { return }
+        score = mine
+        isUnranked = false
+    }
+}
+
 /// The "✦ rank context" line shows only when there is something to say. An empty one left a lone
 /// icon whose frame ran into the stop line below it at accessibility text sizes (#169 preview).
 func feedShowsRankContext(_ text: String) -> Bool {
@@ -1636,6 +1648,8 @@ struct FeedPostCard: View {
     @State private var showPhotos = false
     /// The card open as the full night.
     @State private var expanded = false
+    /// Your own night being ranked, from the card's "Rank it".
+    @State private var ranking: IdentifiableStr?
     @State private var pick = StarPick()
     /// The card is where the full night grows from, and shrinks back to.
     @Namespace private var zoom
@@ -1666,12 +1680,22 @@ struct FeedPostCard: View {
                        ownerRef: Self.authorRef(post),
                        onOpen: night.moment == nil ? nil : { setExpanded(true, haptic: true) },
                        onPhotos: { FaceliftHaptics.play(.open); showPhotos = true },
-                       takesTurns: !expanded && !showPhotos, stars: post.isServerNight ? post.stars : [], pick: $pick) {
+                       takesTurns: !expanded && !showPhotos && ranking == nil,
+                       stars: post.isServerNight ? post.stars : [], pick: $pick, rankIt: rankIt) {
             FeedNightFooter(post: $post, showScore: showScore, compact: true, pick: $pick)
         }
         .modifier(NightSkyZoomSource(id: post.id, namespace: zoom))
         .fullScreenCover(isPresented: $showPhotos) {
             PhotoPagerView(urls: photos, startIndex: 0)
+        }
+        .sheet(item: $ranking, onDismiss: {
+            post.takeOwnRank(from: OnlyMeHost.model)
+            RankedCopiesObserver.shared.changed()
+        }) { night in
+            if let model = OnlyMeHost.model {
+                RerankView(target: .night(night.value), model: model,
+                           isPresented: Binding(get: { ranking != nil }, set: { if !$0 { ranking = nil } }))
+            }
         }
         .fullScreenCover(isPresented: $expanded, onDismiss: {
             // Your own night may have been edited or deleted in there.
@@ -1679,6 +1703,12 @@ struct FeedPostCard: View {
                 NotificationCenter.default.post(name: .ownNightClosed, object: id)
             }
         }) { expandedPage }
+    }
+
+    /// "Rank it" in the score's place: only on your own night with no score.
+    private var rankIt: RankItOnCard.Offer? {
+        guard post.isUnranked, Self.isOwn(post), let id = post.nightId else { return nil }
+        return .init(nightId: id) { ranking = IdentifiableStr(value: $0) }
     }
 
     // MARK: Opening the night

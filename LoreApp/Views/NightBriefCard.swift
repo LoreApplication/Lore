@@ -34,11 +34,13 @@ struct NightBriefCard<Footer: View>: View {
     /// Who reacted, newest first: a constellation over the top of the photo. It never changes the card's height.
     let stars: [NightReaction]
     @Binding var pick: StarPick
+    /// Your own night with no score: "Rank it" in the score's place.
+    let rankIt: RankItOnCard.Offer?
     let footer: () -> Footer
 
     init(night: NightBrief, face: NightCardFace? = nil, ownerRef: FriendRef? = nil, onOpen: (() -> Void)? = nil,
          onPhotos: (() -> Void)? = nil, takesTurns: Bool = false, stars: [NightReaction] = [],
-         pick: Binding<StarPick> = .constant(StarPick()), @ViewBuilder footer: @escaping () -> Footer) {
+         pick: Binding<StarPick> = .constant(StarPick()), rankIt: RankItOnCard.Offer? = nil, @ViewBuilder footer: @escaping () -> Footer) {
         self.night = night
         self.face = face
         self.ownerRef = ownerRef
@@ -47,6 +49,7 @@ struct NightBriefCard<Footer: View>: View {
         self.takesTurns = takesTurns
         self.stars = stars
         _pick = pick
+        self.rankIt = rankIt
         self.footer = footer
     }
 
@@ -82,7 +85,7 @@ struct NightBriefCard<Footer: View>: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             NightBriefTiles(night: night, onPhotos: onPhotos, takesTurns: takesTurns, stars: stars, pick: $pick)
-            NightBriefWords(night: night, face: face, ownerRef: ownerRef, onOpen: onOpen)
+            NightBriefWords(night: night, face: face, ownerRef: ownerRef, onOpen: onOpen, rankIt: rankIt)
                 .padding(.horizontal, CGFloat(NightSkyV4Layout.cardWordsInset - NightSkyV4Layout.cardPrintInset))
                 .padding(.top, Theme.spaceMD)
         }
@@ -601,6 +604,7 @@ private struct NightBriefWords: View {
     let face: NightCardFace?
     let ownerRef: FriendRef?
     let onOpen: (() -> Void)?
+    let rankIt: RankItOnCard.Offer?
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var faceBase: CGFloat = 26
@@ -624,7 +628,14 @@ private struct NightBriefWords: View {
             : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.spaceMD))
         return row {
             name.frame(maxWidth: .infinity, alignment: .leading)
-            if let score = night.score { scoreView(score) }
+            if let score = night.score {
+                scoreView(score)
+            } else if let rankIt {
+                // Its 44 pt target is taller than the row it takes.
+                RankItOnCard(offer: rankIt)
+                    .onNightSky(shadow: false)
+                    .padding(.vertical, large ? 0 : -6)
+            }
         }
     }
 

@@ -48,7 +48,7 @@ struct FeedPost: Identifiable {
     var shareDateLabel: String? = nil
     let title: String
     let person: String
-    let score: Double
+    var score: Double
     var stops: [FeedStop]
     var photoURLs: [String] = []
     /// The others' photos of the same night (`SharedNightPhotos`), the ones friends added to it among

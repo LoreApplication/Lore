@@ -22,6 +22,8 @@ final class ProfileModel: ObservableObject {
     @Published var tasteTags: [String] = []
     /// True once the server has answered. Until then the fields are blanks, not the profile.
     @Published private(set) var loaded = false
+    /// Whose profile that was. Save never sends it as anyone else's.
+    private var loadedFor: String?
 
     /// What Save shows while the profile hasn't loaded. Saving then would replace the real name,
     /// bio and tags with the blank fields.
@@ -50,6 +52,7 @@ final class ProfileModel: ObservableObject {
             displayName = shot.displayName
             bio = shot.bio
             tasteTags = shot.tasteTags
+            loadedFor = SupabaseAPI.shared.userId
             loaded = true
             return
         }
@@ -84,6 +87,7 @@ final class ProfileModel: ObservableObject {
                 if start != nil { editStart = server }
                 keep(server, owner: owner)
             }
+            loadedFor = owner
             loaded = true
             OwnPhoto.shared.learned(avatarUrl, owner: owner)
         } catch {
@@ -98,7 +102,9 @@ final class ProfileModel: ObservableObject {
         let waited = isChangingAvatar
         await finishAvatarChange()
         if waited, let problem = avatarChangeError { return problem }
-        guard loaded else { return Self.notLoadedMessage }
+        // Another account signed in since (while the photo was out): these aren't its name and bio.
+        let owner = loadedFor
+        guard loaded, isStillSignedIn(as: owner) else { return Self.notLoadedMessage }
         // A name of only spaces was saved as one, and showed as no name at all on every screen.
         let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let about = bio.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -110,13 +116,14 @@ final class ProfileModel: ObservableObject {
                 avatarUrl: avatarUrl,
                 removesAvatar: editRemovedAvatar != nil
             )
+            guard isStillSignedIn(as: owner) else { return nil }
             if let gone = editRemovedAvatar, avatarUrl == nil {
                 editRemovedAvatar = nil
                 Task { await SupabaseAPI.shared.deleteAvatarFile(gone) }
             }
             displayName = name
             bio = about
-            keep(currentEditFields, owner: SupabaseAPI.shared.userId)
+            keep(currentEditFields, owner: owner)
             return nil
         } catch { return Self.saveErrorMessage(error) }
     }
@@ -287,18 +294,27 @@ final class ProfileModel: ObservableObject {
         pendingAvatar = image
         OwnPhoto.shared.drop()
         avatarChangeError = nil
+        // Whose photo this is. Another account signed in while it is out must not get it.
+        let owner = SupabaseAPI.shared.userId
         await earlier?.value
         let previous = avatarUrl
         var uploaded: String? = nil
         var problem: String? = nil
-        switch await uploadedAvatarURL(image) {
-        case .success(let url):
-            do {
-                try await SupabaseAPI.shared.updateAvatarUrl(url)
-                uploaded = url
-            } catch { problem = Self.avatarErrorMessage(error) }
-        case .failure(let failure):
-            problem = failure.message
+        if isStillSignedIn(as: owner) {
+            switch await uploadedAvatarURL(image) {
+            case .success(let url):
+                guard isStillSignedIn(as: owner) else { break }
+                do {
+                    try await SupabaseAPI.shared.updateAvatarUrl(url)
+                    uploaded = url
+                } catch { problem = Self.avatarErrorMessage(error) }
+            case .failure(let failure):
+                problem = failure.message
+            }
+        }
+        guard isStillSignedIn(as: owner) else {
+            if avatarChanges.isLatest(token) { pendingAvatar = nil }
+            return
         }
         switch avatarChanges.settle(token, previous: previous, uploadedURL: uploaded) {
         case .superseded:

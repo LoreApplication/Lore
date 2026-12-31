@@ -76,7 +76,8 @@ final class PlaceNightsStore: ObservableObject {
     // The server, swapped in tests and screenshots.
     var fetchFriends: () async throws -> [PlaceNight] = {
         let nights = try await SupabaseAPI.shared.fetchMapNights(friends: true, named: false)
-        let profiles = await SupabaseAPI.shared.publicProfiles(ids: nights.map(\.userId))
+        // Without the names it isn't an answer: it would go over the nights the phone has kept.
+        let profiles = try await SupabaseAPI.shared.publicProfilesOrThrow(ids: nights.map(\.userId))
         return nights.map { $0.placeNight(owner: profiles[$0.userId.lowercased()]) }
     }
     var fetchPhotos: ([String]) async throws -> [PlacePhotoRow] = { ids in

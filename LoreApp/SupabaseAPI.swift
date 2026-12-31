@@ -5841,10 +5841,10 @@ final class SupabaseAPI {
         return out
     }
 
-    /// Photo rows for these nights, oldest first. `withStops` also asks for `stop_id`; if that select
-    /// gets an error reply (42703 while the column is missing) it falls back to `night_id,url`, and
-    /// every `stopId` comes back nil. `url` is the stored value (a path, or an older row's public
-    /// URL): never show it as-is; `photoIndex` signs it.
+    /// Photo rows for these nights, oldest first. `withStops` also asks for `stop_id`; while that column
+    /// is missing (42703) it falls back to `night_id,url`, and every `stopId` comes back nil. Any other
+    /// failure is thrown: the rows are kept on the phone, and would lose their stops there too. `url` is
+    /// the stored value (a path, or an older row's public URL): never show it as-is; `photoIndex` signs it.
     func fetchNightPhotoRows(nightIds: [String], withStops: Bool) async throws -> [SBNightPhotoRow] {
         let ids = nightIds.filter { isServerUUID($0) }.map { $0.lowercased() }
         var out: [SBNightPhotoRow] = []
@@ -5859,8 +5859,8 @@ final class SupabaseAPI {
                 do {
                     out += try await rows("id,night_id,url,stop_id")
                     continue
-                } catch let e as Err {
-                    if e.isMissingColumn { stopColumnMissing = true }
+                } catch let e as Err where e.isMissingColumn {
+                    stopColumnMissing = true
                 }
             }
             out += try await rows("id,night_id,url")
@@ -6885,6 +6885,20 @@ extension SupabaseAPI {
                   ]),
                   let rows = try? decode([SBProfile].self, data) else { continue }
             for row in rows { out[row.id.lowercased()] = row }
+        }
+        return out
+    }
+
+    /// `publicProfiles`, for a list that is kept on the phone: names that couldn't be read are a failed
+    /// load, not nights without names.
+    func publicProfilesOrThrow(ids: [String]) async throws -> [String: SBProfile] {
+        var out: [String: SBProfile] = [:]
+        for chunk in chunked(Array(Set(ids))) {
+            let data = try await call("/rest/v1/public_profiles", params: [
+                "id": "in.(\(chunk.joined(separator: ",")))",
+                "select": "id,username,display_name,avatar_url"
+            ])
+            for row in try decode([SBProfile].self, data) { out[row.id.lowercased()] = row }
         }
         return out
     }
@@ -8208,7 +8222,8 @@ extension SupabaseAPI {
             nights.sort { ($0.date, $0.createdAt) > ($1.date, $1.createdAt) }
             nights = Array(nights.prefix(SupabaseAPI.exploreNightsLimit))
         }
-        let owners = await publicProfiles(ids: nights.map { $0.userId.lowercased() })
+        // Without the names it isn't an answer: it would go over the nights the phone has kept.
+        let owners = try await publicProfilesOrThrow(ids: nights.map { $0.userId.lowercased() })
         return ExploreNightsPage(nights: nights, owners: owners)
     }
 
@@ -8894,11 +8909,14 @@ extension SupabaseAPI {
             let chunk = ids[start..<min(start + 60, ids.count)]
             var params = ["night_id": "in.(\(chunk.joined(separator: ",")))", "select": "night_id,user_id,kind",
                           "order": "created_at.desc", "limit": "600"]
-            var data = try? await call("/rest/v1/night_likes", params: params)
-            if data == nil {
+            var data: Data?
+            do {
+                data = try await call("/rest/v1/night_likes", params: params)
+            } catch let error as Err where error.isMissingColumn {
+                // Only then: after a timeout or a busy server, everyone's star would turn into a supernova.
                 params["select"] = "night_id,user_id"
                 data = try? await call("/rest/v1/night_likes", params: params)
-            }
+            } catch {}
             guard let data, let page = try? decode([SBReactionRow].self, data) else { return nil }
             rows += page.filter { !isBlocked($0.userId) }
         }

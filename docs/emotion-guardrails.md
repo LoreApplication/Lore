@@ -64,24 +64,23 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - It's gone for good after 3 nights and one person, or after a month (`FirstSteps` in LoreCore).
 - Never more than one card above the feed's nights: the first-open tip, the week's recap or idea and Invite are among them (`FeedTopCard`; Noah, Dec 30 2026).
 
-### Past nights at sign-up
-- **Evoke:** choice ("a blank page is fine"). **Avoid:** nights you didn't pick, and a door that shuts.
-- "Look for past nights" or "Start fresh" (Noah, Dec 27 2026; `FoundNightsList` and `FoundNightsShelf` in LoreCore). Photos are asked for only after "Look for past nights". It names what the tap does and sits beside a way on without it, so it isn't a page about a permission. Before iOS asks, one or two short sentences give the reason and what happens to the photos ("The search happens on your phone, and nothing is shared"). Only what is strictly true.
-- Every found night can be seen and taken off, with Undo. Only the ones left are added, and one taken off isn't offered again.
-- After "Start fresh", one quiet row at the bottom of your own profile opens the same page again ("14 nights are waiting", or "Past nights in your photos" when nothing was looked at). No badge and no push. Its x puts it away for good.
-
-### The friend's night first, and who can follow you (Noah and Ben, Dec 28 2026)
-- **Evoke:** "there's the night." **Avoid:** a queue of questions in front of what they came for, and any doubt about who sees them.
-- Someone a friend's night brought sees it as soon as their account exists. First run's steps, permissions included, start when they close it (`NightFirst`). A night that can't be shown gets one line and the usual start, never a spinner or an empty page.
-- "Who can follow you?" is one page between the photos and contacts, with "Anyone on Lore" picked already (Ben). It comes before Lore looks for people they know.
-- "People you approve" counts only once the server says so. Until then the page, the feed and Settings say anyone may still be able to follow them, and Lore keeps trying (`FollowRuleSaver`).
+### Sign-up ends on one night (Noah, Dec 30 2026; `SimpleStart` in LoreCore)
+- **Evoke:** "that was a good one." **Avoid:** a queue of questions, nights you didn't pick, and any doubt about who sees them.
+- Name and account on one page, your photos, one night, how it was, its card, then the feed with that night on top. This replaces the six steps (behind `LaunchFlags.simpleSignUp`). The name font and color are on the profile, where they always were.
+- Photos are asked for only after "Find a night". It names what the tap does and sits beside a way on without it. One reason, strictly true: "Lore looks at when and where your photos were taken. They stay on your phone unless you add them."
+- One night at a time, the best first: most places, then most photos, then most recent. Three at most, then it asks about last night. Only the photos on the card go up. A place can be changed with a tap, and a guess has its "?".
+- "People who follow you will see it. Change" is the one line about privacy, on the page where it matters. "Only people you approve will see it." counts only once the server says so. Until then it says anyone may still be able to follow, and Lore keeps trying (`FollowRuleSaver`).
+- One tap for the whole night ("Loved it", "Good", "Meh"), and nothing to compare it with.
+- No photo night: "Did you go out last night?" Yes is one place and the same ending. No is an answer, so nothing asks about that night again, and it leads to finding friends.
+- The nights not added wait on the profile ("2 nights are waiting", or "Past nights in your photos" when nothing was looked at). No badge and no push. Its x puts it away for good.
+- **The friend's night first** (Noah and Ben, Dec 28 2026): someone a friend's night brought sees it as soon as their account exists, and nothing more is asked after it (`NightFirst`). A night that can't be shown gets one line and the usual start, never a spinner or an empty page.
 
 ### First-open tips
 - **Evoke:** "I know what this is." **Avoid:** a tutorial, and any doubt about who sees what.
 - The first time someone new opens Feed, Explore, Lists, their profile and the log, one small card says what it's for and the one thing to do, in two very short sentences at most (Noah, Dec 27 2026; `FirstTips` in LoreCore). One at a time, once per account on this phone, gone with a tap or on leaving. Never for someone who already had a night logged.
 - No steps, counts, arrows or dimmed screens. It waits for anything that's open and for cards about a real night; the feed's guide, "Been out lately?" and Invite wait for it.
 - Every line is true of what Lore does: who sees a night matches the privacy policy.
-- Nothing made-up is shown as if it were someone's page. Sign-up ends on your own profile.
+- Nothing made-up is shown as if it were someone's page. Sign-up ends on the feed, with your own night on top.
 
 ### Profile
 - **Evoke:** self-expression. **Avoid:** a popularity contest.
@@ -189,7 +188,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - **Evoke:** a night worth keeping. **Avoid:** party clichés and pressure.
 - **The look** (`NewYearsLook`): December 31 and January 1 only, from the date alone, with no switch to leave on. Gold and pastel star trails, a warmer wordmark and sun, and the date line names the day. At midnight the trails draw on once. Text over it reads at least as well as on any other day (`NewYearsLookTests`). Reduce Motion and Low Power Mode get it still. No emoji, confetti or "Happy New Year!!".
 - **The card**: January 1 to 7, until that night is logged or the card is closed, which ends it for good. On January 1 it's the morning's one prompt; from January 2 the morning draft has its mornings back.
-- **Opening on the night**: on January 1 from 7 AM Lore opens once on New Year's Eve, ready to build. Never over a friend's night, and the X always works. First run ends there too, January 1 to 7. No new push.
+- **Opening on the night**: on January 1 from 7 AM Lore opens once on New Year's Eve, ready to build. Never over a friend's night, and the X always works. Sign-up doesn't end there: it asks "Did you go out last night?" itself, and a no closes the card too. No new push.
 
 ### Home Screen widget (Dec 28 2026; `WidgetContent` in LoreCore)
 - **Evoke:** a smile at a night you had. **Avoid:** a nag, and anything private on show.
@@ -221,8 +220,8 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - **Evoke:** trust ("it's clear what Lore knows"). **Avoid:** surprises about what is collected.
 - Lore may collect as much as it needs to make the product better (Ben, Dec 14). Keep the checkpoints between install and the feed few: every screen and every permission before the feed counts.
 - **Disclosure must match collection.** Before any PR that collects a new kind of data ships, the privacy policy (`docs/privacy-policy.md` and the live page) and the App Store privacy labels (`docs/app-store.md`) are updated to say so. The PR description flags it as **New data type: <what>** so the policy can be updated. Nothing is collected that those documents don't describe.
-- Permissions are asked during onboarding (the owners, Dec 2026, overruling the old rule against asking at sign-up), one at a time and in this order: **Contacts**, then location **While Using**, then **notifications**. **Always** and motion wait for the first night (Noah, Dec 27 2026: three asks in a row was a lot). Each screen says why it asks and what doesn't happen ("Nobody gets a message") in one or two short sentences, with no bullet list, and that iOS asks next. No warning and no "are you sure". A line that isn't strictly true is never used to reassure.
-  - Contacts, location and notifications: one screen each in first run, steps 4 to 6 of 6 (Noah and Ben, Dec 19; onboarding-perms mockup). Each screen shows what you get, then Apple's prompt. No is always fine and costs nothing. First run matches contacts as hashed numbers only; later checks send the numbers, which aren't kept.
+- Contacts, location and notifications aren't asked for at sign-up (Noah, Dec 30 2026, replacing the Dec 2026 order). Each is asked once, when it's first useful: **contacts** when finding friends, location **While Using** the first time someone searches for a place, **notifications** the first time Lore is opened on a night out (`NightOutAsk`, a page of its own). **Always** and motion wait for the first night logged from the plus (Noah, Dec 27 2026). Lore says why and what doesn't happen ("Nobody gets a message") in one or two short sentences, with no bullet list, or iOS's own prompt does. No warning and no "are you sure". A line that isn't strictly true is never used to reassure.
+  - No is always fine and costs nothing. Finding friends at sign-up matches contacts as hashed numbers only; later checks send the numbers, which aren't kept.
   - Outside onboarding, ask only when a missing permission is what's holding the screen back (Noah, Dec 23 2026). One rule decides (`PermissionNudgeRule` in LoreCore) and one small row asks (`PermissionNudgeRow`): photos or location on a night with no stops to offer, motion when the morning draft isn't sure a stop was a stop, notifications right after adding someone. Contacts have their own place in Find Friends and Who was there.
   - One row at a time, never a pop-up and never on a timer. Closing it quiets every row for a day and that permission for 30 days; the second time is for good. Keeping location at While Using is an answer.
   - One page asks for **Always** location and motion together (`AlwaysLocationPage`), once ever per account, after a saved night's last page: only on While Using when iOS hasn't offered Always yet. It says why, then iOS asks for one after the other. No row asks for Always before the page has. It never follows another ask or moment that day; then it waits for the next night. No button before an iOS prompt says Allow, Enable or Turn on: it says Continue. Its one button goes to iOS's prompts: a page before an iOS prompt never has a way past the prompt (App Review 5.1.1(iv)), so the page says that no is fine instead.

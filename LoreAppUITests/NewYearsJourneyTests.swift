@@ -20,7 +20,7 @@ class NewYearsJourney: SimTestCase {
         wait(button("Already on Lore? Log in"), "Sign up as the first screen")
         type(username.capitalized, into: field("firstRun.name"))
         wait(text(containing: "@\(username) is yours"), "the username filled in from the name")
-        tap(button("firstRun.next"), "Continue")
+        tap(button("firstRun.email"), "Use email instead")
         type("\(username)@fake.lore", into: field("you@email.com"))
         type(Seed.password, into: field("Password"))
         tap(button("Sign up"), "Sign up")
@@ -40,12 +40,16 @@ class NewYearsJourney: SimTestCase {
 }
 
 final class JoinsOnNewYearsEveTests: NewYearsJourney {
-    /// December 31, 8 PM: nothing to log yet, so first run ends on the tabs and nothing opens over them.
+    /// December 31, 8 PM: nothing to log yet, so sign-up ends on the feed and nothing opens over it.
     func testJoiningThatEveningEndsOnTheTabs() {
         launch("new", extraArguments: eveAtEight)
         join("casey")
         shot("after-first-run")
-        // Straight to casey's own page: what was just made, and nobody else's.
+        wait(button("tip.feed"), "what the feed is for, once")
+        XCTAssertFalse(text(containing: Self.cardTitle).exists, "the card waits for January 1")
+        shot("feed")
+        goToTab("profile")
+        // Casey's own page: what was just made, and nobody else's.
         wait(text(containing: "casey"), "casey's own page")
         wait(button("firstPerson"), "the one thing to do next")
         XCTAssertFalse(text(containing: "Riley").exists, "no made-up page first")
@@ -58,29 +62,23 @@ final class JoinsOnNewYearsEveTests: NewYearsJourney {
         Thread.sleep(forTimeInterval: 3)
         XCTAssertFalse(addAStop.exists, "nobody is asked to log a night that hasn't happened")
         goToTab("feed")
-        wait(button("tip.feed"), "what the feed is for, once")
-        XCTAssertFalse(text(containing: Self.cardTitle).exists, "the card waits for January 1")
-        shot("feed")
         goToTab("profile")
         XCTAssertFalse(tip.exists, "never twice")
     }
 }
 
 final class JoinsOnNewYearsDayTests: NewYearsJourney {
-    /// January 1, everything refused: first run still ends on the night, it can be closed, the feed's
-    /// card keeps it, and it doesn't open by itself again.
-    func testJoiningWithNothingAllowedEndsOnTheNight() {
+    /// January 1: "Did you go out last night?" is about New Year's Eve, and a no is an answer. The feed's
+    /// card doesn't ask again, and the night doesn't open by itself.
+    func testANoAboutNewYearsEveIsNotAskedAgain() {
         allowsPermissions = false
         launch("new", extraArguments: morning)
-        join("riley", ending: addAStop)
-        wait(addAStop, "Add a stop, on New Year's Eve")
-        shot("new-years-eve")
-        tap(button("Close"), "Close")
-        goToTab("feed")
-        wait(text(containing: Self.cardTitle), "the feed's card")
-        shot("feed-card")
+        join("riley")
+        wait(button("tab.feed"), "the feed")
+        XCTAssertFalse(text(containing: Self.cardTitle).waitForExistence(timeout: 5), "it was just answered")
+        shot("feed")
         leaveAndComeBack()
-        XCTAssertFalse(addAStop.exists, "it opens by itself once")
+        XCTAssertFalse(addAStop.exists, "nor by itself")
     }
 }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import AuthenticationServices
 import PhotosUI
 import UIKit
 import LoreCore
@@ -95,8 +96,10 @@ struct FoundNightsStore {
 /// steps: a Close instead.
 private struct FirstRunTopBar: View {
     let step: Int?
+    var steps = PermissionStep.totalSteps
     var onBack: (() -> Void)? = nil
     var onClose: (() -> Void)? = nil
+    var onLogIn: (() -> Void)? = nil
 
     var body: some View {
         ZStack {
@@ -107,6 +110,17 @@ private struct FirstRunTopBar: View {
             if let onClose {
                 button("xmark", "Close", action: onClose).frame(maxWidth: .infinity, alignment: .trailing)
             }
+            if let onLogIn {
+                Button(action: onLogIn) {
+                    Text(SimpleStartCopy.logIn).font(.system(.subheadline, weight: .semibold)).foregroundColor(PermStyle.text2)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .frame(minWidth: 52, maxWidth: 110, minHeight: 44, alignment: .trailing).contentShape(Rectangle())
+                }
+                .buttonStyle(PermPress(scale: 1))
+                .accessibilityLabel(AccountForm.switchTitle(.signUp))
+                .accessibilityIdentifier("firstRun.logIn")
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
         .frame(height: 48)
         .padding(.horizontal, 16)
@@ -114,7 +128,7 @@ private struct FirstRunTopBar: View {
 
     private func dots(_ step: Int) -> some View {
         HStack(spacing: 7) {
-            ForEach(1...PermissionStep.totalSteps, id: \.self) { i in
+            ForEach(1...steps, id: \.self) { i in
                 Capsule()
                     .fill(i == step ? AnyShapeStyle(PermStyle.gradient)
                           : i < step ? AnyShapeStyle(PermStyle.text) : AnyShapeStyle(PermStyle.text2.opacity(0.38)))
@@ -122,7 +136,7 @@ private struct FirstRunTopBar: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Step \(step) of \(PermissionStep.totalSteps)")
+        .accessibilityLabel("Step \(step) of \(steps)")
     }
 
     private func button(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
@@ -213,15 +227,20 @@ struct FirstRunHeader: View {
 /// accessibility sizes, so a button never covers a word).
 struct FirstRunPage<Content: View, Actions: View>: View {
     let step: Int?
+    var steps = PermissionStep.totalSteps
     var onBack: (() -> Void)? = nil
     var onClose: (() -> Void)? = nil
+    /// "Log in", at the top of the name page when the account is made there.
+    var onLogIn: (() -> Void)? = nil
+    /// Behind the page, from the top of the screen.
+    var backdrop: AnyView? = nil
     @ViewBuilder let content: () -> Content
     @ViewBuilder let actions: () -> Actions
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(spacing: 0) {
-            FirstRunTopBar(step: step, onBack: onBack, onClose: onClose)
+            FirstRunTopBar(step: step, steps: steps, onBack: onBack, onClose: onClose, onLogIn: onLogIn)
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     content()
@@ -242,6 +261,7 @@ struct FirstRunPage<Content: View, Actions: View>: View {
                 PermStyle.bg
                 Ellipse().fill(PermStyle.gradient).frame(width: 560, height: 460).blur(radius: 70)
                     .opacity(0.14).offset(y: -260)
+                if let backdrop { backdrop }
             }
             .ignoresSafeArea()
             .accessibilityHidden(true)
@@ -351,6 +371,15 @@ final class FirstRunHandleModel: ObservableObject {
     func settle() async { await check?.value }
 }
 
+/// Making the account on the name page (`LaunchFlags.simpleSignUp`): Apple's button, or an email.
+struct FirstRunAccount {
+    let appleButton: AnyView
+    /// It's being made.
+    let isBusy: Bool
+    let problem: String?
+    let onEmail: () -> Void
+}
+
 /// "What do your friends call you?" The username appears as you type.
 struct FirstRunNameView: View {
     @Binding var name: String
@@ -361,6 +390,8 @@ struct FirstRunNameView: View {
     /// Signed in with Apple, and Lore has no account for it: asks about one first (`HaveAccountCard`),
     /// in place of the quiet "Already on Lore?" at the bottom. The name is optional then.
     var asksAboutAccount = false
+    /// Nil: the account form comes after this page.
+    var account: FirstRunAccount? = nil
     let onContinue: () -> Void
     let onLogIn: () -> Void
     @FocusState private var focused: Bool
@@ -373,7 +404,8 @@ struct FirstRunNameView: View {
     }
 
     var body: some View {
-        FirstRunPage(step: 1) {
+        FirstRunPage(step: 1, steps: account == nil ? PermissionStep.totalSteps : SimpleStart.steps,
+                     onLogIn: account == nil || asksAboutAccount ? nil : onLogIn) {
             if asksAboutAccount { HaveAccountCard(onLogIn: onLogIn) }
             if let invited { InvitedNightCard(night: invited) }
             VStack(alignment: .leading, spacing: 8) {
@@ -406,11 +438,17 @@ struct FirstRunNameView: View {
                 }
             }
         } actions: {
-            FirstRunButton(title: FirstRunCopy.continueAction, disabled: !ready, action: onContinue)
-            if !asksAboutAccount {
-                FirstRunQuietButton(title: AccountForm.switchTitle(.signUp), identifier: "firstRun.logIn", action: onLogIn)
+            if let account {
+                accountActions(account)
+            } else {
+                FirstRunButton(title: FirstRunCopy.continueAction, disabled: !ready, action: onContinue)
+                if !asksAboutAccount {
+                    FirstRunQuietButton(title: AccountForm.switchTitle(.signUp), identifier: "firstRun.logIn", action: onLogIn)
+                }
             }
         }
+        // The name on screen is the one being sent.
+        .disabled(account?.isBusy == true)
         .photosPicker(isPresented: $picking, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
@@ -428,6 +466,32 @@ struct FirstRunNameView: View {
             try? await Task.sleep(nanoseconds: 500_000_000)
             if !Task.isCancelled, !picking { focused = true }
         }
+    }
+
+    /// Apple's button, or an email. Apple knows whether they're new, so its button never waits for a name.
+    @ViewBuilder private func accountActions(_ account: FirstRunAccount) -> some View {
+        if account.isBusy { LineLoader().padding(.bottom, 4) }
+        if let problem = account.problem {
+            Text(problem).font(.system(.subheadline)).foregroundColor(PermStyle.text)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 6)
+                .accessibilityIdentifier("firstRun.problem")
+        }
+        if asksAboutAccount {
+            FirstRunButton(title: FirstRunCopy.continueAction, disabled: !ready, action: onContinue)
+        } else {
+            account.appleButton
+            FirstRunQuietButton(title: SimpleStartCopy.email, identifier: "firstRun.email", action: account.onEmail)
+                .disabled(!ready)
+                .opacity(ready ? 1 : 0.5)
+        }
+        // App Review guideline 1.2: people agree to the terms before they can post anything.
+        Text(LocalizedStringKey(SimpleStartCopy.terms))
+            .font(.system(.caption)).foregroundColor(PermStyle.text2).tint(PermStyle.text)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
     }
 
     /// Your face beside the question, where it was one line: with the keyboard up the name and the
@@ -1282,7 +1346,13 @@ struct FirstRunNameShot: View {
     }
 
     var body: some View {
-        FirstRunNameView(name: $typed, model: model, photo: photo, onContinue: {}, onLogIn: {})
+        FirstRunNameView(name: $typed, model: model, photo: photo,
+                         account: !LaunchFlags.simpleSignUp ? nil : FirstRunAccount(
+                            appleButton: AnyView(SignInWithAppleButton(.continue, onRequest: { _ in }, onCompletion: { _ in })
+                                .signInWithAppleButtonStyle(name.hasSuffix("-dark") ? .white : .black)
+                                .frame(height: 58).clipShape(Capsule())),
+                            isBusy: false, problem: nil, onEmail: {}),
+                         onContinue: {}, onLogIn: {})
             .preferredColorScheme(name.hasSuffix("-dark") ? .dark : .light)
             .onAppear { model.nameChanged(typed) }
     }

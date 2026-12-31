@@ -2794,8 +2794,12 @@ struct StopSearchField: View {
     /// Where the map looks. Typing never moves it (`StopSearchCamera`, LoreCore).
     @State private var camera = StopSearchCamera()
     @State private var mapPosition: MapCameraPosition = .automatic
-    /// Where you are, only if Location is already allowed. This screen never asks.
+    /// Where you are, only if Location is allowed. iOS asks the first time a place is searched for
+    /// (`askWhereYouAre`).
     @State private var user: CLLocationCoordinate2D?
+    @ObservedObject private var location = LocationManager.shared
+    /// iOS is asking about location, from here.
+    @State private var askingLocation = false
     /// Screenshots: the pin to pick once the results are in.
     @State private var pendingPin: Int?
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -2956,6 +2960,8 @@ struct StopSearchField: View {
             if !name.isEmpty { searcher.update(query: name) }
             resultsChanged()
         }
+        .onChange(of: searchFocused) { _, focused in if focused { askWhereYouAre() } }
+        .onChange(of: location.authorizationAnswers) { _, _ in locationAnswered() }
         .onChange(of: wantsFocus) { _, wants in if wants { searchFocused = true } }
         .task {
             // Wanted from the start, on a sheet still sliding up. VoiceOver reads the question first.
@@ -2982,6 +2988,43 @@ struct StopSearchField: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(bookmarkError ?? "")
+        }
+    }
+
+    /// Sign-up doesn't ask for location (`LaunchFlags.simpleSignUp`): iOS does here, once, when it first
+    /// helps. A no is fine: the search works without it. Nothing else asks about location that day
+    /// (`PermissionNudgeRule.offersAlways`).
+    private func askWhereYouAre() {
+        guard LaunchFlags.simpleSignUp, Self.mayAsk, location.requestForFirstRun() else { return }
+        askingLocation = true
+        PermissionNudgeStore().update { $0.show(at: Date()) }
+    }
+
+    /// A no here is as good as one on a row: none asks about location for a while.
+    private func locationAnswered() {
+        if askingLocation, !location.hasPermission {
+            PermissionNudgeStore().update { $0.ask(.location, in: .emptyNight(date: ""), at: Date()) }
+        }
+        askingLocation = false
+        findYou()
+    }
+
+    /// The simulator journeys type here with no prompt over the keyboard unless a test wants it.
+    private static var mayAsk: Bool {
+        #if DEBUG
+        if FakeServer.isActive { return ProcessInfo.processInfo.arguments.contains("-LoreAsksWhenUseful") }
+        #endif
+        return true
+    }
+
+    /// Location was just allowed: the results start near you. The first fix can take a few seconds.
+    private func findYou() {
+        guard user == nil, location.hasPermission else { return }
+        Task { @MainActor in
+            for _ in 0..<10 {
+                if let here = Self.knownLocation() { user = here; return }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
         }
     }
 

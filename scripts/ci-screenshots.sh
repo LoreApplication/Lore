@@ -101,7 +101,7 @@ hof-profile hof-profile-dark hof-profile-friend hof-card hof-feed hof-feed-dark 
 ambassador-welcome ambassador-welcome-dark ambassador-own ambassador-own-dark ambassador-friend ambassador-friend-dark ambassador-private ambassador-private-dark ambassador-seals ambassador-seals-dark
 intro-stack intro-ranked intro-fold intro-faces intro-end intro-reduced
 intro-stack-dark intro-ranked-dark intro-fold-dark intro-faces-dark intro-end-dark intro-reduced-dark
-first-run-name first-run-name-dark first-run-name-photo first-run-name-photo-dark first-run-follow first-run-follow-dark first-run-follow-approved first-run-follow-approved-dark first-run-follow-unsaved first-run-follow-unsaved-dark
+simple-start-photos simple-start-photos-dark simple-start-found simple-start-found-dark simple-start-last simple-start-last-dark simple-start-place simple-start-place-dark simple-start-rank simple-start-rank-dark simple-start-card simple-start-card-dark simple-start-friends simple-start-friends-dark simple-start-notify simple-start-notify-dark first-run-name first-run-name-dark first-run-name-photo first-run-name-photo-dark first-run-follow first-run-follow-dark first-run-follow-approved first-run-follow-approved-dark first-run-follow-unsaved first-run-follow-unsaved-dark
 perm-people perm-people-later perm-people-found perm-people-all perm-people-limited
 perm-places perm-places-later perm-notify perm-notify-on perm-notify-off
 perm-people-dark perm-people-later-dark perm-people-found-dark perm-people-all-dark

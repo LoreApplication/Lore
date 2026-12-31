@@ -268,14 +268,13 @@ class SimTestCase: XCTestCase {
 
     // MARK: First run
 
-    /// Steps 2 to 6 for a new account: Make it yours, the photo scan, who can follow you, and each permission, however
-    /// iOS answers. There's no way to close or skip them, so this walks every one to the tabs, or to
-    /// `ending` when first run opens something over them (New Year's Eve, January 1 to 7).
+    /// Sign-up after the account, the short way: no photos, not out last night, no contacts, to the tabs, or
+    /// to `ending` when something opens over them.
     func walkFirstRun(shots: String, ending: XCUIElement? = nil) {
-        wait(button("firstRun.next"), "Make it yours", timeout: 40)
+        wait(button("start.findNight"), "your photos", timeout: 40)
         shot(shots)
         let end = Date().addingTimeInterval(180)
-        let steps = ["firstRun.quiet", "perm.notNow", "perm.next", "perm.cta", "firstRun.next"]
+        let steps = ["start.notNow", "start.no", "start.openLore"]
         while Date() < end {
             if handleSystemAlerts(force: true) { continue }
             if let ending, ending.exists { return }
@@ -283,9 +282,6 @@ class SimTestCase: XCTestCase {
             if ending == nil, button("tab.feed").exists, button("tab.feed").isHittable { return }
             if let next = steps.map({ button($0) }).first(where: isThereAndEnabled) {
                 tap(next, "a first-run step")
-            } else if button("firstRun.anyone").exists {
-                // "Who can follow you?": Anyone is picked already; Continue can take a moment to enable.
-                log("waiting on Who can follow you?")
             }
             Thread.sleep(forTimeInterval: 0.6)
         }

@@ -93,8 +93,8 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
 8. **A friend joins from an invite** (`InvitedFriendJourneyTests.swift`): Noah logs a night and
    adds Sam from his contacts (not on Lore); the invite text has the link with Noah's code and
    Sam's claim token. A fresh install opens `lore://invite/CODE?t=TOKEN`, Sign up carries the code
-   filled in, Sam signs up (18+), the night is claimed and opens at once, before first run's
-   steps. Sam sees it in his feed as a night he
+   filled in, Sam signs up (18+), the night is claimed and opens at once, and closing
+   it ends sign-up. Sam sees it in his feed as a night he
    was at, adds it and finds it in his Nights. Noah opens Lore again: Sam is tagged on the night
    and in Your people. Three launches and two rankings, several minutes: nightly only.
 9. **Explore's panel** (`ExplorePanelJourneyTests.swift`): swipe the night cards sideways, raise the
@@ -111,8 +111,8 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
    The clock is `-LoreNewYearsNow` (the year is 2028, so a run on a real January 1 is the same).
    Nightly, or by name with Run workflow.
 12. **Sign-up's choices** (`SignUpChoicesTests`, with the personas): a night link to a night that isn't
-   there says so in one line and goes on to the steps; "People you approve" with no connection says it
-   isn't saved, stays on the question, and goes on once it is. Nightly, or by name with Run workflow.
+   there says so in one line and goes on to the pages; and with no photo night,
+   "Did you go out last night?", one place, one tap, and the feed with that night on it. Nightly, or by name with Run workflow.
 
 Each journey saves screenshots at its key steps and a `steps.log`.
 

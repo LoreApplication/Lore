@@ -847,6 +847,7 @@ struct ScreenshotHarness: View {
                 FirstRunIntroShot(name: name)
             case let name where FirstRunNameShot.screens.contains(name): FirstRunNameShot(name: name)
             case let name where FirstRunFollowShot.screens.contains(name): FirstRunFollowShot(name: name)
+            case let name where SimpleStartShot.screens.contains(name): SimpleStartShot(name: name)
             case let name where FirstStepsShot.screens.contains(name):
                 // The guide and the unlit pieces (FirstStepsViews.swift).
                 FirstStepsShot(name: name)

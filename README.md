@@ -4,7 +4,7 @@
 
 Lore turns your nights out into a story you can rank, relive and share.
 
-**Log a night, stop by stop.** Dinner, drinks, a show, the late-night slice: add each place you went and Lore lays it out on a timeline. Search real places from Apple Maps as you type, tag the friends who were there, and add photos to each stop.
+**Add a night, stop by stop.** Dinner, drinks, a show, the late-night slice: add each place you went and Lore lays it out on a timeline. Search real places from Apple Maps as you type, tag the friends who were there, and add photos to each stop.
 
 **Rank it, two at a time.** Was last night better than your birthday? No star ratings. Lore asks one question: which was better? Every stop and every night starts as Loved it, It was fine or Not great, then you pick between two and your list sorts itself. Once you've ranked 10, real scores unlock.
 
@@ -12,7 +12,7 @@ Lore turns your nights out into a story you can rank, relive and share.
 
 **Share it.** Turn a night into a torn-paper collage card and send it to the group chat. Follow friends to see their nights in your feed, and like or comment on them. The best recommendations come from people you actually know.
 
-**Your list of places to go.** Save spots to Want to try, and Lore checks them off when you log a night there.
+**Your list of places to go.** Save spots to your own lists, or share them to Lore from Apple Maps or Google Maps.
 
 **Private by design.** Anyone can join Lore, no invite code needed. Your nights are shown to people who follow you and people tagged on them. If you share a night's link, anyone who has it can see a short version of the night. Keep your nights to friends you choose with a private account: new followers need your OK first. Report or block anyone from the menu on their night, profile or comment, and delete your account anytime in Settings.
 

@@ -224,13 +224,16 @@ struct LoreApp: App {
            DeferredInvite().current()?.webURL != url {
             DeferredInvite().clear()
             if let code = Invite.code(from: url) {
-                DeferredInvite().save(InviteLink(code: code, claimToken: Invite.claimToken(from: url), nightId: nil))
+                DeferredInvite().save(InviteLink(code: code, claimToken: Invite.claimToken(from: url), nightId: nil,
+                                                saidThere: InviteLink.saidThere(from: url)))
             }
         }
         // lore://invite/CODE?t=TOKEN: someone added this person to a night. Kept until it is
         // claimed after sign-up or log-in; claimed now if they're already signed in.
         if let token = Invite.claimToken(from: url) {
             PendingClaimStore().save(token)
+            // "I was there", tapped on the web page: kept with the spot, so it isn't asked again.
+            if InviteLink.saidThere(from: url) { SaidThereStore().save(token: token) }
             if auth.isLoggedIn { Task { await auth.claimPendingNight() } }
         }
     }
@@ -242,9 +245,11 @@ struct LoreApp: App {
 /// friend list and error reporting don't run). Not in Release builds.
 ///
 /// - `log-draft`: New night out with a night entered (which saves it as the draft).
-/// - `log-discard`: the same, then the X is tapped, so "Discard this night?" shows.
+/// - `log-discard`: the same, then the X is tapped, so "Finish this night later?" shows.
 /// - `log-reopen`: New night out opened empty, so it puts back the draft the last run saved.
 /// - `log-empty`: no draft on the phone, New night out opened empty.
+/// - `log-empty-dark`: the same empty name field, in Dark mode.
+/// - `log-draft-dark`: New night out with a named night, in Dark mode.
 /// - `log-empty-close`: the app's real tabs (`RootView`, on the feed, with made-up nights), New
 ///   night out opened empty from there, then the X tapped: it closes with no dialog, back to the
 ///   feed.
@@ -426,6 +431,8 @@ struct ScreenshotHarness: View {
     static let tapKeepEditingNotification = Notification.Name("LoreShotTapKeepEditing")
     /// New night out treats it as a tap on "Discard" (only while the dialog is showing).
     static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
+    /// The same, for "Finish later".
+    static let tapFinishLaterNotification = Notification.Name("LoreShotTapFinishLater")
     /// `RootView` treats it as a tap on "+".
     static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
     /// A friend's profile scrolls to "You & …" (`profile-friend-scrolled`).
@@ -840,6 +847,7 @@ struct ScreenshotHarness: View {
                 FirstRunIntroShot(name: name)
             case let name where FirstRunNameShot.screens.contains(name): FirstRunNameShot(name: name)
             case let name where FirstRunFollowShot.screens.contains(name): FirstRunFollowShot(name: name)
+            case let name where SimpleStartShot.screens.contains(name): SimpleStartShot(name: name)
             case let name where FirstStepsShot.screens.contains(name):
                 // The guide and the unlit pieces (FirstStepsViews.swift).
                 FirstStepsShot(name: name)
@@ -1655,6 +1663,8 @@ private struct ActivityShotScreen: View {
 enum OverlapShots {
     static let screens = [
         "overlap-log", "overlap-log-split", "overlap-friend-night", "overlap-friend-night-added",
+        "overlap-join-more-stops", "overlap-join-more-stops-added",
+        "overlap-join-more-stops-dark", "overlap-join-more-stops-added-dark",
         "overlap-private-place", "overlap-shared-simple", "overlap-shared-diverging", "overlap-ranks",
         "overlap-two-groups", "overlap-two-groups-theirs", "overlap-moment", "overlap-card",
         "overlap-morning", "overlap-morning-added",
@@ -1689,7 +1699,7 @@ enum OverlapShots {
 
     static func service() -> FakeOverlapService {
         FakeOverlapService(nights: [OverlapDemo.samsNight, OverlapDemo.kemisNight, OverlapDemo.twoGroups,
-                                    OverlapDemo.diverging, OverlapDemo.together])
+                                    OverlapDemo.diverging, OverlapDemo.together, OverlapDemo.graceNight])
     }
 
     /// The confetti, mid-burst, so a still shows it.
@@ -1741,6 +1751,10 @@ struct OverlapShotScreen: View {
             friendNight(OverlapDemo.samsNight, owner: "Sam")
         case "overlap-friend-night-added":
             friendNight(OverlapDemo.samsNight, owner: "Sam", added: true)
+        case "overlap-join-more-stops":
+            friendNight(OverlapDemo.graceNight, owner: "Grace")
+        case "overlap-join-more-stops-added":
+            friendNight(OverlapDemo.graceNight, owner: "Grace", added: true)
         case "overlap-private-place":
             friendNight(OverlapDemo.kemisNight, owner: "Kemi")
         case "overlap-shared-simple":

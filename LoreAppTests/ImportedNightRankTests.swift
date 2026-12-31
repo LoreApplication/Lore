@@ -407,7 +407,7 @@ final class ImportedNightRankTests: XCTestCase {
         }
         for size in [DynamicTypeSize.large, .accessibility3] {
             try ScreenElements.read(view(open: "Dante"), size: size, height: 3_000) { elements in
-                func take(_ name: String) -> NSObject? {
+                @MainActor func take(_ name: String) -> NSObject? {
                     for e in elements where e.accessibilityLabel == "Your take on \(name)" { return e }
                     return nil
                 }

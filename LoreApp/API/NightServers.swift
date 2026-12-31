@@ -27,6 +27,8 @@ protocol EditNightServer {
     func saveEditedStops(nightId: String, ordered: [SyncStop], removed: Set<String>) async throws
     func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws
     func saveRankedNewStop(_ params: AddStopWithRankParams) async throws
+    /// The night doesn't end at this stop any more: a new one comes after it.
+    func clearStopEnd(stopId: String, nightId: String) async throws
     /// Marks matching open Want to Try rows done, as every other stop insert does.
     func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws
     /// After a night's save was sent again: brings the stops an earlier try left on the server up
@@ -57,6 +59,8 @@ extension EditNightServer {
     func saveEditedStops(nightId: String, ordered: [SyncStop], removed: Set<String>) async throws {
         try await saveEditedStops(nightId: nightId, ordered: ordered)
     }
+    /// Tests' stand-ins that keep no ends.
+    func clearStopEnd(stopId: String, nightId: String) async throws {}
     /// Tests' stand-ins hold no stops from an earlier try.
     func refreshSavedStops(nightId: String, ordered: [SyncStop]) async throws {}
     /// Tests' stand-ins have no other device.

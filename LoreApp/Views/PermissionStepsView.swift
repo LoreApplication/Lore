@@ -1387,7 +1387,7 @@ struct PermissionStepsView: View {
 
     private var laterOrbit: some View {
         PermOrbit(height: 380, cx: 196, cy: 188, rings: bigWeb, me: myName, centerSize: 72, glow: 90,
-                  faces: [], arrived: [], label: "You, at the center of your web. It fills in as you log nights.")
+                  faces: [], arrived: [], label: "You, at the center of your web. It fills in as you add nights.")
     }
 
     private var prime: some View {

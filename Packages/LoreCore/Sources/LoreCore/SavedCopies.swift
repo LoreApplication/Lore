@@ -127,6 +127,38 @@ public final class SavedCopies: @unchecked Sendable {
         queue.sync { _ = try? FileManager.default.removeItem(at: url) }
     }
 
+    /// Moves the copies whose names start with `prefix` to `other`, each into its own account's folder there:
+    /// everyone's, or only `ownerId`'s. True when any went. Done when this returns.
+    @discardableResult
+    public func move(startingWith prefix: String, for ownerId: String? = nil, to other: SavedCopies) -> Bool {
+        let only = ownerId.map(NightOutbox.safeName)
+        if let only, only.isEmpty { return false }
+        flush()
+        return queue.sync {
+            let files = FileManager.default
+            var moved = false
+            for owner in only.map({ [$0] }) ?? (try? files.contentsOfDirectory(atPath: root.path)) ?? [] {
+                let from = root.appendingPathComponent(owner, isDirectory: true)
+                let to = other.root.appendingPathComponent(owner, isDirectory: true)
+                for name in (try? files.contentsOfDirectory(atPath: from.path)) ?? []
+                where name.hasPrefix(prefix) && name.hasSuffix(".json") {
+                    try? Self.makeFolder(to, in: other.root)
+                    if (try? files.moveItem(at: from.appendingPathComponent(name), to: to.appendingPathComponent(name))) != nil {
+                        moved = true
+                    }
+                }
+            }
+            return moved
+        }
+    }
+
+    /// Everything kept for this account goes.
+    public func removeAll(for ownerId: String) {
+        guard let folder = file("", ownerId)?.deletingLastPathComponent() else { return }
+        flush()
+        queue.sync { Self.removeAll(at: folder) }
+    }
+
     /// On `queue`. The lock is held through the write, so `clear` either stops it or removes it.
     private func write(_ data: Data, to url: URL, started: Int) {
         lock.withLock {

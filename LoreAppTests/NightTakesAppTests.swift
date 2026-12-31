@@ -69,7 +69,7 @@ final class NightTakesAppTests: XCTestCase {
         let benTook = NightTakesAnswer.everyone([NightTake(userId: ben, name: "Ben", gut: .loved)])
         var during: Bool?
         var saving: NightTakesModel?
-        let m = model(benTook, add: { _, _, _ in during = await saving?.isIn; return .onNight })
+        let m = model(benTook, add: { _, _, _ in during = saving?.isIn; return .onNight })
         saving = m
         await m.load()
         XCTAssertFalse(m.isIn)
@@ -98,7 +98,7 @@ final class NightTakesAppTests: XCTestCase {
             return found
         }
         let before = try labels(mine: nil)
-        XCTAssertTrue(before.contains("Ben ranked this night. Add your take to see theirs."), "\(before)")
+        XCTAssertTrue(before.contains("Ben ranked this night. Say how it was to see theirs."), "\(before)")
         XCTAssertFalse(before.contains { $0.contains("Smalls") || $0.contains("Loved it") }, "\(before)")
         let after = try labels(mine: .meh)
         XCTAssertTrue(after.contains { $0.contains("Loved it · Smalls") }, "\(after)")

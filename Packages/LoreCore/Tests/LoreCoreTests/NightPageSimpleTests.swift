@@ -123,18 +123,18 @@ final class NightPageSimpleTests: XCTestCase {
 
     func testMenuOnAServerNightWithPhotos() {
         XCTAssertEqual(nightPageMenuItems(onServer: true, photoCount: 6, coversAvailable: true, rerankEnabled: true),
-                       [.addStop, .addPhotos, .setCover, .rerank, .editDetails])
+                       [.editNight, .setCover, .rerank])
         XCTAssertEqual(NightPageMenuItem.allCases.map(\.title),
-                       ["Add a stop", "Add photos", "Set cover", "Re-rank", "Edit details"])
+                       ["Edit night", "Set cover", "Re-rank"])
     }
 
     func testMenuHidesWhatCannotWork() {
         XCTAssertEqual(nightPageMenuItems(onServer: true, photoCount: 0, coversAvailable: true, rerankEnabled: true),
-                       [.addStop, .addPhotos, .rerank, .editDetails], "no photos, no cover to set")
+                       [.editNight, .rerank], "no photos, no cover to set")
         XCTAssertEqual(nightPageMenuItems(onServer: true, photoCount: 3, coversAvailable: false, rerankEnabled: false),
-                       [.addStop, .addPhotos, .editDetails], "covers not on the server yet; re-rank off")
+                       [.editNight], "covers not on the server yet; re-rank off")
         XCTAssertEqual(nightPageMenuItems(onServer: false, photoCount: 0, coversAvailable: true, rerankEnabled: true),
-                       [.addStop, .rerank, .editDetails], "a phone-only night can't take photos")
+                       [.editNight, .rerank], "a phone-only night can still be edited")
     }
 
     // MARK: Comments link

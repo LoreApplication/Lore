@@ -59,7 +59,7 @@ final class InviteLoopTests: XCTestCase {
                                                              preview: resolved, claimToken: token) else {
             return XCTFail("expected a share")
         }
-        XCTAssertTrue(message.hasPrefix("Noah added you to WV Holiday Bar Crawl. 12 photos, and you were there.\nDante → Employees Only\n"),
+        XCTAssertTrue(message.hasPrefix("I put WV Holiday Bar Crawl on Lore. You were there, so it's yours too.\n"),
                       message)
         XCTAssertTrue(message.contains("#from=Noah&title=WV%20Holiday%20Bar%20Crawl"), message)
     }

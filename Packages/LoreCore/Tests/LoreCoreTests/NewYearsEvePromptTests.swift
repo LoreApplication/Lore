@@ -152,7 +152,7 @@ final class NewYearsEvePromptTests: XCTestCase {
 
     func testTheTitleFitsTheDay() {
         let cal = calendar("America/New_York")
-        XCTAssertEqual(NewYearsEvePromptCopy.title(now: at(2027, 1, 1, 9), calendar: cal), "Log your New Year's Eve")
+        XCTAssertEqual(NewYearsEvePromptCopy.title(now: at(2027, 1, 1, 9), calendar: cal), "Add your New Year's Eve")
         for day in 2...7 {
             XCTAssertEqual(NewYearsEvePromptCopy.title(now: at(2027, 1, day, 9), calendar: cal),
                            "What did you do on New Year's?")

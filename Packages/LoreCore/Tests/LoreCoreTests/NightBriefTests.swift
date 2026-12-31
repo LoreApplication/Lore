@@ -28,6 +28,9 @@ final class NightBriefTests: XCTestCase {
     func testWithNoPlacesThereIsNoMap() {
         XCTAssertEqual(night(stops: [unplaced], photos: ["a", "b", "c"]).tiles, [.photo("a"), .photo("b")])
         XCTAssertEqual(night(stops: [unplaced], photos: ["a"]).tiles, [.photo("a")])
+        // Across the whole card nothing sits beside the cover, so the second photo has its turn too.
+        XCTAssertTrue(night(stops: [unplaced], photos: ["a", "b", "c"]).allTurns.contains("b"))
+        XCTAssertFalse(night(stops: [unplaced], photos: ["a", "b", "c"]).turns.contains("b"))
         XCTAssertEqual(night(photos: ["a", "a"]).tiles, [.photo("a")], "the cover never sits beside itself")
     }
 

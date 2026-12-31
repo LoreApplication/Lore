@@ -175,9 +175,18 @@ extension SupabaseAPI {
     /// The end of a stop whose row has just been saved: `add_stop_with_rank` has no input for it. Throws
     /// only what a later try can fix. A server that refuses it doesn't make the stop look unsaved.
     func saveStopEnd(_ left: Int?, stopId: String, nightId: String) async throws {
-        guard let left, stopEndsLive != false, isServerUUID(stopId) else { return }
+        guard let left else { return }
+        try await patchStopEnd(left, stopId: stopId, nightId: nightId)
+    }
+
+    func clearStopEnd(stopId: String, nightId: String) async throws {
+        try await patchStopEnd(NSNull(), stopId: stopId, nightId: nightId)
+    }
+
+    private func patchStopEnd(_ end: Any, stopId: String, nightId: String) async throws {
+        guard stopEndsLive != false, isServerUUID(stopId) else { return }
         do {
-            try await patchStop(stopId, nightId: nightId, [Self.stopEnd: left])
+            try await patchStop(stopId, nightId: nightId, [Self.stopEnd: end])
         } catch let error where Self.isMissingStopEnd(error) {
             stopEndsLive = false
         } catch {

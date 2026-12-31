@@ -14,7 +14,7 @@ struct MorningDebriefView: View {
     /// "The night writes itself": last night drafted from the phone's visits and photos. When
     /// set, the debrief shows the draft instead of a recap.
     var draft: AutoDraftModel? = nil
-    /// "Rank it →" (the flow opens on ranking) or "Log another night" (New night out, empty).
+    /// "Rank it →" (the flow opens on ranking) or "Add another night" (New night out, empty).
     var onOpenDraft: (FlowState) -> Void = { _ in }
     /// The draft came to nothing: the debrief has closed.
     var onNothing: () -> Void = {}
@@ -707,14 +707,14 @@ final class AutoDraftModel: ObservableObject {
     init(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
          now: @escaping () -> Date = Date.init, loggedPlaces: @escaping () async -> [KnownPlace] = { [] },
          corrections: PlaceCorrectionStore? = nil, feedback: DeepvisionFeedbackOutbox? = nil,
-         dismissals: NightDraftDismissalStore = .shared, edits: NightDraftEditStore? = nil) {
+         dismissals: NightDraftDismissalStore? = nil, edits: NightDraftEditStore? = nil) {
         self.nightDate = nightDate
         self.sources = sources
         self.edits = edits
         owner = edits?.userId()
         self.calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
         self.now = now
-        self.dismissals = dismissals
+        self.dismissals = dismissals ?? .shared
         self.loggedPlaces = loggedPlaces
         self.corrections = corrections
         self.feedback = feedback
@@ -741,11 +741,11 @@ final class AutoDraftModel: ObservableObject {
     /// A finished draft, for screenshots and layout tests.
     init(nightDate: String, readyStops: [ReviewStop], sources: NightDraftSources,
          thumbnails: [String: UIImage] = [:], calendar: Calendar = .current,
-         feedback: DeepvisionFeedbackOutbox? = nil, dismissals: NightDraftDismissalStore = .shared) {
+         feedback: DeepvisionFeedbackOutbox? = nil, dismissals: NightDraftDismissalStore? = nil) {
         self.nightDate = nightDate
         self.sources = sources
         self.calendar = calendar
-        self.dismissals = dismissals
+        self.dismissals = dismissals ?? .shared
         edits = nil
         owner = nil
         now = Date.init
@@ -766,7 +766,8 @@ final class AutoDraftModel: ObservableObject {
     /// A night you said wasn't a night out has none, until new photos turn up in its window
     /// (`NightDraftDismissalStore`).
     static func hasMaterial(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
-                            now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) -> Bool {
+                            now: Date = Date(), dismissals: NightDraftDismissalStore? = nil) -> Bool {
+        let dismissals = dismissals ?? .shared
         let calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
         guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
               let photoWindow = NightDraftRules.photoWindow(nightDate: nightDate, calendar: calendar),
@@ -778,7 +779,8 @@ final class AutoDraftModel: ObservableObject {
     /// `hasMaterial`, with the calendar and the photo library read off the main thread: what "Log
     /// last night" and the check on opening Lore use, so neither waits on EventKit or PhotoKit.
     static func hasMaterialAsync(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
-                                 now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) async -> Bool {
+                                 now: Date = Date(), dismissals: NightDraftDismissalStore? = nil) async -> Bool {
+        let dismissals = dismissals ?? .shared
         let calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
         guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
               let photoWindow = NightDraftRules.photoWindow(nightDate: nightDate, calendar: calendar) else { return false }
@@ -1413,12 +1415,11 @@ final class AutoDraftModel: ObservableObject {
         guard !Task.isCancelled, !kept.isEmpty else { return nil }
         var flow = FlowState()
         flow.date = nightDate
-        let typed = singleLineText(title)
-        flow.title = typed.isEmpty ? suggestedTitle : typed
+        let typed = NightName.saved(title)
+        flow.title = typed
         flow.onlyMe = onlyMe
-        // Only the name Lore made up goes if the date is changed. A typed one, and Only me, are the
-        // person's: they stay on any date.
-        flow.filled = typed.isEmpty ? LogNightFill(night: nightDate, title: flow.title) : nil
+        // A typed name stays on any date. Lore no longer fills one in.
+        flow.filled = nil
         for stop in kept {
             let subtype = stop.isPrivatePlace ? PrivatePlace.subtype : nil
             let spot = stop.savedSpot
@@ -1521,6 +1522,13 @@ struct NightDraftEditStore {
     func save(_ edits: NightDraftEdits) {
         guard let data = try? JSONEncoder().encode(edits) else { return }
         defaults.set(data, forKey: Self.key)
+    }
+
+    /// Only me was turned off where the night is logged. The rest stays.
+    func shareAgain(_ date: String) {
+        guard var edits = load(date), edits.onlyMe else { return }
+        edits.onlyMe = false
+        save(edits)
     }
 
     /// The night was logged or put away. No `date`: signed out, whatever night it was.
@@ -1807,7 +1815,7 @@ final class ResumeOnce: @unchecked Sendable {
 /// The morning draft in the debrief: drafting, then the night to check and edit in one place: its name,
 /// its stops ("Change", "Were you here?"), "Add a place", its photos, the permission row when one
 /// would help (`PermissionNudgeRule`) and "Only me". Then "Rank it →" goes straight to ranking, so the
-/// rank is part of the post. "Log another night" is for when last night isn't the one to log. With
+/// rank is part of the post. "Add another night" is for when last night isn't the one to log. With
 /// nothing to offer it says so to `onNothing`, and never asks about the night itself.
 struct NightDraftCard: View {
     @ObservedObject var draft: AutoDraftModel
@@ -1827,8 +1835,8 @@ struct NightDraftCard: View {
     static var privacyNote: String { "Drafted on your phone. Nothing is shared until you post." }
     /// A non-breaking space, so at XL the arrow never wraps onto a line of its own.
     static var rankAction: String { "Rank it\u{00A0}→" }
-    static var anotherAction: String { "Log another night" }
-    /// The gap between "Not a night out" and "Log another night" when they stack at accessibility
+    static var anotherAction: String { "Add another night" }
+    /// The gap between "Not a night out" and "Add another night" when they stack at accessibility
     /// sizes (it was 0, and the two read as one block).
     static var stackedActionSpacing: CGFloat { Theme.spaceMD }
 
@@ -1890,7 +1898,7 @@ struct NightDraftCard: View {
         }
         .padding(.top, Theme.spaceMD)
 
-        NightNameField(title: $draft.title, givenName: draft.eventName, focused: $naming)
+        NightNameField(title: $draft.title, focused: $naming)
             .padding(.top, Theme.spaceSM)
 
         VStack(spacing: Theme.spaceSM) {
@@ -1910,7 +1918,7 @@ struct NightDraftCard: View {
 
         VStack(spacing: Theme.spaceXS) {
             PrimaryButton(title: draft.opening ? "Getting your photos…" : Self.rankAction,
-                          disabled: draft.includedStops.isEmpty || draft.opening) {
+                          disabled: draft.includedStops.isEmpty || draft.opening || !NightName.isNamed(draft.title)) {
                 rank()
             }
             secondaryActions
@@ -1945,8 +1953,8 @@ struct NightDraftCard: View {
     /// The add flow for the draft, on ranking.
     private func rank() {
         guard !draft.opening else { return }
-        // Named by you, or by your own calendar: it's what you'll know the night by in the ranking.
-        guard draft.eventName != nil || NightNameField.isNamed(draft.title) else {
+        // Named by you: it's what you'll know the night by in the ranking.
+        guard NightName.isNamed(draft.title) else {
             FaceliftHaptics.selection()
             naming = true
             return

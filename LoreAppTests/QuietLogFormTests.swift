@@ -64,12 +64,40 @@ final class QuietLogFormTests: XCTestCase {
             let naming = ScreenElements.labels(ScreenElements.elements(in: root))
             XCTAssertTrue(naming.contains("WV Holiday Bar Crawl"), "a name chip: \(naming)")
         }
-        // Nothing picked, the night is saved under the auto name the line shows.
-        XCTAssertEqual(autoTitle(date: "2026-12-12", username: "noah"), "Noah's Saturday night")
-        XCTAssertEqual(NightNameChips.suggestions(autoName: "Noah's Saturday night", date: flow.date,
+        // Nothing picked: no default name is generated, and Rank stays off until one is typed.
+        XCTAssertFalse(NightName.isNamed(flow.title))
+        XCTAssertEqual(NightNameChips.suggestions(autoName: "", date: flow.date,
                                                   areas: flow.stops.map(\.area),
                                                   categories: flow.stops.map(\.category)).first,
-                       "Noah's Saturday night")
+                       "WV Holiday Bar Crawl")
+        try ScreenElements.read(view) { elements in
+            let labels = ScreenElements.labels(elements)
+            XCTAssertTrue(labels.contains(NightName.prompt), "\(labels)")
+            let rank = try XCTUnwrap(ScreenElements.button(LogNightView.rankTitle, in: elements), "\(labels)")
+            XCTAssertTrue(rank.accessibilityTraits.contains(.notEnabled), "Rank waits for a name: \(labels)")
+        }
+    }
+
+    /// Grey, Rank it says what it's waiting for. Ready, it says nothing.
+    func testRankSaysWhyItIsOff() throws {
+        var lookingUp = stops()
+        lookingUp[2].pending = true
+        for (stops, line) in [([], "Add a place first"), (lookingUp, "Finding the place…"), (self.stops(), nil)] {
+            var flow = FlowState()
+            flow.title = "WV Holiday Bar Crawl"   // Without a name it's off too, and the field says why.
+            flow.date = "2026-12-12"
+            flow.stops = stops
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {}))
+                try ScreenElements.read(view, size: size, height: 3_000) { elements in
+                    let labels = ScreenElements.labels(elements)
+                    let rank = try XCTUnwrap(ScreenElements.button("Rank it", in: elements), "\(labels)")
+                    XCTAssertEqual(rank.accessibilityTraits.contains(.notEnabled), line != nil, "\(line ?? "ready") \(size)")
+                    let said = labels.filter { ["Add a place first", "Finding the place…", "Getting your photos…"].contains($0) }
+                    XCTAssertEqual(said, line.map { [$0] } ?? [], "\(size): \(labels)")
+                }
+            }
+        }
     }
 
     /// Noah, Dec 24: it wasn't clear a night can be named. The field and its pencil are there before
@@ -127,6 +155,7 @@ final class QuietLogFormTests: XCTestCase {
     func testABestGuessLeavesRankOn() throws {
         var flow = FlowState()
         flow.date = "2026-12-19"
+        flow.title = "Smalls"
         var smalls = StopDraft(tmpId: "g1", name: "Smalls", category: .club, timeMinutes: 80)
         smalls.bestGuess = true
         flow.stops = [StopDraft(tmpId: "g0", name: "Bar Pisellino", category: .drinks, timeMinutes: 21 * 60 + 10), smalls]

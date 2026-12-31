@@ -83,6 +83,16 @@ public enum RankFunCopy {
 
     public static func rankText(position: Int, estimated: Bool) -> String { "\(estimated ? "~" : "")#\(position)" }
 
+    /// "of 24", after a place's rank as it lands. Nil for the last in its list: "#14 of 14" says it came last.
+    public static func ofTotal(_ p: SpotPlacement) -> String? { p.position < p.total ? "of \(p.total)" : nil }
+
+    /// VoiceOver, as a place lands: "Dante, #3 of 24 in your bars, below Smalls, above Attaboy".
+    public static func landedSpoken(name: String, _ p: SpotPlacement, above: String? = nil, below: String? = nil) -> String {
+        let rank = [(p.estimated ? "about " : "") + "#\(p.position)", ofTotal(p), inYourList(p)].compactMap { $0 }
+        return [displayName(name), rank.joined(separator: " "), above.map { "below \(displayName($0))" },
+                below.map { "above \(displayName($0))" }].compactMap { $0 }.joined(separator: ", ")
+    }
+
     /// "bars", as the Lists tab calls them.
     public static func places(_ c: Category) -> String {
         if let shelf = ListShelfKind.allCases.first(where: { $0.category == c }) { return shelf.plural }
@@ -99,7 +109,7 @@ public enum RankFunCopy {
         (p.total <= 1 ? "first in your " : "in your ") + places(p.category)
     }
 
-    public static let sharpen = "We'll sharpen this as you log more"
+    public static let sharpen = "We'll sharpen this as you add more"
 
     /// In place of the scores card, on the first reveal only.
     public static let firstLogNext = "Your next night gets ranked against this one."

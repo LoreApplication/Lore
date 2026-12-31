@@ -19,7 +19,7 @@ You don't need a code to join, and there's no box to type one in. If you signed 
 Yes. Add every place you went (dinner, drinks, a show, the late-night slice), and set the times. Each stop can have up to 6 photos.
 
 ### 5. How does ranking work?
-No star ratings. For each stop you tap **Loved it**, **Good** or **Meh**. If two of tonight's spots tie, they face off first. Then Lore asks "Which was better?" once for each spot, against one of your other spots, and its rank shows as you go on to the next. When you're done, one page has the night's rank and every spot's. The night's verdict (**Great night**, **Good night** or **Meh**) is filled in from your spots, and you can change it with a tap; a few face-offs then place the night exactly among your nights. The spots take 10 taps at most; when that isn't enough to be sure, Lore estimates the spot ("~#4") and sharpens it as you log more. **Skip** passes on one comparison, **Too tough** puts them side by side, and **Undo** takes back your last pick. Once you've ranked 10 nights, scores out of 10 appear.
+No star ratings. For each stop you tap **Loved it**, **Good** or **Meh**. If two of tonight's spots tie, they face off first. Then Lore asks "Which was better?" once for each spot, against one of your other spots, and its rank shows as you go on to the next. When you're done, one page has the night's rank and every spot's. The night's verdict (**Great night**, **Good night** or **Meh**) is filled in from your spots, and you can change it with a tap; a few face-offs then place the night exactly among your nights. The spots take 10 taps at most; when that isn't enough to be sure, Lore estimates the spot ("~#4") and sharpens it as you add more. **Skip** passes on one comparison, **Too tough** puts them side by side, and **Undo** takes back your last pick. Once you've ranked 10 nights, scores out of 10 appear.
 
 ### 6. What happens with my first night?
 It goes straight onto your list. There's nothing to compare it with yet. Scores stay hidden until you've ranked 10 nights; until then you'll see where each night ranks.
@@ -31,7 +31,7 @@ Yes. On Profile, open your nights, press and hold a night, and choose **Re-rank*
 On the Feed, tap **Find Friends**. Search by username, or use your contacts (**Continue**) to see which of your contacts are already on Lore (numbers are checked on Lore's server and not kept). Tap **Follow**. If their account is private, it says **Requested** until they accept.
 
 ### 9. How do I tag someone?
-After you log a night, tap the faces on "Who was there?" or search for someone. Later, open the night and tap **Who was there?** (or **Anyone else?** once someone is on it), or use Edit night. You can tag people you follow, people you've been out with and contacts who are on Lore. If they can open the night and have notifications on, they'll get a notification, even if they don't follow you. To take someone off, open the same screen, tap their face and save. When someone adds you to a night they share, their followers can see you were there. To take yourself off, open the night and tap **Leave this night**, or go to **Settings → Who can see what → Nights you're on**.
+After you add a night, tap the faces on "Who was there?" or search for someone. Later, open the night and tap **Who was there?** (or **Anyone else?** once someone is on it), or use Edit night. You can tag people you follow, people you've been out with and contacts who are on Lore. If they can open the night and have notifications on, they'll get a notification, even if they don't follow you. To take someone off, open the same screen, tap their face and save. When someone adds you to a night they share, their followers can see you were there. To take yourself off, open the night and tap **Leave this night**, or go to **Settings → Who can see what → Nights you're on**. From version 1.1, when you add photos to a night with nobody on it, your phone also checks whether they have at least two faces in them, only to choose how Lore asks who was there. It doesn't work out who anyone is or tag anyone, and nothing about the faces is kept or sent.
 
 ### 10. Who can see my nights?
 People who follow you and people tagged on the night (if your account is private, only tagged people who follow you). Your night's page says who, under who was there. If you share a night's link, anyone who has it can see a short version of the night (its title, date, stops and who was there). A night set to Only me is shown only to you; switch it in the **•••** on your night, on Edit night, or while logging. Anyone signed in to Lore can see your name, @username, photo, bio and taste tags.
@@ -55,7 +55,9 @@ Go to **Profile → gear (Settings) → Delete account** (the last row, under Lo
 Yes. Open your night, tap **•••**, then **Delete night**. It's permanent. Friends who ranked it keep their own night.
 
 ### 17. What notifications does Lore send?
-When someone follows you, when someone you follow logs a night, when you are tagged in a night, or when someone on a night you were on ranks it, and, from your own iPhone, a reminder the morning after a night out, a photo nudge on an evening you're likely out, and a note a year after a Hall of Fame night. Photo nudges and On this day have their own switches in Settings. Turn everything off in the iPhone Settings app.
+When someone follows you, when you are tagged in a night, or when someone on a night you were on ranks it, and, from your own iPhone, a reminder the morning after a night out and a photo nudge on an evening you're likely out. Photo nudges have their own switch in Settings. Turn everything off in the iPhone Settings app.
+
+From version 1.1, Lore doesn't send a notification for a few other things, but you'll still find them in the app. You'll see friends' new nights in your feed, and photos and other things friends add to your nights in Activity. A year after a night you put in your Hall of Fame, you'll find it in your feed and can open **A year ago tonight** to look back.
 
 ### 18. I forgot my password.
 On the login screen, tap **Forgot password?**, enter your email and tap **Send reset link**. Open the link on your iPhone to choose a new password.
@@ -79,7 +81,7 @@ Email nbutler070@gmail.com, or use **Settings → Send feedback** in the app.
 - **Answers 2, 20 and 21** are true from the update that has them. Until it's out, answer 2 has to say the username can't be changed later. Answer 20 also needs `20261229110000_change_username.sql` applied, and answer 21 the settings in [password-reset.md](password-reset.md).
 - **Delete night and Leave this night** (answers 9 and 16) need `20261215171341_leave_delete_night.sql` on the server. Confirm it is applied before publishing. On the published privacy page, change "Edit your nights" to "Edit or delete your nights".
 - **The live support page** (gh-pages `index.html`) gives the delete path as "open Profile and tap Delete account under Log out". Use 15's path instead.
-- **Answer 17** depends on the push triggers being live (`docs/push-notifications.md`, Status).
+- **Answer 17** depends on the push triggers being live (`docs/push-notifications.md`, Status). From 1.1, it also needs `20261229180000_only_push_when_something_to_do.sql` applied, which stops the push when a friend logs a night and the nightly digest.
 - The Consultant's answers that were wrong:
   - private profiles were described as "connect" / "Add friend"; Lore uses Follow / Requested;
   - sharing was described as "using its web link"; it's an image;

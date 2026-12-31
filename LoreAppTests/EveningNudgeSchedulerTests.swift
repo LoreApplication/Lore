@@ -31,12 +31,12 @@ final class EveningNudgeSchedulerTests: XCTestCase {
         calendar.date(from: DateComponents(year: 2026, month: 12, day: d, hour: h, minute: m))!
     }
 
-    func testLocationNudgeRequestIsGenericAndPointsToTheCamera() throws {
+    func testLocationNudgeRequestIsGenericAndAsksForAPicture() throws {
         let request = EveningNudgeScheduler.makeRequest(trigger: .settledIn, fireDate: local(18, 21, 30),
                                                         nightDate: "2026-12-18", calendar: calendar)
         XCTAssertEqual(request.identifier, "lore.eveningNudge")
-        XCTAssertEqual(request.content.title, "Settled in somewhere good?")
-        XCTAssertTrue(request.content.body.contains("camera"))
+        XCTAssertEqual(request.content.title, "Out somewhere good?")
+        XCTAssertEqual(request.content.body, "Take a picture!")
         XCTAssertEqual(request.content.categoryIdentifier, EveningNudgeScheduler.categoryId)
         XCTAssertEqual(request.content.userInfo["type"] as? String, "evening_nudge")
         XCTAssertEqual(request.content.userInfo["night_date"] as? String, "2026-12-18")
@@ -53,7 +53,7 @@ final class EveningNudgeSchedulerTests: XCTestCase {
         // Dec 18 2026 is a Friday.
         let request = EveningNudgeScheduler.makeRequest(trigger: .usualNight, fireDate: local(18, 22),
                                                         nightDate: "2026-12-18", calendar: calendar)
-        XCTAssertEqual(request.content.title, "Fridays tend to be good to you")
+        XCTAssertEqual(request.content.title, "Friday night out?")
     }
 
     func testTurnOffActionIsOnTheNotificationAndOpensNothing() throws {

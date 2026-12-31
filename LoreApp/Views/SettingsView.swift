@@ -3,7 +3,7 @@ import UIKit
 import LoreCore
 
 /// Profile → gear. A plain grouped list in the order iOS Settings and the big apps use:
-/// Account, Your nights, Display, Privacy, Notifications, Help and about, then Log out and, last,
+/// Account, Nights, Privacy and notifications, Display, Help and about, then Log out and, last,
 /// Delete account. Opened as a sheet, like Profile's other screens.
 struct SettingsView: View {
     /// Your nights, for Add past nights.
@@ -15,7 +15,7 @@ struct SettingsView: View {
     @Binding var isPresented: Bool
     /// Screenshots: open scrolled down so the Privacy section, header first, is on screen.
     var scrollsToPrivacy = false
-    static let displayRowID = "settings-display-row"
+    static let pastNightsRowID = "settings-past-nights-row"
     static let whoCanSeeRowID = "settings-who-can-see-row"
     /// Everyone on your nights, hidden or not (`profilePeople` with nothing hidden), so
     /// Hidden from your people can name them.
@@ -24,8 +24,6 @@ struct SettingsView: View {
     @ObservedObject private var push = PushManager.shared
     /// The Photo nudges switch (`PhotoNudgePreference`), on unless turned off.
     @AppStorage(PhotoNudgePreference.key) private var photoNudgesOn = true
-    /// The On this day switch (`OnThisDayPreference`), on unless turned off.
-    @AppStorage(OnThisDayPreference.key) private var onThisDayOn = true
     @AppStorage(AppearancePreference.storageKey)
     private var appearanceRaw = AppearancePreference.defaultValue.rawValue
     @Environment(\.openURL) private var openURL
@@ -45,8 +43,6 @@ struct SettingsView: View {
     private var email: String? { logIn?.email }
     @State private var showEdit = false
     @State private var showPastNights = false
-    /// Maps import: Google Maps saves into Want to try (MapsImportViews.swift).
-    @State private var showMapsImport = false
     @State private var showWhoCanSee = false
     @State private var showDeleteAccount = false
     @State private var confirmLogOut = false
@@ -65,13 +61,10 @@ struct SettingsView: View {
                 List {
                     accountSection
                     nightsSection
-                    mapsSection
-                    displaySection
                     privacySection
-                    notificationsSection
+                    displaySection
                     helpSection
-                    logOutSection
-                    deleteSection
+                    leaveSection
                 }
                 .listStyle(.insetGrouped)
                 .scrollContentBackground(.hidden)
@@ -87,7 +80,7 @@ struct SettingsView: View {
                     if typeSize.isAccessibilitySize {
                         proxy.scrollTo(Self.whoCanSeeRowID, anchor: .bottom)
                     } else {
-                        proxy.scrollTo(Self.displayRowID, anchor: .top)
+                        proxy.scrollTo(Self.pastNightsRowID, anchor: .top)
                     }
                 }
             }
@@ -129,9 +122,6 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showPastNights) {
             ImportNightsView(model: model, auth: auth, isPresented: $showPastNights)
-        }
-        .sheet(isPresented: $showMapsImport) {
-            MapsImportSheet(knownSpots: Array(model.db.items.values), isPresented: $showMapsImport)
         }
         .sheet(isPresented: $showDeleteAccount) {
             DeleteAccountView(auth: auth, isPresented: $showDeleteAccount, closeSheets: {
@@ -218,22 +208,11 @@ struct SettingsView: View {
     private var nightsSection: some View {
         Section {
             navRow("Add past nights", icon: "clock.arrow.circlepath") { showPastNights = true }
+                .id(Self.pastNightsRowID)
         } header: {
-            header("Your nights")
+            header("Nights")
         } footer: {
             footer("Get suggestions from your calendar and photos. Nothing is added until you keep a night.")
-        }
-        .listRowBackground(Theme.surface)
-    }
-
-    /// Maps import, for later: the Want to try card says "You can import later in Settings".
-    private var mapsSection: some View {
-        Section {
-            navRow(MapsImportCopy.settingsRow, icon: "map") { showMapsImport = true }
-        } header: {
-            header("Want to try")
-        } footer: {
-            footer("Bring your Google Maps saves, or a place shared from Maps. Your download is read on your phone and never uploaded.")
         }
         .listRowBackground(Theme.surface)
     }
@@ -248,16 +227,16 @@ struct SettingsView: View {
                 rowLabel("Appearance", icon: "circle.lefthalf.filled")
             }
             .pickerStyle(.menu)
-            .id(Self.displayRowID)
         } header: {
             header("Display")
         }
         .listRowBackground(Theme.surface)
     }
 
-    /// One row: everything about who sees what, and what changes it, is on its page.
+    /// Everything about who sees what, and what changes it, is on its page. Then notifications.
     private var privacySection: some View {
-        Section {
+        let state = notificationState
+        return Section {
             Button { showWhoCanSee = true } label: {
                 HStack {
                     rowLabel(WhoCanSeeCopy.title, icon: "eye")
@@ -270,15 +249,6 @@ struct SettingsView: View {
             .accessibilityValue(privacy.incomingCount == 0 ? ""
                 : countWord(privacy.incomingCount, "follow request") + " waiting")
             .id(Self.whoCanSeeRowID)
-        } header: {
-            header("Privacy")
-        }
-        .listRowBackground(Theme.surface)
-    }
-
-    private var notificationsSection: some View {
-        let state = notificationState
-        return Section {
             Button(action: notificationsTapped) {
                 HStack {
                     // Label over value at the accessibility sizes, so neither is cut short.
@@ -297,10 +267,9 @@ struct SettingsView: View {
             .accessibilityHint(state.opensSystemSettings ? "Opens Lore in the Settings app" : "")
             if state == .on {
                 photoNudgesToggle
-                onThisDayToggle
             }
         } header: {
-            header("Notifications")
+            header("Privacy and notifications")
         } footer: {
             footer(notificationsSectionFooter(state))
         }
@@ -322,20 +291,14 @@ struct SettingsView: View {
         .listRowBackground(Theme.surface)
     }
 
-    private var logOutSection: some View {
+    /// Delete account is last and quiet. It only opens the two-step sheet; nothing is deleted from here.
+    private var leaveSection: some View {
         Section {
             Button(action: { confirmLogOut = true }) {
                 Text("Log out")
                     .foregroundColor(Theme.accent)
                     .frame(maxWidth: .infinity)
             }
-        }
-        .listRowBackground(Theme.surface)
-    }
-
-    /// Last and quiet. It only opens the two-step sheet; nothing is deleted from here.
-    private var deleteSection: some View {
-        Section {
             Button(role: .destructive, action: { showDeleteAccount = true }) {
                 Text("Delete account")
                     // Not `.red`: 3.4:1 on this row in light mode. `danger` is 5.1:1 (dark is unchanged).
@@ -343,7 +306,7 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity)
             }
         } footer: {
-            footer("Opens a two-step check. Nothing is deleted until you confirm.")
+            footer("Delete account opens a two-step check. Nothing is deleted until you confirm.")
         }
         .listRowBackground(Theme.surface)
     }
@@ -378,36 +341,6 @@ struct SettingsView: View {
             } else {
                 Toggle(isOn: isOn) {
                     rowLabel(title, icon: "camera")
-                }
-            }
-        }
-        .tint(Theme.accent)
-    }
-
-    /// On this day: one note a year after a Hall of Fame night (`OnThisDayScheduler`).
-    @ViewBuilder
-    private var onThisDayToggle: some View {
-        let title = OnThisDay.settingsTitle
-        let isOn = Binding(get: { onThisDayOn }, set: { on in
-            if on {
-                OnThisDayPreference.set(true)
-                Task { await OnThisDayScheduler.refresh() }
-            } else {
-                OnThisDayScheduler.turnOff()
-            }
-            onThisDayOn = on
-        })
-        Group {
-            if SettingsView.toggleStacks(at: typeSize) {
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    rowLabel(title, icon: "sparkles")
-                        .accessibilityHidden(true)
-                    Toggle(title, isOn: isOn)
-                        .labelsHidden()
-                }
-            } else {
-                Toggle(isOn: isOn) {
-                    rowLabel(title, icon: "sparkles")
                 }
             }
         }
@@ -465,7 +398,7 @@ struct SettingsView: View {
     /// The section's footer: with notifications on, what Photo nudges and On this day do too.
     private func notificationsSectionFooter(_ state: NotificationRowState) -> String {
         guard state == .on else { return notificationsFooter(state) }
-        return [notificationsFooter(state), EveningNudgeCopy.settingsFooter, OnThisDay.settingsFooter]
+        return [notificationsFooter(state), EveningNudgeCopy.settingsFooter]
             .joined(separator: "\n\n")
     }
 

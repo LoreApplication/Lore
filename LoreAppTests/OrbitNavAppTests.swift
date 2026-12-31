@@ -6,7 +6,7 @@ import LoreCore
 
 /// The Orbit bottom nav in the app (TabBarView, LoreApp/Facelift/OrbitNavBar.swift): its planets
 /// and which one is filled in, what VoiceOver finds (labels, identifiers, the selected trait), that
-/// the sun opens Log a night and a planet selects its tab, 44 pt targets at large text sizes, and
+/// the sun opens Add a night and a planet selects its tab, 44 pt targets at large text sizes, and
 /// the Feed's wordmark title. The layout and motion numbers are tested in LoreCore
 /// (OrbitNavTests). Offline: nothing here reaches Supabase.
 @MainActor
@@ -59,7 +59,7 @@ final class OrbitNavAppTests: XCTestCase {
         }
         try ScreenElements.read(bar, height: 852) { elements in
             let expected = [("Feed", "tab.feed"), ("Explore", "tab.explore"), ("Lists", "tab.lists"),
-                            ("Profile", "tab.profile"), ("Log a night", "tab.add")]
+                            ("Profile", "tab.profile"), ("Add a night", "tab.add")]
             for (label, id) in expected {
                 let button = try XCTUnwrap(ScreenElements.button(label, in: elements),
                                            "no \(label) button in \(ScreenElements.labels(elements))")
@@ -82,9 +82,9 @@ final class OrbitNavAppTests: XCTestCase {
         }
         try ScreenElements.read(bar, height: 852) { elements in
             let order = ScreenElements.labels(elements).filter {
-                ["Feed", "Explore", "Log a night", "Lists", "Profile"].contains($0)
+                ["Feed", "Explore", "Add a night", "Lists", "Profile"].contains($0)
             }
-            XCTAssertEqual(order, ["Feed", "Explore", "Log a night", "Lists", "Profile"])
+            XCTAssertEqual(order, ["Feed", "Explore", "Add a night", "Lists", "Profile"])
         }
     }
 
@@ -98,7 +98,7 @@ final class OrbitNavAppTests: XCTestCase {
             TabBarView(tab: .feed, onTab: { tapped.append($0) }, onAdd: { added += 1 })
         }
         try ScreenElements.read(bar, height: 852) { elements in
-            let sun = try XCTUnwrap(ScreenElements.button("Log a night", in: elements))
+            let sun = try XCTUnwrap(ScreenElements.button("Add a night", in: elements))
             XCTAssertTrue(sun.accessibilityActivate())
             RunLoop.main.run(until: Date().addingTimeInterval(0.2))
             XCTAssertEqual(added, 1)
@@ -140,7 +140,7 @@ final class OrbitNavAppTests: XCTestCase {
         }
         for size in [DynamicTypeSize.large, .xxxLarge, .accessibility5] {
             try ScreenElements.read(bar, size: size, height: 852) { elements in
-                for label in ["Feed", "Explore", "Lists", "Profile", "Log a night"] {
+                for label in ["Feed", "Explore", "Lists", "Profile", "Add a night"] {
                     let element = try XCTUnwrap(ScreenElements.button(label, in: elements), "\(label) \(size)")
                     let frame = element.accessibilityFrame
                     XCTAssertGreaterThanOrEqual(frame.width, 43.5, "\(label) \(size): \(frame)")

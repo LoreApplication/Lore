@@ -269,6 +269,12 @@ struct ProfileView: View {
             if foundNightsWaiting > 0, let onAddPastNights {
                 FoundNightsRow(count: foundNightsWaiting, action: onAddPastNights)
             }
+            // The New Year's Eve 2026 badge, once that night is logged. The other badges aren't on this page.
+            if hasNewYearsBadge {
+                ProfileBadgesRow(badges: [], newYears: true)
+                    .padding(.horizontal, -Theme.spaceLG)
+                    .tabSkyScrim()
+            }
             // Year in review (and its longest-streak tile) once earned. Its only way in was the
             // Stats tab's card, which the v2 profile doesn't have, so it couldn't be opened at all.
             if unlocks.yearInReview,
@@ -319,6 +325,18 @@ struct ProfileView: View {
     /// Your nights, for the line under your name and the Places unlock.
     private var nightTotal: Int { fixture?.nightCount ?? ranked.count }
 
+    /// The New Year's Eve 2026 badge, from the nights on this phone.
+    private var hasNewYearsBadge: Bool {
+        fixture == nil && Self.earnsNewYearsBadge(model.db.evenings.values, calendar: .current)
+    }
+
+    static func earnsNewYearsBadge<C: Collection>(_ evenings: C, calendar: Calendar,
+                                                  defaults: UserDefaults = .standard) -> Bool where C.Element == Evening {
+        let near = evenings.filter { NewYearsBadge.mayBe($0.date) }
+        guard !near.isEmpty else { return false }
+        return NewYearsBadge.isEarned(nightDates: LastNightReminderScheduler.loggedNightDates(
+            near, calendar: calendar, defaults: defaults))
+    }
 
     /// Each night's photo URLs with its cover first (`NightCover`): the chosen photo, else the
     /// starred stop's first photo, else the first photo.

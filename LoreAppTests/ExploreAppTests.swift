@@ -142,7 +142,7 @@ final class ExploreAppTests: XCTestCase {
         let activity = ActivityModel()
         let event = like("like:1")
         activity.fetch = { [weak activity] _ in
-            await activity?.reset()
+            activity?.reset()
             return ActivityPage(events: [event])
         }
         await activity.refresh()

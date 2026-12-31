@@ -173,7 +173,7 @@ struct RouteAddStopButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label(NightPageMenuItem.addStop.title, systemImage: NightPageMenuItem.addStop.systemImage)
+            Label("Add a stop", systemImage: "plus")
                 .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.textSecondary)
                 .minTapTarget(alignment: .leading)
         }

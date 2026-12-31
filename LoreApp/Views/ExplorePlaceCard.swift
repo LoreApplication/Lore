@@ -3,7 +3,7 @@ import MapKit
 import LoreCore
 
 /// The open place's card in Explore's sheet, under its name: its picture, what it is, and the same
-/// bookmark its card on the feed has. Drawn like the open night's card.
+/// bookmark its card on the feed has: it asks which list. Drawn like the open night's card.
 struct ExplorePlaceCard: View {
     let open: ExploreOpenPlace
     let saved: Bool
@@ -48,7 +48,7 @@ struct ExplorePlaceCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button {
-                FaceliftHaptics.answer(adds: !saved)
+                FaceliftHaptics.play(.open)
                 onSave()
             } label: {
                 Image(systemName: saved ? "bookmark.fill" : "bookmark")

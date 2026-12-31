@@ -196,7 +196,7 @@ final class FaceliftApplyAppTests: XCTestCase {
         let plain = XLLayoutProbe.fittingSize(FeedPostCard(post: .constant(base)), width: width, size: .large)
         let photo = XLLayoutProbe.fittingSize(FeedPostCard(post: .constant(covered)), width: width, size: .large)
         // No date, so no sky to leave room for either.
-        XCTAssertEqual(photo.height - plain.height, CGFloat(NightBriefLayout.photoHeight), accuracy: 1)
+        XCTAssertEqual(photo.height - plain.height, CGFloat(NightBriefLayout.bigPhotoHeight), accuracy: 1)
         XCTAssertLessThanOrEqual(photo.width, width + 1)
     }
 }

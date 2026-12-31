@@ -112,4 +112,14 @@ public enum FeedPaging {
         let age = now.timeIntervalSince(loadedAt)
         return age < 0 || age >= freshFor || ownNightsThen != ownNightsNow
     }
+
+    /// The most pages one refresh reads.
+    public static let refreshPages = 6
+
+    /// Whether a refresh reads another page before it changes the screen: until it has as many nights
+    /// as were shown, or the end again if the feed had been read to it. A first load shows page one.
+    public static func refreshGoesOn(shown: Int, loaded: Int, hadEnded: Bool, hasMore: Bool, pages: Int) -> Bool {
+        guard shown > 0, hasMore, pages < refreshPages else { return false }
+        return hadEnded || loaded < shown
+    }
 }

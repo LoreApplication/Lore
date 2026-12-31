@@ -35,15 +35,18 @@ struct RankStepView: View {
     @ObservedObject var model: AppModel
     /// Shows a close button. Nothing is saved until ranking finishes, so closing loses nothing.
     var onClose: (() -> Void)? = nil
+    /// Back to the night's page, on the first question of a new night. Undo is there after an answer.
+    var onBack: (() -> Void)? = nil
     /// Made by the add flow (which keeps it) only once the library has loaded, so the night is
     /// ranked against every night you have (`AppModel.newNightRankSession`).
     @ObservedObject private var session: RankSession
 
     init(flow: Binding<FlowState>, session: RankSession, model: AppModel,
-         onClose: (() -> Void)? = nil) {
+         onClose: (() -> Void)? = nil, onBack: (() -> Void)? = nil) {
         _flow = flow
         self.model = model
         self.onClose = onClose
+        self.onBack = onBack
         _session = ObservedObject(wrappedValue: session)
     }
 
@@ -53,7 +56,8 @@ struct RankStepView: View {
     var body: some View {
         Group {
             if session.ranker != nil {
-                RankFunFlowView(session: session, onClose: session.canLeave ? onClose : nil, guesses: guesses,
+                RankFunFlowView(session: session, onClose: session.canLeave ? onClose : nil,
+                                onBack: session.canLeave ? onBack : nil, guesses: guesses,
                                 onChangePlace: { venueId, place in changePlace(venueId, to: place) })
             } else {
                 // A suggested past night (#231): one take for the night, on the bucket-then-compare UI.
@@ -128,6 +132,7 @@ struct RankStepView: View {
         // The session ranks a copy of model.db; a library load waits until this closes.
         .onAppear {
             model.rankingSessionStarted()
+            session.giveKnownTake()
             // Encoded while the night is ranked, so saving it at the end has only bytes to write.
             UploadJPEGs.warm(uploadPhotos)
         }
@@ -858,6 +863,9 @@ struct RevealStepView: View {
                     ForEach(Array(result.spots.enumerated()), id: \.element.id) { i, spot in
                         spotRow(spot).modifier(comesIn(i + 1))
                     }
+                    if result.nightOnly {
+                        InvitedNightStops(stops: result.stops.map { ($0.name, nil) }).modifier(comesIn(1))
+                    }
                     after.modifier(comesIn(result.spots.count + 1))
                 }
                 .padding(.horizontal, Self.edge).padding(.top, 14)
@@ -920,6 +928,12 @@ struct RevealStepView: View {
             Color.clear.overlay {
                 if let photo = result.photos.first?.image {
                     Image(uiImage: photo).resizable().scaledToFill()
+                } else if let url = result.coverURL.flatMap(URL.init(string:)) {
+                    CachedImage(url: url) { phase in
+                        if let image = phase.image { image.resizable().scaledToFill() } else {
+                            LNSkyArt(seed: result.title + result.date, category: nil, stopCount: result.stopCount)
+                        }
+                    }
                 } else {
                     LNSkyArt(seed: result.title + result.date, category: nil, stopCount: result.stopCount)
                 }

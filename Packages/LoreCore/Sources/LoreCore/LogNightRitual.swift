@@ -116,13 +116,15 @@ public enum NightRibbonText {
 // MARK: - The name: chips, with the auto name as the default
 
 public enum NightNameChips {
-    /// The chips under the night's name. The auto name ("Noah's Saturday night") comes first and
-    /// is the default, so nothing needs typing. Then a calendar event's title, then names from the
-    /// date, the neighborhood and the stops: December + West Village + 2 or more bars is
-    /// "WV Holiday Bar Crawl" and "West Village crawl".
+    /// The chips under the night's name. A calendar event's title comes first when there is one,
+    /// then names from the date, the neighborhood and the stops: December + West Village + 2 or
+    /// more bars is "WV Holiday Bar Crawl" and "West Village crawl". `autoName` is kept so older
+    /// callers still compile; a blank one is left out, and Lore no longer invents a default name.
     public static func suggestions(autoName: String, date: String, areas: [String?], categories: [Category],
                                    eventTitle: String? = nil, limit: Int = 4) -> [String] {
-        var out: [String] = [autoName]
+        var out: [String] = []
+        let auto = autoName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !auto.isEmpty { out.append(auto) }
         if let t = eventTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty { out.append(t) }
         let area = mainArea(areas)
         let bars = categories.filter { $0 == .drinks || $0 == .club }.count
@@ -195,7 +197,14 @@ public enum BestGuess {
     /// Rank is on once there's a stop and nothing is still being looked up. A best guess never
     /// blocks it: changing it is optional, and rating the stop confirms it.
     public static func canRank(_ stops: [LogStopState], photosLoading: Bool) -> Bool {
-        !stops.isEmpty && !photosLoading && !stops.contains { $0.lookingUp }
+        rankWaitsFor(stops, photosLoading: photosLoading) == nil
+    }
+
+    /// The line under "Rank it" while it's off: what it waits for. Nil once it's on.
+    public static func rankWaitsFor(_ stops: [LogStopState], photosLoading: Bool) -> String? {
+        if stops.isEmpty { return "Add a place first" }
+        if stops.contains(where: \.lookingUp) { return "Finding the place…" }
+        return photosLoading ? "Getting your photos…" : nil
     }
 
     /// The places "Where were you?" offers on a gut card: the ones of the guess's own kind first, then

@@ -41,6 +41,8 @@ struct LoginView: View {
     @State private var appleNonce: String?
     /// Apple gives the name only the first time: kept until they're in, as the App Clip does.
     private let appleName = ClipAppleName()
+    /// Apple's tap is making the account, so nothing asks about one they may have.
+    @State private var appleAtOnce = false
     /// Left that sign-up to log in: the account they have was made with an email.
     @State private var leftApple = false
     @Environment(\.colorScheme) private var scheme
@@ -90,6 +92,14 @@ struct LoginView: View {
     var body: some View {
         ScrollViewReader { proxy in
             screen
+                // Over the name page too, where the account can be made.
+                .overlay {
+                    if let dialog = ageGate.dialog {
+                        AgeGateDialogView(dialog: dialog, onChoose: ageGate.choose)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(Facelift.Motion.quick, value: ageGate.dialog)
                 // At the largest text sizes the message can land below the screen, so a failed
                 // try looked like nothing had happened.
                 .onChange(of: error) { _, message in
@@ -114,15 +124,26 @@ struct LoginView: View {
         if showsName {
             FirstRunNameView(name: $firstName, model: handleModel, photo: signUpPhoto,
                              invited: holdsNight ? auth.pendingInviteNight : nil,
-                             asksAboutAccount: appleSignUp != nil,
-                             onContinue: { username = handleModel.handle; nameDone = true },
+                             asksAboutAccount: appleSignUp != nil && !appleAtOnce,
+                             account: LaunchFlags.simpleSignUp ? accountOnNamePage : nil,
+                             onContinue: {
+                                 username = handleModel.handle
+                                 // Signed in with Apple already: that's everything.
+                                 if LaunchFlags.simpleSignUp, appleSignUp != nil { submit() } else { nameDone = true }
+                             },
                              onLogIn: switchForm)
                 .onAppear { applyPendingInvite(appeared: true); applySignUpNotice() }
                 .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }
                 .onChange(of: auth.pendingInviteNight) { _, _ in applyPendingInvite() }
+                .onChange(of: auth.signUpNotice) { _, _ in applySignUpNotice() }
         } else {
             form
         }
+    }
+
+    private var accountOnNamePage: FirstRunAccount {
+        FirstRunAccount(appleButton: AnyView(appleButton(height: 58)), isBusy: loading, problem: error,
+                        onEmail: { error = nil; username = handleModel.handle; nameDone = true })
     }
 
     private var form: some View {
@@ -234,7 +255,7 @@ struct LoginView: View {
                     .id(Self.answerID)
 
                     Group {
-                        if appleSignUp == nil { appleButton }
+                        if appleSignUp == nil { appleButton(height: 50).padding(.top, Theme.spaceMD) }
 
                         if mode == .signUp {
                             // App Review guideline 1.2: people agree to the terms (no tolerance for
@@ -287,31 +308,25 @@ struct LoginView: View {
             }
             #endif
         }
-        .overlay {
-            if let dialog = ageGate.dialog {
-                AgeGateDialogView(dialog: dialog, onChoose: ageGate.choose)
-                    .transition(.opacity)
-            }
-        }
-        .animation(Facelift.Motion.quick, value: ageGate.dialog)
     }
 
     /// Apple's own button, as in the App Clip. The same one on both forms: Apple knows whether the
     /// person is new here, and Lore finds out after.
-    private var appleButton: some View {
+    private func appleButton(height: CGFloat) -> some View {
         SignInWithAppleButton(.continue) { appleNonce = AppleSignIn.prepare($0) } onCompletion: { finishApple($0) }
             .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
             // The style is only read when the button is made.
             .id(scheme)
-            .frame(height: 50)
+            .frame(height: height)
             .clipShape(Capsule())
             .disabled(loading)
-            .padding(.top, Theme.spaceMD)
     }
 
     private func finishApple(_ result: Result<ASAuthorization, Error>) {
         guard !loading else { return }
         error = nil
+        // On the name page, the username there is the one picked.
+        if LaunchFlags.simpleSignUp, showsName { username = handleModel.state.canContinue ? handleModel.handle : "" }
         switch AppleSignIn.read(result) {
         case .cancelled:
             return
@@ -341,7 +356,11 @@ struct LoginView: View {
                                                     hasHadAccount: AccountOnThisPhone().hasHadAccount)
         show(.signUp)
         appleSignUp = held
-        if ready { submit(); return }
+        if ready {
+            appleAtOnce = LaunchFlags.simpleSignUp
+            submit()
+            return
+        }
         if firstName.isEmpty, let givenName, !givenName.isEmpty {
             firstName = String(givenName.prefix(40))
             handleModel.nameChanged(firstName)
@@ -421,6 +440,7 @@ struct LoginView: View {
                 guard gate.passed else {
                     error = gate.message
                     loading = false
+                    appleAtOnce = false
                     inviteWaits = false
                     return
                 }
@@ -452,6 +472,7 @@ struct LoginView: View {
             }
             if error == nil { appleName.forget() }
             loading = false
+            appleAtOnce = false
             if inviteWaits {
                 inviteWaits = false
                 if error != nil { applyPendingInvite() }

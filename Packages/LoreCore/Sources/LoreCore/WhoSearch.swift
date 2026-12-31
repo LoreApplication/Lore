@@ -329,12 +329,22 @@ public func inviteSenderFirstName(_ displayName: String?) -> String {
     whoSpaced(displayName ?? "").split(separator: " ").first.map(String.init) ?? "A friend"
 }
 
-/// Whether a night's title is the one Lore made up when none was typed ("Noah's Friday night",
-/// `autoTitle`). The text then says "a night" instead of repeating it.
+/// Whether a night's title is one Lore used to make up when none was typed ("Noah's Friday night").
+/// New nights are named by the person; this still recognizes names already stored. The text then
+/// says "a night" instead of repeating it.
 public func isAutoNightTitle(_ title: String) -> Bool {
     let t = whoSpaced(title)
     let pattern = #"^(?:.+'s?|Your) (?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|night) night$"#
     return t.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+}
+
+/// What a text calls a night: its title, "Friday night" for one Lore made up ("Noah's Friday night"),
+/// "a night" with none.
+public func invitedNightName(_ title: String) -> String {
+    let t = whoSpaced(title)
+    guard isAutoNightTitle(t) else { return t.isEmpty ? "a night" : t }
+    let day = t.split(separator: " ").suffix(2).joined(separator: " ")
+    return day.lowercased() == "night night" ? "a night" : day
 }
 
 /// The text someone gets when you add them to a night: the night first, never a favor (Noah, Dec 29 2026):
@@ -349,9 +359,22 @@ public func isAutoNightTitle(_ title: String) -> Bool {
 ///   nothing is promised.
 ///
 /// It never says they're in the photos. With no display name it's signed "A friend".
+///
+/// With `oneButton` (`LaunchFlags.inviteIsTheNight`) it is one line in your own words, and the link:
+///
+///     I put WV Holiday Bar Crawl on Lore. You were there, so it's yours too.
+///     <link>
+///
+/// A title Lore made up reads "Friday night", and none (Only me, or not known) "a night". Without a spot
+/// it doesn't say the night is theirs.
 public func nightInviteMessage(senderName: String?, nightTitle: String, photos: Int? = nil, route: String? = nil,
-                               link: String, holdsSpot: Bool) -> String {
+                               link: String, holdsSpot: Bool,
+                               oneButton: Bool = LaunchFlags.inviteIsTheNight) -> String {
     let title = whoSpaced(nightTitle)
+    if oneButton {
+        return "I put \(invitedNightName(title)) on Lore. " + (holdsSpot ? "You were there, so it's yours too." : "You were there.")
+            + "\n" + link
+    }
     let named = !title.isEmpty && !isAutoNightTitle(title)
     let count = photos.flatMap { $0 > 0 ? "\($0) photo\($0 == 1 ? "" : "s")" : nil }
     var night = "\(inviteSenderFirstName(senderName)) added you to "

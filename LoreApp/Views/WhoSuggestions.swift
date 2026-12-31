@@ -478,7 +478,7 @@ struct WhoSuggestionsView: View {
 
     // MARK: Pieces
 
-    /// .lgtop: the back circle, "log a night" in mono, and a spacer the circle's width.
+    /// .lgtop: the back circle, "add a night" in mono, and a spacer the circle's width.
     private var topBar: some View {
         HStack {
             if let onBack {
@@ -494,7 +494,7 @@ struct WhoSuggestionsView: View {
                 Color.clear.frame(width: 44, height: 44)
             }
             Spacer()
-            Text("log a night").font(Facelift.Fonts.mono(12.5, relativeTo: .caption))
+            Text("add a night").font(Facelift.Fonts.mono(12.5, relativeTo: .caption))
                 .foregroundColor(Facelift.Colors.textSecondary)
                 .accessibilityHidden(true)
             Spacer()

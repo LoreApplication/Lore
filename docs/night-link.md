@@ -118,14 +118,22 @@ Build `night` from a fresh read of the night and its tags, as `LinkedNight.share
 https://loreapplication.github.io/Lore/invite.html?code=<invite code>&t=<claim token>#from=<first name>&title=<title>&when=<YYYY-MM-DD>&stop=<name>&stop=<name>
 ```
 
-- Built by `Invite.link(code:claimToken:preview:senderName:)` and `InviteNightPreview` in `Packages/LoreCore/Sources/LoreCore/InviteNightPreview.swift`. The text is `nightInviteMessage(senderName:preview:link:holdsSpot:)`, three lines at most: "Noah added you to WV Holiday Bar Crawl. 12 photos, and you were there.", the route, "Your spot is saved: …". The photo count is yours that have reached the server, and only when the link holds their spot; with none it reads "…, a night you were at."
+- Built by `Invite.link(code:claimToken:preview:senderName:)` and `InviteNightPreview` in `Packages/LoreCore/Sources/LoreCore/InviteNightPreview.swift`. The text is `nightInviteMessage(senderName:preview:link:holdsSpot:)`, one line and the link: "I put WV Holiday Bar Crawl on Lore. You were there, so it's yours too." A title Lore made up reads "Friday night"; an Only me night, or one it can't check, "a night". Without a spot it stops at "You were there."
 - `t` is 32 hex characters. The page passes it on: "Open in Lore" is `lore://invite/<code>?t=<token>`, and the app keeps it until sign-up or log-in, then claims the night.
 - With no `t` there is no `#` part: the page only shows a night when the link holds the person's spot on it.
 - Values are encoded as on a night link. Stops are names only (no `~` pieces), at most 6.
 
 Privacy rules, on top of the night link's:
 
-1. **Only a night known to be public shows anything.** The app reads the night's privacy from the server just before the text goes out. Private, or not known: the text says "a night you were at" and the link carries `from` alone.
+1. **Only a night known to be public shows anything.** The app reads the night's privacy from the server just before the text goes out. Private, or not known: the text says "a night" and the link carries `from` alone.
 2. **Only places on the map are named.** A stop shows only when it has a map spot. A name typed by hand that never matched a place, and someone's place (a house party), never show. No times, coordinates or areas.
 3. **The sender is the only person named**, by first name (the same rules as `with`). Nobody else on the night is named, in the text or the link, so nobody learns who else was there.
 4. **Nothing new is collected.** The preview is built on the phone from the night as saved, and stays after the `#`, which browsers never send to a server.
+
+### "I was there" (1.1, `LaunchFlags.inviteIsTheNight`)
+
+- The invite page for 1.1 is `docs/web/invite-1.1.html` (not published; its first lines say what differs and when to publish it). Its one button on a personal link is "I was there". It adds `&was=1` to the invite it copies and to "Open in Lore", so Lore goes on to "How was the night?" and never asks twice (`InviteLink.saidThere`, `SaidThereStore`).
+- `was=1` only skips a question. It counts only next to a claim token, and the server still decides who is on the night. 1.0.1 and 1.0.2 ignore it.
+- In the app, a link to a night you're on opens `InvitedNightView`: everyone, every photo you may see, one button. Then one tap for the whole night, at most one face-off, and your card. Its places are saved without a rank; "Rank each place" on the night's page ranks them later (`RankPlacesRow`).
+- With a night of your own that date, your stops stay and theirs are added, as before (`AddToMyNightView`).
+- Someone who isn't on the night has no "I was there": the button is "Ask Sam to add you".

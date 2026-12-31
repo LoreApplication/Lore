@@ -181,7 +181,7 @@ final class AutoDraftTests: XCTestCase {
         draft.answer(draft.stops[0].id, wasThere: true)
         let made = await draft.makeFlow()
         let flow = try XCTUnwrap(made)
-        XCTAssertEqual(flow.title, "WV Holiday Bar Crawl")
+        XCTAssertEqual(flow.title, "", "the person names the night")
         XCTAssertEqual(flow.stops.map(\.name), ["Employees Only"])
     }
 
@@ -202,7 +202,7 @@ final class AutoDraftTests: XCTestCase {
         skipped.answer(skippedFirst.id, wasThere: false)
         let made = await skipped.makeFlow()
         let flow = try XCTUnwrap(made)
-        XCTAssertEqual(flow.title, "Le Bain, then Pacha", "named by the stops, not the skipped plan")
+        XCTAssertEqual(flow.title, "", "neither the skipped plan nor the stops name the night")
 
         let yes = sources()
         yes.eventList = [event]
@@ -212,7 +212,7 @@ final class AutoDraftTests: XCTestCase {
         went.answer(wentFirst.id, wasThere: true)
         let madeYes = await went.makeFlow()
         let flowYes = try XCTUnwrap(madeYes)
-        XCTAssertEqual(flowYes.title, "WV Holiday Bar Crawl")
+        XCTAssertEqual(flowYes.title, "", "a calendar event does not name the night")
     }
 
     /// "Log last night" must not wait on EventKit on the main thread: the check that decides
@@ -386,7 +386,7 @@ final class AutoDraftTests: XCTestCase {
                                   onNothing: { told += 1 })
         try ScreenElements.read(card) { elements in
             let labels = ScreenElements.labels(elements)
-            XCTAssertFalse(labels.contains { $0.contains("Log last night") || $0.contains("Nothing to log") }, "\(labels)")
+            XCTAssertFalse(labels.contains { $0.contains("Add a night") || $0.contains("Nothing to log") }, "\(labels)")
         }
         XCTAssertGreaterThan(told, 0)
     }
@@ -453,7 +453,7 @@ final class AutoDraftTests: XCTestCase {
         let flow = try XCTUnwrap(made)
         XCTAssertEqual(flow.phase, "log", "it opens on the log screen, like +")
         XCTAssertEqual(flow.date, night)
-        XCTAssertEqual(flow.title, "Le Bain, then Pacha")
+        XCTAssertEqual(flow.title, "", "the draft does not invent a name")
         XCTAssertEqual(flow.stops.map(\.name), ["Le Bain", "Pacha"], "the unanswered short stop stays out")
         XCTAssertEqual(flow.stops.map(\.timeMinutes), [23 * 60, 70])
         XCTAssertEqual(flow.stops.map(\.category), [.club, .club])
@@ -484,8 +484,8 @@ final class AutoDraftTests: XCTestCase {
         unnamed.onlyMe = true
         let second = await unnamed.makeFlow()
         let auto = try XCTUnwrap(second)
-        XCTAssertEqual(auto.title, "Le Bain, then Pacha")
-        XCTAssertEqual(LogDateChange.title(auto.title, from: auto.filled, on: "2026-12-05"), "")
+        XCTAssertEqual(auto.title, "")
+        XCTAssertNil(auto.filled)
         XCTAssertTrue(LogDateChange.onlyMe(auto.onlyMe, from: auto.filled, on: "2026-12-05"))
     }
 
@@ -739,7 +739,7 @@ final class AutoDraftAuditDec13Tests: XCTestCase {
         XCTAssertEqual(ranking.phase, "rank")
         XCTAssertEqual(ranking.stops.map(\.name), ["Le Bain", "Pacha"])
         XCTAssertEqual(ranking.date, flow.date)
-        XCTAssertFalse(ranking.title.isEmpty, "the night has its drafted name to rank under")
+        XCTAssertTrue(ranking.title.isEmpty, "the draft does not invent a name to rank under")
         XCTAssertNil(ranking.taggedFromNightId, "a new night of yours, not \"Rank it too\"")
         XCTAssertFalse(ranking.isImport)
         // The rank step ranks it as a new night: a gut take on the first stop first.
@@ -756,7 +756,7 @@ final class AutoDraftAuditDec13Tests: XCTestCase {
             let labels = ScreenElements.labels(elements)
             XCTAssertNotNil(ScreenElements.button(AddPlaceSheet.action, in: elements), "\(labels)")
             XCTAssertTrue(labels.contains(NightNameField.label), "\(labels)")
-            XCTAssertFalse(labels.contains("Edit details"), "\(labels)")
+            XCTAssertFalse(labels.contains("Edit night"), "\(labels)")
         }
     }
 

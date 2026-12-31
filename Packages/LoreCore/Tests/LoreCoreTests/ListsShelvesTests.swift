@@ -188,7 +188,7 @@ final class ListsShelvesTests: XCTestCase {
             XCTAssertNil(shelf.countBadge)
             XCTAssertNil(shelf.seeAllLabel)
         }
-        XCTAssertEqual(ListShelfKind.bars.emptyLine, "Log a few bars and your top 10 shows up here.")
+        XCTAssertEqual(ListShelfKind.bars.emptyLine, "Rank a few bars and your top 10 shows up here.")
         for kind in ListShelfKind.allCases {
             let line = kind.emptyLine.lowercased()
             for word in ["no ", "yet", "nothing", "haven't", "missing"] {
@@ -539,6 +539,10 @@ final class ListsShelvesTests: XCTestCase {
         XCTAssertNil(ListsSaved.wantToTryCount(nil))
         XCTAssertEqual(ListsSaved.wantToTrySubtitle(18), "Places you saved")
         XCTAssertEqual(ListsSaved.wantToTrySubtitle(0), "Places you want to go")
+        XCTAssertFalse(ListsSaved.isShown(rows: 0, failed: false, inReview: 0), "nobody is offered an empty one")
+        XCTAssertTrue(ListsSaved.isShown(rows: 1, failed: false, inReview: 0))
+        XCTAssertTrue(ListsSaved.isShown(rows: 0, failed: true, inReview: 0), "they may have some")
+        XCTAssertTrue(ListsSaved.isShown(rows: 0, failed: false, inReview: 2), "imported, and still to match")
         XCTAssertEqual(ListsSaved.wantToTrySpoken(1), "Want to try, 1 place")
         XCTAssertEqual(ListsSaved.wantToTrySpoken(18), "Want to try, 18 places")
         XCTAssertEqual(ListsSaved.wantToTrySpoken(nil), "Want to try")

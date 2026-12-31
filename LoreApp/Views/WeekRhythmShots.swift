@@ -333,13 +333,10 @@ struct WeekShotFeed: View {
     @ViewBuilder private func lead(_ plan: WeekFeedPlan, _ d: (plan: WeekFeedPlan, posts: [FeedPost], mine: [FeedPost])) -> some View {
         Group {
             if let recap = plan.recap {
-                VStack(spacing: 12) {
-                    if recap.showsAddRow { WeekAddRow(meName: "you", onAdd: {}) }
-                    WeekRecapCard(recap: recap,
-                                     photos: Dictionary(recap.tiles.compactMap { t in cover(t.id, d).map { (t.id, $0) } },
-                                                        uniquingKeysWith: { a, _ in a }),
-                                  onNumbers: recap.hasYourNight ? {} : nil, onClose: {})
-                }
+                WeekRecapCard(recap: recap,
+                              photos: Dictionary(recap.tiles.compactMap { t in cover(t.id, d).map { (t.id, $0) } },
+                                                 uniquingKeysWith: { a, _ in a }),
+                              onNumbers: recap.hasYourNight ? {} : nil, onClose: {})
             } else if let l = plan.lead {
                 WeekLeadRow(kicker: l.kicker, title: l.title, line: l.line, photos: photos(l, d), action: {})
             }

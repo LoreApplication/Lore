@@ -1,6 +1,6 @@
 # Push notifications
 
-Lore notifies you when someone follows you, when you are tagged in a night, when someone on a night you were on ranks it, and when a night's verdict is waiting on you. A push goes out only when there's something for you to do, plus "followed you". A friend logging a night, the nightly "added to" digest, and On this day stay in the app.
+Lore notifies you when someone follows you, when you are tagged in a night, when someone on a night you were on ranks it, and when a night's verdict is waiting on you. A push goes out only when there's something for you to do, plus "followed you". A friend logging a night, the nightly "added to" digest, and On this day stay in the app. Settings has no On this day switch: Lore no longer sends that notification, and the "A year ago tonight" page and the On this day feed card are still in the app.
 
 **Status (Dec 9, 2026):** everything is built and on `main`, except the two things that need Noah: the Apple key and the secrets. Specifically:
 - `device_tokens`, `register_device_token`, `push_targets_for_night` and `push_targets_for_tag` are applied.
@@ -141,6 +141,7 @@ Besides pushes, the app sets one local notification itself (`LastNightReminderSc
 - **Permission:** only set when notifications are already allowed. It never shows the system prompt.
 - **With the morning debrief:** one rule decides (`lastNightPrompt` in LoreCore, tests in `LastNightPromptTests`). The reminder is set for every night that isn't logged. The morning debrief now drafts the night itself ("the night writes itself", `NightDraftRules` in LoreCore, tests in `NightDraftTests` and `AutoDraftTests`): from 7 AM to 7 PM the day after, if the phone has something to draft that night from (a visit of 25 minutes or more, or photos taken at one place) and your nights have loaded, opening Lore shows the draft once, and tapping the reminder opens it too. Without that (no location, no photos, or nothing found), tapping it opens the add flow dated to that night. Never two asks for one night: when the debrief shows a night's draft (from the tap or from opening Lore), that night is saved (`lore.lastNightReminder.debriefNight`), its reminder is dropped (pending, or taken out of Notification Center), and the debrief cover doesn't come up for it again. The cover comes up at most once a day (`lastDebriefDate.<user id>`). The debrief can still show a recap of a night that's already logged; that isn't asking to log it.
 - **Tapping it** opens the debrief or the add flow, as above (`LastNightReminderScheduler.destination`). The payload is `{"type": "last_night", "night_date": "yyyy-MM-dd"}`, read by `PushRoute`.
+- **New Year's Eve** has its own (`refreshNewYears`, rule and words in `NewYearsReminder`, identifier `lore.newYearsReminder`), in place of the ordinary one: set whenever Lore is open in December or on January 1 before it's due, for January 1 at 11:00 (13:00 when Lore was open between 4 and 7 AM). Same payload, and dropped for the same reasons. New Year's Eve gets both: the evening photo nudge can still come on December 31 (Noah, Dec 30, 2026).
 
 ## Evening photo nudge (local, no server)
 
@@ -150,8 +151,8 @@ The app's second local notification (`EveningNudgeScheduler` in `LoreApp/PushNot
 - **Window:** 7 PM to midnight, only for tonight, and only once a night. Not for a night already logged or marked Stayed in.
 - **One push a day (`OnePushADay`):** not on a calendar day any other Lore notification went off or is set to; a pending nudge is dropped when a server push arrives while Lore is open. The night's "Out last night?" doesn't also fire the next morning, and a pending one for the same night gives way when the nudge is set.
 - **When it's set:** Lore comes forward or goes to the background (that day), or is woken for a visit with Always location. Same identifier `lore.eveningNudge`, so a newer one replaces it. Only when notifications are already allowed.
-- **Copy:** no place names. Calendar: "Enjoy tonight's plans"; usual night: "Fridays tend to be good to you"; location: "Settled in somewhere good?". Bodies point to the Camera and say Lore finds the photos in the morning.
-- **Mute:** "Turn off photo nudges" on the notification (category `lore.evening`), or Settings → Notifications → Photo nudges (`lore.photoNudges.on`, on by default). Log out drops it.
+- **Copy:** no place names. Calendar: "Enjoy your plans tonight"; usual night: "Friday night out?"; location: "Out somewhere good?". The body is always "Take a picture!"; the Settings footer says Lore finds the photos in the morning.
+- **Mute:** "Turn off photo nudges" on the notification (category `lore.evening`), or Settings → Privacy and notifications → Photo nudges (`lore.photoNudges.on`, on by default). Log out drops it.
 - **Payload:** `{"type": "evening_nudge", "night_date": "yyyy-MM-dd", "trigger": "calendar|usual|location"}`. Tapping it just opens Lore.
 - **Known gap:** a server push sent while Lore is closed, after the nudge was set, can't move it. The planned server-side daily cap (`push_log`) closes that; nothing on the server changes in this PR.
 
@@ -168,6 +169,8 @@ The app's second local notification (`EveningNudgeScheduler` in `LoreApp/PushNot
 Added Dec 9 from the Consultant's push library, checked against `supabase/functions/push-notify/index.ts` and `20261210210002_push_webhooks.sql` on `main`. **Nothing here is wired up.** The wording that ships is still the two lines in `notifyNight` / `notifyTag`. Lines are written as **title** / body. Consultant's numbering is kept; numbers missing from it were removed before the audit.
 
 ### Rules for any push copy
+
+The card, footer and "maya logged a night" quoted in the first two rules below are from Dec 9, 2026. From 1.1, a friend logging a night sends no push and shows in the feed.
 
 - **The promise.** The in-app card says "Only about people you follow. Nothing else." The Settings footer says "Lore tells you when someone you follow logs a night or tags you in one." A push that isn't about someone the person follows (reminders, recaps, weekend prompts) breaks that promise. Change the card and the footer first, and give those pushes their own switch. There is no in-app switch today, only iOS Settings.
 - **Names.** Lore has no first name. Use `{username}`, as typed and lowercase, like today's "maya logged a night". `display_name` is optional and often empty. The Consultant's `{firstName}` is written as `{username}` below.

@@ -148,6 +148,6 @@ final class PlanInviteAppTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(row.height, 44)
             XCTAssertLessThanOrEqual(row.width, 393.5)
         }
-        XCTAssertEqual(Set(PlanShot.screens).count, 26)
+        XCTAssertEqual(Set(PlanShot.screens).count, 28)
     }
 }

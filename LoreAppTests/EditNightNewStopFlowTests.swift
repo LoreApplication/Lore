@@ -90,9 +90,11 @@ final class EditNightNewStopFlowTests: XCTestCase {
     }
 
     /// Edit Night's stops at Save: the two already there, plus the new ones.
-    private func drafts(adding new: [StopDraft]) -> [StopDraft] {
+    /// The night's stops as Edit Night loads them (StopDraft.saved), with each stop's end.
+    private func drafts(adding new: [StopDraft], barEnd: Int? = nil) -> [StopDraft] {
         [StopDraft(tmpId: tacos, name: "Tacos", category: .dinner, timeMinutes: 19 * 60),
-         StopDraft(tmpId: bar, name: "Dive bar", category: .drinks, timeMinutes: 22 * 60)] + new
+         StopDraft(tmpId: bar, name: "Dive bar", category: .drinks, timeMinutes: 22 * 60,
+                   leftMinutes: barEnd)] + new
     }
 
     private var cafeDraft: StopDraft {
@@ -110,8 +112,8 @@ final class EditNightNewStopFlowTests: XCTestCase {
     }
 
     /// What Edit Night's Save does: save the rest, hold the new stops.
-    private func save(_ m: AppModel, adding new: [StopDraft]) -> EditNightNewStops {
-        let all = drafts(adding: new)
+    private func save(_ m: AppModel, adding new: [StopDraft], barEnd: Int? = nil) -> EditNightNewStops {
+        let all = drafts(adding: new, barEnd: barEnd)
         let opened = [tacos, bar]
         let added = Set(newStopIds(current: all.map { $0.tmpId }, opened: opened))
         let timeline = m.updateNight(eveningId: night, title: "Tacos night", person: "Sam",
@@ -267,7 +269,7 @@ final class EditNightNewStopFlowTests: XCTestCase {
         m.db.items[bar]?.leftMinutes = 90
         var late = cafeDraft
         late.timeMinutes = 23 * 60
-        var q = save(m, adding: [late])
+        var q = save(m, adding: [late], barEnd: 90)
         q.remove(cafe)
         await serverWritesDone(m)
         XCTAssertEqual(m.db.items[bar]?.leftMinutes, 90)

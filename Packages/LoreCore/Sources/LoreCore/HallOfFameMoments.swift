@@ -2,9 +2,10 @@ import Foundation
 
 // Two Hall of Fame moments that #358 left out on purpose (Noah's Dec 20 handoff):
 //
-// - The Jan 1 pack (`JanFirstPack`): on New Year's Day, a full screen of its own (not the opener
-//   of Year in Review; Ben's call) with a matte paper pack (not foil) holding only the nights you
-//   put in your Hall of Fame that year. Slide or tap to open it; the nights fan out as cards.
+// - The Jan 1 pack (`JanFirstPack`): a matte paper pack (not foil) holding only the nights you put
+//   in your Hall of Fame that year. Slide or tap to open it; the nights fan out as cards. It's part
+//   of Year in Review (Ben, Dec 28 2026): it sits at the top of its year there, all January. On New
+//   Year's Day it still opens by itself, once.
 // - "On this day" (`OnThisDay`): one local notification a year after a Hall of Fame night, "A year
 //   ago tonight", that opens a short memory screen. The notification is off for now
 //   (OnThisDayPush.swift); these rules are kept for turning it back on.
@@ -27,9 +28,12 @@ public enum JanFirstPack {
     public static let liftHint = "tap a card to lift it"
     public static let makeCard = "Make the share card"
     public static let done = "Done"
-    /// The way back to it on the profile's Hall of Fame shelf, all January.
-    public static func reopenTitle(year: Int) -> String { "Your \(year) pack" }
-    public static let reopenAction = "Open it again"
+    /// Its card in Year in Review, all January.
+    public static func cardTitle(year: Int) -> String { "Your \(year) pack" }
+    /// The card's action: "again" only once this account has opened it on this phone.
+    public static func cardAction(seen: Bool) -> String { seen ? "Open it again" : "Open it" }
+    /// The line on the profile's Year in Review card while the pack is in there.
+    public static func insideLine(year: Int) -> String { "Your \(year) pack is inside" }
 
     // MARK: Rules
 
@@ -68,9 +72,9 @@ public enum JanFirstPack {
         return year
     }
 
-    /// The year the profile's Hall of Fame shelf can open the pack again: any day in January,
-    /// when that year has marked nights. Nil otherwise (then the shelf shows nothing extra).
-    public static func reopenYear(now: Date, calendar: Calendar, marks: [HallOfFameMark]) -> Int? {
+    /// The year whose pack is in Year in Review: any day in January, when the year that ended has
+    /// marked nights. Nil otherwise (then Year in Review shows nothing extra).
+    public static func reviewYear(now: Date, calendar: Calendar, marks: [HallOfFameMark]) -> Int? {
         guard let year = year(now: now, calendar: calendar), !nights(marks, year: year).isEmpty else { return nil }
         return year
     }

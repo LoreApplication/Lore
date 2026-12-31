@@ -165,14 +165,14 @@ final class SidePhotosTests: XCTestCase {
     func testItIsSkippedOnceYouveAddedSomeWithThePicker() async {
         let model = model(Library(access: .allowed, count: 6))
         model.start(post)
-        let before = await NightAddFinder.shared.asks(night, model)
+        let before = await NightAddFinder.shared.asks(night, model, oneButton: false)
         XCTAssertTrue(before)
         // None could be read: nothing was added, so it still asks.
         await model.add(1, to: night) { _ in nil }
-        let unread = await NightAddFinder.shared.asks(night, model)
+        let unread = await NightAddFinder.shared.asks(night, model, oneButton: false)
         XCTAssertTrue(unread)
         await model.add(1, to: night) { _ in await Pictures().image("p") }
-        let after = await NightAddFinder.shared.asks(night, model)
+        let after = await NightAddFinder.shared.asks(night, model, oneButton: false)
         XCTAssertFalse(after)
     }
 

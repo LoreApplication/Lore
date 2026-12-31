@@ -1716,6 +1716,8 @@ struct UserListsRows: View {
         .accessibilityLabel("\(title), \(subtitle)")
         .accessibilityValue(preview?.spoken ?? "")
         .accessibilityAddTraits(.isButton)
+        // Ignoring what's inside drops the button's own action too.
+        .accessibilityAction { FaceliftHaptics.play(.open); action() }
     }
 }
 

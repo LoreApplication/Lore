@@ -1508,8 +1508,8 @@ func friendSharedNights(ids: [String], posts: [FeedPost], db: AppDatabase, membe
         if let post = byId[id] {
             rows.append(FriendSharedNightRow(id: post.nightId ?? post.id, title: post.title, date: post.nightDate ?? "",
                                              coverURL: post.photosCoverFirst.first,
-                                             score: simpleRowScore(post.score, scoresVisible: showScores,
-                                                                   bandLabel: bandForScore(post.score).label)))
+                                             score: simpleRowScore(post.shownScore, scoresVisible: showScores,
+                                                                   bandLabel: post.shownBandLabel)))
             nights.append(PeopleSharedNight(id: id, people: post.tagged.map {
                 PeopleSharedPerson(id: $0.id, name: names[$0.id.lowercased()] ?? $0.username, username: $0.username,
                                    avatarUrl: $0.avatarURL)

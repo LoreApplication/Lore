@@ -1521,8 +1521,8 @@ struct FeedPostCard: View {
     /// score alone. A night with no photos keeps its text-only card.
     static func cardContent(_ post: FeedPost, showScore: Bool, photoCount: Int) -> NightCardContent {
         NightCardContent.feed(title: post.title, who: post.who, person: post.person, dateLine: post.dateLine,
-                              stops: post.stops.map(\.name), score: post.score, scoresVisible: showScore,
-                              bandLabel: bandForScore(post.score).label, rankPosition: post.rankPosition,
+                              stops: post.stops.map(\.name), score: post.shownScore, scoresVisible: showScore,
+                              bandLabel: post.shownBandLabel ?? "", rankPosition: post.rankPosition,
                               isOwn: isOwn(post), photoCount: photoCount, firstStopPlaced: false)
     }
 
@@ -1592,11 +1592,11 @@ struct FeedPostCard: View {
         // the card is a public picture, and "with Sam" would read as being out with you.
         let mine = isMine(post, me: SupabaseAPI.shared.userId)
         return ShareCardData(
-            title: post.title, person: mine ? post.person : "", score: mine && showScore ? post.score : nil,
+            title: post.title, person: mine ? post.person : "", score: mine && showScore ? post.shownScore : nil,
             dateLabel: post.shareDateLabel ?? post.dateLabel ?? post.when,
             venues: post.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
             photoURLs: NightCover.leading(cover, in: urls), photoStops: photoStops,
-            bandLabel: mine ? bandForScore(post.score).label : nil,
+            bandLabel: mine ? post.shownBandLabel : nil,
             nightDate: post.nightDate ?? "",
             coverURL: cover,
             // The share card's sky is over the last of these.

@@ -36,6 +36,7 @@ final class FriendNightPhotos: ObservableObject {
     }
 
     typealias Send = (_ jpeg: Data, _ nightId: String, _ photoId: String, _ isRetry: Bool) async throws -> String
+    typealias Keep = (_ photo: SavedFriendPhoto, _ owner: String, _ turn: Int) async -> Void
 
     @Published private(set) var items: [Item] = []
     /// The links of the ones that made it, by lowercased night id, until the night's page has them.
@@ -44,6 +45,8 @@ final class FriendNightPhotos: ObservableObject {
     private let send: Send
     /// Takes back one that may have made it, though its answer didn't.
     private let undo: (_ nightId: String, _ photoId: String) async -> Void
+    /// Writes one to the phone. Done when it returns.
+    private let keep: Keep
     private let currentUser: () -> String?
     /// The least time between two tries begun by the connection coming back.
     private let gap: TimeInterval
@@ -53,7 +56,11 @@ final class FriendNightPhotos: ObservableObject {
     private var generation = 0
     /// Done with since Lore opened, so one being read from the phone meanwhile isn't put back.
     private var done: Set<String> = []
+    /// Reading what an earlier run left on the phone. Those were added first, so nothing goes meanwhile.
     private var isReading = false
+    /// When the last one was added. The next is always later, even if the phone's clock went back, so
+    /// the ones on the phone keep their order.
+    private var lastAdded = Date.distantPast
     /// Goes up with each `resume`.
     private var resumes = 0
     private var backOnline: Task<Void, Never>?
@@ -64,10 +71,13 @@ final class FriendNightPhotos: ObservableObject {
     }, undo: @escaping (_ nightId: String, _ photoId: String) async -> Void = {
         guard let path = SupabaseAPI.shared.friendsNightPhotoPath(nightId: $0, photoId: $1) else { return }
         try? await SupabaseAPI.shared.removePhotoFromFriendsNight(path, nightId: $0)
+    }, keep: @escaping Keep = { photo, owner, turn in
+        await Task.detached(priority: .userInitiated) { photo.keep(owner: owner, turn: turn) }.value
     }, currentUser: @escaping () -> String? = { SupabaseAPI.shared.isLoggedIn ? SupabaseAPI.shared.userId : nil },
          gap: TimeInterval = AppModel.stopPhotoRetryGap) {
         self.send = send
         self.undo = undo
+        self.keep = keep
         self.currentUser = currentUser
         self.gap = gap
     }
@@ -77,17 +87,29 @@ final class FriendNightPhotos: ObservableObject {
     func add(_ image: UIImage, to nightId: String) {
         let item = Item(id: UUID().uuidString.lowercased(), nightId: nightId.lowercased(), owner: currentUser(), image: image)
         items.append(item)
-        let started = generation, turn = OfflineCopies.store?.turn ?? 0, now = Date()
+        let started = generation, turn = OfflineCopies.store?.turn ?? 0
+        let now = max(Date(), lastAdded.addingTimeInterval(0.001))
+        lastAdded = now
         Task {
             let hold = BackgroundHold(name: "lore.friendNightPhotos.keep")
             defer { hold.end() }
             await UploadJPEGs.encode([image])
             if let owner = item.owner, let jpeg = image.uploadJPEG() {
                 let kept = SavedFriendPhoto(id: item.id, nightId: item.nightId, addedAt: now, jpeg: jpeg)
-                await Task.detached(priority: .userInitiated) { kept.keep(owner: owner, turn: turn) }.value
+                await keep(kept, owner, turn)
             }
             guard generation == started else { return }
-            for i in items.indices where items[i].id == item.id { items[i].isKept = true }
+            // Left out, or given up on, while it was being written: nothing stays for a later run to send.
+            if done.contains(item.id) { SavedFriendPhoto.remove(item.id, owner: item.owner) }
+            if let i = items.firstIndex(where: { $0.id == item.id }) {
+                items[i].isKept = true
+                // Added after the night's others were cut off: they're tried again with it, before it.
+                if items[i].problem == nil {
+                    for j in items[..<i].indices where items[j].nightId == item.nightId && items[j].problem == .offline {
+                        items[j].problem = nil
+                    }
+                }
+            }
             run(item.nightId)
         }
     }
@@ -105,25 +127,30 @@ final class FriendNightPhotos: ObservableObject {
     func resume() async {
         guard !isReading, let owner = currentUser() else { return }
         isReading = true
-        defer { isReading = false }
         let started = generation, known = Set(items.map(\.id)).union(done)
         let left = await Task.detached(priority: .userInitiated) {
             SavedFriendPhoto.waiting(for: owner, except: known).compactMap { photo in
                 UploadJPEGs.screenCopy(ofUpload: photo.jpeg).map { (photo: photo, image: PickedImage(image: $0)) }
             }
         }.value
+        isReading = false
+        // Whatever happened, the ones that waited for this go.
+        defer { for night in Set(items.map(\.nightId)) { run(night) } }
         guard generation == started, isStillSignedIn(as: owner) else { return }
+        var earlier: [Item] = []
         for (photo, picture) in left where !done.contains(photo.id) && !items.contains(where: { $0.id == photo.id }) {
             guard let image = picture.image else { continue }
-            items.append(Item(id: photo.id, nightId: photo.nightId, owner: owner, image: image,
-                              isRetry: true, isKept: true, isResumed: true))
+            earlier.append(Item(id: photo.id, nightId: photo.nightId, owner: owner, image: image,
+                                isRetry: true, isKept: true, isResumed: true))
+            lastAdded = max(lastAdded, photo.addedAt)
         }
+        // Before any added since Lore opened.
+        items.insert(contentsOf: earlier, at: 0)
         resumes += 1
         for i in items.indices where items[i].problem?.canRetry == true {
             items[i].problem = nil
             items[i].isResumed = true
         }
-        for night in Set(items.map(\.nightId)) { run(night) }
     }
 
     /// A connection that drops uploads but answers the rest looks like "back online" again and again, so
@@ -182,6 +209,15 @@ final class FriendNightPhotos: ObservableObject {
         }
     }
 
+    /// The night's next one to send, in the order they were added: that is the order the night shows them
+    /// in for good. Each is written to the phone on its own, so a later one can be ready first. It waits,
+    /// and `add` runs the night again once the one before it is ready. That one always gets there: one
+    /// that couldn't be written is sent all the same, and one that can't be sent has a `problem`.
+    private func next(on night: String) -> Item? {
+        guard !isReading else { return nil }
+        return items.first { $0.nightId == night && $0.problem == nil }.flatMap { $0.isKept ? $0 : nil }
+    }
+
     private func run(_ night: String) {
         guard sending.insert(night).inserted else { return }
         let started = generation
@@ -189,8 +225,7 @@ final class FriendNightPhotos: ObservableObject {
             // Left mid-way, iOS gives the ones on their way a little longer.
             let hold = BackgroundHold(name: "lore.friendNightPhotos")
             defer { hold.end() }
-            while generation == started,
-                  let item = items.first(where: { $0.nightId == night && $0.problem == nil && $0.isKept }) {
+            while generation == started, let item = next(on: night) {
                 await sendOne(item, started: started)
             }
             guard generation == started else { return }

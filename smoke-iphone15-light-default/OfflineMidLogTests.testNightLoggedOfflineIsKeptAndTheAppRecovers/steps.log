@@ -1,0 +1,51 @@
+  636.0s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=smoke-iphone15-light-default
+  654.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  665.5s tap + Log a night
+  675.6s tap Add a stop
+  682.4s tap field Search a place
+  684.5s type "Wine Bar"
+  691.3s tap add stop Wine Bar
+  696.9s tap field Name the night
+  698.8s type "Offline night"
+  700.4s network: OFFLINE
+  707.4s tap Add a stop
+  711.8s tap field Search a place
+  714.0s type "Slice Shop"
+  719.8s tap add stop Slice Shop
+  721.3s probe logging-offline: 77 elements, snapshot 0.1 s
+  721.9s screenshot 01-logging-offline
+  725.8s tap Rank this night
+  730.8s tap gut take rank.bucket.loved
+  735.7s tap gut take rank.bucket.loved
+  740.8s tap compare rank.compare.new
+  749.0s tap compare rank.compare.new
+  758.0s tap compare rank.compare.new
+  763.9s tap compare rank.compare.new
+  764.6s ranking done after 6 answers
+  766.2s reveal: #1, of your 9 nights, Great night, New #1 night
+  768.7s tap Done
+  774.2s tap Done on Who was there?
+  783.7s tap Done on the share card
+  795.1s probe offline-banner: 238 elements, snapshot 0.5 s
+  796.4s screenshot 02-offline-banner
+  796.4s network: online
+  798.7s tap dismiss the banner
+  801.1s tap tab feed
+  809.6s revealed "feed.react" Button after 1 swipes
+  809.6s slow: 5.0 s scrolling to "feed.react" Button
+  812.2s tap React Legendary, back online
+  817.0s tap Legendary
+  821.0s probe back-online: 219 elements, snapshot 0.2 s
+  821.5s screenshot 03-back-online
+  823.9s tap tab profile
+  828.8s tap Profile's Nights tab
+  836.9s tap Offline night on the Nights tab
+  845.6s tap •••
+  852.8s tap Edit details on Offline night
+  870.7s offline night reached the server after reconnecting
+  871.2s probe offline-night-after-reconnect: 118 elements, snapshot 0.5 s
+  871.6s screenshot 04-offline-night-after-reconnect
+  875.7s tap Cancel
+  875.8s app_errors reported by the app: 21
+  875.8s hangs: 2026-12-30T23:59:14.609Z main thread blocked 5.2 s
+

@@ -760,8 +760,6 @@ struct FeedView: View {
                 cameWithMarks = known.subtracting(page.keepSocialChanges(from: posts, since: previous))
             }
             posts = page
-            // And someone blocked during it stays gone.
-            hideBlocked()
             followedIds = ids
             onFollowing(ids.count)
             showsSaved = false

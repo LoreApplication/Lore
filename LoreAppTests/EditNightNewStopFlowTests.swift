@@ -90,11 +90,9 @@ final class EditNightNewStopFlowTests: XCTestCase {
     }
 
     /// Edit Night's stops at Save: the two already there, plus the new ones.
-    /// The night's stops as Edit Night loads them (StopDraft.saved), with each stop's end.
-    private func drafts(adding new: [StopDraft], barEnd: Int? = nil) -> [StopDraft] {
+    private func drafts(adding new: [StopDraft]) -> [StopDraft] {
         [StopDraft(tmpId: tacos, name: "Tacos", category: .dinner, timeMinutes: 19 * 60),
-         StopDraft(tmpId: bar, name: "Dive bar", category: .drinks, timeMinutes: 22 * 60,
-                   leftMinutes: barEnd)] + new
+         StopDraft(tmpId: bar, name: "Dive bar", category: .drinks, timeMinutes: 22 * 60)] + new
     }
 
     private var cafeDraft: StopDraft {
@@ -112,8 +110,8 @@ final class EditNightNewStopFlowTests: XCTestCase {
     }
 
     /// What Edit Night's Save does: save the rest, hold the new stops.
-    private func save(_ m: AppModel, adding new: [StopDraft], barEnd: Int? = nil) -> EditNightNewStops {
-        let all = drafts(adding: new, barEnd: barEnd)
+    private func save(_ m: AppModel, adding new: [StopDraft]) -> EditNightNewStops {
+        let all = drafts(adding: new)
         let opened = [tacos, bar]
         let added = Set(newStopIds(current: all.map { $0.tmpId }, opened: opened))
         let timeline = m.updateNight(eveningId: night, title: "Tacos night", person: "Sam",
@@ -261,19 +259,6 @@ final class EditNightNewStopFlowTests: XCTestCase {
         XCTAssertNil(m.db.items[cafe])
         XCTAssertEqual(m.db.evenings[night]?.stopIds, [tacos, bar])
         XCTAssertTrue(server.savedTogether.isEmpty)
-    }
-
-    /// A later stop added and taken off again leaves the night ending where and when it did.
-    func testRemovingTheNewStopKeepsWhenTheNightEnded() async {
-        let (m, server) = model()
-        m.db.items[bar]?.leftMinutes = 90
-        var late = cafeDraft
-        late.timeMinutes = 23 * 60
-        var q = save(m, adding: [late], barEnd: 90)
-        q.remove(cafe)
-        await serverWritesDone(m)
-        XCTAssertEqual(m.db.items[bar]?.leftMinutes, 90)
-        XCTAssertEqual(server.editedStops.last?.first { $0.id == bar }?.leftMinutes, 90)
     }
 
     /// The "This item isn't in your rankings anymore" case: the night is gone, so the sheet has

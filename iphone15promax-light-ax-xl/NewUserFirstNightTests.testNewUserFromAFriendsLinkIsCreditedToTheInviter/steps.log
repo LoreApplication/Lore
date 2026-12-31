@@ -1,0 +1,70 @@
+ 1518.4s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=iphone15promax-light-ax-xl
+ 1521.7s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1530.2s open lore://invite/LOREFAKE
+ 1537.1s tap Log in, with an invite waiting
+ 1539.7s tap back to Sign up
+ 1542.3s tap field 
+ 1544.0s type "Riley"
+ 1545.2s probe sign-up-name-from-link: 92 elements, snapshot 0.1 s
+ 1545.4s screenshot 01-sign-up-name-from-link
+ 1546.9s tap Continue
+ 1549.8s tap field you@email.com
+ 1551.4s type "riley@fake.lore"
+ 1554.5s tap field Password
+ 1555.9s type "lorefake1"
+ 1556.0s probe sign-up-filled-from-link: 102 elements, snapshot 0.1 s
+ 1556.2s screenshot 02-sign-up-filled-from-link
+ 1559.9s dragged from 560 to 151: it was at 741, and 60 to 605 shows
+ 1560.9s revealed "Sign up" Button after 1 swipes
+ 1561.3s tap Sign up
+ 1562.8s tap I'm 18 or older
+ 1564.4s probe onboarding-from-link: 95 elements, snapshot 0.3 s
+ 1564.6s screenshot 03-onboarding-from-link
+ 1574.7s revealed "firstRun.next" Button after 1 swipes
+ 1575.4s tap a first-run step
+ 1585.2s revealed "firstRun.next" Button after 1 swipes
+ 1585.9s tap a first-run step
+ 1592.6s tap a first-run step
+ 1599.4s tap a first-run step
+ 1606.5s tap a first-run step
+ 1612.8s tap Feed
+ 1614.4s tap +
+ 1621.2s tap Add a stop
+ 1624.4s tap field Search a place
+ 1626.0s type "Taco Spot"
+ 1630.2s tap add stop Taco Spot
+ 1636.6s revealed "night.name" TextField after 1 swipes
+ 1637.6s tap field Name the night
+ 1639.3s type "First night out"
+ 1646.4s tap Add a stop
+ 1649.8s tap field Search a place
+ 1651.5s type "Corner Bar"
+ 1656.5s tap add stop Corner Bar
+ 1657.7s probe first-night-filled-from-link: 77 elements, snapshot 0.1 s
+ 1657.9s screenshot 04-first-night-filled-from-link
+ 1661.1s tap Rank this night
+ 1665.1s tap gut take rank.bucket.loved
+ 1669.4s tap gut take rank.bucket.loved
+ 1669.5s ranking done after 2 answers
+ 1670.7s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+ 1670.9s probe reveal-from-link: 49 elements, snapshot 0.1 s
+ 1671.1s screenshot 05-reveal-from-link
+ 1678.5s revealed "reveal.done" Button after 2 swipes
+ 1678.5s slow: 6.2 s scrolling to "reveal.done" Button
+ 1679.2s tap Done
+ 1681.4s probe share-the-night-from-link: 52 elements, snapshot 0.1 s
+ 1681.6s screenshot 06-share-the-night-from-link
+ 1687.9s tap Search for someone
+ 1692.1s tap field Search people
+ 1693.6s type "maya"
+ 1694.8s probe who-was-there-search-from-link: 111 elements, snapshot 0.1 s
+ 1695.0s screenshot 07-who-was-there-search-from-link
+ 1696.8s tap Clear search
+ 1701.5s dragged from 580 to 121: it was at 791, and 60 to 605 shows
+ 1702.7s revealed "Skip" Button after 1 swipes
+ 1703.4s tap Skip
+ 1706.1s tap Done on Who was there?
+ 1713.1s tap Done on the share card
+ 1717.6s probe nights-after-first-night-from-link: 98 elements, snapshot 0.1 s
+ 1717.9s screenshot 08-nights-after-first-night-from-link
+ 1717.9s app_errors reported by the app: 20

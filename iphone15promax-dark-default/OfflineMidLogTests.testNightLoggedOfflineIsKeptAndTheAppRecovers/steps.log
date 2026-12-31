@@ -1,0 +1,56 @@
+ 2573.0s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=iphone15promax-dark-default
+ 2583.6s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+ 2592.6s tap + Log a night
+ 2599.9s tap Add a stop
+ 2604.0s tap field Search a place
+ 2606.3s type "Wine Bar"
+ 2616.4s tap add stop Wine Bar
+ 2622.8s tap field Name the night
+ 2625.0s type "Offline night"
+ 2626.5s network: OFFLINE
+ 2634.4s tap Add a stop
+ 2638.6s tap field Search a place
+ 2640.9s type "Slice Shop"
+ 2646.7s tap add stop Slice Shop
+ 2648.3s probe logging-offline: 77 elements, snapshot 0.2 s
+ 2648.7s screenshot 01-logging-offline
+ 2652.4s tap Rank this night
+ 2656.9s tap gut take rank.bucket.loved
+ 2661.6s tap gut take rank.bucket.loved
+ 2666.3s tap compare rank.compare.new
+ 2673.7s tap compare rank.compare.new
+ 2690.6s tap compare rank.compare.new
+ 2718.0s tap compare rank.compare.new
+ 2718.5s ranking done after 6 answers
+ 2719.8s reveal: #1, of your 9 nights, Great night, New #1 night
+ 2726.4s tap Done
+ 2731.5s slow: 5.1 s found Who was there?
+ 2737.6s tap Done on Who was there?
+ 2751.7s tap Done on the share card
+ 2846.5s probe offline-banner: 245 elements, snapshot 0.4 s
+ 2847.0s screenshot 02-offline-banner
+ 2847.0s network: online
+ 2849.0s tap dismiss the banner
+ 2851.3s tap tab feed
+ 2856.7s tap React Legendary, back online
+ 2861.0s tap Legendary
+ 2866.1s probe back-online: 200 elements, snapshot 0.3 s
+ 2866.6s screenshot 03-back-online
+ 2869.4s tap tab profile
+ 2873.9s tap Profile's Nights tab
+ 2877.9s tap Offline night on the Nights tab
+ 2884.1s tap •••
+ 2890.9s tap Edit details on Offline night
+ 2922.8s offline night reached the server after reconnecting
+ 2923.4s probe offline-night-after-reconnect: 118 elements, snapshot 0.6 s
+ 2923.8s screenshot 04-offline-night-after-reconnect
+ 2939.4s tap Cancel
+ 2939.7s app_errors reported by the app: 21
+ 2939.7s hangs: 2026-12-31T20:47:16.998Z main thread blocked 6.0 s
+2026-12-31T20:48:04.779Z main thread blocked 17.7 s
+2026-12-31T20:48:24.727Z main thread blocked 38.7 s
+2026-12-31T20:49:09.972Z main thread blocked 9.5 s
+2026-12-31T20:49:20.623Z main thread blocked 14.5 s
+2026-12-31T20:50:35.936Z main thread blocked 7.7 s
+2026-12-31T20:50:44.798Z main thread blocked 9.0 s
+

@@ -1,0 +1,152 @@
+ 1631.7s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=se3-light-default
+ 1639.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+ 1647.6s tap + Log a night
+ 1655.9s tap Add a stop
+ 1659.9s tap field Search a place
+ 1661.9s type "Ramen House"
+ 1668.8s tap add stop Ramen House
+ 1677.3s tap Add a stop
+ 1681.1s tap field Search a place
+ 1683.5s type "Corner Bar"
+ 1690.2s tap add stop Corner Bar
+ 1698.9s tap Add a stop
+ 1702.7s tap field Search a place
+ 1704.9s type "Jazz Cellar"
+ 1711.2s tap add stop Jazz Cellar
+ 1720.5s tap Add a stop
+ 1724.3s tap field Search a place
+ 1726.6s type "Bagel Place"
+ 1732.1s tap add stop Bagel Place
+ 1733.6s probe four-stops: 82 elements, snapshot 0.2 s
+ 1734.1s screenshot 01-four-stops
+ 1737.9s tap stop 1
+ 1741.5s tap photos for stop 1
+ 1765.7s picked photo 1
+ 1770.6s picked photo 2
+ 1772.2s probe photo-picker: 108 elements, snapshot 1.1 s
+ 1772.6s screenshot 02-photo-picker
+ 1779.9s tap picker Done
+ 1790.0s tap Done on the stop's sheet
+ 1794.7s tap stop 2
+ 1798.3s tap photos for stop 2
+ 1810.5s picked photo 1
+ 1812.0s probe photo-picker: 108 elements, snapshot 1.0 s
+ 1812.4s screenshot 03-photo-picker
+ 1818.5s tap picker Done
+ 1825.0s tap Done on the stop's sheet
+ 1830.1s revealed "night.name" TextField after 1 swipes
+ 1830.9s tap field Name the night
+ 1832.8s type "Four stop Friday"
+ 1834.8s probe photos-added: 89 elements, snapshot 0.5 s
+ 1835.1s screenshot 04-photos-added
+ 1838.6s tap Rank this night
+ 1842.6s tap gut take rank.bucket.loved
+ 1847.1s tap gut take rank.bucket.loved
+ 1852.2s tap gut take rank.bucket.loved
+ 1858.1s tap gut take rank.bucket.fine
+ 1863.1s tap compare rank.compare.new
+ 1870.3s tap compare rank.compare.new
+ 1877.2s tap compare rank.compare.new
+ 1883.9s tap compare rank.compare.new
+ 1891.7s tap compare rank.compare.new
+ 1896.9s tap compare rank.compare.new
+ 1897.4s ranking done after 10 answers
+ 1898.8s reveal: #1, of your 9 nights, Great night, New #1 night
+ 1899.4s probe reveal: 68 elements, snapshot 0.2 s
+ 1899.7s screenshot 05-reveal
+ 1901.7s tap Done
+ 1910.4s tap Search for someone
+ 1917.3s tap field Search people
+ 1919.4s type "maya"
+ 1924.9s tap add Maya Chen (on Lore)
+ 1934.0s dragged from 500 to 150: it was at 646, and 60 to 533 shows
+ 1937.6s dragged from 500 to 150: it was at 646, and 60 to 533 shows
+ 1941.1s dragged from 500 to 150: it was at 646, and 60 to 533 shows
+ 1944.8s dragged from 500 to 150: it was at 646, and 60 to 533 shows
+ 1948.4s dragged from 500 to 150: it was at 646, and 60 to 533 shows
+ 1949.7s slow: 19.2 s scrolling to "Search friends or type a name" TextField
+ 1951.0s tap field Search people
+ 1952.9s type "Grandma Rose"
+ 1958.3s tap add Grandma Rose (not on Lore)
+ 1959.8s probe who-was-there: 76 elements, snapshot 0.2 s
+ 1960.0s screenshot 06-who-was-there
+ 1962.0s tap Save
+ 1967.6s tap Skip the invite step
+ 1969.6s tap Done on Who was there?
+ 1973.4s tap Done on the new tier's page
+ 1977.9s tap Done on the end page
+ 2013.6s tap Profile's Nights tab
+ 2017.2s tap Four stop Friday on Profile's Nights
+ 2018.3s screen (the night's page):
+  2 id= "Lore" @0,0
+  9 id= "Cover photo" @16,130
+  48 id= "Thu, Dec 31 · 4 stops · your #1 of 9" @24,432
+  48 id= "Four stop Friday" @24,453
+  48 id= "Sky over Bagel Place at 11:30 PM: no moon yet, Jupiter." @24,492
+  9 id= "You, Maya and Grandma Rose" @24,510
+  48 id= "A" @30,521
+  48 id= "M" @55,521
+  48 id= "G" @86,524
+  48 id= "You, Maya and Grandma Rose" @24,510
+  9 id=night.addPeople "Anyone else? Add people" @16,594
+  9 id= "Anyone else?, Add people" @16,594
+  43 id=plus "Add" @25,611
+  48 id= "Anyone else?" @58,605
+  48 id= "Add people" @320,608
+  48 id= "The route" @24,849
+  48 id= "4 stops" @323,849
+  9 id= "Ramen House, 7 PM · Restaurant · East Village, NY" @16,877
+  48 id= "1" @98,898
+  48 id= "Ramen House" @128,897
+  48 id= "7 PM · Restaurant · East Village, NY" @98,924
+  9 id= "Corner Bar, 8:30 PM · Bar · Lower East Side, NY" @16,971
+  48 id= "2" @98,992
+  48 id= "Corner Bar" @128,991
+  48 id= "8:30 PM · Bar · Lower East Side, NY" @98,1018
+  9 id= "Jazz Cellar, 10 PM · Live music · West Village, NY" @16,1065
+  48 id= "3" @28,1076
+  48 id= "Jazz Cellar" @58,1075
+  48 id= "10 PM · Live music · West Village, NY" @28,1102
+  9 id= "Bagel Place, 11:30 PM · Cafe · Williamsburg, NY" @16,1139
+  48 id= "4" @28,1151
+  48 id= "Bagel Place" @58,1150
+  48 id= "11:30 PM · Cafe · Williamsburg, NY" @28,1176
+  9 id=route.addStop "Add a stop" @24,1211
+  43 id=plus "Add" @26,1227
+  48 id= "Add a stop" @24,1211
+  48 id= "the details" @34,1285
+  1 id= "When, Thu, Dec 31" @34,1313
+  48 id= "when?" @34,1313
+  48 id= "Thu, Dec 31" @34,1331
+  1 id= "Where, East Village, NY" @208,1313
+  48 id= "where?" @208,1313
+  48 id= "East Village, NY" @208,1331
+  1 id= "First stop, Ramen House" @34,1363
+  48 id= "first stop?" @34,1363
+  48 id= "Ramen House" @34,1382
+  1 id= "Last stop, Bagel Place" @208,1363
+  48 id= "last stop?" @208,1363
+  48 id= "Bagel Place" @208,1382
+  1 id= "How many stops, 4" @34,1413
+  48 id= "how many stops?" @34,1413
+  48 id= "4" @34,1432
+  1 id= "Out at, 7 PM" @208,1413
+  48 id= "out at?" @208,1413
+  48 id= "7 PM" @208,1432
+  1 id= "Wrapped at, 11:30 PM" @34,1464
+  48 id= "wrapped at?" @34,1464
+  48 id= "11:30 PM" @34,1482
+  48 id= "Photos" @24,1544
+  48 id= "3" @370,1544
+  48 id= "Comments" @24,1719
+  9 id= "Add a comment" @24,1744
+  1 id= "Vertical scroll bar, 3 pages" @369,100
+  1 id= "Vertical scroll bar, 3 pages" @369,100
+  9 id=chevron.left "Close" @16,68
+  9 id=square.and.arrow.up "Share this night" @288,68
+  9 id= "More" @342,68
+  43 id=ellipsis "More" @342,68
+  48 id= "Four stop Friday" @131,79
+ 2022.4s probe night-with-tags: 98 elements, snapshot 0.3 s
+ 2023.0s screenshot 07-night-with-tags
+ 2023.0s app_errors reported by the app: 24

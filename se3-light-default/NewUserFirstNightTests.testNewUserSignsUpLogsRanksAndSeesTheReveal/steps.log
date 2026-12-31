@@ -1,0 +1,70 @@
+ 2241.8s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=se3-light-default
+ 2252.1s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+ 2262.9s tap field 
+ 2264.8s type "Casey"
+ 2266.1s probe sign-up-name: 92 elements, snapshot 0.1 s
+ 2266.3s screenshot 01-sign-up-name
+ 2268.2s tap Continue
+ 2271.3s tap field you@email.com
+ 2273.1s type "casey@fake.lore"
+ 2276.2s tap field Password
+ 2277.7s type "lorefake1"
+ 2277.8s probe sign-up-filled: 87 elements, snapshot 0.1 s
+ 2278.1s screenshot 02-sign-up-filled
+ 2279.7s tap Sign up
+ 2281.3s tap I'm 18 or older
+ 2284.8s probe onboarding: 55 elements, snapshot 0.4 s
+ 2285.1s screenshot 03-onboarding
+ 2292.3s tap a first-run step
+ 2300.4s tap a first-run step
+ 2307.7s tap a first-run step
+ 2314.7s tap a first-run step
+ 2322.3s tap a first-run step
+ 2329.0s tap Feed
+ 2331.2s tap +
+ 2338.3s tap Add a stop
+ 2347.3s slow: 6.1 s found "log.stopSearch" TextField
+ 2349.0s tap field Search a place
+ 2355.9s type "Taco Spot"
+ 2363.6s tap add stop Taco Spot
+ 2386.4s tap field Name the night
+ 2420.4s type "First night out"
+ 2446.3s tap Add a stop
+ 2456.8s tap field Search a place
+ 2469.3s type "Corner Bar"
+ 2522.0s slow: 5.3 s found + for Corner Bar in the search box
+ 2527.1s slow: 5.1 s found Button (First Match)
+ 2529.2s tap add stop Corner Bar
+ 2530.7s probe first-night-filled: 80 elements, snapshot 0.2 s
+ 2531.2s screenshot 04-first-night-filled
+ 2535.4s tap Rank this night
+ 2540.8s tap gut take rank.bucket.loved
+ 2548.2s tap gut take rank.bucket.loved
+ 2548.4s ranking done after 2 answers
+ 2549.8s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+ 2550.2s probe reveal: 51 elements, snapshot 0.1 s
+ 2550.6s screenshot 05-reveal
+ 2553.0s tap Done
+ 2555.8s probe share-the-night: 52 elements, snapshot 0.2 s
+ 2556.3s screenshot 06-share-the-night
+ 2564.0s tap Search for someone
+ 2570.3s tap field Search people
+ 2590.9s type "maya"
+ 2621.3s probe who-was-there-search: 102 elements, snapshot 0.1 s
+ 2621.6s screenshot 07-who-was-there-search
+ 2624.0s tap Clear search
+ 2626.6s tap Skip
+ 2634.9s tap Done on Who was there?
+ 2650.3s tap Done on the share card
+ 2672.3s probe nights-after-first-night: 94 elements, snapshot 0.2 s
+ 2672.7s screenshot 08-nights-after-first-night
+ 2672.8s app_errors reported by the app: 18
+ 2672.8s hangs: 2026-12-31T17:24:55.487Z main thread blocked 20.3 s
+2026-12-31T17:26:05.475Z main thread blocked 5.9 s
+2026-12-31T17:26:24.930Z main thread blocked 32.0 s
+2026-12-31T17:26:58.057Z main thread blocked 5.3 s
+2026-12-31T17:27:59.277Z main thread blocked 10.2 s
+2026-12-31T17:28:19.975Z main thread blocked 27.2 s
+2026-12-31T17:29:18.957Z main thread blocked 7.6 s
+2026-12-31T17:29:28.847Z main thread blocked 7.2 s
+

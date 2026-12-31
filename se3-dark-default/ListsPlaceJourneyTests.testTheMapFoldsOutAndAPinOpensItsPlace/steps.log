@@ -1,0 +1,11 @@
+ 1138.6s start ListsPlaceJourneyTests.testTheMapFoldsOutAndAPinOpensItsPlace cell=se3-dark-default
+ 1142.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+ 1150.0s tap tab lists
+ 1151.6s tap Open map
+ 1152.8s probe lists-map-open: 118 elements, snapshot 0.1 s
+ 1153.0s screenshot 01-lists-map-open
+ 1154.8s tap the #1 pin
+ 1156.7s tap the line under the map
+ 1160.4s tap Done
+ 1162.0s tap Close map
+ 1163.1s app_errors reported by the app: 15

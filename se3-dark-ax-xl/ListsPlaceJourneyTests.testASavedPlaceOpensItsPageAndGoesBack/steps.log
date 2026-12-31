@@ -1,0 +1,21 @@
+ 1544.9s start ListsPlaceJourneyTests.testASavedPlaceOpensItsPageAndGoesBack cell=se3-dark-ax-xl
+ 1560.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1570.6s tap tab lists
+ 1576.6s revealed "lists.wantToTry" Button after 1 swipes
+ 1578.3s tap the Want to try card
+ 1587.0s tap field Search or type a name…
+ 1589.7s type "Corner Bar"
+ 1595.6s dragged from 472 to 142: it was at 714, and 132 to 533 shows
+ 1597.8s revealed "Add to list" Button after 1 swipes
+ 1597.8s slow: 6.2 s scrolling to "Add to list" Button
+ 1600.1s tap Add to list
+ 1607.8s tap Corner Bar on Want to try
+ 1612.1s probe place-page: 81 elements, snapshot 0.1 s
+ 1612.4s screenshot 01-place-page
+ 1616.3s tap Back
+ 1621.6s tap Done
+ 1624.1s probe lists-with-a-saved-place: 115 elements, snapshot 0.3 s
+ 1624.5s screenshot 02-lists-with-a-saved-place
+ 1627.1s tap Corner Bar's picture on Lists
+ 1631.7s tap Done
+ 1632.9s app_errors reported by the app: 15

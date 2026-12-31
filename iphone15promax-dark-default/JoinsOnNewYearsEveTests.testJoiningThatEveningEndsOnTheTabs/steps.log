@@ -1,0 +1,29 @@
+ 1292.7s start JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs cell=iphone15promax-dark-default
+ 1303.4s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -LoreNewYearsNow 2027-12-31T20:00:00
+ 1312.3s tap field 
+ 1314.6s type "Casey"
+ 1318.2s tap Continue
+ 1321.3s tap field you@email.com
+ 1323.2s type "casey@fake.lore"
+ 1326.9s tap field Password
+ 1328.5s type "lorefake1"
+ 1330.4s tap Sign up
+ 1332.2s tap I'm 18 or older
+ 1338.1s slow: 6.0 s found Make it yours
+ 1338.6s probe first-run: 55 elements, snapshot 0.5 s
+ 1338.9s screenshot 01-first-run
+ 1348.5s tap a first-run step
+ 1355.6s tap a first-run step
+ 1362.9s tap a first-run step
+ 1370.7s tap a first-run step
+ 1378.3s tap a first-run step
+ 1383.6s probe after-first-run: 80 elements, snapshot 0.2 s
+ 1384.1s screenshot 02-after-first-run
+ 1388.2s probe your-own-page: 80 elements, snapshot 0.1 s
+ 1388.7s screenshot 03-your-own-page
+ 1390.7s tap the profile's tip
+ 1396.6s tap tab feed
+ 1397.9s probe feed: 64 elements, snapshot 0.1 s
+ 1398.2s screenshot 04-feed
+ 1399.8s tap tab profile
+ 1400.1s app_errors reported by the app: 12

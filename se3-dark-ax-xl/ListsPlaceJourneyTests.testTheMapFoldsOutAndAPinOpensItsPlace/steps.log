@@ -1,0 +1,11 @@
+ 1634.8s start ListsPlaceJourneyTests.testTheMapFoldsOutAndAPinOpensItsPlace cell=se3-dark-ax-xl
+ 1647.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1655.9s tap tab lists
+ 1658.2s tap Open map
+ 1660.6s probe lists-map-open: 118 elements, snapshot 0.3 s
+ 1661.0s screenshot 01-lists-map-open
+ 1663.5s tap the #1 pin
+ 1666.4s tap the line under the map
+ 1670.5s tap Done
+ 1672.2s tap Close map
+ 1673.4s app_errors reported by the app: 15

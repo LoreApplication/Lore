@@ -1,0 +1,74 @@
+ 2377.8s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=se3-dark-ax-xl
+ 2388.0s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 2398.9s tap field 
+ 2400.9s type "Casey"
+ 2402.3s probe sign-up-name: 92 elements, snapshot 0.1 s
+ 2402.6s screenshot 01-sign-up-name
+ 2407.5s tap Continue
+ 2410.8s tap field you@email.com
+ 2413.3s type "casey@fake.lore"
+ 2421.5s dragged from 420 to 112: it was at 604, and 60 to 533 shows
+ 2427.5s revealed "Password" SecureTextField after 1 swipes
+ 2427.5s slow: 8.7 s scrolling to "Password" SecureTextField
+ 2431.7s tap field Password
+ 2445.5s type "lorefake1"
+ 2447.5s probe sign-up-filled: 102 elements, snapshot 1.9 s
+ 2447.8s screenshot 02-sign-up-filled
+ 2454.8s slow: 7.1 s found Button (First Match)
+ 2464.6s tap Sign up
+ 2470.8s tap I'm 18 or older
+ 2477.9s slow: 7.1 s found Make it yours
+ 2478.6s probe onboarding: 39 elements, snapshot 0.6 s
+ 2479.0s screenshot 03-onboarding
+ 2499.4s slow: 8.7 s found "firstRun.next" Button
+ 2514.5s revealed "firstRun.next" Button after 1 swipes
+ 2514.5s slow: 13.9 s scrolling to "firstRun.next" Button
+ 2515.5s tap a first-run step
+ 2525.6s revealed "firstRun.next" Button after 1 swipes
+ 2526.3s tap a first-run step
+ 2533.5s tap a first-run step
+ 2540.7s tap a first-run step
+ 2548.3s tap a first-run step
+ 2555.0s tap Feed
+ 2557.7s tap +
+ 2567.3s revealed "log.addAStop" Button after 1 swipes
+ 2568.5s tap Add a stop
+ 2572.3s tap field Search a place
+ 2574.2s type "Taco Spot"
+ 2580.0s tap add stop Taco Spot
+ 2584.7s tap field Name the night
+ 2586.6s type "First night out"
+ 2593.9s tap Add a stop
+ 2597.6s tap field Search a place
+ 2599.5s type "Corner Bar"
+ 2605.0s tap add stop Corner Bar
+ 2606.3s probe first-night-filled: 77 elements, snapshot 0.1 s
+ 2606.6s screenshot 04-first-night-filled
+ 2611.0s tap Rank this night
+ 2615.7s tap gut take rank.bucket.loved
+ 2620.3s tap gut take rank.bucket.loved
+ 2620.4s ranking done after 2 answers
+ 2621.6s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+ 2621.8s probe reveal: 49 elements, snapshot 0.1 s
+ 2622.0s screenshot 05-reveal
+ 2629.7s revealed "reveal.done" Button after 2 swipes
+ 2629.7s slow: 6.4 s scrolling to "reveal.done" Button
+ 2630.4s tap Done
+ 2632.9s probe share-the-night: 52 elements, snapshot 0.2 s
+ 2633.4s screenshot 06-share-the-night
+ 2640.8s tap Search for someone
+ 2645.6s tap field Search people
+ 2647.2s type "maya"
+ 2652.9s probe who-was-there-search: 104 elements, snapshot 0.1 s
+ 2653.2s screenshot 07-who-was-there-search
+ 2655.1s tap Clear search
+ 2659.5s dragged from 500 to 70: it was at 933, and 60 to 533 shows
+ 2661.0s revealed "Skip" Button after 1 swipes
+ 2661.8s tap Skip
+ 2664.5s tap Done on Who was there?
+ 2672.2s tap Done on the share card
+ 2677.5s probe nights-after-first-night: 98 elements, snapshot 0.1 s
+ 2677.8s screenshot 08-nights-after-first-night
+ 2677.9s app_errors reported by the app: 16
+ 2677.9s hangs: 2026-12-31T18:09:25.089Z main thread blocked 6.2 s
+

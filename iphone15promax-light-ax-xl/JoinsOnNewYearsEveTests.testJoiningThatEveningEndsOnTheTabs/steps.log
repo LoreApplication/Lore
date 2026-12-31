@@ -1,0 +1,104 @@
+  900.3s start JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs cell=iphone15promax-light-ax-xl
+  903.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreNewYearsNow 2027-12-31T20:00:00
+  912.0s tap field 
+  913.7s type "Casey"
+  916.4s tap Continue
+  919.2s tap field you@email.com
+  920.8s type "casey@fake.lore"
+  924.0s tap field Password
+  925.5s type "lorefake1"
+  929.2s dragged from 560 to 151: it was at 741, and 60 to 605 shows
+  930.3s revealed "Sign up" Button after 1 swipes
+  930.7s tap Sign up
+  933.5s tap I'm 18 or older
+  934.6s probe first-run: 43 elements, snapshot 0.0 s
+  934.8s screenshot 01-first-run
+  944.4s revealed "firstRun.next" Button after 1 swipes
+  945.0s tap a first-run step
+  953.9s revealed "firstRun.next" Button after 1 swipes
+  954.3s tap a first-run step
+  960.9s tap a first-run step
+  967.6s tap a first-run step
+  974.7s tap a first-run step
+  979.7s probe after-first-run: 77 elements, snapshot 0.1 s
+  979.9s screenshot 02-after-first-run
+ 1009.6s FAIL: Timed out after 20 s waiting for the one thing to do next
+ 1009.6s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 1 page" @407,94
+  1 id= "Vertical scroll bar, 1 page" @407,94
+  9 id= "Profile photo" @24,80
+  9 id=square.and.arrow.up "Share profile" @318,81
+  9 id=gearshape "Settings" @372,81
+  48 id= "Casey" @24,128
+  48 id= "@casey" @24,208
+  9 id= "Following" @24,257
+  9 id= "Edit profile" @202,257
+  9 id=tip.you "Your nights and your people live here. Tap + to add a night." @24,342
+  48 id= "Your nights and your people live here. Tap + to add a night." @42,357
+  43 id=xmark "Close" @367,363
+  9 id= "People" @24,566
+  48 id= "people" @24,566
+  9 id= "Nights" @24,621
+  9 id= "Gallery" @24,676
+  48 id= "gallery" @24,676
+  48 id= "Every night you log lands here." @54,834
+  9 id= "Log a night" @24,942
+  48 id= "Log a night" @24,942
+  48 id= "Past nights in your photos" @42,1078
+  48 id= "find them whenever you like" @42,1166
+  9 id= "Take a look" @42,1249
+  9 id=xmark "Put away past nights" @150,1249
+  1 id= "Vertical scroll bar, 2 pages" @407,94
+  1 id= "Vertical scroll bar, 2 pages" @407,94
+  9 id=tab.feed "Feed" @13,828
+  48 id= "feed" @26,883
+  9 id=tab.explore "Explore" @97,805
+  48 id= "explore" @95,882
+  9 id=tab.lists "Lists" @276,805
+  48 id= "lists" @284,882
+  9 id=tab.profile "Profile" @360,828
+  48 id= "C" @369,830
+  48 id= "you" @378,883
+  9 id=tab.add "Log a night" @183,840
+ 1009.9s screenshot failure
+ 1010.0s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 1 page" @407,94
+  1 id= "Vertical scroll bar, 1 page" @407,94
+  9 id= "Profile photo" @24,80
+  9 id=square.and.arrow.up "Share profile" @318,81
+  9 id=gearshape "Settings" @372,81
+  48 id= "Casey" @24,128
+  48 id= "@casey" @24,208
+  9 id= "Following" @24,257
+  9 id= "Edit profile" @202,257
+  9 id=tip.you "Your nights and your people live here. Tap + to add a night." @24,342
+  48 id= "Your nights and your people live here. Tap + to add a night." @42,357
+  43 id=xmark "Close" @367,363
+  9 id= "People" @24,566
+  48 id= "people" @24,566
+  9 id= "Nights" @24,621
+  9 id= "Gallery" @24,676
+  48 id= "gallery" @24,676
+  48 id= "Every night you log lands here." @54,834
+  9 id= "Log a night" @24,942
+  48 id= "Log a night" @24,942
+  48 id= "Past nights in your photos" @42,1078
+  48 id= "find them whenever you like" @42,1166
+  9 id= "Take a look" @42,1249
+  9 id=xmark "Put away past nights" @150,1249
+  1 id= "Vertical scroll bar, 2 pages" @407,94
+  1 id= "Vertical scroll bar, 2 pages" @407,94
+  9 id=tab.feed "Feed" @13,828
+  48 id= "feed" @26,883
+  9 id=tab.explore "Explore" @97,805
+  48 id= "explore" @95,882
+  9 id=tab.lists "Lists" @276,805
+  48 id= "lists" @284,882
+  9 id=tab.profile "Profile" @360,828
+  48 id= "C" @366,830
+  48 id= "you" @378,883
+  9 id=tab.add "Log a night" @183,840
+ 1010.0s FAILED
+ 1010.0s app_errors reported by the app: 12

@@ -1,0 +1,7 @@
+  387.1s start ExplorePanelJourneyTests.testTheNavBarStaysBehindTheKeyboard cell=iphone15-light-ax-xl
+  391.7s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  398.7s tap tab explore
+  401.8s tap Explore's search
+  405.4s probe explore-search-keyboard: 235 elements, snapshot 0.1 s
+  405.6s screenshot 01-explore-search-keyboard
+  405.8s app_errors reported by the app: 17

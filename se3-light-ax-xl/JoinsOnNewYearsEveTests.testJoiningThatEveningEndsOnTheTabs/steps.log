@@ -1,0 +1,36 @@
+ 1516.1s start JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs cell=se3-light-ax-xl
+ 1529.2s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreNewYearsNow 2027-12-31T20:00:00
+ 1538.0s tap field 
+ 1539.8s type "Casey"
+ 1545.9s tap Continue
+ 1549.3s tap field you@email.com
+ 1551.3s type "casey@fake.lore"
+ 1557.5s dragged from 420 to 112: it was at 604, and 60 to 533 shows
+ 1559.0s revealed "Password" SecureTextField after 1 swipes
+ 1560.1s tap field Password
+ 1562.1s type "lorefake1"
+ 1564.3s tap Sign up
+ 1566.2s tap I'm 18 or older
+ 1573.7s slow: 7.5 s found Make it yours
+ 1574.2s probe first-run: 39 elements, snapshot 0.5 s
+ 1574.6s screenshot 01-first-run
+ 1588.5s revealed "firstRun.next" Button after 1 swipes
+ 1588.5s slow: 5.0 s scrolling to "firstRun.next" Button
+ 1589.1s tap a first-run step
+ 1600.4s revealed "firstRun.next" Button after 1 swipes
+ 1601.2s tap a first-run step
+ 1609.9s tap a first-run step
+ 1619.8s tap a first-run step
+ 1628.3s tap a first-run step
+ 1634.0s probe after-first-run: 80 elements, snapshot 0.2 s
+ 1634.5s screenshot 02-after-first-run
+ 1638.5s probe your-own-page: 80 elements, snapshot 0.1 s
+ 1638.9s screenshot 03-your-own-page
+ 1641.0s tap the profile's tip
+ 1647.5s tap tab feed
+ 1649.0s probe feed: 64 elements, snapshot 0.1 s
+ 1649.3s screenshot 04-feed
+ 1651.2s tap tab profile
+ 1651.4s app_errors reported by the app: 12
+ 1651.4s hangs: 2026-12-31T17:10:56.312Z main thread blocked 5.3 s
+

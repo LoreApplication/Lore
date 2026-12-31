@@ -1,0 +1,92 @@
+    0.4s start BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve cell=iphone15promax-light-ax-xl
+   10.7s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreNewYearsNow 2028-01-01T11:00:00
+   17.0s probe opens-on-the-night: 49 elements, snapshot 0.6 s
+   17.3s screenshot 01-opens-on-the-night
+   23.8s tap Add a stop
+   28.0s tap field Search a place
+   29.8s type "Ramen House"
+   34.9s tap add stop Ramen House
+   42.7s tap Add a stop
+   46.3s tap field Search a place
+   48.0s type "Corner Bar"
+   52.8s tap add stop Corner Bar
+   62.0s revealed "log.addAStop" Button after 1 swipes
+   63.1s tap Add a stop
+   66.6s tap field Search a place
+   68.5s type "Jazz Cellar"
+   74.0s tap add stop Jazz Cellar
+   81.1s tap Add a stop
+   84.6s tap field Search a place
+   86.5s type "Wine Bar"
+   91.7s tap add stop Wine Bar
+   98.9s tap Add a stop
+  102.0s tap field Search a place
+  103.7s type "Rooftop party"
+  108.5s tap add stop Rooftop party
+  111.1s probe five-stops: 85 elements, snapshot 0.1 s
+  111.3s screenshot 02-five-stops
+  115.2s revealed "Rank this night →" Button after 1 swipes
+  117.0s tap Rank this night
+  121.0s tap gut take rank.bucket.loved
+  124.8s tap gut take rank.bucket.loved
+  128.9s tap gut take rank.bucket.loved
+  132.9s tap gut take rank.bucket.fine
+  136.8s tap gut take rank.bucket.loved
+  140.9s tap compare rank.compare.new
+  141.0s ranking done after 6 answers
+  142.2s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  142.4s probe reveal: 61 elements, snapshot 0.1 s
+  142.5s screenshot 03-reveal
+  150.3s revealed "reveal.done" Button after 2 swipes
+  150.3s slow: 6.6 s scrolling to "reveal.done" Button
+  151.0s tap Done
+  158.4s tap Search for someone
+  163.8s tap field Search people
+  165.4s type "maya"
+  170.2s tap add Maya Chen (on Lore)
+  177.7s dragged from 580 to 70: it was at 897, and 60 to 605 shows
+  179.0s revealed "Search or add" TextField after 1 swipes
+  179.6s tap field Search people
+  181.5s type "leo"
+  185.5s tap add Leo Park (on Lore)
+  192.7s dragged from 580 to 70: it was at 897, and 60 to 605 shows
+  193.9s revealed "Search or add" TextField after 1 swipes
+  194.4s tap field Search people
+  196.2s type "Sam Okafor"
+  199.9s tap add Sam Okafor (not on Lore)
+  207.1s dragged from 580 to 70: it was at 1041, and 60 to 605 shows
+  208.6s revealed "Search or add" TextField after 1 swipes
+  209.2s tap field Search people
+  211.1s type "Jess Lin"
+  214.8s tap add Jess Lin (not on Lore)
+  222.0s dragged from 580 to 70: it was at 1041, and 60 to 605 shows
+  223.4s revealed "Search or add" TextField after 1 swipes
+  224.0s tap field Search people
+  225.8s type "Theo Marsh"
+  232.5s tap add Theo Marsh (not on Lore)
+  244.4s dragged from 580 to 70: it was at 1186, and 60 to 605 shows
+  250.2s dragged from 580 to 226: it was at 686, and 60 to 605 shows
+  253.1s revealed "Search or add" TextField after 2 swipes
+  253.1s slow: 13.5 s scrolling to "Search or add" TextField
+  254.4s tap field Search people
+  256.9s type "Nia Cole"
+  263.6s tap add Nia Cole (not on Lore)
+  264.8s probe six-friends: 98 elements, snapshot 0.2 s
+  265.0s screenshot 04-six-friends
+  276.2s revealed "Save" Button after 2 swipes
+  276.2s slow: 9.5 s scrolling to "Save" Button
+  278.1s tap Save
+  279.3s probe send-the-night: 49 elements, snapshot 0.1 s
+  279.4s screenshot 05-send-the-night
+  287.5s revealed "Skip" Button after 1 swipes
+  288.6s tap Skip the invite step
+  294.0s tap Done on Who was there?
+  301.9s tap Done on the new tier's page
+  310.7s tap Done on the end page
+  318.9s probe on-profile: 95 elements, snapshot 0.1 s
+  319.2s screenshot 06-on-profile
+  321.7s tap tab feed
+  324.2s left Lore and came back
+  333.7s probe feed-after: 128 elements, snapshot 0.1 s
+  333.9s screenshot 07-feed-after
+  333.9s app_errors reported by the app: 27

@@ -1,0 +1,153 @@
+  649.9s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15-dark-ax-xl
+  659.0s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeContacts Sam Okafor:+12125550177
+  667.5s tap + Log a night
+  674.8s tap Add a stop
+  679.2s tap field Search a place
+  681.6s type "Dante"
+  687.5s tap add stop Dante
+  696.2s tap field Name the night
+  698.7s type "West Village crawl"
+  708.3s tap Add a stop
+  712.9s tap field Search a place
+  715.7s type "Bar Pisellino"
+  722.3s tap add stop Bar Pisellino
+  723.7s probe noah-night: 73 elements, snapshot 0.2 s
+  724.3s screenshot 01-noah-night
+  728.8s tap Rank this night
+  733.9s tap gut take rank.bucket.loved
+  739.1s tap gut take rank.bucket.loved
+  744.6s tap compare rank.compare.new
+  749.9s tap compare rank.compare.new
+  761.6s tap compare rank.compare.new
+  762.0s ranking done after 5 answers
+  763.6s reveal: #1, of your 3 nights, Great night, New #1 night
+  773.9s revealed "reveal.done" Button after 2 swipes
+  773.9s slow: 8.8 s scrolling to "reveal.done" Button
+  774.6s tap Done
+  785.0s tap Search for someone
+  790.4s tap field Search people
+  792.4s type "Sam"
+  796.4s tap Sam Okafor from Your contacts
+  798.7s probe noah-who-was-there: 51 elements, snapshot 0.2 s
+  799.0s screenshot 02-noah-who-was-there
+  807.7s revealed "Save" Button after 2 swipes
+  807.7s slow: 7.2 s scrolling to "Save" Button
+  808.6s tap Save
+  809.8s probe noah-send-the-night: 30 elements, snapshot 0.1 s
+  810.2s screenshot 03-noah-send-the-night
+  813.4s tap Send the night to Sam
+  813.5s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=03010352b6acfd7fce2102de1da024d9#from=Noah&title=West%20Village%20crawl&when=2026-12-31
+  813.5s invite link: code NOAHFAKE9, token 030103…
+  822.8s share sheet: Copy
+  857.2s probe noah-after-sending: 68 elements, snapshot 0.1 s
+  857.5s screenshot 04-noah-after-sending
+  870.4s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  894.1s open lore://invite/NOAHFAKE9?t=03010352b6acfd…
+  902.8s tap field 
+  904.8s type "Sam"
+  909.2s tap field Username
+  912.0s type "samokafor"
+  916.2s tap Continue
+  918.0s probe sam-sign-up-from-link: 43 elements, snapshot 0.7 s
+  918.7s screenshot 05-sam-sign-up-from-link
+  922.0s tap field you@email.com
+  924.4s type "sam.okafor@fake.lore"
+  930.8s dragged from 500 to 96: it was at 700, and 60 to 533 shows
+  932.6s revealed "Password" SecureTextField after 1 swipes
+  932.6s slow: 5.5 s scrolling to "Password" SecureTextField
+  934.3s tap field Password
+  936.0s type "lorefake1"
+  939.4s tap Sign up
+  942.3s tap I'm 18 or older
+  959.1s revealed "firstRun.next" Button after 1 swipes
+  959.8s tap a first-run step
+  972.0s revealed "firstRun.next" Button after 1 swipes
+  972.7s tap a first-run step
+  987.4s screen (tabs covered after sign-up):
+  2 id= "Lore" @0,0
+  1 id= "Step 3 of 6" @155,82
+  48 id= "Where do you want to start?" @24,-362
+  48 id= "Lore can find your past nights from when and where your photos were taken. Your photos stay on your phone, and Lore asks Apple Maps which spots were bars or restaurants." @24,-230
+  9 id=firstRun.next "Look for past nights" @24,651
+  9 id=firstRun.startFresh "Start fresh" @24,771
+  1 id= "Vertical scroll bar, 2 pages" @369,138
+  1 id= "Vertical scroll bar, 2 pages" @369,138
+  990.1s system alert "“Lore” would like full access to your Photo Library.": tapped Allow Full Access
+  996.7s tap a first-run step
+ 1005.5s tap a first-run step
+ 1016.9s system alert "“Lore” would like to access your Contacts.": tapped Continue
+ 1031.9s contacts page: tapped Share All 6 Contacts
+ 1039.0s tap a first-run step
+ 1047.0s tap a first-run step
+ 1048.7s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+ 1052.7s tap a first-run step
+ 1054.1s system alert "“Lore” Would Like to Send You Notifications": tapped Allow
+ 1058.1s tap a first-run step
+ 1063.3s probe sam-night-claimed: 34 elements, snapshot 0.1 s
+ 1063.5s screenshot 06-sam-night-claimed
+ 1065.8s tap Later
+ 1071.5s claim shown: Noah added you to a night (sheet)
+ 1073.1s tap tab feed
+ 1077.7s probe sam-feed-tagged: 112 elements, snapshot 0.1 s
+ 1078.0s screenshot 07-sam-feed-tagged
+ 1080.7s tap add the night (You were there. Add your side →)
+ 1087.1s probe sam-after-add: 36 elements, snapshot 0.1 s
+ 1087.4s screenshot 08-sam-after-add
+ 1092.0s tap gut take rank.bucket.loved
+ 1096.6s tap gut take rank.bucket.loved
+ 1103.1s tap compare rank.compare.new
+ 1103.5s ranking done after 3 answers
+ 1103.6s probe sam-reveal: 51 elements, snapshot 0.1 s
+ 1103.9s screenshot 09-sam-reveal
+ 1112.8s revealed "reveal.done" Button after 2 swipes
+ 1112.8s slow: 7.5 s scrolling to "reveal.done" Button
+ 1113.9s tap Done
+ 1116.1s tap tab profile
+ 1117.4s probe sam-nights: 90 elements, snapshot 0.1 s
+ 1117.8s screenshot 10-sam-nights
+ 1132.9s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeContacts Sam Okafor:+12125550177
+ 1142.5s tap tab profile
+ 1143.9s probe noah-your-people: 115 elements, snapshot 0.2 s
+ 1144.3s screenshot 11-noah-your-people
+ 1150.5s revealed "Sam, 1 night together" Button after 1 swipes
+ 1152.3s tap Sam in Your people
+ 1182.6s FAIL: Timed out after 20 s waiting for Button (First Match)
+ 1182.7s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  21 id=_TtGC7SwiftUI32NavigationStackHosting "" @0,78
+  1 id= "Done" @245,82
+  9 id= "Done" @245,82
+  1 id= "More options for @samokafor" @324,82
+  9 id= "More options for @samokafor" @324,82
+  43 id=ellipsis "More" @331,78
+  9 id= "Back to Noah" @24,132
+  43 id=chevron.right "Forward" @117,140
+  48 id= "Sam" @139,132
+  48 id= "Sam" @24,242
+  48 id= "@samokafor" @24,322
+  9 id= "Follow" @24,371
+  43 id=heart "Love" @175,503
+  48 id= "Follow to see their nights." @86,564
+  1 id= "Vertical scroll bar, 1 page" @369,132
+  1 id= "Vertical scroll bar, 1 page" @369,132
+ 1183.6s screenshot failure
+ 1183.7s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=_TtGC7SwiftUI32NavigationStackHosting "" @0,78
+  1 id= "Done" @245,82
+  9 id= "Done" @245,82
+  1 id= "More options for @samokafor" @324,82
+  9 id= "More options for @samokafor" @324,82
+  43 id=ellipsis "More" @331,78
+  9 id= "Back to Noah" @24,132
+  43 id=chevron.right "Forward" @117,140
+  48 id= "Sam" @139,132
+  48 id= "Sam" @24,242
+  48 id= "@samokafor" @24,322
+  9 id= "Follow" @24,371
+  43 id=heart "Love" @175,503
+  48 id= "Follow to see their nights." @86,564
+  1 id= "Vertical scroll bar, 1 page" @369,132
+  1 id= "Vertical scroll bar, 1 page" @369,132
+ 1183.7s FAILED
+ 1183.7s app_errors reported by the app: 53

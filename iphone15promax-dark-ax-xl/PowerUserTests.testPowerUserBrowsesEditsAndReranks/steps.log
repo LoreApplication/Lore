@@ -1,0 +1,46 @@
+ 3387.7s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15promax-dark-ax-xl
+ 3403.3s launch scenario=power args=-LoreFakeServer power -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3427.3s probe feed: 112 elements, snapshot 1.9 s
+ 3428.3s screenshot 01-feed
+ 3442.0s slow: 13.7 s found Button (First Match)
+ 3455.9s revealed "feed.react" Button after 1 swipes
+ 3455.9s slow: 9.6 s scrolling to "feed.react" Button
+ 3460.9s tap React Legendary on the top night
+ 3467.5s tap Legendary
+ 3489.0s scrolled the feed
+ 3489.3s probe feed-scrolled: 169 elements, snapshot 0.3 s
+ 3489.7s screenshot 02-feed-scrolled
+ 3493.4s tap tab profile
+ 3501.3s probe profile: 183 elements, snapshot 0.2 s
+ 3501.6s screenshot 03-profile
+ 3509.4s tap Profile's Nights tab
+ 3531.5s probe nights-list: 251 elements, snapshot 0.8 s
+ 3532.3s screenshot 04-nights-list
+ 3533.2s probe nights-list size: 251 elements, snapshot 0.8 s
+ 3558.1s tap Profile's Nights tab
+ 3563.9s tap Best night of the year on the Nights tab
+ 3572.6s tap •••
+ 3580.8s tap Edit details on Best night of the year
+ 3595.3s tap field e.g. WV Holiday Bar Crawl
+ 3612.7s type "Best night, edited"
+ 3637.5s slow: 8.7 s found Button (First Match)
+ 3649.6s revealed "Re-rank night" Button after 1 swipes
+ 3649.6s slow: 10.8 s scrolling to "Re-rank night" Button
+ 3651.8s tap Re-rank night
+ 3654.7s probe rerank: 31 elements, snapshot 0.4 s
+ 3655.1s screenshot 05-rerank
+ 3661.9s tap gut take rank.bucket.loved
+ 3668.0s tap compare rank.compare.new
+ 3678.5s tap compare rank.compare.new
+ 3689.3s tap compare rank.compare.new
+ 3697.7s tap compare rank.compare.new
+ 3704.4s tap compare rank.compare.new
+ 3705.3s ranking done after 6 answers
+ 3736.8s revealed "Save changes" Button after 2 swipes
+ 3736.8s slow: 28.6 s scrolling to "Save changes" Button
+ 3744.1s tap Save changes
+ 3747.6s probe nights-after-edit: 93 elements, snapshot 0.5 s
+ 3748.4s screenshot 06-nights-after-edit
+ 3748.5s app_errors reported by the app: 23
+ 3748.5s hangs: 2026-12-31T21:13:30.145Z main thread blocked 20.3 s
+

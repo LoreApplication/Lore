@@ -1,0 +1,155 @@
+ 1778.1s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=iphone15promax-dark-ax-xl
+ 1786.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1794.8s tap + Log a night
+ 1802.2s tap Add a stop
+ 1806.0s tap field Search a place
+ 1808.0s type "Ramen House"
+ 1813.4s tap add stop Ramen House
+ 1822.7s tap Add a stop
+ 1826.2s tap field Search a place
+ 1828.0s type "Corner Bar"
+ 1832.7s tap add stop Corner Bar
+ 1841.0s tap Add a stop
+ 1844.9s tap field Search a place
+ 1846.8s type "Jazz Cellar"
+ 1852.4s tap add stop Jazz Cellar
+ 1859.9s tap Add a stop
+ 1863.4s tap field Search a place
+ 1865.3s type "Bagel Place"
+ 1870.1s tap add stop Bagel Place
+ 1871.4s probe four-stops: 79 elements, snapshot 0.1 s
+ 1871.7s screenshot 01-four-stops
+ 1874.8s tap stop 1
+ 1880.1s revealed "photos.add" Button after 1 swipes
+ 1880.7s tap photos for stop 1
+ 1904.6s picked photo 1
+ 1910.5s picked photo 2
+ 1912.4s probe photo-picker: 115 elements, snapshot 1.4 s
+ 1912.8s screenshot 02-photo-picker
+ 1919.7s tap picker Done
+ 1935.3s tap Done on the stop's sheet
+ 1939.7s tap stop 2
+ 1944.5s revealed "photos.add" Button after 1 swipes
+ 1945.9s tap photos for stop 2
+ 1959.8s picked photo 1
+ 1961.3s probe photo-picker: 115 elements, snapshot 1.0 s
+ 1961.7s screenshot 03-photo-picker
+ 1968.1s tap picker Done
+ 1975.0s tap Done on the stop's sheet
+ 1984.2s revealed "night.name" TextField after 1 swipes
+ 1985.4s tap field Name the night
+ 1987.5s type "Four stop Friday"
+ 1988.9s probe photos-added: 154 elements, snapshot 0.3 s
+ 1989.4s screenshot 04-photos-added
+ 1992.8s tap Rank this night
+ 1997.1s tap gut take rank.bucket.loved
+ 2001.4s tap gut take rank.bucket.loved
+ 2006.7s tap gut take rank.bucket.loved
+ 2011.8s tap gut take rank.bucket.fine
+ 2017.5s tap compare rank.compare.new
+ 2025.0s tap compare rank.compare.new
+ 2032.8s tap compare rank.compare.new
+ 2041.0s tap compare rank.compare.new
+ 2048.5s tap compare rank.compare.new
+ 2054.2s tap compare rank.compare.new
+ 2054.6s ranking done after 10 answers
+ 2056.2s reveal: #1, of your 9 nights, Great night, New #1 night
+ 2057.1s probe reveal: 64 elements, snapshot 0.2 s
+ 2057.4s screenshot 05-reveal
+ 2071.3s revealed "reveal.done" Button after 3 swipes
+ 2071.3s slow: 12.2 s scrolling to "reveal.done" Button
+ 2072.1s tap Done
+ 2080.8s tap Search for someone
+ 2087.6s tap field Search people
+ 2089.5s type "maya"
+ 2094.7s tap add Maya Chen (on Lore)
+ 2103.2s dragged from 580 to 70: it was at 1111, and 60 to 605 shows
+ 2104.9s revealed "Search or add" TextField after 1 swipes
+ 2104.9s slow: 5.5 s scrolling to "Search or add" TextField
+ 2105.5s tap field Search people
+ 2107.9s type "Grandma Rose"
+ 2113.3s tap add Grandma Rose (not on Lore)
+ 2114.7s probe who-was-there: 76 elements, snapshot 0.2 s
+ 2115.0s screenshot 06-who-was-there
+ 2123.5s revealed "Save" Button after 2 swipes
+ 2123.5s slow: 7.2 s scrolling to "Save" Button
+ 2124.8s tap Save
+ 2130.8s tap Skip the invite step
+ 2132.8s tap Done on Who was there?
+ 2136.3s tap Done on the new tier's page
+ 2140.5s tap Done on the end page
+ 2171.6s tap Profile's Nights tab
+ 2175.8s tap Four stop Friday on Profile's Nights
+ 2177.1s screen (the night's page):
+  2 id= "Lore" @0,0
+  9 id= "Cover photo" @16,130
+  48 id= "Thu, Dec 31 · 4 stops · your #1 of 9" @24,461
+  48 id= "Four stop Friday" @24,538
+  48 id= "Sky over Bagel Place at 11:30 PM: no moon yet, Jupiter." @24,597
+  9 id= "You, Maya and Grandma Rose" @24,615
+  48 id= "A" @36,637
+  48 id= "M" @76,637
+  48 id= "G" @119,633
+  48 id= "You, Maya and Grandma Rose" @24,615
+  9 id=night.addPeople "Anyone else? Add people" @16,730
+  9 id= "Anyone else?, Add people" @16,730
+  43 id=plus "Add" @24,738
+  48 id= "Anyone else?" @72,729
+  48 id= "Add people" @72,779
+  48 id= "The route" @24,1030
+  48 id= "4 stops" @294,1030
+  9 id= "Ramen House, 7 PM · Restaurant · East Village, NY" @16,1078
+  48 id= "1" @98,1105
+  48 id= "Ramen House" @159,1102
+  48 id= "7 PM · Restaurant · East Village, NY" @98,1200
+  9 id= "Corner Bar, 8:30 PM · Bar · Lower East Side, NY" @16,1347
+  48 id= "2" @98,1375
+  48 id= "Corner Bar" @159,1371
+  48 id= "8:30 PM · Bar · Lower East Side, NY" @98,1432
+  9 id= "Jazz Cellar, 10 PM · Live music · West Village, NY" @16,1580
+  48 id= "3" @28,1607
+  48 id= "Jazz Cellar" @89,1604
+  48 id= "10 PM · Live music · West Village, NY" @28,1665
+  9 id= "Bagel Place, 11:30 PM · Cafe · Williamsburg, NY" @16,1775
+  48 id= "4" @28,1802
+  48 id= "Bagel Place" @89,1798
+  48 id= "11:30 PM · Cafe · Williamsburg, NY" @28,1860
+  9 id=route.addStop "Add a stop" @24,1967
+  43 id=plus "Add" @28,1975
+  48 id= "Add a stop" @24,1967
+  48 id= "the details" @34,2041
+  1 id= "When, Thu, Dec 31" @34,2091
+  48 id= "when?" @34,2091
+  48 id= "Thu, Dec 31" @34,2135
+  1 id= "Where, East Village, NY" @34,2189
+  48 id= "where?" @34,2189
+  48 id= "East Village, NY" @34,2232
+  1 id= "First stop, Ramen House" @34,2286
+  48 id= "first stop?" @34,2286
+  48 id= "Ramen House" @34,2330
+  1 id= "Last stop, Bagel Place" @34,2383
+  48 id= "last stop?" @34,2383
+  48 id= "Bagel Place" @34,2427
+  1 id= "How many stops, 4" @34,2481
+  48 id= "how many stops?" @34,2481
+  48 id= "4" @34,2524
+  1 id= "Out at, 7 PM" @34,2578
+  48 id= "out at?" @34,2578
+  48 id= "7 PM" @34,2622
+  1 id= "Wrapped at, 11:30 PM" @34,2675
+  48 id= "wrapped at?" @34,2675
+  48 id= "11:30 PM" @34,2719
+  48 id= "Photos" @24,2803
+  48 id= "3" @398,2803
+  48 id= "Comments" @24,3012
+  9 id= "Add a comment" @24,3058
+  1 id= "Vertical scroll bar, 4 pages" @407,100
+  1 id= "Vertical scroll bar, 4 pages" @407,100
+  9 id=chevron.left "Close" @16,68
+  9 id=square.and.arrow.up "Share this night" @326,68
+  9 id= "More" @380,68
+  43 id=ellipsis "More" @380,68
+  48 id= "Four stop Friday" @127,66
+ 2181.7s probe night-with-tags: 97 elements, snapshot 0.4 s
+ 2182.4s screenshot 07-night-with-tags
+ 2182.5s app_errors reported by the app: 24

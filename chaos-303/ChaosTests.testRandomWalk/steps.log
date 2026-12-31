@@ -1,0 +1,92 @@
+    1.2s start ChaosTests.testRandomWalk cell=chaos-303
+    1.2s chaos seed=303 minutes=10.0 scenario=empty
+   36.9s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   52.4s 1: swipe up
+   60.9s 2: tap 43 "face.smiling" id=face.smiling @53,696
+   72.9s 3: back (swipe down)
+   81.8s 4: tap 9 "You were there. Add your side →" id= @170,738
+   89.1s 5: swipe up
+   95.6s 6: swipe down
+  101.5s 7: tap 43 "Do Not Disturb" id=moon @386,142
+  107.3s 8: tap 43 "Food" id=fork.knife @200,307
+  113.4s 9: tap 9 "Meh" id=rank.bucket.meh @327,734
+  119.4s 10: swipe down
+  124.7s 11: swipe left
+  130.1s 12: swipe left
+  137.2s 13: tap 43 "wineglass" id=wineglass @200,307
+  162.9s STALL at step 14 (recovered): UI answered in 14.6 s, then 0.2 s; watchdog: 2026-12-31T17:28:09.198Z main thread blocked 9.7 s; after: tap "wineglass" id=wineglass
+  164.1s 14: tap 9 "Undo" id=arrow.uturn.backward @34,88
+  169.8s 15: tap 43 "Do Not Disturb" id=moon @386,142
+  175.4s 16: tap 43 "Food" id=fork.knife @200,307
+  181.4s 17: tap 43 "Food" id=fork.knife @200,307
+  189.5s 18: swipe up
+  195.6s 19: tap 9 "Loved it" id=rank.bucket.loved @74,734
+  201.2s 20: swipe up
+  206.5s 21: swipe left
+  212.3s 22: tap 9 "Good" id=rank.bucket.fine @201,734
+  217.7s 23: swipe left
+  223.6s 24: tap 43 "Do Not Disturb" id=moon @386,142
+  230.3s 25: back (Close/Cancel/Done)
+  237.6s 26: tap 9 "" id= @357,833
+  244.7s 27: back (swipe down)
+  251.9s 28: tap 43 "Comment Left" id=bubble.left @136,833
+  258.0s 29: swipe left
+  265.1s 30: back (Done)
+  272.1s 31: tap 43 "" id= @134,543
+  279.1s 32: tap 43 "face.smiling" id=face.smiling @35,771
+  286.3s 33: tap 75 "" id= @149,678
+  292.6s 34: tap 9 "You were there. Add your side →" id= @152,719
+  298.6s 35: swipe left
+  305.2s 36: tap 43 "The night so far: Dumpling House, 7:00 PM; Corner Bar, 8:30 PM; Disco Basement, 10:00 PM" id= @212,135
+  312.1s 37: tap 43 "Food" id=fork.knife @200,307
+  318.5s 38: swipe up
+  325.5s 39: tap 9 "Meh" id=rank.bucket.meh @327,734
+  332.4s 40: tap 9 "Good" id=rank.bucket.fine @201,734
+  339.6s 41: tap 9 "Undo" id=arrow.uturn.backward @34,88
+  346.4s 42: swipe down (dismiss)
+  352.3s 43: swipe up
+  358.2s 44: tap 9 "Loved it" id=rank.bucket.loved @74,734
+  365.0s 45: tap 9 "Good" id=rank.bucket.fine @201,734
+  371.3s 46: swipe up
+  380.0s 47: tap 43 "wineglass" id=wineglass @78,470
+  386.9s 48: tap 43 "Song" id=music.note @78,526
+  393.6s 49: tap 43 "Food" id=fork.knife @78,414
+  401.0s 50: tap 9 "Share the card" id= @201,803
+  408.7s 51: tap 9 "Share" id= @201,844
+  417.0s 52: close iOS share sheet
+  423.4s 53: swipe down (dismiss)
+  430.1s 54: back (Close/Cancel/Done)
+  437.8s 55: tap 9 "#1 all time, Dec 2026: Dumplings, then dancing" id= @201,453
+  444.6s 56: swipe left
+  451.6s 57: tap 9 "Close" id=chevron.left @38,90
+  457.5s 58: tap 9 "Nights" id= @156,221
+  463.1s 59: tap 43 "Close" id=xmark @353,143
+  469.5s 60: tap 9 "Explore" id=tab.explore @120,770
+  477.7s 61: tap 43 "Close" id=xmark @361,156
+  483.6s 62: tap 9 "SoHo. Shows its nights." id= @175,393
+  491.3s 63: tap 9 "Log a night" id=tab.add @201,795
+  499.2s 64: tap 9 "Another night" id=log.anotherNight @351,242
+  507.5s 65: swipe down
+  515.5s 66: tap 9 "Saturday, December 5" id= @356,596
+  524.2s 67: tap 9 "Month" id= @201,521
+  532.1s 68: swipe up
+  539.6s 69: tap 9 "Tuesday, December 1" id= @147,255
+  547.7s 70: tap 9 "Thursday, December 3" id= @255,255
+  554.6s 71: swipe down (dismiss)
+  563.6s 72: tap 9 "Monday, December 14" id= @97,699
+  570.7s 73: swipe down
+  578.9s 74: tap 9 "Monday, December 14" id= @97,699
+  588.0s 75: tap 9 "Month" id= @201,521
+  595.6s 76: swipe up
+  602.1s 77: tap 9 "Friday, December 18" id= @309,362
+  610.7s 78: swipe up
+  619.8s 79: tap 9 "Monday, December 21" id= @93,416
+  630.1s 80: back (Done)
+  637.7s 81: swipe down (dismiss)
+  646.7s 82: tap 9 "Add where you went, then rank it. Followers and friends you tag can see it, unless you turn on Only me." id=tip.log @201,161
+  651.5s chaos finished: 82 steps, no crash, hang or blank screen
+  651.6s probe chaos-end: 56 elements, snapshot 0.1 s
+  653.5s screenshot 01-chaos-end
+  653.7s app_errors reported by the app: 32
+  653.7s hangs: 2026-12-31T17:28:09.198Z main thread blocked 9.7 s
+

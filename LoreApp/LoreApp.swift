@@ -242,7 +242,7 @@ struct LoreApp: App {
 /// friend list and error reporting don't run). Not in Release builds.
 ///
 /// - `log-draft`: New night out with a night entered (which saves it as the draft).
-/// - `log-discard`: the same, then the X is tapped, so "Discard this night?" shows.
+/// - `log-discard`: the same, then the X is tapped, so "Finish this night later?" shows.
 /// - `log-reopen`: New night out opened empty, so it puts back the draft the last run saved.
 /// - `log-empty`: no draft on the phone, New night out opened empty.
 /// - `log-empty-close`: the app's real tabs (`RootView`, on the feed, with made-up nights), New
@@ -426,6 +426,8 @@ struct ScreenshotHarness: View {
     static let tapKeepEditingNotification = Notification.Name("LoreShotTapKeepEditing")
     /// New night out treats it as a tap on "Discard" (only while the dialog is showing).
     static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
+    /// The same, for "Finish later".
+    static let tapFinishLaterNotification = Notification.Name("LoreShotTapFinishLater")
     /// `RootView` treats it as a tap on "+".
     static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
     /// A friend's profile scrolls to "You & …" (`profile-friend-scrolled`).

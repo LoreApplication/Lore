@@ -460,6 +460,31 @@ final class MultiStopNightTests: SimTestCase {
     }
 }
 
+// MARK: - 3b. A night half finished
+
+final class UnfinishedNightTests: SimTestCase {
+    /// The X keeps a half-logged night: Finish later closes it, and + has it as it was.
+    func testFinishLaterKeepsTheNight() {
+        launch("regular")
+        waitForFeed()
+        openNewNight()
+        addStop("Corner Bar")
+        type("Half a night", into: field("night.name"))
+        dismissKeyboard()
+
+        tap(button("Close"), "Close")
+        wait(button("Finish later"), "Finish later")
+        shot("finish-later")
+        tap(button("Finish later"), "Finish later")
+        waitForFeed()
+        openNewNight()
+        wait(text(containing: "Picked up where you left off"), "the night, picked up again")
+        XCTAssertEqual(field("night.name").value as? String, "Half a night")
+        XCTAssertTrue(text(containing: "Corner Bar").exists, "the stop is still on it")
+        shot("picked-up")
+    }
+}
+
 // MARK: - 4. A private account
 
 final class PrivateAccountTests: SimTestCase {

@@ -69,6 +69,8 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
    night's name, re-rank it, the list shows the new name.
 3. **Four-stop night**: 4 stops, photos on two of them (system photo picker), rank, tag Maya plus
    "Grandma Rose" (not on Lore), the night's own page shows both and nothing failed to save.
+   **A night half finished** (`UnfinishedNightTests`, with the personas): the X's Finish later closes a
+   half-logged night, and + opens it again as it was.
 4. **Private account**: starts private, accepts one of two requests, goes public (the rest are
    accepted), goes private again.
 5. **Offline mid-log**: the connection drops while logging; ranking still works, the banner says

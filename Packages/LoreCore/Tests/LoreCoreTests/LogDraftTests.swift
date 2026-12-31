@@ -59,6 +59,7 @@ final class LogDraftTests: XCTestCase {
 
     func testFilledFormAsksFirst() {
         XCTAssertEqual(LogDraftRules.closeAction(hasContent: true), .confirmDiscard)
+        XCTAssertEqual(LogDraftRules.finishLaterMessage, "Lore keeps it on this phone for 7 days. Tap + to pick it up again.")
     }
 
     // MARK: Restore

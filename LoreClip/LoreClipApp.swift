@@ -95,7 +95,7 @@ struct ClipRoot: View {
             ClipMessageScreen(title: ClipCopy.inviteTitle(from: invite.username), detail: ClipCopy.inviteDetail,
                               onGetApp: { ClipOverlay.present() })
         case .offline:
-            ClipMessageScreen(title: "Lore", detail: ClipCopy.loadFailed) { Task { await model.retry() } }
+            ClipMessageScreen(title: "Lore", detail: ClipCopy.loadFailed, onRetry: { Task { await model.retry() } })
         case .night:
             if let night = model.night, let link = model.link {
                 // Another night's screen starts over: its scroll and sky were the last one's.

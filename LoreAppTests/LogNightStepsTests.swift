@@ -53,6 +53,24 @@ final class LogNightStepsTests: XCTestCase {
         try ScreenElements.onScreen(XLLayoutProbe.flowPage(page), size: size, height: 2_400, body)
     }
 
+    /// As on the one page (QuietLogFormTests): Rank with no name asks for one and takes nobody off an Only me
+    /// night. With a name it goes, with nobody on it, and who was there is kept for the way back.
+    func testRankWithoutANameKeepsWhoYouAdded() throws {
+        let b = box(stops: 2, onlyMe: true)
+        b.flow.tagged = [Self.ava]
+        b.flow.person = "Leo"
+        b.memory.step = .name
+        try onScreen(Page(box: b)) { root in try tap(LogNightView.rankTitle, root) }
+        XCTAssertNotEqual(b.flow.phase, "rank", "it asks for a name first")
+        XCTAssertEqual(b.flow.tagged, [Self.ava])
+        XCTAssertEqual(b.flow.person, "Leo")
+        b.flow.title = "WV Holiday Bar Crawl"
+        try onScreen(Page(box: b)) { root in try tap(LogNightView.rankTitle, root) }
+        XCTAssertEqual(b.flow.phase, "rank")
+        XCTAssertEqual(b.flow.tagged, [], "nobody is on an Only me night")
+        XCTAssertEqual(b.memory.peopleOff, WhoPeople(person: "Leo", tagged: [Self.ava]), "kept for the way back")
+    }
+
     func testOneQuestionOnEachScreenAndBackKeepsEverything() throws {
         for size in [DynamicTypeSize.large, .accessibility3] {
             let b = box(stops: 2)

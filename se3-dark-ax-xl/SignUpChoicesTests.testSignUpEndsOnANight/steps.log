@@ -1,0 +1,35 @@
+ 3850.1s start SignUpChoicesTests.testSignUpEndsOnANight cell=se3-dark-ax-xl
+ 3856.3s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3863.3s tap field 
+ 3865.6s type "Casey"
+ 3870.2s dragged from 320 to 70: it was at 753, and 60 to 533 shows
+ 3871.4s revealed "firstRun.email" Button after 1 swipes
+ 3872.0s tap Use email instead
+ 3874.9s tap field you@email.com
+ 3876.5s type "casey@fake.lore"
+ 3881.5s dragged from 420 to 112: it was at 604, and 60 to 533 shows
+ 3882.7s revealed "Password" SecureTextField after 1 swipes
+ 3883.4s tap field Password
+ 3885.0s type "lorefake1"
+ 3886.6s tap Sign up
+ 3888.3s tap I'm 18 or older
+ 3894.2s revealed "start.findNight" Button after 1 swipes
+ 3894.9s tap Continue, then no to photos
+ 3899.4s probe last-night: 19 elements, snapshot 0.1 s
+ 3899.7s screenshot 01-last-night
+ 3901.5s tap Yes
+ 3905.1s tap field Search a place
+ 3907.1s type "Taco Spot"
+ 3910.1s tap add Taco Spot
+ 3912.4s probe one-place: 26 elements, snapshot 0.1 s
+ 3912.6s screenshot 02-one-place
+ 3914.2s tap Add a night
+ 3914.3s probe how-was-it: 26 elements, snapshot 0.1 s
+ 3914.6s screenshot 03-how-was-it
+ 3916.2s tap Loved it
+ 3917.4s probe their-card: 22 elements, snapshot 0.0 s
+ 3917.6s screenshot 04-their-card
+ 3920.2s tap Done
+ 3922.9s probe feed-with-the-night: 87 elements, snapshot 0.1 s
+ 3923.2s screenshot 05-feed-with-the-night
+ 3923.3s app_errors reported by the app: 15

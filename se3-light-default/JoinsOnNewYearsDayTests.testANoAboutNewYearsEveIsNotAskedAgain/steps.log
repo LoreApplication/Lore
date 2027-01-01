@@ -1,0 +1,23 @@
+ 1456.4s start JoinsOnNewYearsDayTests.testANoAboutNewYearsEveIsNotAskedAgain cell=se3-light-default
+ 1457.3s contacts, photos and location: not asked yet
+ 1469.7s launch scenario=new args=-LoreFakeServer new -settings.appearance light -LoreNewYearsNow 2028-01-01T11:00:00
+ 1476.1s tap field 
+ 1479.3s type "Riley"
+ 1482.7s tap Use email instead
+ 1485.8s tap field you@email.com
+ 1487.7s type "riley@fake.lore"
+ 1492.0s tap field Password
+ 1493.7s type "lorefake1"
+ 1495.8s tap Sign up
+ 1498.0s tap I'm 18 or older
+ 1502.8s probe first-run: 19 elements, snapshot 0.1 s
+ 1503.0s screenshot 01-first-run
+ 1507.0s tap a first-run step
+ 1516.9s system alert "“Lore” would like full access to your Photo Library.": tapped Don’t Allow
+ 1521.4s tap a first-run step
+ 1526.5s tap a first-run step
+ 1528.2s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 1537.2s probe feed: 60 elements, snapshot 0.0 s
+ 1537.4s screenshot 02-feed
+ 1541.4s left Lore and came back
+ 1548.7s app_errors reported by the app: 14

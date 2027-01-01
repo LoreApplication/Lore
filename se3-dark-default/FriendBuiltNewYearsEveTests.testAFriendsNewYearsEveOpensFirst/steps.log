@@ -1,0 +1,10 @@
+  798.7s start FriendBuiltNewYearsEveTests.testAFriendsNewYearsEveOpensFirst cell=se3-dark-default
+  811.6s launch scenario=empty args=-LoreFakeServer empty -settings.appearance dark -LoreNewYearsNow 2028-01-01T11:00:00 -LoreFakeFriendsNewYearsEve YES
+  819.5s probe mayas-night: 38 elements, snapshot 0.3 s
+  820.2s screenshot 01-mayas-night
+  822.6s tap Close
+  825.2s left Lore and came back
+  836.5s tap tab feed
+  837.8s probe feed-card: 169 elements, snapshot 0.1 s
+  838.2s screenshot 02-feed-card
+  838.2s app_errors reported by the app: 18

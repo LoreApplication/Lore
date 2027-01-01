@@ -1,0 +1,158 @@
+  839.5s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=se3-dark-default
+  848.9s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -LoreFakeContacts Sam Okafor:+12125550177
+  858.1s tap Add a night
+  868.2s tap Add a place
+  873.9s tap field Search a place
+  875.9s type "Dante"
+  881.0s tap add stop Dante
+  886.7s tap Next
+  890.9s tap Next
+  895.9s tap field Name the night
+  898.1s type "West Village crawl"
+  908.4s tap Back
+  912.7s tap Back
+  916.6s tap Add a place
+  921.2s tap field Search a place
+  923.3s type "Bar Pisellino"
+  928.2s tap add stop Bar Pisellino
+  929.5s probe noah-night: 44 elements, snapshot 0.1 s
+  929.8s screenshot 01-noah-night
+  937.4s tap Next
+  942.7s tap Find
+  947.9s tap field Search people
+  949.7s type "Sam"
+  952.7s tap Sam Okafor from Your contacts
+  956.5s probe noah-who-was-there: 45 elements, snapshot 0.1 s
+  956.8s screenshot 02-noah-who-was-there
+  959.2s tap Save
+  963.5s tap Next
+  969.6s tap Rank it
+  975.7s tap gut take rank.bucket.loved
+  981.1s tap gut take rank.bucket.loved
+  985.7s tap compare rank.compare.new
+  990.3s tap compare rank.compare.new
+  996.7s tap compare rank.compare.new
+  997.2s ranking done after 5 answers
+  998.4s reveal: #1 your best night yet, Great night, Just ahead of Best night of the year
+ 1001.5s tap Send the night
+ 1002.7s probe noah-send-the-night: 30 elements, snapshot 0.1 s
+ 1003.0s screenshot 03-noah-send-the-night
+ 1004.7s tap Send the night to Sam
+ 1010.4s invite text: I put West Village crawl on Lore. You were there, so it's yours too. / https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=09a2bef71a3f61a97d3495ec7cd2df35#from=Noah&title=West%20Village%20crawl&when=2026-12-31
+ 1010.4s invite link: code NOAHFAKE9, token 09a2be…
+ 1015.5s share sheet: Copy
+ 1021.6s tap Done on the page after ranking
+ 1032.1s probe noah-after-sending: 170 elements, snapshot 0.2 s
+ 1032.5s screenshot 04-noah-after-sending
+ 1043.0s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+ 1054.4s open lore://invite/NOAHFAKE9?t=09a2bef71a3f61…
+ 1062.9s tap field 
+ 1064.5s type "Sam"
+ 1067.7s tap field Username
+ 1069.9s type "samokafor"
+ 1074.8s tap Use email instead
+ 1076.0s probe sam-sign-up-from-link: 35 elements, snapshot 0.1 s
+ 1076.3s screenshot 05-sam-sign-up-from-link
+ 1079.4s tap field you@email.com
+ 1081.2s type "sam.okafor@fake.lore"
+ 1084.1s tap field Password
+ 1085.7s type "lorefake1"
+ 1089.3s tap Sign up
+ 1092.1s tap I'm 18 or older
+ 1107.2s slow: 15.1 s found Noah's night and its one button, before anything else
+ 1107.8s probe sam-night-first: 34 elements, snapshot 0.1 s
+ 1108.1s screenshot 06-sam-night-first
+ 1110.3s tap Close
+ 1132.2s claim shown: Noah added you to a night (sheet)
+ 1134.3s tap tab feed
+ 1136.0s probe sam-feed-tagged: 136 elements, snapshot 0.3 s
+ 1136.5s screenshot 07-sam-feed-tagged
+ 1138.8s tap add the night (I was there →)
+ 1140.9s probe sam-after-add: 35 elements, snapshot 0.1 s
+ 1141.2s screenshot 08-sam-after-add
+ 1145.6s tap gut take rank.bucket.loved
+ 1145.9s ranking done after 1 answers
+ 1146.0s probe sam-reveal: 42 elements, snapshot 0.1 s
+ 1146.3s screenshot 09-sam-reveal
+ 1148.4s tap Done
+ 1151.1s tap tab profile
+ 1152.4s probe sam-nights: 148 elements, snapshot 0.1 s
+ 1152.6s screenshot 10-sam-nights
+ 1166.3s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -LoreFakeContacts Sam Okafor:+12125550177
+ 1178.7s tap tab profile
+ 1182.3s probe noah-your-people: 119 elements, snapshot 0.2 s
+ 1182.7s screenshot 11-noah-your-people
+ 1187.2s revealed "Sam, 1 night together" Button after 1 swipes
+ 1188.3s tap Sam in Your people
+ 1192.4s tap View full profile
+ 1194.6s probe noah-sams-profile: 42 elements, snapshot 0.2 s
+ 1195.2s screenshot 12-noah-sams-profile
+ 1197.9s tap Done on Sam's profile
+ 1203.3s tap Profile's Nights tab
+ 1206.2s tap West Village crawl on Profile's Nights
+ 1206.8s screen (the night's page):
+  2 id= "Lore" @0,0
+  48 id= "Thu, Dec 31 · 2 stops · your #1 of 3" @24,142
+  48 id= "West Village crawl" @24,162
+  48 id= "Sky over Bar Pisellino at 8:30 PM: no moon yet, Saturn." @24,201
+  9 id= "You and Sam, #1 for both of you" @24,219
+  48 id= "N" @30,230
+  48 id= "S" @58,230
+  48 id= "You and Sam" @24,219
+  48 id= "#1 for both of you" @90,242
+  9 id=night.audience "Your followers and Sam can see this." @24,295
+  9 id= "Your followers and Sam can see this.  Change" @24,295
+  43 id=eye "Show" @25,312
+  48 id= "Your followers and Sam can see this.  Change" @24,295
+  9 id=night.addPeople "Anyone else? Add people" @16,355
+  9 id= "Anyone else?, Add people" @16,355
+  43 id=plus "Add" @25,372
+  48 id= "Anyone else?" @58,366
+  48 id= "Add people" @320,369
+  48 id= "The route" @24,423
+  48 id= "2 stops" @323,423
+  9 id= "Dante, 7 PM · Dinner" @16,450
+  48 id= "1" @28,461
+  48 id= "Dante" @58,461
+  48 id= "7 PM · Dinner" @28,487
+  9 id= "Bar Pisellino, 8:30 PM · Dinner" @16,524
+  48 id= "2" @28,536
+  48 id= "Bar Pisellino" @58,535
+  48 id= "8:30 PM · Dinner" @28,562
+  9 id=route.addStop "Add a stop" @24,604
+  43 id=plus "Add" @26,620
+  48 id= "Add a stop" @24,604
+  48 id= "the details" @34,678
+  1 id= "When, Thu, Dec 31" @34,706
+  48 id= "when?" @34,706
+  48 id= "Thu, Dec 31" @34,724
+  1 id= "First stop, Dante" @208,706
+  48 id= "first stop?" @208,706
+  48 id= "Dante" @208,724
+  1 id= "Last stop, Bar Pisellino" @34,756
+  48 id= "last stop?" @34,756
+  48 id= "Bar Pisellino" @34,775
+  1 id= "How many stops, 2" @208,756
+  48 id= "how many stops?" @208,756
+  48 id= "2" @208,775
+  1 id= "Out at, 7 PM" @34,807
+  48 id= "out at?" @34,806
+  48 id= "7 PM" @34,825
+  1 id= "Wrapped at, 8:30 PM" @208,807
+  48 id= "wrapped at?" @208,806
+  48 id= "8:30 PM" @208,825
+  9 id=night.addPhotos "Add photos" @24,863
+  43 id=photo "Photo" @26,878
+  48 id= "Add photos" @24,863
+  48 id= "Comments" @24,931
+  9 id= "Add a comment" @24,956
+  1 id= "Vertical scroll bar, 2 pages" @369,100
+  1 id= "Vertical scroll bar, 2 pages" @369,100
+  9 id=chevron.left "Close" @16,68
+  9 id=square.and.arrow.up "Share this night" @288,68
+  9 id= "More" @342,68
+  43 id=ellipsis "More" @342,68
+  48 id= "West Village crawl" @125,79
+ 1208.3s probe noah-night-with-sam: 83 elements, snapshot 0.1 s
+ 1208.6s screenshot 13-noah-night-with-sam
+ 1208.7s app_errors reported by the app: 68

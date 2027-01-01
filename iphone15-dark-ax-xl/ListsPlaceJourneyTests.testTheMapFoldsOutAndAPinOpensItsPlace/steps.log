@@ -1,0 +1,11 @@
+ 1830.6s start ListsPlaceJourneyTests.testTheMapFoldsOutAndAPinOpensItsPlace cell=iphone15-dark-ax-xl
+ 1838.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1847.1s tap tab lists
+ 1848.9s tap Open map
+ 1850.8s probe lists-map-open: 131 elements, snapshot 0.2 s
+ 1851.2s screenshot 01-lists-map-open
+ 1853.1s tap the #1 pin
+ 1855.6s tap the line under the map
+ 1859.6s tap Done
+ 1861.3s tap Close map
+ 1862.4s app_errors reported by the app: 19

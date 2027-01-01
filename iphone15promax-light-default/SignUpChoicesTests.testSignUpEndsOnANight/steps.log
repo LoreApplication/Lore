@@ -1,0 +1,30 @@
+ 4157.9s start SignUpChoicesTests.testSignUpEndsOnANight cell=iphone15promax-light-default
+ 4163.5s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+ 4171.2s tap field 
+ 4173.6s type "Casey"
+ 4176.7s tap Use email instead
+ 4179.8s tap field you@email.com
+ 4181.6s type "casey@fake.lore"
+ 4185.8s tap field Password
+ 4188.2s type "lorefake1"
+ 4190.2s tap Sign up
+ 4192.2s tap I'm 18 or older
+ 4197.1s tap Continue, then no to photos
+ 4201.7s probe last-night: 19 elements, snapshot 0.0 s
+ 4202.0s screenshot 01-last-night
+ 4203.5s tap Yes
+ 4206.9s tap field Search a place
+ 4209.8s type "Taco Spot"
+ 4213.8s tap add Taco Spot
+ 4216.6s probe one-place: 26 elements, snapshot 0.1 s
+ 4216.8s screenshot 02-one-place
+ 4218.6s tap Add a night
+ 4218.8s probe how-was-it: 26 elements, snapshot 0.2 s
+ 4219.2s screenshot 03-how-was-it
+ 4220.7s tap Loved it
+ 4221.8s probe their-card: 22 elements, snapshot 0.0 s
+ 4222.1s screenshot 04-their-card
+ 4224.7s tap Done
+ 4227.0s probe feed-with-the-night: 90 elements, snapshot 0.1 s
+ 4227.2s screenshot 05-feed-with-the-night
+ 4227.2s app_errors reported by the app: 15

@@ -1,0 +1,85 @@
+    0.8s start ChaosTests.testRandomWalk cell=chaos-101
+    0.8s chaos seed=101 minutes=10.0 scenario=power
+   20.4s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   37.4s 1: swipe up
+   45.0s 2: swipe down
+   52.5s 3: tap 43 "" id= @201,453
+   58.7s 4: back (Close/Cancel/Done)
+   66.4s 5: tap 9 "Comments" id= @147,808
+   77.4s 6: tap 9 "Feed" id=tab.feed @44,782
+   83.5s 7: tap 43 "Photo" id=photo @320,571
+   89.8s 8: back (Close/Cancel/Done)
+   97.0s 9: tap 9 "2 photos" id= @327,571
+  107.8s 10: tap 43 "" id= @201,451
+  119.2s 11: swipe left
+  125.2s 12: back (Close/Cancel/Done)
+  137.1s 13: tap 9 "Activity" id= @364,95
+  146.3s 14: swipe up
+  152.1s 15: tap 9 "Not last night" id=logCard.close @356,168
+  158.1s 16: swipe up
+  167.0s 17: tap 9 "Add a night" id=tab.add @201,795
+  174.6s 18: tap 9 "Not now" id=nudge.close @364,465
+  182.7s 19: swipe up
+  191.1s 20: tap 43 "Search" id=magnifyingglass @44,404
+  207.4s 21: tap 9 "Emoji" id= @42,840
+  215.3s 22: type "rooftop"
+  222.6s 23: back (swipe down)
+  228.8s 24: type "x"
+  234.7s 25: type "tacos"
+  241.1s 26: type "late night"
+  247.3s 27: type "Maya"
+  254.1s 28: back (swipe down)
+  263.2s 29: tap 9 "Emoji" id= @42,840
+  269.2s 30: type "tacos"
+  274.8s 31: swipe down
+  281.8s 32: tap 9 "Emoji" id= @42,840
+  291.0s 33: tap 9 "Add rooftopxtacoslate nightMayatacos as a stop" id=log.addStop @363,190
+  302.9s 34: swipe up
+  310.5s 35: tap 9 "When" id=log.night @91,340
+  317.5s 36: tap 9 "Remove rooftopxtacoslate nightMayatacos" id=xmark @362,406
+  324.1s 37: tap 9 "Undo, put rooftopxtacoslate nightMayatacos back" id= @355,469
+  330.4s 38: swipe down
+  337.3s 39: swipe up
+  343.9s 40: swipe down (dismiss)
+  350.9s 41: back (Close/Cancel/Done)
+  358.1s 42: tap 9 "Lists" id=tab.lists @281,770
+  365.0s 43: tap 9 "Corner Bar" id= @327,666
+  372.4s 44: tap 43 "Show Map" id=map @51,622
+  381.9s 45: back (Done)
+  389.0s 46: tap 9 "1, Corner Bar, Lower East Side, NY, 9 nights, last Dec 16, 2026, 10.0" id= @201,415
+  400.8s 47: tap 9 "Omakase splurge, Nov 14, 2026" id= @201,855
+  410.6s 48: tap 9 "" id= @364,100
+  419.4s 49: swipe up
+  426.1s 50: swipe up
+  433.6s 51: back (Close/Cancel/Done)
+  440.1s 52: swipe down
+  448.0s 53: swipe down (dismiss)
+  454.3s 54: tap 9 "Feed" id=tab.feed @44,782
+  461.1s 55: tap 9 "O, Omar Farouk, @omar · 3h" id= @109,226
+  468.6s 56: tap 9 "" id= @353,100
+  476.3s 57: tap 9 "Report account" id=flag @269,106
+  482.4s 58: tap 9 "Harassment" id= @127,204
+  490.0s 59: back (Cancel)
+  497.1s 60: tap 9 "Decline" id= @153,435
+  503.9s 61: tap 9 "Follow" id= @58,321
+  515.0s 62: tap 9 "Nights" id= @156,467
+  523.8s 63: back (Done)
+  530.8s 64: tap 43 "Photo" id=photo @320,571
+  540.0s 65: tap 9 "Send the night to Maya" id= @201,732
+  546.7s 66: close iOS share sheet
+  553.5s 67: tap 9 "Not last night" id=logCard.close @356,168
+  561.2s 68: swipe up
+  568.0s 69: tap 9 "I was there, Dumplings, then dancing" id=prompt.yes @138,225
+  574.6s 70: tap 9 "Close" id=xmark @368,88
+  581.4s 71: back (swipe down)
+  588.0s 72: tap 9 "Add a night" id=tab.add @201,795
+  595.1s 73: back (Close/Cancel/Done)
+  602.5s 74: tap 9 "Invite Leo to Lore" id=inviteInbox.invite @328,511
+  610.3s 75: swipe left
+  617.5s 76: tap 9 "Sheet Grabber" id= @201,422
+  624.4s 77: tap 9 "Skip" id= @201,794
+  631.5s 78: tap 9 "T, Theo Brooks, @theo · 3h" id= @107,226
+  636.7s chaos finished: 78 steps, no crash, hang or blank screen
+  636.9s probe chaos-end: 57 elements, snapshot 0.2 s
+  637.7s screenshot 01-chaos-end
+  637.7s app_errors reported by the app: 48

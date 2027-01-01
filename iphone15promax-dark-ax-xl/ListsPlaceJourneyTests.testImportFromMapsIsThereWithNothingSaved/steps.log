@@ -1,0 +1,7 @@
+ 1687.3s start ListsPlaceJourneyTests.testImportFromMapsIsThereWithNothingSaved cell=iphone15promax-dark-ax-xl
+ 1699.0s launch scenario=empty args=-LoreFakeServer empty -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1706.9s tap tab lists
+ 1709.1s probe lists-import-row: 80 elements, snapshot 0.1 s
+ 1709.3s screenshot 01-lists-import-row
+ 1711.9s tap Import from Maps
+ 1713.1s app_errors reported by the app: 18

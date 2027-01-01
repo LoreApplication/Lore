@@ -1,0 +1,50 @@
+ 3591.2s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=iphone15-dark-ax-xl
+ 3591.4s contacts, photos and location: not asked yet
+ 3605.6s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3610.4s probe feed-location-denied: 114 elements, snapshot 0.7 s
+ 3610.8s screenshot 01-feed-location-denied
+ 3614.0s tap tab explore
+ 3619.8s tap Explore's search
+ 3625.2s tap contacts in Explore's search
+ 3631.0s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 3632.2s slow: 7.0 s found the contacts-off message
+ 3632.3s probe contacts-denied: 147 elements, snapshot 0.1 s
+ 3632.6s screenshot 02-contacts-denied
+ 3634.2s tap Cancel the search
+ 3637.1s tap Add a night
+ 3645.5s tap Add a place
+ 3652.3s tap field Search a place
+ 3654.8s type "Taco Spot"
+ 3660.6s tap add stop Taco Spot
+ 3669.8s tap Next
+ 3678.4s tap Next
+ 3683.2s tap field Name the night
+ 3685.1s type "Denied night"
+ 3694.2s tap Back
+ 3700.5s tap Back
+ 3705.6s tap stop 1
+ 3711.8s revealed "photos.add" Button after 1 swipes
+ 3712.6s tap photos for stop 1
+ 3731.7s picked photo 1
+ 3733.1s probe photo-picker: 112 elements, snapshot 0.9 s
+ 3733.4s screenshot 03-photo-picker
+ 3738.8s tap picker Done
+ 3747.6s tap Done on the stop's sheet
+ 3756.6s tap Next
+ 3763.2s tap Next
+ 3771.9s tap Rank it
+ 3781.7s tap gut take rank.bucket.loved
+ 3788.3s tap compare rank.compare.new
+ 3795.4s tap compare rank.compare.new
+ 3802.3s tap compare rank.compare.new
+ 3825.3s tap compare rank.compare.new
+ 3825.8s ranking done after 5 answers
+ 3828.0s reveal: #1 your best night yet, Great night, Just ahead of Best night of the year
+ 3839.0s revealed "reveal.done" Button after 2 swipes
+ 3839.0s slow: 7.7 s scrolling to "reveal.done" Button
+ 3841.6s tap Done on the page after ranking
+ 3854.4s probe logged-with-permissions-denied: 253 elements, snapshot 0.3 s
+ 3854.8s screenshot 04-logged-with-permissions-denied
+ 3854.9s app_errors reported by the app: 26
+ 3854.9s hangs: 2027-01-01T08:49:05.406Z main thread blocked 11.9 s
+

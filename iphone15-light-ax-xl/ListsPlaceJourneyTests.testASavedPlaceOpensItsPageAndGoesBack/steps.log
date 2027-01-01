@@ -1,0 +1,15 @@
+ 1686.8s start ListsPlaceJourneyTests.testASavedPlaceOpensItsPageAndGoesBack cell=iphone15-light-ax-xl
+ 1702.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1715.7s tap tab lists
+ 1722.2s revealed "lists.wantToTry" Button after 1 swipes
+ 1724.3s tap the Want to try card
+ 1735.7s tap Corner Bar on Want to try
+ 1740.1s probe place-page: 70 elements, snapshot 0.1 s
+ 1740.4s screenshot 01-place-page
+ 1744.2s tap Back
+ 1748.8s tap Done
+ 1750.1s probe lists-with-a-saved-place: 119 elements, snapshot 0.1 s
+ 1750.3s screenshot 02-lists-with-a-saved-place
+ 1752.6s tap Corner Bar's picture on Lists
+ 1756.9s tap Done
+ 1758.0s app_errors reported by the app: 19

@@ -1,0 +1,9 @@
+  747.1s start ExplorePanelJourneyTests.testTheNavBarStaysBehindTheKeyboard cell=iphone15-light-default
+  757.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  767.8s tap tab explore
+  776.6s tap Explore's search
+  794.9s probe explore-search-keyboard: 252 elements, snapshot 14.4 s
+  795.5s screenshot 01-explore-search-keyboard
+  795.9s app_errors reported by the app: 21
+  795.9s hangs: 2027-01-01T06:37:55.300Z main thread blocked 13.5 s
+

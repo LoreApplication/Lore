@@ -1,0 +1,119 @@
+ 1710.2s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=se3-dark-default
+ 1718.5s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+ 1727.1s tap Add a night
+ 1736.7s tap Add a place
+ 1741.5s tap field Search a place
+ 1744.7s type "Ramen House"
+ 1751.9s tap add stop Ramen House
+ 1761.2s tap Add a place
+ 1765.4s tap field Search a place
+ 1767.7s type "Corner Bar"
+ 1773.0s tap add stop Corner Bar
+ 1781.8s tap Add a place
+ 1786.2s tap field Search a place
+ 1788.7s type "Jazz Cellar"
+ 1793.7s tap add stop Jazz Cellar
+ 1802.7s tap Add a place
+ 1927.4s tap field Search a place
+ 2050.0s type "Bagel Place"
+ 2176.0s tap add stop Bagel Place
+ 2205.4s FAIL: Timed out after 20 s waiting for stop Bagel Place on the night
+ 2205.6s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  9 id= "Sheet Grabber" @163,67
+  48 id= "add a stop · optional" @22,96
+  48 id= "Anywhere else?" @22,113
+  49 id=log.stopSearch "Search a place" @28,179
+  9 id= "Category: Dinner" @286,167
+  43 id=fork.knife "Food" @302,180
+  9 id=log.addStop "Add Bagel Place as a stop" @340,167
+  9 id= "Add Bagel Place as someone's place" @16,221
+  43 id=party.popper "party.popper" @17,235
+  48 id= "Someone's place" @16,221
+  9 id= "1, Bagel Place, Williamsburg, NY" @16,431
+  48 id= "1" @29,446
+  48 id= "Bagel Place" @68,441
+  48 id= "Williamsburg, NY" @68,463
+  43 id=plus "Add" @366,452
+  48 id= "before ramen house · 6 pm" @22,502
+  9 id= "Cloister Cafe, drinks · new york, ny" @16,525
+  43 id=wineglass "wineglass" @23,532
+  48 id= "Cloister Cafe" @28,625
+  48 id= "drinks · new york, ny" @28,650
+  9 id= "Bull McCabes, drinks · new york, ny" @205,525
+  43 id=wineglass "wineglass" @212,532
+  48 id= "Bull McCabes" @217,625
+  48 id= "drinks · new york, ny" @217,650
+  48 id= "after jazz cellar · 10:40 pm" @22,690
+  9 id= "Marie's Crisis Cafe, drinks · new york, ny" @16,713
+  43 id=wineglass "wineglass" @23,720
+  48 id= "Marie's Crisis Cafe" @28,813
+  48 id= "drinks · new york, ny" @28,838
+  9 id= "Bar Pisellino, drinks · new york, ny" @205,713
+  43 id=wineglass "wineglass" @212,720
+  48 id= "Bar Pisellino" @217,813
+  48 id= "drinks · new york, ny" @217,838
+  1 id= "Vertical scroll bar, 2 pages" @369,106
+  1 id= "Vertical scroll bar, 2 pages" @369,106
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  1 id= "“B”" @0,539
+  1 id= "But" @134,539
+  1 id= "Because" @268,539
+  keyboard @0,583
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+ 2206.5s screenshot failure
+ 2206.8s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id= "Sheet Grabber" @163,67
+  48 id= "add a stop · optional" @22,96
+  48 id= "Anywhere else?" @22,113
+  49 id=log.stopSearch "Search a place" @28,179
+  9 id= "Category: Dinner" @286,167
+  43 id=fork.knife "Food" @302,180
+  9 id=log.addStop "Add Bagel Place as a stop" @340,167
+  9 id= "Add Bagel Place as someone's place" @16,221
+  43 id=party.popper "party.popper" @17,235
+  48 id= "Someone's place" @16,221
+  9 id= "1, Bagel Place, Williamsburg, NY" @16,431
+  48 id= "1" @29,446
+  48 id= "Bagel Place" @68,441
+  48 id= "Williamsburg, NY" @68,463
+  43 id=plus "Add" @366,452
+  48 id= "before ramen house · 6 pm" @22,502
+  9 id= "Cloister Cafe, drinks · new york, ny" @16,525
+  43 id=wineglass "wineglass" @23,532
+  48 id= "Cloister Cafe" @28,625
+  48 id= "drinks · new york, ny" @28,650
+  9 id= "Bull McCabes, drinks · new york, ny" @205,525
+  43 id=wineglass "wineglass" @212,532
+  48 id= "Bull McCabes" @217,625
+  48 id= "drinks · new york, ny" @217,650
+  48 id= "after jazz cellar · 10:40 pm" @22,690
+  9 id= "Marie's Crisis Cafe, drinks · new york, ny" @16,713
+  43 id=wineglass "wineglass" @23,720
+  48 id= "Marie's Crisis Cafe" @28,813
+  48 id= "drinks · new york, ny" @28,838
+  9 id= "Bar Pisellino, drinks · new york, ny" @205,713
+  43 id=wineglass "wineglass" @212,720
+  48 id= "Bar Pisellino" @217,813
+  48 id= "drinks · new york, ny" @217,838
+  1 id= "Vertical scroll bar, 2 pages" @369,106
+  1 id= "Vertical scroll bar, 2 pages" @369,106
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  1 id= "“B”" @0,539
+  1 id= "But" @134,539
+  1 id= "Because" @268,539
+  keyboard @0,583
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+ 2206.8s FAILED
+ 2206.8s app_errors reported by the app: 16

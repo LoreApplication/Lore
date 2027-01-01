@@ -1,0 +1,106 @@
+    0.3s start ChaosTests.testRandomWalk cell=chaos-303
+    0.3s chaos seed=303 minutes=10.0 scenario=empty
+    7.0s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   18.5s 1: swipe up
+   23.9s 2: tap 9 "Photos, 2" id= @201,415
+   29.1s 3: back (Close/Cancel/Done)
+   34.7s 4: tap 9 "Add a night" id=tab.add @201,795
+   40.3s 5: swipe up
+   46.0s 6: swipe down
+   51.1s 7: tap 9 "Tuesday" id= @233,482
+   56.2s 8: tap 9 "Next" id=log.next @201,804
+   61.7s 9: tap 9 "Close" id=xmark @34,88
+   68.8s 10: swipe down
+   73.8s 11: swipe left
+   78.7s 12: swipe left
+   83.9s 13: tap 9 "Explore" id=tab.explore @120,770
+   89.3s 14: tap 9 "Profile" id=tab.profile @357,782
+   94.2s 15: tap 9 "Profile photo" id= @47,103
+  102.1s 16: tap 9 "Search" id= @350,822
+  109.3s 17: tap 9 "Emoji" id= @42,840
+  115.9s 18: swipe up
+  123.6s 19: tap 43 "Search" id=magnifyingglass @37,516
+  129.8s 20: swipe up
+  136.0s 21: swipe left
+  142.2s 22: type "jazz"
+  148.6s 23: swipe left
+  156.0s 24: tap 75 "🤗" id= @29,562
+  163.2s 25: back (swipe down)
+  168.1s 26: tap 9 "People" id= @59,578
+  173.6s 27: back (swipe down)
+  178.6s 28: tap 9 "Feed" id=tab.feed @44,782
+  183.6s 29: swipe left
+  188.6s 30: back (Close/Cancel/Done)
+  193.8s 31: tap 9 "Dumplings, then dancing" id= @121,646
+  199.5s 32: tap 9 "Cover photo" id= @201,385
+  204.7s 33: tap 75 "" id= @201,451
+  210.0s 34: tap 43 "" id= @201,451
+  215.3s 35: swipe left
+  220.6s 36: tap 43 "" id= @201,451
+  226.1s 37: tap 9 "Close" id=xmark @364,92
+  233.4s 38: swipe up
+  238.7s 39: tap 9 "Share this night" id=square.and.arrow.up @364,90
+  244.4s 40: tap 9 "Add from your library" id= @119,869
+  252.6s 41: tap 43 "" id= @201,473
+  258.1s 42: swipe down (dismiss)
+  264.4s 43: swipe up
+  271.1s 44: tap 9 "Photo 2 of 2" id= @291,671
+  277.2s 45: tap 9 "Close" id=xmark @364,92
+  283.5s 46: swipe up
+  292.8s 47: tap 9 "Stop 3, Disco Basement, 10 PM, the highlight" id= @201,452
+  301.1s 48: tap 9 "Photo 2 of 2" id= @291,768
+  307.0s 49: tap 75 "" id= @201,451
+  313.1s 50: tap 9 "Close" id=xmark @364,92
+  319.8s 51: tap 9 "Comments" id= @129,56
+  326.7s 52: tap 9 "Done" id= @349,110
+  332.5s 53: back (Close/Cancel/Done)
+  338.5s 54: tap 9 "Comments" id= @147,817
+  344.3s 55: swipe left
+  349.8s 56: tap 9 "Feed" id=tab.feed @44,782
+  355.4s 57: tap 9 "Activity" id= @364,95
+  361.2s 58: tap 43 "wineglass" id=wineglass @64,183
+  368.2s 59: tap 9 "More options for @maya" id= @352,100
+  375.2s 60: tap 43 "flag" id=flag @184,148
+  380.9s 61: tap 9 "Harassment" id= @127,204
+  387.3s 62: tap 9 "Cancel" id= @58,110
+  394.0s 63: tap 9 "More options for @maya" id= @352,100
+  400.3s 64: swipe down
+  406.3s 65: tap 9 "Lately, Dec 31: Dumplings, then dancing, with you" id= @138,744
+  412.5s 66: tap 9 "Close" id=xmark @38,90
+  420.0s 67: swipe up
+  426.2s 68: tap 9 "Dec 16, 2026: Dancing till 3" id= @200,333
+  432.3s 69: tap 9 "Comments" id= @151,401
+  438.2s 70: swipe down (dismiss)
+  444.5s 71: tap 9 "Close" id=xmark @38,90
+  451.9s 72: swipe down
+  458.6s 73: tap 43 "More" id=ellipsis @352,100
+  465.4s 74: tap 43 "person.badge.minus" id=person.badge.minus @183,109
+  470.7s 75: swipe up
+  476.8s 76: tap 9 "Remove" id= @201,758
+  484.4s 77: swipe up
+  490.4s 78: tap 43 "" id=AdditionalDimmingOverlay @201,62
+  496.4s 79: back (Close/Cancel/Done)
+  503.9s 80: swipe down (dismiss)
+  509.9s 81: tap 43 "" id= @138,406
+  516.0s 82: back (Close/Cancel/Done)
+  522.3s 83: tap 9 "Done" id= @280,100
+  528.0s 84: back (swipe down)
+  533.5s 85: tap 9 "Photos, 2" id= @201,462
+  539.0s 86: tap 9 "Disco Basement, 8:30 PM" id= @201,771
+  544.3s 87: tap 9 "Show all" id=night.map.all @339,471
+  550.9s 88: tap 9 "More options for @maya" id= @375,411
+  557.8s 89: tap 75 "" id= @269,462
+  563.6s 90: tap 49 "" id= @201,357
+  568.9s 91: type "the best"
+  574.0s 92: type "jazz"
+  579.4s 93: tap 9 "Spam" id= @45,204
+  584.9s 94: swipe left
+  590.8s 95: swipe up
+  596.2s 96: tap 43 "Selected" id=checkmark.circle.fill @201,197
+  601.6s 97: tap 43 "Selected" id=checkmark.circle.fill @201,197
+  607.5s 98: tap 9 "Block @maya" id= @201,466
+  612.8s 99: swipe up
+  617.2s chaos finished: 99 steps, no crash, hang or blank screen
+  617.2s probe chaos-end: 30 elements, snapshot 0.1 s
+  617.5s screenshot 01-chaos-end
+  617.5s app_errors reported by the app: 50

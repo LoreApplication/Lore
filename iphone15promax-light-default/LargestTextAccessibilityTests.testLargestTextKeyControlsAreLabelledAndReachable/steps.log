@@ -1,0 +1,37 @@
+ 1590.5s start LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable cell=iphone15promax-light-default
+ 1605.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+ 1622.4s probe feed-largest: 114 elements, snapshot 0.2 s
+ 1622.9s screenshot 01-feed-largest
+ 1627.3s tap tab profile
+ 1630.2s probe profile-largest: 84 elements, snapshot 0.1 s
+ 1630.6s screenshot 02-profile-largest
+ 1634.3s tap Add a night
+ 1638.3s tap the night's date
+ 1643.2s tap Add a place
+ 1653.0s tap field Search a place
+ 1655.8s type "Taco Spot"
+ 1662.9s tap add stop Taco Spot
+ 1664.6s probe log-largest: 48 elements, snapshot 0.1 s
+ 1664.8s screenshot 03-log-largest
+ 1671.2s tap Next
+ 1672.1s probe log-largest-who: 48 elements, snapshot 0.1 s
+ 1672.6s screenshot 04-log-largest-who
+ 1678.3s tap Next
+ 1680.3s probe log-largest-name: 31 elements, snapshot 0.1 s
+ 1680.6s screenshot 05-log-largest-name
+ 1685.5s tap field Name the night
+ 1687.6s type "A night out"
+ 1694.8s tap Rank it
+ 1700.7s tap gut take rank.bucket.loved
+ 1706.0s tap compare rank.compare.new
+ 1710.0s tap compare rank.compare.new
+ 1714.4s tap compare rank.compare.new
+ 1720.8s tap compare rank.compare.new
+ 1721.1s ranking done after 5 answers
+ 1722.4s reveal: #1 your best night yet, Great night, Just ahead of Best night of the year
+ 1735.1s revealed "reveal.done" Button after 3 swipes
+ 1735.1s slow: 10.9 s scrolling to "reveal.done" Button
+ 1735.1s probe reveal-largest: 48 elements, snapshot 0.1 s
+ 1735.5s screenshot 06-reveal-largest
+ 1739.8s tap Done on the page after ranking
+ 1749.4s app_errors reported by the app: 21

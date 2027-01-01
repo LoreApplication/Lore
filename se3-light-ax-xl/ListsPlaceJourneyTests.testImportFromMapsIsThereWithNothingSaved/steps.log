@@ -1,0 +1,7 @@
+ 1558.9s start ListsPlaceJourneyTests.testImportFromMapsIsThereWithNothingSaved cell=se3-light-ax-xl
+ 1566.4s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1573.7s tap tab lists
+ 1576.7s probe lists-import-row: 80 elements, snapshot 0.1 s
+ 1576.9s screenshot 01-lists-import-row
+ 1579.1s tap Import from Maps
+ 1580.3s app_errors reported by the app: 18

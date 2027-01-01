@@ -1,0 +1,38 @@
+ 1382.4s start LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable cell=se3-light-ax-xl
+ 1391.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+ 1406.8s probe feed-largest: 114 elements, snapshot 0.1 s
+ 1407.0s screenshot 01-feed-largest
+ 1409.9s tap tab profile
+ 1412.2s probe profile-largest: 76 elements, snapshot 0.1 s
+ 1412.5s screenshot 02-profile-largest
+ 1414.6s tap Add a night
+ 1417.5s tap the night's date
+ 1421.6s tap Add a place
+ 1427.8s tap field Search a place
+ 1429.7s type "Taco Spot"
+ 1434.0s tap add stop Taco Spot
+ 1435.1s probe log-largest: 51 elements, snapshot 0.1 s
+ 1435.3s screenshot 03-log-largest
+ 1439.2s revealed "log.next" Button after 1 swipes
+ 1441.2s tap Next
+ 1441.4s probe log-largest-who: 48 elements, snapshot 0.1 s
+ 1441.6s screenshot 04-log-largest-who
+ 1445.0s tap Next
+ 1446.4s probe log-largest-name: 31 elements, snapshot 0.0 s
+ 1446.6s screenshot 05-log-largest-name
+ 1450.0s tap field Name the night
+ 1451.7s type "A night out"
+ 1457.1s tap Rank it
+ 1462.1s tap gut take rank.bucket.loved
+ 1466.0s tap compare rank.compare.new
+ 1470.2s tap compare rank.compare.new
+ 1474.1s tap compare rank.compare.new
+ 1480.0s tap compare rank.compare.new
+ 1480.3s ranking done after 5 answers
+ 1482.1s reveal: #1 your best night yet, Great night, Just ahead of Best night of the year
+ 1493.7s revealed "reveal.done" Button after 3 swipes
+ 1493.7s slow: 10.3 s scrolling to "reveal.done" Button
+ 1493.8s probe reveal-largest: 48 elements, snapshot 0.1 s
+ 1494.0s screenshot 06-reveal-largest
+ 1498.2s tap Done on the page after ranking
+ 1505.8s app_errors reported by the app: 21

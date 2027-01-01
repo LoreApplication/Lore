@@ -1,0 +1,37 @@
+ 1404.2s start JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs cell=iphone15-light-ax-xl
+ 1416.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreNewYearsNow 2027-12-31T20:00:00
+ 1425.8s tap field 
+ 1428.1s type "Casey"
+ 1435.3s dragged from 320 to 70: it was at 753, and 60 to 533 shows
+ 1437.0s revealed "firstRun.email" Button after 1 swipes
+ 1438.0s tap Use email instead
+ 1441.4s tap field you@email.com
+ 1443.4s type "casey@fake.lore"
+ 1448.8s dragged from 420 to 112: it was at 604, and 60 to 533 shows
+ 1450.2s revealed "Password" SecureTextField after 1 swipes
+ 1450.9s tap field Password
+ 1452.6s type "lorefake1"
+ 1454.3s tap Sign up
+ 1456.4s tap I'm 18 or older
+ 1462.1s slow: 5.8 s found your photos
+ 1462.2s probe first-run: 19 elements, snapshot 0.1 s
+ 1462.5s screenshot 01-first-run
+ 1472.4s revealed "start.findNight" Button after 1 swipes
+ 1472.9s tap a first-run step
+ 1480.1s tap a first-run step
+ 1487.8s tap a first-run step
+ 1493.1s probe after-first-run: 60 elements, snapshot 0.2 s
+ 1493.3s screenshot 02-after-first-run
+ 1494.6s probe feed: 60 elements, snapshot 0.1 s
+ 1494.9s screenshot 03-feed
+ 1497.9s tap tab profile
+ 1505.0s revealed "People" Button after 1 swipes
+ 1505.5s tap the People tab
+ 1508.0s probe your-own-page: 102 elements, snapshot 0.1 s
+ 1508.3s screenshot 04-your-own-page
+ 1513.3s dragged from 170 to 764: it was at -146, and 150 to 774 shows
+ 1514.5s revealed "tip.you" Button after 1 swipes
+ 1515.0s tap the profile's tip
+ 1521.8s tap tab feed
+ 1523.6s tap tab profile
+ 1524.0s app_errors reported by the app: 17

@@ -174,7 +174,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
         shot("noah-sams-profile")
         tap(button("Done"), "Done on Sam's profile")
         XCTAssertTrue(button("Done").waitForNonExistence(timeout: 10), "Sam's profile closed")
-        openNightFromProfile(Self.nightTitle)
+        openNightFromProfile(Self.nightTitle, clearingHeader: isLargeText)
         describeScreen("the night's page")
         // Him once, by his display name: the name Noah typed gave way to the account.
         wait(text(containing: "You and \(Self.samName)"), "Sam tagged on the night", timeout: 30)

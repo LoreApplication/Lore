@@ -689,13 +689,53 @@ class SimTestCase: XCTestCase {
     /// From Profile, the night's own page: the #1 card, or its row in Your nights. On Profile v2
     /// (People · Nights · Gallery) the Nights tab's #1 card, a Lately card or the calendar's day
     /// ("Dec 17, 2026: West Village crawl") opens it.
-    func openNightFromProfile(_ title: String) {
+    /// At accessibility sizes XCTest can call a partly covered card hittable while its middle is
+    /// under Profile's pinned header. Tapping that header goes back to the top of Profile.
+    private func clearProfileHeader(for night: XCUIElement) {
+        wait(night, "the night on Profile's Nights")
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        for attempt in 0...8 {
+            let frame = night.frame
+            let valid = !frame.isEmpty && frame.midY.isFinite
+            var top: CGFloat = 60
+            let pin = app.buttons["profile.header.pinned"]
+            if pin.exists { top = max(top, pin.frame.maxY + 8) }
+            // People, Nights and Gallery stack at accessibility sizes and stick under the header.
+            let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
+            if gallery.exists {
+                let g = gallery.frame
+                if !g.isEmpty && g.maxY.isFinite && g.maxY < app.frame.midY {
+                    top = max(top, g.maxY + 8)
+                }
+            }
+            let bottom = app.frame.maxY - 164
+            if valid && frame.midY > top && frame.midY < bottom {
+                log("the night's middle clears Profile's header: \(Int(frame.midY))")
+                return
+            }
+            if attempt == 8 { break }
+            let down = valid && frame.midY <= top
+            let from = app.frame.height * (down ? 0.48 : 0.70)
+            let wanted = valid ? abs((top + bottom) / 2 - frame.midY) : 160
+            let move = max(80, min(200, wanted))
+            let to = from + (down ? move : -move)
+            origin.withOffset(CGVector(dx: app.frame.midX, dy: from))
+                .press(forDuration: 0.05,
+                       thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: to)),
+                       withVelocity: .slow, thenHoldForDuration: 0.3)
+            Thread.sleep(forTimeInterval: 0.8)
+        }
+        fail("The night's middle stayed under Profile's header or navigation")
+    }
+
+    func openNightFromProfile(_ title: String, clearingHeader: Bool = false) {
         let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
         if exists(gallery, within: 3) {
             scrollToProfileNightsTab()
             tap(button("Nights"), "Profile's Nights tab")
             let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                        ": ", title)).firstMatch
+            if clearingHeader { clearProfileHeader(for: day) }
             tap(day, "\(title) on Profile's Nights")
             return
         }

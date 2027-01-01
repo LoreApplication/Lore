@@ -331,6 +331,16 @@ final class NewUserFirstNightTests: SimTestCase {
 
         // Who was there's search lists the people you follow. Maya's invite link made the new
         // account follow her; a cold sign-up follows nobody.
+        // At large text, adding the second stop leaves "Who was there?" above the screen,
+        // where the lazy page may not keep its Find button built.
+        let find = button("who.search")
+        _ = find.waitForExistence(timeout: 2)
+        for _ in 0..<5 where !find.exists {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+            _ = find.waitForExistence(timeout: 1)
+        }
         openWhoSearch()
         type("maya", into: field("Search people"))
         let inviter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Maya Chen, on Lore")).firstMatch

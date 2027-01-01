@@ -1676,7 +1676,7 @@ enum OverlapShots {
         "overlap-join-more-stops", "overlap-join-more-stops-added",
         "overlap-join-more-stops-dark", "overlap-join-more-stops-added-dark",
         "overlap-private-place", "overlap-shared-simple", "overlap-shared-diverging", "overlap-ranks",
-        "overlap-two-groups", "overlap-two-groups-theirs", "overlap-moment", "overlap-card",
+        "overlap-two-groups", "overlap-two-groups-theirs", "overlap-moment",
         "overlap-morning", "overlap-morning-added",
         // Ben's picks, Dec 13: one-tap Leave with Undo, and the Settings > Privacy switch.
         "overlap-leave", "overlap-left", "overlap-leave-failed",
@@ -1787,8 +1787,6 @@ struct OverlapShotScreen: View {
                         .padding(.bottom, 84)
                 }
             }
-        case "overlap-card":
-            GroupShareCard(display: OverlapDemo.diverging.display(for: me))
         case "overlap-morning", "overlap-morning-added":
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {

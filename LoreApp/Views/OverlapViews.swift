@@ -482,13 +482,12 @@ struct OverlapStopSummary: View {
 
 /// On your night page when friends' nights are linked to it: one plain verdict sentence ("Sam's
 /// #1. Your #2."; tap it for everyone's rank), then the faces and "You, Sam, Ben and Maya",
-/// "Someone else who was there" for private copies, and the group share card. When paths
+/// "Someone else who was there" for private copies. When paths
 /// differ, the page's route becomes the route with faces (`SharedRouteList`).
 struct SharedNightSection: View {
     let display: SharedNightDisplay
     /// Leave (Ben's pick, Dec 13): one tap, no confirm; the page shows Undo. Nil hides it.
     var onLeave: (() -> Void)? = nil
-    @State private var card: ShareImage?
     @State private var showRanks: Bool
 
     init(display: SharedNightDisplay, showRanks: Bool = false, onLeave: (() -> Void)? = nil) {
@@ -527,38 +526,13 @@ struct SharedNightSection: View {
                       systemImage: "person.crop.circle")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
-            // Share, then Leave at the end of the same line; stacked (no gap between the two 44pt
-            // tap targets) when they don't fit side by side.
-            if showsShare || onLeave != nil {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: Theme.spaceMD) {
-                        shareLink
-                        Spacer(minLength: 0)
-                        leaveButton
-                    }
-                    VStack(alignment: .leading, spacing: 0) {
-                        shareLink
-                        leaveButton
-                    }
-                }
-            }
+            leaveButton
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .sheet(isPresented: $showRanks) { SharedRanksSheet(display: display) }
-        .sheet(item: $card) { item in ShareSheet(items: [item.image]) }
     }
 
-    private var showsShare: Bool { display.people.count > 1 }
-
-    @ViewBuilder private var shareLink: some View {
-        if showsShare {
-            TextLinkButton(title: "Share the night, from all of us") {
-                card = GroupShareCard.render(display)
-            }
-        }
-    }
-
-    /// Quiet, secondary: the share link stays the one accent action.
+    /// Quiet, secondary.
     @ViewBuilder private var leaveButton: some View {
         if let onLeave {
             Button(action: onLeave) {

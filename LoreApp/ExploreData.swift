@@ -572,9 +572,37 @@ final class ActivityModel: ObservableObject {
     /// it didn't make.
     static let checksDotOnItsOwn = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
 
-    /// The dot's check on launch and on coming back to Lore.
+    /// Tests of the dot's own check turn it on, with a `fetch` of theirs.
+    var checksDot = ActivityModel.checksDotOnItsOwn
+
+    /// The last answer from the server, whoever asked for it. Nil: the next check asks.
+    private var lastCheck: BellCheck?
+
+    // Tests swap these.
+    var now: () -> Date = { Date() }
+    var account: () -> String? = { SupabaseAPI.shared.userId }
+    /// Whether a push has come since then, with Lore not open to hear of it.
+    var pushCame: (_ since: Date) async -> Bool = { await PushManager.pushCame(since: $0) }
+
+    /// The dot's check on launch and on coming back to Lore. `my_activity` reads some 15 tables, so coming
+    /// back within `BellCheck.window` keeps the last answer. Not with Activity on screen: those
+    /// rows are what you came back to.
     func refreshForDot() async {
-        guard Self.checksDotOnItsOwn else { return }
+        guard checksDot else { return }
+        if !isOnScreen, let lastCheck, lastCheck.stillDoes(account: account(), now: now()),
+           await !pushCame(lastCheck.at) { return }
+        await refresh()
+    }
+
+    /// A push from the server, as it came or as it was tapped: what it's about goes to the dot now,
+    /// unless a check made since has it.
+    func pushArrived(at date: Date) async {
+        guard checksDot else { return }
+        // One on its way may have been asked too early to have it.
+        if let refreshTask { await refreshTask.value }
+        if let lastCheck, lastCheck.covers(pushAt: date) { return }
+        // So a check that fails now is made again on coming back.
+        lastCheck = nil
         await refresh()
     }
 
@@ -594,6 +622,7 @@ final class ActivityModel: ObservableObject {
         available = true
         hasUnread = false
         cursor = nil
+        lastCheck = nil
     }
 
     /// The first page. Asked for again while it is out (the dot's check, then Activity opening),
@@ -612,9 +641,11 @@ final class ActivityModel: ObservableObject {
         guard !loading else { return }
         loading = true
         defer { if started == generation { loading = false } }
+        let asking = BellCheck(account: account(), at: now())
         do {
             let answer = try await fetch(nil)
             guard started == generation else { return }
+            lastCheck = asking
             guard let page = answer else {
                 available = false
                 loadFailed = false

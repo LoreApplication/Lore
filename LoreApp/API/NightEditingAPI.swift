@@ -72,6 +72,9 @@ extension SupabaseAPI {
         guard userId != nil else {
             throw Err.api("Not signed in, so these stops were not saved to the server.")
         }
+        // New stops go in with the rank they had when this was queued, and one an earlier try sent can
+        // have landed late: the next order sends this night's stops again.
+        defer { forgetRanks(of: ordered.map(\.id) + (removed ?? [])) }
         let refs = try await fetchStopRefs(nightIds: [nightId])
         let plan = planEditedStopSync(ordered: ordered, serverStopIds: refs.map { $0.id }, removed: removed)
 
@@ -354,6 +357,9 @@ extension SupabaseAPI {
     /// Someone's place always goes as that plain row: the function has no `place_kind` input, so a
     /// stop it saves is a public venue whatever its subtype says.
     func saveRankedNewStop(_ params: AddStopWithRankParams) async throws {
+        // Saved, refused or lost, and with an older rank if an earlier try saved it: the next order
+        // sends this stop's place.
+        defer { forgetRanks(of: [params.stopId].compactMap { $0 }) }
         do {
             try await insertRankedNewStop(params)
         } catch let error where isStopAlreadySaved(error) {

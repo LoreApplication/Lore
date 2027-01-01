@@ -19,6 +19,8 @@ final class TrendsStub: URLProtocol {
         var requests: [Seen] = []
         var status = 200
         var reply = "[]"
+        /// The request arrives and its reply never does.
+        var lost = false
     }
 
     private static let lock = NSLock()
@@ -41,6 +43,7 @@ final class TrendsStub: URLProtocol {
     override func startLoading() {
         var reply = "[]"
         var status = 200
+        var lost = false
         let url = request.url
         let path = url?.path ?? ""
         let items = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } ?? []
@@ -55,7 +58,12 @@ final class TrendsStub: URLProtocol {
                                        prefer: request.value(forHTTPHeaderField: "Prefer"), body: body))
                 reply = s.reply
                 status = s.status
+                lost = s.lost
             }
+        }
+        if lost {
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            return
         }
         let response = HTTPURLResponse(url: request.url!, statusCode: status,
                                        httpVersion: "HTTP/1.1", headerFields: nil)!

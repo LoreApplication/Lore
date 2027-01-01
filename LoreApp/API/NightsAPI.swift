@@ -60,6 +60,8 @@ extension SupabaseAPI {
 
     func deleteNight(id: String) async throws {
         guard userId != nil else { throw Err.api("Not signed in.") }
+        // Its stops leave the record with the next order, which no longer has them.
+        defer { forgetRanks(of: [id]) }
         let files = try await deleteNightRow(id)
         if !files.isEmpty, !nightsWithFilesLeft.contains(id) { nightsWithFilesLeft.append(id) }
     }
@@ -224,6 +226,9 @@ extension SupabaseAPI {
             NightTagQueue.shared.stage(tags, nightId: id)
             throw Err.api("Not signed in, so this night was not saved to the server.")
         }
+        // Whatever this leaves on the server (all of it, part of it, or an earlier try's older ranks),
+        // the next order sends this night's and its stops' places.
+        defer { forgetRanks(of: [id] + stops.map(\.id)) }
         var missing = false
         var nightSaved = false
         // Stops that reached the server (or already had), so a partial failure only fails the
@@ -424,15 +429,28 @@ extension SupabaseAPI {
 
     /// PATCHes rank fields on nights and stops that already exist, so an insert
     /// that shifts neighbors keeps the server in step.
+    /// Takes your whole order, and sends the rows the server isn't known to have (`RankRecord`): no
+    /// requests at all when nothing changed. After a write that may or may not have landed, all of
+    /// them go again. A record that is getting old is read from the server again first, in one request.
     /// Every row is attempted even if an earlier one fails, unless the connection is gone: then it
     /// stops there. Each row would wait out its own timeout, a minute apiece, and every later write
     /// (the next night included) waits behind this one; the whole order is sent again later anyway.
     /// Afterwards it throws one error: the first unexpected failure, or else `RankingColumnsMissingError`.
     func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws {
-        guard userId != nil else { return }
+        guard let uid = userId else { return }
+        try await rereadRanksIfOld(uid)
+        let due = rankRecordLock.withLock {
+            rankRecord.begin(nights: nights, stops: stops, for: uid, now: rankRecordNow())
+        }
         var missing = false
         var firstError: Error? = nil
-        for n in nights {
+        // A row may have landed without this phone hearing of it.
+        var unsure = false
+        defer { rankRecordLock.withLock { rankRecord.finish(due, isCertain: !unsure && !missing) } }
+        /// Whether the row went out as this account. Sent as anyone else, it changed nothing however
+        /// the server answered.
+        func sentAsMe() -> Bool { accessToken != nil && userId == uid }
+        for n in due.nights {
             var body: [String: Any] = [:]
             if let s = n.score, s.isFinite { body["score"] = s }
             if !missing {
@@ -444,14 +462,19 @@ extension SupabaseAPI {
                 if try await writeWithRankingFallback("/rest/v1/nights", method: "PATCH",
                                                       params: ["id": "eq.\(n.id)"], body: body) {
                     missing = true
+                } else if sentAsMe() {
+                    rankRecordLock.withLock { rankRecord.saved(n, in: due) }
+                } else {
+                    unsure = true
                 }
             } catch {
+                if !Self.wasRefused(error) { unsure = true }
                 if ConnectionWatch.isConnectionError(error) { throw error }
                 if firstError == nil { firstError = error }
             }
         }
         if !missing {
-            for s in stops {
+            for s in due.stops {
                 let body: [String: Any] = ["bucket": s.bucket.rawValue, "category_rank": s.categoryRank]
                 do {
                     if try await writeWithRankingFallback("/rest/v1/stops", method: "PATCH",
@@ -459,7 +482,13 @@ extension SupabaseAPI {
                         missing = true
                         break
                     }
+                    if sentAsMe() {
+                        rankRecordLock.withLock { rankRecord.saved(s, in: due) }
+                    } else {
+                        unsure = true
+                    }
                 } catch {
+                    if !Self.wasRefused(error) { unsure = true }
                     if ConnectionWatch.isConnectionError(error) { throw error }
                     if firstError == nil { firstError = error }
                 }
@@ -467,6 +496,68 @@ extension SupabaseAPI {
         }
         if let e = firstError { throw e }
         if missing { throw RankingColumnsMissingError() }
+    }
+
+    /// The server read the write and said no, so it changed nothing. Any other failure can have landed.
+    private static func wasRefused(_ error: Error) -> Bool {
+        error is Err && sendFailureKind(error) == .refused
+    }
+
+    /// Another write made, changed or deleted these rows, or may have: the next order sends them.
+    func forgetRanks(of ids: [String]) {
+        rankRecordLock.withLock { rankRecord.forget(ids) }
+    }
+
+    /// Your rankings may have changed on another phone since the server was last asked. Not read, they
+    /// go whole (`RankRecord.begin`), unless the connection is gone: then nothing would get through.
+    private func rereadRanksIfOld(_ uid: String) async throws {
+        let ticket = rankRecordLock.withLock { () -> RankRecord.ReadTicket? in
+            let now = rankRecordNow()
+            return rankRecord.needsRead(for: uid, now: now) ? rankRecord.startRead(now: now) : nil
+        }
+        guard let ticket else { return }
+        do {
+            // Nights past the server's row limit are missing from the answer, so they are sent.
+            let data = try await call("/rest/v1/nights", params: [
+                "user_id": "eq.\(uid)",
+                "select": "id,bucket,rank_index,score,stops(id,bucket,category_rank)",
+            ])
+            recordServerRanks([data], of: uid, ticket: ticket)
+        } catch {
+            if ConnectionWatch.isConnectionError(error) { throw error }
+        }
+    }
+
+    /// Only what places a night and its stops in your rankings.
+    private struct ServerRanks: Decodable {
+        struct Stop: Decodable {
+            let id: String?
+            let bucket: String?
+            let category_rank: Int?
+            var row: StopRankRow? {
+                guard let id, let bucket = bucket.flatMap(Bucket.init(rawValue:)), let category_rank else { return nil }
+                return StopRankRow(id: id, bucket: bucket, categoryRank: category_rank)
+            }
+        }
+        let id: String
+        let bucket: String?
+        let rank_index: Int?
+        let score: Double?
+        let stops: [Stop]?
+        var row: NightRankRow? {
+            guard let bucket = bucket.flatMap(Bucket.init(rawValue:)), let rank_index else { return nil }
+            return NightRankRow(id: id, bucket: bucket, rankIndex: rank_index, score: score)
+        }
+    }
+
+    /// `pages` are all of an account's nights, as the server answered.
+    private func recordServerRanks(_ pages: [Data], of uid: String, ticket: RankRecord.ReadTicket?) {
+        guard let nights = try? pages.flatMap({ try decode([ServerRanks].self, $0) }) else { return }
+        rankRecordLock.withLock {
+            rankRecord.read(nights: nights.compactMap(\.row),
+                            stops: nights.flatMap { ($0.stops ?? []).compactMap(\.row) },
+                            for: uid, ticket: ticket)
+        }
     }
 
     /// The most rows the server answers with at once.
@@ -478,6 +569,7 @@ extension SupabaseAPI {
     /// Loads the signed-in user's nights and stops, oldest first, and rebuilds the local database.
     func fetchMyLibrary() async throws -> MyLibrary {
         guard let uid = userId else { throw Err.api("Not signed in.") }
+        let ranksTicket = rankRecordLock.withLock { rankRecord.startRead(now: rankRecordNow()) }
         let withRanks = "id,user_id,title,person,date,score,created_at,bucket,rank_index,"
             + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes,latitude,longitude,bucket,category_rank)"
         // "Rank it too" links. Asked for on top of everything else, so a database without the
@@ -528,6 +620,7 @@ extension SupabaseAPI {
         let linksAsked = step == 0
         let data = answer ?? Data()
         var nights = try decode([SBNight].self, data)
+        var pages = [data]
         // The server hands out at most `libraryPageSize` rows at a time, oldest first, so a longer
         // library was missing its newest nights. A full page means there may be more.
         let select = settled
@@ -538,11 +631,15 @@ extension SupabaseAPI {
             var next = params(select)
             next["offset"] = String(asked)
             next["limit"] = String(Self.libraryPageSize)
-            let page = try decode([SBNight].self, try await call("/rest/v1/nights", params: next, timeout: Self.libraryTimeout))
+            let data = try await call("/rest/v1/nights", params: next, timeout: Self.libraryTimeout)
+            let page = try decode([SBNight].self, data)
+            pages.append(data)
             pageCount = page.count
             asked += page.count
             nights += page.filter { known.insert($0.id).inserted }
         }
+        // A re-rank from here on sends only what it changes.
+        if available { recordServerRanks(pages, of: uid, ticket: ranksTicket) }
         return MyLibrary(db: buildLibraryDatabase(nights), rankingColumnsAvailable: available,
                          copyLinks: linksAsked ? libraryCopyLinks(nights) : nil)
     }

@@ -124,6 +124,7 @@ final class SupabaseAPI {
         resetVerifiers = ResetVerifierStore(store: store)
         // Another session store: nothing remembered from the last one carries over.
         contactMatchLock.withLock { contactMatchMemo.clear() }
+        rankRecordLock.withLock { rankRecord.clear() }
     }
 
     var accessToken: String? { vault.tokens?.access }
@@ -431,6 +432,12 @@ final class SupabaseAPI {
     /// What `match_contacts` said about each number lately (see `matchContacts`).
     let contactMatchLock = NSLock()
     var contactMatchMemo = ContactMatchMemo<SBProfile>()
+
+    /// The ranks the server is known to have for the signed-in account (see `syncRankPositions`).
+    let rankRecordLock = NSLock()
+    var rankRecord = RankRecord()
+    /// Tests move it on.
+    var rankRecordNow: () -> Date = { Date() }
 
     private let nightWritesLock = NSLock()
     private var nightWritesDone = 0

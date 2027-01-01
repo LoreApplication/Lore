@@ -1,0 +1,61 @@
+ 1855.8s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=se3-dark-default
+ 1863.6s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+ 1875.1s open lore://invite/LOREFAKE
+ 1882.2s tap Log in, with an invite waiting
+ 1884.7s tap back to Sign up
+ 1887.6s tap field 
+ 1890.1s type "Riley"
+ 1891.3s probe sign-up-name-from-link: 97 elements, snapshot 0.1 s
+ 1891.5s screenshot 01-sign-up-name-from-link
+ 1893.1s tap Use email instead
+ 1896.1s tap field you@email.com
+ 1897.7s type "riley@fake.lore"
+ 1901.3s tap field Password
+ 1902.8s type "lorefake1"
+ 1902.9s probe sign-up-filled-from-link: 87 elements, snapshot 0.1 s
+ 1903.1s screenshot 02-sign-up-filled-from-link
+ 1904.8s tap Sign up
+ 1906.6s tap I'm 18 or older
+ 1910.0s probe onboarding-from-link: 19 elements, snapshot 0.1 s
+ 1910.2s screenshot 03-onboarding-from-link
+ 1916.3s tap a first-run step
+ 1923.5s tap a first-run step
+ 1931.0s tap a first-run step
+ 1937.5s tap Feed
+ 1939.8s tap +
+ 1948.6s tap Add a place
+ 1953.6s tap field Search a place
+ 1956.6s type "Taco Spot"
+ 1963.9s tap add stop Taco Spot
+ 1972.0s tap Next
+ 1977.8s tap Next
+ 1982.7s tap field Name the night
+ 1986.1s type "First night out"
+ 1999.1s tap Back
+ 2003.5s tap Back
+ 2008.2s tap Add a place
+ 2012.0s tap field Search a place
+ 2014.3s type "Corner Bar"
+ 2019.8s tap add stop Corner Bar
+ 2021.0s probe first-night-filled-from-link: 48 elements, snapshot 0.1 s
+ 2021.2s screenshot 04-first-night-filled-from-link
+ 2028.5s tap Next
+ 2033.5s tap Find
+ 2038.2s tap field Search people
+ 2039.9s type "maya"
+ 2041.3s probe who-was-there-search-from-link: 108 elements, snapshot 0.1 s
+ 2041.6s screenshot 05-who-was-there-search-from-link
+ 2043.7s tap Clear search
+ 2046.0s tap Cancel the search
+ 2050.1s tap Next
+ 2054.9s tap Rank it
+ 2060.4s tap gut take rank.bucket.loved
+ 2065.6s tap gut take rank.bucket.loved
+ 2066.0s ranking done after 2 answers
+ 2067.4s reveal: Your first night, Great night, It's in your lore now
+ 2067.8s probe reveal-from-link: 44 elements, snapshot 0.1 s
+ 2068.1s screenshot 06-reveal-from-link
+ 2072.6s tap Done on the page after ranking
+ 2082.5s probe nights-after-first-night-from-link: 152 elements, snapshot 0.1 s
+ 2082.8s screenshot 07-nights-after-first-night-from-link
+ 2082.8s app_errors reported by the app: 22

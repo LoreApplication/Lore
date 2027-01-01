@@ -1,0 +1,111 @@
+ 1399.7s start JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs cell=se3-light-default
+ 1413.0s launch scenario=new args=-LoreFakeServer new -settings.appearance light -LoreNewYearsNow 2027-12-31T20:00:00
+ 1426.3s tap field 
+ 1429.7s type "Casey"
+ 1432.8s tap Use email instead
+ 1435.9s tap field you@email.com
+ 1437.6s type "casey@fake.lore"
+ 1440.9s tap field Password
+ 1442.6s type "lorefake1"
+ 1444.2s tap Sign up
+ 1445.8s tap I'm 18 or older
+ 1448.9s probe first-run: 19 elements, snapshot 0.6 s
+ 1449.2s screenshot 01-first-run
+ 1455.7s tap a first-run step
+ 1462.5s tap a first-run step
+ 1469.8s tap a first-run step
+ 1474.7s probe after-first-run: 60 elements, snapshot 0.0 s
+ 1474.9s screenshot 02-after-first-run
+ 1476.1s probe feed: 60 elements, snapshot 0.0 s
+ 1476.3s screenshot 03-feed
+ 1478.3s tap tab profile
+ 1508.0s FAIL: Timed out after 20 s waiting for the one thing to do next
+ 1508.1s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  9 id= "Profile photo" @24,80
+  48 id= "C" @24,80
+  43 id=plus "Add" @56,112
+  48 id= "@casey" @80,94
+  9 id=square.and.arrow.up "Share profile" @280,81
+  9 id=gearshape "Settings" @334,81
+  48 id= "Casey" @24,128
+  9 id= "Following" @24,187
+  9 id= "Edit profile" @120,187
+  9 id=tip.you "Your nights and your people live here. Tap + to add a night." @24,257
+  48 id= "Your nights and your people live here. Tap + to add a night." @42,272
+  43 id=xmark "Close" @347,276
+  48 id= "Add a photo and your last name" @42,356
+  48 id= "So friends know it's you" @42,376
+  9 id= "Add" @308,352
+  48 id= "Every night you add lands here." @81,564
+  9 id= "Add a night" @24,597
+  48 id= "Add a night" @24,597
+  48 id= "Past nights in your photos" @42,705
+  48 id= "find them whenever you like" @42,745
+  9 id= "Take a look" @221,719
+  9 id=xmark "Put away past nights" @330,719
+  9 id= "People" @24,414
+  48 id= "people" @24,414
+  9 id= "Nights" @121,414
+  9 id= "Gallery" @216,414
+  48 id= "gallery" @216,414
+  1 id= "Vertical scroll bar, 2 pages" @369,94
+  1 id= "Vertical scroll bar, 2 pages" @369,94
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @30,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @95,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @264,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "C" @335,746
+  48 id= "you" @346,801
+  9 id=tab.add "Add a night" @164,758
+ 1508.4s screenshot failure
+ 1508.5s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  9 id= "Profile photo" @24,80
+  48 id= "C" @24,80
+  43 id=plus "Add" @56,112
+  48 id= "@casey" @80,94
+  9 id=square.and.arrow.up "Share profile" @280,81
+  9 id=gearshape "Settings" @334,81
+  48 id= "Casey" @24,128
+  9 id= "Following" @24,187
+  9 id= "Edit profile" @120,187
+  9 id=tip.you "Your nights and your people live here. Tap + to add a night." @24,257
+  48 id= "Your nights and your people live here. Tap + to add a night." @42,272
+  43 id=xmark "Close" @347,276
+  48 id= "Add a photo and your last name" @42,356
+  48 id= "So friends know it's you" @42,376
+  9 id= "Add" @308,352
+  48 id= "Every night you add lands here." @81,564
+  9 id= "Add a night" @24,597
+  48 id= "Add a night" @24,597
+  48 id= "Past nights in your photos" @42,705
+  48 id= "find them whenever you like" @42,745
+  9 id= "Take a look" @221,719
+  9 id=xmark "Put away past nights" @330,719
+  9 id= "People" @24,414
+  48 id= "people" @24,414
+  9 id= "Nights" @121,414
+  9 id= "Gallery" @216,414
+  48 id= "gallery" @216,414
+  1 id= "Vertical scroll bar, 2 pages" @369,94
+  1 id= "Vertical scroll bar, 2 pages" @369,94
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @30,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @95,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @264,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "C" @335,746
+  48 id= "you" @346,801
+  9 id=tab.add "Add a night" @164,758
+ 1508.5s FAILED
+ 1508.5s app_errors reported by the app: 17

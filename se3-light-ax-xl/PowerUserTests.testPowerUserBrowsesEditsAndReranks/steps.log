@@ -1,0 +1,14 @@
+ 3619.1s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=se3-light-ax-xl
+ 3628.6s launch scenario=power args=-LoreFakeServer power -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3635.3s probe feed: 109 elements, snapshot 0.5 s
+ 3635.7s screenshot 01-feed
+ 3648.8s tap React with a supernova on the top night
+ 3657.3s dragged from 80 to 428: it was at 68, and 60 to 774 shows
+ 3661.3s dragged from 80 to 428: it was at 68, and 60 to 774 shows
+ 3665.0s dragged from 80 to 428: it was at 68, and 60 to 774 shows
+ 3668.7s dragged from 80 to 428: it was at 68, and 60 to 774 shows
+ 3672.5s dragged from 80 to 428: it was at 68, and 60 to 774 shows
+ 3676.3s dragged from 80 to 428: it was at 68, and 60 to 774 shows
+ 3680.0s dragged from 80 to 428: it was at 68, and 60 to 774 shows
+ 3683.8s dragged from 80 to 428: it was at 68, and 60 to 774 shows
+ 3687.6s dragged from 80 to 428: it was at 68, and 60 to 774 shows

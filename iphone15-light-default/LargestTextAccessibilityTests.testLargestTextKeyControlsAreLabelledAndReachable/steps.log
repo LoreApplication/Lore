@@ -1,0 +1,44 @@
+ 1732.8s start LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable cell=iphone15-light-default
+ 1746.4s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+ 1765.2s probe feed-largest: 112 elements, snapshot 0.1 s
+ 1765.6s screenshot 01-feed-largest
+ 1769.0s tap tab profile
+ 1771.5s probe profile-largest: 76 elements, snapshot 0.1 s
+ 1771.8s screenshot 02-profile-largest
+ 1774.0s tap Add a night
+ 1777.6s tap the night's date
+ 1781.9s tap Add a place
+ 1790.0s tap field Search a place
+ 1792.6s type "Taco Spot"
+ 1798.7s tap add stop Taco Spot
+ 1800.0s probe log-largest: 51 elements, snapshot 0.1 s
+ 1800.3s screenshot 03-log-largest
+ 1806.1s revealed "log.next" Button after 1 swipes
+ 1808.6s tap Next
+ 1809.1s probe log-largest-who: 48 elements, snapshot 0.1 s
+ 1809.4s screenshot 04-log-largest-who
+ 1814.8s tap Next
+ 1816.6s probe log-largest-name: 31 elements, snapshot 0.1 s
+ 1816.9s screenshot 05-log-largest-name
+ 1821.1s tap field Name the night
+ 1823.1s type "A night out"
+ 1827.2s screenshot failure
+ 1827.2s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=chevron.left "Back" @12,66
+  48 id= "Add a night, 3 of 3" @137,64
+  9 id=xmark "Close" @346,66
+  48 id= "Name the night" @16,114
+  49 id=night.name "Name the night" @16,323
+  1 id=_UITextSelectionRangeAdjustmentContainerView "" @16,323
+  1 id=com.apple.text.grabber.leading "" @16,323
+  1 id=com.apple.text.grabber.leading "" @16,323
+  1 id= "Horizontal scroll bar, 1 page" @16,483
+  46 id= "Name the night: suggestions" @0,527
+  9 id= "Chelsea, NY night" @16,527
+  9 id=night.onlyMe.switch "Only me" @16,591
+  9 id=log.rank "Rank it" @16,813
+  1 id= "Vertical scroll bar, 2 pages" @369,100
+  1 id= "Vertical scroll bar, 2 pages" @369,100
+ 1827.2s FAILED
+ 1827.2s app_errors reported by the app: 20

@@ -1,0 +1,170 @@
+# Simulator test results
+
+## Failing
+- `iphone15-light-default/BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve`
+- `iphone15-light-default/JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs`
+- `iphone15-light-default/LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable`
+- `se3-dark-ax-xl/BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve`
+- `se3-dark-ax-xl/JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs`
+- `se3-dark-ax-xl/ListsPlaceJourneyTests.testASavedPlaceOpensItsPageAndGoesBack`
+- `se3-dark-ax-xl/OfflineMidLogTests.testAStopIsAddedWhileTheAppIsBusy`
+- `se3-dark-default/BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve`
+- `se3-dark-default/JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs`
+- `se3-light-ax-xl/BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve`
+- `se3-light-ax-xl/JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs`
+- `se3-light-ax-xl/ListsPlaceJourneyTests.testASavedPlaceOpensItsPageAndGoesBack`
+- `se3-light-default/BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve`
+- `se3-light-default/JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs`
+
+### chaos-101
+```
+cell: chaos-101
+PASS ChaosTests.testRandomWalk
+result: 1 passed, 0 failed (TEST SUCCEEDED)
+```
+
+### chaos-202
+```
+cell: chaos-202
+PASS ChaosTests.testRandomWalk
+result: 1 passed, 0 failed (TEST SUCCEEDED)
+```
+
+### chaos-303
+```
+cell: chaos-303
+PASS ChaosTests.testRandomWalk
+result: 1 passed, 0 failed (TEST SUCCEEDED)
+```
+
+### iphone15-light-ax-xl
+```
+cell: iphone15-light-ax-xl
+result: 0 passed, 0 failed (NO RESULT)
+```
+
+### iphone15-light-default
+```
+cell: iphone15-light-default
+PASS BackOutOfRankingTests.testBackOutOfRanking
+FAIL BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve
+PASS ExplorePanelJourneyTests.testTheNavBarStaysBehindTheKeyboard
+PASS ExplorePanelJourneyTests.testThePanelRaisesScrollsLowersAndItsCardsSwipe
+PASS FriendBuiltNewYearsEveTests.testAFriendsNewYearsEveOpensFirst
+PASS InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS JoinsOnNewYearsDayTests.testANoAboutNewYearsEveIsNotAskedAgain
+FAIL JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs
+FAIL LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+PASS ListsPlaceJourneyTests.testASavedPlaceOpensItsPageAndGoesBack
+PASS ListsPlaceJourneyTests.testImportFromMapsIsThereWithNothingSaved
+PASS ListsPlaceJourneyTests.testTheMapFoldsOutAndAPinOpensItsPlace
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter
+PASS NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal
+PASS OfflineMidLogTests.testAStopIsAddedWhileTheAppIsBusy
+PASS OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers
+PASS OfflineOpenTests.testOpeningOfflineShowsYourNightsAndFeedAndANightLoggedThenIsSentLater
+result: 15 passed, 3 failed (NO RESULT)
+```
+
+### se3-dark-ax-xl
+```
+cell: se3-dark-ax-xl
+PASS BackOutOfRankingTests.testBackOutOfRanking
+FAIL BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve
+PASS ExplorePanelJourneyTests.testTheNavBarStaysBehindTheKeyboard
+PASS ExplorePanelJourneyTests.testThePanelRaisesScrollsLowersAndItsCardsSwipe
+PASS FriendBuiltNewYearsEveTests.testAFriendsNewYearsEveOpensFirst
+PASS InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS JoinsOnNewYearsDayTests.testANoAboutNewYearsEveIsNotAskedAgain
+FAIL JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+FAIL ListsPlaceJourneyTests.testASavedPlaceOpensItsPageAndGoesBack
+PASS ListsPlaceJourneyTests.testImportFromMapsIsThereWithNothingSaved
+PASS ListsPlaceJourneyTests.testTheMapFoldsOutAndAPinOpensItsPlace
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter
+PASS NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal
+FAIL OfflineMidLogTests.testAStopIsAddedWhileTheAppIsBusy
+PASS OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers
+PASS OfflineOpenTests.testOpeningOfflineShowsYourNightsAndFeedAndANightLoggedThenIsSentLater
+result: 14 passed, 4 failed (NO RESULT)
+```
+
+### se3-dark-default
+```
+cell: se3-dark-default
+PASS BackOutOfRankingTests.testBackOutOfRanking
+FAIL BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve
+PASS ExplorePanelJourneyTests.testTheNavBarStaysBehindTheKeyboard
+PASS ExplorePanelJourneyTests.testThePanelRaisesScrollsLowersAndItsCardsSwipe
+PASS FriendBuiltNewYearsEveTests.testAFriendsNewYearsEveOpensFirst
+PASS InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS JoinsOnNewYearsDayTests.testANoAboutNewYearsEveIsNotAskedAgain
+FAIL JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+PASS ListsPlaceJourneyTests.testASavedPlaceOpensItsPageAndGoesBack
+PASS ListsPlaceJourneyTests.testImportFromMapsIsThereWithNothingSaved
+PASS ListsPlaceJourneyTests.testTheMapFoldsOutAndAPinOpensItsPlace
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter
+PASS NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal
+PASS OfflineMidLogTests.testAStopIsAddedWhileTheAppIsBusy
+PASS OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers
+PASS OfflineOpenTests.testOpeningOfflineShowsYourNightsAndFeedAndANightLoggedThenIsSentLater
+PASS PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied
+PASS PowerUserTests.testPowerUserBrowsesEditsAndReranks
+PASS PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic
+PASS SignUpChoicesTests.testANightThatIsGoneGoesOnToTheSteps
+PASS SignUpChoicesTests.testSignUpEndsOnANight
+PASS UnfinishedNightTests.testFinishLaterKeepsTheNight
+result: 22 passed, 2 failed (NO RESULT)
+```
+
+### se3-light-ax-xl
+```
+cell: se3-light-ax-xl
+PASS BackOutOfRankingTests.testBackOutOfRanking
+FAIL BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve
+PASS ExplorePanelJourneyTests.testTheNavBarStaysBehindTheKeyboard
+PASS ExplorePanelJourneyTests.testThePanelRaisesScrollsLowersAndItsCardsSwipe
+PASS FriendBuiltNewYearsEveTests.testAFriendsNewYearsEveOpensFirst
+PASS InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS JoinsOnNewYearsDayTests.testANoAboutNewYearsEveIsNotAskedAgain
+FAIL JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+FAIL ListsPlaceJourneyTests.testASavedPlaceOpensItsPageAndGoesBack
+PASS ListsPlaceJourneyTests.testImportFromMapsIsThereWithNothingSaved
+PASS ListsPlaceJourneyTests.testTheMapFoldsOutAndAPinOpensItsPlace
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter
+PASS NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal
+PASS OfflineMidLogTests.testAStopIsAddedWhileTheAppIsBusy
+PASS OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers
+PASS OfflineOpenTests.testOpeningOfflineShowsYourNightsAndFeedAndANightLoggedThenIsSentLater
+PASS PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied
+result: 16 passed, 3 failed (NO RESULT)
+```
+
+### se3-light-default
+```
+cell: se3-light-default
+PASS BackOutOfRankingTests.testBackOutOfRanking
+FAIL BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve
+PASS ExplorePanelJourneyTests.testTheNavBarStaysBehindTheKeyboard
+PASS ExplorePanelJourneyTests.testThePanelRaisesScrollsLowersAndItsCardsSwipe
+PASS FriendBuiltNewYearsEveTests.testAFriendsNewYearsEveOpensFirst
+PASS InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS JoinsOnNewYearsDayTests.testANoAboutNewYearsEveIsNotAskedAgain
+FAIL JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+PASS ListsPlaceJourneyTests.testASavedPlaceOpensItsPageAndGoesBack
+PASS ListsPlaceJourneyTests.testImportFromMapsIsThereWithNothingSaved
+PASS ListsPlaceJourneyTests.testTheMapFoldsOutAndAPinOpensItsPlace
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter
+PASS NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal
+PASS OfflineMidLogTests.testAStopIsAddedWhileTheAppIsBusy
+PASS OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers
+result: 15 passed, 2 failed (NO RESULT)
+```

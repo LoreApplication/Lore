@@ -1,0 +1,51 @@
+ 1596.0s start ListsPlaceJourneyTests.testASavedPlaceOpensItsPageAndGoesBack cell=se3-light-ax-xl
+ 1607.4s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1617.0s tap tab lists
+ 1623.1s revealed "lists.wantToTry" Button after 1 swipes
+ 1624.8s tap the Want to try card
+ 1654.0s FAIL: Timed out after 20 s waiting for Corner Bar on Want to try
+ 1654.2s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  21 id=Want to try "" @0,78
+  48 id= "Want to try" @148,87
+  1 id= "Done" @309,82
+  9 id= "Done" @309,82
+  48 id= "Bring your saved spots" @34,154
+  9 id=xmark "Dismiss" @324,183
+  48 id= "Move your Google Maps saves into Want to try. It only takes a few minutes." @34,264
+  9 id= "Import from Google Maps" @34,516
+  43 id=square.and.arrow.down "Download" @60,549
+  48 id= "Import from Google Maps" @34,516
+  48 id= "On Apple Maps? Share any place and pick Lore." @34,636
+  48 id= "Add a place" @18,788
+  49 id= "Search or type a name…" @30,845
+  43 id=arrow.up.arrow.down "Sort" @22,989
+  9 id= "Date added" @70,961
+  9 id= "Name" @190,980
+  48 id= "1 TO TRY" @20,1064
+  1 id= "Vertical scroll bar, 3 pages" @369,132
+  1 id= "Vertical scroll bar, 3 pages" @369,132
+ 1654.5s screenshot failure
+ 1654.7s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Want to try "" @0,78
+  48 id= "Want to try" @148,87
+  1 id= "Done" @309,82
+  9 id= "Done" @309,82
+  48 id= "Bring your saved spots" @34,154
+  9 id=xmark "Dismiss" @324,183
+  48 id= "Move your Google Maps saves into Want to try. It only takes a few minutes." @34,264
+  9 id= "Import from Google Maps" @34,516
+  43 id=square.and.arrow.down "Download" @60,549
+  48 id= "Import from Google Maps" @34,516
+  48 id= "On Apple Maps? Share any place and pick Lore." @34,636
+  48 id= "Add a place" @18,788
+  49 id= "Search or type a name…" @30,845
+  43 id=arrow.up.arrow.down "Sort" @22,989
+  9 id= "Date added" @70,961
+  9 id= "Name" @190,980
+  48 id= "1 TO TRY" @20,1064
+  1 id= "Vertical scroll bar, 3 pages" @369,132
+  1 id= "Vertical scroll bar, 3 pages" @369,132
+ 1654.7s FAILED
+ 1654.7s app_errors reported by the app: 18

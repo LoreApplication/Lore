@@ -1,0 +1,55 @@
+ 2962.6s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=se3-light-default
+ 2972.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+ 2980.0s tap Add a night
+ 2987.9s tap Add a place
+ 3001.4s slow: 10.8 s found "log.stopSearch" TextField
+ 3002.8s tap field Search a place
+ 3006.0s type "Wine Bar"
+ 3015.2s tap add stop Wine Bar
+ 3021.0s tap Next
+ 3025.0s tap Next
+ 3028.6s tap field Name the night
+ 3030.4s type "Offline night"
+ 3031.4s network: OFFLINE
+ 3038.0s tap Back
+ 3042.1s tap Back
+ 3046.4s tap Add a place
+ 3050.1s tap field Search a place
+ 3052.4s type "Slice Shop"
+ 3057.4s tap add stop Slice Shop
+ 3058.6s probe logging-offline: 45 elements, snapshot 0.1 s
+ 3058.9s screenshot 01-logging-offline
+ 3063.7s tap Next
+ 3067.5s tap Next
+ 3073.5s tap Rank it
+ 3079.6s tap gut take rank.bucket.loved
+ 3084.6s tap gut take rank.bucket.loved
+ 3089.2s tap compare rank.compare.new
+ 3093.2s tap compare rank.compare.new
+ 3098.0s tap compare rank.compare.new
+ 3102.5s tap compare rank.compare.new
+ 3106.8s tap compare rank.compare.new
+ 3107.3s ranking done after 7 answers
+ 3108.7s reveal: #1 your best night yet, Great night, Just ahead of Best night of the year
+ 3113.0s tap Done on the page after ranking
+ 3126.0s probe offline-banner: 240 elements, snapshot 0.2 s
+ 3126.4s screenshot 02-offline-banner
+ 3126.4s network: online
+ 3128.0s tap dismiss the banner
+ 3130.1s tap tab feed
+ 3134.9s tap React with a supernova, back online
+ 3136.7s tap Supernova
+ 3140.3s probe back-online: 150 elements, snapshot 0.1 s
+ 3140.7s screenshot 03-back-online
+ 3142.7s tap tab profile
+ 3147.2s tap Profile's Nights tab
+ 3151.2s tap Offline night on the Nights tab
+ 3157.0s tap •••
+ 3164.9s tap Edit night on Offline night
+ 3181.6s offline night reached the server after reconnecting
+ 3181.9s probe offline-night-after-reconnect: 119 elements, snapshot 0.3 s
+ 3182.2s screenshot 04-offline-night-after-reconnect
+ 3185.9s tap Cancel
+ 3186.0s app_errors reported by the app: 25
+ 3186.0s hangs: 2027-01-01T02:24:36.578Z main thread blocked 8.6 s
+

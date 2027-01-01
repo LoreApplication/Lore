@@ -1,0 +1,67 @@
+ 2370.0s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=se3-light-default
+ 2384.1s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+ 2425.0s tap field 
+ 2428.1s type "Casey"
+ 2429.4s probe sign-up-name: 97 elements, snapshot 0.1 s
+ 2429.7s screenshot 01-sign-up-name
+ 2436.1s tap Use email instead
+ 2441.7s tap field you@email.com
+ 2445.9s type "casey@fake.lore"
+ 2453.1s tap field Password
+ 2456.6s type "lorefake1"
+ 2457.2s probe sign-up-filled: 87 elements, snapshot 0.6 s
+ 2457.5s screenshot 02-sign-up-filled
+ 2462.9s tap Sign up
+ 2470.1s tap I'm 18 or older
+ 2477.8s slow: 7.7 s found your photos
+ 2478.4s probe onboarding: 19 elements, snapshot 0.6 s
+ 2478.7s screenshot 03-onboarding
+ 2503.6s slow: 15.2 s found "start.findNight" Button
+ 2510.3s tap a first-run step
+ 2536.0s tap a first-run step
+ 2552.9s tap a first-run step
+ 2559.5s tap Feed
+ 2561.9s tap +
+ 2586.1s tap Add a place
+ 2596.3s slow: 10.1 s found field "log.stopSearch"
+ 2621.9s tap field Search a place
+ 2625.9s type "Taco Spot"
+ 2640.2s tap add stop Taco Spot
+ 2650.9s tap Next
+ 2673.0s tap Next
+ 2676.9s tap field Name the night
+ 2678.9s type "First night out"
+ 2686.9s tap Back
+ 2691.1s tap Back
+ 2695.3s tap Add a place
+ 2699.6s tap field Search a place
+ 2701.6s type "Corner Bar"
+ 2707.2s tap add stop Corner Bar
+ 2708.5s probe first-night-filled: 48 elements, snapshot 0.1 s
+ 2708.8s screenshot 04-first-night-filled
+ 2715.3s tap Next
+ 2720.0s tap Find
+ 2724.7s tap field Search people
+ 2726.4s type "maya"
+ 2732.1s probe who-was-there-search: 101 elements, snapshot 0.1 s
+ 2732.3s screenshot 05-who-was-there-search
+ 2734.4s tap Clear search
+ 2736.7s tap Cancel the search
+ 2740.9s tap Next
+ 2746.3s tap Rank it
+ 2753.3s tap gut take rank.bucket.loved
+ 2758.5s tap gut take rank.bucket.loved
+ 2758.7s ranking done after 2 answers
+ 2760.0s reveal: Your first night, Great night, It's in your lore now
+ 2760.2s probe reveal: 44 elements, snapshot 0.1 s
+ 2760.4s screenshot 06-reveal
+ 2765.2s tap Done on the page after ranking
+ 2775.5s probe nights-after-first-night: 148 elements, snapshot 0.1 s
+ 2775.8s screenshot 07-nights-after-first-night
+ 2775.9s app_errors reported by the app: 19
+ 2775.9s hangs: 2027-01-01T02:14:38.035Z main thread blocked 24.5 s
+2027-01-01T02:16:15.480Z main thread blocked 6.3 s
+2027-01-01T02:16:45.939Z main thread blocked 5.3 s
+2027-01-01T02:18:11.737Z main thread blocked 12.5 s
+2027-01-01T02:18:32.144Z main thread blocked 8.5 s
+

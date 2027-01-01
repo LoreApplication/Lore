@@ -1,0 +1,257 @@
+  235.6s start BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve cell=se3-light-ax-xl
+  251.5s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreNewYearsNow 2028-01-01T11:00:00
+  258.1s probe opens-on-the-night: 38 elements, snapshot 1.0 s
+  258.3s screenshot 01-opens-on-the-night
+  264.9s tap Add a place
+  271.1s tap field Search a place
+  273.6s type "Ramen House"
+  278.6s tap add stop Ramen House
+  289.2s revealed "log.addAStop" Button after 1 swipes
+  290.3s tap Add a place
+  295.7s tap field Search a place
+  298.3s type "Corner Bar"
+  303.7s tap add stop Corner Bar
+  313.0s tap Add a place
+  318.5s tap field Search a place
+  321.0s type "Jazz Cellar"
+  326.8s tap add stop Jazz Cellar
+  337.6s revealed "log.addAStop" Button after 1 swipes
+  339.2s tap Add a place
+  344.9s tap field Search a place
+  347.5s type "Wine Bar"
+  352.8s tap add stop Wine Bar
+  362.5s tap Add a place
+  368.0s tap field Search a place
+  370.5s type "Rooftop party"
+  375.7s tap add stop Rooftop party
+  379.0s probe five-stops: 64 elements, snapshot 0.1 s
+  379.4s screenshot 02-five-stops
+  388.2s revealed "log.next" Button after 1 swipes
+  393.0s tap Next
+  398.6s tap Find
+  409.4s revealed "Search or add" TextField after 1 swipes
+  409.4s slow: 5.1 s scrolling to "Search or add" TextField
+  410.9s tap field Search people
+  413.4s type "maya"
+  422.8s tap add Maya Chen (on Lore)
+  431.1s dragged from 500 to 70: it was at 1101, and 60 to 533 shows
+  435.5s dragged from 500 to 114: it was at 681, and 60 to 533 shows
+  437.3s revealed "Search or add" TextField after 2 swipes
+  437.3s slow: 9.6 s scrolling to "Search or add" TextField
+  438.1s tap field Search people
+  440.2s type "leo"
+  446.1s tap add Leo Park (on Lore)
+  454.1s dragged from 500 to 70: it was at 1101, and 60 to 533 shows
+  458.9s dragged from 500 to 114: it was at 681, and 60 to 533 shows
+  461.1s revealed "Search or add" TextField after 2 swipes
+  461.1s slow: 10.4 s scrolling to "Search or add" TextField
+  461.8s tap field Search people
+  463.9s type "Sam Okafor"
+  469.1s tap add Sam Okafor (not on Lore)
+  477.2s dragged from 500 to 70: it was at 1246, and 60 to 533 shows
+  482.3s dragged from 500 to 70: it was at 826, and 60 to 533 shows
+  484.1s revealed "Search or add" TextField after 2 swipes
+  484.1s slow: 10.6 s scrolling to "Search or add" TextField
+  484.8s tap field Search people
+  487.0s type "Jess Lin"
+  492.9s tap add Jess Lin (not on Lore)
+  501.9s dragged from 500 to 70: it was at 1246, and 60 to 533 shows
+  507.2s dragged from 500 to 70: it was at 826, and 60 to 533 shows
+  509.1s revealed "Search or add" TextField after 2 swipes
+  509.1s slow: 11.2 s scrolling to "Search or add" TextField
+  509.8s tap field Search people
+  511.8s type "Theo Marsh"
+  517.0s tap add Theo Marsh (not on Lore)
+  525.2s dragged from 500 to 70: it was at 1390, and 60 to 533 shows
+  529.9s dragged from 500 to 70: it was at 970, and 60 to 533 shows
+  534.0s dragged from 500 to 246: it was at 550, and 60 to 533 shows
+  536.0s revealed "Search or add" TextField after 3 swipes
+  536.0s slow: 14.6 s scrolling to "Search or add" TextField
+  536.8s tap field Search people
+  539.0s type "Nia Cole"
+  544.3s tap add Nia Cole (not on Lore)
+  546.0s probe six-friends: 80 elements, snapshot 0.3 s
+  546.3s screenshot 03-six-friends
+  555.6s revealed "Save" Button after 2 swipes
+  555.6s slow: 7.9 s scrolling to "Save" Button
+  557.1s tap Save
+  562.4s revealed "log.next" Button after 1 swipes
+  565.6s tap Next
+  569.3s tap field Name the night
+  571.2s type "A night out"
+  578.9s tap Rank it
+  585.1s tap gut take rank.bucket.loved
+  589.8s tap gut take rank.bucket.loved
+  594.5s tap gut take rank.bucket.loved
+  599.6s tap gut take rank.bucket.fine
+  604.3s tap gut take rank.bucket.loved
+  614.4s (coordinate tap: not hittable after 3 s)
+  614.4s tap compare rank.compare.new
+  614.7s ranking done after 6 answers
+  616.2s reveal: Your first night, Great night, It's in your lore now
+  616.9s probe reveal: 65 elements, snapshot 0.2 s
+  617.3s screenshot 04-reveal
+  621.6s tap Send the night
+  623.1s probe send-the-night: 49 elements, snapshot 0.4 s
+  623.4s screenshot 05-send-the-night
+  631.6s revealed "Skip" Button after 2 swipes
+  631.6s slow: 7.0 s scrolling to "Skip" Button
+  632.2s tap Skip the invite step
+  646.6s revealed "reveal.done" Button after 3 swipes
+  646.6s slow: 11.8 s scrolling to "reveal.done" Button
+  648.5s tap Done on the page after ranking
+  652.1s tap Done on the new tier's page
+  686.9s FAIL: Timed out after 20 s waiting for New Year's Eve on Profile → Nights
+  687.2s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 14 pages" @369,94
+  1 id= "Vertical scroll bar, 14 pages" @369,94
+  9 id= "Profile photo" @24,-1357
+  48 id= "N" @24,-1357
+  43 id=plus "Add" @56,-1325
+  9 id=square.and.arrow.up "Share profile" @280,-1356
+  9 id=gearshape "Settings" @334,-1356
+  48 id= "Nia Brooks" @24,-1309
+  48 id= "@newbie" @24,-1229
+  48 id= "Fake account for simulator tests." @24,-1182
+  48 id= "Taste tags: Natural wine, Live music" @24,-1090
+  48 id= "1 night" @24,-1041
+  48 id= "1" @24,-1041
+  48 id= "night" @24,-988
+  9 id= "Following" @24,-946
+  9 id= "Edit profile" @24,-886
+  9 id=tip.you "Your nights and your people live here. Tap + to add a night." @24,-800
+  48 id= "Your nights and your people live here. Tap + to add a night." @42,-785
+  43 id=xmark "Close" @329,-779
+  48 id= "Add a photo" @42,-513
+  48 id= "So friends know it's you" @42,-468
+  9 id= "Add" @308,-476
+  9 id= "Friend leaderboard, See who's logged the most nights this month" @23,-362
+  43 id=trophy "trophy" @45,-221
+  48 id= "Friend leaderboard" @101,-349
+  48 id= "See who's logged the most nights this month" @101,-204
+  43 id=chevron.right "Forward" @347,-213
+  9 id= "#1 all time, Dec 2027: A night out" @6,258
+  9 id= "A night out, Dec 2027
+5 stops
+East Village, NY, #1 all time" @6,258
+  48 id= "A night out" @26,443
+  48 id= "Dec 2027
+5 stops
+East Village, NY" @26,510
+  48 id= "#1 all time" @33,300
+  9 id= "Options for your top night" @344,265
+  43 id=ellipsis "More" @344,265
+  48 id= "Your year" @18,669
+  48 id= "Your year" @18,669
+  48 id= "December 2027, 1 night" @22,736
+  48 id= "december 2027" @22,736
+  48 id= "1 night" @22,842
+  9 id=chevron.left "Earlier month" @292,786
+  9 id=chevron.right "Later month" @336,786
+  48 id= "S" @38,888
+  48 id= "M" @89,888
+  48 id= "T" @140,888
+  48 id= "W" @192,888
+  48 id= "T" @243,888
+  48 id= "F" @294,888
+  48 id= "S" @345,888
+  48 id= "28" @27,937
+  48 id= "29" @78,937
+  48 id= "30" @129,937
+  48 id= "1" @193,937
+  48 id= "2" @242,937
+  48 id= "3" @293,937
+  48 id= "4" @344,937
+  48 id= "5" @37,983
+  48 id= "6" @88,983
+  48 id= "7" @140,983
+  48 id= "8" @190,983
+  689.0s screenshot failure
+  689.3s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 14 pages" @369,94
+  1 id= "Vertical scroll bar, 14 pages" @369,94
+  9 id= "Profile photo" @24,-1357
+  48 id= "N" @24,-1357
+  43 id=plus "Add" @56,-1325
+  9 id=square.and.arrow.up "Share profile" @280,-1356
+  9 id=gearshape "Settings" @334,-1356
+  48 id= "Nia Brooks" @24,-1309
+  48 id= "@newbie" @24,-1229
+  48 id= "Fake account for simulator tests." @24,-1182
+  48 id= "Taste tags: Natural wine, Live music" @24,-1090
+  48 id= "1 night" @24,-1041
+  48 id= "1" @24,-1041
+  48 id= "night" @24,-988
+  9 id= "Following" @24,-946
+  9 id= "Edit profile" @24,-886
+  9 id=tip.you "Your nights and your people live here. Tap + to add a night." @24,-800
+  48 id= "Your nights and your people live here. Tap + to add a night." @42,-785
+  43 id=xmark "Close" @329,-779
+  48 id= "Add a photo" @42,-513
+  48 id= "So friends know it's you" @42,-468
+  9 id= "Add" @308,-476
+  9 id= "Friend leaderboard, See who's logged the most nights this month" @23,-362
+  43 id=trophy "trophy" @45,-221
+  48 id= "Friend leaderboard" @101,-349
+  48 id= "See who's logged the most nights this month" @101,-204
+  43 id=chevron.right "Forward" @347,-213
+  9 id= "#1 all time, Dec 2027: A night out" @6,258
+  9 id= "A night out, Dec 2027
+5 stops
+East Village, NY, #1 all time" @6,258
+  48 id= "A night out" @26,443
+  48 id= "Dec 2027
+5 stops
+East Village, NY" @26,510
+  48 id= "#1 all time" @33,300
+  9 id= "Options for your top night" @344,265
+  43 id=ellipsis "More" @344,265
+  48 id= "Your year" @18,669
+  48 id= "Your year" @18,669
+  48 id= "December 2027, 1 night" @22,736
+  48 id= "december 2027" @22,736
+  48 id= "1 night" @22,842
+  9 id=chevron.left "Earlier month" @292,786
+  9 id=chevron.right "Later month" @336,786
+  48 id= "S" @38,888
+  48 id= "M" @89,888
+  48 id= "T" @140,888
+  48 id= "W" @192,888
+  48 id= "T" @243,888
+  48 id= "F" @294,888
+  48 id= "S" @345,888
+  48 id= "28" @27,937
+  48 id= "29" @78,937
+  48 id= "30" @129,937
+  48 id= "1" @193,937
+  48 id= "2" @242,937
+  48 id= "3" @293,937
+  48 id= "4" @344,937
+  48 id= "5" @37,983
+  48 id= "6" @88,983
+  48 id= "7" @140,983
+  48 id= "8" @190,983
+  48 id= "9" @241,983
+  48 id= "10" @285,983
+  48 id= "11" @339,983
+  48 id= "12" @30,1029
+  48 id= "13" @81,1029
+  48 id= "14" @132,1029
+  48 id= "15" @183,1029
+  48 id= "16" @234,1029
+  48 id= "17" @286,1029
+  48 id= "18" @336,1029
+  48 id= "19" @29,1075
+  48 id= "20" @78,1075
+  48 id= "21" @132,1075
+  48 id= "22" @181,1075
+  48 id= "23" @232,1075
+  48 id= "24" @283,1075
+  48 id= "25" @334,1075
+  48 id= "26" @27,1121
+  48 id= "27" @79,1121
+  48 id= "28" @130,1121
+  689.3s FAILED
+  689.3s app_errors reported by the app: 23

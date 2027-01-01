@@ -1,0 +1,54 @@
+ 2829.3s start OfflineMidLogTests.testAStopIsAddedWhileTheAppIsBusy cell=iphone15-light-default
+ 2842.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -LoreFakeBusyTouch 0.06
+ 2856.6s tap Add a night
+ 2908.6s slow: 14.2 s found Button (First Match)
+ 2925.9s tap Add a place
+ 2948.3s slow: 22.4 s found field "log.stopSearch"
+ 2966.3s slow: 13.7 s found "log.stopSearch" TextField
+ 2983.8s tap field Search a place
+ 2996.1s type "Wine Bar"
+ 3016.1s tap add stop Wine Bar
+ 3025.1s tap Add a place
+ 3030.8s tap field Search a place
+ 3033.7s type "Slice Shop"
+ 3040.4s tap add stop Slice Shop
+ 3041.6s both stops added with the app held for 0.06 s
+ 3054.7s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -LoreFakeBusyTouch 0.4
+ 3063.7s tap Add a night
+ 3074.2s tap Add a place
+ 3079.5s tap field Search a place
+ 3090.3s type "Wine Bar"
+ 3133.1s slow: 28.3 s found Button (First Match)
+ 3152.1s tap add stop Wine Bar
+ 3175.6s tap Add a place
+ 3188.3s tap field Search a place
+ 3197.2s type "Slice Shop"
+ 3209.7s tap add stop Slice Shop
+ 3210.9s both stops added with the app held for 0.4 s
+ 3225.7s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -LoreFakeBusyTouch 1.5
+ 3234.7s tap Add a night
+ 3245.2s tap Add a place
+ 3252.8s tap field Search a place
+ 3256.2s type "Wine Bar"
+ 3264.4s tap add stop Wine Bar
+ 3274.4s tap Add a place
+ 3281.1s tap field Search a place
+ 3283.6s type "Slice Shop"
+ 3290.9s tap add stop Slice Shop
+ 3292.1s both stops added with the app held for 1.5 s
+ 3292.2s app_errors reported by the app: 48
+ 3292.2s hangs: 2027-01-01T03:44:34.972Z main thread blocked 11.2 s
+2027-01-01T03:44:51.626Z main thread blocked 5.2 s
+2027-01-01T03:45:15.762Z main thread blocked 7.9 s
+2027-01-01T03:45:31.496Z main thread blocked 5.7 s
+2027-01-01T03:45:45.390Z main thread blocked 12.3 s
+2027-01-01T03:46:13.874Z main thread blocked 7.8 s
+2027-01-01T03:46:22.920Z main thread blocked 5.6 s
+2027-01-01T03:46:29.723Z main thread blocked 7.9 s
+2027-01-01T03:46:42.860Z main thread blocked 5.2 s
+2027-01-01T03:46:53.311Z main thread blocked 7.9 s
+2027-01-01T03:48:29.377Z main thread blocked 9.2 s
+2027-01-01T03:48:41.956Z main thread blocked 10.4 s
+2027-01-01T03:48:53.473Z main thread blocked 14.1 s
+2027-01-01T03:49:09.707Z main thread blocked 14.1 s
+

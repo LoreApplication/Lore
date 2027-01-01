@@ -1,0 +1,116 @@
+ 1326.6s start JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs cell=se3-light-ax-xl
+ 1335.3s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreNewYearsNow 2027-12-31T20:00:00
+ 1344.5s tap field 
+ 1347.1s type "Casey"
+ 1353.8s dragged from 320 to 70: it was at 753, and 60 to 533 shows
+ 1355.2s revealed "firstRun.email" Button after 1 swipes
+ 1356.1s tap Use email instead
+ 1359.0s tap field you@email.com
+ 1360.8s type "casey@fake.lore"
+ 1366.0s dragged from 420 to 112: it was at 604, and 60 to 533 shows
+ 1367.3s revealed "Password" SecureTextField after 1 swipes
+ 1368.1s tap field Password
+ 1369.7s type "lorefake1"
+ 1371.4s tap Sign up
+ 1373.1s tap I'm 18 or older
+ 1377.2s probe first-run: 19 elements, snapshot 0.4 s
+ 1377.5s screenshot 01-first-run
+ 1385.8s revealed "start.findNight" Button after 1 swipes
+ 1386.5s tap a first-run step
+ 1393.8s tap a first-run step
+ 1401.1s tap a first-run step
+ 1406.5s probe after-first-run: 60 elements, snapshot 0.1 s
+ 1406.8s screenshot 02-after-first-run
+ 1408.3s probe feed: 60 elements, snapshot 0.1 s
+ 1408.7s screenshot 03-feed
+ 1411.4s tap tab profile
+ 1441.4s FAIL: Timed out after 20 s waiting for the one thing to do next
+ 1441.5s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  9 id= "Profile photo" @24,80
+  48 id= "C" @24,80
+  43 id=plus "Add" @56,112
+  9 id=square.and.arrow.up "Share profile" @280,81
+  9 id=gearshape "Settings" @334,81
+  48 id= "Casey" @24,128
+  48 id= "@casey" @24,208
+  9 id= "Following" @24,257
+  9 id= "Edit profile" @24,316
+  9 id=tip.you "Your nights and your people live here. Tap + to add a night." @24,402
+  48 id= "Your nights and your people live here. Tap + to add a night." @42,417
+  43 id=xmark "Close" @329,423
+  48 id= "Add a photo and your last name" @42,689
+  48 id= "So friends know it's you" @42,820
+  9 id= "Add" @308,769
+  48 id= "Every night you add lands here." @29,1177
+  9 id= "Add a night" @24,1285
+  48 id= "Add a night" @24,1285
+  48 id= "Past nights in your photos" @42,1421
+  48 id= "find them whenever you like" @42,1509
+  9 id= "Take a look" @42,1592
+  9 id=xmark "Put away past nights" @150,1592
+  9 id= "People" @24,909
+  48 id= "people" @24,909
+  9 id= "Nights" @24,964
+  9 id= "Gallery" @24,1018
+  48 id= "gallery" @24,1018
+  1 id= "Vertical scroll bar, 3 pages" @369,94
+  1 id= "Vertical scroll bar, 3 pages" @369,94
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @24,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @85,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @256,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "C" @335,746
+  48 id= "you" @342,801
+  9 id=tab.add "Add a night" @164,758
+ 1442.1s screenshot failure
+ 1442.1s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  1 id= "Vertical scroll bar, 1 page" @369,94
+  9 id= "Profile photo" @24,80
+  48 id= "C" @24,80
+  43 id=plus "Add" @56,112
+  9 id=square.and.arrow.up "Share profile" @280,81
+  9 id=gearshape "Settings" @334,81
+  48 id= "Casey" @24,128
+  48 id= "@casey" @24,208
+  9 id= "Following" @24,257
+  9 id= "Edit profile" @24,316
+  9 id=tip.you "Your nights and your people live here. Tap + to add a night." @24,402
+  48 id= "Your nights and your people live here. Tap + to add a night." @42,417
+  43 id=xmark "Close" @329,423
+  48 id= "Add a photo and your last name" @42,689
+  48 id= "So friends know it's you" @42,820
+  9 id= "Add" @308,769
+  48 id= "Every night you add lands here." @29,1177
+  9 id= "Add a night" @24,1285
+  48 id= "Add a night" @24,1285
+  48 id= "Past nights in your photos" @42,1421
+  48 id= "find them whenever you like" @42,1509
+  9 id= "Take a look" @42,1592
+  9 id=xmark "Put away past nights" @150,1592
+  9 id= "People" @24,909
+  48 id= "people" @24,909
+  9 id= "Nights" @24,964
+  9 id= "Gallery" @24,1018
+  48 id= "gallery" @24,1018
+  1 id= "Vertical scroll bar, 3 pages" @369,94
+  1 id= "Vertical scroll bar, 3 pages" @369,94
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @24,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @85,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @256,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "C" @335,746
+  48 id= "you" @342,801
+  9 id=tab.add "Add a night" @164,758
+ 1442.1s FAILED
+ 1442.1s app_errors reported by the app: 17

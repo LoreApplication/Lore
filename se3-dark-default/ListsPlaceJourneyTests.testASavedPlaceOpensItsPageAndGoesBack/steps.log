@@ -1,0 +1,14 @@
+ 1432.1s start ListsPlaceJourneyTests.testASavedPlaceOpensItsPageAndGoesBack cell=se3-dark-default
+ 1440.2s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+ 1448.3s tap tab lists
+ 1450.7s tap the Want to try card
+ 1455.1s tap Corner Bar on Want to try
+ 1458.9s probe place-page: 70 elements, snapshot 0.1 s
+ 1459.1s screenshot 01-place-page
+ 1462.1s tap Back
+ 1465.8s tap Done
+ 1467.0s probe lists-with-a-saved-place: 129 elements, snapshot 0.1 s
+ 1467.2s screenshot 02-lists-with-a-saved-place
+ 1469.0s tap Corner Bar's picture on Lists
+ 1473.0s tap Done
+ 1474.2s app_errors reported by the app: 19

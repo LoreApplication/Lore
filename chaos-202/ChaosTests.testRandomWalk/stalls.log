@@ -1,0 +1,2 @@
+STALL at step 8 (recovered): UI answered in 8.8 s, then 0.1 s; watchdog: 2027-01-01T02:11:28.458Z main thread blocked 9.6 s; after: tap "Options for your top night" id=
+STALL at step 12 (recovered): UI answered in 0.3 s, then 0.6 s; watchdog: 2027-01-01T02:12:16.775Z main thread blocked 5.7 s; after: tap "Explore" id=tab.explore

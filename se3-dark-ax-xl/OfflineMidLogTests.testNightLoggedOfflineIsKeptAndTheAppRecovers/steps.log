@@ -1,0 +1,63 @@
+ 3075.5s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=se3-dark-ax-xl
+ 3120.5s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3129.9s tap Add a night
+ 3148.6s tap Add a place
+ 3158.0s tap field Search a place
+ 3161.0s type "Wine Bar"
+ 3172.3s tap add stop Wine Bar
+ 3179.9s tap Next
+ 3184.3s tap Next
+ 3188.3s tap field Name the night
+ 3190.3s type "Offline night"
+ 3191.4s network: OFFLINE
+ 3198.9s tap Back
+ 3203.0s tap Back
+ 3207.0s tap Add a place
+ 3213.9s tap field Search a place
+ 3216.4s type "Slice Shop"
+ 3222.1s tap add stop Slice Shop
+ 3223.6s probe logging-offline: 46 elements, snapshot 0.2 s
+ 3224.2s screenshot 01-logging-offline
+ 3274.9s slow: 9.0 s found Button (First Match)
+ 3303.5s tap Next
+ 3320.5s slow: 15.8 s found Button (First Match)
+ 3355.9s tap Next
+ 3362.8s tap Rank it
+ 3370.0s tap gut take rank.bucket.loved
+ 3375.2s tap gut take rank.bucket.loved
+ 3381.2s tap compare rank.compare.new
+ 3386.5s tap compare rank.compare.new
+ 3393.1s tap compare rank.compare.new
+ 3400.2s tap compare rank.compare.new
+ 3405.8s tap compare rank.compare.new
+ 3406.2s ranking done after 7 answers
+ 3407.6s reveal: #1 your best night yet, Great night, Just ahead of Best night of the year
+ 3418.1s revealed "reveal.done" Button after 2 swipes
+ 3418.1s slow: 7.8 s scrolling to "reveal.done" Button
+ 3420.1s tap Done on the page after ranking
+ 3435.8s probe offline-banner: 237 elements, snapshot 0.6 s
+ 3436.7s screenshot 02-offline-banner
+ 3436.7s network: online
+ 3440.4s tap dismiss the banner
+ 3445.6s tap tab feed
+ 3464.7s tap React with a supernova, back online
+ 3469.4s tap Supernova
+ 3474.2s probe back-online: 118 elements, snapshot 0.7 s
+ 3474.6s screenshot 03-back-online
+ 3480.6s tap tab profile
+ 3487.4s tap Profile's Nights tab
+ 3491.8s tap Offline night on the Nights tab
+ 3496.6s tap •••
+ 3504.7s tap Edit night on Offline night
+ 3521.6s offline night reached the server after reconnecting
+ 3521.9s probe offline-night-after-reconnect: 119 elements, snapshot 0.3 s
+ 3522.4s screenshot 04-offline-night-after-reconnect
+ 3527.5s tap Cancel
+ 3527.9s app_errors reported by the app: 31
+ 3527.9s hangs: 2027-01-01T03:47:15.561Z main thread blocked 14.2 s
+2027-01-01T03:47:32.067Z main thread blocked 15.0 s
+2027-01-01T03:47:48.182Z main thread blocked 5.1 s
+2027-01-01T03:48:03.261Z main thread blocked 16.7 s
+2027-01-01T03:48:35.443Z main thread blocked 10.9 s
+2027-01-01T03:48:49.241Z main thread blocked 5.7 s
+

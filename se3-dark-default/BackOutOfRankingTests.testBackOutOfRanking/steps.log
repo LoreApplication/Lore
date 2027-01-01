@@ -1,0 +1,40 @@
+    0.9s start BackOutOfRankingTests.testBackOutOfRanking cell=se3-dark-default
+   14.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+   23.2s tap Add a night
+   45.6s tap Add a place
+  105.6s slow: 59.9 s found field "log.stopSearch"
+  113.8s tap field Search a place
+  146.9s type "Corner Bar"
+  164.6s tap add stop Corner Bar
+  173.8s tap Next
+  178.3s tap Next
+  183.6s tap field Name the night
+  186.1s type "Not ready yet"
+  193.2s tap Rank it
+  196.1s probe first-question: 39 elements, snapshot 0.3 s
+  196.6s screenshot 01-first-question
+  198.2s tap Back
+  202.8s tap Back
+  206.8s tap Back
+  214.1s tap Add a place
+  218.4s tap field Search a place
+  221.4s type "Jazz Cellar"
+  226.2s tap add stop Jazz Cellar
+  232.1s tap Next
+  235.7s tap Next
+  242.5s tap Rank it
+  248.1s tap gut take rank.bucket.loved
+  252.3s tap gut take rank.bucket.loved
+  256.6s tap compare rank.compare.new
+  260.7s tap compare rank.compare.new
+  265.3s tap compare rank.compare.new
+  269.6s tap compare rank.compare.new
+  274.0s tap compare rank.compare.new
+  274.3s ranking done after 7 answers
+  275.5s reveal: #1 your best night yet, Great night, Just ahead of Best night of the year
+  279.8s tap Done on the page after ranking
+  292.8s app_errors reported by the app: 21
+  292.8s hangs: 2027-01-01T01:29:09.259Z main thread blocked 9.8 s
+2027-01-01T01:29:20.204Z main thread blocked 55.9 s
+2027-01-01T01:30:31.868Z main thread blocked 28.6 s
+

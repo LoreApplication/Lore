@@ -1,0 +1,7 @@
+ 1475.8s start ListsPlaceJourneyTests.testImportFromMapsIsThereWithNothingSaved cell=se3-dark-default
+ 1484.3s launch scenario=empty args=-LoreFakeServer empty -settings.appearance dark
+ 1491.7s tap tab lists
+ 1492.1s probe lists-import-row: 80 elements, snapshot 0.1 s
+ 1492.3s screenshot 01-lists-import-row
+ 1494.4s tap Import from Maps
+ 1495.6s app_errors reported by the app: 18

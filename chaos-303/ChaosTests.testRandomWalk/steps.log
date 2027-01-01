@@ -1,0 +1,103 @@
+    0.6s start ChaosTests.testRandomWalk cell=chaos-303
+    0.6s chaos seed=303 minutes=10.0 scenario=empty
+   10.5s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   22.4s 1: swipe up
+   28.2s 2: tap 9 "Photos, 2" id= @201,423
+   38.0s 3: back (Close/Cancel/Done)
+   45.3s 4: tap 9 "Add a night" id=tab.add @201,795
+   51.4s 5: swipe up
+   57.1s 6: swipe down
+   62.3s 7: tap 9 "Tuesday" id= @233,482
+   67.8s 8: tap 9 "Next" id=log.next @201,804
+   73.7s 9: tap 9 "Close" id=xmark @34,88
+   80.9s 10: swipe down
+   86.3s 11: swipe left
+   91.2s 12: swipe left
+   99.2s 13: tap 9 "Explore" id=tab.explore @120,770
+  105.0s 14: tap 9 "Profile" id=tab.profile @357,782
+  110.4s 15: tap 9 "Profile photo" id= @47,103
+  133.0s STALL at step 16 (recovered): UI answered in 12.9 s, then 0.7 s; watchdog: ; after: tap "Profile photo" id=
+  137.9s 16: tap 9 "Search" id= @350,822
+  147.1s 17: tap 9 "Emoji" id= @42,840
+  154.5s 18: swipe up
+  168.2s 19: tap 43 "Search" id=magnifyingglass @37,516
+  175.4s 20: swipe up
+  183.1s 21: swipe left
+  190.1s 22: type "jazz"
+  197.1s 23: swipe left
+  205.7s 24: tap 75 "🤗" id= @29,562
+  213.8s 25: back (swipe down)
+  219.0s 26: tap 9 "People" id= @59,578
+  224.7s 27: back (swipe down)
+  230.1s 28: tap 9 "Feed" id=tab.feed @44,782
+  235.2s 29: swipe left
+  242.0s 30: back (Close/Cancel/Done)
+  247.4s 31: tap 9 "Dumplings, then dancing" id= @121,647
+  253.4s 32: tap 9 "Cover photo" id= @201,385
+  258.6s 33: tap 75 "" id= @201,451
+  263.8s 34: tap 43 "" id= @201,451
+  268.9s 35: swipe left
+  274.1s 36: tap 43 "" id= @201,451
+  279.7s 37: tap 9 "Close" id=xmark @364,92
+  287.1s 38: swipe up
+  292.8s 39: tap 9 "Share this night" id=square.and.arrow.up @364,90
+  298.7s 40: tap 9 "Add from your library" id= @119,869
+  308.6s 41: tap 43 "" id= @201,473
+  314.3s 42: swipe down (dismiss)
+  319.9s 43: swipe up
+  325.6s 44: tap 9 "Photo 2 of 2" id= @291,671
+  331.2s 45: tap 9 "Close" id=xmark @364,92
+  336.7s 46: swipe up
+  342.1s 47: tap 9 "Stop 3, Disco Basement, 10 PM, the highlight" id= @201,452
+  347.9s 48: tap 9 "Photo 2 of 2" id= @291,768
+  353.2s 49: tap 75 "" id= @201,451
+  359.1s 50: tap 9 "Close" id=xmark @364,92
+  365.5s 51: tap 9 "Comments" id= @129,56
+  372.2s 52: tap 9 "Done" id= @349,110
+  377.6s 53: back (Close/Cancel/Done)
+  382.9s 54: tap 9 "Comments" id= @147,818
+  388.2s 55: swipe left
+  393.9s 56: tap 9 "leo,  · 56m" id= @45,151
+  400.1s 57: tap 9 "Nights" id= @156,497
+  405.8s 58: tap 9 "Gallery" id= @256,497
+  411.4s 59: tap 9 "People" id= @59,497
+  418.7s 60: tap 9 "" id= @353,110
+  425.8s 61: tap 43 "flag" id=flag @176,119
+  431.3s 62: tap 9 "Spam" id= @45,204
+  436.9s 63: tap 9 "Spam" id= @45,204
+  442.6s 64: swipe down
+  448.9s 65: tap 9 "Cancel" id= @58,110
+  454.5s 66: tap 9 "Following" id= @324,333
+  460.7s 67: swipe up
+  466.1s 68: tap 43 "Love" id=heart @201,439
+  472.7s 69: tap 9 "More options for @leo" id= @352,110
+  478.9s 70: swipe down (dismiss)
+  484.9s 71: tap 9 "Done" id= @349,100
+  490.7s 72: swipe down
+  497.1s 73: tap 43 "More" id=ellipsis @357,831
+  504.2s 74: tap 43 "send" id=paperplane @169,641
+  509.9s 75: close iOS share sheet (swipe down)
+  515.4s 76: tap 9 "Lore pick, An idea for this weekend, Le Crocodile, Williamsburg" id= @201,196
+  521.0s 77: swipe up
+  526.0s 78: back (swipe down)
+  531.4s 79: tap 9 "Activity" id= @364,95
+  537.9s 80: back (swipe down)
+  542.8s 81: swipe down (dismiss)
+  548.1s 82: tap 9 "See all nights on the map" id=explore.focus.close @38,518
+  553.7s 83: back (swipe down)
+  558.9s 84: tap 9 "Near me" id=explore.locate @362,497
+  560.9s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+  562.6s 85: back (swipe down)
+  569.0s 86: tap 9 "Activity" id= @364,95
+  575.8s 87: tap 75 "" id= @261,185
+  582.1s 88: tap 9 "" id= @324,93
+  588.6s 89: tap 9 "This month" id= @261,185
+  593.6s 90: tap 9 "East Village. Shows its nights." id= @220,331
+  599.4s 91: tap 9 "See the full night" id=explore.night.whole @201,576
+  605.1s 92: tap 43 "Comment Left" id=bubble.left @119,692
+  610.6s 93: tap 43 "Message" id=message @201,198
+  615.9s 94: tap 43 "" id= @201,473
+  620.2s chaos finished: 94 steps, no crash, hang or blank screen
+  620.2s probe chaos-end: 41 elements, snapshot 0.1 s
+  620.5s screenshot 01-chaos-end
+  620.6s app_errors reported by the app: 51

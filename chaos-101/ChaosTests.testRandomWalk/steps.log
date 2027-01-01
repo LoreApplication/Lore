@@ -1,0 +1,100 @@
+    0.5s start ChaosTests.testRandomWalk cell=chaos-101
+    0.5s chaos seed=101 minutes=10.0 scenario=power
+   10.4s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   23.1s 1: swipe up
+   30.8s 2: swipe down
+   37.1s 3: tap 9 "Add a night" id=tab.add @201,795
+   43.0s 4: back (Close/Cancel/Done)
+   49.2s 5: tap 9 "Comments" id= @147,678
+   55.5s 6: tap 9 "" id= @362,166
+   63.0s 7: tap 9 "Report comment" id=flag @259,175
+   69.6s 8: back (Cancel)
+   76.6s 9: tap 9 "More options for @dana" id= @362,234
+   84.0s 10: tap 9 "Block @dana" id=hand.raised @259,285
+   89.5s 11: swipe left
+   95.9s 12: back (Done)
+  101.6s 13: tap 9 "Activity" id= @364,95
+  109.0s 14: swipe up
+  114.8s 15: tap 9 "Dumplings, then dancing" id= @121,506
+  120.8s 16: swipe up
+  126.8s 17: tap 9 "Night Market, 8:30 PM" id= @201,698
+  132.7s 18: tap 9 "Stop 1, Disco Basement, 7 PM, the highlight" id= @201,640
+  138.6s 19: swipe up
+  145.5s 20: tap 9 "" id= @375,295
+  152.7s 21: tap 43 "flag" id=flag @184,346
+  158.7s 22: tap 9 "Spam" id= @45,204
+  165.2s 23: back (Cancel)
+  171.1s 24: tap 9 "Stop 1, Disco Basement, 7 PM, the highlight" id= @201,597
+  177.0s 25: tap 9 "Replay the night" id=night.replay @364,399
+  183.1s 26: tap 43 "Comment Left" id=bubble.left @119,339
+  189.9s 27: tap 49 "" id= @166,805
+  196.5s 28: back (Done)
+  202.7s 29: tap 9 "Comments" id= @151,339
+  208.5s 30: tap 43 "Message" id=message @201,198
+  214.6s 31: swipe down
+  220.5s 32: tap 43 "Message" id=message @201,198
+  227.7s 33: tap 49 "" id= @166,805
+  234.3s 34: swipe up
+  241.8s 35: type "rooftop"
+  248.2s 36: type "late night"
+  254.1s 37: tap 49 "" id= @166,504
+  260.4s 38: swipe down
+  266.5s 39: swipe up
+  272.9s 40: hide keyboard
+  279.6s 41: back (Done)
+  288.8s 42: tap 9 "" id= @375,339
+  297.7s 43: tap 43 "flag" id=flag @184,390
+  305.0s 44: tap 9 "Inappropriate content" id= @256,204
+  316.3s 45: back (Cancel)
+  326.3s 46: tap 9 "React" id=feed.react @57,339
+  333.9s 47: tap 9 "Close" id=xmark @38,90
+  341.3s 48: tap 9 "Maya added new nights Thu" id=prompt.open @229,423
+  349.1s 49: swipe up
+  355.0s 50: swipe up
+  360.7s 51: back (Close/Cancel/Done)
+  367.5s 52: swipe down
+  373.4s 53: swipe down (dismiss)
+  379.0s 54: tap 43 "Clear Night" id=moon.stars.fill @56,37
+  385.0s 55: tap 9 "O, Omar Farouk, @omar · 3h" id= @109,226
+  392.1s 56: tap 9 "" id= @353,100
+  398.9s 57: tap 9 "Report account" id=flag @267,107
+  404.7s 58: tap 9 "Harassment" id= @127,204
+  411.2s 59: back (Cancel)
+  416.9s 60: tap 9 "Decline" id= @153,435
+  422.3s 61: tap 9 "Follow" id= @58,321
+  428.2s 62: tap 9 "You & Omar, Couldn't load your nights together." id= @201,415
+  434.8s 63: back (Done)
+  440.8s 64: tap 43 "Photo" id=photo @320,571
+  446.8s 65: tap 9 "Send the night to Maya" id= @201,732
+  452.3s 66: close iOS share sheet
+  457.9s 67: tap 9 "Not last night" id=logCard.close @356,168
+  465.2s 68: swipe up
+  471.1s 69: tap 9 "I was there, Dumplings, then dancing" id=prompt.yes @138,225
+  476.9s 70: tap 9 "Close" id=xmark @368,88
+  483.2s 71: back (swipe down)
+  488.9s 72: tap 9 "Add a night" id=tab.add @201,795
+  494.8s 73: back (Close/Cancel/Done)
+  500.8s 74: tap 9 "Invite Leo to Lore" id=inviteInbox.invite @328,511
+  506.8s 75: swipe left
+  512.5s 76: tap 9 "Sheet Grabber" id= @201,422
+  518.4s 77: tap 9 "Skip" id= @201,794
+  524.0s 78: tap 9 "T, Theo Brooks, @theo · 3h" id= @107,226
+  531.0s 79: tap 43 "More" id=ellipsis @352,100
+  537.5s 80: back (swipe down)
+  543.7s 81: swipe up
+  551.0s 82: swipe down
+  556.6s 83: tap 9 "Maya Chen" id= @52,680
+  563.3s 84: tap 9 "Lately, Dec 31: Dumplings, then dancing, with you" id= @138,744
+  569.9s 85: tap 9 "Cover photo" id= @201,261
+  575.8s 86: swipe down
+  581.6s 87: swipe down
+  587.9s 88: tap 75 "" id= @201,451
+  593.6s 89: swipe up
+  599.7s 90: tap 43 "" id= @201,451
+  605.8s 91: tap 75 "" id= @201,451
+  611.6s 92: swipe up
+  617.1s 93: swipe up
+  621.6s chaos finished: 93 steps, no crash, hang or blank screen
+  621.7s probe chaos-end: 22 elements, snapshot 0.1 s
+  622.0s screenshot 01-chaos-end
+  622.0s app_errors reported by the app: 31

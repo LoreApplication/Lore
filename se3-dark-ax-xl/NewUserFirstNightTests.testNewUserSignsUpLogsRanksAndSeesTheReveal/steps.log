@@ -1,0 +1,71 @@
+ 2611.9s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=se3-dark-ax-xl
+ 2622.5s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 2638.1s tap field 
+ 2642.7s type "Casey"
+ 2644.5s probe sign-up-name: 97 elements, snapshot 0.1 s
+ 2644.9s screenshot 01-sign-up-name
+ 2649.0s dragged from 320 to 70: it was at 753, and 60 to 533 shows
+ 2651.7s revealed "firstRun.email" Button after 1 swipes
+ 2651.7s slow: 5.4 s scrolling to "firstRun.email" Button
+ 2653.3s tap Use email instead
+ 2656.9s tap field you@email.com
+ 2659.1s type "casey@fake.lore"
+ 2665.5s dragged from 420 to 112: it was at 604, and 60 to 533 shows
+ 2666.9s revealed "Password" SecureTextField after 1 swipes
+ 2668.0s tap field Password
+ 2669.6s type "lorefake1"
+ 2669.8s probe sign-up-filled: 102 elements, snapshot 0.1 s
+ 2670.0s screenshot 02-sign-up-filled
+ 2671.7s tap Sign up
+ 2673.5s tap I'm 18 or older
+ 2677.5s probe onboarding: 19 elements, snapshot 0.3 s
+ 2677.9s screenshot 03-onboarding
+ 2687.0s revealed "start.findNight" Button after 1 swipes
+ 2687.6s tap a first-run step
+ 2695.0s tap a first-run step
+ 2703.2s tap a first-run step
+ 2710.1s tap Feed
+ 2712.4s tap +
+ 2725.6s revealed "log.addAStop" Button after 1 swipes
+ 2726.3s tap Add a place
+ 2731.6s tap field Search a place
+ 2733.8s type "Taco Spot"
+ 2739.2s tap add stop Taco Spot
+ 2745.9s tap Next
+ 2750.6s tap Next
+ 2754.5s tap field Name the night
+ 2756.6s type "First night out"
+ 2765.1s tap Back
+ 2769.8s tap Back
+ 2775.6s revealed "log.addAStop" Button after 1 swipes
+ 2776.2s tap Add a place
+ 2781.1s tap field Search a place
+ 2783.3s type "Corner Bar"
+ 2787.9s tap add stop Corner Bar
+ 2789.2s probe first-night-filled: 49 elements, snapshot 0.1 s
+ 2789.4s screenshot 04-first-night-filled
+ 2796.8s revealed "log.next" Button after 1 swipes
+ 2799.9s tap Next
+ 2804.5s tap Find
+ 2810.5s tap field Search people
+ 2813.0s type "maya"
+ 2819.5s probe who-was-there-search: 103 elements, snapshot 0.1 s
+ 2819.9s screenshot 05-who-was-there-search
+ 2823.4s tap Clear search
+ 2828.8s dragged from 500 to 70: it was at 943, and 60 to 533 shows
+ 2830.7s revealed "Cancel" Button after 1 swipes
+ 2830.7s slow: 5.5 s scrolling to "Cancel" Button
+ 2832.1s tap Cancel the search
+ 2838.4s tap Next
+ 2845.7s tap Rank it
+ 2852.2s tap gut take rank.bucket.loved
+ 2859.5s tap gut take rank.bucket.loved
+ 2859.7s ranking done after 2 answers
+ 2861.7s reveal: Your first night, Great night, It's in your lore now
+ 2862.8s probe reveal: 44 elements, snapshot 0.1 s
+ 2863.2s screenshot 06-reveal
+ 2871.2s revealed "reveal.done" Button after 1 swipes
+ 2873.1s tap Done on the page after ranking
+ 2883.7s probe nights-after-first-night: 152 elements, snapshot 0.3 s
+ 2884.6s screenshot 07-nights-after-first-night
+ 2884.9s app_errors reported by the app: 19

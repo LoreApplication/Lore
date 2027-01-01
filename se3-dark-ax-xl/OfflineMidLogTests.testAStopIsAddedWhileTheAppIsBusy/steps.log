@@ -1,0 +1,76 @@
+ 2889.7s start OfflineMidLogTests.testAStopIsAddedWhileTheAppIsBusy cell=se3-dark-ax-xl
+ 2908.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeBusyTouch 0.06
+ 3013.8s screenshot failure
+ 3071.5s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "thursday · dec 31" @20,116
+  48 id= "Lore" @20,66
+  9 id= "Activity" @342,86
+  48 id= "Out last night?" @34,173
+  48 id= "wednesday, dec 9" @34,222
+  9 id=logCard.close "Not last night" @334,173
+  9 id=logCard.log "Add a night" @34,306
+  48 id= "latest" @18,386
+  9 id= "Photos, 2" @40,457
+  9 id= "2 photos" @293,653
+  43 id=photo "Photo" @313,690
+  48 id= "2" @334,688
+  9 id= "Dumplings, then dancing" @42,750
+  1 id= "Their number 1" @42,860
+  48 id= "#1" @42,860
+  48 id= "of their nights" @42,919
+  9 id= "maya, maya with Leo" @42,960
+  1 id= "maya" @42,960
+  48 id= "M" @55,971
+  48 id= "maya with Leo" @94,964
+  48 id= "Dec 31, 2026" @42,1008
+  48 id= "Dumpling House, then Corner Bar, then Disco Basement" @42,1053
+  9 id=night.wasThere "I was there →" @42,1183
+  9 id=feed.react "React" @42,1250
+  9 id= "Comments" @102,1247
+  43 id=bubble.left "Comment Left" @107,1251
+  48 id= "2" @167,1247
+  9 id= "More options for @maya" @322,1247
+  43 id=ellipsis "More" @322,1247
+  1 id= "Leo: Supernova. Dana: Supernova. Sam: Supernova. Jordan: Supernova." @42,1302
+  48 id= "Leo, Dana, Sam and others reacted" @42,1302
+  48 id= "Popular with your friends" @38,1406
+  9 id= "Photos, 3" @40,1505
+  9 id= "3 photos" @292,1701
+  43 id=photo "Photo" @312,1737
+  48 id= "3" @334,1735
+  9 id= "Pasta and a play" @42,1797
+  1 id= "Their number 1" @42,1908
+  48 id= "#1" @42,1908
+  48 id= "of their nights" @42,1967
+  9 id= "maya, maya" @42,2008
+  1 id= "maya" @42,2008
+  48 id= "M" @55,2019
+  48 id= "maya" @94,2011
+  48 id= "Dec 30, 2026" @42,2056
+  48 id= "Ramen House, then Night Market" @42,2100
+  9 id=feed.react "React" @42,2208
+  9 id=bubble.left "Comments" @102,2205
+  9 id= "More options for @maya" @322,2205
+  43 id=ellipsis "More" @322,2205
+  1 id= "Leo: Supernova. Dana: Supernova. Sam: Supernova." @42,2258
+  48 id= "Leo, Dana and Sam reacted" @42,2258
+  1 id= "Vertical scroll bar, 37 pages" @369,184
+  1 id= "Vertical scroll bar, 37 pages" @369,184
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @24,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @85,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @256,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "A" @335,748
+  48 id= "you" @342,801
+  9 id=tab.add "Add a night" @164,758
+ 3071.5s FAILED
+ 3071.5s app_errors reported by the app: 16
+ 3071.5s hangs: 2027-01-01T03:42:02.783Z main thread blocked 10.8 s
+2027-01-01T03:42:14.927Z main thread blocked 49.2 s
+2027-01-01T03:43:06.967Z main thread blocked 47.4 s
+2027-01-01T03:43:58.056Z main thread blocked 34.3 s
+

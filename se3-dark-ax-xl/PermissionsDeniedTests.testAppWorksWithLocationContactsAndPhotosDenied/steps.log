@@ -1,0 +1,17 @@
+ 3778.5s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=se3-dark-ax-xl
+ 3778.6s contacts, photos and location: not asked yet
+ 3787.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3791.6s probe feed-location-denied: 116 elements, snapshot 0.3 s
+ 3791.8s screenshot 01-feed-location-denied
+ 3794.1s tap tab explore
+ 3798.6s tap Explore's search
+ 3802.9s tap contacts in Explore's search
+ 3808.4s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 3809.8s slow: 6.8 s found the contacts-off message
+ 3809.9s probe contacts-denied: 113 elements, snapshot 0.1 s
+ 3810.0s screenshot 02-contacts-denied
+ 3811.6s tap Cancel the search
+ 3814.1s tap Add a night
+ 3823.2s tap Add a place
+ 3828.3s tap field Search a place
+ 3831.6s type "Taco Spot"

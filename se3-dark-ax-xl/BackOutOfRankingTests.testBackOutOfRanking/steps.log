@@ -1,0 +1,43 @@
+    0.8s start BackOutOfRankingTests.testBackOutOfRanking cell=se3-dark-ax-xl
+   19.7s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+   28.9s tap Add a night
+   37.4s tap Add a place
+   62.9s tap field Search a place
+  139.5s type "Corner Bar"
+  164.5s slow: 23.2 s found + for Corner Bar in the search box
+  169.5s tap add stop Corner Bar
+  178.7s tap Next
+  183.2s tap Next
+  189.1s tap field Name the night
+  192.5s type "Not ready yet"
+  204.7s tap Rank it
+  207.5s probe first-question: 36 elements, snapshot 0.1 s
+  207.9s screenshot 01-first-question
+  210.0s tap Back
+  217.3s tap Back
+  224.7s tap Back
+  233.8s tap Add a place
+  240.4s tap field Search a place
+  243.0s type "Jazz Cellar"
+  253.9s slow: 8.2 s found Button (First Match)
+  256.5s tap add stop Jazz Cellar
+  264.1s tap Next
+  267.8s tap Next
+  274.9s tap Rank it
+  282.0s tap gut take rank.bucket.loved
+  286.4s tap gut take rank.bucket.loved
+  291.4s tap compare rank.compare.new
+  296.2s tap compare rank.compare.new
+  301.5s tap compare rank.compare.new
+  306.8s tap compare rank.compare.new
+  312.6s tap compare rank.compare.new
+  312.9s ranking done after 7 answers
+  314.2s reveal: #1 your best night yet, Great night, Just ahead of Best night of the year
+  325.0s revealed "reveal.done" Button after 2 swipes
+  325.0s slow: 8.2 s scrolling to "reveal.done" Button
+  328.1s tap Done on the page after ranking
+  343.1s app_errors reported by the app: 21
+  343.1s hangs: 2027-01-01T02:54:11.499Z main thread blocked 19.9 s
+2027-01-01T02:54:40.703Z main thread blocked 60.0 s
+2027-01-01T02:55:51.510Z main thread blocked 16.6 s
+

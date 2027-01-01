@@ -220,5 +220,81 @@ class ScreenshotHarnessTests(unittest.TestCase):
         self.assertEqual(rc, 0)
 
 
+class ScreenshotCaptureRetryTests(unittest.TestCase):
+    """Run the capture function with a simulated simulator; no Xcode needed."""
+
+    def capture(self, states):
+        import subprocess
+        import os
+
+        script = (ROOT / "scripts/ci-screenshots.sh").read_text()
+        start = script.index("shoot() {")
+        if "looks_blank() {" in script:
+            start = script.index("looks_blank() {")
+        end = script.index("# A first launch on a new simulator is slow;")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            save(Image.new("RGB", (W, H), (20, 19, 18)), root / "blank.png")
+            from PIL import PngImagePlugin
+            info = PngImagePlugin.PngInfo()
+            info.add_text("fixture", "0" * 100000)
+            phone().save(root / "good.png", pnginfo=info)
+            driver = r"""
+set -euo pipefail
+UDID=sim
+BUNDLE_ID=app
+captures=0
+wait_for() { echo 8; }
+sleep() { echo "sleep $1" >> "$TMP_TEST/calls"; }
+stat() { wc -c < "$3" | tr -d ' '; }
+xcrun() {
+  echo "$*" >> "$TMP_TEST/calls"
+  if [[ "$2" == io ]]; then
+    local state
+    state=$(sed -n "$((captures + 1))p" "$TMP_TEST/states")
+    [[ -n "$state" ]] || state=blank
+    captures=$((captures + 1))
+    cp "$TMP_TEST/$state.png" "$6"
+  fi
+}
+"""
+            driver += chr(10) + script[start:end] + chr(10) + 'shoot log-discard "$TMP_TEST/result.png"' + chr(10)
+            (root / "states").write_text("\n".join(states) + "\n")
+            env = dict(os.environ, TMP_TEST=str(root))
+            result = subprocess.run(["bash", "-c", driver], env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            calls = (root / "calls").read_text().splitlines()
+            image = harness.load_image(root / "result.png")
+            self.assertIsNotNone(image, calls)
+            return calls, harness.is_blank(image), result.stdout
+
+    def counts(self, calls):
+        return (
+            sum(c.startswith("simctl launch ") for c in calls),
+            sum(c.startswith("simctl io ") for c in calls),
+        )
+
+    def test_capture_success_needs_no_retry(self):
+        calls, blank, _ = self.capture(["good"])
+        self.assertFalse(blank)
+        self.assertEqual(self.counts(calls), (1, 1))
+
+    def test_capture_recovers_after_longer_wait(self):
+        calls, blank, _ = self.capture(["blank", "blank", "good"])
+        self.assertFalse(blank)
+        self.assertEqual(self.counts(calls), (1, 3))
+
+    def test_capture_relaunches_scenario_when_still_blank(self):
+        calls, blank, _ = self.capture(["blank", "blank", "blank", "good"])
+        self.assertFalse(blank)
+        self.assertEqual(self.counts(calls), (2, 4))
+        self.assertIn("simctl launch --terminate-running-process sim app -LoreShotScreen log-discard", calls)
+
+    def test_capture_persistent_blank_stops_and_remains_flagged(self):
+        calls, blank, _ = self.capture(["blank"])
+        self.assertTrue(blank)
+        self.assertEqual(self.counts(calls), (2, 5))
+
+
 if __name__ == "__main__":
     unittest.main()

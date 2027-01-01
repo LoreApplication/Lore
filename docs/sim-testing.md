@@ -117,6 +117,9 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
 12. **Sign-up's choices** (`SignUpChoicesTests`, with the personas): a night link to a night that isn't
    there says so in one line and goes on to the pages; and with no photo night,
    "Did you go out last night?", one place, one tap, and the feed with that night on it. Nightly, or by name with Run workflow.
+13. **Profile's pinned tabs at large text** (`ProfilePinnedHeaderTests.swift`): at Accessibility XL, whatever
+   the cell, a night that has scrolled behind People · Nights · Gallery can't be tapped through them, the
+   one below them opens, and the tabs still switch. Nightly, or by name with Run workflow.
 
 Each journey saves screenshots at its key steps and a `steps.log`.
 

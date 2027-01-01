@@ -442,6 +442,8 @@ struct ScreenshotHarness: View {
     static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
     /// A friend's profile scrolls to "You & …" (`profile-friend-scrolled`).
     static let scrollFriendProfileNotification = Notification.Name("LoreShotScrollFriendProfile")
+    /// Your Profile scrolls its nights under the pinned tabs (`profile-v2-nights-pinned`).
+    static let scrollUnderProfileTabsNotification = Notification.Name("LoreShotScrollUnderProfileTabs")
     /// Your Profile treats it as a tap on your avatar (`profile-avatar-viewer`).
     static let tapOwnAvatarNotification = Notification.Name("LoreShotTapOwnAvatar")
     /// A friend's profile treats it as a tap on their avatar (`profile-avatar-viewer-friend`).

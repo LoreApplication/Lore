@@ -10,6 +10,8 @@ import LoreCore
 // - `profile-v2-nights`: the Nights tab: your #1, Lately, the next few and "All nights", then the calendar.
 // - `profile-v2-nights-untagged`: the same with the newest night untagged, so among the top nights its "Who was there? ·
 //   Add people" row (E1, `UntaggedNightShots`).
+// - `profile-v2-nights-pinned`(-dark): the Nights tab scrolled until People · Nights · Gallery are pinned,
+//   with Lately's first cards part way under them, at any text size.
 // - `profile-v2-gallery`: the Gallery tab.
 // - `profile-v2-friend`(-dark): Sam's whole profile opened from your circle: "Riley › Sam", his header
 //   tile, the card for the two of you, then his people with you among them.
@@ -31,7 +33,8 @@ import LoreCore
 // - `nav-lists`: the Lists tab (layout A with its small map), as `lists` (`ListsShots`) draws it.
 
 enum ProfileV2Shots {
-    static let screens = ["profile-v2-people", "profile-v2-nights", "profile-v2-gallery", "profile-v2-friend",
+    static let screens = ["profile-v2-people", "profile-v2-nights", "profile-v2-nights-pinned",
+                          "profile-v2-nights-pinned-dark", "profile-v2-gallery", "profile-v2-friend",
                           "profile-v2-friend-dark", "profile-v2-friend-one", "profile-v2-friend-zero",
                           "profile-v2-friend-people", "profile-v2-friend-popup", "profile-v2-friend-popup-dark",
                           "profile-v2-friend-popup-one",
@@ -221,7 +224,7 @@ struct ProfileV2ShotScreen: View {
     private var ownTab: ProfileV2Tab {
         // `-dark` takes the same screen in Dark mode.
         switch name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name {
-        case "profile-v2-nights", UntaggedNightShots.nightsScreen: return .nights
+        case "profile-v2-nights", "profile-v2-nights-pinned", UntaggedNightShots.nightsScreen: return .nights
         case "profile-v2-gallery": return .gallery
         case "profile-v2-bio-short", "profile-v2-bio-long", "profile-v2-bio-none": return .nights
         default: return .people
@@ -279,6 +282,16 @@ struct ProfileV2ShotScreen: View {
                         }
                     }
             }
+            }
+        }
+        // Every half second for 4 s, as one scroll can miss a slow start. The first ones go a screen
+        // down, so the lazy page has built the nights. `wait_for` in ci-screenshots.sh allows 7 s.
+        .task {
+            guard name.hasPrefix("profile-v2-nights-pinned"), ScreenshotHarness.page == 1 else { return }
+            for step in 0..<8 {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if step < 2 { ShotPage.scroll(toPage: 2) }
+                NotificationCenter.default.post(name: ScreenshotHarness.scrollUnderProfileTabsNotification, object: nil)
             }
         }
         .onAppear {

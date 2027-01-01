@@ -101,4 +101,20 @@ public enum ProfileHeaderPin {
         guard shown, cardHeight.isFinite, cardHeight > 0 else { return 0 }
         return cardHeight
     }
+
+    /// People · Nights · Gallery have reached the top of the page (`headerTop` is their top edge,
+    /// measured from the page's), so from here on content passes under them. They need a solid
+    /// ground then. Above that point they are part of the page and the page's own ground shows.
+    public static func isPinned(headerTop: Double) -> Bool {
+        headerTop.isFinite && headerTop <= 0.5
+    }
+
+    /// Room kept over a card the page scrolls to, so it lands in the middle of what shows under the
+    /// pinned tabs. At the accessibility sizes the tabs stack and take a third of the screen, and the
+    /// middle of the whole page was partly behind them. At the other sizes a card in the middle of
+    /// the page is already clear of their one row: 0.
+    public static func scrollMargin(headerHeight: Double, largeText: Bool) -> Double {
+        guard largeText, headerHeight.isFinite, headerHeight > 0 else { return 0 }
+        return headerHeight
+    }
 }

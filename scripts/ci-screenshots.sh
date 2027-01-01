@@ -97,7 +97,7 @@ year-awards year-awards-dark year-awards-few year-awards-few-dark year-awards-im
 year-pack year-pack-dark year-pack-few year-pack-few-dark year-pack-open year-pack-open-dark year-pack-profile year-pack-profile-dark
 lists-map lists-map-dark lists-ten-dark lists-ten-dark@2 lists-detail-empty-dark lists-detail-dark lists-add-places-dark lists-want-to-try lists-want-to-try-dark
 place-photos place-photos-dark place-map place-map-dark place-new place-new-dark place-unknown place-unknown-dark place-venue place-venue-dark place-venue@2
-feed-cards feed-cards-dark night-page-scrolled night-page-scrolled-dark profile-v2-nights-dark activity-requests-dark
+feed-cards feed-cards-dark night-page-scrolled night-page-scrolled-dark profile-v2-nights-dark profile-v2-nights-pinned-dark activity-requests-dark
 hof-reveal-ask hof-reveal-ask-dark hof-reveal-marked hof-reveal-marked-dark hof-reveal-full hof-reveal-full-dark hof-swap hof-swap-dark hof-night hof-night-dark
 hof-profile hof-profile-dark hof-profile-friend hof-card hof-feed hof-feed-dark hof-orbs hof-orbs-dark
 ambassador-welcome ambassador-welcome-dark ambassador-own ambassador-own-dark ambassador-friend ambassador-friend-dark ambassador-private ambassador-private-dark ambassador-seals ambassador-seals-dark
@@ -218,6 +218,8 @@ wait_for() {
     *@*) echo 7 ;;
     # Scrolls to the Hall of Fame shelf, again and again for 5 s after it appears.
     hof-profile|hof-profile-dark) echo 7 ;;
+    # Scrolls the nights under the pinned tabs, again and again for 4 s after it appears.
+    profile-v2-nights-pinned*) echo 7 ;;
     # The form opens, fills in and closes again.
     log-*-close) echo 11 ;;
     log-*) echo 8 ;;

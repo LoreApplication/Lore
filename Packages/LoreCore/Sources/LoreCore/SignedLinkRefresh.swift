@@ -6,8 +6,8 @@ import Foundation
 /// (`SupabaseAPI.signedURLRefreshInterval`), and two things bring that reload forward:
 /// - the sign call itself failed (offline, a server error), so the next try comes after
 ///   `retryAfterFailure` instead of the full interval;
-/// - a photo on screen didn't load from its link (it ran out, or the bucket refused a public
-///   link). That reloads straight away, but no more than once per `minGapAfterImageFailure`,
+/// - a photo on screen didn't load from its link (it ran out, or it couldn't be signed and isn't
+///   on this phone). That reloads straight away, but no more than once per `minGapAfterImageFailure`,
 ///   so a photo that can never load (deleted) can't set off a loop of reloads.
 public enum SignedLinkRefresh {
     /// How soon a screen tries again after its links couldn't be signed.
@@ -28,13 +28,13 @@ public enum SignedLinkRefresh {
         now.timeIntervalSince(lastLoadStarted) >= minGap
     }
 
-    /// Whether `url` is a night photo or share card link from our own project, signed or public,
+    /// Whether `url` is a night photo or share card link from our own project, signed or not,
     /// so signing it again could make it load. Anything else (an avatar, another host, a photo
     /// on the phone) isn't.
     public static func isResignable(_ url: String, base: String) -> Bool {
         guard url.hasPrefix(base + "/storage/v1/object/") else { return false }
-        for bucket in ["night-photos", "night-cards", VenueInfo.bucket] {
-            for kind in ["sign", "public"] where url.hasPrefix("\(base)/storage/v1/object/\(kind)/\(bucket)/") {
+        for bucket in StorageObjectRef.privateBuckets {
+            for kind in ["sign", "public", "authenticated"] where url.hasPrefix("\(base)/storage/v1/object/\(kind)/\(bucket)/") {
                 return true
             }
         }

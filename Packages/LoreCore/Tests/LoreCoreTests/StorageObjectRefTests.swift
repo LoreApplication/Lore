@@ -70,6 +70,41 @@ final class StorageObjectRefTests: XCTestCase {
         XCTAssertEqual(StorageObjectRef.publicURL(old, bucket: "night-photos", base: base), old)
     }
 
+    /// A photo that couldn't be signed: still known as the same file, never a public link, and signed
+    /// again like any other.
+    func testAnUnsignedLinkNamesTheFileAndIsNeverPublic() {
+        let p = "\(uid)/\(night)/a.jpg"
+        for bucket in StorageObjectRef.privateBuckets {
+            for stored in [p, "\(base)/storage/v1/object/public/\(bucket)/\(p)",
+                           "\(base)/storage/v1/object/sign/\(bucket)/\(p)?token=t"] {
+                let link = StorageObjectRef.unsignedURL(stored, bucket: bucket, base: base)
+                XCTAssertFalse(link.contains("/public/"), link)
+                XCTAssertFalse(link.contains("token"), link)
+                XCTAssertEqual(StorageObjectRef.ownedPath(link, bucket: bucket, base: base), p)
+                XCTAssertEqual(PhotoCacheKey(url: link, base: base), PhotoCacheKey(bucket: bucket, path: p))
+                XCTAssertTrue(SignedLinkRefresh.isResignable(link, base: base))
+                XCTAssertEqual(StorageObjectRef.unsignedURL(link, bucket: bucket, base: base), link)
+            }
+        }
+    }
+
+    func testOnlyASignedLinkOpensAPrivateBucket() throws {
+        func refused(_ link: String) throws -> Bool {
+            StorageObjectRef.isUnsignedPrivate(try XCTUnwrap(URL(string: link)), base: base)
+        }
+        for bucket in ["night-photos", "night-cards", "venue-media"] {
+            for kind in ["object/public/", "object/authenticated/", "object/", "render/image/public/"] {
+                XCTAssertTrue(try refused("\(base)/storage/v1/\(kind)\(bucket)/a/b.jpg"), "\(kind)\(bucket)")
+            }
+            XCTAssertTrue(try refused("https://EXAMPLE.supabase.co/storage/v1/object/public/\(bucket)/a/b.jpg"))
+            XCTAssertFalse(try refused("\(base)/storage/v1/object/sign/\(bucket)/a/b.jpg?token=t"))
+            XCTAssertFalse(try refused("https://elsewhere.example/storage/v1/object/public/\(bucket)/a/b.jpg"))
+        }
+        XCTAssertFalse(try refused("\(base)/storage/v1/object/public/avatars/\(uid)/a.jpg"), "avatars are public")
+        XCTAssertFalse(try refused("\(base)/storage/v1/object/public/avatars/night-photos/a.jpg"))
+        XCTAssertFalse(try refused("\(base)/rest/v1/night_photos"))
+    }
+
     func testAbsoluteSignedURL() {
         XCTAssertEqual(StorageObjectRef.absoluteURL("/object/sign/night-cards/a.jpg?token=t", base: base),
                        "\(base)/storage/v1/object/sign/night-cards/a.jpg?token=t")

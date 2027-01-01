@@ -875,12 +875,18 @@ final class SignInFixesTests: XCTestCase {
         await waitUntil { SlowStubNetwork.events.contains("start DELETE /rest/v1/device_tokens") }
 
         XCTAssertFalse(auth.isLoggedIn, "signed-in screens are gone already")
-        try? await SupabaseAPI.shared.leaveNight(id: "55555555-5555-4555-8555-555555555555")
+        do {
+            try await SupabaseAPI.shared.leaveNight(id: "55555555-5555-4555-8555-555555555555")
+            XCTFail("a write with nobody signed in was sent")
+        } catch SupabaseAPI.Err.notSignedIn {
+            // Stopped on the phone.
+        } catch {
+            XCTFail("unexpected error: \(error)")
+        }
         _ = await logOut.value
 
         let writes = SlowStubNetwork.requests.filter { $0.path == "/rest/v1/rpc/leave_night" }
-        XCTAssertEqual(writes.count, 1)
-        XCTAssertNotEqual(writes.first?.auth, "Bearer old-access", "not as the account that logged out")
+        XCTAssertEqual(writes.count, 0, "not sent with the old account's session, nor with the anon key")
     }
 
     /// Finding 10, end to end: the app is killed while log out's push delete is out (here, log out

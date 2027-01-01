@@ -62,10 +62,12 @@ final class NightSkyV4AppTests: XCTestCase {
         XCTAssertGreaterThan(fit(long).height, fit(post()).height)
     }
 
-    /// With a photo across it (`LaunchFlags.bigFeedPhotos`), a whole night fits a 393 x 852 phone between the
-    /// header and the tab bar, with the next one showing. With no photo it's about two at a time.
+    /// With a photo across it (`LaunchFlags.bigFeedPhotos`) and the route's map under that (`feedCardMap`, which
+    /// Noah asked for knowing the card grows), a whole night still fits a 393 x 852 phone between the header and the
+    /// tab bar. With no photo it's about two at a time.
     func testAWholeCardFitsOnAPhone() {
-        XCTAssertLessThan(fit(post()).height, LaunchFlags.bigFeedPhotos ? 500 : 370)
+        let strip = LaunchFlags.feedCardMap ? NightBriefLayout.stripHeight + NightBriefLayout.gap : 0
+        XCTAssertLessThan(fit(post()).height, LaunchFlags.bigFeedPhotos ? 500 + CGFloat(strip) : 370)
         // With no photo the route leads, under a strip of sky for the stars, as tall as a photo.
         XCTAssertLessThan(fit(post(photos: [])).height, 370)
         // Hall of Fame is one line on the card, and the whole line with its faces on the page.
@@ -73,6 +75,33 @@ final class NightSkyV4AppTests: XCTestCase {
         marked.hallOfFame = true
         XCTAssertLessThan(fit(marked).height - fit(post()).height, 60)
         XCTAssertGreaterThan(fit(marked).height, fit(post()).height)
+    }
+
+    /// The map adds its own height and nothing else, and takes the words' place when it names every stop. What
+    /// loads changes neither.
+    func testTheMapUnderThePhotoIsAlwaysTheSameHeight() throws {
+        try XCTSkipUnless(LaunchFlags.bigFeedPhotos && LaunchFlags.feedCardMap)
+        func placed(_ isPlaced: Bool, more: [String] = []) -> FeedPost {
+            var night = post()
+            night.stops = night.stops.map {
+                FeedStop(name: $0.name, category: .drinks, subtype: nil, highlight: false, repeatCount: 0,
+                         timeMinutes: $0.timeMinutes, latitude: isPlaced ? $0.latitude : nil, longitude: isPlaced ? $0.longitude : nil)
+            } + more.map { FeedStop(name: $0, category: .drinks, subtype: nil, highlight: false, repeatCount: 0) }
+            return night
+        }
+        let strip = CGFloat(NightBriefLayout.stripHeight + NightBriefLayout.gap)
+        for text in [DynamicTypeSize.large, .accessibility3] {
+            // One stop that isn't on the map: the words stay.
+            XCTAssertEqual(fit(placed(true, more: ["Sam's place"]), text).height - fit(placed(false, more: ["Sam's place"]), text).height,
+                           strip, accuracy: 1, "\(text)")
+        }
+        XCTAssertLessThan(fit(placed(true)).height - fit(placed(false)).height, strip - 10, "the map names both stops")
+        XCTAssertEqual(fit(placed(true), .accessibility3).height - fit(placed(false), .accessibility3).height, strip, accuracy: 1,
+                       "the largest text stays in the words")
+        // Read out once either way.
+        for night in [placed(true), placed(true, more: ["Sam's place"]), placed(false)] {
+            XCTAssertEqual(try spokenOnCard(night).filter { $0.hasPrefix("Bar Pisellino, then Smalls") }.count, 1)
+        }
     }
 
     /// One, five and forty stars, on the card and on the page: they fit, and the card is as tall as with none.

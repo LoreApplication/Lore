@@ -225,9 +225,13 @@ struct FeedRankChip: View {
 /// The photo count on a feed cover: a photo glyph and the number.
 struct FeedPhotoCountChip: View {
     let count: Int
+    /// Which one is up, on a card whose photos you can swipe: "2 of 5" in the count's place.
+    var at: Int? = nil
 
     var body: some View {
-        if let n = FeedCoverChips.photoCount(count) {
+        if let at {
+            PhotoChip { Text(NightPhotoSwipe.place(at, of: count)).fontWeight(.semibold).monospacedDigit() }
+        } else if let n = FeedCoverChips.photoCount(count) {
             PhotoChip {
                 Image(systemName: "photo").font(.system(size: 12, weight: .semibold))
                 Text(n).fontWeight(.semibold)

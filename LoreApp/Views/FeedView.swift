@@ -1696,7 +1696,8 @@ struct FeedPostCard: View {
     /// False until the signed-in user's night scores unlock.
     var showScore: Bool = true
     /// The night's photos full screen, from a tap on the photo count.
-    @State private var showPhotos = false
+    /// The photo the full-screen photos open at. Nil: they're closed.
+    @State private var photosAt: IdentifiableStr?
     /// The card open as the full night.
     @State private var expanded = false
     /// Your own night being ranked, from the card's "Rank it".
@@ -1717,8 +1718,8 @@ struct FeedPostCard: View {
         })
     }
 
-    /// The night page, abbreviated (`NightBriefCard`, Noah, Dec 23): the photo across it (beside
-    /// the route's map with `LaunchFlags.bigFeedPhotos` off) on the night's sky, the name and score, who and when, the stops. A tap opens the full
+    /// The night page, abbreviated (`NightBriefCard`, Noah, Dec 23): the photo across it, the route's map under it (beside
+    /// it with `LaunchFlags.bigFeedPhotos` off) on the night's sky, the name and score, who and when, the stops. A tap opens the full
     /// night (`OpenedFeedNight`), which grows out of the card; the photo count opens the photos.
     /// Under it the feed's own footer (`FeedNightFooter`). A night whose date isn't known has no
     /// sky, so no full page: its card has the photos and the footer.
@@ -1730,15 +1731,15 @@ struct FeedPostCard: View {
                        // The face and the name open the author's profile.
                        ownerRef: Self.authorRef(post),
                        onOpen: night.moment == nil ? nil : { setExpanded(true, haptic: true) },
-                       onPhotos: { FaceliftHaptics.play(.open); showPhotos = true },
-                       takesTurns: !expanded && !showPhotos && ranking == nil,
+                       onPhotos: { FaceliftHaptics.play(.open); photosAt = IdentifiableStr(value: $0) },
+                       takesTurns: !expanded && photosAt == nil && ranking == nil,
                        stars: post.isServerNight ? post.stars : [], pick: $pick, rankIt: rankIt,
                        bigPhoto: LaunchFlags.bigFeedPhotos) {
             FeedNightFooter(post: $post, showScore: showScore, compact: true, pick: $pick)
         }
         .modifier(NightSkyZoomSource(id: post.id, namespace: zoom))
-        .fullScreenCover(isPresented: $showPhotos) {
-            PhotoPagerView(urls: photos, startIndex: 0)
+        .fullScreenCover(item: $photosAt) { photo in
+            PhotoPagerView(urls: photos, startIndex: photos.firstIndex(of: photo.value) ?? 0)
         }
         .sheet(item: $ranking, onDismiss: {
             post.takeOwnRank(from: OnlyMeHost.model)

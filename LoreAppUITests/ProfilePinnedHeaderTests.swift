@@ -29,23 +29,31 @@ final class ProfilePinnedHeaderTests: SimTestCase {
     }
 
     /// A night behind the tabs can't be tapped through them, and the one below them opens.
-    func testANightOpensBelowThePinnedTabsAndNotThroughThem() throws {
+    func testANightOpensBelowThePinnedTabsAndNotThroughThem() {
         openNightsUnderThePinnedTabs()
         shot("nights-under-pinned-tabs")
         let night = lately.element(boundBy: 1)
 
-        // Beside the words, where a card is right behind the tabs: nothing opens, and the page stays.
+        // Beside each word, where a card is right behind the tabs: nothing opens, no tab is picked and the
+        // page stays. From the screen's right edge, not the bar's: the bar's own frame is only as wide as
+        // its words, so a point just inside it is on a word.
         let bar = tabs.frame
+        let words = ["People", "Nights", "Gallery"].map { tabs.buttons[$0].frame }
         let cards = [lately.element(boundBy: 0).frame, night.frame]
-        let beside = try XCTUnwrap([bar.maxY - 20, bar.midY, bar.minY + 20]
-            .map { CGPoint(x: bar.maxX - 24, y: $0) }
-            .first { point in cards.contains { $0.contains(point) } },
-                                   "no night is behind the tabs: \(bar), \(cards)")
+        let beside = words.map { CGPoint(x: app.frame.maxX - 40, y: $0.midY) }
+            .filter { point in cards.contains { $0.contains(point) } }
+        XCTAssertFalse(beside.isEmpty, "no night is behind the tabs: \(words), \(cards)")
         let before = night.frame.minY
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: beside.x, dy: beside.y)).tap()
-        log("tap the pinned tabs beside the words, at \(Int(beside.x)),\(Int(beside.y))")
-        XCTAssertFalse(button("More").waitForExistence(timeout: 3), "the night behind the tabs opened")
-        XCTAssertEqual(night.frame.minY, before, accuracy: 2, "the page moved")
+        for point in beside {
+            let at = "\(Int(point.x)),\(Int(point.y))"
+            XCTAssertFalse(words.contains { $0.contains(point) }, "\(at) is on a tab, not beside it: \(words)")
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
+            log("tap the pinned tabs beside the words, at \(at)")
+            XCTAssertFalse(button("More").waitForExistence(timeout: 3), "\(at): the night behind the tabs opened")
+            XCTAssertTrue(tabs.buttons["Nights"].isSelected, "\(at): another tab was picked")
+            XCTAssertTrue(night.exists, "\(at): the nights went away")
+            XCTAssertEqual(night.frame.minY, before, accuracy: 2, "\(at): the page moved")
+        }
 
         // The night below them: its middle is clear of the tabs, and a tap there opens it.
         XCTAssertGreaterThan(night.frame.midY, bar.maxY, "its middle is below the tabs")

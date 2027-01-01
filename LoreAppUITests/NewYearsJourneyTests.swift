@@ -112,6 +112,9 @@ final class BuildsNewYearsEveTests: NewYearsJourney {
         let rank = rankAndReveal()
         XCTAssertTrue(rank.contains("Your first night"), "A first night says so, got \"\(rank)\"")
         shot("reveal")
+        // The notifications card slides up over the page, and on a big phone at the largest text it covers the row.
+        let notNow = button("nudge.close")
+        if exists(notNow, within: 4) { tap(notNow, "Not now on the notifications card") }
         // The four who aren't on Lore: one row sends it to them.
         tap(wait(button("reveal.who"), "the row that sends the night"), "Send the night")
         let send = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Send the night to")).firstMatch

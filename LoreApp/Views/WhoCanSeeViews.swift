@@ -490,7 +490,8 @@ struct WhoCanSeeShotScreen: View {
 
     /// The switch on, never the server.
     private static var findable: FindableByNumberModel {
-        let model = FindableByNumberModel()
+        let model = FindableByNumberModel(saver: FindableByNumberSaver(
+            defaults: UserDefaults(suiteName: "lore.shot.findable") ?? .standard, userId: { "shot" }))
         model.fetch = { true }
         model.save = { $0 }
         return model

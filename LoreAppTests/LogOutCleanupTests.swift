@@ -186,6 +186,25 @@ final class LogOutCleanupTests: XCTestCase {
         XCTAssertFalse(StopPhotoUploads.shared.bringBack(ownerId: uid))
     }
 
+    /// A find-by-number choice the server hasn't answered: log out keeps it for this account, and delete
+    /// account (finished at the next launch) forgets it.
+    func testAWaitingFindByNumberChoiceOutlivesLogOutButNotTheAccount() async {
+        let uid = uid
+        let saver = FindableByNumberSaver(save: { _ in throw URLError(.notConnectedToInternet) },
+                                          userId: { uid }, sleep: { _ in throw CancellationError() })
+        defer { FindableByNumberSaver.forget(userId: uid) }
+        await saver.choose(false)
+
+        await AuthModel().logOut()
+        XCTAssertEqual(saver.waiting, false)
+
+        UserDefaults.standard.set(true, forKey: SupabaseAPI.signOutUnfinishedKey)
+        UserDefaults.standard.set(uid, forKey: SupabaseAPI.signOutUnfinishedUserKey)
+        UserDefaults.standard.set(true, forKey: AuthModel.accountDeleteUnfinishedKey)
+        AuthModel().finishInterruptedSignOut()
+        XCTAssertNil(saver.waiting)
+    }
+
     func testLogOutClearsRankedCopies() async {
         RankedCopies.record(source: "source-1", copy: "copy-1")
         XCTAssertFalse(RankedCopies.all.isEmpty)

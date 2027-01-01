@@ -925,7 +925,7 @@ public enum NightDraftRules {
     /// been a ride (`transitReading`).
     public static func signals(for stop: DraftStop, photoText: [[String]] = [], events: [ImportEvent] = [],
                                altitudes: [LocatedAltitude] = [], crowd: DeepvisionCrowd? = nil,
-                               motion: [MotionSample] = [], companions: Int = 0, scene: StopScene? = nil,
+                               motion: [MotionSample] = [], scene: StopScene? = nil,
                                position: (index: Int, count: Int) = (0, 1), earlier: [StopStay.Earlier] = [],
                                enrichments: [PlaceEnrichment] = [],
                                transit: DeepvisionTransit.Reading = .venue,
@@ -941,7 +941,7 @@ public enum NightDraftRules {
         return Deepvision.signals(arrival: stop.arrival, departure: stop.departure, latitude: stop.latitude,
                                   longitude: stop.longitude, timeZone: calendar.timeZone, photoIds: stop.mediaIds,
                                   photoText: photoText, events: events, crowd: crowd, altitudes: altitudes,
-                                  visit: visit, companions: companions, scene: scene, stay: stay,
+                                  visit: visit, scene: scene, stay: stay,
                                   enrichments: enrichments, transit: transit)
     }
 

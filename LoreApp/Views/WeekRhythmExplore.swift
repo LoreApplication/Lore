@@ -830,7 +830,15 @@ final class WeekPlans: ObservableObject {
 
     /// Takes someone off a plan you sent. Returns the line to show when it didn't work.
     func remove(_ joiner: PlanJoiner, from planId: String) async -> String? {
-        guard let at = lists.startRemoving(joiner, from: planId) else { return nil }
+        guard let at = lists.startRemoving(joiner, from: planId) else {
+            // Not on the list here: it hasn't loaded, or is older than the invite. The server knows.
+            do {
+                try await source.remove(planId, joiner.userId)
+                return nil
+            } catch {
+                return plainMessage(error, fallback: PlanCopy.removeFailed)
+            }
+        }
         defer { readAgainIfMissed() }
         do {
             try await source.remove(planId, joiner.userId)

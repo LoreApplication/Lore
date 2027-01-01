@@ -28,7 +28,7 @@ final class DeepvisionReportSceneTests: XCTestCase {
         XCTAssertFalse(try DeepvisionHarnessOptions.parse(["night", "--no-scene"]).useScene)
         XCTAssertFalse(try DeepvisionHarnessOptions.parse(["--no-scenes", "night"]).useScene)
         let onlyScene = try DeepvisionHarnessOptions.parse(["night", "--no-scene"])
-        XCTAssertTrue(onlyScene.useText && onlyScene.useFaces && onlyScene.useMaps, "it turns off nothing else")
+        XCTAssertTrue(onlyScene.useText && onlyScene.useMaps, "it turns off nothing else")
         XCTAssertTrue(DeepvisionHarnessOptions.usage.contains("--no-scene"))
     }
 

@@ -546,6 +546,19 @@ final class PrivateAccountTests: SimTestCase {
 // MARK: - 5. Offline mid-log, then back online
 
 final class OfflineMidLogTests: SimTestCase {
+    /// The + beside the search takes its tap though the app is busy as the finger lands (a slow phone, the
+    /// map under it coming up). In run 52421679374 the tap was lost and the sheet stayed open.
+    func testAStopIsAddedWhileTheAppIsBusy() {
+        for busy in ["0.06", "0.4", "1.5"] {
+            launch("regular", extraArguments: ["-LoreFakeBusyTouch", busy])
+            waitForFeed()
+            openNewNight()
+            addStop("Wine Bar")
+            addStop("Slice Shop")
+            log("both stops added with the app held for \(busy) s")
+        }
+    }
+
     func testNightLoggedOfflineIsKeptAndTheAppRecovers() {
         launch("regular")
         waitForFeed()

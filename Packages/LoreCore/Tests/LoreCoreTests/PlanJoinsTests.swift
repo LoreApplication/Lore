@@ -143,6 +143,24 @@ final class PlanJoinsTests: XCTestCase {
         XCTAssertEqual(picks.picks(from: [sam, ava, ben], tagged: [ava], followedIds: Self.followed).map(\.id), ["ben"], "someone new can still be picked")
     }
 
+    /// Saturday, Friday, then Saturday again: the page took Sam off with the date, nobody else did.
+    func testAnotherDateAndBackPicksThemAgain() {
+        var picks = PlanJoinPreselection()
+        for _ in 0..<2 {
+            XCTAssertEqual(picks.picks(from: [sam], tagged: [], followedIds: Self.followed).map(\.id), ["sam"])
+            picks.tagsChanged(from: [], to: ["sam"])
+            picks.takeBack(["sam"])
+            picks.tagsChanged(from: ["sam"], to: [])
+        }
+        // Picked for the next date before the page heard about the last one: taking Sam off now counts.
+        _ = picks.picks(from: [sam], tagged: [], followedIds: Self.followed)
+        picks.takeBack(["sam"])
+        XCTAssertEqual(picks.picks(from: [sam], tagged: [], followedIds: Self.followed).map(\.id), ["sam"])
+        picks.tagsChanged(from: ["sam"], to: [])
+        picks.takeBack([])
+        XCTAssertEqual(picks.picks(from: [sam], tagged: [], followedIds: Self.followed), [])
+    }
+
     func testSomeoneTakenOffBeforeTheJoinersArriveStaysOff() {
         var picks = PlanJoinPreselection()
         // Added from your usual people, then taken off, while the plan was still loading.

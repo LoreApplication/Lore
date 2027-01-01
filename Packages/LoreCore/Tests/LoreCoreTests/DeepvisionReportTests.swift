@@ -167,9 +167,9 @@ final class DeepvisionReportTests: XCTestCase {
     private var night: [DeepvisionNight.Resolved] {
         [resolved("Dante", from: at(21, 30), to: at(22, 45),
                   verdict: DeepvisionVerdict(confidence: 0.9712, decision: .locked, fired: [.ocr, .gps, .calendar], agreeing: 2),
-                  signals: DeepvisionSignals(photoText: [["DANTE"]], companions: 1), alternatives: ["Corner Tap", "Bar Goto"],
-                  tags: [Deepvision.TagSuggestion(friend: ColocatedFriend(userId: "u1", username: "mia"), isLikely: true),
-                         Deepvision.TagSuggestion(friend: ColocatedFriend(userId: "u2", username: "kai"), isLikely: false)]),
+                  signals: DeepvisionSignals(photoText: [["DANTE"]]), alternatives: ["Corner Tap", "Bar Goto"],
+                  tags: [Deepvision.TagSuggestion(friend: ColocatedFriend(userId: "u1", username: "mia")),
+                         Deepvision.TagSuggestion(friend: ColocatedFriend(userId: "u2", username: "kai"))]),
          resolved("Night Owl", from: at(23, 40), to: at(0, 50),
                   verdict: DeepvisionVerdict(confidence: 0.41, decision: .ask, fired: [.gps], conflicts: [.colocation]),
                   signals: DeepvisionSignals(photoText: [["EXIT"]]), photos: 1),
@@ -181,6 +181,8 @@ final class DeepvisionReportTests: XCTestCase {
         // three new hints (Scene, Sequence/Dwell, Open hours), fired or not. Nothing else moved.
         // Changed on purpose again (the OCR checklist): a stop whose photos had words now shows
         // them ("Words read") and which of them could tell a place apart ("Telling words").
+        // Changed on purpose in V6: Deepvision isn't told about faces, so there is no "Faces" line
+        // and a friend to tag isn't "(likely)" for being in the photos.
         let report = DeepvisionReport(
             night, photoCount: 14, truth: [DeepvisionTruth(venue: "dante nyc"), DeepvisionTruth(venue: "Attaboy"),
                                            DeepvisionTruth(venue: "Katz's"), DeepvisionTruth(venue: "Home")],
@@ -197,8 +199,7 @@ final class DeepvisionReportTests: XCTestCase {
            Words read: "DANTE"
            Telling words: dante
            Could also be: Corner Tap, Bar Goto
-           Faces: 1 person in two or more photos
-           Friends to offer as tags: @mia (likely), @kai
+           Friends to offer as tags: @mia, @kai
            Ground truth: dante nyc: RIGHT
 
         2. Night Owl (Drinks)

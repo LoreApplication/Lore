@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import UIKit
 import LoreCore
 @testable import LoreApp
@@ -555,6 +556,50 @@ final class OfflineOpeningTests: XCTestCase {
         XCTAssertEqual(saved.refsByNight[a]?.map(\.url), ["\(base)/storage/v1/object/public/night-photos/\(me)/\(a)/one.jpg"])
         let plain = await SupabaseAPI.shared.photoIndex(for: nights, db: db, perStop: false, covers: true)
         XCTAssertFalse(plain.photosLoaded, "Edit night still knows it couldn't ask")
+    }
+
+    /// Opened from its card offline, a night this phone had no photo list for read as one with no photos,
+    /// and its photo went away.
+    func testANightThisPhoneNeverAskedAboutIsntOneWithoutPhotos() async throws {
+        let db = library([a, b])
+        SavedNightPhotos.keep(rows: [], stops: [], for: [a], owner: me)
+        StubNetwork.stop()
+        func isKnown(_ id: String) async throws -> Bool {
+            let night = try XCTUnwrap(db.evenings[id])
+            return await SupabaseAPI.shared.photoIndex(for: [night], db: db, perStop: true, covers: true, orSaved: true).photosLoaded
+        }
+        let asked = try await isKnown(a), never = try await isKnown(b)
+        XCTAssertTrue(asked, "the server said it has none")
+        XCTAssertFalse(never)
+    }
+
+    // MARK: The Home Screen widget
+
+    /// Made Only me before the server's nights had loaded, it stayed on the Home Screen until they did.
+    func testMadeOnlyMeFromTheSavedNightsItLeavesTheWidget() async throws {
+        let real = HomeWidget.store
+        HomeWidget.store = try HomeWidgetAppTests.temporaryStore()
+        defer {
+            if let folder = HomeWidget.store.folder { try? FileManager.default.removeItem(at: folder) }
+            HomeWidget.store = real
+        }
+        func night(_ id: String) -> WidgetSnapshot.Night {
+            .init(id: id, title: "Night", date: "2026-12-01", stops: ["Dante"], stars: [], sky: nil)
+        }
+        // `new` isn't in the phone's copy, which can be the older of the two.
+        HomeWidget.update(owner: me) { $0.nights = [night(a), night(b), night(new)] }
+        useOnline([a, b])
+        let m = await openOffline()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        window.rootViewController = UIHostingController(rootView: Color.clear.modifier(HomeWidgetFeed(model: m)))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        let problem = await m.setOnlyMe(a, true)
+        XCTAssertNil(problem)
+        XCTAssertTrue(m.isShowingSavedLibrary)
+        await waitUntil { HomeWidget.store.read()?.nights.count != 3 }
+        XCTAssertEqual(HomeWidget.store.read()?.nights.map(\.id), [b, new])
     }
 
     // MARK: Places

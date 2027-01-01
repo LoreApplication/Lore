@@ -10,12 +10,13 @@ public enum ReadLimits {
 
     /// Functions that only read. One that isn't listed waits as before.
     static let readFunctions: Set<String> = [
-        "circle", "compare_night", "friend_city_rank", "friend_profile", "heat_cells", "hot_routes",
+        "ambassador_status", "circle", "city_pulse", "compare_night", "friend_city_rank", "friend_profile", "heat_cells", "hot_routes",
         "my_activity", "my_badge_progress", "my_city_rank", "my_followers", "my_joined_plans",
-        "my_left_nights", "my_night_asks", "night_ask_openings", "night_hall_of_fame",
+        "my_left_nights", "my_night_asks", "my_username", "night_ask_openings", "night_hall_of_fame",
         "night_social_summary", "night_takes", "nights_together", "own_people", "plan_by_token",
-        "popular_spots", "profile_mutuals", "profile_people", "profile_shelf", "public_night",
-        "ranked_feed", "shared_night", "suggested_follows", "together_stats", "who_was_there_suggestions",
+        "plan_invite", "popular_spots", "profile_for_old_username", "profile_mutuals", "profile_people", "profile_shelf", "public_night",
+        "ranked_feed", "shared_night", "suggested_follows", "together_stats",
+        "venue_goes_with", "who_was_there_suggestions",
     ]
 
     /// Nil: iOS's own wait.

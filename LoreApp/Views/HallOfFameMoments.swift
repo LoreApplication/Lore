@@ -4,8 +4,9 @@ import LoreCore
 
 // Two Hall of Fame moments (rules and copy in LoreCore's HallOfFameMoments.swift):
 //
-// - `JanFirstPackView`: on January 1, its own full screen (not Year in Review; Ben's call). The
-//   date, "Happy new year" and your first name, and a matte paper pack (not foil) with the "lore."
+// - `JanFirstPackView`: the pack, full screen. It's part of Year in Review (Ben, Dec 28 2026):
+//   `YearPackCard` opens it there, all January, and it opens by itself once on January 1. The date,
+//   "Happy new year" and your first name, and a matte paper pack (not foil) with the "lore."
 //   wordmark, the year that ended, "Hall of Fame" and only the nights you marked. Slide to open (a
 //   tap opens it too): the pack tears away and the nights rise and fan out as cards, each with its
 //   orb. Tap one to lift it: its title, date and who was there. Then "Make the share card" (the
@@ -15,8 +16,9 @@ import LoreCore
 //   that flips on tap, the orb, the date and neighborhood, the night's name, its route, who was
 //   there, "Send to Ben and Jake" (the share sheet, never in-app Activity) and Open the night.
 //
-// `hallOfFameMoments` (on RootView) puts the pack up once on January 1 at a calm moment, opens the
-// memory screen when the push is tapped, and keeps the "On this day" push in step with your marks.
+// `hallOfFameMoments` (on RootView) puts the pack up by itself once on January 1 at a calm moment,
+// opens the memory screen when the push is tapped, and keeps the "On this day" push in step with
+// your marks.
 
 // MARK: - A Hall of Fame night, as these screens show it
 
@@ -38,6 +40,16 @@ enum HallOfFameMomentData {
     static func key(_ nightId: String, in model: AppModel) -> String? {
         if model.db.evenings[nightId] != nil { return nightId }
         return model.db.evenings.keys.first { $0.lowercased() == nightId.lowercased() }
+    }
+
+    /// The year whose Jan 1 pack Year in Review holds (`JanFirstPack.reviewYear`), from your own
+    /// marks. Only with one of its nights on this phone: a pack never opens empty.
+    static func packYear(_ marks: [HallOfFameMark], model: AppModel, now: Date = Date(),
+                         calendar: Calendar = .current) -> Int? {
+        // Most of the year there's nothing to look for.
+        guard JanFirstPack.year(now: now, calendar: calendar) != nil else { return nil }
+        return JanFirstPack.reviewYear(now: now, calendar: calendar,
+                                       marks: marks.filter { key($0.nightId, in: model) != nil })
     }
 
     /// The night's stops in timeline order, as its page shows them.
@@ -115,6 +127,19 @@ extension View {
     func hallOfFameMoments(model: AppModel, auth: AuthModel, busy: Bool) -> some View {
         modifier(HallOfFameMomentsModifier(model: model, auth: auth, busy: busy))
     }
+
+    /// The pack, full screen, for `open`'s year: by itself on January 1 (RootView), or from Year in
+    /// Review. Either way it counts as seen, and nothing else comes up over it.
+    func janFirstPackCover(_ open: Binding<JanFirstPackPresenter.Open?>, model: AppModel, auth: AuthModel,
+                           clock: Date? = nil) -> some View {
+        fullScreenCover(item: open, onDismiss: { JanFirstPackPresenter.shared.onScreen = false }) { open in
+            JanFirstPackView(year: open.year, model: model, auth: auth, clock: clock)
+                .onAppear {
+                    JanFirstPackPresenter.shared.onScreen = true
+                    JanFirstPackPresenter.shared.markSeen(open.year, userId: SupabaseAPI.shared.userId)
+                }
+        }
+    }
 }
 
 private struct HallOfFameMomentsModifier: ViewModifier {
@@ -140,13 +165,7 @@ private struct HallOfFameMomentsModifier: ViewModifier {
             .onChange(of: model.serverLibraryApplied) { _, _ in marksChanged() }
             .onChange(of: busy) { _, nowBusy in if !nowBusy { presentPackIfDue() } }
             .onChange(of: scenePhase) { _, phase in if phase == .active { presentPackIfDue() } }
-            .fullScreenCover(item: $pack.open, onDismiss: { pack.onScreen = false }) { open in
-                JanFirstPackView(year: open.year, model: model, auth: auth)
-                    .onAppear {
-                        pack.onScreen = true
-                        pack.markSeen(open.year, userId: SupabaseAPI.shared.userId)
-                    }
-            }
+            .janFirstPackCover($pack.open, model: model, auth: auth)
             .sheet(item: memory) { open in
                 OnThisDayMemoryView(nightId: open.id, model: model)
             }
@@ -191,6 +210,8 @@ struct JanFirstPackView: View {
     let year: Int
     @ObservedObject var model: AppModel
     @ObservedObject var auth: AuthModel
+    /// The time it is, for the date line. Nil: now. Tests and screenshots hold it.
+    var clock: Date? = nil
     @ObservedObject private var store = HallOfFameStore.shared
     @ObservedObject private var visibility = OwnNightVisibility.shared
     @Environment(\.dismiss) private var dismiss
@@ -219,7 +240,7 @@ struct JanFirstPackView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: Theme.spaceLG) {
-                JanFirstPackHeader(dateLine: JanFirstPack.dateLine(now: Date(), calendar: .current), name: firstName)
+                JanFirstPackHeader(dateLine: JanFirstPack.dateLine(now: clock ?? Date(), calendar: .current), name: firstName)
                 stage
                 below
             }
@@ -619,35 +640,58 @@ struct SlideToOpen: View {
     }
 }
 
-/// On the profile's Hall of Fame shelf, all January: "Your 2026 pack" and Open it again.
-struct JanFirstPackReopenRow: View {
+/// Your pack at the top of its year in Year in Review, all January: a small paper pack, "Your 2026
+/// pack" and Open it. At accessibility sizes the words go under the pack, at the card's full width.
+struct YearPackCard: View {
     let year: Int
+    /// This account has opened it on this phone.
+    let seen: Bool
     let onOpen: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
+            : AnyLayout(HStackLayout(spacing: Theme.spaceLG))
         Button(action: onOpen) {
-            HStack(spacing: Theme.spaceMD) {
-                HallOfFameOrb(size: 36, breathes: false)
-                Text(JanFirstPack.reopenTitle(year: year))
-                    .font(Facelift.Fonts.serif(17, relativeTo: .body))
-                    .foregroundColor(HallOfFameInk.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: Theme.spaceSM)
-                Text(JanFirstPack.reopenAction)
-                    .font(Theme.body.weight(.semibold))
-                    .foregroundColor(HallOfFameInk.text)
-                    .fixedSize(horizontal: false, vertical: true)
+            layout {
+                smallPack
+                VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                    Text(JanFirstPack.cardTitle(year: year))
+                        .font(Facelift.Fonts.serif(20, relativeTo: .title3)).foregroundColor(Theme.text)
+                    Text(JanFirstPack.packLine)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    Text(JanFirstPack.cardAction(seen: seen))
+                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, Theme.spaceMD)
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(HallOfFameInk.card))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(HallOfFameInk.glassLine, lineWidth: 1))
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface)
+            .cornerRadius(16)
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(JanFirstPack.reopenTitle(year: year)). \(JanFirstPack.reopenAction)")
-        .accessibilityAddTraits(.isButton)
+        // The button is already one element: ignoring its children as well would take its action away.
+        .accessibilityLabel("\(JanFirstPack.cardTitle(year: year)). \(JanFirstPack.packLine) \(JanFirstPack.cardAction(seen: seen))")
+        .accessibilityIdentifier("year.pack")
+    }
+
+    /// The pack itself, small: the same paper and crimped edge, with the orb on it.
+    private var smallPack: some View {
+        VStack(spacing: 0) {
+            PackCrimp().fill(PackInk.paper).frame(width: 48, height: 9)
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(PackInk.paper)
+                .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).stroke(PackInk.edge, lineWidth: 1))
+                .overlay(HallOfFameOrb(size: 26, breathes: false))
+                .frame(width: 48, height: 58)
+        }
+        .rotationEffect(.degrees(-4))
+        .shadow(color: .black.opacity(0.14), radius: 5, y: 3)
     }
 }
 

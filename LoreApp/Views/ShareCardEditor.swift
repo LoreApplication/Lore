@@ -956,7 +956,16 @@ struct ShareCardEditor: View {
     private func loadCover(_ cover: String, freshLink: Bool) async -> Bool {
         retryingCover = true
         var link = cover
-        if freshLink { link = await SupabaseAPI.shared.resolveNightPhotoURLs([cover])[cover] ?? cover }
+        if freshLink {
+            let api = SupabaseAPI.shared
+            if let fresh = await api.resolveNightPhotoURLs([cover])[cover] {
+                link = fresh
+            } else if SignedLinkRefresh.isResignable(cover, base: api.base) {
+                // Storage won't sign it: its old link isn't tried either.
+                retryingCover = false
+                return images[cover] != nil
+            }
+        }
         // Kept under the link the card knows it by.
         let image = await downloadCardPhoto(link)
         retryingCover = false

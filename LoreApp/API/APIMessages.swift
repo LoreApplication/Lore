@@ -28,6 +28,7 @@ struct StorageUploadError: LocalizedError, Equatable {
 
 /// The one plain sentence a screen shows for a failed request. Pure, so it can be tested.
 /// - No connection or a timeout (`URLError`): "No connection. Try again."
+/// - `SupabaseAPI.Err.notSignedIn`: its own sentence.
 /// - `SupabaseAPI.Err.api` that is already a plain sentence: that sentence.
 /// - Anything else (an `HTTP 500`, a raw Postgres or Storage reply, a decode error): `fallback`.
 /// Auth screens keep their own messages (`SupabaseAPI.errorMessage`); this is for the rest.
@@ -35,6 +36,7 @@ func plainMessage(_ error: Error, fallback: String) -> String {
     if let e = error as? URLError {
         return e.code == .cancelled ? fallback : "No connection. Try again."
     }
+    if case .notSignedIn? = error as? SupabaseAPI.Err { return SupabaseAPI.Err.notSignedInMessage }
     if case .api(let message)? = error as? SupabaseAPI.Err, isPlainSentence(message) {
         return message
     }
@@ -53,6 +55,8 @@ func sendFailureKind(_ error: Error) -> SendFailureKind {
     default: break
     }
     if case .http(let status, let code, _)? = error as? SupabaseAPI.Err { return .http(status: status, code: code) }
+    // Never sent: the same write works once the session can be read.
+    if case .notSignedIn? = error as? SupabaseAPI.Err { return .passing }
     return .refused
 }
 

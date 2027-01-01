@@ -269,9 +269,9 @@ final class NightCoverAPITests: XCTestCase {
         XCTAssertEqual(nights.count, 1)
         XCTAssertNil(nights.first?.coverPhotoId)
         XCTAssertEqual(nights.first?.nightPhotos?.compactMap(\.id).count, 2, "photo ids come with the embed")
-        // The stub signs nothing, so the photo falls back to its public link in our project.
+        // The stub signs nothing, so the photo gets the unsigned link, which the app never requests.
         XCTAssertEqual(nights.first?.toFeedPost().coverURL,
-                       "https://uuvmkntzriiwnrqbjdtg.supabase.co/storage/v1/object/public/night-photos/\(owner)/\(nightId)/\(stopB)/b.jpg",
+                       "https://uuvmkntzriiwnrqbjdtg.supabase.co/storage/v1/object/authenticated/night-photos/\(owner)/\(nightId)/\(stopB)/b.jpg",
                        "the starred stop's photo, by the default rule")
         let nightSelects = CoverStub.requests.filter { $0.path == "/rest/v1/nights" }.compactMap { $0.query["select"] }
         XCTAssertTrue(nightSelects.contains { $0.contains("night_photos(id,url,stop_id)") })

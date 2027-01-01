@@ -209,6 +209,10 @@ actor ErrorReporter {
     }
 
     private func flushQueue(force: Bool) async {
+        #if DEBUG
+        // Unit tests and screenshots: no test sees a request (or a session renewal) it didn't make.
+        if LiveServerBlock.isOn, !FakeServer.isActive { return }
+        #endif
         loadIfNeeded()
         guard !isFlushing, !queue.isEmpty else { return }
         guard force || Date() >= retryAfter else { return }

@@ -5,9 +5,12 @@ import Foundation
 /// New rows hold the bare object path inside the bucket (`<uid>/<nightId>/<file>.jpg`).
 /// Rows written by older builds hold a full Storage URL
 /// (`https://<project>.supabase.co/storage/v1/object/public/<bucket>/<path>`). Both buckets
-/// are being made private, so the app never shows either form as-is: it turns the path into a
+/// are private, so the app never shows either form as-is: it turns the path into a
 /// signed link first. These helpers are the shared reader for both forms.
 public enum StorageObjectRef {
+
+    /// The buckets that open only with a signed link. Avatars are public.
+    public static let privateBuckets = ["night-photos", "night-cards", VenueInfo.bucket]
 
     /// The object path inside `bucket` for a stored value, or nil when the value is empty or is
     /// a URL that isn't in `bucket`.
@@ -36,12 +39,41 @@ public enum StorageObjectRef {
     }
 
     /// The public URL for a stored value: the value itself when it is already a URL, otherwise
-    /// the bucket's public URL for the path. Only a fallback for when signing fails; once the
-    /// bucket is private it no longer loads.
+    /// the bucket's public URL for the path. Only for what the server stores or compares (older
+    /// rows, `add_shared_night_photo`). The buckets are private, so it never loads: a photo to show
+    /// is a signed link or `unsignedURL`.
     public static func publicURL(_ stored: String, bucket: String, base: String) -> String {
         if stored.contains("://") { return stored }
         guard let p = path(stored, bucket: bucket) else { return stored }
         return "\(base)/storage/v1/object/public/\(bucket)/\(p)"
+    }
+
+    /// Stands for a photo or card that couldn't be signed: it says which file it is, so a copy on this
+    /// phone still shows (`PhotoCacheKey`) and it can be signed later (`SignedLinkRefresh`). Never
+    /// requested (`isUnsignedPrivate`), and not a public link. A value with no path comes back as it is.
+    public static func unsignedURL(_ stored: String, bucket: String, base: String) -> String {
+        guard let p = path(stored, bucket: bucket) else { return stored }
+        return "\(base)/storage/v1/object/authenticated/\(bucket)/\(p)"
+    }
+
+    /// Whether `stored` is a signed link into `bucket` (it may have run out).
+    public static func isSigned(_ stored: String, bucket: String) -> Bool {
+        stored.contains("://") && stored.contains("/storage/v1/object/sign/\(bucket)/")
+    }
+
+    /// Whether `url` is a file in one of our private buckets without a signature (a public link, or
+    /// `unsignedURL`). The server only refuses those, so they are never sent.
+    public static func isUnsignedPrivate(_ url: URL, base: String) -> Bool {
+        guard let host = url.host?.lowercased(), host == URL(string: base)?.host?.lowercased() else { return false }
+        // storage / v1 / object (or render / image) / [public, sign, authenticated] / bucket / …
+        var parts = url.path.split(separator: "/").map(String.init)[...]
+        guard parts.starts(with: ["storage", "v1"]) else { return false }
+        parts = parts.dropFirst(2)
+        parts = parts.dropFirst(parts.first == "render" ? 2 : 1)
+        let access = parts.first.flatMap { ["public", "sign", "authenticated"].contains($0) ? $0 : nil }
+        if access != nil { parts = parts.dropFirst() }
+        guard let bucket = parts.first, privateBuckets.contains(bucket) else { return false }
+        return access != "sign"
     }
 
     /// Who added a night photo (lowercased id): its path starts with their folder. Nil when it doesn't say.

@@ -162,12 +162,12 @@ extension SupabaseAPI {
             guard isStillSignedIn(as: me) else { throw CancellationError() }
             _ = try await putStopPhotoObject(jpeg, path: path)
             guard isStillSignedIn(as: me) else { throw CancellationError() }
-            // The server takes only the file's full address in Lore's own Storage.
+            // The server takes only the file's full address in Lore's own Storage. Stored, never loaded.
             let url = StorageObjectRef.publicURL(path, bucket: nightPhotoBucket, base: base)
             _ = try await call("/rest/v1/rpc/add_shared_night_photo", method: "POST",
                                body: ["p_night_id": nightId.lowercased(), "p_url": url])
         }
-        return await resolveNightPhotoURLs([path])[path] ?? StorageObjectRef.publicURL(path, bucket: nightPhotoBucket, base: base)
+        return await resolveNightPhotoURLs([path])[path] ?? StorageObjectRef.unsignedURL(path, bucket: nightPhotoBucket, base: base)
     }
 
     /// Whether photos of yours are on a friend's night, or on your copy of it, and when it was posted.
@@ -435,8 +435,8 @@ extension SupabaseAPI {
     /// `covers` also loads what the cover rule needs: each photo's id and stop, and the starred
     /// stops (`refsByNight`, `starredStopIds`). The chosen covers come from `NightCoverStore`.
     ///
-    /// All the rows are signed in one batch (`resolveNightPhotoURLs`), falling back to the public
-    /// URL for any that can't be. Each stored value maps to one URL, so the same photo has the same
+    /// All the rows are signed in one batch (`resolveNightPhotoURLs`); one that couldn't be
+    /// signed shows from this phone, or as its placeholder. Each stored value maps to one URL, so the same photo has the same
     /// URL in `byNight`, `byStop`, `unattached` and `refsByNight`, and views can still de-duplicate
     /// by URL.
     ///

@@ -1045,7 +1045,9 @@ struct ProfileV2OwnPage: View {
         .tabPageGround(Facelift.Colors.background)
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.scrollUnderProfileTabsNotification)) { _ in
-            proxy.scrollTo(ProfileScrollID.lately, anchor: .top)
+            // Lately can't be scrolled to until the lazy page has built the nights (at large text they start
+            // more than a screen down). The harness asks again, and by then they are.
+            proxy.scrollTo(nightsBuilt ? ProfileScrollID.lately : ProfileScrollID.nights, anchor: .top)
         }
         #endif
         // As Profile v1 does: the card of the night just logged comes into view (its row, your #1

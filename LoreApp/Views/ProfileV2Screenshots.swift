@@ -284,13 +284,12 @@ struct ProfileV2ShotScreen: View {
             }
             }
         }
-        // Every half second for 4 s, as one scroll can miss a slow start. The first ones go a screen
-        // down, so the lazy page has built the nights. `wait_for` in ci-screenshots.sh allows 7 s.
+        // Every half second for 4 s, as it takes two at large text (to the nights, then to Lately) and one
+        // can miss a slow start. `wait_for` in ci-screenshots.sh allows 7 s.
         .task {
             guard name.hasPrefix("profile-v2-nights-pinned"), ScreenshotHarness.page == 1 else { return }
-            for step in 0..<8 {
+            for _ in 0..<8 {
                 try? await Task.sleep(nanoseconds: 500_000_000)
-                if step < 2 { ShotPage.scroll(toPage: 2) }
                 NotificationCenter.default.post(name: ScreenshotHarness.scrollUnderProfileTabsNotification, object: nil)
             }
         }

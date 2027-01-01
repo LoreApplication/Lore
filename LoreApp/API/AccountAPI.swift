@@ -290,6 +290,7 @@ extension SupabaseAPI {
         // Stopped, not "offline" (#298-16): a cancelled request must not read as a lost connection.
         if error is CancellationError || (error as? URLError)?.code == .cancelled { return .stopped }
         if error is URLError { return .offline(filesRemoved: filesRemoved) }
+        if case .notSignedIn? = error as? Err { return .sessionExpired }
         if case .http(let status, let code, _)? = error as? Err {
             // PGRST301/303: the token is expired or not accepted.
             if status == 401 || code == "PGRST301" || code == "PGRST303" { return .sessionExpired }

@@ -141,6 +141,10 @@ final class SupabaseAPI {
 
     enum Err: LocalizedError {
         case api(String)
+        /// A request that needs the signed-in account, with no session on the phone (or none that can
+        /// be read yet). Nothing was sent.
+        case notSignedIn
+        static let notSignedInMessage = "You're not signed in. Log in and try again."
         /// PostgREST couldn't find the table (PGRST205), e.g. a migration that
         /// hasn't been applied yet.
         case missingTable(String)
@@ -149,6 +153,7 @@ final class SupabaseAPI {
         var errorDescription: String? {
             switch self {
             case .api(let m), .missingTable(let m): return m
+            case .notSignedIn: return Self.notSignedInMessage
             case .http(_, _, let m): return m
             }
         }
@@ -258,6 +263,8 @@ final class SupabaseAPI {
         return out
     }
 
+    /// `authd` (the default) needs a signed-in account: with none it throws `Err.notSignedIn` and sends
+    /// nothing. Only what anyone may ask (sign-up, log in, the minimum version) passes false.
     /// `bearer` sends that token instead of the stored session's (the password-reset session).
     /// A request sent with it is never refresh-and-retried by `send`, which only does that for the
     /// stored session's own token. `timeout` replaces URLSession's default 60 s wait. Without one, a
@@ -337,8 +344,9 @@ final class SupabaseAPI {
     /// result or the thrown error and handles it as before. `label` is the
     /// method and path only, never a query string or an id.
     ///
-    /// `asSession`: sent as the signed-in account (with the anon key when nobody is). The token goes on
-    /// here, from the same read the 401 path below compares with: put on earlier, one renewed in
+    /// `asSession`: sent as the signed-in account, or not at all when nobody is (`Err.notSignedIn`): a
+    /// private read used to go out with the anon key. The token goes on here, from the same read the
+    /// 401 path below compares with: put on earlier, one renewed in
     /// between made the request look like someone else's, and it lost its retry.
     func send(_ rq: URLRequest, upload: Data? = nil, label: String,
                       asSession: Bool = false) async throws -> (Data, URLResponse) {
@@ -349,7 +357,10 @@ final class SupabaseAPI {
         // request may have renewed the session.
         let sentUser = userId
         let stored = accessToken
-        if asSession { rq.setValue("Bearer \(stored ?? anon)", forHTTPHeaderField: "Authorization") }
+        if asSession {
+            guard let stored else { throw Err.notSignedIn }
+            rq.setValue("Bearer \(stored)", forHTTPHeaderField: "Authorization")
+        }
         guard var sentToken = stored,
               rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(sentToken)" else {
             return try await sendOnce(rq, upload: upload, label: label)
@@ -502,7 +513,7 @@ final class SupabaseAPI {
 
     // MARK: Night photo and share card URLs
 
-    // Both buckets are being made private (security audit H1), so nothing on screen may load a
+    // Both buckets are private (security audit H1), so nothing on screen may load a
     // night photo or a share card by its public URL. Rows store the object path (older rows a
     // full public URL; `StorageObjectRef.path` reads both), and every display path turns that
     // into a signed link here first.

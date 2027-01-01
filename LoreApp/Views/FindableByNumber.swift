@@ -133,6 +133,7 @@ final class FindableByNumberSaver {
     /// session that needs renewing, a rate limit, a reply that can't be read) may yet go through.
     nonisolated static func isRefusal(_ error: Error) -> Bool {
         guard let error = error as? SupabaseAPI.Err else { return false }
+        if case .notSignedIn = error { return false }
         if case .http(let status, _, _) = error { return status < 500 && ![401, 408, 425, 429].contains(status) }
         return true
     }

@@ -5,6 +5,10 @@ and ranking nights, browsing the feed, tagging friends, losing signal, saying no
 It runs against an **in-memory fake Supabase** inside the app, so it needs no account, no network
 and no database, and it can never touch live Supabase.
 
+Unit tests (`LoreAppTests`) and screenshot runs (`-LoreShotScreen`, `-LorePhotoShots`) can't reach it
+either: `LiveServerBlock` (`LoreApp/FakeServer.swift`) is on from launch and refuses the live host on the
+phone. A test that needs an answer registers a stub (`StubNetwork`), which is asked first.
+
 ## Fake-server mode
 
 A Debug build launched with `-LoreFakeServer <scenario>` swaps the network for a fake

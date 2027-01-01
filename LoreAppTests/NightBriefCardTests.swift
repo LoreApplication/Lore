@@ -166,6 +166,23 @@ final class NightBriefCardTests: XCTestCase {
                        XLLayoutProbe.fittingSize(feedCard(5), width: 381, size: .large).height, accuracy: 1)
     }
 
+    /// A night in a profile is the feed's card: the same height with the same night, big photo and map and all.
+    func testANightInAProfileIsTheFeedsCard() throws {
+        func height(_ card: some View) -> CGFloat { XLLayoutProbe.fittingSize(card, width: 381, size: .large).height }
+        for night in [night(), night(photos: []), night(stops: []), night(photos: ["file:///a.png", "file:///b.png"])] {
+            let profile = RankedNightCard(night: night, rank: 1, onOpen: {}) { EmptyView() }
+            let feed = NightBriefCard(night: night, bigPhoto: LaunchFlags.bigFeedPhotos) { EmptyView() }
+            XCTAssertEqual(height(profile), height(feed) + nightCardPadding - CGFloat(SpruceCard.inset), accuracy: 1)
+        }
+        guard LaunchFlags.feedPhotoSwipe else { return }
+        let card = RankedNightCard(night: night(photos: ["file:///a.png", "file:///b.png"]), rank: 4, onOpen: {}) { Text("under") }
+        try ScreenElements.read(card) { elements in
+            let labels = ScreenElements.labels(elements)
+            XCTAssertEqual(elements.first { $0.accessibilityLabel == "Photo" }?.accessibilityValue, "1 of 2", "\(labels)")
+            XCTAssertTrue(labels.contains("Rank 4") && labels.contains("under"), "\(labels)")
+        }
+    }
+
     /// The drag is listened for on the list, and only while its card is there.
     func testTheSwipeLivesOnTheListAndLeavesWithItsCard() throws {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))

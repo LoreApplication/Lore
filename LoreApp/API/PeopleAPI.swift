@@ -192,6 +192,20 @@ extension SupabaseAPI {
         }
         return out
     }
+
+    /// `publicProfiles`, for a list that is kept on the phone: names that couldn't be read are a failed
+    /// load, not nights without names.
+    func publicProfilesOrThrow(ids: [String]) async throws -> [String: SBProfile] {
+        var out: [String: SBProfile] = [:]
+        for chunk in chunked(Array(Set(ids))) {
+            let data = try await call("/rest/v1/public_profiles", params: [
+                "id": "in.(\(chunk.joined(separator: ",")))",
+                "select": "id,username,display_name,avatar_url"
+            ])
+            for row in try decode([SBProfile].self, data) { out[row.id.lowercased()] = row }
+        }
+        return out
+    }
 }
 
 // MARK: - Your own People (`own_people`; no view reads it yet)

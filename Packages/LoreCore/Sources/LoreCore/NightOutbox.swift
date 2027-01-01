@@ -168,9 +168,9 @@ public struct OutboxNight: Codable, Identifiable {
     /// copy never goes over it, and a night gone from the library stays gone.
     public var goesAsEdit: Bool { (keptForEdit == true || keptForUntag == true) && photos.isEmpty }
 
-    /// Kept for an edit or a tag, and both have landed: nothing is left to send. Someone still to
-    /// take off (`untags`) is something left.
-    public var isDone: Bool { isOnlyAnEdit && unsentEdits == 0 && untags.isEmpty }
+    /// Kept for an edit, a tag, who was at a stop or someone to take off, and all of it has landed:
+    /// nothing is left to send. Someone still to take off (`untags`) is something left.
+    public var isDone: Bool { (isOnlyAnEdit || isOnlyUntags) && unsentEdits == 0 && untags.isEmpty }
 
     // MARK: Conflicts with another device (`EditConflict`)
 
@@ -285,7 +285,7 @@ public struct OutboxNight: Codable, Identifiable {
 
     /// True for a record that holds nothing but people to take off. It is sent as an update, never
     /// as a new night: a night deleted on another phone must not come back.
-    public var isOnlyUntags: Bool { keptForUntag == true && tags.isEmpty && photos.isEmpty }
+    public var isOnlyUntags: Bool { keptForUntag == true && tags.isEmpty && photos.isEmpty && stopPeople.isEmpty }
 
     public var id: String { evening.id }
 

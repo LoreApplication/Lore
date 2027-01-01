@@ -875,8 +875,13 @@ final class MyNightsSnapshot: ObservableObject {
     @Published var userId: String? = nil
     /// Your initial, for the Together card's avatars.
     @Published var initial: String? = nil
-    /// Profile v2: your profile photo, for "You" in someone else's circle. Nil until Profile loads.
-    @Published var avatarURL: String? = nil
+    /// Profile v2: your profile photo, for "You" in someone else's circle. Nil until Profile loads, and
+    /// for the next account that signs in here until its own does.
+    var avatarURL: String? {
+        get { isStillSignedIn(as: photo.owner) ? photo.url : nil }
+        set { photo = (SupabaseAPI.shared.userId, newValue) }
+    }
+    @Published private var photo: (owner: String?, url: String?) = (nil, nil)
 
     var me: String? { userId ?? SupabaseAPI.shared.userId }
 }

@@ -69,7 +69,8 @@ extension SupabaseAPI {
             nights.sort { ($0.date, $0.createdAt) > ($1.date, $1.createdAt) }
             nights = Array(nights.prefix(SupabaseAPI.exploreNightsLimit))
         }
-        let owners = await publicProfiles(ids: nights.map { $0.userId.lowercased() })
+        // Without the names it isn't an answer: it would go over the nights the phone has kept.
+        let owners = try await publicProfilesOrThrow(ids: nights.map { $0.userId.lowercased() })
         return ExploreNightsPage(nights: nights, owners: owners)
     }
 

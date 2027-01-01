@@ -274,7 +274,11 @@ final class NightViewModel: ObservableObject {
             asked = true
         case .onNight:
             // Tagged already: the whole night is theirs.
-            if let fresh = try? await fetch(nightId) { state = .loaded(fresh) }
+            if let fresh = try? await fetch(nightId) {
+                state = .loaded(fresh)
+            } else {
+                askFailure = "Couldn't load the night. Try again."
+            }
         case .own:
             break
         case .expired, .invalid:

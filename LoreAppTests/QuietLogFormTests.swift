@@ -156,7 +156,7 @@ final class QuietLogFormTests: XCTestCase {
         final class Box: ObservableObject { @Published var flow = FlowState() }
         struct Page: View {
             @ObservedObject var box: Box
-            var body: some View { LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}) }
+            var body: some View { LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, inSteps: false) }
         }
         let ava = SBFriend(id: "ava", username: "ava", displayName: "Ava", avatarUrl: nil)
         let box = Box()

@@ -79,7 +79,7 @@ final class FacesAskAppTests: XCTestCase {
             let shown = Shown(), eyes = Eyes()
             try onScreen(ranked(photos: [photo()]), savedModel(), finder(eyes, faces: faces), shown: shown) { root in
                 waitForTheLook(eyes)
-                try tap("Done", in: root)
+                try openTheQuestion(in: root)
                 let seen = labels(root)
                 XCTAssertEqual(seen.contains(FacesAsk.title), faces == 2, "face count: " + String(faces) + ", " + String(describing: seen))
                 XCTAssertEqual(seen.contains("Who was there?"), faces == 1, "face count: " + String(faces) + ", " + String(describing: seen))
@@ -216,7 +216,8 @@ final class FacesAskAppTests: XCTestCase {
         let uid = "77777777-7777-4777-8777-777777777777"
         try ScreenElements.onScreen(Flow(shown: shown, model: model, prefill: flow,
                                          store: LogDraftStore(folder: folder, ownerId: { uid }), finder: finder)) { root in
-            RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+            try runUntil("the reveal") { button("Done", in: root) != nil }
+            root.window?.makeKey()
             try body(root)
         }
     }
@@ -230,11 +231,34 @@ final class FacesAskAppTests: XCTestCase {
 
     private func labels(_ root: UIView) -> [String] { ScreenElements.labels(ScreenElements.elements(in: root)) }
 
-    private func tap(_ label: String, in root: UIView) throws {
-        root.window?.makeKey()
-        let button = try XCTUnwrap(ScreenElements.button(label, in: ScreenElements.elements(in: root)), "\(labels(root))")
-        XCTAssertTrue(button.accessibilityActivate())
-        RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+    /// Done on the reveal, which opens the question.
+    private func openTheQuestion(in root: UIView) throws {
+        try press("Done", in: root)
+        try runUntil("the question") {
+            button("Back to the reveal", in: root) != nil && button("Done", in: root) != nil
+        }
+    }
+
+    private func goBackToTheReveal(in root: UIView) throws {
+        try press("Back to the reveal", in: root)
+        try runUntil("the reveal again") {
+            button("Back to the reveal", in: root) == nil && button("Done", in: root) != nil
+        }
+    }
+
+    /// The Done that ends the log.
+    private func finish(_ shown: Shown, in root: UIView) throws {
+        try press("Done", in: root)
+        try runUntil("the end of the log") { !shown.presented }
+    }
+
+    /// What the flow was still sending has gone out: nothing more is asked for in 0.8 s.
+    private func waitForTheLastRequest() {
+        var before = -1
+        for _ in 0..<40 where before != StubNetwork.requests.count {
+            before = StubNetwork.requests.count
+            RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+        }
     }
 
     /// Done opens the one question there is, in the faces words. Done there, with nobody picked, ends the
@@ -243,11 +267,11 @@ final class FacesAskAppTests: XCTestCase {
         let shown = Shown(), model = savedModel(), eyes = Eyes()
         try onScreen(ranked(photos: [photo()]), model, finder(eyes, faces: 2), shown: shown) { root in
             waitForTheLook(eyes)
-            try tap("Done", in: root)
+            try openTheQuestion(in: root)
             XCTAssertTrue(labels(root).contains(FacesAsk.title), "\(labels(root))")
             XCTAssertFalse(labels(root).contains("Who was there?"), "one question, not two: \(labels(root))")
             XCTAssertTrue(shown.presented)
-            try tap("Done", in: root)
+            try finish(shown, in: root)
         }
         XCTAssertFalse(shown.presented)
         XCTAssertTrue(shown.logged)
@@ -258,22 +282,24 @@ final class FacesAskAppTests: XCTestCase {
 
     /// Back without answering: from then on it's the plain row, and Done ends the log.
     func testItIsAskedThisWayOnlyOnce() throws {
-        let shown = Shown()
-        try onScreen(ranked(photos: [photo()]), savedModel(), finder(Eyes(), faces: 2), shown: shown) { root in
-            try tap("Done", in: root)
-            try tap("Back to the reveal", in: root)
+        let shown = Shown(), eyes = Eyes()
+        try onScreen(ranked(photos: [photo()]), savedModel(), finder(eyes, faces: 2), shown: shown) { root in
+            waitForTheLook(eyes)
+            try openTheQuestion(in: root)
+            try goBackToTheReveal(in: root)
             XCTAssertTrue(labels(root).contains { $0.contains("Who was there?") }, "\(labels(root))")
             XCTAssertFalse(labels(root).contains { $0.contains(FacesAsk.lead) }, "\(labels(root))")
-            try tap("Done", in: root)
+            try finish(shown, in: root)
         }
         XCTAssertFalse(shown.presented)
     }
 
     func testWithoutFacesOrWhenItCannotLookItAsksAsBefore() throws {
-        for finder in [finder(Eyes()), finder(Eyes(), fails: true)] {
-            let shown = Shown()
-            try onScreen(ranked(photos: [photo()]), savedModel(), finder, shown: shown) { root in
-                try tap("Done", in: root)
+        for fails in [false, true] {
+            let shown = Shown(), eyes = Eyes()
+            try onScreen(ranked(photos: [photo()]), savedModel(), finder(eyes, fails: fails), shown: shown) { root in
+                waitForTheLook(eyes)
+                try openTheQuestion(in: root)
                 XCTAssertTrue(labels(root).contains("Who was there?"), "\(labels(root))")
                 XCTAssertFalse(labels(root).contains(FacesAsk.title), "\(labels(root))")
             }
@@ -284,8 +310,10 @@ final class FacesAskAppTests: XCTestCase {
         for flow in [ranked(photos: [photo()], person: "Maya"), ranked(photos: [photo()], onlyMe: true)] {
             let shown = Shown(), eyes = Eyes()
             try onScreen(flow, savedModel(person: flow.person), finder(eyes, faces: 2), shown: shown) { root in
+                // Long enough for a look to have started: it waits 0.3 s for the photos to stop coming.
+                RunLoop.main.run(until: Date().addingTimeInterval(0.8))
                 XCTAssertFalse(labels(root).contains { $0.contains(FacesAsk.lead) }, "\(labels(root))")
-                try tap("Done", in: root)
+                try finish(shown, in: root)
             }
             XCTAssertFalse(shown.presented, "Done just ends it")
             XCTAssertEqual(eyes.looks, 0)
@@ -345,7 +373,7 @@ final class FacesAskAppTests: XCTestCase {
         ScreenElements.button(label, in: ScreenElements.elements(in: root))
     }
 
-    /// As soon as `label` is there, with nothing waited for afterwards (unlike `tap`).
+    /// As soon as `label` is there, with nothing waited for afterwards.
     private func press(_ label: String, in root: UIView) throws {
         try runUntil("the \(label) button") { button(label, in: root) != nil }
         XCTAssertTrue(try XCTUnwrap(button(label, in: root)).accessibilityActivate())
@@ -409,13 +437,10 @@ final class FacesAskAppTests: XCTestCase {
     func testRevealChecksForBadgesWhileOpen() throws {
         let shown = Shown()
         try onScreen(ranked(photos: [photo()]), savedModel(), finder(Eyes(), faces: 2), shown: shown) { root in
-            try tap("Done", in: root)
-            try tap("Back to the reveal", in: root)
+            try openTheQuestion(in: root)
+            try goBackToTheReveal(in: root)
             let before = badgeChecks
-            let deadline = Date().addingTimeInterval(6)
-            while badgeChecks == before, Date() < deadline {
-                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-            }
+            Until.spin(limit: 30) { badgeChecks > before }
             XCTAssertGreaterThan(badgeChecks, before, "the open reveal still checks for new badges")
         }
     }
@@ -454,9 +479,11 @@ final class FacesAskAppTests: XCTestCase {
             StubNetwork.start { _ in (200, "[]") }
             let shown = Shown(), model = savedModel(), eyes = Eyes(), waiting = DeepvisionFeedbackOutbox.shared.heldCount
             try onScreen(ranked(photos: [photo()]), model, finder(eyes, faces: faces), shown: shown) { root in
-                try tap("Done", in: root)
+                waitForTheLook(eyes)
+                try openTheQuestion(in: root)
                 XCTAssertEqual(labels(root).contains(FacesAsk.title), faces > 0, "\(labels(root))")
-                try tap("Done", in: root)
+                try finish(shown, in: root)
+                waitForTheLastRequest()
             }
             XCTAssertEqual(eyes.looks, 1, "it did look")
             XCTAssertTrue(shown.logged)

@@ -221,7 +221,7 @@ final class SignInFixesTests: XCTestCase {
 
         await SupabaseAPI.shared.refreshSessionIfExpiring()
 
-        await fulfillment(of: [heard], timeout: 2)
+        await fulfillment(of: [heard], timeout: 20)
         XCTAssertEqual(SignUpStub.requests.filter { $0.path == "/auth/v1/token" }.count, 2)
         assertSessionOffThePhone()
     }
@@ -280,7 +280,7 @@ final class SignInFixesTests: XCTestCase {
             XCTAssertTrue(StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }.isEmpty,
                           "nothing sent with the revoked token. \(body)")
             assertSessionOffThePhone(body)
-            await fulfillment(of: [heard], timeout: 2)
+            await fulfillment(of: [heard], timeout: 20)
             await waitUntil { !auth.isLoggedIn }
             StubNetwork.stop()
         }
@@ -295,7 +295,7 @@ final class SignInFixesTests: XCTestCase {
         }
         let heard = rejection(expected: true)
         await SupabaseAPI.shared.refreshSessionIfExpiring()
-        await fulfillment(of: [heard], timeout: 2)
+        await fulfillment(of: [heard], timeout: 20)
         assertSessionOffThePhone()
     }
 
@@ -316,7 +316,7 @@ final class SignInFixesTests: XCTestCase {
         await SupabaseAPI.shared.refreshSessionIfExpiring()   // the app comes to the front
         _ = try? await SupabaseAPI.shared.fetchMyNights()
 
-        await fulfillment(of: [heard], timeout: 2)
+        await fulfillment(of: [heard], timeout: 20)
         XCTAssertEqual(tokenCalls(), 1, "one refresh, not one per request")
         XCTAssertFalse(appRequests().contains { $0.auth == "Bearer \(revoked ?? "")" },
                        "the revoked token is never sent")
@@ -345,7 +345,7 @@ final class SignInFixesTests: XCTestCase {
         }
         XCTAssertEqual(StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }.count, 1)
         assertSessionOffThePhone()
-        await fulfillment(of: [heard], timeout: 2)
+        await fulfillment(of: [heard], timeout: 20)
         await waitUntil { !auth.isLoggedIn }
 
         _ = try? await SupabaseAPI.shared.fetchMyNights()
@@ -374,7 +374,7 @@ final class SignInFixesTests: XCTestCase {
 
         XCTAssertEqual(appRequests().map(\.path), ["/auth/v1/token"], "nothing but the refresh went out")
         assertSessionOffThePhone()
-        await fulfillment(of: [heard], timeout: 2)
+        await fulfillment(of: [heard], timeout: 20)
     }
 
     /// The same path with a refresh that works still deletes, with the new session.

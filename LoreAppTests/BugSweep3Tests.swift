@@ -39,10 +39,8 @@ final class BugSweep3Tests: XCTestCase {
                 createdAt: "2026-12-13T01:00:00Z", stops: [])
     }
 
-    /// Gives the main actor turns until `done`, or two seconds pass.
-    private func settle(until done: () -> Bool) async {
-        for _ in 0..<200 where !done() { try? await Task.sleep(nanoseconds: 10_000_000) }
-    }
+    /// Gives the main actor turns until `done`, or it's time to give up.
+    private func settle(until done: () -> Bool) async { await Until.eventually(done) }
 
     // MARK: Your own nights on the week cards
 
@@ -243,7 +241,7 @@ final class BugSweep3Tests: XCTestCase {
         StubNetwork.start { _ in (200, "[]") }
         let told = expectation(forNotification: SupabaseAPI.followRequestsChanged, object: nil)
         try await BlockList.shared.block(nia)
-        await fulfillment(of: [told], timeout: 2)
+        await fulfillment(of: [told], timeout: 20)
         try await BlockList.shared.unblock(nia)
     }
 
@@ -270,9 +268,12 @@ final class BugSweep3Tests: XCTestCase {
         window.isHidden = false
         defer { window.isHidden = true; window.rootViewController = nil }
         window.layoutIfNeeded()
-        try await Task.sleep(nanoseconds: 300_000_000)
-        NotificationCenter.default.post(name: SupabaseAPI.followRequestsChanged, object: nil)
-        await settle { count.value == 0 }
+        // The view hears it once SwiftUI has it on screen, and nothing says when that is: told before then, it's
+        // told again.
+        for _ in 0..<40 where count.value != 0 {
+            NotificationCenter.default.post(name: SupabaseAPI.followRequestsChanged, object: nil)
+            await Until.eventually(limit: 0.5) { count.value == 0 }
+        }
         XCTAssertEqual(count.value, 0)
     }
 

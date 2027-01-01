@@ -60,7 +60,7 @@ final class QuietLogFormTests: XCTestCase {
             let pencil = try XCTUnwrap(ScreenElements.button("Type a name", in: elements), "the pencil: \(labels)")
             root.window?.makeKey()
             XCTAssertTrue(pencil.accessibilityActivate())
-            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            Until.spin { ScreenElements.labels(ScreenElements.elements(in: root)).contains("WV Holiday Bar Crawl") }
             let naming = ScreenElements.labels(ScreenElements.elements(in: root))
             XCTAssertTrue(naming.contains("WV Holiday Bar Crawl"), "a name chip: \(naming)")
         }
@@ -137,11 +137,11 @@ final class QuietLogFormTests: XCTestCase {
             let labels = ScreenElements.labels(elements)
             XCTAssertTrue(labels.contains("Who was there?"), "\(labels)")
             XCTAssertNotNil(ScreenElements.button("Search for someone", in: elements), "\(labels)")
-            for face in faces {
+            for (i, face) in faces.enumerated() {
                 let button = try XCTUnwrap(ScreenElements.button(face.label(added: false), in: elements), "\(labels)")
                 XCTAssertGreaterThanOrEqual(button.accessibilityFrame.height, 43.5)
                 XCTAssertTrue(button.accessibilityActivate())
-                RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+                Until.spin { box.flow.tagged.count + WhoPeople(person: box.flow.person, tagged: box.flow.tagged).pending.count > i }
             }
         }
         XCTAssertEqual(box.flow.tagged, [ava])
@@ -170,7 +170,9 @@ final class QuietLogFormTests: XCTestCase {
                 let button = try XCTUnwrap(ScreenElements.button(LogNightView.rankTitle, in: elements), "\(ScreenElements.labels(elements))")
                 // With no name, Rank is off until one is typed (#444), so it can't be tapped.
                 XCTAssertEqual(button.accessibilityActivate(), enabled)
-                RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+                if enabled { Until.spin { box.flow.phase == "rank" } }
+                // Off, nothing happens: time enough for it to have.
+                else { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
             }
         }
         try rank(enabled: false)

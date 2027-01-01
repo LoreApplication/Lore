@@ -146,6 +146,7 @@ final class DatePillTapTests: XCTestCase {
             box.flow.date = "2026-12-06"
             let (window, host) = hosted(box, size: size)
             defer { close(window) }
+            Until.spin { dateButton(in: host.view) != nil }
             let button = dateButton(in: host.view)
             XCTAssertNotNil(button, "\(size): no \"Another night\" button. Labels: \(accessibilityObjects(host.view).map(label(_:)).filter { !$0.isEmpty })")
             XCTAssertEqual(button?.accessibilityValue, "Dec 6, 2026", "\(size)")
@@ -166,12 +167,16 @@ final class DatePillTapTests: XCTestCase {
         let (window, host) = hosted(box)
         defer { close(window) }
 
+        Until.spin { dateButton(in: host.view) != nil }
         let button = try XCTUnwrap(dateButton(in: host.view), "no \"Another night\" button")
         XCTAssertTrue(button.accessibilityActivate(), "the pill didn't respond to a press")
-        RunLoop.main.run(until: Date().addingTimeInterval(1.0))
+        func all(_ v: UIView) -> [UIView] { [v] + v.subviews.flatMap(all) }
+        Until.spin {
+            guard let sheet = host.presentedViewController, !sheet.isBeingPresented else { return false }
+            return all(sheet.view).contains { $0 is UIDatePicker }
+        }
 
         let sheet = try XCTUnwrap(host.presentedViewController, "pressing the pill opened nothing")
-        func all(_ v: UIView) -> [UIView] { [v] + v.subviews.flatMap(all) }
         let picker = try XCTUnwrap(all(sheet.view).compactMap { $0 as? UIDatePicker }.first,
                                    "the sheet has no date picker")
         XCTAssertEqual(picker.datePickerMode, .date)
@@ -183,7 +188,7 @@ final class DatePillTapTests: XCTestCase {
         let picked = noon(daysAgo: 2)
         picker.date = picked
         picker.sendActions(for: .valueChanged)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        Until.spin { box.flow.date == isoString(picked) }
         XCTAssertEqual(box.flow.date, isoString(picked), "picking a day didn't change the night's date")
     }
 }

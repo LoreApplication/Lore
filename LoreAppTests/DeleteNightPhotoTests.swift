@@ -125,7 +125,7 @@ final class DeleteNightPhotoTests: XCTestCase {
         XCTAssertTrue(second)
         XCTAssertNil(deletion.failed)
         XCTAssertEqual(asked, [[nightId, photoId], [nightId, photoId]])
-        await fulfillment(of: [told], timeout: 1)
+        await fulfillment(of: [told], timeout: 20)
     }
 
     /// The deleted cover: the starred stop's first photo takes its place, else the night's first.

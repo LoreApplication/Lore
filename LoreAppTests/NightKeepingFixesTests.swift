@@ -113,7 +113,7 @@ final class NightKeepingFixesTests: XCTestCase {
         let s = try store(["2026-01-01", "2026-02-01", "2026-03-01"], limit: 2)
         await s.load()
         XCTAssertFalse(s.takeOut("n0", toFit: "new", day: "2026-12-01"), "one more has to go: the list stays up")
-        for _ in 0..<100 where HallOfFame.isMarked("n0", in: s.marks) { await Task.yield() }
+        await Until.eventually { !HallOfFame.isMarked("n0", in: s.marks) }
         XCTAssertEqual(Set(s.marks.map(\.nightId)), ["n1", "n2"])
         let went = expectation(description: "in")
         XCTAssertTrue(s.takeOut("n1", toFit: "new", day: "2026-12-01") { if $0 { went.fulfill() } })

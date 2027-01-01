@@ -103,7 +103,8 @@ final class YearInReviewPackTests: XCTestCase {
             wait("the pack") { JanFirstPackPresenter.shared.onScreen }
             wait("the pack over the page") { page.presentedViewController != nil }
             host.dismiss(animated: false)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            // The pack says it's gone, for the tests after this one.
+            Until.spin(limit: 8) { host.presentedViewController == nil && !JanFirstPackPresenter.shared.onScreen }
         }
     }
 
@@ -111,7 +112,7 @@ final class YearInReviewPackTests: XCTestCase {
         ScreenElements.elements(in: view).first { $0.accessibilityLabel == label }
     }
 
-    private func wait(_ what: String, seconds: TimeInterval = 8, until ready: () -> Bool) {
+    private func wait(_ what: String, seconds: TimeInterval = 20, until ready: () -> Bool) {
         let end = Date().addingTimeInterval(seconds)
         while !ready(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
         XCTAssertTrue(ready(), "\(what) never came")

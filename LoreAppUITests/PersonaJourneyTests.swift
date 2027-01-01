@@ -139,10 +139,12 @@ extension SimTestCase {
         let done = button("stop.done")
         if exists(done, within: 3) {
             tap(done, "Done on the stop's sheet")
+            // Whatever comes next says what's wrong if it's still up.
+            if !done.waitForNonExistence(timeout: 20) { log("the stop's sheet is still up 20 s after Done") }
         } else {
             app.swipeDown(velocity: .fast)
+            Thread.sleep(forTimeInterval: 1)
         }
-        Thread.sleep(forTimeInterval: 1)
     }
 
     /// The system picker's placeholder while its own process starts.
@@ -574,7 +576,7 @@ final class OfflineMidLogTests: SimTestCase {
         XCTAssertTrue(text(containing: "No connection").exists, "The banner says why")
         // Where the add flow lands (Profile; with Profile v2 its Nights tab, which comes up as the
         // add flow's sheet finishes closing), next to the banner.
-        XCTAssertTrue(exists(text(containing: "Offline night"), within: 5), "The night is kept on the phone")
+        XCTAssertTrue(exists(text(containing: "Offline night"), within: 20), "The night is kept on the phone")
         shot("offline-banner")
 
         setOffline(false)

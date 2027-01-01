@@ -96,7 +96,11 @@ final class EditNightDateFieldTests: XCTestCase {
             let waits = try XCTUnwrap(ScreenElements.button("Save changes", in: blank), "\(ScreenElements.labels(blank))")
             XCTAssertTrue(waits.accessibilityTraits.contains(.notEnabled))
             model.db = night
-            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            Until.spin {
+                let now = ScreenElements.elements(in: root)
+                return ScreenElements.button("Save changes", in: now)?.accessibilityTraits.contains(.notEnabled) == false
+                    && now.contains { $0.accessibilityValue == night.evenings[nightId]?.title }
+            }
             let filled = ScreenElements.elements(in: root)
             let saves = try XCTUnwrap(ScreenElements.button("Save changes", in: filled), "\(ScreenElements.labels(filled))")
             XCTAssertFalse(saves.accessibilityTraits.contains(.notEnabled))
@@ -123,11 +127,15 @@ final class EditNightDateFieldTests: XCTestCase {
         try Self.enableAccessibility()
         try withDatePicker { picker, root in
             let frame = UIAccessibility.convertToScreenCoordinates(picker.bounds, in: picker).insetBy(dx: -4, dy: -4)
-            let own = (picker.accessibilityLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let over = accessibilityObjects(root)
-                .filter { frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
-                .map { $0.label }
-            let names = (own.isEmpty ? [] : [own]) + over
+            func spoken() -> [String] {
+                let own = (picker.accessibilityLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let over = accessibilityObjects(root)
+                    .filter { frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+                    .map { $0.label }
+                return (own.isEmpty ? [] : [own]) + over
+            }
+            Until.spin { spoken().contains("When") }
+            let names = spoken()
             XCTAssertTrue(names.contains("When"), "VoiceOver names for the date field: \(names)")
         }
     }

@@ -52,14 +52,9 @@ final class AccountPrivacyRaceTests: XCTestCase {
         return model
     }
 
-    /// Lets the tasks the test started run until `done` is true (or about two seconds pass).
+    /// Lets the tasks the test started run until `done` is true (or it's time to give up).
     private func until(_ done: () -> Bool) async {
-        var tries = 0
-        while !done() && tries < 2000 {
-            tries += 1
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
-        let reached = done()
+        let reached = await Until.eventually(done)
         XCTAssertTrue(reached, "the held call was reached")
     }
 

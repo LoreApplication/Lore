@@ -164,12 +164,14 @@ final class NewYearsEveTests: XCTestCase {
             if calls.count == 1 { throw URLError(.notConnectedToInternet) }
             return rows
         })
-        try ScreenElements.read(view) { elements in
+        try ScreenElements.read(view, once: { ScreenElements.button("Try again", in: $0) != nil }) { elements in
             XCTAssertEqual(calls, ["night-1"])
             let labels = ScreenElements.labels(elements)
             XCTAssertTrue(labels.contains("Couldn't load the comparison. No connection."), "\(labels)")
             let button = try XCTUnwrap(ScreenElements.button("Try again", in: elements))
             XCTAssertTrue(button.accessibilityActivate())
+            Until.spin { calls.count > 1 }
+            // And no third.
             RunLoop.main.run(until: Date().addingTimeInterval(0.5))
             XCTAssertEqual(calls, ["night-1", "night-1"])
         }

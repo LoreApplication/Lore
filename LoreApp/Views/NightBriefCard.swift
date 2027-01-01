@@ -6,7 +6,7 @@ import LoreCore
 // feed and in your nights"). One card for both, fed by LoreCore's `NightBrief`:
 //
 //   the photo | the route on its map      side by side on the night's own sky
-//     (in the feed the photo has the whole width: `bigPhoto`)
+//     (in the feed the photo has the whole width, and the map its own strip under it: `bigPhoto`)
 //     everyone's stars (`NightStars`) over the top of the first, once someone reacted
 //   the name                    the score
 //   who, and when
@@ -37,7 +37,7 @@ struct NightBriefCard<Footer: View>: View {
     @Binding var pick: StarPick
     /// Your own night with no score: "Rank it" in the score's place.
     let rankIt: RankItOnCard.Offer?
-    /// The photo fills the card's width, with no map or second photo beside it.
+    /// The photo fills the card's width, with nothing beside it; the map is under it (`LaunchFlags.feedCardMap`).
     let bigPhoto: Bool
     let footer: () -> Footer
 
@@ -87,11 +87,24 @@ struct NightBriefCard<Footer: View>: View {
         }
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The map under the big photo, with its names. Nil with no photo or no place: nothing is under it.
+    private var strip: NightBriefMapNames? {
+        guard bigPhoto, LaunchFlags.feedCardMap, !night.photos.isEmpty, !night.pins.isEmpty else { return nil }
+        return NightBriefMapNames(night, measure: NightBriefNameLabel.measure(typeSize))
+    }
+
     private var content: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            NightBriefTiles(night: night, onPhotos: onPhotos, takesTurns: takesTurns, stars: stars, bigPhoto: bigPhoto, pick: $pick)
-            NightBriefWords(night: night, face: face, ownerRef: ownerRef, onOpen: onOpen, rankIt: rankIt)
-                .padding(.horizontal, CGFloat(NightSkyV4Layout.cardWordsInset - NightSkyV4Layout.cardPrintInset))
+        let strip = strip
+        // The words start this much further in than the tiles.
+        let inset = CGFloat(NightSkyV4Layout.cardWordsInset - NightSkyV4Layout.cardPrintInset)
+        return VStack(alignment: .leading, spacing: 0) {
+            NightBriefTiles(night: night, onPhotos: onPhotos, takesTurns: takesTurns, stars: stars, bigPhoto: bigPhoto,
+                            strip: strip, pick: $pick)
+            NightBriefWords(night: night, face: face, ownerRef: ownerRef, onOpen: onOpen, rankIt: rankIt, strip: strip,
+                            inset: inset)
+                .padding(.horizontal, inset)
                 .padding(.top, Theme.spaceMD)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -137,6 +150,8 @@ private struct NightBriefTiles: View {
     let takesTurns: Bool
     let stars: [NightReaction]
     let bigPhoto: Bool
+    /// The map under the big photo.
+    let strip: NightBriefMapNames?
     @Binding var pick: StarPick
 
     @ObservedObject private var stage = NightCardStage.shared
@@ -201,7 +216,10 @@ private struct NightBriefTiles: View {
         let tiles = night.tiles
         switch tiles.first {
         case .photo? where bigPhoto:
-            lead.frame(height: CGFloat(NightBriefLayout.bigPhotoHeight))
+            VStack(spacing: CGFloat(NightBriefLayout.gap)) {
+                lead.frame(height: CGFloat(NightBriefLayout.bigPhotoHeight))
+                if let strip { mapStrip(strip) }
+            }
         case .photo?:
             HStack(spacing: CGFloat(NightBriefLayout.gap)) {
                 lead
@@ -286,6 +304,19 @@ private struct NightBriefTiles: View {
         } else {
             map
         }
+    }
+
+    /// The route across the card, under the photo. VoiceOver reads the stops here, once.
+    private func mapStrip(_ strip: NightBriefMapNames) -> some View {
+        NightBriefMapView(pins: night.pins, area: night.area, line: line, names: strip)
+            .modifier(NightBriefTileShape())
+            .frame(height: CGFloat(NightBriefLayout.stripHeight))
+            .overlay {
+                Color.clear
+                    .allowsHitTesting(false)
+                    .accessibilityElement()
+                    .accessibilityLabel(night.routeSpoken ?? "")
+            }
     }
 
     private var map: some View {
@@ -401,12 +432,14 @@ struct NightBriefMapView: View {
     var line: Double = 1
     /// Kept clear of pins at the top.
     var head = NightBriefMap.margin
+    /// The feed's strip: the places' names, when they all fit.
+    var names: NightBriefMapNames? = nil
 
     /// The picture, and the ground it's of: never under another night's pins.
     @State private var map: (of: NightBriefMapImages.Wanted, image: UIImage)?
     @Environment(\.displayScale) private var displayScale
 
-    private var foot: Double { area == nil ? NightBriefMap.margin : NightBriefMap.foot }
+    private var foot: Double { area == nil && names == nil ? NightBriefMap.margin : NightBriefMap.foot }
 
     var body: some View {
         GeometryReader { geo in
@@ -414,6 +447,7 @@ struct NightBriefMapView: View {
             // One already made is there on the first frame, so a card scrolled back to never blinks.
             let picture = map.flatMap { $0.of == wanted ? $0.image : nil }
                 ?? wanted.flatMap { NightBriefMapImages.shared.ready($0) }
+            let labels = names?.labels(width: Double(geo.size.width), height: Double(geo.size.height)) ?? []
             ZStack {
                 if let picture {
                     Image(uiImage: picture).resizable()
@@ -421,9 +455,14 @@ struct NightBriefMapView: View {
                     Canvas { context, size in Self.drawGround(&context, size: size) }
                 }
                 NightBriefRoute(pins: pins, head: head, foot: foot, line: line)
+                ForEach(Array(labels.enumerated()), id: \.offset) { _, label in
+                    NightBriefNameLabel(name: label.name)
+                        .frame(width: CGFloat(label.width), height: CGFloat(label.height))
+                        .position(x: CGFloat(label.left + label.width / 2), y: CGFloat(label.top + label.height / 2))
+                }
             }
             // The map names its own streets, and Apple's mark sits at its foot.
-            .overlay(alignment: .bottomLeading) { if picture == nil { areaLabel } }
+            .overlay(alignment: .bottomLeading) { if picture == nil, labels.isEmpty { areaLabel } }
             .task(id: wanted) {
                 guard let wanted else { map = nil; return }
                 let image = await NightBriefMapImages.shared.image(wanted)
@@ -462,6 +501,61 @@ struct NightBriefMapView: View {
             lines.addLine(to: CGPoint(x: size.width, y: y - size.width * 0.28))
         }
         context.stroke(lines, with: .color(NightBriefInk.street), lineWidth: 1.5)
+    }
+}
+
+/// A place's name on the feed card's map, on a little of the map's own dark so streets never run through it.
+private struct NightBriefNameLabel: View {
+    let name: String
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private static let padding = CGSize(width: 5, height: 1)
+
+    private static func font(_ typeSize: DynamicTypeSize) -> UIFont {
+        .systemFont(ofSize: Theme.scaledSize(12, relativeTo: .caption1, at: typeSize), weight: .semibold)
+    }
+
+    /// Nil at the accessibility sizes: those names are only ever in the words, which grow with them.
+    static func measure(_ typeSize: DynamicTypeSize) -> ((String) -> (width: Double, height: Double))? {
+        guard !typeSize.isAccessibilitySize else { return nil }
+        let font = font(typeSize)
+        return { name in
+            let size = (name as NSString).size(withAttributes: [.font: font])
+            return (Double((size.width + 2 * padding.width).rounded(.up)) + 1,
+                    Double((size.height + 2 * padding.height).rounded(.up)))
+        }
+    }
+
+    var body: some View {
+        Text(name)
+            .font(Font(Self.font(typeSize)))
+            .foregroundColor(skyInk(NightSkyInk.title))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(NightBriefInk.map.opacity(0.78), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+    }
+}
+
+/// The route in words, which takes no room when the map above it names every place (`NightBriefMapNames`).
+/// A layout, so it is settled with the card's width and nothing moves after.
+private struct NightBriefRouteLine: Layout {
+    let strip: NightBriefMapNames?
+    /// How much further in than the map it is, each side.
+    let inset: CGFloat
+
+    private func isOnMap(_ width: CGFloat?) -> Bool {
+        guard let strip, let width else { return false }
+        return strip.labels(width: Double(width + 2 * inset)) != nil
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let line = subviews.first, !isOnMap(proposal.width) else { return .zero }
+        return line.sizeThatFits(proposal)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: proposal.width, height: nil))
     }
 }
 
@@ -562,8 +656,8 @@ final class NightBriefMapImages {
     private var made: [Wanted: UIImage] = [:]
     private var order: [Wanted] = []
     private var underWay: [Wanted: Task<UIImage?, Never>] = [:]
-    /// About 40 KB to 250 KB each.
-    static let limit = 80
+    /// About as much memory either way: the feed's strip is twice the size of the map beside a photo.
+    static let limit = LaunchFlags.feedCardMap ? 40 : 80
 
     func ready(_ wanted: Wanted) -> UIImage? { made[wanted] }
 
@@ -616,6 +710,9 @@ private struct NightBriefWords: View {
     let ownerRef: FriendRef?
     let onOpen: (() -> Void)?
     let rankIt: RankItOnCard.Offer?
+    /// The map over them, and how much further in than it they start.
+    let strip: NightBriefMapNames?
+    let inset: CGFloat
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var faceBase: CGFloat = 26
@@ -735,11 +832,16 @@ private struct NightBriefWords: View {
 
     @ViewBuilder private var route: some View {
         if let spoken = night.routeSpoken {
-            mono(FeedPostCard.routeText(night.stops.map(\.name), large: large))
-                .lineLimit(large ? nil : NightBriefLayout.routeLines)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(spoken)
-                .padding(.top, 6)
+            NightBriefRouteLine(strip: strip, inset: inset) {
+                mono(FeedPostCard.routeText(night.stops.map(\.name), large: large))
+                    .lineLimit(large ? nil : NightBriefLayout.routeLines)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(spoken)
+                    .padding(.top, 6)
+            }
+            .clipped()
+            // With a map over it, the map reads the stops out.
+            .accessibilityHidden(strip != nil)
         }
     }
 

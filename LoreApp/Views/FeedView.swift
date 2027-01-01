@@ -1717,8 +1717,8 @@ struct FeedPostCard: View {
         })
     }
 
-    /// The night page, abbreviated (`NightBriefCard`, Noah, Dec 23): the photo across it (beside
-    /// the route's map with `LaunchFlags.bigFeedPhotos` off) on the night's sky, the name and score, who and when, the stops. A tap opens the full
+    /// The night page, abbreviated (`NightBriefCard`, Noah, Dec 23): the photo across it, the route's map under it (beside
+    /// it with `LaunchFlags.bigFeedPhotos` off) on the night's sky, the name and score, who and when, the stops. A tap opens the full
     /// night (`OpenedFeedNight`), which grows out of the card; the photo count opens the photos.
     /// Under it the feed's own footer (`FeedNightFooter`). A night whose date isn't known has no
     /// sky, so no full page: its card has the photos and the footer.

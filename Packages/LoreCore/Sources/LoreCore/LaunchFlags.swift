@@ -132,4 +132,8 @@ public enum LaunchFlags {
     /// A feed card's photo fills the card's width (Noah, Dec 31 2026: "they're a bit small"). The map stays on
     /// the night's page, and leads the card of a night with no photo. Off would mean them side by side.
     public static let bigFeedPhotos = true
+
+    /// Under that photo, the route on its map, across the card (Noah, Jan 1 2027: "i want to show the map too and
+    /// not cover or shrink the photo"). Off would mean the photo alone. Nothing without `bigFeedPhotos`.
+    public static let feedCardMap = true
 }

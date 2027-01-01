@@ -745,6 +745,9 @@ final class LargestTextAccessibilityTests: SimTestCase {
         shot("log-largest-name")
         report += unlabeledButtons().map { "log: \($0)" }
 
+        nameNight("A night out")
+        XCTAssertEqual(field("night.name").value as? String, "A night out", "The typed night name is kept")
+
         _ = rankAndReveal()
         reveal(button("reveal.done"))
         shot("reveal-largest")

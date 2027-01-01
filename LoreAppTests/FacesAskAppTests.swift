@@ -226,7 +226,8 @@ final class FacesAskAppTests: XCTestCase {
     private func waitForTheLook(_ eyes: Eyes) {
         let giveUp = Date().addingTimeInterval(20)
         while eyes.looks == 0, Date() < giveUp { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        // The look has only started: its answer still has to come back to the main thread and redraw the page.
+        RunLoop.main.run(until: Date().addingTimeInterval(2))
     }
 
     private func labels(_ root: UIView) -> [String] { ScreenElements.labels(ScreenElements.elements(in: root)) }
@@ -324,7 +325,7 @@ final class FacesAskAppTests: XCTestCase {
 
     func testTheNightsPageAsksInTheSamePlace() throws {
         for faces in [true, false] {
-            let page = LogNightView(flow: .constant(FlowState()), auth: AuthModel(), onClose: {}, whoFaces: [], asksAboutFaces: faces)
+            let page = LogNightView(flow: .constant(FlowState()), auth: AuthModel(), onClose: {}, whoFaces: [], asksAboutFaces: faces, inSteps: false)
             try ScreenElements.read(XLLayoutProbe.flowPage(page)) { elements in
                 let labels = ScreenElements.labels(elements)
                 XCTAssertEqual(labels.contains(FacesAsk.title), faces, "\(labels)")
@@ -332,7 +333,7 @@ final class FacesAskAppTests: XCTestCase {
             }
         }
         // An Only me night has nobody on it, whatever its photos show.
-        let onlyMe = LogNightView(flow: .constant(FlowState()), auth: AuthModel(), onClose: {}, whoFaces: nil, asksAboutFaces: true)
+        let onlyMe = LogNightView(flow: .constant(FlowState()), auth: AuthModel(), onClose: {}, whoFaces: nil, asksAboutFaces: true, inSteps: false)
         try ScreenElements.read(XLLayoutProbe.flowPage(onlyMe)) { elements in
             XCTAssertFalse(ScreenElements.labels(elements).contains(FacesAsk.title))
         }

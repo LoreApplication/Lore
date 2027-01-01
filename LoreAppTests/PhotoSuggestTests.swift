@@ -155,7 +155,7 @@ final class PhotoSuggestTests: XCTestCase {
 
     private func screen(_ box: Box, _ from: NightDraftSources?) -> some View {
         XLLayoutProbe.flowPage(LogNightView(flow: Binding(get: { box.flow }, set: { box.flow = $0 }), auth: AuthModel(),
-                                            onClose: {}, photoSource: from, pastPlaces: past, animatesIn: false))
+                                            onClose: {}, photoSource: from, pastPlaces: past, animatesIn: false, inSteps: false))
     }
 
     private func night(_ stops: [StopDraft] = []) -> Box {
@@ -223,7 +223,7 @@ final class PhotoSuggestTests: XCTestCase {
         @ObservedObject var box: LiveBox
         let from: NightDraftSources
         var body: some View {
-            LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, photoSource: from, animatesIn: false)
+            LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, photoSource: from, animatesIn: false, inSteps: false)
         }
     }
 
@@ -394,7 +394,7 @@ final class PhotoSuggestTests: XCTestCase {
         let from: NightDraftSources
         let answers: NightDraftEditStore
         var body: some View {
-            LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, photoSource: from, answers: answers, animatesIn: false)
+            LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, photoSource: from, answers: answers, animatesIn: false, inSteps: false)
         }
     }
 
@@ -469,7 +469,7 @@ final class PhotoSuggestTests: XCTestCase {
         let makeDraft: (String) -> AutoDraftModel
         var body: some View {
             LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, photoSource: from, makeDraft: makeDraft,
-                         animatesIn: false)
+                         animatesIn: false, inSteps: false)
         }
     }
 
@@ -545,7 +545,7 @@ final class PhotoSuggestTests: XCTestCase {
                     Text("Ranking")
                 } else {
                     LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, photoSource: from, animatesIn: false,
-                                 memory: $memory)
+                                 memory: $memory, inSteps: false)
                 }
             }
         }

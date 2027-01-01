@@ -514,6 +514,7 @@ struct NightRecapView: View {
                                friends: friendsControl)
             }
         }
+        .holdsSwipeDown(deleting)
     }
 
     /// Loved / Fine / Meh until night scores unlock, as on the night's card in Nights.

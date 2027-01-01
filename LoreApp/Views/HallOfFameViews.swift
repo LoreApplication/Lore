@@ -968,6 +968,7 @@ struct FriendHallOfFameShelf: View {
         .fullScreenCover(item: $open) { item in
             FriendNightPage(nightId: item.value, loaded: model.post(nightId: item.value),
                             onChange: { model.update($0) })
+                .swipeDownClosesNight()
         }
     }
 }

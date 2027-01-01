@@ -696,6 +696,8 @@ struct AvatarPhotoViewer: View {
         .statusBarHidden(pull > 0)
         // VoiceOver's two-finger scrub closes it, as it does a sheet.
         .accessibilityAction(.escape) { dismiss() }
+        // It fades as it's pulled: to the profile under it, not to white.
+        .modifier(ClearBehind(on: LaunchFlags.swipeDownCloses))
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
             photoItem = nil

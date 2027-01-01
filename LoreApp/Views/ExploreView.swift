@@ -494,7 +494,7 @@ struct ExploreView: View {
             NightRecapView(eveningId: item.value, model: model,
                            isPresented: Binding(get: { recapId != nil }, set: { if !$0 { recapId = nil } }))
         }
-        .fullScreenCover(item: $friendNight) { FriendNightPage(nightId: $0.value) }
+        .fullScreenCover(item: $friendNight) { FriendNightPage(nightId: $0.value).swipeDownClosesNight() }
         .sheet(isPresented: $findingFriends) {
             PeopleSearchSheet(startWithContacts: ContactSync.permissionStatus().canRead)
         }

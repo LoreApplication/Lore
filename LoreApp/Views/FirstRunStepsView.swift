@@ -613,8 +613,7 @@ struct FirstRunStyleView: View {
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(String(shownName.prefix(1)).uppercased())
-                .font(Facelift.Fonts.name(font, size: 22, relativeTo: .title3))
+            FaceLetter(letter: String(shownName.prefix(1)).uppercased(), nameFont: font, size: 22)
                 .foregroundColor(.white)
                 .frame(width: 46, height: 46).background(Circle().fill(PermStyle.ink))
                 .overlay {

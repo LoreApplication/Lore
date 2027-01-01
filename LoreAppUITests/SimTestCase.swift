@@ -285,10 +285,16 @@ class SimTestCase: XCTestCase {
             }
             Thread.sleep(forTimeInterval: 0.6)
         }
+        // The last step's tap can use up the time by itself on a slow machine: where it led still counts
+        // (run 52447244939 was on the tabs when it failed).
+        if let ending, ending.exists { return }
+        if ending == nil, button("tab.feed").waitForExistence(timeout: 5), button("tab.feed").isHittable { return }
         // In the failure itself, as the job's log is often all there is to read.
         let onScreen = app.staticTexts.allElementsBoundByIndex.prefix(8).map(\.label).joined(separator: " | ")
+        // Asking a prompt that has closed for its buttons fails the test with that instead of this.
         let prompt = XCUIApplication(bundleIdentifier: "com.apple.ContactsUI.LimitedAccessPromptView")
-        let asked = prompt.buttons.allElementsBoundByIndex.prefix(6).map(\.label).joined(separator: " | ")
+        let asked = prompt.state == .notRunning ? "closed"
+            : prompt.buttons.allElementsBoundByIndex.prefix(6).map(\.label).joined(separator: " | ")
         XCTFail("First run never reached the tabs. On screen: \(onScreen). Contacts page: \(asked)")
     }
 

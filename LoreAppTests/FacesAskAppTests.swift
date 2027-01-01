@@ -307,6 +307,41 @@ final class FacesAskAppTests: XCTestCase {
         }
     }
 
+    // MARK: Badge checks belong to the flow that started them
+
+    private var badgeChecks: Int {
+        StubNetwork.requests.filter { $0.path == "/rest/v1/rpc/my_badge_progress" }.count
+    }
+
+    func testBadgeChecksStopWhenTheFlowClosesOrGoesAway() async throws {
+        for close in [true, false] {
+            let shown = Shown()
+            try onScreen(ranked(photos: [photo()]), savedModel(), finder(Eyes(), faces: 2), shown: shown) { root in
+                try tap("Done", in: root)
+                try tap("Back to the reveal", in: root)
+                if close { try tap("Done", in: root) }
+            }
+            if close { XCTAssertFalse(shown.presented) }
+            let before = badgeChecks
+            try await Task.sleep(nanoseconds: 2_500_000_000)
+            XCTAssertEqual(badgeChecks, before, "a closed flow doesn't ask for badges later (closed: \(close))")
+        }
+    }
+
+    func testRevealChecksForBadgesWhileOpen() throws {
+        let shown = Shown()
+        try onScreen(ranked(photos: [photo()]), savedModel(), finder(Eyes(), faces: 2), shown: shown) { root in
+            try tap("Done", in: root)
+            try tap("Back to the reveal", in: root)
+            let before = badgeChecks
+            let deadline = Date().addingTimeInterval(6)
+            while badgeChecks == before, Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            }
+            XCTAssertGreaterThan(badgeChecks, before, "the open reveal still checks for new badges")
+        }
+    }
+
     // MARK: What leaves the phone
 
     func testLookingSendsAndKeepsNothing() async {

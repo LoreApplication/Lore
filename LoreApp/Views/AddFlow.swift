@@ -2,6 +2,24 @@ import SwiftUI
 import MapKit
 import LoreCore
 
+/// Holds the flow's badge checks so leaving the flow can stop them.
+@MainActor
+private final class AddFlowBadgeTasks {
+    var initial: Task<Void, Never>?
+    var rewards: Task<Void, Never>?
+
+    func cancelRewards() {
+        rewards?.cancel()
+        rewards = nil
+    }
+
+    func cancel() {
+        initial?.cancel()
+        initial = nil
+        cancelRewards()
+    }
+}
+
 /// Logging a night: one page (its name, who was there, where you went), ranking, then one page
 /// (`RevealStepView`): where the night and each place came, Share this night and Done (Noah, Dec 29 2026).
 /// A night that opens straight on ranking (the morning's draft, a past night) never had the first page, so
@@ -92,6 +110,7 @@ struct AddFlowView: View {
     /// Badges before tonight, and the tiers earned tonight (on the page after ranking).
     @State private var badgesBefore: [BadgeProgress]? = nil
     @State private var rewards: [BadgeProgress] = []
+    @State private var badgeTasks = AddFlowBadgeTasks()
     /// The page after ranking has come in once, so it doesn't again on the way back to it.
     @State private var revealSeen = false
     /// "Who was there?" has been opened for this night, so Done doesn't open it.
@@ -347,7 +366,13 @@ struct AddFlowView: View {
             startRankingIfReady()
             pastPlaces = LogPastPlace.from(model.db)
             if badgesBefore == nil, SupabaseAPI.shared.userId != nil {
-                Task { @MainActor in badgesBefore = (try? await SupabaseAPI.shared.fetchMyBadgeProgress()) ?? [] }
+                badgeTasks.initial?.cancel()
+                badgeTasks.initial = Task { @MainActor in
+                    guard !Task.isCancelled, isPresented else { return }
+                    let rows = (try? await SupabaseAPI.shared.fetchMyBadgeProgress()) ?? []
+                    guard !Task.isCancelled, isPresented else { return }
+                    badgesBefore = rows
+                }
             }
         }
         .onChange(of: flow.phase) { _, _ in
@@ -357,6 +382,10 @@ struct AddFlowView: View {
             if flow.phase == "rank" && rankSession == nil { model.loadLibraryForRanking() }
         }
         .onChange(of: model.rankGate) { _, _ in startRankingIfReady() }
+        .onChange(of: isPresented) { _, presented in
+            if !presented { badgeTasks.cancel() }
+        }
+        .onDisappear { badgeTasks.cancel() }
         .looksForFaces(facesAsk, in: flow.stops.flatMap(\.photos) + flow.photos, offered: asksWhoWasThere,
                        onNight: onNightCount)
     }
@@ -413,6 +442,7 @@ struct AddFlowView: View {
         if pagePicks.date != date {
             let before = WhoPeople(person: flow.person, tagged: tagged)
             var people = before
+            planPicks.takeBack(pagePicks.ids.filter { id in tagged.contains { $0.id == id } })
             pagePicks.ids.forEach { people.untag(id: $0) }
             draft.peopleFilledIn(people, before: before)
             tagged = people.tagged
@@ -611,13 +641,19 @@ struct AddFlowView: View {
     /// The tiers that went up tonight. The night has only just been saved, so the server is asked again
     /// if it doesn't know yet.
     private func loadRewards() {
-        guard rewards.isEmpty, SupabaseAPI.shared.userId != nil else { return }
-        Task { @MainActor in
+        guard isPresented, rewards.isEmpty, SupabaseAPI.shared.userId != nil else { return }
+        badgeTasks.cancelRewards()
+        badgeTasks.rewards = Task { @MainActor in
             for wait in [2.0, 4.0] {
-                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
-                guard flow.phase == "reveal", rewards.isEmpty else { return }
+                do {
+                    try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled, isPresented, flow.phase == "reveal", rewards.isEmpty else { return }
                 guard let before = badgesBefore,
                       let after = try? await SupabaseAPI.shared.fetchMyBadgeProgress() else { continue }
+                guard !Task.isCancelled, isPresented else { return }
                 rewards = LogEnd.rewards(before: before, after: after)
             }
         }
@@ -1638,17 +1674,19 @@ struct LogNightView: View {
     private func rank() {
         // A night name is one line: no newline is ever saved (see `singleLineText`).
         flow.title = NightName.saved(flow.title)
-        // Nobody is on an Only me night: "Who was there?" isn't on its page.
-        if flow.onlyMe {
-            held.wrappedValue.keepPeople(of: flow)
-            flow.person = ""
-            flow.tagged = []
-        }
         // A name you typed is what you'll know the night by when you compare it with others.
         guard NightName.isNamed(flow.title) else {
             naming = true
             nameFocused = true
             return
+        }
+        // Nobody is on an Only me night: "Who was there?" isn't on its page. Only now: still on the page,
+        // turning Only me off again brings back who you added.
+        if flow.onlyMe {
+            // Kept, so they're back on the way out of ranking (Noah, 8ad7f8140).
+            held.wrappedValue.keepPeople(of: flow)
+            flow.person = ""
+            flow.tagged = []
         }
         held.wrappedValue.skyHeight = inSteps && showsSky ? skyHeight : 0
         flow.phase = "rank"

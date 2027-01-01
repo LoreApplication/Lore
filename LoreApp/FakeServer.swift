@@ -35,6 +35,9 @@ import LoreCore
 ///
 /// `-LoreFakeFriendsNewYearsEve YES`, with `-LoreNewYearsNow` on January 1: Maya's newest night, with the
 /// signed-in account on it, is New Year's Eve.
+///
+/// `-LoreFakeBusyTouch 0.06`: the main thread is busy for that many seconds each time a finger lands, as
+/// on a slow or loaded phone (`FakeBusyTouch`).
 enum FakeServer {
     /// The launch argument (`-LoreFakeServer <scenario>`) and its UserDefaults key.
     static let argumentKey = "LoreFakeServer"
@@ -176,6 +179,8 @@ enum FakeServer {
             FakeHangWatchdog.start(outputDirectory: watchdogDir)
         }
         print("[FakeServer] on: scenario \(scenario), base \(baseURL)")
+        let busy = defaults.double(forKey: FakeBusyTouch.argumentKey)
+        if busy > 0 { FakeBusyTouch.start(seconds: busy) }
     }
 
     /// Appends one line to a file in `LORE_SIM_OUT`, when set.
@@ -2002,6 +2007,40 @@ struct FakeQuery {
             if let cast = name.range(of: "::") { name = String(name[..<cast.lowerBound]) }
             return .column(name, alias: alias)
         }
+    }
+}
+
+// MARK: - A busy phone
+
+/// Fake mode only, with `-LoreFakeBusyTouch <seconds>`: holds up the main thread just as each touch
+/// lands, so the finger is off again before the app gets on with it. iOS's switch lost those taps
+/// (`SwitchTakesQuickTaps`). It only watches: it never takes a touch from the app.
+final class FakeBusyTouch: UIGestureRecognizer {
+    static let argumentKey = "LoreFakeBusyTouch"
+    private let seconds: TimeInterval
+
+    init(seconds: TimeInterval) {
+        self.seconds = seconds
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesEnded = false
+    }
+
+    /// On every window as it comes up.
+    static func start(seconds: TimeInterval) {
+        NotificationCenter.default.addObserver(forName: UIWindow.didBecomeVisibleNotification, object: nil,
+                                               queue: .main) { note in
+            guard let window = note.object as? UIWindow else { return }
+            MainActor.assumeIsolated {
+                guard !(window.gestureRecognizers ?? []).contains(where: { $0 is FakeBusyTouch }) else { return }
+                window.addGestureRecognizer(FakeBusyTouch(seconds: seconds))
+            }
+        }
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        Thread.sleep(forTimeInterval: seconds)
+        state = .failed
     }
 }
 

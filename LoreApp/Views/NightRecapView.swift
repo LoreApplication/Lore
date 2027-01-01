@@ -213,9 +213,17 @@ struct NightRecapView: View {
     /// What the page shows: yours, then the others', which wait until yours have been asked for, so
     /// one of theirs never leads the page and then moves.
     private var shownPhotos: [String] {
-        let own = photoURLs
+        let own = Self.withLanded(photoURLs, landed: sourceId.flatMap { myPhotos.landed[$0.lowercased()] } ?? [])
         guard photosTried || !own.isEmpty else { return own }
         return own + othersPhotos.filter { !own.contains($0) }
+    }
+
+    /// Yours, with the ones that just made it onto the friend's night: each used to leave the page until all
+    /// of them were up.
+    static func withLanded(_ own: [String], landed: [String]) -> [String] {
+        func place(_ link: String) -> String { StorageObjectRef.path(link, bucket: "night-photos")?.lowercased() ?? link }
+        let known = Set(own.map(place))
+        return own + landed.filter { !known.contains(place($0)) }
     }
 
     /// The friend's night this is your copy of.

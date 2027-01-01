@@ -709,9 +709,7 @@ struct FaceliftTileAvatar: View {
     var body: some View {
         ZStack {
             Circle().fill(Facelift.Colors.ink.opacity(0.88))
-            Text(initial)
-                .font(nameFont.map { Facelift.Fonts.name($0, size: 22, relativeTo: .title3) }
-                      ?? Facelift.Fonts.serif(22, relativeTo: .title3))
+            FaceLetter(letter: initial, nameFont: nameFont, size: 22)
                 .foregroundColor(Color(red: 0xFF / 255, green: 0xF3 / 255, blue: 0xEC / 255))
             if let photoURL, let url = URL(string: photoURL) {
                 CachedImage(url: url, tile: 46) { phase in

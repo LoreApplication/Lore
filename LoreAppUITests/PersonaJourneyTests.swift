@@ -51,6 +51,7 @@ extension SimTestCase {
     /// permission needed: Lore uses the out-of-process picker).
     func addPhotos(toStop index: Int, count: Int) {
         // Log a night v2: a stop's photos are in its sheet (tap its row).
+        goToNightStep(.places)
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Stop \(index + 1):")).firstMatch
         tap(wait(row, "stop \(index + 1)'s row"), "stop \(index + 1)")
         let tiles = app.buttons.matching(NSPredicate(format: "identifier == %@", "photos.add"))
@@ -324,8 +325,7 @@ final class NewUserFirstNightTests: SimTestCase {
         wait(button("log.addAStop"), "the page to add a night")
         wait(text(containing: "Which night comes to mind?"), "a first night can be any night")
         addStop("Taco Spot")
-        type("First night out", into: field("night.name"))
-        dismissKeyboard()
+        nameNight("First night out")
         addStop("Corner Bar")
         shot(credited ? "first-night-filled-from-link" : "first-night-filled")
 
@@ -436,8 +436,7 @@ final class MultiStopNightTests: SimTestCase {
         shot("four-stops")
         addPhotos(toStop: 0, count: 2)
         addPhotos(toStop: 1, count: 1)
-        type("Four stop Friday", into: field("night.name"))
-        dismissKeyboard()
+        nameNight("Four stop Friday")
         shot("photos-added")
 
         openWhoSearch()
@@ -469,17 +468,21 @@ final class UnfinishedNightTests: SimTestCase {
         waitForFeed()
         openNewNight()
         addStop("Corner Bar")
-        type("Half a night", into: field("night.name"))
-        dismissKeyboard()
+        nameNight("Half a night")
 
+        goToNightStep(.places)
         tap(button("Close"), "Close")
         wait(button("Finish later"), "Finish later")
         shot("finish-later")
         tap(button("Finish later"), "Finish later")
         waitForFeed()
-        openNewNight()
+        // Nobody was picked, so it opens on "Who was there?".
+        tap(button("tab.add"), "Add a night")
         wait(text(containing: "Picked up where you left off"), "the night, picked up again")
+        XCTAssertTrue(button("who.search").exists, "its first question with no answer")
+        goToNightStep(.name)
         XCTAssertEqual(field("night.name").value as? String, "Half a night")
+        goToNightStep(.places)
         XCTAssertTrue(text(containing: "Corner Bar").exists, "the stop is still on it")
         shot("picked-up")
     }
@@ -561,8 +564,7 @@ final class OfflineMidLogTests: SimTestCase {
         waitForFeed()
         openNewNight()
         addStop("Wine Bar")
-        type("Offline night", into: field("night.name"))
-        dismissKeyboard()
+        nameNight("Offline night")
         setOffline(true)
         addStop("Slice Shop")
         shot("logging-offline")
@@ -629,8 +631,7 @@ final class OfflineOpenTests: SimTestCase {
 
         openNewNight()
         addStop("Wine Bar")
-        type("Ranked offline", into: field("night.name"))
-        dismissKeyboard()
+        nameNight("Ranked offline")
         _ = rankAndReveal()
         closeReveal()
         XCTAssertTrue(exists(text(containing: "Ranked offline"), within: 10), "The night is in your nights")
@@ -688,8 +689,7 @@ final class PermissionsDeniedTests: SimTestCase {
 
         openNewNight()
         addStop("Taco Spot")
-        type("Denied night", into: field("night.name"))
-        dismissKeyboard()
+        nameNight("Denied night")
         addPhotos(toStop: 0, count: 1)
         _ = rankAndReveal()
         closeReveal()
@@ -728,16 +728,21 @@ final class LargestTextAccessibilityTests: SimTestCase {
 
         openNewNight()
         XCTAssertTrue(button("Close").exists, "New night out's X is labelled Close")
-        XCTAssertTrue(button("Another night").exists, "The calendar can be opened")
+        report += unlabeledButtons().map { "log: \($0)" }
+        tap(button("log.night"), "the night's date")
+        wait(button("Another night"), "The calendar can be opened")
         // Log a night v2 (#366): the stop search is in "Add a place"'s sheet.
         tap(wait(button("log.addAStop"), "Add a place"), "Add a place")
         let search = field("log.stopSearch")
         XCTAssertEqual(search.label, "Search a place")
         addStop("Taco Spot")
-        // The Rank bar steps aside while the keyboard is up.
-        dismissKeyboard()
-        reveal(button("Rank it"))
         shot("log-largest")
+        goToNightStep(.people)
+        shot("log-largest-who")
+        report += unlabeledButtons().map { "log who: \($0)" }
+        goToNightStep(.name)
+        reveal(button("Rank it"))
+        shot("log-largest-name")
         report += unlabeledButtons().map { "log: \($0)" }
 
         _ = rankAndReveal()
@@ -760,18 +765,13 @@ final class BackOutOfRankingTests: SimTestCase {
         waitForFeed()
         openNewNight()
         addStop("Corner Bar")
-        type("Not ready yet", into: field("night.name"))
-        dismissKeyboard()
-        reveal(button("Rank it"))
-        // Off while the stop's place is looked up.
-        let deadline = Date().addingTimeInterval(20)
-        while !button("Rank it").isEnabled && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
-        tapWhenSettled(button("Rank it"), "Rank it")
+        nameNight("Not ready yet")
+        tapRankIt()
         wait(button("rank.bucket.loved"), "the first question")
         shot("first-question")
         tap(button("Back"), "Back")
-        wait(button("log.addAStop"), "the night's page")
-        XCTAssertEqual(field("night.name").value as? String, "Not ready yet")
+        XCTAssertEqual(field("night.name").value as? String, "Not ready yet", "back on the screen it left from")
+        goToNightStep(.places)
         XCTAssertTrue(text(containing: "Corner Bar").exists, "the stop is still on it")
         addStop("Jazz Cellar")
         _ = rankAndReveal()

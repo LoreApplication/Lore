@@ -64,6 +64,8 @@ final class NightAsksModel: ObservableObject {
     /// After Add: "Jules is on WV Holiday Bar Crawl." Nothing after Ignore.
     @Published private(set) var note: String?
     @Published private(set) var failure: String?
+    /// Answered here. A list asked for before the answer landed still has them.
+    private var answered: Set<String> = []
     private let service: NightAskService
     private let now: () -> Date
 
@@ -78,7 +80,8 @@ final class NightAsksModel: ObservableObject {
     func load(blockedIds: Set<String> = SupabaseAPI.shared.blockedIds) async {
         guard let fresh = try? await service.myAsks() else { return }
         let now = now()
-        arriveCalmly { asks = NightAskRules.inbox(fresh, now: now, blockedIds: blockedIds) }
+        let open = fresh.filter { !answered.contains($0.id) }
+        arriveCalmly { asks = NightAskRules.inbox(open, now: now, blockedIds: blockedIds) }
     }
 
     func answer(_ ask: NightAsk, add: Bool) async {
@@ -88,6 +91,7 @@ final class NightAsksModel: ObservableObject {
         note = nil
         do {
             let result = try await service.answer(id: ask.id, add: add)
+            answered.insert(ask.id)
             asks.removeAll { $0.id == ask.id }
             if add, result == .added { note = NightAskRules.addedLine(ask) }
         } catch {

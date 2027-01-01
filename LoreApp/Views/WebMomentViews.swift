@@ -178,6 +178,8 @@ final class WebTierStore: ObservableObject {
     private let fetchSeen: () async -> Int?
     private let saveSeen: (Int) async -> Bool
     private var loadedFor: String?
+    /// A higher phone copy on its way up. Nothing waits for it.
+    private(set) var sending: Task<Void, Never>?
 
     init(defaults: UserDefaults = .standard,
          fetchThresholds: @escaping () async -> WebTierThresholds = { await SupabaseAPI.shared.fetchWebTierThresholds() },
@@ -214,7 +216,11 @@ final class WebTierStore: ObservableObject {
         seen = WebTierMark.merged(local: WebTierMark.merged(local: localSeen(userId), server: server), server: seen)
         if let now = seen {
             defaults.set(now, forKey: Self.seenKey(userId))
-            if now != server { _ = await saveSeen(now) }
+            // Not waited for: a save on dead Wi-Fi can take a minute (`ReadLimits`).
+            if now != server {
+                let save = saveSeen
+                sending = Task { _ = await save(now) }
+            }
         }
     }
 

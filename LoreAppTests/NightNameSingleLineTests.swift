@@ -59,8 +59,17 @@ final class NightNameRequestBodyTests: XCTestCase {
 
     private let night = "22222222-2222-4222-8222-222222222222"
 
+    /// A write goes out only for a signed-in account.
+    private var session: TestSession!
+
+    override func setUp() {
+        super.setUp()
+        session = .signedIn("11111111-1111-4111-8111-111111111111")
+    }
+
     override func tearDown() {
         StubNetwork.stop()
+        session.end()
         super.tearDown()
     }
 

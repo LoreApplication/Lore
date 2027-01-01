@@ -20,10 +20,11 @@ extension SupabaseAPI {
     enum ReportOutcome { case stored, rejected, retryLater }
 
     /// Inserts one row into `app_errors` as the logged-in user. Only
-    /// `ErrorReporter` calls this. It does not go through `call` or `send`,
-    /// so a report that fails to send is never itself reported.
+    /// `ErrorReporter` calls this. It goes through `send` for the session's
+    /// renewal (a token about to run out, or a 401), with `reportsFailures`
+    /// off, so a report that fails to send is never itself reported.
     func postErrorReport(_ row: [String: Any]) async -> ReportOutcome {
-        guard let token = accessToken else { return .retryLater }
+        guard isLoggedIn else { return .retryLater }
         guard JSONSerialization.isValidJSONObject(row),
               let body = try? JSONSerialization.data(withJSONObject: row) else { return .rejected }
         var rq = URLRequest(url: makeURL("/rest/v1/app_errors"))
@@ -31,16 +32,17 @@ extension SupabaseAPI {
         rq.timeoutInterval = 20
         rq.setValue(anon, forHTTPHeaderField: "apikey")
         rq.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        rq.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         // The app may insert but not read this table, so ask for nothing back.
         rq.setValue("return=minimal", forHTTPHeaderField: "Prefer")
         rq.httpBody = body
-        guard let (_, resp) = try? await URLSession.shared.data(for: rq),
-              let http = resp as? HTTPURLResponse else { return .retryLater }
+        let sent = try? await Self.$reportsFailures.withValue(false) {
+            try await send(rq, label: "POST /rest/v1/app_errors", asSession: true)
+        }
+        guard let (_, resp) = sent, let http = resp as? HTTPURLResponse else { return .retryLater }
         switch http.statusCode {
         case 200..<300: return .stored
         case 409: return .stored                         // this id is already there from an earlier try
-        case 401, 403, 404, 408, 429: return .retryLater // expired session, table or grant not there yet, slow down
+        case 401, 403, 404, 408, 429: return .retryLater // session not renewed, table or grant not there yet, slow down
         case 400..<500: return .rejected                 // the row itself is the problem; trying again can't help
         default: return .retryLater                      // server trouble
         }

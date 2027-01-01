@@ -39,6 +39,8 @@ final class OwnPeopleModel: ObservableObject {
     private let hidden: () -> Set<String>
     /// The last people loaded, so an unhide in Settings shows without asking the server again.
     private var lastPeople: OwnPeople?
+    /// `lastPeople` came from `own_people`, so it has the people not on Lore. Your circle doesn't.
+    private var hasEveryone = false
     /// `hidden` as of the last load or change. Someone you hid but still follow stays out of the
     /// follows too.
     private var hiddenNow: Set<String> = []
@@ -86,12 +88,25 @@ final class OwnPeopleModel: ObservableObject {
         }
     }
 
+    /// Loads, with `other` (the web's tiers) at the same time: your people show as soon as they're in.
+    func load(beside other: @escaping @MainActor @Sendable () async -> Void) async {
+        async let rest: Void = other()
+        await load()
+        await rest
+    }
+
     /// Loads, or loads again (your Profile reloads each time you come back to it).
     func load() async {
         guard !isFixture else { return }
+        async let asked = followsNow()
         let people: OwnPeople
         if let own = try? await fetchOwn() {
             people = own
+            hasEveryone = true
+        } else if hasEveryone, let lastPeople {
+            // One failed read: your circle has nobody who isn't on Lore, so they and their Invite
+            // would go. Without anyone blocked since.
+            people = lastPeople.normalized(me: userId, excluded: { SupabaseAPI.shared.isBlocked($0) })
         } else {
             // `own_people` isn't on the server yet, or failed: your circle's Lore users.
             do {
@@ -105,7 +120,7 @@ final class OwnPeopleModel: ObservableObject {
         }
         // Who you follow: they show up even before you log a night with them. A failed request keeps
         // the ones that had loaded.
-        let followed = (try? await fetchFollows()) ?? follows
+        let followed = await asked ?? follows
         guard !Task.isCancelled else { return }
         lastPeople = people
         hiddenNow = hidden()
@@ -113,6 +128,9 @@ final class OwnPeopleModel: ObservableObject {
         follows = followed
         loaded = true
     }
+
+    /// Nil when it couldn't be read.
+    private func followsNow() async -> [OwnLorePerson]? { try? await fetchFollows() }
 
     /// Your circle as `own_people` would put it: Lore users only.
     nonisolated static func fromCircle(_ circle: CirclePayload) -> OwnPeople {

@@ -149,7 +149,21 @@ final class FacesAskAppTests: XCTestCase {
 
     // MARK: In the log flow
 
-    private final class Shown: ObservableObject { @Published var presented = true; @Published var logged = false }
+    private final class Shown: ObservableObject {
+        @Published var presented = true
+        @Published var logged = false
+        /// False takes the flow off the screen, as its parent does when the sheet goes.
+        @Published var mounted = true
+        /// For the flow's `isPresented` to hold on to (see `FlowLife`).
+        var life: FlowLife?
+    }
+    /// Fulfils `over` once nothing holds it. The flow's `isPresented` does, so the screen holds it while the flow is on
+    /// it, and so does every task of the flow's that can still look at that: after `over`, none is left to ask.
+    private final class FlowLife {
+        private let over: XCTestExpectation
+        init(_ over: XCTestExpectation) { self.over = over }
+        deinit { over.fulfill() }
+    }
     private struct Flow: View {
         @ObservedObject var shown: Shown
         let model: AppModel
@@ -157,8 +171,13 @@ final class FacesAskAppTests: XCTestCase {
         let store: LogDraftStore
         let finder: NightFaceFinder
         var body: some View {
-            AddFlowView(model: model, auth: AuthModel(), isPresented: $shown.presented, didLogNight: $shown.logged,
-                        prefill: prefill, draftStore: store, faceFinder: finder)
+            if shown.mounted {
+                let life = shown.life
+                let presented = Binding(get: { [shown] in _ = life; return shown.presented },
+                                        set: { [shown] in _ = life; shown.presented = $0 })
+                AddFlowView(model: model, auth: AuthModel(), isPresented: presented, didLogNight: $shown.logged,
+                            prefill: prefill, draftStore: store, faceFinder: finder)
+            }
         }
     }
 
@@ -206,7 +225,8 @@ final class FacesAskAppTests: XCTestCase {
     private func waitForTheLook(_ eyes: Eyes) {
         let giveUp = Date().addingTimeInterval(20)
         while eyes.looks == 0, Date() < giveUp { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        // The look has only started: its answer still has to come back to the main thread and redraw the page.
+        RunLoop.main.run(until: Date().addingTimeInterval(2))
     }
 
     private func labels(_ root: UIView) -> [String] { ScreenElements.labels(ScreenElements.elements(in: root)) }
@@ -277,7 +297,7 @@ final class FacesAskAppTests: XCTestCase {
 
     func testTheNightsPageAsksInTheSamePlace() throws {
         for faces in [true, false] {
-            let page = LogNightView(flow: .constant(FlowState()), auth: AuthModel(), onClose: {}, whoFaces: [], asksAboutFaces: faces)
+            let page = LogNightView(flow: .constant(FlowState()), auth: AuthModel(), onClose: {}, whoFaces: [], asksAboutFaces: faces, inSteps: false)
             try ScreenElements.read(XLLayoutProbe.flowPage(page)) { elements in
                 let labels = ScreenElements.labels(elements)
                 XCTAssertEqual(labels.contains(FacesAsk.title), faces, "\(labels)")
@@ -285,7 +305,7 @@ final class FacesAskAppTests: XCTestCase {
             }
         }
         // An Only me night has nobody on it, whatever its photos show.
-        let onlyMe = LogNightView(flow: .constant(FlowState()), auth: AuthModel(), onClose: {}, whoFaces: nil, asksAboutFaces: true)
+        let onlyMe = LogNightView(flow: .constant(FlowState()), auth: AuthModel(), onClose: {}, whoFaces: nil, asksAboutFaces: true, inSteps: false)
         try ScreenElements.read(XLLayoutProbe.flowPage(onlyMe)) { elements in
             XCTAssertFalse(ScreenElements.labels(elements).contains(FacesAsk.title))
         }
@@ -312,18 +332,78 @@ final class FacesAskAppTests: XCTestCase {
         StubNetwork.requests.filter { $0.path == "/rest/v1/rpc/my_badge_progress" }.count
     }
 
-    func testBadgeChecksStopWhenTheFlowClosesOrGoesAway() async throws {
+    /// Gives the screen and the flow's tasks their turns on the main run loop until `ready`. Nothing is decided by how
+    /// long that takes: the limit is only when to give up.
+    private func runUntil(_ what: String, _ ready: () -> Bool) throws {
+        let giveUp = Date().addingTimeInterval(30)
+        while !ready() {
+            _ = try XCTUnwrap(Date() < giveUp ? true : nil, "never got to \(what)")
+            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02))
+        }
+    }
+
+    private func button(_ label: String, in root: UIView) -> NSObject? {
+        ScreenElements.button(label, in: ScreenElements.elements(in: root))
+    }
+
+    /// As soon as `label` is there, with nothing waited for afterwards (unlike `tap`).
+    private func press(_ label: String, in root: UIView) throws {
+        try runUntil("the \(label) button") { button(label, in: root) != nil }
+        XCTAssertTrue(try XCTUnwrap(button(label, in: root)).accessibilityActivate())
+    }
+
+    /// Not an `async` test: from inside one, running the run loop can't start the flow's main actor tasks, so they all
+    /// waited until the screen was gone, and one could ask before the flow had been told it went.
+    func testBadgeChecksStopWhenTheFlowClosesOrGoesAway() throws {
         for close in [true, false] {
-            let shown = Shown()
-            try onScreen(ranked(photos: [photo()]), savedModel(), finder(Eyes(), faces: 2), shown: shown) { root in
-                try tap("Done", in: root)
-                try tap("Back to the reveal", in: root)
-                if close { try tap("Done", in: root) }
+            // Leaving with tonight's first check still to come, and with it made and the second still to come.
+            for checkedTonight in [false, true] {
+                try leaveTheReveal(close: close, checkedTonight: checkedTonight)
             }
-            if close { XCTAssertFalse(shown.presented) }
-            let before = badgeChecks
-            try await Task.sleep(nanoseconds: 2_500_000_000)
-            XCTAssertEqual(badgeChecks, before, "a closed flow doesn't ask for badges later (closed: \(close))")
+        }
+    }
+
+    private func leaveTheReveal(close: Bool, checkedTonight: Bool) throws {
+        let how = "closed: \(close), after tonight's first check: \(checkedTonight)"
+        let opening = XCTestExpectation(description: "asked as it opened (\(how))")
+        opening.assertForOverFulfill = false
+        // The one as it opened, and tonight's.
+        let tonight = XCTestExpectation(description: "asked for tonight's badges (\(how))")
+        tonight.expectedFulfillmentCount = 2
+        tonight.assertForOverFulfill = false
+        StubNetwork.start { request in
+            if request.url?.path == "/rest/v1/rpc/my_badge_progress" {
+                opening.fulfill()
+                tonight.fulfill()
+            }
+            return (200, "[]")
+        }
+        let over = XCTestExpectation(description: "nothing of the flow's is left running (\(how))")
+        let shown = Shown()
+        shown.life = FlowLife(over)
+        let uid = "77777777-7777-4777-8777-777777777777"
+        let flow = Flow(shown: shown, model: savedModel(), prefill: ranked(photos: [photo()]),
+                        store: LogDraftStore(folder: folder, ownerId: { uid }), finder: finder(Eyes(), faces: 2))
+        try ScreenElements.onScreen(flow) { root in
+            wait(for: [opening], timeout: 30)
+            root.window?.makeKey()
+            try press("Done", in: root)
+            try press("Back to the reveal", in: root)
+            // Coming back to the reveal is what starts tonight's checks.
+            try runUntil("the reveal again") {
+                button("Back to the reveal", in: root) == nil && button("Done", in: root) != nil
+            }
+            if checkedTonight { wait(for: [tonight], timeout: 30) }
+            if close {
+                try press("Done", in: root)
+                XCTAssertFalse(shown.presented, how)
+            }
+            let asked = badgeChecks
+            shown.life = nil
+            shown.mounted = false
+            // A check that was left running would ask first, and only then let go.
+            wait(for: [over], timeout: 30)
+            XCTAssertEqual(badgeChecks, asked, "no badge request after leaving (\(how))")
         }
     }
 

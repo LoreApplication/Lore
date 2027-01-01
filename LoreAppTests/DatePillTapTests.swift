@@ -108,7 +108,7 @@ final class DatePillTapTests: XCTestCase {
 
     /// The logging screen in a phone-sized key window, with `box.flow` as its state.
     private func hosted(_ box: Box, size: DynamicTypeSize = .large) -> (UIWindow, UIViewController) {
-        let view = XLLayoutProbe.flowPage(LogNightView(flow: flowBinding(box), auth: AuthModel(), onClose: {}))
+        let view = XLLayoutProbe.flowPage(LogNightView(flow: flowBinding(box), auth: AuthModel(), onClose: {}, inSteps: false))
             .environment(\.dynamicTypeSize, size)
         let host = UIHostingController(rootView: AnyView(view))
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first

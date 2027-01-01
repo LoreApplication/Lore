@@ -40,7 +40,9 @@ extension SupabaseAPI {
 
     /// Maps each stored night-photo value (a path, or an older row's full URL) to a signed URL.
     /// When the sign call fails, a link signed earlier that still works is used; anything else
-    /// that can't be signed falls back to its public URL. Two kinds get no entry at all, and
+    /// that can't be signed gets its `StorageObjectRef.unsignedURL`, never a public link: the photo
+    /// shows from this phone if it is kept here, and as its placeholder if not. Two kinds
+    /// get no entry at all, and
     /// callers drop them: a value that isn't in our own night-photos bucket (another host, an odd
     /// path), and a photo Storage answered it won't sign (gone, or not this person's to see).
     func resolveNightPhotoURLs(_ stored: [String]) async -> [String: String] {
@@ -82,7 +84,7 @@ extension SupabaseAPI {
 
     /// A night photo or card on screen didn't load from `url`. If it is one of our signed links,
     /// it is dropped from the cache, so the next load signs that photo again instead of handing
-    /// the same dead link back. True when `url` is a night photo or card link (signed or public)
+    /// the same dead link back. True when `url` is a night photo or card link (signed or not)
     /// that signing again could fix.
     @discardableResult
     func signedImageFailed(_ url: String) -> Bool {
@@ -126,7 +128,7 @@ extension SupabaseAPI {
                                                     "paths": chunk] as [String: Any]),
                   let rows = try? decode([SBSignedURL].self, data) else {
                 // No answer (offline, a server error). A link signed earlier that still works
-                // beats the public URL, which stops loading once the bucket is private. A path
+                // beats none. A path
                 // Storage does answer without a link (gone, or no longer yours to see) never
                 // gets here, so it never gets an old link back.
                 for p in chunk { if let old = stillWorking[p] { signed[p] = old } }
@@ -157,13 +159,14 @@ extension SupabaseAPI {
         if !refused.isEmpty { PhotoLoader.forget(refused.compactMap { PhotoCacheKey(bucket: bucket, path: $0) }) }
         var out: [String: String] = [:]
         for s in stored {
-            // Refused: no public URL either. It doesn't load from a private bucket, and it would
-            // show a photo this person may not see while the bucket is public.
+            // Refused: nothing to show.
             guard let p = ownedPath(s), !refused.contains(p) else { continue }
             // Not signed this time: a link already in hand (a card left open keeps its signed
             // link when signing fails) stays as it is; it is on our own host, or `ownedPath`
-            // would have refused it. A bare path gets its public URL.
-            out[s] = signed[p] ?? (s.contains("://") ? s : "\(base)/storage/v1/object/public/\(bucket)/\(p)")
+            // would have refused it. Anything else, an older row's public URL too, gets the link
+            // that is never requested.
+            out[s] = signed[p] ?? (StorageObjectRef.isSigned(s, bucket: bucket)
+                ? s : StorageObjectRef.unsignedURL(p, bucket: bucket, base: base))
         }
         return out
     }

@@ -266,8 +266,17 @@ final class OfflineAudit11Tests: XCTestCase {
     /// Save waits for the photo, then sent the last account's name the same way.
     func testAProfileChangeStillOutNeverLandsOnTheNextAccount() async {
         let session = session!, next = "88888888-8888-4888-8888-8888888888d1", me = me
+        // Hold the upload until Save has started, however fast the stub answers.
+        let gate = DispatchSemaphore(value: 0)
+        let arrived = expectation(description: "avatar upload started")
+        arrived.assertForOverFulfill = false
+        defer { gate.signal() }
         StubNetwork.start { rq in
-            if rq.url?.path.hasPrefix("/storage/v1/object/avatars/") == true { session.signIn(next) }
+            if rq.url?.path.hasPrefix("/storage/v1/object/avatars/") == true {
+                session.signIn(next)
+                arrived.fulfill()
+                _ = gate.wait(timeout: .now() + 10)
+            }
             if rq.httpMethod == "GET", rq.url?.path == "/rest/v1/users" {
                 return (200, #"[{"id":"\#(me)","username":"riley","display_name":"Riley","bio":"","taste_tags":[]}]"#)
             }
@@ -278,8 +287,16 @@ final class OfflineAudit11Tests: XCTestCase {
         XCTAssertTrue(profile.loaded)
         let photo = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { $0.fill(CGRect(x: 0, y: 0, width: 8, height: 8)) }
         let change = Task { await profile.changeAvatar(photo) }
-        await waitUntil { profile.isChangingAvatar }
-        let whileOut = await profile.save()
+        await fulfillment(of: [arrived], timeout: 10)
+        XCTAssertTrue(profile.isChangingAvatar)
+        var started = false
+        let saving = Task { () -> String? in
+            started = true
+            return await profile.save()
+        }
+        while !started { await Task.yield() }
+        gate.signal()
+        let whileOut = await saving.value
         await change.value
         XCTAssertEqual(SupabaseAPI.shared.userId, next)
         XCTAssertEqual(whileOut, ProfileModel.notLoadedMessage)

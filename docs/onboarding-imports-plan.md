@@ -7,9 +7,9 @@ A new Lore account starts empty, and scores don't show until 10 nights are ranke
 ## The flow
 
 1. **Where it starts**
-   - **Onboarding:** it comes up after "Find friends first" closes. "Log last night →" still goes straight to logging.
-   - **Nights, while it's empty:** "Add past nights" under "Log last night →".
-   - **Settings → Your nights → Add past nights**, at any time.
+   - **Onboarding:** it comes up after "Find friends first" closes. "Add a night" still goes straight to logging.
+   - **Nights, while it's empty:** "Add past nights" under "Add a night".
+   - **Settings → Nights → Add past nights**, at any time.
 2. **Pick sources.** Calendar and Photos are separate rows with their own Continue button. Either one is enough. The iOS prompt appears only when its button is tapped.
 3. **Scan.** On the phone. Only the spots of some evenings go out, to ask Apple Maps if they were a bar or a restaurant (see "What makes a night"). Suggestions start with the past 3 months and go further back only if few turn up (see "How far back").
 4. **Review, one night at a time, newest first.** "Was this a night out?" (Noah's design A, the photo map). Under the title, the date and why it's suggested ("Saturday, Dec 5, 2026 · Mara's birthday · 9 photos"). Then a map of the night: a pin per stop, numbered like the list, joined by a dashed line in time order. A pin is one of the stop's photos (from the phone, never uploaded before Keep), or the place's category when it has none. Tapping a photo opens all the night's photos, that stop's first. No photos and no locations: no map. The map is hidden from VoiceOver; the list says the same, and a stop with photos has a "See photos" action. Under the map: "9 photos will be added · Choose". Then a card per stop: its number, name, "9:15 PM · 3 photos", and **Change**. The card is the whole editor (Noah, Dec 23 2026: "I guess those should just be one page"), and agreeing with all of it is one tap on the pinned button. On the card you can:

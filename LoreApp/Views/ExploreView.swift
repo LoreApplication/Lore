@@ -91,6 +91,9 @@ struct ExploreView: View {
     /// Your saved places (the map's dots, the bookmarks and the plans), the start picked for a plan,
     /// the plans added as drafts, the open draft night and the toast.
     @StateObject private var weekSaved: WeekSavedPlaces
+    /// Your lists, for the bookmark on a place, and the place being saved to one.
+    @StateObject private var userLists = UserListsModel()
+    @State private var savingPlace: PlaceRef?
     @State private var weekStart: String?
     @State private var weekAdded: Set<String> = []
     @State private var weekDraft: WeekDraft?
@@ -475,15 +478,17 @@ struct ExploreView: View {
                                     openPlan: $weekOpenPlan, onBack: { closeWeekDraft() }))
         .task { if LaunchFlags.weekRhythm && !skipsLoad { await weekPlans.refresh() } }
         .task { if LaunchFlags.weekRhythm && !skipsLoad { await weekSaved.refresh() } }
+        .task { if !skipsLoad { await userLists.refresh() } }
         // The photos the feed didn't bring, once the nights are on screen.
         .task(id: photoKey) {
             guard photoKey != nil else { return }
             await photoIndex.load(lists.browse + lists.people + allRoutes)
         }
-        // Saving there changes the same Want to try as the bookmark here.
-        .sheet(item: $placePage, onDismiss: { if !skipsLoad { Task { await weekSaved.refresh() } } }) { place in
+        .modifier(SaveSheetHost(place: $savingPlace, lists: userLists, onClose: refreshSaved))
+        // Saving there changes the same lists as the bookmark here.
+        .sheet(item: $placePage, onDismiss: refreshSaved) { place in
             PlaceSheet(place: place, model: model,
-                       isPresented: Binding(get: { placePage != nil }, set: { if !$0 { placePage = nil } }))
+                       isPresented: Binding(get: { placePage != nil }, set: { if !$0 { placePage = nil } }), lists: userLists)
         }
         .sheet(item: Binding(get: { recapId.map { IdentifiableStr(value: $0) } }, set: { recapId = $0?.value })) { item in
             NightRecapView(eveningId: item.value, model: model,
@@ -1372,15 +1377,14 @@ struct ExploreView: View {
         return hot + weekSaved.places + ExplorePlaceFinder.places(on: allRoutes)
     }
 
-    /// Saves a place with its spot when it's known, so its dot shows on the map.
+    private func refreshSaved() {
+        if !skipsLoad { Task { await weekSaved.refresh() } }
+    }
+
+    /// Which list to save it to, with its spot when it's known.
     private func savePlace(_ place: WeekPlace) {
         let spot = place.coordinate ?? ExplorePlaceFinder.coordinate(name: place.name, area: place.area, in: knownPlaces)
-        Task { @MainActor in
-            guard let line = await weekSaved.toggle(name: place.name, latitude: spot?.latitude,
-                                                    longitude: spot?.longitude) else { return }
-            if line == WeekCopy.saveFailedToast || line == WeekCopy.removeFailedToast { FaceliftHaptics.error() }
-            showWeekToast(line)
-        }
+        savingPlace = PlaceRef(name: place.name, latitude: spot?.latitude, longitude: spot?.longitude, area: place.area)
     }
 
     private func openDraft(_ draft: WeekDraft) {
@@ -1456,7 +1460,7 @@ struct ExploreView: View {
         let ids = routes.map(\.id)
         focusHeader(r, ids: ids)
         if let openSpot {
-            ExplorePlaceCard(open: openSpot, saved: weekSaved.keys.contains(openSpot.place.key),
+            ExplorePlaceCard(open: openSpot, saved: weekSaved.keys.union(userLists.placeKeys).contains(openSpot.place.key),
                              onSave: { savePlace(WeekPlace(name: openSpot.name, area: openSpot.area,
                                                            latitude: openSpot.coordinate?.latitude,
                                                            longitude: openSpot.coordinate?.longitude)) },

@@ -168,13 +168,13 @@ public enum WhatsNewCatalog {
                                 detail: "Share a saved night: under Share, Text the link opens Messages with it."),
                 // #418: on a stop's sheet while logging. Changing a saved stop's place needs the server.
                 WhatsNewFeature(symbol: "mappin.and.ellipse", headline: "Change a stop's place",
-                                detail: "Logging a night, open a stop and tap Change place. It keeps its time and photos."),
+                                detail: "Adding a night, open a stop and tap Change place. It keeps its time and photos."),
                 // #418.
                 WhatsNewFeature(symbol: "trash", headline: "Delete a saved photo",
                                 detail: "Open a photo on your own night and tap Delete photo to take it off."),
                 // #412.
                 WhatsNewFeature(symbol: "xmark.circle", headline: "Take a stop off",
-                                detail: "Logging a night, each stop has its own X, with Undo if you slip."),
+                                detail: "Adding a night, each stop has its own X, with Undo if you slip."),
             ]),
         // Lore 1.0.2, a small New Year's update. The pack comes first: it's what the update is for.
         WhatsNewRelease(
@@ -208,7 +208,7 @@ public enum WhatsNewCatalog {
                 WhatsNewFeature(symbol: "rectangle.stack", headline: "Lore on your Home Screen",
                                 detail: "Add the widget to see one of your best nights, and what's coming up."),
                 WhatsNewFeature(symbol: "wifi.slash", headline: "Works with no signal",
-                                detail: "Open Lore and log a night in a basement bar. It saves when you're back."),
+                                detail: "Open Lore and add a night in a basement bar. It saves when you're back."),
             ]),
     ]
 

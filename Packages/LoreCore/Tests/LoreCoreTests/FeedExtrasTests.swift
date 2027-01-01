@@ -57,6 +57,34 @@ final class FeedExtrasTests: XCTestCase {
         XCTAssertNil(FeedExtraTurns.key(userId: " "))
     }
 
+    /// Following fewer than 3 people, who to follow is the only one between the nights.
+    func testANewFeedHasOnlyPeople() {
+        for following in 0..<3 {
+            XCTAssertEqual(Set(FeedExtras.allowed(all, following: following).keys), [.setup, .people], "\(following)")
+        }
+        XCTAssertEqual(FeedExtras.allowed(all, following: 3), all)
+        XCTAssertNil(FeedExtraTurns().next(FeedExtras.allowed([.popular: .ready, .picks: .ready], following: 2)))
+    }
+
+    /// "On this day" waits for a feed long enough that it isn't the second one in the first five nights.
+    func testNeverTwoInTheFirstFiveNights() throws {
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-17T20:00:00Z"))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        func night(_ id: String, _ date: String, mine: Bool = false) -> WeekNight {
+            WeekNight(id: id, ownerId: mine ? "me" : "sam", ownerName: "Sam", isMine: mine, title: id, nightDate: date, stops: [])
+        }
+        func plan(_ count: Int, _ extra: FeedExtra?) -> WeekFeedPlan {
+            WeekFeedPlan.make(nights: (0..<count).map { night("f\($0)", "2026-12-15") }, mine: [night("old", "2025-12-17", mine: true)],
+                              saved: [], seen: [], publicNights: [], catalog: [WeekPlace(name: "Dante")], trend: nil,
+                              extra: extra, finished: true, now: now, calendar: calendar)
+        }
+        XCTAssertFalse(plan(4, FeedExtra(.picks)).items.contains(.onThisDay))
+        XCTAssertTrue(plan(5, FeedExtra(.picks)).items.contains(.onThisDay))
+        XCTAssertTrue(plan(1, nil).items.contains(.onThisDay))
+        XCTAssertTrue(plan(1, FeedExtra(.setup)).items.contains(.onThisDay), "the setup tips are above the nights")
+    }
+
     // MARK: Steady
 
     func testNothingJoinsAboveWhatHasBeenRead() {

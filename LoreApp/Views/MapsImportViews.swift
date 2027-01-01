@@ -5,7 +5,7 @@ import LoreCore
 // Maps import's screens (Dec 19 Growth bits mockup, "Share to Lore"):
 // - the "Bring your saved spots" card on Want to try (`WantToTryMapsImportSection`)
 // - "Bring your Google Maps saves": the three steps, then "Matching your spots", then the result
-//   (`MapsImportSheet`), also opened from Settings → Import from Maps
+//   (`MapsImportSheet`), also opened from Lists → Import from Maps
 // - Review: spots with no match, to find or skip (`MapsReviewView`)
 // - "Save to Want to try" for one place shared from Maps (`SaveToWantToTrySheet`)
 // The rules and every line of copy are in LoreCore (MapsImport.swift, MapsLink.swift).
@@ -19,7 +19,6 @@ struct WantToTryMapsImportSection: View {
     var onChange: () -> Void = {}
 
     @State private var showsCard = MapsImportStore().showsCard
-    @State private var justDismissed = false
     @State private var waiting = MapsImportStore().reviewCount
     @State private var sheet: Sheet? = nil
 
@@ -32,16 +31,12 @@ struct WantToTryMapsImportSection: View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             if showsCard {
                 MapsImportCardView(onImport: { sheet = .importSaves }, onDismiss: dismissCard)
-            } else if justDismissed {
-                Text(MapsImportCopy.cardDismissed)
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             if waiting > 0 {
                 reviewRow
             }
         }
-        .padding(.bottom, (showsCard || justDismissed || waiting > 0) ? 20 : 0)
+        .padding(.bottom, (showsCard || waiting > 0) ? 20 : 0)
         .sheet(item: $sheet, onDismiss: refresh) { shown in
             switch shown {
             case .importSaves:
@@ -80,7 +75,6 @@ struct WantToTryMapsImportSection: View {
     private func dismissCard() {
         MapsImportStore().cardDismissed = true
         showsCard = false
-        justDismissed = true
     }
 
     private func refresh() {

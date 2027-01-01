@@ -2,11 +2,21 @@ import SwiftUI
 import LoreCore
 
 /// One calendar year of nights: the counts, the shape of the year, what stood out,
-/// and the nights worth remembering. Opened from Profile.
+/// and the nights worth remembering. Opened from Profile. All January, the year that ended has your
+/// Jan 1 pack at its top (`YearPackCard`).
 struct YearInReviewView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var history: ProfileStatsModel
+    @ObservedObject var auth: AuthModel
     @Binding var isPresented: Bool
+    /// The time it is. Nil: now. Tests and screenshots hold it.
+    var clock: Date? = nil
+    /// Screenshots: the pack is already opening.
+    var opensPack = false
+    /// Your own marks only: this page is only ever yours.
+    @ObservedObject private var hallOfFame = HallOfFameStore.shared
+    @ObservedObject private var pack = JanFirstPackPresenter.shared
+    @State private var openPack: JanFirstPackPresenter.Open? = nil
     /// Nil until a year is picked, so the default can follow the data as it loads.
     @State private var pickedYear: Int? = nil
     /// Who was on the year's nights, for "you and your people". Nothing shows until it's here.
@@ -15,10 +25,11 @@ struct YearInReviewView: View {
 
     var body: some View {
         let calendar = gregorianCalendar()
-        let now = Date()
+        let now = clock ?? Date()
         let nights = history.nights(with: model)
+        let packYear = HallOfFameMomentData.packYear(hallOfFame.marks, model: model, now: now)
         let years = YearReview.years(for: nights, now: now, calendar: calendar)
-        let year = pickedYear ?? YearReview.defaultYear(for: nights, now: now, calendar: calendar)
+        let year = pickedYear ?? YearReview.defaultYear(for: nights, packYear: packYear, now: now, calendar: calendar)
         let review = YearReview(year: year, nights: nights, now: now, calendar: calendar)
         let isCurrent = YearReview.isCurrent(year, now: now, calendar: calendar)
         let hasNights = review.stats.nightCount > 0
@@ -48,6 +59,13 @@ struct YearInReviewView: View {
                         }
                     }
 
+                    if let packYear, packYear == year {
+                        YearPackCard(year: packYear, seen: packSeen(packYear)) {
+                            FaceliftHaptics.play(.open)
+                            openPack = JanFirstPackPresenter.Open(year: packYear)
+                        }
+                    }
+
                     if history.phase == .failed {
                         HistoryStatusLine(history: history)
                     }
@@ -66,7 +84,7 @@ struct YearInReviewView: View {
                     } else {
                         VStack(spacing: 8) {
                             ScreenStateMark(screen: .nights)
-                            Text("No nights logged in \(String(year)) yet. Log one and it'll show up here.")
+                            Text("No nights in \(String(year)) yet. Add one and it'll show up here.")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                                 .multilineTextAlignment(.center)
                         }
@@ -88,6 +106,17 @@ struct YearInReviewView: View {
                 }
             }
         }
+        // Its own, not RootView's: a page that's already up can't have one come over it from below.
+        .janFirstPackCover($openPack, model: model, auth: auth, clock: clock)
+        .onAppear {
+            if opensPack, let year = HallOfFameMomentData.packYear(hallOfFame.marks, model: model, now: clock ?? Date()) {
+                openPack = JanFirstPackPresenter.Open(year: year)
+            }
+        }
+    }
+
+    private func packSeen(_ year: Int) -> Bool {
+        pack.seenYear(userId: SupabaseAPI.shared.userId).map { $0 >= year } ?? false
     }
 
     private func yearChip(_ y: Int, on: Bool) -> some View {
@@ -423,6 +452,91 @@ struct YearAwardsShot: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .preferredColorScheme(dark ? .dark : .light)
+    }
+}
+
+/// Year in review on January 6 with the Jan 1 pack in it, for someone who has already had a night in
+/// the new year (each also `-dark`): `year-pack`, the page; `year-pack-few`, the same for someone with
+/// three nights, too few for Year in review without the pack; `year-pack-open`, the pack over the page;
+/// `year-pack-profile`, the card on Profile that opens it. Made-up nights, no network.
+struct YearPackShot: View {
+    static let bases = ["year-pack", "year-pack-few", "year-pack-open", "year-pack-profile"]
+    static let screens = bases + bases.map { $0 + "-dark" }
+
+    let name: String
+    @ObservedObject var auth: AuthModel
+    @StateObject private var model = AppModel()
+    @StateObject private var history = ProfileStatsModel()
+    @State private var ready = false
+
+    static let now = gregorianCalendar().date(from: DateComponents(year: 2027, month: 1, day: 6, hour: 11)) ?? Date()
+    static let marked = ["n1", "n5", "n10"]
+
+    private var base: String { name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name }
+
+    static func database(few: Bool) -> AppDatabase {
+        var db = ProfileShots.rileyDatabase
+        if few {
+            db.evenings = db.evenings.filter { marked.contains($0.key) }
+            db.eveningRank = db.eveningRank.filter { marked.contains($0) }
+            db.items = db.items.filter { marked.contains($0.value.eveningId) }
+        }
+        db.evenings["jan"] = Evening(id: "jan", title: "First one of the year", person: "Sam", date: "2027-01-02", stopIds: [])
+        db.eveningRank.append("jan")
+        db.eveningBucket["jan"] = .fine
+        return db
+    }
+
+    static func marks(_ db: AppDatabase) -> [HallOfFameMark] {
+        marked.compactMap { id in db.evenings[id].map { HallOfFameMark(nightId: id, day: $0.date) } }
+    }
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            if ready { content }
+        }
+        .preferredColorScheme(name.hasSuffix("-dark") ? .dark : .light)
+        .task {
+            model.db = Self.database(few: base == "year-pack-few")
+            HallOfFameStore.shared.setForScreenshots(Self.marks(model.db))
+            auth.currentUsername = "riley"
+            // Not opened yet, whatever a simulator with an old account on it remembers.
+            if let me = SupabaseAPI.shared.userId {
+                UserDefaults.standard.removeObject(forKey: JanFirstPackPresenter.seenKey(me))
+            }
+            // Signed out this returns at once.
+            await history.load()
+            ready = true
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch base {
+        case "year-pack-profile":
+            VStack(spacing: 0) {
+                HeaderView(tab: .profile, followRequests: 0)
+                ProfileView(model: model, auth: auth, profileTab: .constant(.nights), scrollRequest: .constant(nil),
+                            headerSheet: .constant(nil), fixture: profile)
+                TabBarView(tab: .profile, onTab: { _ in }, onAdd: {})
+            }
+        case "year-pack-open":
+            // As Profile opens it: the page is a sheet, and the pack comes up over that.
+            Color.clear.sheet(isPresented: .constant(true)) { page(opensPack: true) }
+        default:
+            page(opensPack: false)
+        }
+    }
+
+    private var profile: ProfileFixture {
+        var riley = ProfileV2Shots.ownFixture(tab: .nights)
+        riley.now = Self.now
+        return riley
+    }
+
+    private func page(opensPack: Bool) -> some View {
+        YearInReviewView(model: model, history: history, auth: auth, isPresented: .constant(true),
+                         clock: Self.now, opensPack: opensPack)
     }
 }
 #endif

@@ -536,7 +536,8 @@ struct NightView: View {
     /// The public version's Follow button. Named only when the account is public. It doesn't
     /// call them the owner.
     @ViewBuilder private func followOwner(_ night: LinkedNight) -> some View {
-        if !night.isOwner(viewerId) {
+        // While they can ask to be added, that's the page's one button.
+        if !night.isOwner(viewerId), !(LaunchFlags.inviteIsTheNight && model.askState(viewerId: viewerId) == .canAsk) {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 if let error = model.followError {
                     Text(error)
@@ -646,23 +647,33 @@ struct NightStopName: View {
 /// else gets `NightView`'s public version. `NightView` loads it, so what a night says when it's
 /// gone, private or offline is the same as ever.
 struct OpenedNightPage: View {
-    enum Page: Equatable { case own(String), full, plain }
+    enum Page: Equatable {
+        case own(String), full, plain
+        /// A link to a night they're on and haven't ranked: the night with "I was there".
+        case invited
+    }
 
     @StateObject private var link: NightViewModel
     @ObservedObject private var model: AppModel
     @ObservedObject private var blocks = BlockList.shared
     private let viewerId: String?
+    private let fromLink: Bool
+    /// The night's photos, for the page with one button.
+    @State private var invitedPhotos: [String] = []
+    @ObservedObject private var copies = RankedCopiesObserver.shared
     /// Kept once found, so deleting the night there doesn't swap the page while it closes.
     @State private var ownId: String?
     @Environment(\.dismiss) private var dismiss
 
-    init(nightId: String, shareToken: String? = nil, model: AppModel) {
+    init(nightId: String, shareToken: String? = nil, model: AppModel, fromLink: Bool = false) {
         self.init(link: NightViewModel(nightId: nightId, shareToken: shareToken), nightId: nightId, model: model,
-                  viewerId: SupabaseAPI.shared.userId)
+                  viewerId: SupabaseAPI.shared.userId, fromLink: fromLink)
     }
 
     /// Tests pass their own.
-    init(link: @autoclosure @escaping () -> NightViewModel, nightId: String, model: AppModel, viewerId: String?) {
+    init(link: @autoclosure @escaping () -> NightViewModel, nightId: String, model: AppModel, viewerId: String?,
+         fromLink: Bool = false) {
+        self.fromLink = fromLink
         _link = StateObject(wrappedValue: link())
         _model = ObservedObject(wrappedValue: model)
         self.viewerId = viewerId
@@ -670,16 +681,38 @@ struct OpenedNightPage: View {
     }
 
     /// Which page a night gets. Only a night the server gave in full leaves the plain one.
-    static func page(ownId: String?, state: NightViewModel.State, viewerId: String?) -> Page {
+    /// `fromLink`: a link opened it. `ranked`: they have their own side of it.
+    static func page(ownId: String?, state: NightViewModel.State, viewerId: String?, fromLink: Bool = false,
+                     ranked: Bool = false, oneButton: Bool = LaunchFlags.inviteIsTheNight) -> Page {
         if let ownId { return .own(ownId) }
         // Your own before your nights have loaded: plain, until it's found among them.
         guard case .loaded(let night) = state, night.access == .full, !night.isOwner(viewerId) else { return .plain }
+        if oneButton, fromLink, !ranked, night.canLeave(viewerId: viewerId) { return .invited }
         return .full
+    }
+
+    private var ranked: Bool {
+        YourSide.isRanked(copy: RankedCopies.copy(of: link.nightId), in: MyNightsSnapshot.shared.db)
+    }
+
+    @ViewBuilder private var invited: some View {
+        if case .loaded(let night) = link.state,
+           let shown = AddedNight(night: night, viewerId: viewerId, photoURLs: invitedPhotos) {
+            InvitedNightView(night: shown, onWasThere: { RankTooRouter.shared.request = shown.rankPost }, onClose: { dismiss() })
+                .task(id: night.id) {
+                    let found = (try? await AddedNightLoader.livePhotos(nightId: night.id, ownerId: night.ownerId)) ?? []
+                    if !Task.isCancelled { arriveCalmly { invitedPhotos = found } }
+                }
+                // Ranking comes up from the root view, so the page makes way for it.
+                .onReceive(RankTooRouter.shared.$request) { if $0 != nil { dismiss() } }
+        }
     }
 
     var body: some View {
         Group {
-            switch Self.page(ownId: ownId, state: link.state, viewerId: viewerId) {
+            switch Self.page(ownId: ownId, state: link.state, viewerId: viewerId, fromLink: fromLink, ranked: ranked) {
+            case .invited:
+                invited
             case .own(let id):
                 NightRecapView(eveningId: id, model: model,
                                isPresented: Binding(get: { true }, set: { if !$0 { dismiss() } }))

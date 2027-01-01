@@ -709,9 +709,7 @@ struct FaceliftTileAvatar: View {
     var body: some View {
         ZStack {
             Circle().fill(Facelift.Colors.ink.opacity(0.88))
-            Text(initial)
-                .font(nameFont.map { Facelift.Fonts.name($0, size: 22, relativeTo: .title3) }
-                      ?? Facelift.Fonts.serif(22, relativeTo: .title3))
+            FaceLetter(letter: initial, nameFont: nameFont, size: 22)
                 .foregroundColor(Color(red: 0xFF / 255, green: 0xF3 / 255, blue: 0xEC / 255))
             if let photoURL, let url = URL(string: photoURL) {
                 CachedImage(url: url, tile: 46) { phase in
@@ -1552,8 +1550,8 @@ func friendSharedNights(ids: [String], posts: [FeedPost], db: AppDatabase, membe
         if let post = byId[id] {
             rows.append(FriendSharedNightRow(id: post.nightId ?? post.id, title: post.title, date: post.nightDate ?? "",
                                              coverURL: post.photosCoverFirst.first,
-                                             score: simpleRowScore(post.score, scoresVisible: showScores,
-                                                                   bandLabel: bandForScore(post.score).label)))
+                                             score: simpleRowScore(post.shownScore, scoresVisible: showScores,
+                                                                   bandLabel: post.shownBandLabel)))
             nights.append(PeopleSharedNight(id: id, people: post.tagged.map {
                 PeopleSharedPerson(id: $0.id, name: names[$0.id.lowercased()] ?? $0.username, username: $0.username,
                                    avatarUrl: $0.avatarURL)

@@ -78,6 +78,30 @@ final class PlanInviteAppTests: XCTestCase {
         XCTAssertEqual(offline, PlanInviteCopy.joinFailed)
     }
 
+    /// Opened from its link before Your plans had loaded: the server was never asked, and nothing said so.
+    func testTakingSomeoneOffAsksTheServerWhenYourPlansHaventLoaded() async {
+        let sam = PlanJoiner(userId: "0de00000-0000-4000-8000-0000000000c2", friend: nil)
+        var asked: [String] = []
+        var from = source()
+        from.remove = { asked += [$0, $1] }
+        let done = await WeekPlans(source: from).remove(sam, from: "p")
+        XCTAssertNil(done)
+        XCTAssertEqual(asked, ["p", sam.userId])
+        from.remove = { _, _ in throw Offline() }
+        let failed = await WeekPlans(source: from).remove(sam, from: "p")
+        XCTAssertNotNil(failed)
+    }
+
+    /// The page's own line is behind the sheet the names are on.
+    func testTheSheetSaysWhenSomeoneCouldntBeTakenOff() {
+        var invite = PlanInvite(id: "p", title: "Dante", startsAt: nil, stops: [], isMine: true)
+        invite.people = [SBFriend(id: "s", username: "sam", displayName: "Sam", avatarUrl: nil)]
+        func height(_ problem: String?) -> CGFloat {
+            XLLayoutProbe.fittingSize(PlanPeopleSheet(invite: invite, problem: problem, onRemove: { _ in }), width: 393, size: .large).height
+        }
+        XCTAssertGreaterThan(height(PlanCopy.removeFailed), height(nil))
+    }
+
     // MARK: The morning after
 
     func testYourLogOpensFilledInFromThePlan() {
@@ -124,6 +148,6 @@ final class PlanInviteAppTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(row.height, 44)
             XCTAssertLessThanOrEqual(row.width, 393.5)
         }
-        XCTAssertEqual(Set(PlanShot.screens).count, 26)
+        XCTAssertEqual(Set(PlanShot.screens).count, 28)
     }
 }

@@ -86,7 +86,7 @@ struct ClipRoot: View {
     @ViewBuilder private var screen: some View {
         switch model.step {
         case .waiting:
-            ClipMessageScreen(title: "Lore", detail: "Open a night a friend shared with you to add your take.")
+            ClipMessageScreen(title: "Lore", detail: "Open a night a friend shared with you to say how it was.")
         case .loading:
             ProgressView().progressViewStyle(ClipRouteStyle(size: .page, inTint: false))
         case .unavailable:
@@ -95,12 +95,17 @@ struct ClipRoot: View {
             ClipMessageScreen(title: ClipCopy.inviteTitle(from: invite.username), detail: ClipCopy.inviteDetail,
                               onGetApp: { ClipOverlay.present() })
         case .offline:
-            ClipMessageScreen(title: "Lore", detail: ClipCopy.loadFailed) { Task { await model.retry() } }
+            ClipMessageScreen(title: "Lore", detail: ClipCopy.loadFailed, onRetry: { Task { await model.retry() } })
         case .night:
             if let night = model.night, let link = model.link {
                 // Another night's screen starts over: its scroll and sky were the last one's.
-                ClipNightScreen(model: model, night: night, kind: link.kind)
-                    .id(link.nightId ?? link.claimToken)
+                if model.isInvite {
+                    ClipInviteNightScreen(model: model, night: night, link: link)
+                        .id(link.nightId ?? link.claimToken)
+                } else {
+                    ClipNightScreen(model: model, night: night, kind: link.kind)
+                        .id(link.nightId ?? link.claimToken)
+                }
             }
         case .whichOne:
             if let night = model.night, let link = model.link {
@@ -110,8 +115,14 @@ struct ClipRoot: View {
             if let night = model.night {
                 ClipTakeScreen(model: model, night: night)
             }
+        case .name:
+            if let night = model.night { ClipNameScreen(model: model, night: night) }
+        case .rank:
+            if let night = model.night { ClipRankScreen(model: model, night: night) }
         case let .done(result):
-            if let night = model.night, let gut = model.gut {
+            if model.isInvite, let night = model.night {
+                ClipInviteEndScreen(night: night, result: result, gut: model.gut)
+            } else if let night = model.night, let gut = model.gut {
                 ClipEndScreen(night: night, result: result, gut: gut, favorite: model.favorite)
             }
         }
@@ -167,7 +178,7 @@ enum ClipAgeRange {
 /// mockup, no network. `-LoreShotScreen clip-night` and so on; add `-light` for light mode.
 enum ClipShots {
     static let screens = ["clip-night", "clip-shared", "clip-who", "clip-ask", "clip-take", "clip-done", "clip-asked",
-                          "clip-invite"]
+                          "clip-name", "clip-rank", "clip-invite"]
 
     static var screen: String? {
         let args = ProcessInfo.processInfo.arguments
@@ -197,6 +208,10 @@ enum ClipShots {
         switch name {
         case "clip-invite": m.show(night, link: shared, step: .invite(PlainInvite(code: "AB12CD", username: "noah")),
                                    choice: nil, gut: nil, favorite: nil)
+        case "clip-name":
+            m.show(night, link: personal, step: .name, choice: .person(samTag), gut: nil, favorite: nil)
+            m.name = "Sam"
+        case "clip-rank": m.show(night, link: personal, step: .rank, choice: .person(samTag), gut: nil, favorite: nil)
         case "clip-shared": m.show(night, link: shared, step: .night, choice: nil, gut: nil, favorite: nil)
         case "clip-who": m.show(night, link: personal, step: .whichOne, choice: .person(samTag), gut: nil, favorite: nil)
         case "clip-ask": m.show(night, link: shared, step: .whichOne, choice: .ask, gut: nil, favorite: nil)

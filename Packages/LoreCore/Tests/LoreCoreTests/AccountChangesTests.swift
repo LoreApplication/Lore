@@ -58,6 +58,14 @@ final class AccountChangesTests: XCTestCase {
         XCTAssertNil(problem("SAM-1", .empty, .init(username: "SAM-1", changesLeft: 2)))
     }
 
+    /// 1.0 let you have capitals and the field doesn't, so typing yours back in read as someone else's.
+    func testYourOwnNameWithoutItsCapitalsIsNotTaken() {
+        let mine = UsernameChange.Status(username: "SamNYC", changesLeft: 2)
+        XCTAssertNil(UsernameChange.problem(mine, typed: "samnyc", state: .taken))
+        XCTAssertTrue(UsernameChange.note(mine, typed: "samnyc", state: .taken).hasPrefix("You can change it twice"))
+        XCTAssertNotNil(UsernameChange.problem(mine, typed: "samny", state: .taken))
+    }
+
     func testEveryAnswerButSavedHasALine() {
         for a in [UsernameChange.Answer.taken, .invalid, .limit] { XCTAssertNotNil(a.problem) }
         XCTAssertNil(UsernameChange.Answer.saved.problem)

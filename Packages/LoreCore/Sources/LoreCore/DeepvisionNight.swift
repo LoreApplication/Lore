@@ -7,7 +7,7 @@ import Foundation
 // its place from the same scorer the app uses (`matchStop`, which is `Deepvision.rank`).
 //
 // The Deepvision test harness (Sources/DeepvisionHarness) runs a folder of real photos through
-// this, and the LoreCore tests run fixtures through it. Reading the photos' words and faces, and
+// this, and the LoreCore tests run fixtures through it. Reading the photos' words, and
 // looking up the places nearby, are the caller's: here they come in as plain values.
 
 /// A place a stop could be: from Apple Maps, or from a fixture standing in for it.
@@ -312,7 +312,7 @@ public enum DeepvisionNight {
     /// returned), through `matchStop`: the app's own path into `Deepvision.rank`.
     /// - `events`: the night's calendar, for plans at the stop's time and place.
     /// - `altitudes`: the night's photos that say how high up they were.
-    /// - `photoText`, `crowd`, `companions`, `scene`: what was read for this stop. Left out, that
+    /// - `photoText`, `crowd`, `scene`: what was read for this stop. Left out, that
     ///   hint is absent.
     /// - `position`, `earlier`: where the stop comes in the night (from 0, of how many) and what the
     ///   stops before it turned out to be (`earlier(_:)`), for the order of the night.
@@ -320,7 +320,7 @@ public enum DeepvisionNight {
     /// - `transit`: the stop's reading from `leavingOutTransit`.
     public static func resolve(_ stop: Stop, candidates: [DeepvisionVenue], events: [ImportEvent] = [],
                                altitudes: [LocatedAltitude] = [], photoText: [[String]] = [],
-                               crowd: DeepvisionCrowd? = nil, companions: Int = 0, history: PlaceHistory = .empty,
+                               crowd: DeepvisionCrowd? = nil, history: PlaceHistory = .empty,
                                scene: StopScene? = nil, position: (index: Int, count: Int) = (0, 1),
                                earlier: [StopStay.Earlier] = [], enrichments: [PlaceEnrichment] = [],
                                transit: DeepvisionTransit.Reading = .venue,
@@ -328,13 +328,13 @@ public enum DeepvisionNight {
         let stay = Deepvision.stay(arrival: stop.arrival, departure: stop.departure, timeZone: stop.timeZone,
                                    photoCount: stop.photoIds.count, visit: stop.visit, index: position.index,
                                    count: position.count, isNextDay: stop.isNextDay, earlier: earlier)
-        var signals = DeepvisionSignals(photoText: photoText, crowd: crowd, visit: stop.visit, companions: companions,
+        var signals = DeepvisionSignals(photoText: photoText, crowd: crowd, visit: stop.visit,
                                         scene: scene, stay: stay, enrichments: enrichments, transit: transit)
         if let lat = stop.latitude, let lon = stop.longitude {
             signals = Deepvision.signals(arrival: stop.arrival, departure: stop.departure, latitude: lat, longitude: lon,
                                          timeZone: stop.timeZone, photoIds: stop.photoIds, photoText: photoText,
                                          events: events, crowd: crowd, altitudes: altitudes, visit: stop.visit,
-                                         companions: companions, scene: scene, stay: stay, enrichments: enrichments,
+                                         scene: scene, stay: stay, enrichments: enrichments,
                                          transit: transit)
         }
         func venue(_ place: ImportPlace) -> DeepvisionVenue {

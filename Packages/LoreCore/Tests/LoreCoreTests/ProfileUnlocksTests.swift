@@ -23,6 +23,15 @@ final class ProfileUnlocksTests: XCTestCase {
         XCTAssertFalse(profileUnlocks(nightsThisYear: 0, followingCount: nil).yearInReview)
     }
 
+    /// The Jan 1 pack is in Year in review, so someone with a pack and only a few nights can still
+    /// get to it. The pack unlocks nothing else.
+    func testYearInReviewShowsWithAPackHoweverFewNights() {
+        XCTAssertEqual(profileUnlocks(nightsThisYear: 1, followingCount: 0, hasYearPack: true),
+                       ProfileUnlocks(yearInReview: true, leaderboard: false))
+        XCTAssertTrue(profileUnlocks(nightsThisYear: 10, followingCount: 0, hasYearPack: true).yearInReview)
+        XCTAssertFalse(profileUnlocks(nightsThisYear: 9, followingCount: 0, hasYearPack: false).yearInReview)
+    }
+
     func testLeaderboardHiddenAtTwoFollowing() {
         XCTAssertFalse(profileUnlocks(nightsThisYear: 20, followingCount: 2).leaderboard)
     }

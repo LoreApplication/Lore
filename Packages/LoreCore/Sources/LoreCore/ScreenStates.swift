@@ -44,7 +44,7 @@ public enum StateScreen: String, CaseIterable, Equatable, Sendable {
     /// (`EmptyStates` has the ones with a button.)
     public var emptyLine: String {
         switch self {
-        case .explore: return "Nights show up here as people log them."
+        case .explore: return "Nights show up here as people add them."
         case .activity: return EmptyStates.activity.line
         case .night, .nights: return EmptyStates.profileNights.line
         case .gallery: return EmptyStates.profileGallery.line
@@ -54,7 +54,7 @@ public enum StateScreen: String, CaseIterable, Equatable, Sendable {
         case .leaderboard: return "Follow a few friends and their nights show up here."
         case .search: return "Nothing matches that."
         case .requests: return "People who ask to follow you show up here."
-        case .map: return "Places you log show up here."
+        case .map: return "Places you add show up here."
         }
     }
 }

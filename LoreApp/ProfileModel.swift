@@ -10,13 +10,18 @@ let TASTE_TAG_OPTIONS = [
 
 @MainActor
 final class ProfileModel: ObservableObject {
+    /// Tests give it their own.
+    private let ownPhoto: OwnPhoto
+
+    init(ownPhoto: OwnPhoto = .shared) { self.ownPhoto = ownPhoto }
+
     @Published var displayName = ""
     @Published var bio = ""
     @Published var avatarUrl: String? = nil {
         // Profile v2: "You" in someone else's circle shows your current photo.
         didSet {
             if LaunchFlags.profileV2 { MyNightsSnapshot.shared.avatarURL = avatarUrl }
-            if loaded { OwnPhoto.shared.learned(avatarUrl, owner: SupabaseAPI.shared.userId) }
+            if loaded { ownPhoto.learned(avatarUrl, owner: SupabaseAPI.shared.userId) }
         }
     }
     @Published var tasteTags: [String] = []
@@ -89,7 +94,7 @@ final class ProfileModel: ObservableObject {
             }
             loadedFor = owner
             loaded = true
-            OwnPhoto.shared.learned(avatarUrl, owner: owner)
+            ownPhoto.learned(avatarUrl, owner: owner)
         } catch {
             // Fields stay as they are; `loaded` stays false so Save refuses and the next load retries.
         }
@@ -140,7 +145,7 @@ final class ProfileModel: ObservableObject {
             // Edit profile closed while this uploaded: don't change the photo behind it.
             guard !Task.isCancelled else { return nil }
             avatarUrl = url
-            OwnPhoto.shared.drop()
+            dropOwnPhoto()
             if editStart != nil { editUploadedAvatar = url }
             editRemovedAvatar = nil
             return nil
@@ -173,15 +178,30 @@ final class ProfileModel: ObservableObject {
         editUploadedAvatar = nil
         editRemovedAvatar = saved
         avatarUrl = nil
-        OwnPhoto.shared.drop()
+        dropOwnPhoto()
+    }
+
+    /// Edit profile took off the photo still waiting to upload (`OwnPhoto`), or picked another. It's only
+    /// hidden until Save: Cancel keeps it.
+    @Published private var editHidesOwnPhoto = false
+
+    private func dropOwnPhoto() {
+        if editStart != nil { editHidesOwnPhoto = true } else { ownPhoto.drop() }
     }
 
     /// The photo on this phone that shows in place of the saved one: just picked, or from sign-up.
-    var photoOnPhone: UIImage? { pendingAvatar ?? OwnPhoto.shared.image }
+    var photoOnPhone: UIImage? { pendingAvatar ?? (editHidesOwnPhoto ? nil : ownPhoto.image) }
 
     /// The photo from sign-up or a night's page reached the server.
     func ownPhotoArrived(_ url: String?) {
-        if !avatarHasPhoto(avatarUrl), avatarHasPhoto(url) { avatarUrl = url }
+        guard avatarHasPhoto(url) else { return }
+        // Hidden in Edit profile meanwhile: Save takes it off the server too, and Cancel shows it.
+        if editHidesOwnPhoto {
+            if !avatarHasPhoto(editStart?.avatarUrl) { editStart?.avatarUrl = url }
+            if !avatarHasPhoto(avatarUrl) { editRemovedAvatar = url }
+            return
+        }
+        if !avatarHasPhoto(avatarUrl) { avatarUrl = url }
     }
 
     var currentEditFields: EditFields {
@@ -193,6 +213,7 @@ final class ProfileModel: ObservableObject {
         editStart = currentEditFields
         editUploadedAvatar = nil
         editRemovedAvatar = nil
+        editHidesOwnPhoto = false
     }
 
     /// Cancel or a swipe down: the name, bio and tags go back to what the sheet opened with, and
@@ -208,10 +229,13 @@ final class ProfileModel: ObservableObject {
         editStart = nil
         editUploadedAvatar = nil
         editRemovedAvatar = nil
+        editHidesOwnPhoto = false
     }
 
     /// Saved: nothing to put back.
     func endEditing() {
+        if editHidesOwnPhoto { ownPhoto.drop() }
+        editHidesOwnPhoto = false
         editStart = nil
         editUploadedAvatar = nil
         editRemovedAvatar = nil
@@ -292,7 +316,7 @@ final class ProfileModel: ObservableObject {
     private func applyAvatarChange(_ image: UIImage, after earlier: Task<Void, Never>?) async {
         let token = avatarChanges.begin()
         pendingAvatar = image
-        OwnPhoto.shared.drop()
+        ownPhoto.drop()
         avatarChangeError = nil
         // Whose photo this is. Another account signed in while it is out must not get it.
         let owner = SupabaseAPI.shared.userId

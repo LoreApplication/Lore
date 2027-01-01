@@ -134,11 +134,11 @@ final class FirstStepsTests: XCTestCase {
     /// then a night with them.
     func testPeoplesButtonIsTheNextStep() {
         for someone in [false, true] {
-            XCTAssertEqual(FirstStepsCopy.person(hasNight: false, hasSomeone: someone).line, "Log a night and add who was there.")
-            XCTAssertEqual(FirstStepsCopy.person(hasNight: false, hasSomeone: someone).action, "Log a night")
+            XCTAssertEqual(FirstStepsCopy.person(hasNight: false, hasSomeone: someone).line, "Add a night and who was there.")
+            XCTAssertEqual(FirstStepsCopy.person(hasNight: false, hasSomeone: someone).action, "Add a night")
         }
         XCTAssertEqual(FirstStepsCopy.person(hasNight: true, hasSomeone: false).action, "Find friends")
-        XCTAssertEqual(FirstStepsCopy.person(hasNight: true, hasSomeone: true).action, "Log a night")
+        XCTAssertEqual(FirstStepsCopy.person(hasNight: true, hasSomeone: true).action, "Add a night")
     }
 
     // MARK: Lighting up
@@ -230,6 +230,12 @@ final class FirstStepsTests: XCTestCase {
         XCTAssertEqual(FeedTopCard.pick([.logNight, .lastNight]), .lastNight)
         XCTAssertEqual(FeedTopCard.pick([.guide]), .guide)
         XCTAssertNil(FeedTopCard.pick([]))
+        // The tip goes before the guide and the first-night card, never before New Year's or last night.
+        XCTAssertEqual(FeedTopCard.pick([.tip, .logNight, .guide, .week, .invite]), .tip)
+        XCTAssertEqual(FeedTopCard.pick([.tip, .lastNight]), .lastNight)
+        XCTAssertEqual(FeedTopCard.pick([.tip, .newYears]), .newYears)
+        XCTAssertEqual(FeedTopCard.pick([.guide, .week, .invite]), .guide)
+        XCTAssertEqual(FeedTopCard.pick([.week, .invite]), .week)
     }
 
     /// The feed asks `FeedTopCard` before drawing each of them. Without it, New Year's, "Is this the
@@ -238,16 +244,16 @@ final class FirstStepsTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let feed = try String(contentsOf: root.appendingPathComponent("LoreApp/Views/FeedView.swift"), encoding: .utf8)
-        XCTAssertTrue(feed.contains("if topCard == .joined { JoinedLinkCards("))
-        XCTAssertTrue(feed.contains("if topCard == .lastNight { leadCard }"))
-        // Nor while a first-open tip is up (`FirstTip`).
-        XCTAssertTrue(feed.contains("showsGuide: topCard == .guide && !tipIsUp"))
-        XCTAssertTrue(feed.contains("if topCard == .logNight, !tipIsUp, let logCard {"))
-        XCTAssertTrue(feed.contains("!firstSteps.isActive, topCard == nil, !tipIsUp { WeekAddRow("))
-        // Inviting and finding friends wait for it too: a new feed had three filled buttons at once.
-        XCTAssertTrue(feed.contains("if topCard == nil, !tipIsUp { inviteAndFindFriends }"))
-        XCTAssertTrue(feed.contains("if topCard == nil, !tipIsUp {\n            FeedFirstRunCard("))
-        XCTAssertTrue(feed.contains("if topCard == nil, !tipIsUp {\n            PrimaryButton(title: \"Invite friends\""))
+        // Every card is a case of the one switch, and drawn nowhere else.
+        for card in ["case .joined: JoinedLinkCards(", "case .lastNight: leadCard", "case .tip: FirstTipSlot(.feed)",
+                     "case .week: if let today { weekLead(today) }", "case .invite: if !showsFirstRun { inviteButtons }",
+                     "showsGuide: top == .guide", "if top == .invite {\n            FeedFirstRunCard(",
+                     "if top == .invite {\n            PrimaryButton(title: \"Invite friends\""] {
+            XCTAssertTrue(feed.contains(card), card)
+        }
+        for piece in ["JoinedLinkCards(", "FirstTipSlot(.feed)", "LogNightCardView(", "weekLead(today)"] {
+            XCTAssertEqual(feed.components(separatedBy: piece).count, 2, "\(piece) is drawn once")
+        }
     }
 
     func testTheCopyHasNoCountsOrPressure() {

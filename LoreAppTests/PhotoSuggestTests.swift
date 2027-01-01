@@ -373,6 +373,91 @@ final class PhotoSuggestTests: XCTestCase {
         }
     }
 
+    /// Regression: a fast double tap on a nearby place put it on the night twice.
+    func testTwoTapsOnANearbyPlaceAddOneStop() {
+        let eo = DraftPlaceCandidate(name: "Employees Only", category: .drinks, latitude: 40.7339, longitude: -74.0055)
+        var stops = [StopDraft(tmpId: "mine", name: "Smalls", category: .activity, timeMinutes: 23 * 60)]
+        XCTAssertTrue(AddStopSheet.add(eo, at: 60, as: "new", to: &stops))
+        XCTAssertFalse(AddStopSheet.add(eo, at: 60, as: "new", to: &stops))
+        XCTAssertEqual(stops.map(\.name), ["Smalls", "Employees Only"])
+    }
+
+    // MARK: What was chosen on the morning's draft
+
+    private struct AnsweredScreen: View {
+        @ObservedObject var box: LiveBox
+        let from: NightDraftSources
+        let answers: NightDraftEditStore
+        var body: some View {
+            LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}, photoSource: from, answers: answers, animatesIn: false)
+        }
+    }
+
+    private func answers(_ date: String) -> NightDraftEditStore {
+        let store = NightDraftEditStore(defaults: UserDefaults(suiteName: "PhotoSuggest-\(UUID().uuidString)")!, userId: { "me" })
+        store.save(NightDraftEdits(ownerId: "me", date: date, title: "Maya's birthday", onlyMe: true))
+        return store
+    }
+
+    /// Regression (privacy): a place added before the photos were read left Only me from the morning's
+    /// draft behind, and saving the night then deleted the choice. It was shared.
+    func testOnlyMeFromTheMorningsDraftIsThereBeforeThePhotosAre() throws {
+        let box = saturdayBox()
+        let slow = HeldLookup(sources())
+        defer { slow.release() }
+        let screen = AnsweredScreen(box: box, from: slow, answers: answers(saturday))
+        try ScreenElements.onScreen(XLLayoutProbe.flowPage(screen)) { _ in
+            spin { slow.isHolding }
+            XCTAssertTrue(slow.isHolding, "the places are still being looked up")
+            XCTAssertTrue(box.flow.onlyMe)
+            XCTAssertEqual(box.flow.title, "Maya's birthday")
+            box.flow.stops = [StopDraft(tmpId: "mine", name: "Smalls", category: .activity, timeMinutes: 23 * 60)]
+            slow.release()
+            spin(1) { false }
+            XCTAssertEqual(box.flow.stops.map(\.tmpId), ["mine"])
+            XCTAssertTrue(box.flow.onlyMe, "a night kept to yourself would be shared")
+        }
+    }
+
+    /// The same when the date is changed to that night with a place already on it.
+    func testOnlyMeFromTheMorningsDraftComesWithItsDate() throws {
+        let box = saturdayBox()
+        box.flow.date = earlier
+        box.flow.stops = [StopDraft(tmpId: "mine", name: "Smalls", category: .activity, timeMinutes: 23 * 60)]
+        let screen = AnsweredScreen(box: box, from: sources(), answers: answers(saturday))
+        try ScreenElements.onScreen(XLLayoutProbe.flowPage(screen)) { _ in
+            spin(0.5) { false }
+            XCTAssertFalse(box.flow.onlyMe, "another night's")
+            box.flow.date = saturday
+            spin { box.flow.onlyMe }
+            XCTAssertTrue(box.flow.onlyMe)
+        }
+    }
+
+    func testTheMorningsDraftNeverTurnsOnlyMeOffOrRenamesTheNight() {
+        var flow = FlowState()
+        flow.onlyMe = true
+        flow.title = "Friday"
+        let shared = LogNightView.carrying(NightDraftEdits(ownerId: "me", date: saturday, title: "Maya's birthday"),
+                                           on: flow, restored: false)
+        XCTAssertTrue(shared.onlyMe)
+        XCTAssertEqual(shared.title, "Friday")
+        let left = NightDraftEdits(ownerId: "me", date: saturday, title: "Maya's birthday", onlyMe: true)
+        let restored = LogNightView.carrying(left, on: FlowState(), restored: true)
+        XCTAssertTrue(restored.onlyMe)
+        XCTAssertEqual(restored.title, "", "a name taken off stays off")
+    }
+
+    /// Turned off while logging, it isn't turned back on the next time the page opens. The rest is kept.
+    func testTurningOnlyMeOffHoldsForTheMorningsDraftToo() {
+        let store = answers(saturday)
+        store.shareAgain(earlier)
+        XCTAssertEqual(store.load(saturday)?.onlyMe, true, "another night's")
+        store.shareAgain(saturday)
+        XCTAssertEqual(store.load(saturday)?.onlyMe, false)
+        XCTAssertEqual(store.load(saturday)?.title, "Maya's birthday")
+    }
+
     private struct DraftedScreen: View {
         @ObservedObject var box: LiveBox
         let from: NightDraftSources

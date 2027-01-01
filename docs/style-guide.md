@@ -416,8 +416,6 @@ NavigationStack {
                 FieldLabel(label: "Who with?")
                 AppTextField(placeholder: "A name or nickname", text: $person)
             }
-            PrimaryButton(title: saving ? "Saving…" : "Save changes", disabled: saving) { save() }
-                .padding(.top, Theme.spaceXS)
         }
         .padding(18)
     }
@@ -428,15 +426,19 @@ NavigationStack {
         ToolbarItem(placement: .navigationBarLeading) {
             Button("Cancel") { isPresented = false }.foregroundColor(Theme.textSecondary)
         }
+        ToolbarItem(placement: .navigationBarTrailing) {
+            Button(saving ? "Saving…" : "Save") { save() }.fontWeight(.semibold)
+                .foregroundColor(saving ? Theme.textSecondary : Theme.accent).disabled(saving)
+        }
     }
 }
 ```
 
 - Title is inline, sentence case, and names the task: "Edit night", "Edit profile", "Share card".
-- The primary button is the last item in the scroll content, not a toolbar item and not pinned.
+- On a form longer than the screen (`EditNightView`), Save is in the top bar opposite Cancel, and nowhere else. When it can't save yet it scrolls to the line that says why. On a short sheet the primary button is the last item in the scroll content, not pinned.
 - A read-only field is `border` at low opacity, `textSecondary` text, no stroke, with a line under it when there is something to say ("You can change it again after January 27.").
 
-**Flow sheet** (`AddFlowView`): no nav bar. The early steps start with `StepHeader` (`display` title, `caption` subtitle in `textSecondary`). The first step passes `onClose`, the second passes `onBack`, and the rank step passes neither, so ranking cannot be backed out of once it starts. `.padding(18)`, `Theme.background`, and `.interactiveDismissDisabled()` so a swipe cannot throw away a half-logged night. Ranking steps show `ProgressDots` under the header. A step that advances by button puts it at the bottom with a trailing "→"; the last step's button names where you land ("See it in your rankings").
+**Flow sheet** (`AddFlowView`): no nav bar. The early steps start with `StepHeader` (`display` title, `caption` subtitle in `textSecondary`). The first step passes `onClose`. Ranking a new night has a back arrow on its first question, which goes back to the night's page with everything still on it; after an answer the same spot is Undo. A ranking opened from somewhere else (a suggested past night, "Rank it too") has an X instead. `.padding(18)`, `Theme.background`, and `.interactiveDismissDisabled()` so a swipe cannot throw away a half-logged night. Ranking steps show `ProgressDots` under the header. A step that advances by button puts it at the bottom with a trailing "→"; the last step's button names where you land ("See it in your rankings").
 
 Reach for inline text first. Three system presentations already exist, and they are the pattern to copy when you need the same thing: an `.alert` titled "Couldn't save" when a bookmark fails (`AddFlow`, `WantToTryView`), a `.confirmationDialog` when discarding photos that never uploaded (`NightPhotosSection`), and `.presentationDetents([.medium, .large])` on the map's night sheet. Do not add an alert for a validation error or a soft failure; those stay inline.
 
@@ -565,7 +567,7 @@ Lore sounds like a friend with good taste going over last night with you: warm, 
 | spot | venue, location | A place in your all-time rankings |
 | place | venue, business | The real-world thing you search for, before it is a stop or a spot: "Search a place…", "Each stop is a place." |
 | highlight | favorite, best | The starred stop: "Star the one that made the night." |
-| log | post, create, submit | "Log last night", "Nights logged" |
+| add a night (your own); I was there (a friend's); rank it | log, post, create, submit, add your side | "Add a night", "I was there", "Rank it". "Logged" stays for counts: "Nights logged" |
 | rank, ranked | rate, rated, review | There are no ratings, only rankings. |
 | with Maya | and Maya, w/ Maya | Always "with" |
 | Log in / Sign up / Log out | Sign in, Register, Sign out | Two words as verbs |
@@ -577,7 +579,7 @@ The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It wa
 
 | Style | Where | Examples |
 |---|---|---|
-| Sentence case | Buttons, field labels, sheet titles, step titles, taglines. This is the default for everything. | "Save changes", "Phone (optional)", "Edit night", "New night out", "See it in your rankings" |
+| Sentence case | Buttons, field labels, sheet titles, step titles, taglines. This is the default for everything. | "Save changes", "Phone (optional)", "Edit night", "Add a night", "See it in your rankings" |
 | ALL CAPS | Overline labels only, in `caption` bold or semibold, `textSecondary` (`onAccent` on the throwback card) | "THIS MONTH", "ON THIS DAY", "WHERE YOU GO", "THE STOPS", "3 NIGHTS" |
 | lowercase | Tiny inline status tags and rank-context fragments | "new", "suggested", "vs", "a standout night", "your nights, ranked" |
 | Title Case | Nowhere new. "Find Friends" is the one outlier on `main`; new strings use sentence case. | |
@@ -611,7 +613,7 @@ The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It wa
 
 **Headlines** name the moment, not the feature.
 
-> "New night out" · "The itinerary" · "How did it stack up?" · "Good morning, noah"
+> "Add a night" · "The itinerary" · "How did it stack up?" · "Good morning, noah"
 
 **Subtitles** give the one instruction that matters.
 
@@ -662,7 +664,7 @@ The shape is "Couldn't *verb* *thing*." plus a next step. The fallback is "Somet
 | Instead of | Write |
 |---|---|
 | "Submit" | "Save changes" |
-| "Create New Evening" | "New night out" |
+| "Create New Evening" | "Add a night" |
 | "Oops! Something went wrong!" | "Couldn't save your night. Try again." |
 | "No Data Available" | "No stops yet. Add where the night took you." |
 | "Rate this venue" | "Your gut take?" |

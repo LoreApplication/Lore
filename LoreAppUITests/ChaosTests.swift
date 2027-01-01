@@ -287,7 +287,7 @@ final class ChaosTests: SimTestCase {
             log("\(step): back (\(bar.1))")
             return
         }
-        let names = ["Close", "Cancel", "Done", "Back", "Skip", "Not now", "Keep editing"]
+        let names = ["Close", "Cancel", "Done", "Back", "Skip", "Not now", "Keep editing", "Finish later"]
         if let frame = frameOfButton(in: root, named: names) {
             tapPoint(frame)
             lastAction = "back (button)"

@@ -58,14 +58,14 @@ final class JanFirstPackTests: XCTestCase {
         // Only nights from other years.
         let other = [HallOfFameMark(nightId: "x", day: "2025-06-01")]
         XCTAssertNil(JanFirstPack.autoOpenYear(now: at(2027, 1, 1), calendar: calendar, marks: other, seenYear: nil))
-        XCTAssertNil(JanFirstPack.reopenYear(now: at(2027, 1, 10), calendar: calendar, marks: other))
+        XCTAssertNil(JanFirstPack.reviewYear(now: at(2027, 1, 10), calendar: calendar, marks: other))
     }
 
-    func testTheShelfReopensItAllJanuary() {
-        XCTAssertEqual(JanFirstPack.reopenYear(now: at(2027, 1, 1), calendar: calendar, marks: marks), 2026)
-        XCTAssertEqual(JanFirstPack.reopenYear(now: at(2027, 1, 31, 22), calendar: calendar, marks: marks), 2026)
-        XCTAssertNil(JanFirstPack.reopenYear(now: at(2027, 2, 1), calendar: calendar, marks: marks))
-        XCTAssertNil(JanFirstPack.reopenYear(now: at(2026, 12, 20), calendar: calendar, marks: marks))
+    func testYearInReviewHoldsItAllJanuary() {
+        XCTAssertEqual(JanFirstPack.reviewYear(now: at(2027, 1, 1), calendar: calendar, marks: marks), 2026)
+        XCTAssertEqual(JanFirstPack.reviewYear(now: at(2027, 1, 31, 22), calendar: calendar, marks: marks), 2026)
+        XCTAssertNil(JanFirstPack.reviewYear(now: at(2027, 2, 1), calendar: calendar, marks: marks))
+        XCTAssertNil(JanFirstPack.reviewYear(now: at(2026, 12, 20), calendar: calendar, marks: marks))
     }
 
     func testDateLineAndName() {
@@ -83,10 +83,14 @@ final class JanFirstPackTests: XCTestCase {
         XCTAssertEqual(JanFirstPack.liftHint, "tap a card to lift it")
         XCTAssertEqual(JanFirstPack.makeCard, "Make the share card")
         XCTAssertEqual(JanFirstPack.slideToOpen, "Slide to open")
-        XCTAssertEqual(JanFirstPack.reopenTitle(year: 2026), "Your 2026 pack")
+        XCTAssertEqual(JanFirstPack.cardTitle(year: 2026), "Your 2026 pack")
+        XCTAssertEqual(JanFirstPack.insideLine(year: 2026), "Your 2026 pack is inside")
+        // Someone who wasn't here on January 1 hasn't opened it yet, so it isn't "again".
+        XCTAssertEqual(JanFirstPack.cardAction(seen: false), "Open it")
+        XCTAssertEqual(JanFirstPack.cardAction(seen: true), "Open it again")
         // An honour, never a tally (docs/emotion-guardrails.md, Hall of Fame).
         for line in [JanFirstPack.title, JanFirstPack.packLine, JanFirstPack.keepTitle, JanFirstPack.liftHint,
-                     JanFirstPack.reopenTitle(year: 2026)] {
+                     JanFirstPack.cardTitle(year: 2026), JanFirstPack.insideLine(year: 2026)] {
             XCTAssertNil(line.range(of: #"\d+ (nights|of)"#, options: .regularExpression), line)
             XCTAssertFalse(line.contains("!"), line)
         }

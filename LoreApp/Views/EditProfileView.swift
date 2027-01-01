@@ -314,7 +314,7 @@ final class MyUsernameModel: ObservableObject {
 
     /// Nil when it's saved, or there was nothing to change. Otherwise the line to show.
     func save() async -> String? {
-        guard let status, let field, field.handle != status.username else { return nil }
+        guard let status, let field, !UsernameChange.isUnchanged(status, typed: field.handle) else { return nil }
         if let problem { return problem }
         let name = field.handle
         do {
@@ -364,7 +364,7 @@ private struct UsernameEntry: View {
 
     private var note: String { UsernameChange.note(status, typed: field.handle, state: field.state) }
     private var isWrong: Bool {
-        guard field.handle != status.username, field.state != .checking else { return false }
+        guard !UsernameChange.isUnchanged(status, typed: field.handle), field.state != .checking else { return false }
         return UsernameChange.problem(status, typed: field.handle, state: field.state) != nil
     }
 
@@ -384,7 +384,7 @@ private struct UsernameEntry: View {
             .accessibilityIdentifier("editProfile.usernameNote")
             // Free or taken, heard without leaving the field.
             .onChange(of: field.state) { _, state in
-                guard field.handle != status.username else { return }
+                guard !UsernameChange.isUnchanged(status, typed: field.handle) else { return }
                 switch state {
                 case .free, .taken: UIAccessibility.post(notification: .announcement, argument: note)
                 default: break

@@ -42,8 +42,9 @@ extension SimTestCase {
 
     /// "+" to New night out, always, with nothing before it.
     func openNewNight() {
-        tap(button("tab.add"), "+ Log a night")
-        wait(text(containing: "New night out"), "New night out")
+        tap(button("tab.add"), "Add a night")
+        // Not its title: the + button says the same words.
+        wait(button("log.addAStop"), "the page to add a night")
     }
 
     /// Picks `count` photos for the `index`th stop with the system photo picker (no library
@@ -308,7 +309,7 @@ final class NewUserFirstNightTests: SimTestCase {
         type(username.capitalized, into: field("firstRun.name"))
         wait(text(containing: "@\(username) is yours"), "the username filled in from the name")
         shot(credited ? "sign-up-name-from-link" : "sign-up-name")
-        tap(button("firstRun.next"), "Continue")
+        tap(button("firstRun.email"), "Use email instead")
         type(email, into: field("you@email.com"))
         type(Seed.password, into: field("Password"))
         shot(credited ? "sign-up-filled-from-link" : "sign-up-filled")
@@ -320,7 +321,7 @@ final class NewUserFirstNightTests: SimTestCase {
         tap(button("tab.feed"), "Feed")
         tap(button("tab.add"), "+")
 
-        wait(text(containing: "New night out"), "New night out")
+        wait(button("log.addAStop"), "the page to add a night")
         wait(text(containing: "Which night comes to mind?"), "a first night can be any night")
         addStop("Taco Spot")
         type("First night out", into: field("night.name"))
@@ -459,6 +460,31 @@ final class MultiStopNightTests: SimTestCase {
     }
 }
 
+// MARK: - 3b. A night half finished
+
+final class UnfinishedNightTests: SimTestCase {
+    /// The X keeps a half-logged night: Finish later closes it, and + has it as it was.
+    func testFinishLaterKeepsTheNight() {
+        launch("regular")
+        waitForFeed()
+        openNewNight()
+        addStop("Corner Bar")
+        type("Half a night", into: field("night.name"))
+        dismissKeyboard()
+
+        tap(button("Close"), "Close")
+        wait(button("Finish later"), "Finish later")
+        shot("finish-later")
+        tap(button("Finish later"), "Finish later")
+        waitForFeed()
+        openNewNight()
+        wait(text(containing: "Picked up where you left off"), "the night, picked up again")
+        XCTAssertEqual(field("night.name").value as? String, "Half a night")
+        XCTAssertTrue(text(containing: "Corner Bar").exists, "the stop is still on it")
+        shot("picked-up")
+    }
+}
+
 // MARK: - 4. A private account
 
 final class PrivateAccountTests: SimTestCase {
@@ -517,6 +543,19 @@ final class PrivateAccountTests: SimTestCase {
 // MARK: - 5. Offline mid-log, then back online
 
 final class OfflineMidLogTests: SimTestCase {
+    /// The + beside the search takes its tap though the app is busy as the finger lands (a slow phone, the
+    /// map under it coming up). In run 52421679374 the tap was lost and the sheet stayed open.
+    func testAStopIsAddedWhileTheAppIsBusy() {
+        for busy in ["0.06", "0.4", "1.5"] {
+            launch("regular", extraArguments: ["-LoreFakeBusyTouch", busy])
+            waitForFeed()
+            openNewNight()
+            addStop("Wine Bar")
+            addStop("Slice Shop")
+            log("both stops added with the app held for \(busy) s")
+        }
+    }
+
     func testNightLoggedOfflineIsKeptAndTheAppRecovers() {
         launch("regular")
         waitForFeed()
@@ -552,7 +591,7 @@ final class OfflineMidLogTests: SimTestCase {
         goToTab("profile")
         editNightFromProfile("Offline night")
         // Edit night loads the night's stops from the server; stops it can't find say so.
-        let notOnServer = text(containing: "isn't on the server")
+        let notOnServer = text(containing: "photos can't be added to it")
         if exists(notOnServer, within: 15) {
             log("FINDING: back online, the night logged offline is still only on this phone (no retry; lost on relaunch)")
         } else {
@@ -714,12 +753,38 @@ final class LargestTextAccessibilityTests: SimTestCase {
     }
 }
 
-/// Sign-up from a night's link, and "Who can follow you?" (Dec 28 2026).
+final class BackOutOfRankingTests: SimTestCase {
+    /// Ranking's first question goes back to the night's page, with everything still on it.
+    func testBackOutOfRanking() {
+        launch("regular")
+        waitForFeed()
+        openNewNight()
+        addStop("Corner Bar")
+        type("Not ready yet", into: field("night.name"))
+        dismissKeyboard()
+        reveal(button("Rank it"))
+        // Off while the stop's place is looked up.
+        let deadline = Date().addingTimeInterval(20)
+        while !button("Rank it").isEnabled && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
+        tapWhenSettled(button("Rank it"), "Rank it")
+        wait(button("rank.bucket.loved"), "the first question")
+        shot("first-question")
+        tap(button("Back"), "Back")
+        wait(button("log.addAStop"), "the night's page")
+        XCTAssertEqual(field("night.name").value as? String, "Not ready yet")
+        XCTAssertTrue(text(containing: "Corner Bar").exists, "the stop is still on it")
+        addStop("Jazz Cellar")
+        _ = rankAndReveal()
+        closeReveal()
+    }
+}
+
+/// Sign-up from a night's link, and one that ends on a night of their own.
 final class SignUpChoicesTests: SimTestCase {
     private func signUp(_ username: String) {
         type(username.capitalized, into: field("firstRun.name"))
         wait(text(containing: "@\(username) is yours"), "the username filled in from the name")
-        tap(button("firstRun.next"), "Continue")
+        tap(button("firstRun.email"), "Use email instead")
         type("\(username)@fake.lore", into: field("you@email.com"))
         type(Seed.password, into: field("Password"))
         tap(button("Sign up"), "Sign up")
@@ -741,24 +806,26 @@ final class SignUpChoicesTests: SimTestCase {
         walkFirstRun(shots: "steps-after-a-gone-night")
     }
 
-    /// No connection at "People you approve": it says so and stays on the question, and goes on once it's
-    /// saved.
-    func testPeopleYouApproveWithNoConnection() {
+    /// No photo night: yes to last night, one place, one tap, and the feed opens with it on top.
+    func testSignUpEndsOnANight() {
         launch("new")
         signUp("casey")
-        tap(button("firstRun.next"), "Looks good")
-        tap(button("firstRun.startFresh"), "Start fresh")
-        wait(button("firstRun.anyone"), "Who can follow you?")
-        XCTAssertTrue(button("firstRun.anyone").isSelected, "Anyone on Lore is picked already")
-        tap(button("firstRun.approved"), "People you approve")
-        shot("people-you-approve")
-        setOffline(true)
-        tap(button("firstRun.next"), "Continue")
-        wait(text(containing: "This isn't saved yet"), "that it isn't saved", timeout: 20)
-        XCTAssertTrue(button("firstRun.approved").exists, "still on the question")
-        shot("not-saved")
-        setOffline(false)
-        tap(button("firstRun.next"), "Try again")
-        XCTAssertTrue(button("firstRun.approved").waitForNonExistence(timeout: 20), "saved: on to the next step")
+        tap(button("start.findNight"), "Continue, then no to photos")
+        handleSystemAlerts(force: true)
+        shot("last-night")
+        tap(button("start.yes"), "Yes")
+        type("Taco Spot", into: field("log.stopSearch"))
+        tap(wait(button("Add Taco Spot as a stop"), "+ for Taco Spot"), "add Taco Spot")
+        dismissKeyboard()
+        shot("one-place")
+        tap(button("start.add"), "Add a night")
+        shot("how-was-it")
+        tap(button("start.take.loved"), "Loved it")
+        wait(text(containing: "Your first night"), "their card")
+        shot("their-card")
+        tap(button("start.done"), "Done")
+        wait(button("tab.feed"), "the feed")
+        wait(text(containing: "Taco Spot"), "the night, on the feed", timeout: 30)
+        shot("feed-with-the-night")
     }
 }

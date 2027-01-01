@@ -166,3 +166,4 @@ DERIVED_DATA_PATH=.derived scripts/test.sh   # per-worktree cache for parallel a
 - Database changes go in `supabase/migrations/` as a new timestamped file. Never edit an applied migration, and never apply SQL to the live database from an agent run.
 - LoreAppTests is a synchronized folder: just drop new test files in it, no project file edits.
 - LoreCore (`Packages/LoreCore`) is a local Swift package linked to the LoreApp and LoreAppTests targets. Files added under its `Sources/LoreCore` or `Tests/LoreCoreTests` need no project file edits either.
+- Deepvision (V6, places) and Hydra (V2, the on-device face count, `Sources/Hydra`) stay apart: neither imports the other, and a face count never goes into a Deepvision signal or anything sent or saved. `HydraBoundaryTests` checks it. User-facing copy never says "Hydra", only that Lore counts faces on your phone.

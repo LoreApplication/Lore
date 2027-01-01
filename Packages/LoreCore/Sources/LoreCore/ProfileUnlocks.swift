@@ -19,10 +19,12 @@ public struct ProfileUnlocks: Equatable, Sendable {
 }
 
 /// What Profile shows. `followingCount` is nil until it has loaded (or when it couldn't
-/// load); the leaderboard stays hidden while it is unknown.
-public func profileUnlocks(nightsThisYear: Int, followingCount: Int?) -> ProfileUnlocks {
+/// load); the leaderboard stays hidden while it is unknown. `hasYearPack`: Year in review holds
+/// your Jan 1 pack (`JanFirstPack.reviewYear`). It's the only way back to the pack, so it shows
+/// then however few nights there are.
+public func profileUnlocks(nightsThisYear: Int, followingCount: Int?, hasYearPack: Bool = false) -> ProfileUnlocks {
     ProfileUnlocks(
-        yearInReview: nightsThisYear >= ProfileUnlocks.yearInReviewNights,
+        yearInReview: hasYearPack || nightsThisYear >= ProfileUnlocks.yearInReviewNights,
         leaderboard: (followingCount ?? 0) >= ProfileUnlocks.leaderboardFollowing
     )
 }

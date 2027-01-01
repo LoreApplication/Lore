@@ -97,7 +97,7 @@ final class NightOutboxAppTests: XCTestCase {
         }
     }
 
-    private static let duplicate = #"{"code":"23505","message":"duplicate key value violates unique constraint"}"#
+    private nonisolated static let duplicate = #"{"code":"23505","message":"duplicate key value violates unique constraint"}"#
 
     private var session: TestSession!
     private let accountA = "77777777-7777-4777-8777-7777777777c1"

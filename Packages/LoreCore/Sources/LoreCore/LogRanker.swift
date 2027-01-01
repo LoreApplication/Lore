@@ -25,9 +25,17 @@ public struct LogRankCaps: Equatable {
     public var perStop: Int = 6
     /// Every tap of the whole log before the night's placement, which always completes.
     public var perLog: Int = 16
+    /// Face-offs for the night itself. Nil: as many as its exact place takes.
+    public var night: Int? = nil
 
     public init() {}
     public static let standard = LogRankCaps()
+    /// A friend's night you were on, as one tap: at most one face-off, and only with nights to compare.
+    public static let invitedNight: LogRankCaps = {
+        var caps = LogRankCaps()
+        caps.night = 1
+        return caps
+    }()
 }
 
 /// One of tonight's stops, in route order.
@@ -483,13 +491,14 @@ public struct LogRanker {
     }
 
     /// Opens the night's face-offs in `nightBand`: halving inside the band until its exact place
-    /// is found. No cap (not even `perLog`), so the night always lands exactly where it belongs.
+    /// is found. No cap (not even `perLog`), so the night always lands exactly where it belongs, unless
+    /// `caps.night` keeps it to a few questions: then what's left open is estimated.
     /// Never estimated: when Skip has passed over every night left in the window, the night takes
     /// the window's edge its answers point to, as an exact place (an estimate there read as
     /// "~#4" on a night you did rank).
     private mutating func startNight() {
         let band = nightBand ?? .fine
-        let limits = InsertLimits(maxAnswers: Int.max, estimateWhenCapped: false)
+        let limits = InsertLimits(maxAnswers: caps.night ?? Int.max, estimateWhenCapped: caps.night != nil)
         var e = RankingEngine(items: nights, config: config)
         let s = e.beginInsert(id: nightId, bucket: band, limits: limits)
         engine = e
@@ -499,32 +508,49 @@ public struct LogRanker {
 }
 
 extension LogRanker {
-    /// What a face-off can be answered with.
+    /// What a question about a stop can be answered with.
     public enum Answer: Equatable, Sendable {
-        case choose(newIsBetter: Bool), skip, tooTough
+        case gut(Bucket), choose(newIsBetter: Bool), skip, tooTough
     }
 
     public mutating func answer(_ answer: Answer) {
         switch answer {
+        case .gut(let bucket): gut(bucket)
         case .choose(let newIsBetter): choose(newIsBetter: newIsBetter)
         case .skip: skip()
         case .tooTough: tooTough()
         }
     }
 
-    /// The stops this answer would place, each with the rank it takes ("#2"), without answering. Never
-    /// for a stop alone in its list, or on the first log: there's nothing it came in ahead of.
-    public func landings(after answer: Answer) -> [String: String] {
-        guard !isFirstLog else { return [:] }
+    /// The stops this answer would place, and where, without answering. Never a stop alone in its list,
+    /// or the first log: there's nothing it came in ahead of.
+    public func landings(after answer: Answer) -> [SpotLanding] {
+        guard !isFirstLog else { return [] }
         var next = self
         next.answer(answer)
-        var out: [String: String] = [:]
-        for p in next.placements.dropFirst(placements.count) {
+        return next.placements.dropFirst(placements.count).compactMap { p in
             let list = next.lists[p.category] ?? []
-            guard list.count > 1, let at = list.firstIndex(where: { $0.id == p.stopId }) else { continue }
-            out[p.stopId] = RankFunCopy.rankText(position: at + 1, estimated: p.estimated)
+            guard list.count > 1, let at = list.firstIndex(where: { $0.id == p.stopId }) else { return nil }
+            // One placed by the same answer may have gone in above it since.
+            return SpotLanding(
+                placement: SpotPlacement(stopId: p.stopId, category: p.category, bucket: p.bucket, index: at, total: list.count,
+                                         estimated: p.estimated, faceOffs: p.faceOffs, firstInList: p.firstInList),
+                aboveId: at > 0 ? list[at - 1].id : nil,
+                belowId: at + 1 < list.count ? list[at + 1].id : nil)
         }
-        return out
+    }
+}
+
+/// A stop that was just placed: its rank, and the two it came in between.
+public struct SpotLanding: Equatable {
+    public let placement: SpotPlacement
+    public let aboveId: String?
+    public let belowId: String?
+
+    public init(placement: SpotPlacement, aboveId: String? = nil, belowId: String? = nil) {
+        self.placement = placement
+        self.aboveId = aboveId
+        self.belowId = belowId
     }
 }
 

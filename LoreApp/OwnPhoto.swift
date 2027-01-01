@@ -163,7 +163,8 @@ final class SignUpPhoto: ObservableObject {
     /// The account is made: the photo goes on its way. Sign-up doesn't wait, even for one still
     /// coming from iCloud.
     @discardableResult
-    func handOver(to store: OwnPhoto = .shared) -> Task<Void, Never> {
+    func handOver(to store: OwnPhoto? = nil) -> Task<Void, Never> {
+        let store = store ?? .shared
         let owner = store.currentUser()
         return Task {
             await loading?.value

@@ -54,6 +54,24 @@ final class PlanInviteTests: XCTestCase {
         XCTAssertEqual(d.startsAt, at(30, 19), "the night starts at its first stop")
     }
 
+    /// The wheel says every time it passes. Each one used to move a plan's only stop another day on.
+    func testSpinningTheWheelAndBackKeepsTheDay() {
+        var d = PlanDraft(startsAt: at(30, 20))
+        d.add(InviteStop(name: "Dante"))
+        let id = d.stops[0].id
+        for hour in [8, 20, 8, 11, 2, 20] { d.setTime(id, to: at(1, hour), calendar: cal) }
+        XCTAssertEqual(d.startsAt, at(30, 20))
+        XCTAssertEqual(d.stops[0].at, at(30, 20))
+
+        var three = crawl()
+        for hour in [11, 2, 20] { three.setTime(three.stops.first { $0.place.name == "Bar Pisellino" }!.id, to: at(1, hour), calendar: cal) }
+        XCTAssertEqual(three, crawl(), "and with others on it")
+
+        d.start(at: at(31, 21))
+        d.setTime(id, to: at(1, 22), calendar: cal)
+        XCTAssertEqual(d.startsAt, at(31, 22), "a new day for the night is kept")
+    }
+
     func testTheWholeNightMovesWithItsStart() {
         var d = crawl()
         d.start(at: at(31, 21))

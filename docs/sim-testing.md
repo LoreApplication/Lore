@@ -69,6 +69,8 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
    night's name, re-rank it, the list shows the new name.
 3. **Four-stop night**: 4 stops, photos on two of them (system photo picker), rank, tag Maya plus
    "Grandma Rose" (not on Lore), the night's own page shows both and nothing failed to save.
+   **A night half finished** (`UnfinishedNightTests`, with the personas): the X's Finish later closes a
+   half-logged night, and + opens it again as it was.
 4. **Private account**: starts private, accepts one of two requests, goes public (the rest are
    accepted), goes private again.
 5. **Offline mid-log**: the connection drops while logging; ranking still works, the banner says
@@ -85,30 +87,32 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
    search and rank controls have labels and can be reached; every on-screen button on feed,
    profile, logging and the reveal has a VoiceOver label (any without one fails the test and is
    listed in `unlabeled-buttons.txt`).
+   **Back out of ranking** (`BackOutOfRankingTests`): the first question goes back to the night's page
+   with everything on it, a stop is added, and it's ranked after all.
 
 8. **A friend joins from an invite** (`InvitedFriendJourneyTests.swift`): Noah logs a night and
    adds Sam from his contacts (not on Lore); the invite text has the link with Noah's code and
    Sam's claim token. A fresh install opens `lore://invite/CODE?t=TOKEN`, Sign up carries the code
-   filled in, Sam signs up (18+), the night is claimed and opens at once, before first run's
-   steps. Sam sees it in his feed as a night he
+   filled in, Sam signs up (18+), the night is claimed and opens at once, and closing
+   it ends sign-up. Sam sees it in his feed as a night he
    was at, adds it and finds it in his Nights. Noah opens Lore again: Sam is tagged on the night
    and in Your people. Three launches and two rankings, several minutes: nightly only.
 9. **Explore's panel** (`ExplorePanelJourneyTests.swift`): swipe the night cards sideways, raise the
    panel to the whole screen, scroll its list, pull it back down with one finger, then the handle
    and the Map button. A second journey opens the search and checks the nav bar stays behind the
    keyboard. Nightly, or by name with Run workflow.
-10. **Saving a place** (`ListsPlaceJourneyTests.swift`): Lists → Want to try, saves a place, opens its
+10. **Saving a place** (`ListsPlaceJourneyTests.swift`): Lists → Want to try, opens a saved place's
    page (a friend's night there, Apple Maps, Saved), goes back, and opens it again from Lists.
    Then the map: opens it, taps the #1 pin, opens that place and folds the map back.
 11. **New Year's** (`NewYearsJourneyTests.swift`): joining on December 31 at 8 PM ends on the tabs;
-   joining on January 1 with every permission refused ends on "Log your New Year's Eve"; opening Lore on
+   joining on January 1 with every permission refused ends on "Add your New Year's Eve"; opening Lore on
    January 1 opens it by itself, five stops across midnight (one with no place) and six friends (two on
    Lore) go all the way to Profile; and when a friend already built the night, theirs opens instead.
    The clock is `-LoreNewYearsNow` (the year is 2028, so a run on a real January 1 is the same).
    Nightly, or by name with Run workflow.
 12. **Sign-up's choices** (`SignUpChoicesTests`, with the personas): a night link to a night that isn't
-   there says so in one line and goes on to the steps; "People you approve" with no connection says it
-   isn't saved, stays on the question, and goes on once it is. Nightly, or by name with Run workflow.
+   there says so in one line and goes on to the pages; and with no photo night,
+   "Did you go out last night?", one place, one tap, and the feed with that night on it. Nightly, or by name with Run workflow.
 
 Each journey saves screenshots at its key steps and a `steps.log`.
 

@@ -32,6 +32,12 @@ final class LogDraftTests: XCTestCase {
                                                startDate: "2026-12-10"))
     }
 
+    /// Regression: Only me turned on first, then Lore closed, and the night came back shared.
+    func testOnlyMeIsContent() {
+        XCTAssertTrue(LogDraftRules.hasContent(title: "", stopCount: 0, date: "d", startDate: "d", onlyMe: true))
+        XCTAssertFalse(LogDraftRules.losesSomething(title: "", stopCount: 0), "closing doesn't ask about it")
+    }
+
     /// It's kept as a draft, but closing doesn't ask about it.
     func testOnlyANameOrAStopIsWorthAskingAbout() {
         XCTAssertFalse(LogDraftRules.losesSomething(title: " \n", stopCount: 0))
@@ -53,6 +59,7 @@ final class LogDraftTests: XCTestCase {
 
     func testFilledFormAsksFirst() {
         XCTAssertEqual(LogDraftRules.closeAction(hasContent: true), .confirmDiscard)
+        XCTAssertEqual(LogDraftRules.finishLaterMessage, "Lore keeps it on this phone for 7 days. Tap + to pick it up again.")
     }
 
     // MARK: Restore

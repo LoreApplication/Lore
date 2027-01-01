@@ -88,12 +88,15 @@ public struct NightCardContent: Equatable {
     ///   on your own night, `FriendRank`); every other night shows the score alone, or the
     ///   band's words while your scores are locked.
     public static func feed(title: String, who: String, person: String, dateLine: String, stops: [String],
-                            score: Double, scoresVisible: Bool, bandLabel: String, rankPosition: Int?,
+                            score: Double?, scoresVisible: Bool, bandLabel: String, rankPosition: Int?,
                             isOwn: Bool, photoCount: Int, firstStopPlaced: Bool) -> NightCardContent {
-        let number = NightScoreText.text(score) ?? String(format: "%.1f", 0.0)
+        let number = score.map { NightScoreText.text($0) ?? String(format: "%.1f", 0.0) } ?? ""
         let chipScore: String? = scoresVisible ? number : nil
         let chip: Chip
-        if !isOwn, let position = rankPosition, FriendRank.feedChip(position: position, score: chipScore) != nil {
+        if score == nil {
+            // Nobody has ranked it: nothing to show, rather than the lowest score there is.
+            chip = .none
+        } else if !isOwn, let position = rankPosition, FriendRank.feedChip(position: position, score: chipScore) != nil {
             chip = .topTen(position: position, score: chipScore)
         } else {
             chip = .score(text: scoresVisible ? number : bandLabel, visible: scoresVisible)

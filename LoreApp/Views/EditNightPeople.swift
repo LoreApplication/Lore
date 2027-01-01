@@ -14,12 +14,16 @@ struct EditNightPeople: View {
     var nightTitle: String = ""
     var preview: InviteNightPreview? = nil
     /// Photos picked here that aren't saved yet: two or more faces in them change what the row asks.
-    var newPhotos: [UIImage] = []
-    @StateObject private var facesAsk = NightFacesAsk()
+    var newPhotos: [UIImage]
+    @StateObject private var facesAsk: NightFacesAsk
+    /// "Who was there?" has been opened from the row while it asked about the faces: it's plain after that.
+    @State private var askedAboutFaces = false
 
     struct Opening: Identifiable {
         let id = UUID()
         var matching: String? = nil
+        /// Set as it opens, so the words never change while you're reading them.
+        var asksAboutFaces = false
     }
     @State private var opening: Opening?
     /// Only me: nobody is asked about and no invite goes out, so only the faces are here.
@@ -28,6 +32,24 @@ struct EditNightPeople: View {
     @State private var edits = 0
     @ScaledMetric(relativeTo: .caption) private var labelWidth: CGFloat = 64
     @ScaledMetric(relativeTo: .body) private var scaledCircle: CGFloat = WhoIconMetrics.baseCircle
+
+    /// `faceFinder` is the phone's Vision unless a test passes its own.
+    init(model: AppModel, nightId: String, tagged: [SBFriend], tagsKnown: Bool, nightTitle: String = "",
+         preview: InviteNightPreview? = nil, newPhotos: [UIImage] = [], faceFinder: NightFaceFinder = NightFaceFinder()) {
+        self.model = model
+        self.nightId = nightId
+        self.tagged = tagged
+        self.tagsKnown = tagsKnown
+        self.nightTitle = nightTitle
+        self.preview = preview
+        self.newPhotos = newPhotos
+        _facesAsk = StateObject(wrappedValue: NightFacesAsk(finder: faceFinder))
+    }
+
+    /// Photos are looked at as they are while logging: not on an Only me night, nor on your copy of a friend's.
+    private var looksAtPhotos: Bool {
+        !visibility.hidesSharing(nightId) && RankedCopies.source(of: nightId) == nil && tagsKnown && !askedAboutFaces
+    }
 
     private var icons: [WhoIcon] {
         WhoPeople(person: model.db.evenings[nightId]?.person ?? "", tagged: tagged).icons()
@@ -47,16 +69,23 @@ struct EditNightPeople: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if !isHidden { WhoWasThereAskRow(hasPeople: !icons.isEmpty, faces: facesAsk.shows) { opening = Opening() } }
+            if !isHidden {
+                let asks = facesAsk.shows && looksAtPhotos && icons.isEmpty
+                WhoWasThereAskRow(hasPeople: !icons.isEmpty, faces: asks) {
+                    opening = Opening(asksAboutFaces: asks)
+                    if asks { askedAboutFaces = true }
+                }
+            }
             // People who haven't joined yet: their invite.
             if isServerUUID(nightId), !isHidden {
                 PendingInvitesSection(nightId: nightId, nightTitle: nightTitle, preview: preview).id(edits)
             }
         }
         .disabled(!tagsKnown)
-        .looksForFaces(facesAsk, in: newPhotos, offered: !isHidden && tagsKnown, onNight: icons.count)
+        .looksForFaces(facesAsk, in: newPhotos, offered: looksAtPhotos, onNight: icons.count)
         .sheet(item: $opening, onDismiss: { edits += 1 }) { opened in
             WhoWasThereSheet(model: model, nightId: nightId, tagged: tagged, matching: opened.matching,
+                             asksAboutFaces: opened.asksAboutFaces,
                              isPresented: Binding(get: { opening != nil }, set: { if !$0 { opening = nil } }))
         }
     }
@@ -94,10 +123,19 @@ struct EditNightPeople: View {
 
 enum WhoPeopleShots {
     static let screens = ["who-match", "who-contact-match", "who-contact-match-dark", "who-contacts-ask", "who-contacts-limited", "edit-night-people",
-                          "edit-night-people-dark", "edit-night-faces-dark", "who-page-faces-dark"]
+                          "edit-night-people-dark", "edit-night-faces-dark", "edit-night-added-faces-dark", "edit-night-who-faces-dark", "who-page-faces-dark"]
     static let nightId = "shot-people"
     static let sam = SBFriend(id: "0de00000-0000-4000-8000-0000000000b1", username: "samokafor",
                               displayName: "Sam Okafor", avatarUrl: nil)
+    /// The same night with nobody on it, and a stop to add photos to.
+    static var untagged: AppDatabase {
+        var db = emptyDatabase()
+        db.evenings[nightId] = Evening(id: nightId, title: "WV Holiday Bar Crawl", person: "",
+                                       date: "2026-12-12", stopIds: ["shot-dante"])
+        db.items["shot-dante"] = Venue(id: "shot-dante", name: "Dante", category: .dinner, eveningId: nightId,
+                                       bucket: .loved, timeMinutes: 19 * 60)
+        return db
+    }
     static let theo = SBFriend(id: "0de00000-0000-4000-8000-0000000000c3", username: "theol",
                                displayName: "Theo Lam", avatarUrl: nil)
 
@@ -162,17 +200,32 @@ struct WhoPeopleShotScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background.ignoresSafeArea())
             .preferredColorScheme(.dark)
+        case "edit-night-added-faces-dark":
+            // Edit night itself, a photo with two faces in it just added to its stop.
+            editNight(of: WhoPeopleShots.untagged, picked: ["shot-dante": [ScreenshotHarness.placeholderPhoto(.systemOrange, "fork.knife")]])
+                .preferredColorScheme(.dark)
+        case "edit-night-who-faces-dark":
+            // The screen its row opens then.
+            WhoWasThereView(person: $nobody, tagged: $none, onSave: { _, _, _ in }, onSkip: {},
+                            nightTitle: "WV Holiday Bar Crawl",
+                            planJoiners: [WhoPeopleShots.sam, WhoPeopleShots.theo], skipTitle: "Cancel",
+                            book: WhoContactBook(fixed: []), friends: [WhoPeopleShots.sam, WhoPeopleShots.theo],
+                            asksAboutFaces: true)
+                .padding(18)
+                .background(Theme.background.ignoresSafeArea())
+                .preferredColorScheme(.dark)
         default:
-            editNight.preferredColorScheme(name.hasSuffix("-dark") ? .dark : .light)
+            editNight(of: WhoPeopleShots.database).preferredColorScheme(name.hasSuffix("-dark") ? .dark : .light)
         }
     }
 
     /// The night first: Edit night reads its fields as it appears.
-    @ViewBuilder private var editNight: some View {
+    @ViewBuilder private func editNight(of db: AppDatabase, picked: [String: [UIImage]] = [:]) -> some View {
         if model.db.evenings[WhoPeopleShots.nightId] != nil {
-            EditNightView(eveningId: WhoPeopleShots.nightId, model: model, isPresented: .constant(true))
+            EditNightView(eveningId: WhoPeopleShots.nightId, model: model, isPresented: .constant(true),
+                          pickedPhotos: picked, faceFinder: NightFaceFinder(count: { _ in 2 }))
         } else {
-            Color.clear.onAppear { model.db = WhoPeopleShots.database }
+            Color.clear.onAppear { model.db = db }
         }
     }
 }

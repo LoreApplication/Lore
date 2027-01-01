@@ -116,7 +116,7 @@ final class NightCoverPhotoTests: XCTestCase {
         let store = NightCoverStore(
             save: { night, photo in
                 box.saves.append((night, photo))
-                box.seenDuringSave = await box.store?.chosen(for: night)
+                box.seenDuringSave = box.store?.chosen(for: night)
             },
             fetch: { _ in [:] }, columnMissing: { false })
         box.store = store

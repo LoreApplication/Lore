@@ -62,10 +62,10 @@ final class NightSkyV4AppTests: XCTestCase {
         XCTAssertGreaterThan(fit(long).height, fit(post()).height)
     }
 
-    /// The feed shows about two nights at a time: under half of what a 393 x 852 phone has left
-    /// between the header and the tab bar, give or take the gap.
-    func testAboutTwoCardsFitOnAPhone() {
-        XCTAssertLessThan(fit(post()).height, 370)
+    /// With a photo across it (`LaunchFlags.bigFeedPhotos`), a whole night fits a 393 x 852 phone between the
+    /// header and the tab bar, with the next one showing. With no photo it's about two at a time.
+    func testAWholeCardFitsOnAPhone() {
+        XCTAssertLessThan(fit(post()).height, LaunchFlags.bigFeedPhotos ? 500 : 370)
         // With no photo the route leads, under a strip of sky for the stars, as tall as a photo.
         XCTAssertLessThan(fit(post(photos: [])).height, 370)
         // Hall of Fame is one line on the card, and the whole line with its faces on the page.

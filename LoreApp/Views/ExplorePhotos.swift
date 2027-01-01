@@ -305,7 +305,8 @@ struct ExploreNightPhoto: View {
                     if geo.size.width >= 120 { ExploreAppleMapsTag() }
                 }
                 if let url = index.cover(nightId: route.nightId), let u = URL(string: url) {
-                    CachedImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
+                    CachedImage(url: u, tile: max(geo.size.width, geo.size.height),
+                                transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
                         if let image = phase.image {
                             image.resizable().scaledToFill()
                         } else if phase.error != nil {

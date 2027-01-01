@@ -143,20 +143,37 @@ final class SidePhotosTests: XCTestCase {
         let finder = NightAddFinder.shared
         let already = model(Library(access: .allowed, count: 6), mine: true)
         already.start(post)
-        let asksAlready = await finder.asks(night, already)
+        let asksAlready = await finder.asks(night, already, oneButton: false)
         XCTAssertFalse(asksAlready)
 
         let offline = model(Library(access: .allowed, count: 6), mine: nil)
         offline.start(post)
-        let asksOffline = await finder.asks(night, offline)
+        let asksOffline = await finder.asks(night, offline, oneButton: false)
         XCTAssertTrue(asksOffline)
 
         // Answered on the way to "Rank it too": once, then it asks as ever.
         finder.answer(night.uppercased())
-        let straightAfter = await finder.asks(night, offline)
-        let nextTime = await finder.asks(night, offline)
+        let straightAfter = await finder.asks(night, offline, oneButton: false)
+        let nextTime = await finder.asks(night, offline, oneButton: false)
         XCTAssertFalse(straightAfter)
         XCTAssertTrue(nextTime)
+        let oneButton = await finder.asks(night, offline, oneButton: true)
+        XCTAssertFalse(oneButton, "\"I was there\" goes straight to the night: photos come later")
+    }
+
+    /// Added with the photo picker, then "Rank it too": the same photos were offered, picked, all over again.
+    func testItIsSkippedOnceYouveAddedSomeWithThePicker() async {
+        let model = model(Library(access: .allowed, count: 6))
+        model.start(post)
+        let before = await NightAddFinder.shared.asks(night, model, oneButton: false)
+        XCTAssertTrue(before)
+        // None could be read: nothing was added, so it still asks.
+        await model.add(1, to: night) { _ in nil }
+        let unread = await NightAddFinder.shared.asks(night, model, oneButton: false)
+        XCTAssertTrue(unread)
+        await model.add(1, to: night) { _ in await Pictures().image("p") }
+        let after = await NightAddFinder.shared.asks(night, model, oneButton: false)
+        XCTAssertFalse(after)
     }
 
     func testAPhotoOfYoursOnTheCardNeedsNoAsking() {

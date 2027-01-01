@@ -261,7 +261,7 @@ struct OrbitNavBar: View {
     }
 
     /// What VoiceOver says for the sun, and the UI tests' identifier (the same as the old +).
-    static let sunLabel = "Log a night"
+    static let sunLabel = "Add a night"
     static let sunIdentifier = "tab.add"
 }
 
@@ -342,8 +342,7 @@ struct OrbitPlanetBody: View {
         } else if initial.isEmpty {
             Image(systemName: "person").font(.system(size: 19, weight: .medium))
         } else {
-            Text(initial)
-                .font(Facelift.Fonts.name(NameFontChoice.decode(nameFontRaw), size: 21, relativeTo: .title3))
+            FaceLetter(letter: initial, nameFont: NameFontChoice.decode(nameFontRaw), size: 21)
                 // The bar's icons don't grow with the text either.
                 .dynamicTypeSize(.large)
                 .lineLimit(1)

@@ -416,10 +416,11 @@ public enum NightDraftRules {
     /// The night the morning debrief may offer a draft for at `now`, or nil: last night
     /// (`draftNight`), when it isn't logged and the debrief hasn't already asked about it.
     /// The app then checks the phone has something to draft it from (`hasDraftMaterial`).
+    /// `typedNight` is the night of a draft half typed on New night out: ranking a second one would wipe it.
     public static func promptNight(now: Date, calendar: Calendar, loggedNightDates: Set<String>,
-                                   debriefShownNight: String?) -> String? {
+                                   debriefShownNight: String?, typedNight: String? = nil) -> String? {
         guard let night = draftNight(now: now, calendar: calendar),
-              !loggedNightDates.contains(night), debriefShownNight != night else { return nil }
+              !loggedNightDates.contains(night), debriefShownNight != night, typedNight != night else { return nil }
         return night
     }
 
@@ -924,7 +925,7 @@ public enum NightDraftRules {
     /// been a ride (`transitReading`).
     public static func signals(for stop: DraftStop, photoText: [[String]] = [], events: [ImportEvent] = [],
                                altitudes: [LocatedAltitude] = [], crowd: DeepvisionCrowd? = nil,
-                               motion: [MotionSample] = [], companions: Int = 0, scene: StopScene? = nil,
+                               motion: [MotionSample] = [], scene: StopScene? = nil,
                                position: (index: Int, count: Int) = (0, 1), earlier: [StopStay.Earlier] = [],
                                enrichments: [PlaceEnrichment] = [],
                                transit: DeepvisionTransit.Reading = .venue,
@@ -940,7 +941,7 @@ public enum NightDraftRules {
         return Deepvision.signals(arrival: stop.arrival, departure: stop.departure, latitude: stop.latitude,
                                   longitude: stop.longitude, timeZone: calendar.timeZone, photoIds: stop.mediaIds,
                                   photoText: photoText, events: events, crowd: crowd, altitudes: altitudes,
-                                  visit: visit, companions: companions, scene: scene, stay: stay,
+                                  visit: visit, scene: scene, stay: stay,
                                   enrichments: enrichments, transit: transit)
     }
 

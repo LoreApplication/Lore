@@ -91,6 +91,13 @@ final class LogNightRitualTests: XCTestCase {
         XCTAssertFalse(BestGuess.canRank([], photosLoading: false))
         XCTAssertFalse(BestGuess.canRank([LogStopState(lookingUp: true, bestGuess: false)], photosLoading: false))
         XCTAssertFalse(BestGuess.canRank(night, photosLoading: true))
+
+        // While it's off, the line under it says why.
+        let lookingUp = [LogStopState(lookingUp: true, bestGuess: false)]
+        XCTAssertNil(BestGuess.rankWaitsFor(night, photosLoading: false))
+        XCTAssertEqual(BestGuess.rankWaitsFor([], photosLoading: false), "Add a place first")
+        XCTAssertEqual(BestGuess.rankWaitsFor(lookingUp, photosLoading: true), "Finding the place…")
+        XCTAssertEqual(BestGuess.rankWaitsFor(night, photosLoading: true), "Getting your photos…")
     }
 
     func testRatingABestGuessConfirmsIt() {

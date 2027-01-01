@@ -79,9 +79,8 @@ final class OnboardingTests: XCTestCase {
 
     func testCopyMatchesTheApprovedScreen() {
         XCTAssertEqual(OnboardingView.headline, "Your nights out, ranked")
-        // One primary that goes straight to logging; it moves into a flow, so it ends in an arrow.
-        XCTAssertEqual(OnboardingView.primaryAction, "Log last night →")
-        XCTAssertTrue(OnboardingView.primaryAction.hasSuffix("→"))
+        // One primary that goes straight to logging, in the words every "Add a night" button uses.
+        XCTAssertEqual(OnboardingView.primaryAction, "Add a night")
         // The friends exit is a text link, not a second button that leads somewhere further.
         XCTAssertEqual(OnboardingView.friendsAction, "Find friends first")
         XCTAssertFalse(OnboardingView.friendsAction.contains("→"))

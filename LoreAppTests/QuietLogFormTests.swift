@@ -78,6 +78,28 @@ final class QuietLogFormTests: XCTestCase {
         }
     }
 
+    /// Grey, Rank it says what it's waiting for. Ready, it says nothing.
+    func testRankSaysWhyItIsOff() throws {
+        var lookingUp = stops()
+        lookingUp[2].pending = true
+        for (stops, line) in [([], "Add a place first"), (lookingUp, "Finding the place…"), (self.stops(), nil)] {
+            var flow = FlowState()
+            flow.title = "WV Holiday Bar Crawl"   // Without a name it's off too, and the field says why.
+            flow.date = "2026-12-12"
+            flow.stops = stops
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {}))
+                try ScreenElements.read(view, size: size, height: 3_000) { elements in
+                    let labels = ScreenElements.labels(elements)
+                    let rank = try XCTUnwrap(ScreenElements.button("Rank it", in: elements), "\(labels)")
+                    XCTAssertEqual(rank.accessibilityTraits.contains(.notEnabled), line != nil, "\(line ?? "ready") \(size)")
+                    let said = labels.filter { ["Add a place first", "Finding the place…", "Getting your photos…"].contains($0) }
+                    XCTAssertEqual(said, line.map { [$0] } ?? [], "\(size): \(labels)")
+                }
+            }
+        }
+    }
+
     /// Noah, Dec 24: it wasn't clear a night can be named. The field and its pencil are there before
     /// the first stop too, on screen and big enough to tap.
     func testTheNameCanBeTypedBeforeAndAfterTheFirstStop() throws {
@@ -127,6 +149,38 @@ final class QuietLogFormTests: XCTestCase {
         try ScreenElements.read(XLLayoutProbe.flowPage(Page(box: Box(), faces: nil))) { elements in
             XCTAssertFalse(ScreenElements.labels(elements).contains("Who was there?"))
         }
+    }
+
+    /// Only me on, Rank with no name (it asks for one), Only me off again: the people you added are still on.
+    func testRankWithoutANameKeepsWhoYouAdded() throws {
+        final class Box: ObservableObject { @Published var flow = FlowState() }
+        struct Page: View {
+            @ObservedObject var box: Box
+            var body: some View { LogNightView(flow: $box.flow, auth: AuthModel(), onClose: {}) }
+        }
+        let ava = SBFriend(id: "ava", username: "ava", displayName: "Ava", avatarUrl: nil)
+        let box = Box()
+        box.flow.date = "2026-12-19"
+        box.flow.stops = stops()
+        box.flow.tagged = [ava]
+        box.flow.person = "Leo"
+        box.flow.onlyMe = true
+        func rank(enabled: Bool = true) throws {
+            try ScreenElements.read(XLLayoutProbe.flowPage(Page(box: box))) { elements in
+                let button = try XCTUnwrap(ScreenElements.button(LogNightView.rankTitle, in: elements), "\(ScreenElements.labels(elements))")
+                // With no name, Rank is off until one is typed (#444), so it can't be tapped.
+                XCTAssertEqual(button.accessibilityActivate(), enabled)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            }
+        }
+        try rank(enabled: false)
+        XCTAssertNotEqual(box.flow.phase, "rank", "it asks for a name first")
+        XCTAssertEqual(box.flow.tagged, [ava])
+        XCTAssertEqual(box.flow.person, "Leo")
+        box.flow.title = "WV Holiday Bar Crawl"
+        try rank()
+        XCTAssertEqual(box.flow.phase, "rank")
+        XCTAssertEqual(box.flow.tagged, [], "nobody is on an Only me night")
     }
 
     /// A best guess ("Smalls?") never blocks Rank: the screen's button is on with one standing.

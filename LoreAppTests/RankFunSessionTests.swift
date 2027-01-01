@@ -45,6 +45,33 @@ final class RankFunSessionTests: XCTestCase {
         (s.work.evenings[s.eveningId]?.stopIds ?? []).first { s.work.items[$0]?.name == name } ?? "missing"
     }
 
+    /// Back to the night's page is on the first question only: after an answer the same spot is Undo.
+    @MainActor
+    func testTheFirstQuestionGoesBackAndTheRestUndo() throws {
+        let s = RankSession(flow: flow(), db: library())
+        var wentBack = 0
+        try ScreenElements.onScreen(RankFunFlowView(session: s, onBack: { wentBack += 1 }, loadsPhotos: false), height: 844) { root in
+            @MainActor func button(_ label: String) -> NSObject? { ScreenElements.button(label, in: ScreenElements.elements(in: root)) }
+            XCTAssertNil(button("Undo"))
+            XCTAssertTrue(try XCTUnwrap(button("Back")).accessibilityActivate())
+            XCTAssertEqual(wentBack, 1)
+
+            s.beginSearch(.loved)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            XCTAssertNotNil(button("Undo"))
+            XCTAssertNil(button("Back"))
+
+            s.undoCompare()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            XCTAssertNotNil(button("Back"), "nothing is answered again")
+        }
+        // Opened with an X instead ("Rank it too", a past night).
+        try ScreenElements.read(RankFunFlowView(session: RankSession(flow: flow(), db: library()), onClose: {}, loadsPhotos: false),
+                                height: 844) { elements in
+            XCTAssertNil(ScreenElements.button("Back", in: elements))
+        }
+    }
+
     func testThreeStopNightRunsTheCappedFlow() throws {
         let s = RankSession(flow: flow(), db: library())
         let r0 = try XCTUnwrap(s.ranker)
@@ -72,8 +99,9 @@ final class RankFunSessionTests: XCTestCase {
         XCTAssertEqual(s.ranker?.step, .compare(stop: 0, opponentId: "d2"))
         XCTAssertEqual(s.compareCards()?.oppCard.title, "Joe's Pizza")
         XCTAssertFalse(s.finished)
-        XCTAssertEqual(s.ranker?.landings(after: .choose(newIsBetter: false)),
-                       [id(s, "Lucien"): "#3", id(s, "Dante"): "#2", id(s, "Insa"): "#1"], "what the card would say")
+        let landings = try XCTUnwrap(s.ranker?.landings(after: .choose(newIsBetter: false)))
+        XCTAssertEqual(landings.map { s.work.items[$0.placement.stopId]?.name }, ["Lucien", "Dante", "Insa"])
+        XCTAssertEqual(landings.map { RankFunCopy.rankText($0.placement) }, ["#3", "#2", "#1"], "what's shown between places")
 
         s.answerCompare(newIsBetter: false)
         // Lucien lands under Joe's; Dante is the first drinks spot; Insa goes above Dante with no
@@ -203,6 +231,11 @@ final class RankFunSessionTests: XCTestCase {
     func testTheRankingShotsReachTheirScreens() throws {
         let night = LogNightShotScreen.session("night")
         guard case .night? = night.ranker?.step else { return XCTFail("not the night's face-off") }
+
+        for (step, places) in [("landed", 1), ("landed-many", 2)] {
+            let landed = LogNightShotScreen.session(step)
+            XCTAssertEqual(landed.ranker?.landings(after: LogNightShotScreen.settles).count, places, step)
+        }
 
         let plain = LogNightShotScreen.session("faceoff-plain")
         XCTAssertTrue(plain.stopImages.isEmpty, "no photo on either side")

@@ -224,13 +224,16 @@ struct LoreApp: App {
            DeferredInvite().current()?.webURL != url {
             DeferredInvite().clear()
             if let code = Invite.code(from: url) {
-                DeferredInvite().save(InviteLink(code: code, claimToken: Invite.claimToken(from: url), nightId: nil))
+                DeferredInvite().save(InviteLink(code: code, claimToken: Invite.claimToken(from: url), nightId: nil,
+                                                saidThere: InviteLink.saidThere(from: url)))
             }
         }
         // lore://invite/CODE?t=TOKEN: someone added this person to a night. Kept until it is
         // claimed after sign-up or log-in; claimed now if they're already signed in.
         if let token = Invite.claimToken(from: url) {
             PendingClaimStore().save(token)
+            // "I was there", tapped on the web page: kept with the spot, so it isn't asked again.
+            if InviteLink.saidThere(from: url) { SaidThereStore().save(token: token) }
             if auth.isLoggedIn { Task { await auth.claimPendingNight() } }
         }
     }
@@ -242,7 +245,7 @@ struct LoreApp: App {
 /// friend list and error reporting don't run). Not in Release builds.
 ///
 /// - `log-draft`: New night out with a night entered (which saves it as the draft).
-/// - `log-discard`: the same, then the X is tapped, so "Discard this night?" shows.
+/// - `log-discard`: the same, then the X is tapped, so "Finish this night later?" shows.
 /// - `log-reopen`: New night out opened empty, so it puts back the draft the last run saved.
 /// - `log-empty`: no draft on the phone, New night out opened empty.
 /// - `log-empty-dark`: the same empty name field, in Dark mode.
@@ -305,6 +308,8 @@ struct LoreApp: App {
 /// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".
 /// - `year-awards`, `year-awards-few`, `year-awards-image` (and `-dark`): "you and your people" in Year
 ///   in review, for a full year, for someone with two nights, and the picture Share sends.
+/// - `year-pack`, `year-pack-few`, `year-pack-open`, `year-pack-profile` (and `-dark`): Year in review in
+///   January with the Jan 1 pack in it, the pack open over it, and the card on Profile (`YearPackShot`).
 /// - `feed-cards`: the feed's cards (the short night card with reactions, comments and •••)
 ///   for the two made-up nights, with drawn photos and their routes, under the app header.
 /// - `night-card`, `night-card-plain` (and `-dark`): the short night card on its own, with photos and
@@ -428,6 +433,8 @@ struct ScreenshotHarness: View {
     static let tapKeepEditingNotification = Notification.Name("LoreShotTapKeepEditing")
     /// New night out treats it as a tap on "Discard" (only while the dialog is showing).
     static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
+    /// The same, for "Finish later".
+    static let tapFinishLaterNotification = Notification.Name("LoreShotTapFinishLater")
     /// `RootView` treats it as a tap on "+".
     static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
     /// A friend's profile scrolls to "You & …" (`profile-friend-scrolled`).
@@ -654,6 +661,8 @@ struct ScreenshotHarness: View {
             case let name where NightTakeShotScreen.screens.contains(name): NightTakeShotScreen(name: name)
             // Year in review's lines about you and your friends (YearInReviewView.swift).
             case let name where YearAwardsShot.screens.contains(name): YearAwardsShot(name: name)
+            // Year in review in January, with the Jan 1 pack in it (YearInReviewView.swift).
+            case let name where YearPackShot.screens.contains(name): YearPackShot(name: name, auth: auth)
             // The invite loop: "Who was there?" with its one-tap suggestions, and asks (Dec 19).
             case let name where InviteWhoShots.screens.contains(name): InviteWhoShotScreen(name: name)
             // Matching a name, the contacts row, and Edit night's people (EditNightPeople.swift).
@@ -842,6 +851,7 @@ struct ScreenshotHarness: View {
                 FirstRunIntroShot(name: name)
             case let name where FirstRunNameShot.screens.contains(name): FirstRunNameShot(name: name)
             case let name where FirstRunFollowShot.screens.contains(name): FirstRunFollowShot(name: name)
+            case let name where SimpleStartShot.screens.contains(name): SimpleStartShot(name: name)
             case let name where FirstStepsShot.screens.contains(name):
                 // The guide and the unlit pieces (FirstStepsViews.swift).
                 FirstStepsShot(name: name)
@@ -1657,6 +1667,8 @@ private struct ActivityShotScreen: View {
 enum OverlapShots {
     static let screens = [
         "overlap-log", "overlap-log-split", "overlap-friend-night", "overlap-friend-night-added",
+        "overlap-join-more-stops", "overlap-join-more-stops-added",
+        "overlap-join-more-stops-dark", "overlap-join-more-stops-added-dark",
         "overlap-private-place", "overlap-shared-simple", "overlap-shared-diverging", "overlap-ranks",
         "overlap-two-groups", "overlap-two-groups-theirs", "overlap-moment", "overlap-card",
         "overlap-morning", "overlap-morning-added",
@@ -1691,7 +1703,7 @@ enum OverlapShots {
 
     static func service() -> FakeOverlapService {
         FakeOverlapService(nights: [OverlapDemo.samsNight, OverlapDemo.kemisNight, OverlapDemo.twoGroups,
-                                    OverlapDemo.diverging, OverlapDemo.together])
+                                    OverlapDemo.diverging, OverlapDemo.together, OverlapDemo.graceNight])
     }
 
     /// The confetti, mid-burst, so a still shows it.
@@ -1743,6 +1755,10 @@ struct OverlapShotScreen: View {
             friendNight(OverlapDemo.samsNight, owner: "Sam")
         case "overlap-friend-night-added":
             friendNight(OverlapDemo.samsNight, owner: "Sam", added: true)
+        case "overlap-join-more-stops":
+            friendNight(OverlapDemo.graceNight, owner: "Grace")
+        case "overlap-join-more-stops-added":
+            friendNight(OverlapDemo.graceNight, owner: "Grace", added: true)
         case "overlap-private-place":
             friendNight(OverlapDemo.kemisNight, owner: "Kemi")
         case "overlap-shared-simple":
@@ -2321,7 +2337,7 @@ struct RankShotScreen: View {
                 Image(uiImage: image).resizable().scaledToFit()
             }
         case "year":
-            YearInReviewView(model: model, history: history, isPresented: .constant(true))
+            YearInReviewView(model: model, history: history, auth: auth, isPresented: .constant(true))
         case "gut", "showdown", "compare", "night":
             if let session {
                 RankFunFlowView(session: session, onClose: {}, loadsPhotos: false)

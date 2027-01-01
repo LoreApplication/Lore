@@ -272,6 +272,6 @@ public enum PeopleListCopy {
 
     // Nobody yet ("People-Empty").
     public static let emptyTitle = "Your people show up here"
-    public static let emptyBody = "Log a night and add who was there. Friends on Lore land here right away, and you can invite anyone who isn\u{2019}t."
-    public static let emptyAction = "Log a night"
+    public static let emptyBody = "Add a night and who was there. Friends on Lore land here right away, and you can invite anyone who isn\u{2019}t."
+    public static let emptyAction = EmptyStateAction.logNight.buttonTitle
 }

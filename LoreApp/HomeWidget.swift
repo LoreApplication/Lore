@@ -19,6 +19,11 @@ enum HomeWidget {
         if store.update(change) { redraw() }
     }
 
+    /// Nights known to be Only me leave the Home Screen; nothing else changes.
+    static func takeOffOnlyMe(in db: AppDatabase, owner: String?) {
+        update(owner: owner) { $0.nights.removeAll { db.evenings[$0.id]?.privacy != nil } }
+    }
+
     static func clear() {
         if store.clear() { redraw() }
     }
@@ -74,6 +79,7 @@ struct HomeWidgetFeed: ViewModifier {
 
     private struct Nights: Equatable {
         let loaded: Bool
+        let saved: Bool
         let revision: Int
     }
 
@@ -82,8 +88,13 @@ struct HomeWidgetFeed: ViewModifier {
     func body(content: Content) -> some View {
         content
             // Straight away: a night just made Only me, or deleted, must not wait on the Home Screen.
-            .onChange(of: Nights(loaded: model.serverLibraryApplied, revision: model.dbRevision), initial: true) { _, now in
-                guard now.loaded else { return }
+            .onChange(of: Nights(loaded: model.serverLibraryApplied, saved: model.isShowingSavedLibrary, revision: model.dbRevision),
+                      initial: true) { _, now in
+                guard now.loaded else {
+                    // The phone's own copy can be older than the widget: it only ever takes one off.
+                    if now.saved { HomeWidget.takeOffOnlyMe(in: model.db, owner: owner) }
+                    return
+                }
                 let nights = WidgetSnapshot.nights(from: model.db)
                 HomeWidget.update(owner: owner) { $0.nights = nights }
             }

@@ -334,10 +334,8 @@ public struct DeepvisionReport: Codable, Equatable {
         public let photoCount: Int
         /// Words were read in the stop's photos, whether or not they named the place.
         public let textFound: Bool
-        /// People in at least two of the stop's photos.
-        public let companions: Int
         public let alternatives: [String]
-        /// "@mia (likely)".
+        /// "@mia".
         public let friendTags: [String]
         /// The top places the stop could be, best first, the pick among them. Always listed, sure or
         /// not, so a run can be graded on them.
@@ -537,7 +535,7 @@ public struct DeepvisionReport: Codable, Equatable {
     public struct Latency: Codable, Equatable {
         /// Reading when and where each photo was taken.
         public var metadataSeconds: Double
-        /// Sharpness, reading words and grouping faces (Vision).
+        /// Sharpness, reading words and looking at what the photos show (Vision).
         public var visionSeconds: Double
         /// Looking up the places nearby.
         public var lookupSeconds: Double
@@ -565,7 +563,7 @@ public struct DeepvisionReport: Codable, Equatable {
     /// Nil without ground truth.
     public var accuracy: Accuracy?
     public var latency: Latency
-    /// What was missing or couldn't run ("No calendar fixture", "Face grouping unavailable").
+    /// What was missing or couldn't run ("No calendar fixture", "Vision couldn't read words").
     public var notes: [String]
     /// Whether the scene hint ran. Nil in a report made before there was one.
     public var scene: SceneStatus?
@@ -589,8 +587,8 @@ public struct DeepvisionReport: Codable, Equatable {
                      confidence: (r.verdict.confidence * 1000).rounded() / 1000, decision: r.verdict.decision.rawValue,
                      signals: r.verdict.fired.map(\.rawValue), conflicts: r.verdict.conflicts.map(\.rawValue),
                      photoCount: r.stop.photoIds.count, textFound: r.signals.photoText.contains { !$0.isEmpty },
-                     companions: r.signals.companions, alternatives: r.alternatives.map(\.name),
-                     friendTags: r.friendTags.map { "@\($0.friend.username)" + ($0.isLikely ? " (likely)" : "") },
+                     alternatives: r.alternatives.map(\.name),
+                     friendTags: r.friendTags.map { "@\($0.friend.username)" },
                      topOptions: r.topOptions.enumerated().map { rank, o in
                          OptionLine(rank: rank + 1, name: o.venue.name, category: o.venue.category,
                                     kind: PrivatePlace.isPrivate(subtype: o.venue.kind) ? PrivatePlace.subtype
@@ -796,9 +794,6 @@ public struct DeepvisionReport: Codable, Equatable {
             let listed = Set(s.topOptions.map(\.name))
             let others = s.alternatives.filter { !listed.contains($0) }
             if !others.isEmpty { lines.append("   Could also be: " + others.joined(separator: ", ")) }
-            if s.companions > 0 {
-                lines.append("   Faces: \(s.companions) " + (s.companions == 1 ? "person" : "people") + " in two or more photos")
-            }
             if !s.friendTags.isEmpty { lines.append("   Friends to offer as tags: " + s.friendTags.joined(separator: ", ")) }
             if let truth = s.truth {
                 var grade = s.correct == true ? "RIGHT" : "WRONG"

@@ -76,12 +76,7 @@ public enum LogNightCard: Equatable, Sendable {
         return format.string(from: date).lowercased()
     }
 
-    public var action: String {
-        switch self {
-        case .lastNight: return "Log it"
-        case .firstNight: return "Log a night"
-        }
-    }
+    public var action: String { EmptyStateAction.logNight.buttonTitle }
 
     /// The X, for VoiceOver.
     public var closeLabel: String {

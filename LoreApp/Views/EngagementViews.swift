@@ -314,8 +314,8 @@ struct WereYouOutCard: View {
     let onNotThisTime: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// At accessibility sizes "I was out" and "Log it →" side by side each wrapped mid-phrase
-    /// ("I was / out … Log / it"). There they stack: "I was out" on its line, "Log it →" under it.
+    /// At accessibility sizes "I was out" and "Add a night →" side by side each wrapped mid-phrase
+    /// ("I was / out … Add / a night"). There they stack: "I was out" on its line, "Add a night →" under it.
     /// Standard sizes keep the one-line button.
     static func stacksOutButton(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
@@ -349,7 +349,7 @@ struct WereYouOutCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if !Self.stacksOutButton(at: typeSize) { Spacer(minLength: Theme.spaceSM) }
                     HStack(spacing: 6) {
-                        Text("Log it")
+                        Text("Add a night")
                         Image(systemName: "arrow.right")
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -362,7 +362,7 @@ struct WereYouOutCard: View {
                 .cornerRadius(Theme.radiusLG)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("I was out. Log it")
+            .accessibilityLabel("I was out. Add a night")
             .padding(.top, 14)
 
             Button(action: onNotThisTime) {
@@ -385,7 +385,7 @@ struct WereYouOutCard: View {
 // MARK: - Last night
 
 /// What the friends-went-out card opens: the nights from last night already in the feed, and a
-/// soft "Log a night →" at the bottom.
+/// soft EmptyStateAction.logNight.buttonTitle at the bottom.
 struct LastNightSheet: View {
     let nightDate: String
     @State var posts: [FeedPost]
@@ -451,7 +451,7 @@ struct LastNightSheet: View {
                             .spruceCardBleed(containerEdge: Theme.spaceLG)
                     }
                     if words.offersLog {
-                        PrimaryButton(title: "Log a night →") {
+                        PrimaryButton(title: EmptyStateAction.logNight.buttonTitle) {
                             EngagementRouter.shared.logNight = nightDate
                             onClose()
                         }

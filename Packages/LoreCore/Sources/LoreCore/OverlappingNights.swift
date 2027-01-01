@@ -748,7 +748,7 @@ public func overlapSuggestions(_ night: OverlapNight, meId: String,
 public enum AutoLinkNightsCopy {
     public static let title = "Link my nights with friends automatically"
     /// Under the switch. Says what on and off do, and that Leave is always there.
-    public static let footer = "When you and a friend log the same place around the same time, your nights link on their own. You can leave a shared night in one tap. Off: we ask you first."
+    public static let footer = "When you and a friend add the same place around the same time, your nights link on their own. You can leave a shared night in one tap. Off: we ask you first."
     /// The note after Leave, with Undo.
     public static let left = "You left this shared night"
     /// Leave's button.

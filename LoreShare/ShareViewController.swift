@@ -21,7 +21,7 @@ final class ShareViewController: UIViewController {
             return fail("Not a Maps link", "Share a place from Apple Maps or Google Maps to save it in Lore.")
         }
         guard await openApp(link) else {
-            return fail("Couldn't open Lore", "Copy the link in Maps, then paste it in Lore.")
+            return fail("Couldn't open Lore", "Try sharing the place again.")
         }
         extensionContext?.completeRequest(returningItems: nil)
     }

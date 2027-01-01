@@ -441,11 +441,6 @@ public enum PlacePage {
         savedOn.isEmpty ? "Save" : "Saved to \(savedOn.joined(separator: ", "))"
     }
 
-    /// Want to try keeps one open place per name, so a second bar with that name is refused.
-    public static func otherPlaceLine(_ name: String) -> String {
-        "Another place called \(name) is already on \(wantToTry)."
-    }
-
     /// Taking a place off from the Save sheet would lose what was written on it.
     public static let hasNoteLine = "It has your note on it. Remove it from the \(wantToTry) list itself."
 }

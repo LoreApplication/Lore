@@ -91,7 +91,7 @@ struct NightHeroContent {
             nightId: post.id, title: post.title, person: post.person, date: post.nightDate ?? "",
             start: post.stops.first?.timeMinutes,
             stops: post.stops.map { RouteStop(name: keepingNumbersWithLabels($0.name), starred: $0.highlight) },
-            score: post.score, band: bandForScore(post.score), scoresVisible: scoresVisible,
+            score: post.shownScore, band: bandForScore(post.shownScore), scoresVisible: scoresVisible,
             total: total, photoURLs: photos)
     }
 
@@ -393,7 +393,7 @@ struct HeroPlaceholder: View {
 
     let kind: Kind
     let onAction: () -> Void
-    /// "Add past nights" under "Log last night →" on your own empty frame (main's #231 put it
+    /// "Add past nights" under "Add a night" on your own empty frame (main's #231 put it
     /// under the empty Nights list, which this page replaces). Hidden when nil.
     var onAddPastNights: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -420,14 +420,14 @@ struct HeroPlaceholder: View {
                 .fixedSize(horizontal: false, vertical: true)
             switch kind {
             case .own:
-                PrimaryButton(title: "Log last night →", action: onAction)
+                PrimaryButton(title: EmptyStateAction.logNight.buttonTitle, action: onAction)
                     .padding(.top, Theme.spaceSM)
                 if let onAddPastNights {
                     TextLinkButton(title: ImportSourcesView.title, action: onAddPastNights)
                         .frame(maxWidth: .infinity)
                 }
             case .friend(let name):
-                TextLinkButton(title: "Log a night with \(name) →", action: onAction)
+                TextLinkButton(title: "Add a night with \(name) →", action: onAction)
             }
         }
         .padding(Theme.spaceXL)
@@ -458,8 +458,8 @@ struct HeroPlaceholder: View {
 
     private var subtitle: String {
         switch kind {
-        case .own: return "Log last night and it starts your rankings."
-        case .friend(let name): return "When \(name) logs one, their #1 shows up here and in your feed."
+        case .own: return "Add a night and it starts your rankings."
+        case .friend(let name): return "When \(name) adds one, their #1 shows up here and in your feed."
         }
     }
 

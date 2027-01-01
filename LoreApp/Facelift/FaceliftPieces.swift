@@ -240,7 +240,11 @@ private struct FaceliftPiecesPreview: View {
 /// Where motion is drawn at its end state at once, so a picture or a test never catches an
 /// entrance midway: the screenshot harness, unit tests and the simulator journeys.
 enum MotionEnv {
-    static let still: Bool = {
+    static var still: Bool { !playsForTest && heldStill }
+    /// Set by a unit test that watches a screen's real motion. Put it back after.
+    nonisolated(unsafe) static var playsForTest = false
+
+    private static let heldStill: Bool = {
         if UserDefaults.standard.string(forKey: "LoreShotScreen") != nil { return true }
         let env = ProcessInfo.processInfo.environment
         if env["XCTestConfigurationFilePath"] != nil { return true }

@@ -69,6 +69,8 @@ struct ProfileView: View {
     /// The covers you chose. A "Set as cover" redraws the hero and the cards at once.
     @ObservedObject private var covers = NightCoverStore.shared
     @ObservedObject private var ambassador = AmbassadorStore.shared
+    /// Your Hall of Fame: in January Year in review holds the pack made from it.
+    @ObservedObject private var hallOfFame = HallOfFameStore.shared
     /// Likes and comments by night id (lowercased).
     @State private var social: [String: NightSocialCounts] = [:]
     /// Profile v2: the people you follow, from "Following" under your name.
@@ -97,7 +99,9 @@ struct ProfileView: View {
         }
         let following = fixture?.followingCount ?? followingCount
         // Year in review and the friend leaderboard show once they're earned; until then they're hidden.
-        let unlocks = profileUnlocks(nightsThisYear: nightsInReviewYear(nights), followingCount: following)
+        // Year in review also shows while it holds your Jan 1 pack: it's the way back to it.
+        let unlocks = profileUnlocks(nightsThisYear: nightsInReviewYear(nights), followingCount: following,
+                                     hasYearPack: packYear != nil)
         let photos = coverPhotos()
         v2Page(st: st, photos: photos, nights: nights, unlocks: unlocks)
         .task(id: visit) {
@@ -149,7 +153,7 @@ struct ProfileView: View {
             }
         }
         .sheet(isPresented: $showYear) {
-            YearInReviewView(model: model, history: history, isPresented: $showYear)
+            YearInReviewView(model: model, history: history, auth: auth, isPresented: $showYear)
         }
         .sheet(isPresented: $showLeaderboard) {
             FriendLeaderboardView(isPresented: $showLeaderboard,
@@ -269,6 +273,12 @@ struct ProfileView: View {
             if foundNightsWaiting > 0, let onAddPastNights {
                 FoundNightsRow(count: foundNightsWaiting, action: onAddPastNights)
             }
+            // The New Year's Eve 2026 badge, once that night is logged. The other badges aren't on this page.
+            if hasNewYearsBadge {
+                ProfileBadgesRow(badges: [], newYears: true)
+                    .padding(.horizontal, -Theme.spaceLG)
+                    .tabSkyScrim()
+            }
             // Year in review (and its longest-streak tile) once earned. Its only way in was the
             // Stats tab's card, which the v2 profile doesn't have, so it couldn't be opened at all.
             if unlocks.yearInReview,
@@ -319,6 +329,18 @@ struct ProfileView: View {
     /// Your nights, for the line under your name and the Places unlock.
     private var nightTotal: Int { fixture?.nightCount ?? ranked.count }
 
+    /// The New Year's Eve 2026 badge, from the nights on this phone.
+    private var hasNewYearsBadge: Bool {
+        fixture == nil && Self.earnsNewYearsBadge(model.db.evenings.values, calendar: .current)
+    }
+
+    static func earnsNewYearsBadge<C: Collection>(_ evenings: C, calendar: Calendar,
+                                                  defaults: UserDefaults = .standard) -> Bool where C.Element == Evening {
+        let near = evenings.filter { NewYearsBadge.mayBe($0.date) }
+        guard !near.isEmpty else { return false }
+        return NewYearsBadge.isEarned(nightDates: LastNightReminderScheduler.loggedNightDates(
+            near, calendar: calendar, defaults: defaults))
+    }
 
     /// Each night's photo URLs with its cover first (`NightCover`): the chosen photo, else the
     /// starred stop's first photo, else the first photo.
@@ -512,8 +534,9 @@ struct ProfileView: View {
 
     private func yearCard(_ nights: [StatNight]) -> some View {
         let calendar = gregorianCalendar()
-        let now = Date()
-        let year = YearReview.defaultYear(for: nights, now: now, calendar: calendar)
+        let now = fixture?.now ?? Date()
+        let packYear = packYear
+        let year = YearReview.defaultYear(for: nights, packYear: packYear, now: now, calendar: calendar)
         let review = YearReview(year: year, nights: nights, now: now, calendar: calendar)
         let isCurrent = YearReview.isCurrent(year, now: now, calendar: calendar)
         let summary = review.stats.nightCount == 0
@@ -522,10 +545,18 @@ struct ProfileView: View {
                 + (isCurrent ? " so far" : "")
         let showsSpinner = yearCardShowsSpinner(isFirstLoad: history.isFirstLoad, nightCount: review.stats.nightCount)
         return Button(action: { FaceliftHaptics.play(.open); showYear = true }) {
-            YearCardLabel(title: "\(String(year)) in review", summary: summary, showsSpinner: showsSpinner)
+            YearCardLabel(title: "\(String(year)) in review", summary: summary,
+                          note: packYear.map(JanFirstPack.insideLine), showsSpinner: showsSpinner)
         }
         .buttonStyle(.plain)
         .padding(.top, 10)
+    }
+
+    /// The year whose Jan 1 pack is in Year in review. The screenshot screens have one only when
+    /// they hold the clock.
+    private var packYear: Int? {
+        if fixture != nil, fixture?.now == nil { return nil }
+        return HallOfFameMomentData.packYear(hallOfFame.marks, model: model, now: fixture?.now ?? Date())
     }
 
 }
@@ -558,6 +589,8 @@ struct ProfileFixture {
     var cityRank: CityRankBucket? = nil
     /// Opens the city-rank explainer on appear.
     var opensCityRankInfo = false
+    /// The time it is, for the Year in review card and the Jan 1 pack in it. Nil: now, with no pack.
+    var now: Date? = nil
 }
 
 /// Your avatar's full-screen viewer and photo picker, and the short line when a photo change
@@ -1156,6 +1189,8 @@ struct YearCardStackedKey: PreferenceKey {
 struct YearCardLabel: View {
     let title: String
     let summary: String
+    /// A line of its own under the summary ("Your 2026 pack is inside").
+    var note: String? = nil
     let showsSpinner: Bool
     @Environment(\.dynamicTypeSize) private var size
 
@@ -1168,6 +1203,7 @@ struct YearCardLabel: View {
                     icon
                     titleText
                     summaryLine
+                    noteLine
                     seeIt
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1177,6 +1213,7 @@ struct YearCardLabel: View {
                     VStack(alignment: .leading, spacing: 2) {
                         titleText
                         summaryLine
+                        noteLine
                     }
                     Spacer(minLength: 0)
                     seeIt
@@ -1213,6 +1250,13 @@ struct YearCardLabel: View {
             if showsSpinner {
                 ProgressView().scaleEffect(0.7).frame(width: 28, height: 14)
             }
+        }
+    }
+
+    @ViewBuilder private var noteLine: some View {
+        if let note {
+            Text(note).font(Theme.caption).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

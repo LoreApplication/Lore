@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 import LoreCore
-import DeepvisionVision
+import Hydra
 
 /// E1 (Noah, Dec 17; on every night since Dec 23): one quiet row on a night of yours, on its card in
 /// Nights, on its page and on Edit night: "Who was there? · Add people", or "Anyone else? · Add
@@ -15,7 +15,7 @@ struct WhoWasThereAskRow: View {
     @ScaledMetric(relativeTo: .body) private var circle: CGFloat = 30
 
     var body: some View {
-        Button(action: { FaceliftHaptics.play(.open); action() }) {
+        Button(action: open) {
             // At accessibility sizes "Add people" goes under the title instead of squeezing it.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Theme.spaceMD) {
@@ -40,7 +40,14 @@ struct WhoWasThereAskRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(words) \(UntaggedNight.action)")
         .accessibilityAddTraits(.isButton)
+        // `.ignore` above drops the button's own, so VoiceOver has it here.
+        .accessibilityAction { open() }
         .accessibilityIdentifier("night.addPeople")
+    }
+
+    private func open() {
+        FaceliftHaptics.play(.open)
+        action()
     }
 
     /// A dashed circle with a plus: someone could go here.
@@ -71,7 +78,7 @@ struct WhoWasThereAskRow: View {
 // MARK: - Faces in the night's photos
 
 /// Whether a night's photos have at least two faces in them, looked for on the phone with Apple's Vision
-/// (`DeepvisionFaceCount`: a count, never who). Nothing is kept, logged or sent.
+/// (Hydra V2, `HydraFaceCount`: a count, never who). Nothing is kept, logged or sent.
 struct NightFaceFinder: Sendable {
     /// How many faces are in one photo. Throws when the phone can't look.
     var count: @Sendable (UIImage) throws -> Int = NightFaceFinder.vision
@@ -95,7 +102,7 @@ struct NightFaceFinder: Sendable {
 
     @Sendable static func vision(_ photo: UIImage) throws -> Int {
         guard let picture = photo.cgImage else { return 0 }
-        return try DeepvisionFaceCount.faces(in: picture, orientation: .init(photo.imageOrientation))
+        return try HydraFaceCount.faces(in: picture, orientation: .init(photo.imageOrientation))
     }
 }
 
@@ -181,6 +188,8 @@ struct WhoWasThereSheet: View {
     @Binding var isPresented: Bool
     /// "Theo" from an old night, to match to a friend or contact.
     let matching: String?
+    /// The row that opened this asked about the faces in photos just added (`FacesAsk`), so this does too.
+    let asksAboutFaces: Bool
 
     /// Who was on the night when this opened.
     @State private var opened: WhoPeople
@@ -196,10 +205,12 @@ struct WhoWasThereSheet: View {
     @StateObject private var history = WhoHistory()
     @StateObject private var overlap = WhoOverlapModel()
 
-    init(model: AppModel, nightId: String, tagged: [SBFriend], matching: String? = nil, isPresented: Binding<Bool>) {
+    init(model: AppModel, nightId: String, tagged: [SBFriend], matching: String? = nil, asksAboutFaces: Bool = false,
+         isPresented: Binding<Bool>) {
         self.model = model
         self.nightId = nightId
         self.matching = matching
+        self.asksAboutFaces = asksAboutFaces
         _isPresented = isPresented
         let people = WhoPeople(person: model.db.evenings[nightId]?.person ?? "", tagged: tagged)
         _opened = State(initialValue: people)
@@ -230,7 +241,8 @@ struct WhoWasThereSheet: View {
                                 nightId: nightId,
                                 onLink: { plan, target, hash in model.linkNameOnly(plan, to: target, phoneHash: hash) },
                                 onUndoLink: { model.undoLinkNameOnly($0) },
-                                textLinkNightId: model.textLinkNightId(nightId))
+                                textLinkNightId: model.textLinkNightId(nightId),
+                                asksAboutFaces: asksAboutFaces)
             }
         }
         .padding(AddFlowView.edgePadding)

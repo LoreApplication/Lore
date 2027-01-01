@@ -268,14 +268,13 @@ class SimTestCase: XCTestCase {
 
     // MARK: First run
 
-    /// Steps 2 to 6 for a new account: Make it yours, the photo scan, who can follow you, and each permission, however
-    /// iOS answers. There's no way to close or skip them, so this walks every one to the tabs, or to
-    /// `ending` when first run opens something over them (New Year's Eve, January 1 to 7).
+    /// Sign-up after the account, the short way: no photos, not out last night, no contacts, to the tabs, or
+    /// to `ending` when something opens over them.
     func walkFirstRun(shots: String, ending: XCUIElement? = nil) {
-        wait(button("firstRun.next"), "Make it yours", timeout: 40)
+        wait(button("start.findNight"), "your photos", timeout: 40)
         shot(shots)
         let end = Date().addingTimeInterval(180)
-        let steps = ["firstRun.quiet", "perm.notNow", "perm.next", "perm.cta", "firstRun.next"]
+        let steps = ["start.findNight", "start.notNow", "start.pass", "start.no", "start.friends", "start.openLore"]
         while Date() < end {
             if handleSystemAlerts(force: true) { continue }
             if let ending, ending.exists { return }
@@ -283,16 +282,19 @@ class SimTestCase: XCTestCase {
             if ending == nil, button("tab.feed").exists, button("tab.feed").isHittable { return }
             if let next = steps.map({ button($0) }).first(where: isThereAndEnabled) {
                 tap(next, "a first-run step")
-            } else if button("firstRun.anyone").exists {
-                // "Who can follow you?": Anyone is picked already; Continue can take a moment to enable.
-                log("waiting on Who can follow you?")
             }
             Thread.sleep(forTimeInterval: 0.6)
         }
+        // The last step's tap can use up the time by itself on a slow machine: where it led still counts
+        // (run 52447244939 was on the tabs when it failed).
+        if let ending, ending.exists { return }
+        if ending == nil, button("tab.feed").waitForExistence(timeout: 5), button("tab.feed").isHittable { return }
         // In the failure itself, as the job's log is often all there is to read.
         let onScreen = app.staticTexts.allElementsBoundByIndex.prefix(8).map(\.label).joined(separator: " | ")
+        // Asking a prompt that has closed for its buttons fails the test with that instead of this.
         let prompt = XCUIApplication(bundleIdentifier: "com.apple.ContactsUI.LimitedAccessPromptView")
-        let asked = prompt.buttons.allElementsBoundByIndex.prefix(6).map(\.label).joined(separator: " | ")
+        let asked = prompt.state == .notRunning ? "closed"
+            : prompt.buttons.allElementsBoundByIndex.prefix(6).map(\.label).joined(separator: " | ")
         XCTFail("First run never reached the tabs. On screen: \(onScreen). Contacts page: \(asked)")
     }
 
@@ -448,7 +450,9 @@ class SimTestCase: XCTestCase {
     /// Makes `element` tappable if it isn't: scrolls the content up a little, or by just what it
     /// needs (`dragIntoView`), then puts the keyboard away. XCTest's own tap also
     /// scrolls an element inside a scroll view into view, so a tap after this usually lands.
-    func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    /// `above`: it's near the top of the page. Far off screen an element can have no frame ({inf, inf}),
+    /// so nothing says which way it is, and swiping up only went further from it.
+    func reveal(_ element: XCUIElement, above: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
         wait(element, file: file, line: line)
         if element.isHittable { return }
         let started = Date()
@@ -456,7 +460,11 @@ class SimTestCase: XCTestCase {
         // At accessibility sizes one feed card can be four screens tall.
         let swipes = isLargeText ? 14 : 5
         for i in 0..<swipes {
-            if !dragIntoView(element) { app.swipeUp(velocity: isLargeText ? .default : .slow) }
+            if above, i <= swipes / 2, element.frame.isEmpty {
+                app.swipeDown(velocity: isLargeText ? .default : .slow)
+            } else if !dragIntoView(element) {
+                app.swipeUp(velocity: isLargeText ? .default : .slow)
+            }
             // The faster swipe at large text keeps the list moving for a moment, and a tap on a
             // moving list only stops it: let it settle before calling the element tappable.
             if isLargeText { Thread.sleep(forTimeInterval: 0.8) }
@@ -645,7 +653,7 @@ class SimTestCase: XCTestCase {
     }
 
     /// From Profile: opens Edit night on the night titled `title`. The #1 night is the card at the
-    /// top: it opens the night's page, whose ••• has Edit details. Every other night is a row in
+    /// top: it opens the night's page, whose ••• has Edit night too. Every other night is a row in
     /// Your nights below it, with Edit night on a long press (NightsView `simpleRows`).
     func editNightFromProfile(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
         // Profile v2 (People · Nights · Gallery): the #1 card ("#1 all time, <month>: <title>"), a
@@ -659,7 +667,7 @@ class SimTestCase: XCTestCase {
                                                        ": ", title)).firstMatch
             tap(day, "\(title) on the Nights tab", file: file, line: line)
             tap(wait(button("More"), "the night page's •••", file: file, line: line), "•••", file: file, line: line)
-            tap(button("Edit details"), "Edit details on \(title)", file: file, line: line)
+            tap(button("Edit night"), "Edit night on \(title)", file: file, line: line)
             return
         }
         let hero = profileHeroCard(title)
@@ -668,7 +676,7 @@ class SimTestCase: XCTestCase {
             for _ in 0..<12 where !hero.isHittable { app.swipeDown(velocity: .fast) }
             tap(hero, "the #1 night's card (\(title))", file: file, line: line)
             tap(wait(button("More"), "the night page's •••", file: file, line: line), "•••", file: file, line: line)
-            tap(button("Edit details"), "Edit details on \(title)", file: file, line: line)
+            tap(button("Edit night"), "Edit night on \(title)", file: file, line: line)
             return
         }
         let row = profileNightRow(title)
@@ -766,7 +774,7 @@ class SimTestCase: XCTestCase {
         let rankButton = button("Rank it")
         // A night isn't ranked without a name (Dec 28 2026).
         let name = field("night.name")
-        reveal(name, file: file, line: line)
+        reveal(name, above: true, file: file, line: line)
         if (name.value as? String ?? "").isEmpty { type("A night out", into: name) }
         // The bar steps aside while the keyboard is up (New night out), so put it down first.
         dismissKeyboard()

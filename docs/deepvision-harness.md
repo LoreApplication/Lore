@@ -1,6 +1,6 @@
 # Deepvision test harness
 
-A command-line tool that runs a folder of real night photos through Deepvision, Lore's place
+A command-line tool that runs a folder of real night photos through Deepvision (V6), Lore's place
 engine, on a Mac. No simulator, no app, no account. It shows which place Deepvision picks for each
 stop, how sure it is, which hints it used, how long it took, and how it did against the truth.
 
@@ -32,7 +32,7 @@ ImageIO, when it was taken, latitude and longitude, how accurate the fix was (ho
 altitude and how fast the phone was going; for a clip, with AVFoundation, the QuickTime creation
 date and location (the ISO 6709 text, with altitude) and its accuracy. A clip counts like a photo:
 eight frames are pulled out across it, and its two sharpest are read for words and looked at for
-the scene (the sharpest stands in for faces). A Live Photo copied off a phone is a photo and a
+the scene. A Live Photo copied off a phone is a photo and a
 short clip with one name (`IMG_4021.HEIC` and `IMG_4021.MOV`, 6 seconds at most): the clip is the
 same moment, so it isn't counted as media of its own, and its sharpest frames are read with the
 photo. A file with no time can't say when it was, so it's left out, and the report lists it with
@@ -242,21 +242,22 @@ much. `--json` writes the same report with every field (`stops`, `accuracy`, `la
 
 ## What runs on the Mac
 
-- **Words (OCR)** and **faces** use Apple's Vision, on the Mac, offline. Only the sharpest two
+- **Words (OCR)** use Apple's Vision, on the Mac, offline. Only the sharpest two
   photos of each stop are read for words, all at once (`VNRecognizeTextRequest`, the accurate
   recognizer, no language correction, shrunk to 1280 pixels). A stop that is still unsure after
   that, with no sign read, gets one closer read of the same two (2560 pixels, letters from under
   1% of the picture's height, and mirrored when the words look it). A stop that's sure, or already
   has a sign, never does, so the closer read costs a second or two a night. It comes before the
   app's closer look at listed hours: a sign that settles the stop means no server is asked. If
-  Vision can't run, the report says so and goes on without that hint. `--no-ocr` and `--no-faces`
-  turn them off.
+  Vision can't run, the report says so and goes on without that hint. `--no-ocr`
+  turns it off.
 - **The scene** uses Vision's picture classifier, on the Mac, offline, on up to four photos or
   clips per stop. A photo that would be a stop all by itself and is mostly faces is looked at again
   in halves, for the seat or dashboard behind a cab selfie. `--no-scene` turns it off.
-- **Faces** are only counted: "2 people in two or more photos". Apple has no public call for "is
-  this the same person", so faces are compared with Vision's general picture print of each
-  cut-out. Treat the count as rough.
+- **Faces** aren't looked for. Up to V5 the harness grouped them ("2 people in two or more photos")
+  and could mark a friend to tag as "(likely)" for it. Deepvision V6 isn't told about faces at all:
+  the app's face count is Hydra V2's, a module of its own (`Packages/LoreCore/Sources/Hydra`), and
+  `--no-faces` is gone with the grouping.
 - **Vision's first call** loads its model. The note under the report gives the reading time apart
   from that one-time start-up; the phone pays it once per launch.
 - **Altitude**: a photo file has no vertical accuracy (the photo library on the phone does). The
@@ -272,7 +273,6 @@ much. `--json` writes the same report with every field (`stops`, `accuracy`, `la
 --timezone <name>   For times without an offset, e.g. America/New_York
 --no-maps           Don't ask Apple Maps for places
 --no-ocr            Don't read the words in the photos
---no-faces          Don't group the faces in the photos
 --no-scene          Don't look at what the photos show (the scene hint)
 --make-sample       Write the made-up sample night into <photo-folder>, and stop
 -h, --help
@@ -287,7 +287,7 @@ folder of real photos; keep them outside the repo.
 ## Where the code is
 
 - `Packages/LoreCore/Sources/DeepvisionHarness`: the executable (files, timing, Apple Maps, the sample).
-- `Packages/LoreCore/Sources/DeepvisionVision`: Vision, ImageIO and AVFoundation (words, faces, sharpness, EXIF, clip
+- `Packages/LoreCore/Sources/DeepvisionVision`: Vision, ImageIO and AVFoundation (words, sharpness, EXIF, clip
   metadata), and the kinds of place asked of Apple Maps (`DeepvisionMapKinds`), shared with the app.
 - `Packages/LoreCore/Sources/LoreCore/DeepvisionNight.swift`, `DeepvisionReport.swift`,
   `DeepvisionHarnessInput.swift`: the night's steps, the fixtures, the report, the options. Tested in

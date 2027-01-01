@@ -174,29 +174,25 @@ public func numberWord(_ n: Int) -> String {
 
 /// Everything secondary on the night page, in the order the ••• lists it.
 public enum NightPageMenuItem: String, Equatable, CaseIterable {
-    case addStop, addPhotos, setCover, rerank, editDetails
+    case editNight, setCover, rerank
 
     public var title: String {
         switch self {
-        case .addStop: return "Add a stop"
-        case .addPhotos: return "Add photos"
+        case .editNight: return "Edit night"
         case .setCover: return "Set cover"
         case .rerank: return "Re-rank"
-        case .editDetails: return "Edit details"
         }
     }
 }
 
-/// `onServer`: the night has a server row (photos and covers need one). `photoCount`: its saved
+/// `onServer`: the night has a server row (covers need one). `photoCount`: its saved
 /// photos. `coversAvailable`: false while the cover column isn't there yet. `rerankEnabled`: the
 /// ranking config allows re-ranking.
 public func nightPageMenuItems(onServer: Bool, photoCount: Int, coversAvailable: Bool,
                                rerankEnabled: Bool) -> [NightPageMenuItem] {
-    var out: [NightPageMenuItem] = [.addStop]
-    if onServer { out.append(.addPhotos) }
+    var out: [NightPageMenuItem] = [.editNight]
     if onServer && coversAvailable && photoCount > 0 { out.append(.setCover) }
     if rerankEnabled { out.append(.rerank) }
-    out.append(.editDetails)
     return out
 }
 

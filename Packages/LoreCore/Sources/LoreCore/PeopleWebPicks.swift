@@ -271,6 +271,42 @@ public enum PeopleWebLabels {
     }
 }
 
+/// The names' sides while the web turns, worked out a few times a second instead of every frame: a
+/// face moves about 1 pt between two looks, less than the room `PeopleWebLabels` leaves round a name.
+/// Each look starts from the sides before it, so a name keeps its side while it can.
+public struct PeopleWebLabelTicks {
+    /// Seconds between looks.
+    public static let interval = 0.25
+
+    /// What the last look was at. New people, names or sizes: look again at once.
+    private struct Look: Equatable {
+        let tick: Int
+        let turning: Bool
+        let locked: Set<String>
+        let labels: [PeopleLabelInput]
+        let base: PeopleWebLayout
+    }
+    private var last: Look?
+    private var spots: [String: PeopleLabelSpot] = [:]
+
+    public init() {}
+
+    /// Every name's spot `t` seconds into the turn of `base` (not turned yet).
+    public mutating func spots(_ labels: [PeopleLabelInput], on base: PeopleWebLayout, at t: Double,
+                               locked: Set<String>, turning: Bool) -> [String: PeopleLabelSpot] {
+        let time = t.isFinite ? min(max(0, t), 1e9) : 0
+        let tick = turning ? Int(time / Self.interval) : 0
+        let look = Look(tick: tick, turning: turning, locked: locked, labels: labels, base: base)
+        if look == last { return spots }
+        last = look
+        // As it will be halfway to the next look, so it is never far off either way.
+        let moment = turning ? base.turned(at: (Double(tick) + 0.5) * Self.interval) : base
+        spots = PeopleWebLabels.place(labels, on: moment, locked: locked, turning: turning, height: base.drawnHeight,
+                                      previous: spots.mapValues(\.side))
+        return spots
+    }
+}
+
 // MARK: - Faces without a profile photo
 
 /// One night a face could take its photo from.
@@ -544,7 +580,7 @@ public enum PeopleSharedCopy {
     }
 
     /// The button with no nights yet: opens Log with them already tagged.
-    public static func logWith(friendFirstName: String) -> String { "Log a night with \(friendFirstName)" }
+    public static func logWith(friendFirstName: String) -> String { "Add a night with \(friendFirstName)" }
 
     /// Your one night: "Dec 19 · your first with Jules".
     public static func firstWith(friendFirstName: String, date: String?) -> String {

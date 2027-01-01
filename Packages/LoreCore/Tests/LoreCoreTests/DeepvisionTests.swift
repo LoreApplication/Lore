@@ -339,12 +339,11 @@ final class DeepvisionTests: XCTestCase {
         let signals = Deepvision.signals(arrival: at(5, 21, 20), departure: at(5, 22, 40), latitude: here.lat,
                                          longitude: here.lon, timeZone: newYork, photoIds: ["p1", "p2"],
                                          photoText: sign("Dante"), events: [tonight, tomorrow],
-                                         crowd: friends(at: "Dante"), altitudes: altitudes, companions: 2)
+                                         crowd: friends(at: "Dante"), altitudes: altitudes)
         XCTAssertEqual(signals.plans.map(\.names.first), ["Dante"], "only the plan at the stop's time")
         XCTAssertEqual(signals.plans.first?.source, .resy)
         XCTAssertEqual(signals.level, .above, "30 m over the photo from the street")
         XCTAssertTrue(signals.witnessed)
-        XCTAssertEqual(signals.companions, 2)
         XCTAssertEqual(signals.photoText, sign("Dante"))
 
         let bare = Deepvision.signals(arrival: at(5, 21, 20), latitude: here.lat, longitude: here.lon, timeZone: newYork)

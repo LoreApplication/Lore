@@ -2,6 +2,24 @@ import SwiftUI
 import MapKit
 import LoreCore
 
+/// Holds the flow's badge checks so leaving the flow can stop them.
+@MainActor
+private final class AddFlowBadgeTasks {
+    var initial: Task<Void, Never>?
+    var rewards: Task<Void, Never>?
+
+    func cancelRewards() {
+        rewards?.cancel()
+        rewards = nil
+    }
+
+    func cancel() {
+        initial?.cancel()
+        initial = nil
+        cancelRewards()
+    }
+}
+
 /// Logging a night: one page (its name, who was there, where you went), ranking, then one page
 /// (`RevealStepView`): where the night and each place came, Share this night and Done (Noah, Dec 29 2026).
 /// A night that opens straight on ranking (the morning's draft, a past night) never had the first page, so
@@ -90,6 +108,7 @@ struct AddFlowView: View {
     /// Badges before tonight, and the tiers earned tonight (on the page after ranking).
     @State private var badgesBefore: [BadgeProgress]? = nil
     @State private var rewards: [BadgeProgress] = []
+    @State private var badgeTasks = AddFlowBadgeTasks()
     /// The page after ranking has come in once, so it doesn't again on the way back to it.
     @State private var revealSeen = false
     /// "Who was there?" has been opened for this night, so Done doesn't open it.
@@ -173,7 +192,9 @@ struct AddFlowView: View {
                     // "Rank it too" and a suggested past night open straight on ranking, so they
                     // need their own way out.
                     RankStepView(flow: $flow, session: session, model: model,
-                                 onClose: opensOnRanking ? closeFlow : (opensDraftOnRanking ? backToDetails : nil))
+                                 onClose: opensOnRanking ? closeFlow : (opensDraftOnRanking ? backToDetails : nil),
+                                 // A new night came from its page: back to it, until something is answered.
+                                 onBack: opensOnRanking || opensDraftOnRanking ? nil : backToDetails)
                         .padding(session.ranker == nil ? Self.edgePadding : 0)
                 } else {
                     // Your nights haven't loaded yet: ranking now would rank against an empty list.
@@ -330,7 +351,13 @@ struct AddFlowView: View {
             startRankingIfReady()
             pastPlaces = LogPastPlace.from(model.db)
             if badgesBefore == nil, SupabaseAPI.shared.userId != nil {
-                Task { @MainActor in badgesBefore = (try? await SupabaseAPI.shared.fetchMyBadgeProgress()) ?? [] }
+                badgeTasks.initial?.cancel()
+                badgeTasks.initial = Task { @MainActor in
+                    guard !Task.isCancelled, isPresented else { return }
+                    let rows = (try? await SupabaseAPI.shared.fetchMyBadgeProgress()) ?? []
+                    guard !Task.isCancelled, isPresented else { return }
+                    badgesBefore = rows
+                }
             }
         }
         .onChange(of: flow.phase) { _, _ in
@@ -340,6 +367,10 @@ struct AddFlowView: View {
             if flow.phase == "rank" && rankSession == nil { model.loadLibraryForRanking() }
         }
         .onChange(of: model.rankGate) { _, _ in startRankingIfReady() }
+        .onChange(of: isPresented) { _, presented in
+            if !presented { badgeTasks.cancel() }
+        }
+        .onDisappear { badgeTasks.cancel() }
         .looksForFaces(facesAsk, in: flow.stops.flatMap(\.photos) + flow.photos, offered: asksWhoWasThere,
                        onNight: onNightCount)
     }
@@ -389,6 +420,7 @@ struct AddFlowView: View {
         if pagePicks.date != date {
             let before = WhoPeople(person: flow.person, tagged: tagged)
             var people = before
+            planPicks.takeBack(pagePicks.ids.filter { id in tagged.contains { $0.id == id } })
             pagePicks.ids.forEach { people.untag(id: $0) }
             draft.peopleFilledIn(people, before: before)
             tagged = people.tagged
@@ -587,13 +619,19 @@ struct AddFlowView: View {
     /// The tiers that went up tonight. The night has only just been saved, so the server is asked again
     /// if it doesn't know yet.
     private func loadRewards() {
-        guard rewards.isEmpty, SupabaseAPI.shared.userId != nil else { return }
-        Task { @MainActor in
+        guard isPresented, rewards.isEmpty, SupabaseAPI.shared.userId != nil else { return }
+        badgeTasks.cancelRewards()
+        badgeTasks.rewards = Task { @MainActor in
             for wait in [2.0, 4.0] {
-                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
-                guard flow.phase == "reveal", rewards.isEmpty else { return }
+                do {
+                    try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled, isPresented, flow.phase == "reveal", rewards.isEmpty else { return }
                 guard let before = badgesBefore,
                       let after = try? await SupabaseAPI.shared.fetchMyBadgeProgress() else { continue }
+                guard !Task.isCancelled, isPresented else { return }
                 rewards = LogEnd.rewards(before: before, after: after)
             }
         }
@@ -634,13 +672,19 @@ struct AddFlowView: View {
         rankSession = model.newNightRankSession(flow)
     }
 
-    /// Back to the night's details, kept as they were: from the rank step's wait, or from a
-    /// drafted night's ranking. Ranking starts over when "Rank it" is tapped again.
+    /// Back to the night's details, kept as they were: from the rank step's wait, from its first
+    /// question, or from a drafted night's ranking. Ranking starts over when "Rank it" is tapped again.
     private func backToDetails() {
         rankSession = nil
         flow.phase = "log"
-        flow.title = Self.titleBackOnDetails(flow.title, date: flow.date, username: auth.currentUsername,
-                                              askedAboutNewYearsEve: newYearsEve)
+        // Only these can have a made-up name. On any other night it was typed, whatever it says.
+        if opensDraftOnRanking || newYearsEve {
+            flow.title = Self.titleBackOnDetails(flow.title, date: flow.date, username: auth.currentUsername,
+                                                 askedAboutNewYearsEve: newYearsEve)
+        }
+        logMemory.putBackPeople(on: &flow)
+        // A place changed while ranking is in the draft too.
+        draft.flowChanged(flow)
     }
 
     /// The name on the way back to the details. Ranking no longer writes a made-up name in, so
@@ -849,6 +893,23 @@ struct LogNightMemory {
     /// What Lore had filled in on a night the date has since left: it comes back with it.
     var awayStops: [String: [StopDraft]] = [:]
     var awayFills: [String: LogNightFill] = [:]
+    /// The nights whose morning draft's own answers are on the form (`LogNightView.carryAnswers`).
+    var carried: Set<String> = []
+    /// Who was on an Only me night when it went to ranking, which has nobody on it. They're there again
+    /// on the way back, for when Only me goes off.
+    private(set) var peopleOff: WhoPeople? = nil
+
+    mutating func keepPeople(of flow: FlowState) {
+        let people = WhoPeople(person: flow.person, tagged: flow.tagged)
+        if !people.icons().isEmpty { peopleOff = people }
+    }
+
+    mutating func putBackPeople(on flow: inout FlowState) {
+        guard let people = peopleOff else { return }
+        flow.person = people.person
+        flow.tagged = people.tagged
+        peopleOff = nil
+    }
 }
 
 /// Log a night, one page (Noah, Dec 29 2026): which night (`LNNightChoices`), its name, who was there, where
@@ -873,6 +934,8 @@ struct LogNightView: View {
     /// The night's draft, with what this account knows: its places, and what was answered on the
     /// morning's draft. Nil (tests): from `photoSource` alone.
     var makeDraft: ((String) -> AutoDraftModel)? = nil
+    /// What was chosen on the morning's draft, and is still on this phone.
+    var answers = NightDraftEditStore()
     /// Your own past places, for when there's nothing from the photos.
     var pastPlaces: [LogPastPlace] = []
     /// No night is logged yet, so any night will do.
@@ -884,8 +947,12 @@ struct LogNightView: View {
     /// A stop's picked photos are still loading. Ranking reads them once, at the end.
     /// A count, as the stop's sheet can close (and another open) while its photos still load.
     @State private var photoLoads = 0
-    /// "Discard this night?" is showing.
+    /// The X's question is showing.
     @State private var confirmDiscard = false
+    /// Finish later was tapped: photos still coming in, or being written, go in the draft before it closes.
+    @State private var keeping: Task<Void, Never>? = nil
+    /// The night couldn't be written on this phone.
+    @State private var keepFailed = false
     /// The night whose photos are being read into stops. Only while the form still has that date:
     /// a new date doesn't wait for the last one's.
     @State private var draftingNight: String? = nil
@@ -963,9 +1030,12 @@ struct LogNightView: View {
     /// Rank is on once there's a stop and nothing is being looked up. A best guess never blocks, nor do
     /// photos still being read once you've added a stop yourself: the night no longer waits for them
     /// (on a slow connection they can take most of a minute).
-    private var ready: Bool {
-        BestGuess.canRank(flow.stops.map { LogStopState(lookingUp: $0.pending, bestGuess: $0.bestGuess) },
-                                       photosLoading: photoLoads > 0)
+    private var ready: Bool { rankWaitsFor == nil }
+
+    /// Why Rank is off, on the line under it.
+    private var rankWaitsFor: String? {
+        BestGuess.rankWaitsFor(flow.stops.map { LogStopState(lookingUp: $0.pending, bestGuess: $0.bestGuess) },
+                               photosLoading: photoLoads > 0)
     }
 
     /// The New Year's Eve wording. Only while the form is dated Dec 31: changing the date, or
@@ -1015,7 +1085,7 @@ struct LogNightView: View {
     private var page: some View {
         LNScreen(hidesActionsWithKeyboard: true) {
             VStack(alignment: .leading, spacing: 0) {
-                LNTopBar(label: "log a night", spoken: isNYE ? NewYearsEvePromptCard.title : "New night out") {
+                LNTopBar(label: "add a night", spoken: isNYE ? NewYearsEvePromptCard.title : EmptyStateAction.logNight.buttonTitle) {
                     LNCircleButton(systemName: "xmark", label: "Close", action: closeTapped)
                 } right: {
                     // As wide as the X, so the label is centred.
@@ -1046,7 +1116,16 @@ struct LogNightView: View {
                 .padding(.bottom, Theme.spaceLG)
             }
         } actions: {
-            LNButton(title: Self.rankTitle, disabled: !canRank, glow: canRank) { FaceliftHaptics.answer(); rank() }
+            VStack(spacing: Theme.spaceSM) {
+                LNButton(title: Self.rankTitle, disabled: !canRank, glow: canRank) { FaceliftHaptics.answer(); rank() }
+                if let rankWaitsFor {
+                    Text(rankWaitsFor)
+                        .ln(13.5, .semibold).foregroundColor(LN.text2)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("log.rankWaits")
+                }
+            }
         }
         .background(LN.bg)
         .scrollDismissesKeyboard(.interactively)
@@ -1061,7 +1140,7 @@ struct LogNightView: View {
             if confirmDiscard {
                 // Inside the flow's usual edges, as before: the card is solid and centred at every
                 // text size (LogDraftAutosaveTests).
-                DiscardNightDialog(onDiscard: discardAndClose, onKeepEditing: { confirmDiscard = false })
+                closeQuestion
                     .padding(AddFlowView.edgePadding)
                     .transition(.opacity)
             }
@@ -1074,6 +1153,7 @@ struct LogNightView: View {
             // Only when set: writing nil again still publishes, re-rendering the whole app.
             if auth.prefillNightDate != nil { auth.prefillNightDate = nil }
             openedOn = flow.date
+            carryAnswers()
             readPhotoAccess()
         }
         // Before the draft's own `onChange` below, so it never saves the last night's stops under this one.
@@ -1101,10 +1181,13 @@ struct LogNightView: View {
             closeTapped()
         }
         .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapKeepEditingNotification)) { _ in
-            confirmDiscard = false
+            keepEditing()
         }
         .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapDiscardNotification)) { _ in
             if confirmDiscard { discardAndClose() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapFinishLaterNotification)) { _ in
+            if confirmDiscard { finishLater() }
         }
         #endif
     }
@@ -1220,6 +1303,8 @@ struct LogNightView: View {
             // The switch taps by itself. It's the person's choice from here on, on any date.
             flow.onlyMe = on
             flow.filled?.onlyMe = false
+            // Or the morning draft's would turn it back on the next time this opens.
+            if !on { answers.shareAgain(flow.date) }
         }))
         .padding(.top, Theme.spaceSM)
     }
@@ -1351,16 +1436,19 @@ struct LogNightView: View {
     private func rank() {
         // A night name is one line: no newline is ever saved (see `singleLineText`).
         flow.title = NightName.saved(flow.title)
-        // Nobody is on an Only me night: "Who was there?" isn't on its page.
-        if flow.onlyMe {
-            flow.person = ""
-            flow.tagged = []
-        }
         // A name you typed is what you'll know the night by when you compare it with others.
         guard NightName.isNamed(flow.title) else {
             naming = true
             nameFocused = true
             return
+        }
+        // Nobody is on an Only me night: "Who was there?" isn't on its page. Only now: still on the page,
+        // turning Only me off again brings back who you added.
+        if flow.onlyMe {
+            // Kept, so they're back on the way out of ranking (Noah, 8ad7f8140).
+            held.wrappedValue.keepPeople(of: flow)
+            flow.person = ""
+            flow.tagged = []
         }
         flow.phase = "rank"
     }
@@ -1436,7 +1524,7 @@ struct LogNightView: View {
 
     /// The row was answered, or photos were turned on in Settings: that night's photos, now.
     private func permissionAnswered(_ permission: NudgePermission) {
-        guard permission == .photos, let photoSource else { return }
+        guard permission == .photos, photoSource != nil else { return }
         readPhotoAccess()
         guard photoAccess == .allowed else { return }
         tried.remove(flow.date)
@@ -1529,6 +1617,24 @@ struct LogNightView: View {
 
     // MARK: Filling a night in
 
+    /// The name and Only me chosen on the morning's draft of this night, before anything is read: saving
+    /// the night forgets them there, however far the photos got. Once for each night.
+    private func carryAnswers() {
+        guard flow.taggedFromNightId == nil, !flow.isImport, !held.wrappedValue.carried.contains(flow.date),
+              let left = answers.load(flow.date) else { return }
+        held.wrappedValue.carried.insert(flow.date)
+        flow = Self.carrying(left, on: flow, restored: draft.restored)
+    }
+
+    /// Only me is only ever turned on. The name only fills an empty one, and not on a night picked up
+    /// where it was left, which had it already.
+    static func carrying(_ left: NightDraftEdits, on flow: FlowState, restored: Bool) -> FlowState {
+        var next = flow
+        if left.onlyMe { next.onlyMe = true }
+        if !restored, next.title.isEmpty { next.title = left.title }
+        return next
+    }
+
     private struct FillAsk: Equatable { let date: String; let round: Int }
 
     /// The night's draft, built once. Its own task, so leaving the date doesn't cut it off half way.
@@ -1555,12 +1661,13 @@ struct LogNightView: View {
         let night = flow.date
         draftingNight = nil
         guard !tried.contains(night) else { return }
-        guard flow.stops.isEmpty else { tried.insert(night); return }
         // Spinning the calendar's wheels goes through dates nobody means.
         if night != openedOn {
             try? await Task.sleep(for: .seconds(0.35))
             guard !Task.isCancelled else { return }
         }
+        carryAnswers()
+        guard flow.stops.isEmpty else { tried.insert(night); return }
         readPhotoAccess()
         // A night you said wasn't a night out stays empty here too, unless new photos came (#370).
         guard !dismissals.isDismissed(nightDate: night, sources: source, calendar: .current) else {
@@ -1571,7 +1678,11 @@ struct LogNightView: View {
         if photoAccess != .allowed && !isNYE {
             let found = await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: source, dismissals: dismissals)
             guard !Task.isCancelled, flow.date == night else { return }
-            guard found, flow.stops.isEmpty else { tried.insert(night); return }
+            // The stops answered for on the morning's draft are enough by themselves.
+            guard found || answers.load(night)?.stops.isEmpty == false, flow.stops.isEmpty else {
+                tried.insert(night)
+                return
+            }
         }
         draftingNight = night
         let model = await builtDraft(night, from: source)
@@ -1611,8 +1722,11 @@ struct LogNightView: View {
         guard flow.stops.isEmpty, !drafts.isEmpty else { return }
         // What was already typed or chosen on the morning's draft. It's the person's, not Lore's, so it
         // isn't in `filled`: another date keeps it.
-        if flow.title.isEmpty, !model.title.isEmpty { flow.title = model.title }
-        if model.onlyMe { flow.onlyMe = true }
+        // Already on the form when it came from this phone (`carryAnswers`): changed since, it stays changed.
+        if !held.wrappedValue.carried.contains(night) {
+            if flow.title.isEmpty, !model.title.isEmpty { flow.title = model.title }
+            if model.onlyMe { flow.onlyMe = true }
+        }
         filledFrom[night] = LogNightMemory.FilledFrom(photoCount: model.stops.reduce(0) { $0 + $1.photoIds.count },
                                                       eventTitle: model.stops.compactMap(\.eventTitle).first)
         dropPins(drafts)
@@ -1644,7 +1758,48 @@ struct LogNightView: View {
         }
     }
 
+    /// What the X asks: Finish later, or Discard. Only Discard on a night this opening keeps no draft of.
+    @ViewBuilder private var closeQuestion: some View {
+        if draft.canFinishLater(flow) {
+            DiscardNightDialog(title: LogDraftRules.finishLaterTitle,
+                               message: keepFailed ? LogDraftRules.finishLaterFailed : LogDraftRules.finishLaterMessage,
+                               onFinishLater: finishLater,
+                               busyTitle: keeping == nil ? nil : photoLoads > 0 ? "Getting your photos…" : "Saving…",
+                               onDiscard: discardAndClose, onKeepEditing: keepEditing)
+        } else {
+            DiscardNightDialog(onDiscard: discardAndClose, onKeepEditing: keepEditing)
+        }
+    }
+
+    private func keepEditing() {
+        keeping?.cancel()
+        keeping = nil
+        keepFailed = false
+        confirmDiscard = false
+    }
+
+    /// Closes, with the night kept on this phone and all its photos in it.
+    private func finishLater() {
+        guard keeping == nil else { return }
+        FaceliftHaptics.answer()
+        keepFailed = false
+        keeping = Task { @MainActor in
+            while photoLoads > 0, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
+            let kept = await draft.keepForLater { flow }
+            guard !Task.isCancelled else { return }
+            keeping = nil
+            if kept {
+                confirmDiscard = false
+                onClose()
+            } else {
+                keepFailed = true
+                UIAccessibility.post(notification: .announcement, argument: LogDraftRules.finishLaterFailed)
+            }
+        }
+    }
+
     private func discardAndClose() {
+        keeping?.cancel()
         FaceliftHaptics.answer(adds: false)
         confirmDiscard = false
         draft.discard()
@@ -1844,6 +1999,8 @@ struct WhoWasThereView: View {
     let textLinkNightId: String?
     /// False while the night isn't saved: there's nothing to send yet.
     let sendsNow: Bool
+    /// Photos just added have at least two faces in them and nobody is on the night: it asks who they were (`FacesAsk`).
+    let asksAboutFaces: Bool
     @State private var query: String
     @FocusState private var searchFocused: Bool
 
@@ -1890,9 +2047,10 @@ struct WhoWasThereView: View {
          onUndoLink: @escaping (NameOnlyLinkUndo) -> Void = { _ in },
          linkOffer: WhoLinkOffer? = nil, linked: WhoLinked? = nil,
          contactsOnLore: [SBFriend] = [], preview: InviteNightPreview? = nil, textLinkNightId: String? = nil,
-         sendsNow: Bool = true) {
+         sendsNow: Bool = true, asksAboutFaces: Bool = false) {
         self.textLinkNightId = textLinkNightId
         self.sendsNow = sendsNow
+        self.asksAboutFaces = asksAboutFaces
         _person = person
         _tagged = tagged
         _openedWithPeople = State(initialValue: !person.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1995,7 +2153,7 @@ struct WhoWasThereView: View {
         ScrollViewReader { proxy in
         ScreenWithActions(hidesActionsWithKeyboard: !whoFold(query).isEmpty) {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                    StepHeader(title: matchName.map(WhoMatchCopy.title) ?? "Who was there?",
+                    StepHeader(title: matchName.map(WhoMatchCopy.title) ?? (asksAboutFaces ? FacesAsk.title : "Who was there?"),
                                sub: matchName == nil ? "Optional. Anyone not on Lore yet gets the night when they join."
                                    : WhoMatchCopy.sub)
                         .id(Self.topID)
@@ -2677,8 +2835,12 @@ struct StopSearchField: View {
     /// Where the map looks. Typing never moves it (`StopSearchCamera`, LoreCore).
     @State private var camera = StopSearchCamera()
     @State private var mapPosition: MapCameraPosition = .automatic
-    /// Where you are, only if Location is already allowed. This screen never asks.
+    /// Where you are, only if Location is allowed. iOS asks the first time a place is searched for
+    /// (`askWhereYouAre`).
     @State private var user: CLLocationCoordinate2D?
+    @ObservedObject private var location = LocationManager.shared
+    /// iOS is asking about location, from here.
+    @State private var askingLocation = false
     /// Screenshots: the pin to pick once the results are in.
     @State private var pendingPin: Int?
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -2839,6 +3001,8 @@ struct StopSearchField: View {
             if !name.isEmpty { searcher.update(query: name) }
             resultsChanged()
         }
+        .onChange(of: searchFocused) { _, focused in if focused { askWhereYouAre() } }
+        .onChange(of: location.authorizationAnswers) { _, _ in locationAnswered() }
         .onChange(of: wantsFocus) { _, wants in if wants { searchFocused = true } }
         .task {
             // Wanted from the start, on a sheet still sliding up. VoiceOver reads the question first.
@@ -2865,6 +3029,43 @@ struct StopSearchField: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(bookmarkError ?? "")
+        }
+    }
+
+    /// Sign-up doesn't ask for location (`LaunchFlags.simpleSignUp`): iOS does here, once, when it first
+    /// helps. A no is fine: the search works without it. Nothing else asks about location that day
+    /// (`PermissionNudgeRule.offersAlways`).
+    private func askWhereYouAre() {
+        guard LaunchFlags.simpleSignUp, Self.mayAsk, location.requestForFirstRun() else { return }
+        askingLocation = true
+        PermissionNudgeStore().update { $0.show(at: Date()) }
+    }
+
+    /// A no here is as good as one on a row: none asks about location for a while.
+    private func locationAnswered() {
+        if askingLocation, !location.hasPermission {
+            PermissionNudgeStore().update { $0.ask(.location, in: .emptyNight(date: ""), at: Date()) }
+        }
+        askingLocation = false
+        findYou()
+    }
+
+    /// The simulator journeys type here with no prompt over the keyboard unless a test wants it.
+    private static var mayAsk: Bool {
+        #if DEBUG
+        if FakeServer.isActive { return ProcessInfo.processInfo.arguments.contains("-LoreAsksWhenUseful") }
+        #endif
+        return true
+    }
+
+    /// Location was just allowed: the results start near you. The first fix can take a few seconds.
+    private func findYou() {
+        guard user == nil, location.hasPermission else { return }
+        Task { @MainActor in
+            for _ in 0..<10 {
+                if let here = Self.knownLocation() { user = here; return }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
         }
     }
 
@@ -3117,15 +3318,20 @@ struct StopSearchYouDot: View {
 
 // MARK: - "Discard this night?"
 
-/// "Discard this night?" as a solid card over a dimmed screen, at every text size. iOS 26's own
-/// dialog is see-through glass, so the form behind it showed through the text.
+/// "Finish this night later?" or "Discard this night?" as a solid card over a dimmed screen, at every
+/// text size. iOS 26's own dialog is see-through glass, so the form behind it showed through the text.
 /// Tapping the dimmed area keeps editing.
 struct DiscardNightDialog: View {
     static let title = "Discard this night?"
     static let message = "What you've entered for this night will be deleted."
+    static let keepEditing = "Keep editing"
 
     var title = DiscardNightDialog.title
     var message = DiscardNightDialog.message
+    /// Closes and keeps the night. In place of Keep editing where the night has a draft.
+    var onFinishLater: (() -> Void)? = nil
+    /// Finish later was tapped, and photos are still going in.
+    var busyTitle: String? = nil
     let onDiscard: () -> Void
     let onKeepEditing: () -> Void
 
@@ -3160,6 +3366,7 @@ struct DiscardNightDialog: View {
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityAction(named: Self.keepEditing, onKeepEditing)
             Text(message)
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -3169,7 +3376,7 @@ struct DiscardNightDialog: View {
                         .font(Theme.body).fontWeight(.semibold)
                         .foregroundColor(Theme.destructive)
                         .multilineTextAlignment(.center)
-                        // The same height as Keep editing (`PrimaryButton`), and at least 44pt.
+                        // The same height as the one under it (`PrimaryButton`), and at least 44pt.
                         .padding(.vertical, 15)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(Theme.background)
@@ -3178,7 +3385,11 @@ struct DiscardNightDialog: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                PrimaryButton(title: "Keep editing", action: onKeepEditing)
+                if let onFinishLater {
+                    PrimaryButton(title: busyTitle ?? LogDraftRules.finishLater, disabled: busyTitle != nil, action: onFinishLater)
+                } else {
+                    PrimaryButton(title: Self.keepEditing, action: onKeepEditing)
+                }
             }
         }
         .padding(Theme.spaceXL)
@@ -3374,7 +3585,7 @@ final class LogDraftStore {
 }
 
 /// One opening of New night out and its draft: puts a saved draft back when the screen opens,
-/// saves on every change, decides what the X does, and deletes the draft on Discard or once the
+/// saves on every change, decides what the X does, keeps the draft on Finish later, and deletes it on Discard or once the
 /// night is ranked and saved. With no store (Rank it too, layout tests) nothing is kept.
 @MainActor
 final class LogDraftSession: ObservableObject {
@@ -3433,7 +3644,10 @@ final class LogDraftSession: ObservableObject {
         startDate = flow.date
         startPeople = WhoPeople(person: flow.person, tagged: flow.tagged)
         guard let store, Self.keepsDraft(flow) else { return }
-        if !hasContent(flow), let saved = store.load() {
+        // Only me by itself can be the typed night's own (`AddFlowView.keepsOnlyMe`): that night still comes back.
+        var typed = flow
+        typed.onlyMe = false
+        if !hasContent(typed), let saved = store.load() {
             flow.title = saved.title
             flow.date = saved.date
             flow.stops = saved.stops
@@ -3462,7 +3676,7 @@ final class LogDraftSession: ObservableObject {
     /// Whether anything has been entered (see `LogDraftRules.hasContent`).
     func hasContent(_ flow: FlowState) -> Bool {
         LogDraftRules.hasContent(title: flow.title, stopCount: flow.stops.count, date: flow.date,
-                                 startDate: startDate ?? flow.date, peopleChanged: peopleChanged(flow))
+                                 startDate: startDate ?? flow.date, peopleChanged: peopleChanged(flow), onlyMe: flow.onlyMe)
     }
 
     /// Lore put people on the night by itself (who joined your plan), or took those off again. On an
@@ -3521,6 +3735,24 @@ final class LogDraftSession: ObservableObject {
     func closeAction(for flow: FlowState) -> LogCloseAction {
         LogDraftRules.closeAction(hasContent: LogDraftRules.losesSomething(title: flow.title, stopCount: flow.stops.count,
                                                                           peopleChanged: peopleChanged(flow)))
+    }
+
+    /// Whether this opening's night can be closed and picked up again: it's the one the draft is of.
+    func canFinishLater(_ flow: FlowState) -> Bool {
+        store != nil && startDate != nil && !ended && !leavesDraftAlone && Self.keepsDraft(flow)
+    }
+
+    /// Finish later: writes the night as it is once its photos are encoded, and nothing after. Written
+    /// even with no edit, so its 7 days start now. False when it couldn't be written, or the wait was
+    /// cancelled; it can then still be edited.
+    func keepForLater(_ latest: () -> FlowState) async -> Bool {
+        flowChanged(latest())
+        await encoding?.value
+        let flow = latest()
+        guard !Task.isCancelled, canFinishLater(flow), let store, store.save(flow) else { return false }
+        ended = true
+        waiting = nil
+        return true
     }
 
     /// The X closed the screen (empty form, or Discard): the draft goes for good.

@@ -226,6 +226,7 @@ struct ClipNightScreen: View {
 /// The stops (`.tlist`): a number, the name, the time.
 struct ClipStopList: View {
     let stops: [ClipNight.Stop]
+    var showsTimes = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -241,7 +242,7 @@ struct ClipStopList: View {
                         .font(ClipStyle.font(.sansSemibold, 16))
                         .foregroundStyle(stop.isPrivatePlace ? ClipStyle.text2 : ClipStyle.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if let t = stop.timeMinutes {
+                    if showsTimes, let t = stop.timeMinutes {
                         Text(ClipDates.clock(t))
                             .font(ClipStyle.font(.mono, 12, relativeTo: .caption))
                             .foregroundStyle(ClipStyle.text2)
@@ -656,6 +657,8 @@ struct ClipTakeCard: View {
     let gut: ClipGut
     let favorite: String?
     let line: String
+    /// The gut's word: the app's ("Good") on the invite, else its own.
+    var gutTitle: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -681,7 +684,7 @@ struct ClipTakeCard: View {
                             .foregroundStyle(ClipStyle.cardLine)
                     }
                     Spacer(minLength: 0)
-                    Text(gut.title)
+                    Text(gutTitle ?? gut.title)
                         .font(ClipStyle.font(.serifItalic, 17, relativeTo: .headline))
                         .foregroundStyle(ClipStyle.ink)
                         .padding(.horizontal, 14)
@@ -703,7 +706,7 @@ struct ClipTakeCard: View {
         .background(ClipStyle.nightGround)
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(line). \(night.title). \(favorite.map(ClipCopy.favoriteLine) ?? ""). \(gut.title).")
+        .accessibilityLabel("\(line). \(night.title). \(favorite.map(ClipCopy.favoriteLine) ?? ""). \(gutTitle ?? gut.title).")
     }
 }
 

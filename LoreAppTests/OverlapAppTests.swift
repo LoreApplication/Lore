@@ -31,7 +31,7 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertTrue(OverlapUI.showsSharedSection(OverlapDemo.diverging.display(for: me)))
         XCTAssertTrue(OverlapUI.showsMorningSuggestions())
         XCTAssertTrue(OverlapUI.showsAutoLinkSetting())
-        XCTAssertEqual(OverlapUI.claimedNightMessage, "It's in your feed. Add your side when you're ready.")
+        XCTAssertEqual(OverlapUI.claimedNightMessage, "It's in your feed. Tap I was there when you're ready.")
         XCTAssertTrue(AppModel().overlapLinkingOn)
     }
 
@@ -49,6 +49,89 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: "2026-12-18", in: db), .rank)
         XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: nil, in: db), .rank)
         XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: "2026-12-19", in: db, flag: false), .rank)
+    }
+
+    /// You logged two stops that date; the friend tagged you on a night with one. "I was there"
+    /// adds onto yours, so your extra stop stays.
+    func testIWasThereAddsOntoYourNightWhenYouHaveMoreStops() {
+        var db = AppDatabase()
+        db.items["a"] = Venue(id: "a", name: "Dante", category: .drinks, eveningId: "mine", timeMinutes: 21 * 60)
+        db.items["b"] = Venue(id: "b", name: "Smalls", category: .drinks, eveningId: "mine", timeMinutes: 23 * 60)
+        db.evenings["mine"] = Evening(id: "mine", title: "Dante, then Smalls", person: "", date: "2026-12-19",
+                                      stopIds: ["a", "b"])
+        XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: "2026-12-19", in: db), .addToMyNight)
+        XCTAssertEqual(OverlapUI.ownStops(on: "2026-12-19", in: db).map(\.name), ["Dante", "Smalls"])
+        XCTAssertEqual(OverlapUI.ownNightId(on: "2026-12-19", in: db), "mine")
+    }
+
+    func testIWasThereWhenTheFriendHasMoreStops() {
+        var db = AppDatabase()
+        db.items["a"] = Venue(id: "a", name: "Dante", category: .drinks, eveningId: "mine", timeMinutes: 21 * 60)
+        db.evenings["mine"] = Evening(id: "mine", title: "Dante", person: "", date: "2026-12-19", stopIds: ["a"])
+        XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: "2026-12-19", in: db), .addToMyNight)
+        XCTAssertEqual(OverlapUI.ownStops(on: "2026-12-19", in: db).map(\.name), ["Dante"])
+    }
+
+    func testIWasThereWhenYouHaveTheSameStops() {
+        var db = AppDatabase()
+        db.items["a"] = Venue(id: "a", name: "Dante", category: .drinks, eveningId: "mine", timeMinutes: 21 * 60)
+        db.evenings["mine"] = Evening(id: "mine", title: "Dante", person: "", date: "2026-12-19", stopIds: ["a"])
+        XCTAssertEqual(OverlapUI.ownStops(on: "2026-12-19", in: db).map(\.name), ["Dante"])
+        XCTAssertEqual(OverlapUI.wasThereRoute(nightDate: "2026-12-18", in: db), .rank, "another date is a new copy")
+    }
+
+    /// Two nights that date: the one that shares a place with the friend's night, not whichever
+    /// `evenings.values` happens to yield first.
+    func testOwnNightPicksTheNightThatSharesAStop() {
+        var db = AppDatabase()
+        db.items["l"] = Venue(id: "l", name: "Lucien", category: .dinner, eveningId: "other", timeMinutes: 19 * 60)
+        db.evenings["other"] = Evening(id: "other", title: "Lucien", person: "", date: "2026-12-19", stopIds: ["l"])
+        db.items["a"] = Venue(id: "a", name: "Dante", category: .drinks, eveningId: "mine", timeMinutes: 21 * 60)
+        db.items["b"] = Venue(id: "b", name: "Smalls", category: .drinks, eveningId: "mine", timeMinutes: 23 * 60)
+        db.evenings["mine"] = Evening(id: "mine", title: "Dante, then Smalls", person: "", date: "2026-12-19",
+                                      stopIds: ["a", "b"])
+        let friend = [SharedNightJoinStop(name: "Dante", timeMinutes: 21 * 60)]
+        XCTAssertEqual(OverlapUI.ownNightId(on: "2026-12-19", in: db, friendStops: friend), "mine")
+        XCTAssertEqual(OverlapUI.ownStops(on: "2026-12-19", in: db, friendStops: friend).map(\.name),
+                       ["Dante", "Smalls"])
+    }
+
+    /// Already broken: short copy on Lore, your own night still has Smalls. Repair puts the union
+    /// on yours, in time order.
+    func testAPreBrokenShortCopyRepairsOntoYourNight() {
+        var db = AppDatabase()
+        db.items["c"] = Venue(id: "c", name: "Dante", category: .drinks, eveningId: "short", timeMinutes: 21 * 60)
+        db.evenings["short"] = Evening(id: "short", title: "Friday at Dante", person: "", date: "2026-12-19",
+                                       stopIds: ["c"])
+        db.items["a"] = Venue(id: "a", name: "Dante", category: .drinks, eveningId: "mine", timeMinutes: 21 * 60)
+        db.items["b"] = Venue(id: "b", name: "Smalls", category: .drinks, eveningId: "mine", timeMinutes: 23 * 60)
+        db.evenings["mine"] = Evening(id: "mine", title: "Dante, then Smalls", person: "", date: "2026-12-19",
+                                      stopIds: ["a", "b"])
+        let post = FeedPost(id: "grace", who: "Grace", initials: "G", when: "", title: "Friday at Dante",
+                            person: "", score: 0,
+                            stops: [FeedStop(name: "Dante", category: .drinks, subtype: nil, highlight: false,
+                                             repeatCount: 1, timeMinutes: 21 * 60)],
+                            rankContext: "", comments: 0, nightDate: "2026-12-19", nightId: "grace")
+        let repair = OverlapUI.brokenJoin(copyId: "short", post: post, in: db)
+        XCTAssertEqual(repair?.ownNightId, "mine")
+        XCTAssertEqual(OverlapUI.repairBrokenJoin(copyId: "short", ownNightId: "mine", in: &db),
+                       ["Dante", "Smalls"])
+        XCTAssertEqual(db.evenings["mine"]?.stopIds.compactMap { db.items[$0]?.name }, ["Dante", "Smalls"])
+    }
+
+    /// The short copy has a place your night doesn't: repair clones it onto yours, in time order.
+    func testRepairClonesACopyStopYourNightLacks() {
+        var db = AppDatabase()
+        db.items["c1"] = Venue(id: "c1", name: "Dante", category: .drinks, eveningId: "short", timeMinutes: 21 * 60)
+        db.items["c2"] = Venue(id: "c2", name: "Lucien", category: .dinner, eveningId: "short", timeMinutes: 19 * 60)
+        db.evenings["short"] = Evening(id: "short", title: "Friday", person: "", date: "2026-12-19",
+                                       stopIds: ["c2", "c1"])
+        db.items["a"] = Venue(id: "a", name: "Dante", category: .drinks, eveningId: "mine", timeMinutes: 21 * 60)
+        db.items["b"] = Venue(id: "b", name: "Smalls", category: .drinks, eveningId: "mine", timeMinutes: 23 * 60)
+        db.evenings["mine"] = Evening(id: "mine", title: "Dante, then Smalls", person: "", date: "2026-12-19",
+                                      stopIds: ["a", "b"])
+        XCTAssertEqual(OverlapUI.repairBrokenJoin(copyId: "short", ownNightId: "mine", in: &db),
+                       ["Lucien", "Dante", "Smalls"])
     }
 
     /// Tagged at some of the stops, only those are ranked as yours. All of them when nobody can say.
@@ -184,6 +267,19 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertEqual(model.phase, .ready)
     }
 
+    /// Grace logged one stop. You logged that place and Smalls. The route keeps both, and the
+    /// button only adds the stop of hers that isn't on your night yet.
+    func testAFriendsShorterNightKeepsYourExtraStop() async {
+        let model = addModel(FakeOverlapService(nights: [OverlapDemo.graceNight]),
+                             night: OverlapDemo.graceNight)
+        await model.load()
+        XCTAssertEqual(model.display?.stops.map(\.name), ["Dante", "Smalls"])
+        XCTAssertEqual(model.myStops.map(\.name), ["Dante", "Smalls"])
+        XCTAssertEqual(model.toAdd.map(\.name), ["Dante"])
+        XCTAssertEqual(model.buttonTitle, "Add the stop I was at")
+        XCTAssertEqual(model.phase, .ready)
+    }
+
     func testAddingShowsAtOnceThenAddsJustYourStops() async {
         let service = FakeOverlapService(nights: [OverlapDemo.samsNight])
         let model = addModel(service)
@@ -198,6 +294,7 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertEqual(model.moment?.text, "You and Sam were both at Bar Pisellino")
         XCTAssertFalse(model.canUndo, "written: nothing left to undo")
         XCTAssertEqual(committed, 1, "your nights reload")
+        XCTAssertEqual(service.linked, ["my-night"], "linked so extra stops of yours show on the shared night")
         await model.addAll()
         XCTAssertEqual(service.added.count, 2, "an added stop isn't added again")
     }
@@ -930,7 +1027,7 @@ final class OverlapAppTests: XCTestCase {
     }
 
     func testTheSavePathAndTheMorningUseTheAccountsValueFromTheServer() async throws {
-        try await withSignedInUser(me) {
+        await withSignedInUser(me) {
             defer { StubNetwork.stop() }
             stubAutoLink(false)
             let service = FakeOverlapService(nights: [OverlapDemo.diverging])
@@ -1047,7 +1144,7 @@ final class OverlapAppTests: XCTestCase {
     }
 
     func testNoRowBackIsAFailureNotTheDefault() async throws {
-        try await withSignedInUser(me) {
+        await withSignedInUser(me) {
             StubNetwork.start { _ in (200, "[]") }
             defer { StubNetwork.stop() }
             do {

@@ -78,6 +78,19 @@ final class FirstTipsAppTests: XCTestCase {
         XCTAssertEqual(s.showing, .feed)
     }
 
+    /// First run is over the feed while it loads: what's up there hasn't been seen until it's gone
+    /// (the feed's setup turn was used up behind it, and its tip never came).
+    func testTheFeedIsInSightOnceFirstRunIsGone() {
+        let s = FirstTipsStore(defaults: defaults)
+        XCTAssertFalse(s.feedInSight)
+        s.show(tab: .feed, covered: true, isLogging: false)
+        XCTAssertFalse(s.feedInSight)
+        s.show(tab: .profile, covered: false, isLogging: false)
+        XCTAssertFalse(s.feedInSight)
+        s.show(tab: .feed, covered: false, isLogging: false)
+        XCTAssertTrue(s.feedInSight)
+    }
+
     func testNightsAlreadyLoggedMeanNoTipsEver() {
         XCTAssertNil(store(nights: nil).showing, "not known yet")
         XCTAssertNil(store(nights: 3).showing)

@@ -47,6 +47,29 @@ final class SavedCopiesTests: XCTestCase {
         XCTAssertEqual(copies.load([String].self, "feed", for: me), ["c"], "the next sign-in keeps its own")
     }
 
+    /// Photos waiting for friends' nights outlive a log out, each for its own account only.
+    func testCopiesSetAsideOutliveAClearAndComeBackToTheirOwnAccount() {
+        let aside = SavedCopies(root: root.deletingLastPathComponent().appendingPathComponent(root.lastPathComponent + "Aside"))
+        defer { aside.clear() }
+        copies.save(["a"], "friendPhoto-1", for: me)
+        copies.save(["b"], "friendPhoto-2", for: other)
+        copies.save(["c"], "feed", for: me)
+        XCTAssertTrue(copies.move(startingWith: "friendPhoto-", to: aside))
+        copies.clear()
+        XCTAssertFalse(copies.move(startingWith: "friendPhoto-", to: aside), "nothing left to move")
+
+        XCTAssertTrue(aside.move(startingWith: "friendPhoto-", for: me.uppercased(), to: copies))
+        XCTAssertEqual(copies.load([String].self, "friendPhoto-1", for: me), ["a"])
+        XCTAssertNil(copies.load([String].self, "feed", for: me), "only the photos were kept")
+        XCTAssertEqual(copies.names(startingWith: "friendPhoto-", for: other), [], "still set aside")
+        XCTAssertFalse(aside.move(startingWith: "friendPhoto-", for: me, to: copies), "once")
+        XCTAssertFalse(aside.move(startingWith: "friendPhoto-", for: "", to: copies))
+
+        aside.removeAll(for: other)
+        XCTAssertFalse(aside.move(startingWith: "friendPhoto-", for: other, to: copies), "a deleted account's go")
+        XCTAssertEqual(copies.load([String].self, "friendPhoto-1", for: me), ["a"])
+    }
+
     func testCopiesAreFoundByNameAndGoOneByOne() {
         copies.save(["a"], "friendPhoto-1", for: me)
         copies.save(["b"], "friendPhoto-2", for: me)

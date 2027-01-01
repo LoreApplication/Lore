@@ -57,9 +57,7 @@ final class WeekNightIndex {
 final class WeekSavedPlaces: ObservableObject {
     @Published private(set) var rows: [SBWantToTry]
     private let live: Bool
-    /// Places with a save or a removal out, by name: a second tap waits for the first.
-    private var busy: Set<String> = []
-    /// Loads of the list, and taps on their way: a slow load never undoes a newer tap.
+    /// Loads of the list: a slow one never undoes a newer one.
     private var loads = FreshLoads()
     /// Where the list comes from. Tests swap it.
     var fetch: () async throws -> [SBWantToTry] = { try await SupabaseAPI.shared.fetchWantToTry() }
@@ -90,47 +88,6 @@ final class WeekSavedPlaces: ObservableObject {
             if answer == .apply { rows = fresh }
             return
         }
-    }
-
-    /// Saves a place, or takes it off Want to try. Returns the toast's line: what really
-    /// happened, so a save that didn't reach the server never says "Saved". Nil while the same
-    /// place's last tap is still on its way.
-    @MainActor
-    func toggle(name: String, latitude: Double? = nil, longitude: Double? = nil) async -> String? {
-        let key = WeekPlace.key(name)
-        let saved = openPlaces.first { WeekPlace.key($0.placeName) == key }
-        // Taking it off here would lose what was written on it, as on the place's own page.
-        if let note = saved?.note, !note.isEmpty { return PlacePage.hasNoteLine }
-        guard busy.insert(key).inserted else { return nil }
-        loads.beginChange()
-        defer {
-            busy.remove(key)
-            if loads.endChange() { Task { @MainActor in await self.refresh() } }
-        }
-        if let row = saved {
-            let at = rows.firstIndex { $0.id == row.id } ?? 0
-            rows.removeAll { $0.id == row.id }
-            guard live else { return WeekCopy.removedToast }
-            do {
-                try await SupabaseAPI.shared.deleteWantToTry(id: row.id)
-                return WeekCopy.removedToast
-            } catch {
-                // Still saved: put it back where it was.
-                if !rows.contains(where: { $0.id == row.id }) { rows.insert(row, at: min(at, rows.count)) }
-                return WeekCopy.removeFailedToast
-            }
-        }
-        if live {
-            guard let saved = try? await SupabaseAPI.shared.addWantToTry(placeName: name, lat: latitude, lng: longitude) else {
-                return WeekCopy.saveFailedToast
-            }
-            if !rows.contains(where: { $0.id == saved.row.id }) { rows.insert(saved.row, at: 0) }
-        } else {
-            rows.insert(SBWantToTry(id: UUID().uuidString, userId: "me", placeName: name, placeId: nil, lat: latitude,
-                                    lng: longitude, note: nil, sourceNightId: nil,
-                                    createdAt: "2026-12-19T12:00:00Z", doneAt: nil), at: 0)
-        }
-        return WeekCopy.savedToast(name)
     }
 }
 
@@ -725,7 +682,8 @@ enum WeekDraftWriter {
     /// already there: a half-logged night is never replaced. Only one a tried night left, untouched
     /// since, gives way. Returns whether it was written.
     @discardableResult
-    static func save(_ draft: WeekDraft, date: String, store: LogDraftStore = .shared) -> Bool {
+    static func save(_ draft: WeekDraft, date: String, store: LogDraftStore? = nil) -> Bool {
+        let store = store ?? .shared
         if store.hasDraft {
             guard let tried, store.savedDraft() == tried else { return false }
         }
@@ -872,7 +830,15 @@ final class WeekPlans: ObservableObject {
 
     /// Takes someone off a plan you sent. Returns the line to show when it didn't work.
     func remove(_ joiner: PlanJoiner, from planId: String) async -> String? {
-        guard let at = lists.startRemoving(joiner, from: planId) else { return nil }
+        guard let at = lists.startRemoving(joiner, from: planId) else {
+            // Not on the list here: it hasn't loaded, or is older than the invite. The server knows.
+            do {
+                try await source.remove(planId, joiner.userId)
+                return nil
+            } catch {
+                return plainMessage(error, fallback: PlanCopy.removeFailed)
+            }
+        }
         defer { readAgainIfMissed() }
         do {
             try await source.remove(planId, joiner.userId)

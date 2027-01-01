@@ -178,13 +178,10 @@ public struct WeekWindow: Equatable, Sendable {
 // MARK: - Copy
 
 /// Every line the week's rhythm says. Copy invites: "an idea", "Add to my night", "Send the
-/// plan", "Out last week? Add it". No pressure, no countdown, nothing about who stayed in.
+/// plan". No pressure, no countdown, nothing about who stayed in.
 public enum WeekCopy {
     public static let recapTitleYours = "Your week"
     public static let recapTitleQuiet = "Last week"
-    public static let addRowTitle = "Out last week?"
-    public static let addRowLine = "Add it and it joins your week."
-    public static let addRowButton = "Add it"
 
     public static let labelLatest = "latest"
     public static let labelUnseen = "earlier \u{00B7} you haven't seen these"
@@ -236,22 +233,17 @@ public enum WeekCopy {
     public static let sendSheetTitle = "send the plan"
     public static let sendInMessages = "Send in Messages"
     public static let sendMore = "More"
-    public static let sendFine = "Only friends you send it to can join. You confirm who came when you log the night."
+    public static let sendFine = "Only friends you send it to can join. You confirm who came when you add the night."
     public static let tapToJoin = "tap to join"
     public static let stopsLabel = "stops"
-    public static let readyTitle = "Ready to log afterwards."
+    public static let readyTitle = "Ready to add afterwards."
     public static let readyLine = " The stops are already in, so tomorrow it's a few taps: the gut take, a photo."
 
     /// "Sam's favorite".
     public static func favorite(_ name: String) -> String { "\(name)'s favorite" }
 
-    /// "Saved Bar Pisellino to Want to try".
-    public static func savedToast(_ place: String) -> String { "Saved \(place) to Want to try" }
-    public static let removedToast = "Removed from Want to try"
-    public static let saveFailedToast = "Couldn't save that place. Try again."
     /// A place with no spot known, tapped: the map can't go there.
     public static let noSpotToast = "That place isn't on the map yet."
-    public static let removeFailedToast = "Couldn't remove that place. Try again."
 }
 
 // MARK: - Nights
@@ -350,9 +342,6 @@ public struct WeekRecap: Equatable, Sendable {
     public let allLabel: String
     /// Every night of the week, yours and your friends'.
     public let total: Int
-
-    /// The one warm row over the recap when you logged nothing: "Out last week? Add it".
-    public var showsAddRow: Bool { !hasYourNight }
 
     /// The tile's meta: "you · Sat" or "Ava · Fri".
     public static func tileMeta(_ night: WeekNight) -> String {
@@ -1245,7 +1234,6 @@ public struct WeekFeedPlan: Equatable, Sendable {
                                  now: now, calendar: calendar)
         }
 
-        let otd = WeekFeed.onThisDay(allMine, now: now, calendar: calendar)
         // Lore picks in the neighbourhoods you go to (your nights and saved places), else the city's.
         var myAreas = Set<String>()
         for n in allMine { for st in n.stops { if let a = st.area { myAreas.insert(a) } } }
@@ -1260,6 +1248,13 @@ public struct WeekFeedPlan: Equatable, Sendable {
 
         var sources: [String: String] = [:]
         for p in publicNights { sources[p.night.id] = p.source }
+        // What has gone since it took the spot leaves it empty.
+        var row = extra?.item
+        if (row == .dayRow && dayRow == nil) || (row == .picks && picks.isEmpty) || extra?.content == .people([]) { row = nil }
+        // Never two extras in the first five nights.
+        let inFeed = bands.recent.count + bands.unseen.count + publicNights.count + seenAgain.count
+        let otd = row == nil || inFeed >= FeedExtras.nightsForTwo
+            ? WeekFeed.onThisDay(allMine, now: now, calendar: calendar) : nil
         // Nights you've seen, never the one "On this day" shows.
         let seenBefore = bands.seen.filter { $0.id != otd?.id }
         let seenIds = Set(seenBefore.map(\.id))
@@ -1273,9 +1268,6 @@ public struct WeekFeedPlan: Equatable, Sendable {
         if let popular, recent.contains(popular) || unseen.contains(popular) {
             sources[popular] = FeedMixCopy.popular
         }
-        // What has gone since it took the spot leaves it empty.
-        var row = extra?.item
-        if (row == .dayRow && dayRow == nil) || (row == .picks && picks.isEmpty) || extra?.content == .people([]) { row = nil }
         let items = WeekFeed.items(recent: recent, unseen: unseen, publicNights: publicNights.map(\.night.id),
                                    seenAgain: again, extra: row.map { ($0, spot) }, hasOnThisDay: otd != nil,
                                    finished: finished)

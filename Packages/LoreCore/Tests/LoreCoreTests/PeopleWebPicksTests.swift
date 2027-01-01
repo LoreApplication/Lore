@@ -213,7 +213,7 @@ final class PeopleWebPicksTests: XCTestCase {
     @discardableResult
     private func assertNamesClear(_ layout: PeopleWebLayout, _ spots: [String: PeopleLabelSpot],
                                   _ inputs: [PeopleLabelInput], locked: Set<String>, turning: Bool,
-                                  _ context: String, file: StaticString = #filePath, line: UInt = #line) -> Int {
+                                  _ context: String, edge: Double = 0, file: StaticString = #filePath, line: UInt = #line) -> Int {
         let byId = Dictionary(inputs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var rects: [(String, PeopleRect)] = []
         for node in layout.nodes {
@@ -227,10 +227,10 @@ final class PeopleWebPicksTests: XCTestCase {
         }
         let badgeR = PeopleWeb.badgeDiameter * layout.scale / 2
         for (id, r) in rects {
-            XCTAssertGreaterThanOrEqual(r.minX, -4, "\(id) off the left, \(context)", file: file, line: line)
-            XCTAssertLessThanOrEqual(r.maxX, layout.side + 4, "\(id) off the right, \(context)", file: file, line: line)
-            XCTAssertGreaterThanOrEqual(r.minY, 0, "\(id) off the top, \(context)", file: file, line: line)
-            XCTAssertLessThanOrEqual(r.maxY, height(layout), "\(id) off the bottom, \(context)", file: file, line: line)
+            XCTAssertGreaterThanOrEqual(r.minX, -4 - edge, "\(id) off the left, \(context)", file: file, line: line)
+            XCTAssertLessThanOrEqual(r.maxX, layout.side + 4 + edge, "\(id) off the right, \(context)", file: file, line: line)
+            XCTAssertGreaterThanOrEqual(r.minY, -edge, "\(id) off the top, \(context)", file: file, line: line)
+            XCTAssertLessThanOrEqual(r.maxY, height(layout) + edge, "\(id) off the bottom, \(context)", file: file, line: line)
             XCTAssertFalse(r.touches(layout.center, radius: layout.centerDiameter / 2), "\(id) on the middle, \(context)",
                            file: file, line: line)
             for node in layout.nodes where node.id != id {
@@ -289,6 +289,61 @@ final class PeopleWebPicksTests: XCTestCase {
                 assertNamesClear(l, spots, inputs, locked: locked, turning: true, "\(width) t=\(t)")
             }
         }
+    }
+
+    /// The names are placed four times a second, not every frame. Between two looks, at 60 frames a
+    /// second, no name reaches a face or another name.
+    func testNamesPlacedFourTimesASecondKeepClearBetweenLooks() {
+        let base = PeopleWeb.layout(people: forty, width: 353)
+        let inputs = labels(for: forty, isOwn: true)
+        let locked = Set(forty.filter(\.isLocked).map(\.id))
+        var ticks = PeopleWebLabelTicks()
+        var looks = 0
+        var before: [String: PeopleLabelSpot] = [:]
+        for frame in 0..<3600 {
+            let t = Double(frame) / 60
+            let spots = ticks.spots(inputs, on: base, at: t, locked: locked, turning: true)
+            if spots != before { looks += 1; before = spots }
+            if frame % 7 == 0 {
+                // Half a point over the drawing's edge between looks: nothing there cuts it off.
+                assertNamesClear(base.turned(at: t), spots, inputs, locked: locked, turning: true, "t=\(t)", edge: 0.5)
+            }
+        }
+        XCTAssertLessThanOrEqual(looks, 241, "at most four times a second")
+    }
+
+    /// The same sides as looking every frame would keep: a name doesn't hop back and forth.
+    func testANameDoesNotFlipBackAndForthBetweenLooks() {
+        let base = PeopleWeb.layout(people: eight, width: 353)
+        let inputs = labels(for: eight, isOwn: true)
+        let locked = Set(eight.filter(\.isLocked).map(\.id))
+        var ticks = PeopleWebLabelTicks()
+        var sides: [String: PeopleLabelSide] = [:]
+        var changed: [String: Double] = [:]
+        for step in 0..<1040 {
+            let t = Double(step) * PeopleWebLabelTicks.interval
+            let now = ticks.spots(inputs, on: base, at: t, locked: locked, turning: true).mapValues(\.side)
+            for (id, side) in now where sides[id] != nil && sides[id] != side {
+                if let last = changed[id] { XCTAssertGreaterThan(t - last, 0.5, "\(id) hopped at \(t)") }
+                changed[id] = t
+            }
+            sides = now
+        }
+    }
+
+    func testNewPeopleAreLookedAtAtOnceAndAStillWebOnlyOnce() {
+        let first = PeopleWeb.layout(people: [lore("Ben", 12)], width: 353)
+        let more = PeopleWeb.layout(people: eight, width: 353)
+        let inputs = labels(for: eight, isOwn: true)
+        var ticks = PeopleWebLabelTicks()
+        XCTAssertEqual(Set(ticks.spots(inputs, on: first, at: 1, locked: [], turning: true).keys), ["u-ben"])
+        XCTAssertEqual(ticks.spots(inputs, on: more, at: 1.01, locked: [], turning: true).count, 8,
+                       "the same quarter second, but new people")
+        // Still: where `place` puts them on the web as it is, whatever the time says.
+        var still = PeopleWebLabelTicks()
+        let placed = PeopleWebLabels.place(inputs, on: more, locked: [], turning: false, height: more.drawnHeight)
+        XCTAssertEqual(still.spots(inputs, on: more, at: 0, locked: [], turning: false), placed)
+        XCTAssertEqual(still.spots(inputs, on: more, at: .nan, locked: [], turning: false), placed)
     }
 
     func testEightNamesAllShowWhenStill() {
@@ -517,7 +572,7 @@ final class PeopleWebPicksTests: XCTestCase {
         XCTAssertEqual(PeopleSharedCopy.andList(["Ben", "Jake", "Ava"]), "Ben, Jake and Ava")
         XCTAssertEqual(PeopleSharedCopy.andList(["Ben", "Jake", "Ava", "Eli", " "]), "Ben, Jake, Ava and more")
         XCTAssertEqual(PeopleSharedCopy.zeroBody(friendFirstName: "Dana"), "Your nights with Dana will show up here.")
-        XCTAssertEqual(PeopleSharedCopy.logWith(friendFirstName: "Dana"), "Log a night with Dana")
+        XCTAssertEqual(PeopleSharedCopy.logWith(friendFirstName: "Dana"), "Add a night with Dana")
         XCTAssertEqual(PeopleSharedCopy.firstWith(friendFirstName: "Jules", date: "2026-12-19"), "Dec 19 · your first with Jules")
         XCTAssertEqual(PeopleSharedCopy.firstWith(friendFirstName: "Jules", date: nil), "your first with Jules")
         XCTAssertEqual(PeopleSharedCopy.accessibilityLabel(lore("Ben", 6), friendFirstName: "Sam", apart: false),

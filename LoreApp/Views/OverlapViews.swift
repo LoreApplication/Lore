@@ -335,6 +335,45 @@ struct AddToMyNightView: View {
     }
 }
 
+/// "Rank it" where the score goes on a night of yours you haven't ranked: the same questions as Re-rank.
+struct RankItChip: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button { FaceliftHaptics.play(.open); action() } label: {
+            Text(RankYourSideButton.title)
+                .font(.system(.subheadline, weight: .semibold))
+                .foregroundColor(Facelift.Colors.ink)
+                .fixedSize()
+                .padding(.horizontal, 14).padding(.vertical, 7)
+                .background(Facelift.Gradients.pastel, in: Capsule())
+                .frame(minHeight: Theme.minTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Places this night among your nights")
+        .accessibilityIdentifier("night.rankIt")
+    }
+}
+
+/// The chip on a feed card of your own: there only while your nights have it with no rank, so not
+/// before they load, and gone once it's ranked.
+struct RankItOnCard: View {
+    struct Offer {
+        let nightId: String
+        /// The night's id in your nights.
+        let onRank: (String) -> Void
+    }
+    let offer: Offer
+    @ObservedObject private var mine = MyNightsSnapshot.shared
+
+    var body: some View {
+        if let id = YourSide.toRank(copy: offer.nightId, in: mine.db) {
+            RankItChip { offer.onRank(id) }
+        }
+    }
+}
+
 /// "Rank it", after adding your side of a friend's night, until your night is ranked: the same
 /// questions as Re-rank on its own page. The night may still be on its way from the server, so a tap
 /// waits for it.

@@ -133,17 +133,15 @@ final class DeepvisionCrowdTests: XCTestCase {
         XCTAssertEqual(DeepvisionCrowd.none.suggestedTags(place: "Attaboy"), [])
     }
 
-    /// Faces in the photos back the friends Lore found: the same faces in two photos, and a friend
-    /// who logged this venue, is a likely tag. Anyone else is a maybe.
-    func testFacesInThePhotosMakeAFriendAtTheVenueALikelyTag() {
+    /// The friends to offer are the ones Lore's server found. Deepvision V6 isn't told who or how
+    /// many are in the photos, so nothing about them makes a friend likelier.
+    func testOnlyTheFriendsLoreFoundAreOfferedAsTags() {
         let mia = ColocatedFriend(userId: "u1", username: "mia"), kai = ColocatedFriend(userId: "u2", username: "kai", atVenue: false)
         let crowd = DeepvisionCrowd(friends: [mia, kai], consensus: VenueConsensus(name: "Attaboy"))
-        let alone = Deepvision.tagSuggestions(DeepvisionSignals(crowd: crowd), place: "Attaboy")
-        XCTAssertEqual(alone.map(\.friend), [mia, kai])
-        XCTAssertEqual(alone.map(\.isLikely), [false, false], "no faces in the photos: maybes")
-        let together = Deepvision.tagSuggestions(DeepvisionSignals(crowd: crowd, companions: 2), place: "Attaboy")
-        XCTAssertEqual(together.map(\.isLikely), [true, false], "Kai logged somewhere else")
-        XCTAssertEqual(Deepvision.tagSuggestions(DeepvisionSignals(companions: 2), place: "Attaboy"), [], "nobody found: nobody offered")
+        let offered = Deepvision.tagSuggestions(DeepvisionSignals(crowd: crowd), place: "Attaboy")
+        XCTAssertEqual(offered.map(\.friend), [mia, kai])
+        XCTAssertEqual(Deepvision.tagSuggestions(DeepvisionSignals(crowd: crowd), place: "Attaboy", alreadyTagged: ["u1"]).map(\.friend), [kai])
+        XCTAssertEqual(Deepvision.tagSuggestions(.none, place: "Attaboy"), [], "nobody found: nobody offered")
     }
 
     // MARK: The guess

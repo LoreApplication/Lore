@@ -49,6 +49,21 @@ final class NightAddPhotosTests: XCTestCase {
         XCTAssertEqual(NightAddPhotos.fromNight([], window: window, stops: [], homes: []), [])
     }
 
+    /// The creator logged one stop. The invitee's extra stop is farther than 3 km: its photo stays
+    /// once that stop is among the ones the finder knows.
+    func testPhotosFromTheInviteesExtraStopStayWhenThatStopIsKnown() {
+        let window = DateInterval(start: at(12, 18), end: at(13, 7))
+        let smalls = ImportSpot(latitude: 40.7259, longitude: -73.9944)
+        let far = ImportSpot(latitude: 40.6782, longitude: -73.9442) // Bed-Stuy, past 3 km from Dante
+        let photos = [photo("dante", at(12, 21), dante), photo("far", at(12, 23), far)]
+        XCTAssertEqual(NightAddPhotos.fromNight(photos, window: window, stops: [dante], homes: []), ["dante"],
+                       "only the creator's stop: the extra stop's photo is too far")
+        XCTAssertEqual(NightAddPhotos.fromNight(photos, window: window, stops: [dante, far], homes: []),
+                       ["dante", "far"], "the invitee's extra stop keeps its photo")
+        XCTAssertEqual(NightAddPhotos.fromNight(photos, window: window, stops: [dante, smalls], homes: []),
+                       ["dante"], "Smalls is close to Dante, so a Bed-Stuy photo is still too far")
+    }
+
     func testTheWords() {
         XCTAssertEqual(NightAddPhotos.found(1, room: 30), "You have 1 photo from this night")
         XCTAssertEqual(NightAddPhotos.found(6, room: 30), "You have 6 photos from this night")

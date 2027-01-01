@@ -73,6 +73,13 @@ public struct InviteNightPreview: Equatable {
         return t.isEmpty || isAutoNightTitle(t) ? nil : t
     }
 
+    /// The title for the text you send (`invitedNightName`). Nil for a private or unknown night.
+    public var textTitle: String? {
+        guard isShareable else { return nil }
+        let t = Self.capped(whoSpaced(title))
+        return t.isEmpty ? nil : t
+    }
+
     /// The date to carry (yyyy-MM-dd), or nil.
     public var shownDate: String? {
         guard isShareable else { return nil }
@@ -170,10 +177,10 @@ extension Invite {
 /// the route and the photos show only for a public night, and only places on the map are named. The
 /// photos also need their spot: that's what lets them see the night once they join.
 public func nightInviteMessage(senderName: String?, preview: InviteNightPreview, link: String,
-                               holdsSpot: Bool) -> String {
-    nightInviteMessage(senderName: senderName, nightTitle: preview.shownTitle ?? "",
+                               holdsSpot: Bool, oneButton: Bool = LaunchFlags.inviteIsTheNight) -> String {
+    nightInviteMessage(senderName: senderName, nightTitle: (oneButton ? preview.textTitle : preview.shownTitle) ?? "",
                        photos: preview.isShareable && holdsSpot ? preview.photoCount : nil,
-                       route: preview.routeLine, link: link, holdsSpot: holdsSpot)
+                       route: preview.routeLine, link: link, holdsSpot: holdsSpot, oneButton: oneButton)
 }
 
 /// `pendingInviteAction` with the night's preview: the route in the text, and the night on the

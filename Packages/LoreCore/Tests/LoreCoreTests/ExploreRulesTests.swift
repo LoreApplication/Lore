@@ -89,13 +89,4 @@ final class ExploreRulesTests: XCTestCase {
         XCTAssertFalse(ExplorePictureRule.remembersMissing(gotPicture: false, requestFailed: true), "offline: ask again")
         XCTAssertFalse(ExplorePictureRule.remembersMissing(gotPicture: true, requestFailed: false))
     }
-
-    // MARK: Toasts tell the truth
-
-    func testFailedSavesHaveTheirOwnWords() {
-        for line in [WeekCopy.saveFailedToast, WeekCopy.removeFailedToast] {
-            XCTAssertTrue(line.hasSuffix("."))
-            XCTAssertFalse(line.contains("Saved"))
-        }
-    }
 }

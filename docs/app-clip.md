@@ -4,6 +4,8 @@ A friend's night opens straight from a link, with no install. They tap Loved, Fi
 
 **The App Clip only works once the app (with the clip in it) is live on the App Store and an App Clip experience is set up in App Store Connect.** Until then the link opens the web invite page, as today. The manual steps are below.
 
+**1.1 (`LaunchFlags.inviteIsTheNight`): the night first, with one button.** The night, "I was there", your name (filled in with the one the owner added) and Continue with Apple, "How was the night?" in one tap, then "You're on the night." and Lore, offered once. The spot is claimed as soon as they've signed in (`claim_pending_night_tag`), so they're on the night even if they stop there. From a share the button is "Ask Sam to add you" (`ask_to_join_night`), with no rating. "Not Jo?" on the name page asks too. No server change. The rules are `ClipInvite` in LoreCore, the screens `LoreClip/ClipInviteScreens.swift`. The hand-off says what was answered, so the app never asks it again. Off, the clip is as the table below says.
+
 ## What it does
 
 | Screen | From the mockup |
@@ -113,16 +115,16 @@ On the app's version page, under **App Clip**, once a build with the clip is upl
 
 1. **Default App Clip experience**
    - **Header image: 1800 × 1200 px** (3:2), PNG or JPEG, no transparency, no text. Use Lore's sky with no words (the mockup's card, screen 13): it's set once per experience, not per night, so it can't be a night's photo. The night's photo and name come through the link preview instead.
-   - **Subtitle:** `Add your take on this night` (at most 56 characters).
+   - **Subtitle:** `Say how this night was` (at most 56 characters).
    - **Action:** Open.
 2. **Advanced App Clip experience** (Messages and Safari need this for these URLs): App Clip → **Edit Advanced Experiences** → **Add**:
    - **App Clip experience URL:** `https://loreapplication.github.io/Lore/invite` (a prefix: it covers `invite.html`, `invite`, `invite/` and every query string).
-   - **Title:** `Lore` (at most 30 characters). **Subtitle:** `Add your take on this night`. **Header image:** the same 1800 × 1200 image. **Action:** Open.
+   - **Title:** `Lore` (at most 30 characters). **Subtitle:** `Say how this night was`. **Header image:** the same 1800 × 1200 image. **Action:** Open.
    - Not tied to a place (no location, no business). Language: English.
    - It shows as valid only once the site file above has the `appclips` key.
 3. The clip goes live with that app version.
 
-Before that, test on a phone: install a development build, then **Settings → Developer → Local Experiences → Register Local Experience** with the URL prefix `https://loreapplication.github.io/Lore/invite`, bundle ID `com.noahbutler.LoreApp.Clip`, title `Lore`, subtitle `Add your take on this night`, action Open. Opening such a link in Messages then shows the card. In Xcode, the **LoreClip** scheme has a `_XCAppClipURL` environment variable (off) to launch the clip with a link. TestFlight can also run App Clip invocations for testers.
+Before that, test on a phone: install a development build, then **Settings → Developer → Local Experiences → Register Local Experience** with the URL prefix `https://loreapplication.github.io/Lore/invite`, bundle ID `com.noahbutler.LoreApp.Clip`, title `Lore`, subtitle `Say how this night was`, action Open. Opening such a link in Messages then shows the card. In Xcode, the **LoreClip** scheme has a `_XCAppClipURL` environment variable (off) to launch the clip with a link. TestFlight can also run App Clip invocations for testers.
 
 ## Size
 

@@ -113,7 +113,12 @@ async function notifyTag(tagId: string): Promise<Summary> {
   return send(targets, "night_tag", tagAlert);
 }
 
+// Joining from an invite follows people before the new account has its profile, and until then
+// there's no name to send. Both follow pushes wait for it.
+const profileGrace = () => new Promise((resolve) => setTimeout(resolve, TAG_GRACE_MS));
+
 async function notifyFollow(followerId: string, followingId: string): Promise<Summary> {
+  await profileGrace();
   const targets = await targetsFrom("push_targets_for_follow", {
     p_follower_id: followerId,
     p_following_id: followingId,
@@ -122,6 +127,7 @@ async function notifyFollow(followerId: string, followingId: string): Promise<Su
 }
 
 async function notifyFollowRequest(requesterId: string, targetId: string): Promise<Summary> {
+  await profileGrace();
   const targets = await targetsFrom("push_targets_for_follow_request", {
     p_requester_id: requesterId,
     p_target_id: targetId,

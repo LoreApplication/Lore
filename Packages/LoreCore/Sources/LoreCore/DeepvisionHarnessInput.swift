@@ -45,8 +45,6 @@ public struct DeepvisionHarnessOptions: Equatable, Sendable {
     public var useMaps = true
     /// Read the words in the photos.
     public var useText = true
-    /// Group the faces in the photos.
-    public var useFaces = true
     /// Look at what the photos and clips show (the scene hint).
     public var useScene = true
     /// Write a made-up sample night into `folder` and stop.
@@ -75,7 +73,6 @@ public struct DeepvisionHarnessOptions: Equatable, Sendable {
       --timezone <name>   For times without an offset, e.g. America/New_York
       --no-maps           Don't ask Apple Maps for places (use only the venues fixture)
       --no-ocr            Don't read the words in the photos
-      --no-faces          Don't group the faces in the photos
       --no-scene          Don't look at what the photos show (the scene hint)
       --make-sample       Write a made-up sample night (drawn pictures and fixtures) into
                           <photo-folder>, and stop
@@ -117,7 +114,6 @@ public struct DeepvisionHarnessOptions: Equatable, Sendable {
                 options.timeZone = zone
             case "--no-maps": options.useMaps = false
             case "--no-ocr", "--no-text": options.useText = false
-            case "--no-faces": options.useFaces = false
             case "--no-scene", "--no-scenes": options.useScene = false
             case "--make-sample": options.makeSample = true
             default:

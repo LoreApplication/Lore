@@ -55,6 +55,8 @@ public enum NightAddPhotos {
     // MARK: Words
 
     public static let addYours = "Add yours"
+    /// On your own night with no photo or one, which has no grid to add to.
+    public static let addPhotos = "Add photos"
     public static let addRow = "Add your photos"
     public static let getting = "Getting your photos…"
     public static let note = "They stay on your phone until you add them. Then anyone who can see this night can."

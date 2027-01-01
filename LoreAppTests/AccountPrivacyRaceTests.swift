@@ -167,7 +167,7 @@ final class AccountPrivacyRaceTests: XCTestCase {
         let write = Gate()
         let sent = Sent()
         model.save = { on in
-            if await sent.add(on) == 1 { return try await write.wait() }
+            if sent.add(on) == 1 { return try await write.wait() }
             return on
         }
 
@@ -208,7 +208,7 @@ final class AccountPrivacyRaceTests: XCTestCase {
         let write = Gate()
         let sent = Sent()
         model.save = { on in
-            if await sent.add(on) == 1 { return try await write.wait() }
+            if sent.add(on) == 1 { return try await write.wait() }
             return on
         }
 

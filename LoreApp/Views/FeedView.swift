@@ -1788,6 +1788,7 @@ struct FeedPostCard: View {
             OpenedFeedNight(post: $post, showScore: showScore, moment: moment, style: expandStyle,
                             onClose: { setExpanded(false) })
                 .modifier(NightSkyZoomDestination(id: post.id, namespace: zoom, zooms: expandStyle == .zoom))
+                .swipeDownClosesNight(grows: expandStyle == .zoom) { setExpanded(false) }
         }
     }
 
@@ -2300,6 +2301,8 @@ struct FeedNightSkyPage: View {
         // The face and name, and the people in the footer, open profiles from here.
         .friendProfileHost()
         .modifier(TryNightChrome(draft: $trying))
+        // The plan over the page isn't made yet.
+        .holdsSwipeDown(trying != nil)
         .onAppear { if !FeedPostCard.isOwn(post) { ExploreLeadStore.shared.opened(post.nightId) } }
         // Ranking this night comes up from the root view, so the page makes way for it.
         // Any night's: another can be open over this one, from a profile.

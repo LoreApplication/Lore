@@ -418,6 +418,7 @@ struct CircleNightsSheet: View {
         .fullScreenCover(item: $openNight) { item in
             FriendNightPage(nightId: item.value,
                             loaded: posts.first { ($0.nightId ?? $0.id).lowercased() == item.value.lowercased() })
+                .swipeDownClosesNight()
         }
         .closesForRanking()
     }

@@ -376,6 +376,7 @@ struct FriendNightsTab: View {
         .fullScreenCover(item: $openNight) { item in
             FriendNightPage(nightId: item.value, loaded: model.post(nightId: item.value),
                             onChange: { model.update($0) })
+                .swipeDownClosesNight()
         }
         .sheet(isPresented: $showsAll) {
             AllNightsSheet(title: ProfileShelf.allNights) { timeline(ranks: ranks) }

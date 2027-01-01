@@ -1,0 +1,69 @@
+  757.7s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=smoke-iphone15-light-default
+  770.4s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  778.9s tap Add a night
+  789.3s tap Add a place
+  795.2s tap field Search a place
+  804.6s type "Ramen House"
+  814.2s tap add stop Ramen House
+  823.5s tap Add a place
+  827.7s tap field Search a place
+  830.0s type "Corner Bar"
+  835.0s tap add stop Corner Bar
+  844.8s tap Add a place
+  849.6s tap field Search a place
+  851.9s type "Jazz Cellar"
+  857.8s tap add stop Jazz Cellar
+  868.0s tap Add a place
+  873.1s tap field Search a place
+  875.6s type "Bagel Place"
+  881.0s tap add stop Bagel Place
+  882.4s probe four-stops: 57 elements, snapshot 0.3 s
+  882.8s screenshot 01-four-stops
+  887.4s tap stop 1
+  891.6s tap photos for stop 1
+  914.4s picked photo 1
+  919.8s picked photo 2
+  921.6s probe photo-picker: 108 elements, snapshot 1.2 s
+  922.1s screenshot 02-photo-picker
+  928.8s tap picker Done
+  938.6s tap Done on the stop's sheet
+  944.8s tap stop 2
+  948.6s tap photos for stop 2
+  963.2s picked photo 1
+  965.0s probe photo-picker: 108 elements, snapshot 1.3 s
+  965.6s screenshot 03-photo-picker
+  973.4s tap picker Done
+  980.8s tap Done on the stop's sheet
+  988.9s tap Next
+  994.6s tap Next
+  999.5s tap field Name the night
+ 1001.7s type "Four stop Friday"
+ 1004.7s probe photos-added: 47 elements, snapshot 0.1 s
+ 1005.0s screenshot 04-photos-added
+ 1012.8s tap Back
+ 1018.3s tap Find
+ 1025.1s tap field Search people
+ 1027.3s type "maya"
+ 1032.6s tap add Maya Chen (on Lore)
+ 1043.0s dragged from 500 to 140: it was at 656, and 60 to 533 shows
+ 1047.6s dragged from 500 to 140: it was at 656, and 60 to 533 shows
+ 1051.5s dragged from 500 to 140: it was at 656, and 60 to 533 shows
+ 1055.8s dragged from 500 to 140: it was at 656, and 60 to 533 shows
+ 1061.1s dragged from 500 to 140: it was at 656, and 60 to 533 shows
+ 1065.0s slow: 26.2 s scrolling to "Search friends or type a name" TextField
+ 1066.3s tap field Search people
+ 1068.5s type "Grandma Rose"
+ 1076.0s tap add Grandma Rose (not on Lore)
+ 1079.8s probe who-was-there: 70 elements, snapshot 0.2 s
+ 1080.2s screenshot 05-who-was-there
+ 1084.1s tap Save
+ 1084.4s probe one-page: 70 elements, snapshot 0.3 s
+ 1085.0s screenshot 06-one-page
+ 1091.6s tap Next
+ 1101.4s tap Rank it
+ 1109.8s tap gut take rank.bucket.loved
+ 1116.3s tap gut take rank.bucket.loved
+ 1122.9s tap gut take rank.bucket.loved
+ 1128.4s tap gut take rank.bucket.fine
+ 1134.5s tap compare rank.compare.new
+ 1141.4s tap compare rank.compare.new

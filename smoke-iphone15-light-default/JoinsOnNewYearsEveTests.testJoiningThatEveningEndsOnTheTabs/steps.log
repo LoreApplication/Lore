@@ -1,0 +1,32 @@
+  527.9s start JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs cell=smoke-iphone15-light-default
+  541.0s launch scenario=new args=-LoreFakeServer new -settings.appearance light -LoreNewYearsNow 2027-12-31T20:00:00
+  551.4s tap field 
+  554.3s type "Casey"
+  557.3s tap Use email instead
+  560.5s tap field you@email.com
+  562.2s type "casey@fake.lore"
+  565.2s tap field Password
+  566.8s type "lorefake1"
+  568.5s tap Sign up
+  570.2s tap I'm 18 or older
+  573.4s probe first-run: 19 elements, snapshot 0.4 s
+  573.7s screenshot 01-first-run
+  580.0s tap a first-run step
+  589.9s system alert "“Lore” would like full access to your Photo Library.": tapped Allow Full Access
+  597.4s tap a first-run step
+  605.1s tap a first-run step
+  606.7s system alert "“Lore” would like to access your Contacts.": tapped Continue
+  617.3s contacts page: tapped Share All 6 Contacts
+  624.3s tap a first-run step
+  629.4s probe after-first-run: 60 elements, snapshot 0.1 s
+  629.7s screenshot 02-after-first-run
+  631.0s probe feed: 60 elements, snapshot 0.1 s
+  631.2s screenshot 03-feed
+  633.6s tap tab profile
+  637.4s tap the People tab
+  640.7s probe your-own-page: 95 elements, snapshot 0.1 s
+  641.0s screenshot 04-your-own-page
+  642.7s tap the profile's tip
+  648.5s tap tab feed
+  650.8s tap tab profile
+  651.0s app_errors reported by the app: 17

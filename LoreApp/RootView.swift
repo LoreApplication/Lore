@@ -3262,6 +3262,7 @@ struct RootView: View {
             }))
             .task(id: firstNight.nightId) { await showFirstNightOnceSaved() }
             .modifier(FollowRuleHost())
+            .modifier(FindableByNumberHost())
     }
 
     // The body is split into parts the type checker takes one at a time: as one expression,

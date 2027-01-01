@@ -763,6 +763,8 @@ final class AuthModel: ObservableObject {
         if forGood {
             StopPhotoUploads.shared.removeAll()
             if let owner { StopPhotoUploads.shared.forgetKept(ownerId: owner) }
+            // A find-by-number choice still waiting has no account to go to.
+            if let owner { FindableByNumberSaver.forget(userId: owner) }
         } else {
             StopPhotoUploads.shared.setAside(fallbackOwner: owner)
         }

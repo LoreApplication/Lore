@@ -76,7 +76,7 @@ final class EditNightFacesTests: XCTestCase {
     private func spin(_ time: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(time)) }
 
     private func wait(_ done: () -> Bool) {
-        let deadline = Date().addingTimeInterval(20)
+        let deadline = Date().addingTimeInterval(8)
         while !done() && Date() < deadline { spin(0.05) }
     }
 

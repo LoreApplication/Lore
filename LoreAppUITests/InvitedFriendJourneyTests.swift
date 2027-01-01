@@ -38,7 +38,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
         waitForFeed()
         openNewNight()
         addStop("Dante")
-        type(Self.nightTitle, into: field("night.name"))
+        typeNightName(Self.nightTitle)
         dismissKeyboard()
         addStop("Bar Pisellino")
         shot("noah-night")

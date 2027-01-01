@@ -769,6 +769,15 @@ class SimTestCase: XCTestCase {
         fail("Ranking didn't finish within \(Int(timeout)) s")
     }
 
+    /// Scrolls back up to the night's name, which is at the top of the logging page, and types one.
+    /// Lore never names a night itself. At large text sizes the field can be far above the screen
+    /// after adding a stop, with no frame, and looking only down the page moved further away from it.
+    func typeNightName(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let name = field("night.name")
+        reveal(name, above: true, file: file, line: line)
+        type(title, into: name)
+    }
+
     /// The add flow after the details: ranking, then the one page after it.
     func rankAndReveal(file: StaticString = #filePath, line: UInt = #line) -> String {
         let rankButton = button("Rank it")

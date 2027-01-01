@@ -324,7 +324,7 @@ final class NewUserFirstNightTests: SimTestCase {
         wait(button("log.addAStop"), "the page to add a night")
         wait(text(containing: "Which night comes to mind?"), "a first night can be any night")
         addStop("Taco Spot")
-        type("First night out", into: field("night.name"))
+        typeNightName("First night out")
         dismissKeyboard()
         addStop("Corner Bar")
         shot(credited ? "first-night-filled-from-link" : "first-night-filled")
@@ -436,7 +436,7 @@ final class MultiStopNightTests: SimTestCase {
         shot("four-stops")
         addPhotos(toStop: 0, count: 2)
         addPhotos(toStop: 1, count: 1)
-        type("Four stop Friday", into: field("night.name"))
+        typeNightName("Four stop Friday")
         dismissKeyboard()
         shot("photos-added")
 
@@ -469,7 +469,7 @@ final class UnfinishedNightTests: SimTestCase {
         waitForFeed()
         openNewNight()
         addStop("Corner Bar")
-        type("Half a night", into: field("night.name"))
+        typeNightName("Half a night")
         dismissKeyboard()
 
         tap(button("Close"), "Close")
@@ -561,7 +561,7 @@ final class OfflineMidLogTests: SimTestCase {
         waitForFeed()
         openNewNight()
         addStop("Wine Bar")
-        type("Offline night", into: field("night.name"))
+        typeNightName("Offline night")
         dismissKeyboard()
         setOffline(true)
         addStop("Slice Shop")
@@ -629,7 +629,7 @@ final class OfflineOpenTests: SimTestCase {
 
         openNewNight()
         addStop("Wine Bar")
-        type("Ranked offline", into: field("night.name"))
+        typeNightName("Ranked offline")
         dismissKeyboard()
         _ = rankAndReveal()
         closeReveal()
@@ -688,7 +688,7 @@ final class PermissionsDeniedTests: SimTestCase {
 
         openNewNight()
         addStop("Taco Spot")
-        type("Denied night", into: field("night.name"))
+        typeNightName("Denied night")
         dismissKeyboard()
         addPhotos(toStop: 0, count: 1)
         _ = rankAndReveal()
@@ -740,6 +740,12 @@ final class LargestTextAccessibilityTests: SimTestCase {
         shot("log-largest")
         report += unlabeledButtons().map { "log: \($0)" }
 
+        // The shared ranking step only types a name when the field's value is empty, and an
+        // empty field can report its placeholder instead. Type the name explicitly.
+        typeNightName("A night out")
+        dismissKeyboard()
+        XCTAssertEqual(field("night.name").value as? String, "A night out", "The typed night name is kept")
+
         _ = rankAndReveal()
         reveal(button("reveal.done"))
         shot("reveal-largest")
@@ -760,7 +766,7 @@ final class BackOutOfRankingTests: SimTestCase {
         waitForFeed()
         openNewNight()
         addStop("Corner Bar")
-        type("Not ready yet", into: field("night.name"))
+        typeNightName("Not ready yet")
         dismissKeyboard()
         reveal(button("Rank it"))
         // Off while the stop's place is looked up.

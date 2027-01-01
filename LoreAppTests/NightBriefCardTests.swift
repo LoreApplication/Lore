@@ -119,7 +119,7 @@ final class NightBriefCardTests: XCTestCase {
     }
 
     func testVoiceOverOpensTheNightAndThePhotos() throws {
-        let card = NightBriefCard(night: night(photos: ["file:///a.png", "file:///b.png"]), onOpen: {}, onPhotos: {})
+        let card = NightBriefCard(night: night(photos: ["file:///a.png", "file:///b.png"]), onOpen: {}, onPhotos: { _ in })
         try ScreenElements.read(card) { elements in
             let labels = ScreenElements.labels(elements)
             XCTAssertNotNil(ScreenElements.button("Last call at Smalls", in: elements), "\(labels)")
@@ -127,6 +127,62 @@ final class NightBriefCardTests: XCTestCase {
             XCTAssertTrue(labels.contains("Score 9.1"), "\(labels)")
             XCTAssertTrue(labels.contains("Dante, then Smalls"), "\(labels)")
         }
+    }
+
+    // MARK: Swiping through the photos
+
+    private func feedCard(_ count: Int) -> some View {
+        NightBriefCard(night: night(photos: (0..<count).map { "file:///\($0).png" }), onOpen: {}, onPhotos: { _ in },
+                       bigPhoto: true) { EmptyView() }
+    }
+
+    func testVoiceOverGoesThroughEveryPhotoOfABigCard() throws {
+        try XCTSkipUnless(LaunchFlags.feedPhotoSwipe)
+        try ScreenElements.onScreen(feedCard(5)) { root in
+            func photo() throws -> NSObject {
+                try XCTUnwrap(ScreenElements.elements(in: root).first { $0.accessibilityLabel == "Photo" })
+            }
+            func wait(_ value: String) throws {
+                let end = Date().addingTimeInterval(5)
+                while try photo().accessibilityValue != value, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+                XCTAssertEqual(try photo().accessibilityValue, value)
+            }
+            try wait("1 of 5")
+            for value in ["2 of 5", "3 of 5", "4 of 5", "5 of 5", "5 of 5"] {
+                try photo().accessibilityIncrement()
+                try wait(value)
+            }
+            try photo().accessibilityDecrement()
+            try wait("4 of 5")
+        }
+    }
+
+    func testOnePhotoHasNothingToSwipe() throws {
+        try ScreenElements.onScreen(feedCard(1)) { root in
+            let photo = try XCTUnwrap(ScreenElements.elements(in: root).first { $0.accessibilityLabel == "Photo" })
+            XCTAssertTrue((photo.accessibilityValue ?? "").isEmpty)
+        }
+        XCTAssertEqual(XLLayoutProbe.fittingSize(feedCard(1), width: 381, size: .large).height,
+                       XLLayoutProbe.fittingSize(feedCard(5), width: 381, size: .large).height, accuracy: 1)
+    }
+
+    /// The drag is listened for on the list, and only while its card is there.
+    func testTheSwipeLivesOnTheListAndLeavesWithItsCard() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        let list = UIScrollView(frame: window.bounds), view = SidewaysPan.ProbeView()
+        let before = list.gestureRecognizers?.count ?? 0
+        window.addSubview(list)
+        list.addSubview(view)
+        XCTAssertTrue(view.pan?.view === list)
+        XCTAssertFalse(view.isUserInteractionEnabled, "taps and stars never meet it")
+        let pan = try XCTUnwrap(view.pan)
+        XCTAssertTrue(view.gestureRecognizer(pan, shouldBeRequiredToFailBy: list.panGestureRecognizer))
+        XCTAssertFalse(view.gestureRecognizer(pan, shouldBeRequiredToFailBy: UIScreenEdgePanGestureRecognizer()))
+        XCTAssertTrue(view.gestureRecognizer(pan, shouldRequireFailureOf: UIScreenEdgePanGestureRecognizer()))
+        XCTAssertFalse(view.gestureRecognizerShouldBegin(pan), "a finger that hasn't moved is no swipe")
+        view.removeFromSuperview()
+        XCTAssertNil(view.pan)
+        XCTAssertEqual(list.gestureRecognizers?.count ?? 0, before)
     }
 
     // MARK: The card that moves

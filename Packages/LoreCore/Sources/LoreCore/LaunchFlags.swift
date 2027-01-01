@@ -129,11 +129,16 @@ public enum LaunchFlags {
     /// over the places, as `nightInSteps` had it.
     public static let nightSkyBuilds = true
 
-    /// A feed card's photo fills the card's width (Noah, Dec 31 2026: "they're a bit small"). The map stays on
+    /// A night card's photo, in the feed and in a profile's nights, fills the card's width (Noah, Dec 31 2026: "they're
+    /// a bit small"). The map has its own strip under it (`feedCardMap`) and is on
     /// the night's page, and leads the card of a night with no photo. Off would mean them side by side.
     public static let bigFeedPhotos = true
 
-    /// Under that photo, the route on its map, across the card (Noah, Jan 1 2027: "i want to show the map too and
+    /// Under that photo, in both, the route on its map, across the card (Noah, Jan 1 2027: "i want to show the map too and
     /// not cover or shrink the photo"). Off would mean the photo alone. Nothing without `bigFeedPhotos`.
     public static let feedCardMap = true
+
+    /// A swipe across that photo goes through all of the night's (Noah, Jan 1 2027: "you should be able to scroll
+    /// through pictures if you want"). Off would mean they only take turns. Nothing without `bigFeedPhotos`.
+    public static let feedPhotoSwipe = true
 }

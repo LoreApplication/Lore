@@ -6,7 +6,8 @@ import LoreCore
 // feed and in your nights"). One card for both, fed by LoreCore's `NightBrief`:
 //
 //   the photo | the route on its map      side by side on the night's own sky
-//     (in the feed the photo has the whole width, and the map its own strip under it: `bigPhoto`)
+//     (in the feed and in a profile's nights the photo has the whole width, and the map its own strip under it:
+//     `bigPhoto`)
 //     everyone's stars (`NightStars`) over the top of the first, once someone reacted
 //   the name                    the score
 //   who, and when
@@ -28,8 +29,8 @@ struct NightBriefCard<Footer: View>: View {
     let ownerRef: FriendRef?
     /// Opens the night's page.
     let onOpen: (() -> Void)?
-    /// Opens the photos full screen. Nil: the photos are only on the night's page.
-    let onPhotos: (() -> Void)?
+    /// Opens the photos full screen, at the one that's up. Nil: the photos are only on the night's page.
+    let onPhotos: ((String) -> Void)?
     /// In the feed, with nothing open over it: it may move when it's the card nearest the middle.
     let takesTurns: Bool
     /// Who reacted, newest first: a constellation over the top of the photo. It never changes the card's height.
@@ -42,7 +43,7 @@ struct NightBriefCard<Footer: View>: View {
     let footer: () -> Footer
 
     init(night: NightBrief, face: NightCardFace? = nil, ownerRef: FriendRef? = nil, onOpen: (() -> Void)? = nil,
-         onPhotos: (() -> Void)? = nil, takesTurns: Bool = false, stars: [NightReaction] = [],
+         onPhotos: ((String) -> Void)? = nil, takesTurns: Bool = false, stars: [NightReaction] = [],
          pick: Binding<StarPick> = .constant(StarPick()), rankIt: RankItOnCard.Offer? = nil,
          bigPhoto: Bool = false, @ViewBuilder footer: @escaping () -> Footer) {
         self.night = night
@@ -116,7 +117,7 @@ struct NightBriefCard<Footer: View>: View {
 extension NightBriefCard where Footer == EmptyView {
     /// The card with nothing under it.
     init(night: NightBrief, face: NightCardFace? = nil, ownerRef: FriendRef? = nil, onOpen: (() -> Void)? = nil,
-         onPhotos: (() -> Void)? = nil) {
+         onPhotos: ((String) -> Void)? = nil) {
         self.init(night: night, face: face, ownerRef: ownerRef, onOpen: onOpen, onPhotos: onPhotos,
                   footer: { EmptyView() })
     }
@@ -146,7 +147,7 @@ private enum NightBriefInk {
 /// The photo with the map, or a second photo, beside it; the map alone; or room for the moon.
 private struct NightBriefTiles: View {
     let night: NightBrief
-    let onPhotos: (() -> Void)?
+    let onPhotos: ((String) -> Void)?
     let takesTurns: Bool
     let stars: [NightReaction]
     let bigPhoto: Bool
@@ -157,6 +158,8 @@ private struct NightBriefTiles: View {
     @ObservedObject private var stage = NightCardStage.shared
     /// Which of `night.turns` is up.
     @State private var turn = 0
+    /// The photo a swipe settled on, of all the night's. They stop taking turns until the card leaves the screen.
+    @State private var swiped: Int?
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -166,6 +169,19 @@ private struct NightBriefTiles: View {
 
     /// The photos that take turns here.
     private var turns: [String] { bigPhoto ? night.allTurns : night.turns }
+
+    private var canSwipe: Bool { bigPhoto && LaunchFlags.feedPhotoSwipe && night.photos.count > 1 }
+
+    /// The photo that's up, of all the night's.
+    private var photoUp: Int {
+        if let swiped { return NightPhotoSwipe.clamped(swiped, of: night.photos.count) }
+        let turns = turns
+        return turns.indices.contains(turn) ? night.photos.firstIndex(of: turns[turn]) ?? 0 : 0
+    }
+
+    private var openPhotos: (() -> Void)? {
+        onPhotos.map { open in { if night.photos.indices.contains(photoUp) { open(night.photos[photoUp]) } } }
+    }
 
     private func moves(inSight: Bool) -> Bool {
         NightTurns.moves(inSight: inSight, still: MotionEnv.still, reduceMotion: reduceMotion, lowPower: lowPower,
@@ -184,13 +200,17 @@ private struct NightBriefTiles: View {
     private struct Turn: Equatable {
         let isUp: Bool
         let index: Int
+        let isSwiped: Bool
     }
 
     var body: some View {
         tiles
             .background { if takesTurns { NightCardProbe(id: night.id) } }
-            .task(id: Turn(isUp: isUp, index: turn)) { if isUp { await takeTurn() } }
-            .onDisappear { turn = 0 }
+            .task(id: Turn(isUp: isUp, index: turn, isSwiped: swiped != nil)) { if isUp { await takeTurn() } }
+            .onDisappear {
+                turn = 0
+                swiped = nil
+            }
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
                 .receive(on: DispatchQueue.main)) { _ in
                 lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -204,6 +224,7 @@ private struct NightBriefTiles: View {
         if !stage.drawn.contains(night.id) {
             withAnimation(.easeInOut(duration: NightTurns.draw)) { stage.draw(night.id) }
         }
+        guard swiped == nil else { return }
         let photos = turns
         guard let next = NightTurns.next(after: turn, of: photos.count), let url = URL(string: photos[next]) else { return }
         let until = Date().addingTimeInterval(NightTurns.hold)
@@ -263,6 +284,23 @@ private struct NightBriefTiles: View {
     /// The photo that's up, over the ones before it, so each fades in over the last and the first is
     /// there again as they fade out.
     private var lead: some View {
+        Group {
+            if canSwipe {
+                NightBriefSwipe(photos: night.photos, up: photoUp, swiped: $swiped) { turning }
+            } else {
+                turning
+            }
+        }
+        .overlay(alignment: .top) { inSky(dusk: true) }
+        .modifier(NightBriefTileShape())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(canSwipe || night.photos.count == 1 ? "Photo" : "Photos, \(night.photos.count)")
+        .modifier(NightBriefPhotosAction(onPhotos: openPhotos))
+        .modifier(NightBriefPhotoSteps(count: canSwipe ? night.photos.count : 0, up: photoUp, swiped: $swiped))
+        .overlay(alignment: .bottomTrailing) { countChip }
+    }
+
+    private var turning: some View {
         ZStack {
             ForEach(Array(turns.prefix(turn + 1).enumerated()), id: \.offset) { i, url in
                 NightBriefPhoto(url: url)
@@ -270,21 +308,15 @@ private struct NightBriefTiles: View {
                     .transition(.opacity)
             }
         }
-        .overlay(alignment: .top) { inSky(dusk: true) }
-        .modifier(NightBriefTileShape())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(night.photos.count == 1 ? "Photo" : "Photos, \(night.photos.count)")
-        .modifier(NightBriefPhotosAction(onPhotos: onPhotos))
-        .overlay(alignment: .bottomTrailing) { countChip }
     }
 
     /// The photo count, under the stars, in a 44 pt tap area of its own when it opens the photos. VoiceOver opens
     /// them from the photo itself.
     @ViewBuilder private var countChip: some View {
         if let count = night.photoCount {
-            let chip = FeedPhotoCountChip(count: count).padding(Theme.spaceSM)
-            if let onPhotos {
-                Button(action: onPhotos) {
+            let chip = FeedPhotoCountChip(count: count, at: canSwipe ? photoUp : nil).padding(Theme.spaceSM)
+            if let openPhotos {
+                Button(action: openPhotos) {
                     chip.frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget, alignment: .bottomTrailing)
                         .contentShape(Rectangle())
                 }
@@ -378,6 +410,168 @@ private struct NightBriefTileShape: ViewModifier {
             .clipShape(shape)
             .overlay { shape.strokeBorder(NightBriefInk.edge, lineWidth: 1) }
             .contentShape(shape)
+    }
+}
+
+/// The photos under a sideways finger. Until the first swipe it is whatever was there; from then on only the
+/// photo that's up and the one each side of it are loaded.
+private struct NightBriefSwipe<Resting: View>: View {
+    let photos: [String]
+    let up: Int
+    @Binding var swiped: Int?
+    @ViewBuilder let resting: () -> Resting
+
+    @State private var drag: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                if swiped == nil {
+                    resting()
+                } else {
+                    ForEach(NightPhotoSwipe.near(up, of: photos.count), id: \.self) { i in
+                        NightBriefPhoto(url: photos[i])
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .offset(x: CGFloat(i - up) * geo.size.width + drag)
+                            .transition(.identity)
+                    }
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .background { SidewaysPan { move($0, width: geo.size.width) } }
+        }
+        .onDisappear { drag = 0 }
+    }
+
+    private func move(_ phase: SidewaysPan.Phase, width: CGFloat) {
+        switch phase {
+        case .began:
+            drag = 0
+            swiped = up
+        case .moved(let x):
+            drag = CGFloat(NightPhotoSwipe.offset(Double(x), at: up, of: photos.count, width: Double(width)))
+        case .ended(let x, let speed):
+            settle(NightPhotoSwipe.settles(from: up, of: photos.count, moved: Double(x), speed: Double(speed), width: Double(width)))
+        case .cancelled:
+            settle(up)
+        }
+    }
+
+    private func settle(_ index: Int) {
+        withAnimation(reduceMotion ? nil : Facelift.Motion.quick) {
+            swiped = index
+            drag = 0
+        }
+    }
+}
+
+/// Sideways drags that start over the view it's behind. Its recognizer is on the list around it, so taps, the
+/// stars and the chip over the photo are never in its way; an up or down drag fails it at once and the list
+/// scrolls; and the swipe back from the screen's edge still wins.
+struct SidewaysPan: UIViewRepresentable {
+    enum Phase {
+        case began
+        case moved(CGFloat)
+        /// How far, and how fast in points a second.
+        case ended(CGFloat, CGFloat)
+        case cancelled
+    }
+
+    let onDrag: (Phase) -> Void
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.isUserInteractionEnabled = false
+        view.onDrag = onDrag
+        return view
+    }
+
+    func updateUIView(_ view: ProbeView, context: Context) { view.onDrag = onDrag }
+
+    static func dismantleUIView(_ view: ProbeView, coordinator: ()) { view.detach() }
+
+    @MainActor
+    final class ProbeView: UIView, UIGestureRecognizerDelegate {
+        var onDrag: ((Phase) -> Void)?
+        private(set) var pan: UIPanGestureRecognizer?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            detach()
+            guard window != nil else { return }
+            var ancestor = superview
+            while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+            guard let list = ancestor else { return }
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
+            pan.maximumNumberOfTouches = 1
+            pan.delegate = self
+            list.addGestureRecognizer(pan)
+            self.pan = pan
+        }
+
+        func detach() {
+            if let pan { pan.view?.removeGestureRecognizer(pan) }
+            pan = nil
+        }
+
+        @objc private func panned(_ pan: UIPanGestureRecognizer) {
+            switch pan.state {
+            case .began:
+                // From where it was recognized, so the photo doesn't jump to the finger.
+                pan.setTranslation(.zero, in: self)
+                onDrag?(.began)
+            case .changed: onDrag?(.moved(pan.translation(in: self).x))
+            case .ended: onDrag?(.ended(pan.translation(in: self).x, pan.velocity(in: self).x))
+            case .cancelled, .failed: onDrag?(.cancelled)
+            default: break
+            }
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            bounds.contains(touch.location(in: self))
+        }
+
+        override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard recognizer === pan, let pan else { return true }
+            let moved = pan.translation(in: self)
+            return NightPhotoSwipe.begins(x: Double(moved.x), y: Double(moved.y))
+        }
+
+        /// The list waits for this to say it isn't sideways.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer)
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer,
+                               shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+            other is UIScreenEdgePanGestureRecognizer
+        }
+    }
+}
+
+/// VoiceOver on photos you can swipe: "Photo, 2 of 5", and a swipe up or down goes to another.
+private struct NightBriefPhotoSteps: ViewModifier {
+    /// 0: they can't be.
+    let count: Int
+    let up: Int
+    @Binding var swiped: Int?
+
+    func body(content: Content) -> some View {
+        if count > 1 {
+            content
+                .accessibilityValue(NightPhotoSwipe.place(up, of: count))
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: swiped = NightPhotoSwipe.clamped(up + 1, of: count)
+                    case .decrement: swiped = NightPhotoSwipe.clamped(up - 1, of: count)
+                    @unknown default: break
+                    }
+                }
+        } else {
+            content
+        }
     }
 }
 

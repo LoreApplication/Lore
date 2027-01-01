@@ -454,7 +454,13 @@ final class SupabaseAPI {
         OwnNightsRead(account: userId, writes: nightWrites, now: now, calendar: calendar)
     }
 
+    /// False while an error report is sent (`postErrorReport`), and for the session refresh it starts:
+    /// a report that can't be sent must not make another report.
+    @TaskLocal static var reportsFailures = true
+
     private func sendOnce(_ rq: URLRequest, upload: Data? = nil, label: String) async throws -> (Data, URLResponse) {
+        // An error report or its refresh (neither uploads a file): nothing else is told how it went.
+        guard Self.reportsFailures else { return try await URLSession.shared.data(for: rq) }
         defer {
             if OwnNightsRead.mayChange(method: rq.httpMethod ?? "GET", path: rq.url?.path ?? "") {
                 nightWritesLock.withLock { nightWritesDone += 1 }
@@ -486,7 +492,7 @@ final class SupabaseAPI {
         } catch {
             // The server sent a shape the app doesn't expect. Callers often
             // swallow this with `try?`, so report it here.
-            ErrorReporter.shared.report(error, source: "decode \(T.self)")
+            if Self.reportsFailures { ErrorReporter.shared.report(error, source: "decode \(T.self)") }
             throw error
         }
     }

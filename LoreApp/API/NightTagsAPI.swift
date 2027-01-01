@@ -23,6 +23,7 @@ protocol NightTagsAPI: AnyObject {
     func claimPendingNightTagsByPhone() async throws -> [String?]
     func fetchClaimedNightInvites() async -> [ClaimedNightInvite]
     func removeNightTag(nightId: String, friendId: String) async throws
+    func removeStopTag(nightId: String, stopId: String, friendId: String) async throws
     func removeNightTags(nightId: String, friendIds: [String]) async throws
 }
 
@@ -466,6 +467,13 @@ extension SupabaseAPI {
         _ = try await call("/rest/v1/night_tags", method: "DELETE",
                            params: ["night_id": "eq.\(nightId)", "tagged_user_id": "eq.\(friendId)",
                                     "stop_id": "is.null"],
+                           prefer: "return=minimal")
+    }
+
+    /// Takes a friend's tag off one stop. Their tags on the night's other stops stay.
+    func removeStopTag(nightId: String, stopId: String, friendId: String) async throws {
+        _ = try await call("/rest/v1/night_tags", method: "DELETE",
+                           params: ["night_id": "eq.\(nightId)", "tagged_user_id": "eq.\(friendId)", "stop_id": "eq.\(stopId)"],
                            prefer: "return=minimal")
     }
 

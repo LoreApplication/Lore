@@ -209,6 +209,8 @@ protocol OverlapService {
     /// The same for a night that waited on the phone, by stop id. `order` is the night's stops in
     /// order. A stop the server no longer has is skipped.
     func setStopPeople(nightId: String, people: [OutboxStopPeople], order: [String]) async throws
+    /// Who friends' nights have at your places (`PlaceSaid`).
+    func placesOthersSay(nightId: String) async throws -> [PlaceSaid]
     /// After saving a night: links its stops to friends' stops at the same place and time.
     /// Returns how many linked (0 on any failure).
     @discardableResult
@@ -220,6 +222,8 @@ protocol OverlapService {
 }
 
 extension OverlapService {
+    func placesOthersSay(nightId: String) async throws -> [PlaceSaid] { [] }
+
     func setStopPeople(nightId: String, people: [OutboxStopPeople], order: [String]) async throws {
         try await setStopPeople(nightId: nightId, stops: stopPeopleWrites(people, order: order))
     }
@@ -332,23 +336,20 @@ struct LiveOverlapService: OverlapService {
         }
     }
 
+    func placesOthersSay(nightId: String) async throws -> [PlaceSaid] {
+        do {
+            return try await SupabaseAPI.shared.placesOthersSay(nightId: nightId)
+        } catch {
+            throw OverlapServiceError.failed(plainMessage(error, fallback: "Try again."))
+        }
+    }
+
     func setStopPeople(nightId: String, stops: [StopPeopleWrite]) async throws {
         guard !stops.isEmpty else { return }
         do {
             let stopIds = try await SupabaseAPI.shared.serverStopIds(nightId: nightId)
-            let linked = try await linkedOnly(nightId)
-            for write in stops {
-                guard let stopId = stopIds[write.sortOrder] else { continue }
-                let people = write.userIds + (linked[stopId.lowercased()] ?? [])
-                if try await SupabaseAPI.shared.setStopPeople(stopId: stopId, people: people) == nil {
-                    // No set_stop_people yet: the same rule as plain night_tags rows with stop_id.
-                    let tags = stops.flatMap { s in s.userIds.map { (userId: $0, sortOrder: s.sortOrder) } }
-                    if let problem = await SupabaseAPI.shared.addStopTags(tags, nightId: nightId) {
-                        throw OverlapServiceError.failed(problem)
-                    }
-                    return
-                }
-            }
+            try await send(nightId, stops.compactMap { w in stopIds[w.sortOrder].map { OutboxStopPeople(stopId: $0, userIds: w.userIds) } },
+                           order: stopIds.sorted { $0.key < $1.key }.map(\.value))
         } catch let error as OverlapServiceError {
             throw error
         } catch {
@@ -359,15 +360,9 @@ struct LiveOverlapService: OverlapService {
     func setStopPeople(nightId: String, people: [OutboxStopPeople], order: [String]) async throws {
         guard !people.isEmpty else { return }
         do {
-            let there = Set(try await SupabaseAPI.shared.fetchStopRefs(nightIds: [nightId]).map { $0.id.lowercased() })
-            let linked = try await linkedOnly(nightId)
-            for p in people where there.contains(p.stopId.lowercased()) {
-                let all = p.userIds + (linked[p.stopId.lowercased()] ?? [])
-                if try await SupabaseAPI.shared.setStopPeople(stopId: p.stopId, people: all) == nil {
-                    // No set_stop_people yet: plain tags, as below.
-                    return try await setStopPeople(nightId: nightId, stops: stopPeopleWrites(people, order: order))
-                }
-            }
+            let stops = try await SupabaseAPI.shared.fetchStopRefs(nightIds: [nightId]).map(\.id)
+            let there = Set(stops.map { $0.lowercased() })
+            try await send(nightId, people.filter { there.contains($0.stopId.lowercased()) }, order: stops)
         } catch let error as OverlapServiceError {
             throw error
         } catch {
@@ -375,13 +370,47 @@ struct LiveOverlapService: OverlapService {
         }
     }
 
-    /// Friends at your places only from their own nights (`PlacePeople.linkedOnly`). They go with what's sent, as
-    /// leaving them out takes their night apart from yours.
-    private func linkedOnly(_ nightId: String) async throws -> [String: [String]] {
-        guard let night = try await fetchSharedNight(nightId: nightId),
-              night.people.contains(where: { !$0.isMe && $0.hasOwnNight }) else { return [:] }
-        let tags = try await SupabaseAPI.shared.fetchNightTags(nightIds: [nightId])
-        return PlacePeople.linkedOnly(night, tagged: Set((tags[nightId] ?? []).map { $0.friend.id }))
+    /// `order`: the night's stops on the server.
+    private func send(_ nightId: String, _ people: [OutboxStopPeople], order: [String]) async throws {
+        guard !people.isEmpty else { return }
+        let linked = LaunchFlags.peopleAtPlaces ? try await SupabaseAPI.shared.linkedStops(nightId: nightId) : [:]
+        for p in people {
+            // `set_stop_people` takes apart the nights of anyone it isn't given, a private one you can't see too,
+            // and tags anyone it is. At a place that's linked only your night's own tags change.
+            if linked[p.stopId.lowercased()] != nil {
+                try await setTags(nightId, p, order: order)
+            } else if try await SupabaseAPI.shared.setStopPeople(stopId: p.stopId, people: p.userIds) == nil {
+                // No set_stop_people yet: the same rule as plain night_tags rows with stop_id.
+                let tags = stopPeopleWrites(people, order: order).flatMap { s in s.userIds.map { (userId: $0, sortOrder: s.sortOrder) } }
+                if let problem = await SupabaseAPI.shared.addStopTags(tags, nightId: nightId) {
+                    throw OverlapServiceError.failed(problem)
+                }
+                return
+            }
+        }
+    }
+
+    /// What `set_stop_people` does to the night's tags, and nothing else.
+    private func setTags(_ nightId: String, _ p: OutboxStopPeople, order: [String]) async throws {
+        let api = SupabaseAPI.shared
+        guard let me = api.userId, let stop = order.first(where: { $0.lowercased() == p.stopId.lowercased() }) else { return }
+        let tags = try await api.fetchNightTags(nightIds: [nightId])[nightId] ?? []
+        let now = PlacePeople.at(order, tags: tags)
+        let wanted = Set(p.userIds.map { $0.lowercased() }), here = now[stop] ?? []
+        func add(_ tags: [PendingNightTag]) async throws {
+            if let problem = await api.sendNightTags(tags, nightId: nightId, taggedBy: me).failureLine { throw OverlapServiceError.failed(problem) }
+        }
+        try await add(wanted.subtracting(here).sorted().map { PendingNightTag(taggedUserId: $0, stopIndex: nil, stopId: stop) })
+        for who in here.subtracting(wanted).sorted() {
+            let others = order.filter { $0 != stop && now[$0]?.contains(who) == true }
+            guard !others.isEmpty else {
+                try await api.removeNightTags(nightId: nightId, friendIds: [who])
+                continue
+            }
+            // On the whole night until now: a tag on each of the others says it was only those.
+            try await add(others.map { PendingNightTag(taggedUserId: who, stopIndex: nil, stopId: $0) })
+            try await api.removeStopTag(nightId: nightId, stopId: stop, friendId: who)
+        }
     }
 
     func linkMyNight(nightId: String) async -> Int {
@@ -1052,18 +1081,27 @@ final class AddToMyNightModel: ObservableObject {
 @MainActor
 final class SharedNightModel: ObservableObject {
     @Published private(set) var display: SharedNightDisplay?
+    /// Who friends' nights have at your places. Nil: it couldn't be read.
+    @Published private(set) var said: [PlaceSaid]?
+    /// Asked, whatever came back: who was at your places can be changed.
+    @Published private(set) var isReady: Bool
     private let service: OverlapService
 
-    init(service: OverlapService = OverlapServices.live, preloaded: SharedNightDisplay? = nil) {
+    init(service: OverlapService = OverlapServices.live, preloaded: SharedNightDisplay? = nil, said: [PlaceSaid]? = nil) {
         self.service = service
         display = preloaded
+        self.said = said
+        isReady = preloaded != nil
     }
 
     func load(nightId: String, meId: String?, flag: Bool = LaunchFlags.overlappingNights) async {
+        defer { isReady = true }
         guard flag, let meId else { display = nil; return }
         guard let night = try? await service.fetchSharedNight(nightId: nightId) else { return }
         let shown = night.display(for: meId)
         display = shown.hasLinkedFriends ? shown : nil
+        guard LaunchFlags.peopleAtPlaces, shown.people.contains(where: { !$0.isMe && $0.hasOwnNight }) else { said = []; return }
+        said = try? await service.placesOthersSay(nightId: nightId)
     }
 
     // MARK: Leave (Ben's pick, Dec 13)
@@ -1271,6 +1309,11 @@ final class FakeOverlapService: OverlapService {
     private var addsInFlight = 0
     /// The most adds this server had on its way at the same time.
     private(set) var mostAddsAtOnce = 0
+    /// Who friends' nights have at yours. Nil: it can't be read.
+    var said: [PlaceSaid]? = []
+    /// Every `setStopPeople` by the stop's id that got through.
+    private(set) var placeWrites: [[OutboxStopPeople]] = []
+    var failPlaceWrites = false
     /// Nights Leave went out for.
     private(set) var left: [String] = []
     var failLeaves = false
@@ -1307,6 +1350,18 @@ final class FakeOverlapService: OverlapService {
     @MainActor func setStopPeople(nightId: String, stops: [StopPeopleWrite]) async throws {
         if missingFunctions { throw OverlapServiceError.missingFunction }
         stopPeople[nightId] = stops
+    }
+
+    @MainActor func setStopPeople(nightId: String, people: [OutboxStopPeople], order: [String]) async throws {
+        if missingFunctions { throw OverlapServiceError.missingFunction }
+        if failPlaceWrites { throw OverlapServiceError.failed("offline") }
+        placeWrites.append(people)
+        stopPeople[nightId] = stopPeopleWrites(people, order: order)
+    }
+
+    @MainActor func placesOthersSay(nightId: String) async throws -> [PlaceSaid] {
+        guard let said else { throw OverlapServiceError.failed("offline") }
+        return said
     }
 
     @MainActor func linkMyNight(nightId: String) async -> Int {

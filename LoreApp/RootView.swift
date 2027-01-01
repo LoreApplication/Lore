@@ -1194,20 +1194,24 @@ final class AppModel: ObservableObject {
         return tags
     }
 
-    /// Who was at each place of one of your nights, by the stop's id. Nil when there's nothing to choose (one
-    /// place, nobody on Lore on it, Only me, your copy of a friend's night), or it isn't known.
-    func whoWasAt(_ nightId: String, fetch: NightTagFetch = .idle) -> [String: Set<String>]? {
-        guard LaunchFlags.peopleAtPlaces, let night = db.evenings[nightId], night.stopIds.count > 1,
+    /// Who was at each place of one of your nights, and who could have been. Nil when there's nothing to choose
+    /// (one place, nobody on Lore, Only me), or it isn't known. `linked` and `said` are friends' nights with it.
+    func nightPlaces(_ nightId: String, fetch: NightTagFetch, linked: SharedNightDisplay? = nil, said: [PlaceSaid]? = []) -> NightPlaces? {
+        guard LaunchFlags.peopleAtPlaces, let night = db.evenings[nightId],
               !isShowingSavedLibrary || nightsWaitingForLibrary.contains(nightId),
-              !OwnNightVisibility.shared.hidesSharing(nightId), RankedCopies.source(of: nightId) == nil,
-              let tags = tagsByPlace(nightId, fetch: fetch), !tags.isEmpty else { return nil }
-        return PlacePeople.at(night.stopIds, tags: tags)
+              !OwnNightVisibility.shared.hidesSharing(nightId),
+              let tags = tagsByPlace(nightId, fetch: fetch) else { return nil }
+        let places = night.stopIds.compactMap { id in db.items[id].map { NightPlaces.Place(id: id, name: $0.name) } }
+        let all = NightPlaces(places: places, tags: tags, linked: linked, said: said)
+        guard !all.people.isEmpty, places.count > 1 || (linked != nil && !places.isEmpty) else { return nil }
+        return all
     }
 
-    /// The people at some of a night's places, whole. On the phone at once, and until the server has it.
-    func setPeople(at places: [String: Set<String>], nightId: String, fetch: NightTagFetch = .idle,
+    /// The people your night has at some of its places, whole. On the phone at once, and until the server has it.
+    /// `adding`: people who may not be on the night yet.
+    func setPeople(at places: [String: Set<String>], nightId: String, fetch: NightTagFetch = .idle, adding: [SBFriend] = [],
                    service: OverlapService? = nil) {
-        guard let night = db.evenings[nightId], let tags = tagsByPlace(nightId, fetch: fetch) else { return }
+        guard let night = db.evenings[nightId], var tags = tagsByPlace(nightId, fetch: fetch) else { return }
         let now = PlacePeople.at(night.stopIds, tags: tags)
         let changed = night.stopIds.compactMap { stop -> OutboxStopPeople? in
             guard let there = places[stop], there != now[stop] else { return nil }
@@ -1218,12 +1222,27 @@ final class AppModel: ObservableObject {
         // off the night.
         func gains(_ p: OutboxStopPeople) -> Bool { !Set(p.userIds).isSubset(of: now[p.stopId] ?? []) }
         let people = changed.filter(gains) + changed.filter { !gains($0) }
+        let known = Set(tags.map { $0.friend.id.lowercased() })
+        for p in people { tags = PlacePeople.setting(Set(p.userIds), at: p.stopId, of: night.stopIds, in: tags, adding: adding) }
+        let new = tags.filter { !known.contains($0.friend.id.lowercased()) }
+        if !new.isEmpty {
+            // Put at a place of yours from a friend's night: they're on yours now.
+            takenOff[nightId]?.subtract(new.map { $0.friend.id.lowercased() })
+            var next = db
+            next.nightTags[nightId, default: []] += new
+            db = next
+        }
         placeTags[nightId] = tags
-        note(people, nightId: nightId)
         let service = service ?? overlapService
         write(people, nightId: nightId, keepsAll: true) {
             try await service.setStopPeople(nightId: nightId, people: people, order: night.stopIds)
         }
+    }
+
+    /// By the stop's id, before some come off the night (`keepOnNight`).
+    func whoWasAt(_ nightId: String, fetch: NightTagFetch) -> [String: Set<String>]? {
+        guard LaunchFlags.peopleAtPlaces, let night = db.evenings[nightId], let tags = tagsByPlace(nightId, fetch: fetch) else { return nil }
+        return PlacePeople.at(night.stopIds, tags: tags)
     }
 
     /// Places just came off a night. Anyone who was only at those is at the ones left, or they'd be off the

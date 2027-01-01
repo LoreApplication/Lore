@@ -145,6 +145,8 @@ struct EditNightView: View {
     @State private var changing: ChangingStop? = nil
     /// The stop whose people are being changed.
     @State private var choosing: ChangingStop? = nil
+    /// Friends' nights linked to this one, for who they have at its stops.
+    @StateObject private var shared = SharedNightModel()
     /// "Discard your changes?" is showing.
     @State private var confirmDiscard = false
 
@@ -313,12 +315,17 @@ struct EditNightView: View {
             tagFetch = await NightTagFetch.load(nightIds: [eveningId])
             tagsChecked = true
         }
+        .task {
+            if LaunchFlags.peopleAtPlaces, nightIsOnServer { await shared.load(nightId: eveningId, meId: SupabaseAPI.shared.userId) }
+        }
         .task { if nightIsOnServer { canChangePlace = await SupabaseAPI.shared.canChangeStopPlace() } }
         .sheet(item: $changing) { stop in
             AddStopSheet(stops: $stops, replacing: stop.id, onDone: { changing = nil })
         }
         .sheet(item: $choosing) { stop in
-            WhoAtPlaceSheet.saved(eveningId, model: model, fetch: tagFetch, only: stop.id)
+            if let places = placesNow {
+                WhoAtPlaceSheet.saved(eveningId, model: model, fetch: tagFetch, places: places, only: stop.id)
+            }
         }
         .signedPhotoReload(id: uploads.landed) { await loadPhotos() }
         // While new stops are being ranked, Edit Night can't be swiped away underneath. With changes,
@@ -352,7 +359,12 @@ struct EditNightView: View {
 
     /// Who was at a stop, which saves on its own like the people above. Not on one added here and not saved yet.
     private func faces(at stop: String) -> PlaceFaces? {
-        model.placeFaces(eveningId, at: stop, fetch: tagFetch) { choosing = ChangingStop(id: stop) }
+        placesNow?.faces(at: stop, person: model.db.evenings[eveningId]?.person ?? "") { choosing = ChangingStop(id: stop) }
+    }
+
+    private var placesNow: NightPlaces? {
+        guard shared.isReady || !nightIsOnServer else { return nil }
+        return model.nightPlaces(eveningId, fetch: tagFetch, linked: shared.display, said: shared.said)
     }
 
     /// Opened from the night page's •••: scrolls to the part it named once the sheet is up.

@@ -1182,11 +1182,12 @@ struct LogNightView: View {
 
     /// Who was at a place, small at the end of its row.
     private func faces(at stop: StopDraft) -> PlaceFaces? {
-        guard choosesPlaces else { return nil }
-        let there = flow.stops.placePeople(tagged: flow.tagged)[stop.tmpId] ?? []
-        return PlaceFaces(place: stop.name, icons: WhoPeople(person: flow.person, tagged: flow.tagged).icons(at: there)) {
-            sheet = .who(stop.tmpId)
-        }
+        choosesPlaces ? placesNow.faces(at: stop.tmpId, person: flow.person) { sheet = .who(stop.tmpId) } : nil
+    }
+
+    private var placesNow: NightPlaces {
+        NightPlaces(places: ordered.map { .init(id: $0.tmpId, name: $0.name) }, people: flow.tagged,
+                    there: flow.stops.placePeople(tagged: flow.tagged))
     }
 
     /// Close is always one tap away, so Finish later is too.
@@ -1673,9 +1674,7 @@ struct LogNightView: View {
         case .replace(let id):
             AddStopSheet(stops: $flow.stops, replacing: id, onDone: { sheet = nil })
         case .who(let id):
-            WhoAtPlaceSheet(places: ordered.map { .init(id: $0.tmpId, name: $0.name) }, only: id, friends: flow.tagged,
-                            nameOnly: WhoPeople(person: flow.person, tagged: flow.tagged).pending,
-                            there: flow.stops.placePeople(tagged: flow.tagged)) { there in
+            WhoAtPlaceSheet(places: placesNow, only: id, person: flow.person) { there in
                 for i in flow.stops.indices {
                     guard let here = there[flow.stops[i].tmpId] else { continue }
                     flow.stops[i].notHere = Set(flow.tagged.map { $0.id.lowercased() }).subtracting(here)

@@ -35,6 +35,8 @@ struct PlaceFaces: View {
                     Image(systemName: "person.badge.plus")
                         .font(.system(size: size * 0.6)).foregroundColor(Facelift.Colors.textSecondary)
                         .frame(width: size, height: size)
+                } else {
+                    PlaceFacesMore().padding(.leading, size * 0.3 + 3)
                 }
             }
             .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
@@ -47,43 +49,42 @@ struct PlaceFaces: View {
     }
 }
 
+/// The quiet sign that the faces open something.
+struct PlaceFacesMore: View {
+    var body: some View {
+        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundColor(Theme.textSecondary)
+            .accessibilityHidden(true)
+    }
+}
+
 /// "Who was at Dante?": everyone on the night, and a tap puts someone there or takes them off it. Nobody leaves
 /// the night here. `only` nil asks about every place, one under the other. What's picked is handed over once,
 /// as it closes.
 struct WhoAtPlaceSheet: View {
-    struct Place: Identifiable, Equatable {
-        let id: String
-        let name: String
-    }
-
-    /// Every place on the night, in its order.
-    let places: [Place]
+    let places: NightPlaces
     let only: String?
-    let friends: [SBFriend]
     /// On the night by name alone.
     let nameOnly: [String]
     let onClose: ([String: Set<String>]) -> Void
 
-    private let opened: [String: Set<String>]
     @State private var there: [String: Set<String>]
-    /// Tapped at the last place they have.
+    /// Why the last tap left someone where they are.
     @State private var stays: String?
     @ScaledMetric(relativeTo: .caption) private var column: CGFloat = 62
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(places: [Place], only: String?, friends: [SBFriend], nameOnly: [String], there: [String: Set<String>],
-         onClose: @escaping ([String: Set<String>]) -> Void) {
+    /// `said`: the line a tap left, for a screenshot of it.
+    init(places: NightPlaces, only: String?, person: String, said: String? = nil, onClose: @escaping ([String: Set<String>]) -> Void) {
         self.places = places
         self.only = only
-        self.friends = friends
-        self.nameOnly = nameOnly
+        nameOnly = WhoPeople(person: person, tagged: places.people).pending
         self.onClose = onClose
-        opened = there
-        _there = State(initialValue: there)
+        _there = State(initialValue: places.there)
+        _stays = State(initialValue: said)
     }
 
-    private var asked: [Place] { places.filter { only == nil || $0.id == only } }
+    private var asked: [NightPlaces.Place] { places.places.filter { only == nil || $0.id == only } }
 
     var body: some View {
         LNScreen {
@@ -117,30 +118,34 @@ struct WhoAtPlaceSheet: View {
         .background(LN.bg.ignoresSafeArea())
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .onDisappear { if there != opened { onClose(there) } }
+        .onDisappear {
+            let changed = places.toSave(there)
+            if !changed.isEmpty { onClose(changed) }
+        }
     }
 
     private func quiet(_ words: String) -> some View {
         Text(words).ln(13.5).foregroundColor(LN.text2).fixedSize(horizontal: false, vertical: true)
     }
 
-    private func faces(_ place: Place) -> some View {
+    private func faces(_ place: NightPlaces.Place) -> some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: min(column, 150)), spacing: 6, alignment: .top)], spacing: 12) {
-            ForEach(friends) { friend in
+            ForEach(places.people) { friend in
                 let on = there[place.id]?.contains(friend.id.lowercased()) ?? false
+                let stuck = places.stays(friend, at: place)
                 let person = WhoPastPerson(name: whoName(of: friend), friend: friend, nights: 0, lastDate: "")
-                WhoToggleFace(face: WhoFaceSuggestion(person: person), on: on,
-                              spoken: "\(person.name), \(on ? "at" : "not at") \(place.name)") {
-                    toggle(friend, at: place.id, on: on)
+                WhoToggleFace(face: WhoFaceSuggestion(person: person, caption: stuck?.short), on: on,
+                              spoken: ["\(person.name), \(on ? "at" : "not at") \(place.name)", stuck?.why].compactMap { $0 }.joined(separator: ". ")) {
+                    toggle(friend, at: place, on: on)
                 }
             }
         }
     }
 
-    private func toggle(_ friend: SBFriend, at place: String, on: Bool) {
+    private func toggle(_ friend: SBFriend, at place: NightPlaces.Place, on: Bool) {
         let who = friend.id.lowercased()
-        guard !on || PlacePeople.isElsewhere(who, than: place, in: there) else {
-            let line = PlacePeople.onlyHere(WhoIcon(lore: friend).shortName)
+        if on, let line = places.stays(friend, at: place)?.why
+            ?? (places.canComeOff(who, place.id, in: there) ? nil : PlacePeople.onlyHere(WhoIcon(lore: friend).shortName)) {
             stays = line
             UIAccessibility.post(notification: .announcement, argument: line)
             return
@@ -148,7 +153,7 @@ struct WhoAtPlaceSheet: View {
         stays = nil
         FaceliftHaptics.answer(adds: !on)
         withAnimation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)) {
-            if on { there[place]?.remove(who) } else { there[place, default: []].insert(who) }
+            if on { there[place.id]?.remove(who) } else { there[place.id, default: []].insert(who) }
         }
     }
 }
@@ -156,25 +161,19 @@ struct WhoAtPlaceSheet: View {
 extension WhoAtPlaceSheet {
     /// For a night that's saved. It saves on its own, like "Who was there?".
     @MainActor
-    static func saved(_ nightId: String, model: AppModel, fetch: NightTagFetch, only: String?) -> WhoAtPlaceSheet {
-        let friends = model.friendsOn(nightId, fetch: fetch)
-        let night = model.db.evenings[nightId]
-        return WhoAtPlaceSheet(places: (night?.stopIds ?? []).compactMap { id in
-            model.db.items[id].map { Place(id: id, name: $0.name) }
-        }, only: only, friends: friends, nameOnly: WhoPeople(person: night?.person ?? "", tagged: friends).pending,
-                               there: model.whoWasAt(nightId, fetch: fetch) ?? [:]) {
-            model.setPeople(at: $0, nightId: nightId, fetch: fetch)
+    static func saved(_ nightId: String, model: AppModel, fetch: NightTagFetch, places: NightPlaces, only: String?) -> WhoAtPlaceSheet {
+        WhoAtPlaceSheet(places: places, only: only, person: model.db.evenings[nightId]?.person ?? "") {
+            model.setPeople(at: $0, nightId: nightId, fetch: fetch, adding: places.people)
         }
     }
 }
 
-extension AppModel {
-    /// The faces at a place of one of your nights. Nil when there's nothing to choose, or it isn't known yet.
+extension NightPlaces {
+    /// The faces at a place. `person`: the night's people by name.
     @MainActor
-    func placeFaces(_ nightId: String, at stop: String, fetch: NightTagFetch, action: @escaping () -> Void) -> PlaceFaces? {
-        guard let there = whoWasAt(nightId, fetch: fetch)?[stop], let place = db.items[stop] else { return nil }
-        let people = WhoPeople(person: db.evenings[nightId]?.person ?? "", tagged: friendsOn(nightId, fetch: fetch))
-        return PlaceFaces(place: place.name, icons: people.icons(at: there), action: action)
+    func faces(at stop: String, person: String, action: @escaping () -> Void) -> PlaceFaces? {
+        guard let here = there[stop], let place = places.first(where: { $0.id == stop }) else { return nil }
+        return PlaceFaces(place: place.name, icons: WhoPeople(person: person, tagged: people).icons(at: here), action: action)
     }
 }
 
@@ -234,8 +233,9 @@ struct WhoWhereTap: ViewModifier {
 // MARK: - Screenshots: made-up data, no network
 
 struct PlacePeopleShotScreen: View {
-    /// One place's sheet, every place's, the places while adding a night, and a saved night's route.
-    static let screens = ["sheet", "sheet-just-you", "sheet-all", "add", "night"]
+    /// One place's sheet, every place's, the places while adding a night, and a saved night's route: on its own,
+    /// then with a friend's night in it, and that one's sheet after a tap on someone who stays.
+    static let screens = ["sheet", "sheet-just-you", "sheet-all", "add", "night", "linked", "linked-sheet"]
         .flatMap { ["place-who-\($0)", "place-who-\($0)-dark"] }
 
     let name: String
@@ -244,14 +244,45 @@ struct PlacePeopleShotScreen: View {
     private static let ava = SBFriend(id: "ava", username: "ava", displayName: "Ava Cole", avatarUrl: nil)
     private static let jo = SBFriend(id: "jo", username: "jo", displayName: "Jo Park", avatarUrl: nil)
     private static let friends = [sam, ava, jo]
-    private static let places = [WhoAtPlaceSheet.Place(id: "0", name: "Dante"), .init(id: "1", name: "Bar Pisellino"),
+    private static let places = [NightPlaces.Place(id: "0", name: "Dante"), .init(id: "1", name: "Bar Pisellino"),
                                  .init(id: "2", name: "Smalls")]
     private static let there: [String: Set<String>] = ["0": ["sam", "ava"], "1": ["sam", "ava", "jo"], "2": []]
+    private static let night = NightPlaces(places: places, people: friends, there: there)
+
+    /// Jo's night has two places more, and Employees Only, where Sam and you were too. Ava joined at Smalls.
+    private static let linked = OverlapNight(
+        nightId: "n", title: "Saturday", date: "2026-12-19", ownerId: "me",
+        people: [OverlapPerson(id: "me", name: "Riley", isMe: true), OverlapPerson(id: "jo", name: "Jo Park"),
+                 OverlapPerson(id: "sam", name: "Sam Kim", hasOwnNight: false), OverlapPerson(id: "ava", name: "Ava Cole", hasOwnNight: false)],
+        stops: [stop("a", "Dante", 19 * 60, ["jo", "ava"]), stop("b", "Via Carota", 20 * 60 + 30, ["jo", "ava"]),
+                stop("c", "Employees Only", 22 * 60 + 15, ["me", "jo", "sam"], mine: true),
+                stop("d", "Smalls", 23 * 60 + 40, ["me", "jo", "sam", "ava"], mine: true)]).display(for: "me")
+    private static let linkedPlaces = NightPlaces(
+        places: [.init(id: "c", name: "Employees Only"), .init(id: "d", name: "Smalls")],
+        tags: [NightTag(friend: sam, stopId: nil), NightTag(friend: ava, stopId: "d")], linked: linked,
+        said: [PlaceSaid(stopId: "c", who: "jo", night: "jo"), PlaceSaid(stopId: "d", who: "jo", night: "jo")])
+
+    private static func stop(_ id: String, _ name: String, _ minutes: Int, _ people: [String], mine: Bool = false) -> OverlapStop {
+        OverlapStop(id: id, name: name, category: .drinks, timeMinutes: minutes, peopleIds: people, isOnMyNight: mine,
+                    myStopId: mine ? id : nil)
+    }
 
     @ViewBuilder private var content: some View {
-        if name.contains("sheet") {
-            WhoAtPlaceSheet(places: Self.places, only: name.contains("all") ? nil : name.contains("just-you") ? "2" : "0",
-                            friends: Self.friends, nameOnly: name.contains("just-you") ? [] : ["Leo"], there: Self.there) { _ in }
+        if name.contains("linked-sheet") {
+            WhoAtPlaceSheet(places: Self.linkedPlaces, only: "c", person: "",
+                            said: Self.linkedPlaces.stays(Self.jo, at: Self.linkedPlaces.places[0])?.why) { _ in }
+        } else if name.contains("linked") {
+            ScrollView {
+                SharedRouteList(display: Self.linkedPlaces.route(Self.linked), actions: SharedRouteActions(
+                    keepsFaces: false, offers: { $0.myStopId == nil }, justAdded: { _ in false }, canUndo: { _ in false },
+                    failure: { _ in nil }, add: { _ in }, edit: { _ in }, undo: { _ in },
+                    onFaces: { $0.myStopId == nil ? nil : {} }))
+                    .padding(Theme.pageEdge)
+            }
+            .background(Theme.background.ignoresSafeArea())
+        } else if name.contains("sheet") {
+            WhoAtPlaceSheet(places: Self.night, only: name.contains("all") ? nil : name.contains("just-you") ? "2" : "0",
+                            person: name.contains("just-you") ? "" : "Leo") { _ in }
         } else if name.contains("add") {
             LogNightView(flow: .constant(Self.flow), auth: LogNightShotScreen.auth, onClose: {}, animatesIn: false,
                          clock: LogNightShotScreen.clock, memory: .constant(LogStepShotScreen.memory(.places)),
@@ -264,8 +295,7 @@ struct PlacePeopleShotScreen: View {
                         NightPageStopRow(venue: Venue(id: place.id, name: place.name, category: .drinks, eveningId: "n",
                                                       bucket: .loved, timeMinutes: (20 + i) * 60),
                                          highlight: false, number: i + 1, endsNight: i == 2,
-                                         faces: PlaceFaces(place: place.name,
-                                                           icons: WhoPeople(person: "", tagged: Self.friends).icons(at: Self.there[place.id] ?? [])) {})
+                                         faces: Self.night.faces(at: place.id, person: "") {})
                     }
                 }
                 .padding(Theme.pageEdge)

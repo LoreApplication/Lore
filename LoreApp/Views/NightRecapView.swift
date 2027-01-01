@@ -174,12 +174,13 @@ struct NightRecapView: View {
         guard !hidesSharing, OverlapUI.showsSharedSection(shared.display, flag: overlapOn) else { return nil }
         guard let route = wereThere.route(shared.display, mine: orderedStops) else { return nil }
         // Changed on this phone since the server was asked.
-        guard let places = placesNow else { return route }
-        return route.setting(places: places, tagged: Set(tagged.map(\.id)))
+        return placesNow?.route(route) ?? route
     }
 
-    private var placesNow: [String: Set<String>]? {
-        fixture == nil ? model.whoWasAt(eveningId, fetch: tagFetch) : nil
+    /// Who was at each of your stops, on your night and the ones linked to it. Once those have been asked for.
+    private var placesNow: NightPlaces? {
+        guard fixture == nil, shared.isReady else { return nil }
+        return model.nightPlaces(eveningId, fetch: tagFetch, linked: overlapOn ? shared.display : nil, said: shared.said)
     }
 
     /// What the shared route's rows can do: your own saved night, signed in.
@@ -205,7 +206,7 @@ struct NightRecapView: View {
             },
             onFaces: { row in
                 guard let id = row.myStopId, let stop = mine.first(where: { $0.id.lowercased() == id.lowercased() }),
-                      placesNow?[stop.id] != nil else { return nil }
+                      placesNow?.there[stop.id] != nil else { return nil }
                 return { choosing = stop.id }
             })
     }
@@ -512,7 +513,9 @@ struct NightRecapView: View {
                               focus: opened.focus)
             }
             .sheet(isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } })) {
-                WhoAtPlaceSheet.saved(eveningId, model: model, fetch: tagFetch, only: choosing)
+                if let places = placesNow {
+                    WhoAtPlaceSheet.saved(eveningId, model: model, fetch: tagFetch, places: places, only: choosing)
+                }
             }
             .sheet(isPresented: $pickingTop) {
                 NightTopPicker(nightId: eveningId, photos: photoRefs.filter { $0.id != nil }, picks: startingPicks)
@@ -931,8 +934,7 @@ struct NightRecapView: View {
 
     /// Who was at a stop, at the end of its row: a tap changes them.
     private func faces(at stop: String) -> PlaceFaces? {
-        guard fixture == nil else { return nil }
-        return model.placeFaces(eveningId, at: stop, fetch: tagFetch) { choosing = stop }
+        placesNow?.faces(at: stop, person: ev?.person ?? "") { choosing = stop }
     }
 
     /// The first photo taken at a stop, for its row's thumbnail.

@@ -88,9 +88,15 @@ private struct SharedRouteRow: View {
             layout {
                 words.frame(maxWidth: .infinity, alignment: .leading)
                 Button { FaceliftHaptics.play(.open); change() } label: {
-                    facesHere.frame(minWidth: Theme.minTarget, minHeight: stacked ? Theme.minTarget : 28, alignment: stacked ? .leading : .trailing)
-                        .padding(.bottom, stacked ? 0 : Theme.minTarget - 28)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 5) {
+                        facesHere
+                        PlaceFacesMore()
+                    }
+                    .frame(minWidth: Theme.minTarget, alignment: stacked ? .leading : .trailing)
+                    // A full target that takes no more room than the faces do.
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                    .padding(.vertical, -10)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(PlacePeople.spoken(stop.name, names: display.people(at: stop).filter { !$0.isMe }.map(\.firstName)))

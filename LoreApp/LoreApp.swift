@@ -252,7 +252,8 @@ struct LoreApp: App {
 /// - `log-reopen`: New night out opened empty, so it puts back the draft the last run saved.
 /// - `log-empty`: no draft on the phone, New night out opened empty.
 /// - `lognight-step-where`, `lognight-step-who`, `lognight-step-name` (`-dark`): the three screens of adding a night.
-/// - `place-who-sheet`, `-just-you`, `-all`, `place-who-add`, `place-who-night` (`-dark`): who was at which place.
+/// - `place-who-sheet`, `-just-you`, `-all`, `place-who-add`, `place-who-night`, `place-who-linked`,
+///   `place-who-linked-sheet` (`-dark`): who was at which place.
 /// - `lognight-sky-one`, `lognight-sky-full`, `lognight-sky-name` (`-dark`): the night on the sky over them.
 /// - `log-empty-dark`: the same empty name field, in Dark mode.
 /// - `log-draft-dark`: New night out with a named night, in Dark mode.

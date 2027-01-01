@@ -125,16 +125,16 @@ struct SavedNight: Codable {
         friendPhotos = night.friendPhotoURLs.compactMap { StorageObjectRef.path($0, bucket: "night-photos") }
     }
 
-    /// As a page of the feed has it. The links load from the photos on this phone (`PhotoCacheKey`),
-    /// and are signed again when the feed refreshes.
+    /// As a page of the feed has it. The links load only from the photos on this phone
+    /// (`PhotoCacheKey`, `StorageObjectRef.unsignedURL`), and are signed when the feed refreshes.
     func night(base: String) -> SBNight {
         var out = night
         out.coverPhotoId = cover
         out.topPhotoIds = topPhotos ?? []
         out.nightPhotos = night.nightPhotos?.map {
-            SBPhotoRow(url: StorageObjectRef.publicURL($0.url, bucket: "night-photos", base: base), stopId: $0.stopId, id: $0.id)
+            SBPhotoRow(url: StorageObjectRef.unsignedURL($0.url, bucket: "night-photos", base: base), stopId: $0.stopId, id: $0.id)
         }
-        out.friendPhotoURLs = (friendPhotos ?? []).map { StorageObjectRef.publicURL($0, bucket: "night-photos", base: base) }
+        out.friendPhotoURLs = (friendPhotos ?? []).map { StorageObjectRef.unsignedURL($0, bucket: "night-photos", base: base) }
         return out
     }
 

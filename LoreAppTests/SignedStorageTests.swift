@@ -60,6 +60,11 @@ final class SignedStorageTests: XCTestCase {
         "\(base)/storage/v1/object/public/\(bucket)/\(path)"
     }
 
+    /// What a photo that couldn't be signed is known by. Never requested.
+    private func unsignedURL(_ bucket: String, _ path: String) -> String {
+        "\(base)/storage/v1/object/authenticated/\(bucket)/\(path)"
+    }
+
     private func requests(_ method: String, _ prefix: String) -> [StubNetwork.Seen] {
         StubNetwork.requests.filter { $0.method == method && $0.path.hasPrefix(prefix) }
     }
@@ -147,16 +152,19 @@ final class SignedStorageTests: XCTestCase {
                        "Covers are signed in the same batch as the strips.")
     }
 
-    func testPhotoIndexFallsBackToPublicURLsWhenSigningFails() async {
-        let p = "\(uid)/\(nightId)/a.jpg"
-        let rows = json([["night_id": nightId, "url": p]])
+    /// The bucket is private, so a public link only ever got a 400 (six from the App Store app).
+    func testPhotoIndexNeverFallsBackToPublicURLsWhenSigningFails() async {
+        let p = "\(uid)/\(nightId)/a.jpg", old = "\(uid)/\(nightId)/1700000000_1234.jpg"
+        let rows = json([["night_id": nightId, "url": p],
+                         ["night_id": nightId, "url": publicURL("night-photos", old)]])
         StubNetwork.start { rq in
             if rq.url?.path == "/rest/v1/night_photos" { return (200, rows) }
             return (500, #"{"message":"storage down"}"#)
         }
         let (ev, db) = phoneNight()
         let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: db, perStop: false)
-        XCTAssertEqual(index.byNight[nightId], [publicURL("night-photos", p)])
+        XCTAssertEqual(index.byNight[nightId], [unsignedURL("night-photos", p), unsignedURL("night-photos", old)],
+                       "Both stay on screen, by a link that is never requested.")
     }
 
     func testFailedPhotoLoadIsMarkedSoScreensKeepTheirPhotos() async {
@@ -189,7 +197,7 @@ final class SignedStorageTests: XCTestCase {
         XCTAssertEqual(requests("POST", "/storage/v1/object/sign/night-photos").count, 2)
     }
 
-    func testFailedSignKeepsAStillWorkingLinkInsteadOfThePublicURL() async {
+    func testFailedSignKeepsAStillWorkingLink() async {
         let p = "\(uid)/\(nightId)/a.jpg"
         let rows = json([["night_id": nightId, "url": p]])
         var signWorks = true
@@ -215,12 +223,12 @@ final class SignedStorageTests: XCTestCase {
         XCTAssertEqual(requests("POST", "/storage/v1/object/sign/night-photos").count, 2,
                        "The link was due, so it was asked for again.")
         XCTAssertEqual(reload.byNight[nightId], [signedURL("night-photos", p)],
-                       "The old link still works for 20 minutes; the public URL won't once the bucket is private.")
+                       "The old link still works for 20 minutes.")
 
-        // Once the old link has run out, only the public URL is left.
+        // Once the old link has run out, there is none: not the public one either.
         clock = clock.addingTimeInterval(21 * 60)
         let late = await SupabaseAPI.shared.photoIndex(for: [ev], db: db, perStop: false)
-        XCTAssertEqual(late.byNight[nightId], [publicURL("night-photos", p)])
+        XCTAssertEqual(late.byNight[nightId], [unsignedURL("night-photos", p)])
     }
 
     func testAPathStorageNoLongerSignsDoesNotGetItsOldLinkBack() async {
@@ -272,7 +280,7 @@ final class SignedStorageTests: XCTestCase {
         signWorks = false
         clock = clock.addingTimeInterval(5 * 60)
         let later = await SupabaseAPI.shared.resolveNightPhotoURLs([p])
-        XCTAssertEqual(later[p], publicURL("night-photos", p))
+        XCTAssertEqual(later[p], unsignedURL("night-photos", p))
     }
 
     // MARK: Reloading links on an open screen

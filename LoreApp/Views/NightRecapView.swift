@@ -147,9 +147,10 @@ struct NightRecapView: View {
         self.sharedPreview = sharedPreview != nil
         let ev = model.db.evenings[eveningId]
         _commentsPost = State(initialValue: FeedPost(
-            id: eveningId, who: "you", initials: "", when: "", title: ev?.title ?? "",
+            id: eveningId, who: "you", initials: "", when: "", dateLabel: ev.map { formatDateLabel($0.date) },
+            title: ev?.title ?? "",
             person: ev?.person ?? "", score: 0, stops: [], rankContext: "", comments: 0,
-            ownerId: SupabaseAPI.shared.userId, nightId: eveningId))
+            ownerId: SupabaseAPI.shared.userId, nightDate: ev?.date, nightId: eveningId))
         if let fixture {
             _hallOfFamePeople = State(initialValue: fixture.hallOfFamePeople)
             _photoRefs = State(initialValue: fixture.photos)

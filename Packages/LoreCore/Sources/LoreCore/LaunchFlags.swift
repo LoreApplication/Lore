@@ -132,4 +132,9 @@ public enum LaunchFlags {
     /// A feed card's photo fills the card's width (Noah, Dec 31 2026: "they're a bit small"). The map stays on
     /// the night's page, and leads the card of a night with no photo. Off would mean them side by side.
     public static let bigFeedPhotos = true
+
+    /// A night's comments as a conversation (Noah, Jan 1 2027): faces and bubbles, yours on the right, in a
+    /// sheet that opens halfway with the night at its top. A comment shows as you send it, and one that
+    /// doesn't send stays. Off would mean the plain list, as in 1.0.
+    public static let commentBubbles = true
 }

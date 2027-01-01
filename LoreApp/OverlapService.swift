@@ -336,9 +336,11 @@ struct LiveOverlapService: OverlapService {
         guard !stops.isEmpty else { return }
         do {
             let stopIds = try await SupabaseAPI.shared.serverStopIds(nightId: nightId)
+            let linked = try await linkedOnly(nightId)
             for write in stops {
                 guard let stopId = stopIds[write.sortOrder] else { continue }
-                if try await SupabaseAPI.shared.setStopPeople(stopId: stopId, people: write.userIds) == nil {
+                let people = write.userIds + (linked[stopId.lowercased()] ?? [])
+                if try await SupabaseAPI.shared.setStopPeople(stopId: stopId, people: people) == nil {
                     // No set_stop_people yet: the same rule as plain night_tags rows with stop_id.
                     let tags = stops.flatMap { s in s.userIds.map { (userId: $0, sortOrder: s.sortOrder) } }
                     if let problem = await SupabaseAPI.shared.addStopTags(tags, nightId: nightId) {
@@ -358,8 +360,10 @@ struct LiveOverlapService: OverlapService {
         guard !people.isEmpty else { return }
         do {
             let there = Set(try await SupabaseAPI.shared.fetchStopRefs(nightIds: [nightId]).map { $0.id.lowercased() })
+            let linked = try await linkedOnly(nightId)
             for p in people where there.contains(p.stopId.lowercased()) {
-                if try await SupabaseAPI.shared.setStopPeople(stopId: p.stopId, people: p.userIds) == nil {
+                let all = p.userIds + (linked[p.stopId.lowercased()] ?? [])
+                if try await SupabaseAPI.shared.setStopPeople(stopId: p.stopId, people: all) == nil {
                     // No set_stop_people yet: plain tags, as below.
                     return try await setStopPeople(nightId: nightId, stops: stopPeopleWrites(people, order: order))
                 }
@@ -369,6 +373,15 @@ struct LiveOverlapService: OverlapService {
         } catch {
             throw OverlapServiceError.failed(plainMessage(error, fallback: "Try again."))
         }
+    }
+
+    /// Friends at your places only from their own nights (`PlacePeople.linkedOnly`). They go with what's sent, as
+    /// leaving them out takes their night apart from yours.
+    private func linkedOnly(_ nightId: String) async throws -> [String: [String]] {
+        guard let night = try await fetchSharedNight(nightId: nightId),
+              night.people.contains(where: { !$0.isMe && $0.hasOwnNight }) else { return [:] }
+        let tags = try await SupabaseAPI.shared.fetchNightTags(nightIds: [nightId])
+        return PlacePeople.linkedOnly(night, tagged: Set((tags[nightId] ?? []).map { $0.friend.id }))
     }
 
     func linkMyNight(nightId: String) async -> Int {

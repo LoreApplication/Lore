@@ -70,6 +70,8 @@ struct NightRecapView: View {
     @State private var editing: EditNightOpen? = nil
     @State private var pager: PhotoPage? = nil
     @State private var pickingTop = false
+    /// The stop whose people are being changed.
+    @State private var choosing: String?
     /// The stop picked in the route and shown on the map.
     @State private var pickedStop: String?
     /// How you and the friends who were there ranked it (`compare_night`). Empty until loaded,
@@ -170,7 +172,14 @@ struct NightRecapView: View {
     /// own stops as they are on this phone now.
     private var sharedDisplay: SharedNightDisplay? {
         guard !hidesSharing, OverlapUI.showsSharedSection(shared.display, flag: overlapOn) else { return nil }
-        return wereThere.route(shared.display, mine: orderedStops)
+        guard let route = wereThere.route(shared.display, mine: orderedStops) else { return nil }
+        // Changed on this phone since the server was asked.
+        guard let places = placesNow else { return route }
+        return route.setting(places: places, tagged: Set(tagged.map(\.id)))
+    }
+
+    private var placesNow: [String: Set<String>]? {
+        fixture == nil ? model.whoWasAt(eveningId, fetch: tagFetch) : nil
     }
 
     /// What the shared route's rows can do: your own saved night, signed in.
@@ -193,6 +202,11 @@ struct NightRecapView: View {
             onMap: { row in
                 guard let stop = mine.first(where: { $0.id == row.myStopId }), NightRouteMapCard.shows(stop) else { return nil }
                 return (isOn: pickedStop == stop.id, toggle: { pick(stop) })
+            },
+            onFaces: { row in
+                guard let id = row.myStopId, let stop = mine.first(where: { $0.id.lowercased() == id.lowercased() }),
+                      placesNow?[stop.id] != nil else { return nil }
+                return { choosing = stop.id }
             })
     }
 
@@ -496,6 +510,9 @@ struct NightRecapView: View {
                 EditNightView(eveningId: eveningId, model: model,
                               isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }),
                               focus: opened.focus)
+            }
+            .sheet(isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } })) {
+                WhoAtPlaceSheet.saved(eveningId, model: model, fetch: tagFetch, only: choosing)
             }
             .sheet(isPresented: $pickingTop) {
                 NightTopPicker(nightId: eveningId, photos: photoRefs.filter { $0.id != nil }, picks: startingPicks)
@@ -905,11 +922,17 @@ struct NightRecapView: View {
                 ForEach(Array(orderedStops.enumerated()), id: \.element.id) { i, v in
                     NightPageStopRow(venue: v, highlight: model.db.highlights.contains(v.id),
                                      number: i + 1, endsNight: i == orderedStops.count - 1, photoURL: stopPhoto(v.id),
-                                     isPicked: pickedStop == v.id,
+                                     isPicked: pickedStop == v.id, faces: faces(at: v.id),
                                      onPick: NightRouteMapCard.shows(v) ? { pick(v) } : nil)
                 }
             }
         }
+    }
+
+    /// Who was at a stop, at the end of its row: a tap changes them.
+    private func faces(at stop: String) -> PlaceFaces? {
+        guard fixture == nil else { return nil }
+        return model.placeFaces(eveningId, at: stop, fetch: tagFetch) { choosing = stop }
     }
 
     /// The first photo taken at a stop, for its row's thumbnail.
@@ -1718,7 +1741,10 @@ struct NightPageStopRow: View {
     var photoURL: String? = nil
     /// It's the one the map shows.
     var isPicked = false
+    /// Who was there, a button of its own.
+    var faces: PlaceFaces? = nil
     var onPick: (() -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// `.srow`: 11 pt above and below, growing with the text.
     @ScaledMetric(relativeTo: .body) private var vertical: CGFloat = 11
     @ScaledMetric(relativeTo: .caption) private var numberSide: CGFloat = 22
@@ -1732,7 +1758,15 @@ struct NightPageStopRow: View {
     }
 
     var body: some View {
-        content
+        // Under the words at the largest sizes, which need the width.
+        let large = typeSize.isAccessibilitySize
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        layout {
+            content
+            if let faces {
+                faces.padding(large ? .leading : .trailing, 12).padding(.bottom, large ? 11 : 0)
+            }
+        }
             .faceliftCard(radius: 24)
             .overlay {
                 if isPicked {

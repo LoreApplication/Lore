@@ -82,6 +82,27 @@ private struct SharedRouteRow: View {
     private var mine: Bool { display.isMine(stop) }
 
     var body: some View {
+        if let change = actions?.onFaces(stop) {
+            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.spaceSM))
+            layout {
+                words.frame(maxWidth: .infinity, alignment: .leading)
+                Button { FaceliftHaptics.play(.open); change() } label: {
+                    facesHere.frame(minWidth: Theme.minTarget, minHeight: stacked ? Theme.minTarget : 28, alignment: stacked ? .leading : .trailing)
+                        .padding(.bottom, stacked ? 0 : Theme.minTarget - 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(PlacePeople.spoken(stop.name, names: display.people(at: stop).filter { !$0.isMe }.map(\.firstName)))
+                .accessibilityHint(PlaceFaces.hint)
+                .accessibilityIdentifier("place.faces")
+            }
+        } else {
+            words
+        }
+    }
+
+    private var words: some View {
         // The buttons are elements of their own, after the stop.
         VStack(alignment: .leading, spacing: 0) {
             if !stop.isPrivatePlace, let map = actions?.onMap(stop) {
@@ -177,7 +198,11 @@ private struct SharedRouteRow: View {
     /// The faces that were there, at most 4 and "+N". None when everyone was everywhere: then the
     /// faces show once, at the top.
     @ViewBuilder private var faces: some View {
-        if display.pathsDiffer || actions?.keepsFaces == true {
+        if actions?.onFaces(stop) == nil, display.pathsDiffer || actions?.keepsFaces == true { facesHere }
+    }
+
+    private var facesHere: some View {
+        Group {
             let f = display.faces(at: stop)
             let size: CGFloat = onCard ? 18 : 24
             if stacked {

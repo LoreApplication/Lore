@@ -180,6 +180,7 @@
 		1A7E2B000000000000000001 /* LogNightRitual.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7E2B000000000000000002 /* LogNightRitual.swift */; };
 		1A7E57000000000000000001 /* LogNightSteps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7E57000000000000000002 /* LogNightSteps.swift */; };
 		1A7E57000000000000000011 /* LogNightSky.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7E57000000000000000012 /* LogNightSky.swift */; };
+		1A7E57010100000000000011 /* PlacePeopleViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7E57010100000000000012 /* PlacePeopleViews.swift */; };
 		5E0A1E0000000000000000B1 /* WhoContactBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0A1E0000000000000000C1 /* WhoContactBook.swift */; };
 		5AFE7E0000000000000000B1 /* FindableByNumber.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AFE7E0000000000000000C1 /* FindableByNumber.swift */; };
 		5E0A1E0000000000000000B2 /* EditNightPeople.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0A1E0000000000000000C2 /* EditNightPeople.swift */; };
@@ -473,6 +474,7 @@
 		1A7E2B000000000000000002 /* LogNightRitual.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogNightRitual.swift; sourceTree = "<group>"; };
 		1A7E57000000000000000002 /* LogNightSteps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogNightSteps.swift; sourceTree = "<group>"; };
 		1A7E57000000000000000012 /* LogNightSky.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogNightSky.swift; sourceTree = "<group>"; };
+		1A7E57010100000000000012 /* PlacePeopleViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacePeopleViews.swift; sourceTree = "<group>"; };
 		5E0A1E0000000000000000C1 /* WhoContactBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhoContactBook.swift; sourceTree = "<group>"; };
 		5AFE7E0000000000000000C1 /* FindableByNumber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindableByNumber.swift; sourceTree = "<group>"; };
 		5E0A1E0000000000000000C2 /* EditNightPeople.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditNightPeople.swift; sourceTree = "<group>"; };
@@ -835,6 +837,7 @@
 				1A7E2B000000000000000002 /* LogNightRitual.swift */,
 				1A7E57000000000000000002 /* LogNightSteps.swift */,
 				1A7E57000000000000000012 /* LogNightSky.swift */,
+				1A7E57010100000000000012 /* PlacePeopleViews.swift */,
 				5E0A1E0000000000000000C1 /* WhoContactBook.swift */,
 				5AFE7E0000000000000000C1 /* FindableByNumber.swift */,
 				5E0A1E0000000000000000C2 /* EditNightPeople.swift */,
@@ -1450,6 +1453,7 @@
 				1A7E2B000000000000000001 /* LogNightRitual.swift in Sources */,
 				1A7E57000000000000000001 /* LogNightSteps.swift in Sources */,
 				1A7E57000000000000000011 /* LogNightSky.swift in Sources */,
+				1A7E57010100000000000011 /* PlacePeopleViews.swift in Sources */,
 				5E0A1E0000000000000000B1 /* WhoContactBook.swift in Sources */,
 				5AFE7E0000000000000000B1 /* FindableByNumber.swift in Sources */,
 				5E0A1E0000000000000000B2 /* EditNightPeople.swift in Sources */,

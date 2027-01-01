@@ -132,4 +132,9 @@ public enum LaunchFlags {
     /// A feed card's photo fills the card's width (Noah, Dec 31 2026: "they're a bit small"). The map stays on
     /// the night's page, and leads the card of a night with no photo. Off would mean them side by side.
     public static let bigFeedPhotos = true
+
+    /// Who was at which place (Noah, Jan 1 2027): a tap on the faces at a place of your own night changes them.
+    /// Everyone is at every place until you say otherwise. Nothing on the server changes. Off would mean
+    /// "New group from here" in the people search, and no way to change it once the night is saved.
+    public static let peopleAtPlaces = true
 }

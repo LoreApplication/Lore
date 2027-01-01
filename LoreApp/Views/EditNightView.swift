@@ -143,6 +143,8 @@ struct EditNightView: View {
     @State private var canChangePlace = false
     private struct ChangingStop: Identifiable { let id: String }
     @State private var changing: ChangingStop? = nil
+    /// The stop whose people are being changed.
+    @State private var choosing: ChangingStop? = nil
     /// "Discard your changes?" is showing.
     @State private var confirmDiscard = false
 
@@ -232,6 +234,7 @@ struct EditNightView: View {
                                 rankLabel: { sid in stopRankLine(sid) },
                                 onRerank: { sid in rerank = .stop(sid) },
                                 onChangePlace: canChangePlace ? { changing = ChangingStop(id: $0) } : nil,
+                                faces: faces,
                                 savedPhotos: photoIndex.byStop,
                                 photosEnabled: nightIsOnServer,
                                 photoBlockers: photoBlockers,
@@ -314,6 +317,9 @@ struct EditNightView: View {
         .sheet(item: $changing) { stop in
             AddStopSheet(stops: $stops, replacing: stop.id, onDone: { changing = nil })
         }
+        .sheet(item: $choosing) { stop in
+            WhoAtPlaceSheet.saved(eveningId, model: model, fetch: tagFetch, only: stop.id)
+        }
         .signedPhotoReload(id: uploads.landed) { await loadPhotos() }
         // While new stops are being ranked, Edit Night can't be swiped away underneath. With changes,
         // the swipe asks, as Cancel does.
@@ -342,6 +348,11 @@ struct EditNightView: View {
                        ),
                        newStop: newStopRanking(for: target))
         }
+    }
+
+    /// Who was at a stop, which saves on its own like the people above. Not on one added here and not saved yet.
+    private func faces(at stop: String) -> PlaceFaces? {
+        model.placeFaces(eveningId, at: stop, fetch: tagFetch) { choosing = ChangingStop(id: stop) }
     }
 
     /// Opened from the night page's •••: scrolls to the part it named once the sheet is up.
@@ -502,10 +513,12 @@ struct EditNightView: View {
             loading = false
             return
         }
+        let was = model.whoWasAt(eveningId, fetch: tagFetch)
         let timeline = model.updateNight(eveningId: eveningId,
                                          title: savedTitle,
                                          person: model.db.evenings[eveningId]?.person ?? "",
                                          date: date, stops: stops, opened: openedStopIds)
+        model.keepOnNight(eveningId, was: was, fetch: tagFetch)
         model.hallOfFame.dateChanged(nightId: eveningId, day: date)
         // Photos go against stop rows that already existed when the sheet opened. A stop added
         // here has no row until it is ranked, so its photos wait until the next edit.

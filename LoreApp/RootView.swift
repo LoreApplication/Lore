@@ -875,6 +875,8 @@ final class AppModel: ObservableObject {
         takenOff[nightId] = (takenOff[nightId] ?? []).subtracting(now).union(gone)
         untagsToSend[nightId] = (untagsToSend[nightId] ?? []).subtracting(now).union(gone)
         NightTagQueue.shared.drop(friendIds: removed, nightId: nightId)
+        // Off the night, or just added to it: nothing said about its places before is about them.
+        placeTags[nightId]?.removeAll { now.union(gone).contains($0.friend.id.lowercased()) }
         // On disk first, the name and the friends together: a connection that drops between the two, or
         // closing Lore, must not leave a night with a friend's name and no friend.
         let kept = save.person != nil ? keepEdit(nightId, ownerId: owner, removed: [], base: base) : 0
@@ -892,6 +894,7 @@ final class AppModel: ObservableObject {
                 n.putBack(ids)
                 n.takeOff(removed)
                 n.addTags(ids.map { OutboxTag(taggedUserId: $0, stopId: nil) })
+                n.joinStopPeople(ids)
             }
             refreshUnsent([nightId], ownerId: owner)
         }
@@ -1149,12 +1152,114 @@ final class AppModel: ObservableObject {
             stopIds.indices.contains(w.sortOrder)
                 ? OutboxStopPeople(stopId: stopIds[w.sortOrder], userIds: w.userIds) : nil
         }
+        note(people, nightId: nightId)
+        write(people, nightId: nightId, keepsAll: people.count == writes.count) {
+            try await service.setStopPeople(nightId: nightId, stops: writes)
+        }
+    }
+
+    // MARK: Who was at which place (`LaunchFlags.peopleAtPlaces`)
+
+    /// The tags of a night whose places were changed this run. They say more than a read from before it.
+    @Published private(set) var placeTags: [String: [NightTag]] = [:]
+
+    /// The night's tags, place by place: what the server said, then what this phone changed since. Nil while
+    /// they aren't known, which is never "nobody".
+    private func tagsByPlace(_ nightId: String, fetch: NightTagFetch) -> [NightTag]? {
+        guard let night = db.evenings[nightId] else { return nil }
+        var tags: [NightTag]
+        if let changed = placeTags[nightId] {
+            tags = changed
+        } else {
+            if case .loaded(let byNight) = fetch {
+                tags = byNight[nightId] ?? []
+            } else if case .loaded(let byNight) = savedTags, savedTagNights.contains(nightId) {
+                tags = byNight[nightId] ?? []
+            } else if !SupabaseAPI.isUUID(nightId) || nightsNotYetSaved.contains(nightId) || syncedNights.contains(nightId) {
+                tags = []
+            } else {
+                return nil
+            }
+        }
+        let here = Set(tags.map { $0.friend.id.lowercased() })
+        tags += (db.nightTags[nightId] ?? []).filter { !here.contains($0.friend.id.lowercased()) }
+        tags = tags.filter { !isTakenOff($0.friend.id, nightId: nightId) && !SupabaseAPI.shared.isBlocked($0.friend.id) }
+        // Changed before Lore was closed, and not on the server yet.
+        if placeTags[nightId] == nil, let owner = SupabaseAPI.shared.userId {
+            for p in outbox?.night(nightId, ownerId: owner)?.stopPeople ?? [] {
+                guard let stop = night.stopIds.first(where: { $0.lowercased() == p.stopId.lowercased() }) else { continue }
+                tags = PlacePeople.setting(Set(p.userIds), at: stop, of: night.stopIds, in: tags)
+            }
+        }
+        return tags
+    }
+
+    /// Who was at each place of one of your nights, by the stop's id. Nil when there's nothing to choose (one
+    /// place, nobody on Lore on it, Only me, your copy of a friend's night), or it isn't known.
+    func whoWasAt(_ nightId: String, fetch: NightTagFetch = .idle) -> [String: Set<String>]? {
+        guard LaunchFlags.peopleAtPlaces, let night = db.evenings[nightId], night.stopIds.count > 1,
+              !isShowingSavedLibrary || nightsWaitingForLibrary.contains(nightId),
+              !OwnNightVisibility.shared.hidesSharing(nightId), RankedCopies.source(of: nightId) == nil,
+              let tags = tagsByPlace(nightId, fetch: fetch), !tags.isEmpty else { return nil }
+        return PlacePeople.at(night.stopIds, tags: tags)
+    }
+
+    /// The people at some of a night's places, whole. On the phone at once, and until the server has it.
+    func setPeople(at places: [String: Set<String>], nightId: String, fetch: NightTagFetch = .idle,
+                   service: OverlapService? = nil) {
+        guard let night = db.evenings[nightId], let tags = tagsByPlace(nightId, fetch: fetch) else { return }
+        let now = PlacePeople.at(night.stopIds, tags: tags)
+        let changed = night.stopIds.compactMap { stop -> OutboxStopPeople? in
+            guard let there = places[stop], there != now[stop] else { return nil }
+            return OutboxStopPeople(stopId: stop, userIds: there.sorted())
+        }
+        guard !changed.isEmpty else { return }
+        // Where someone is now before where they aren't: with no place left in between, the server takes them
+        // off the night.
+        func gains(_ p: OutboxStopPeople) -> Bool { !Set(p.userIds).isSubset(of: now[p.stopId] ?? []) }
+        let people = changed.filter(gains) + changed.filter { !gains($0) }
+        placeTags[nightId] = tags
+        note(people, nightId: nightId)
+        let service = service ?? overlapService
+        write(people, nightId: nightId, keepsAll: true) {
+            try await service.setStopPeople(nightId: nightId, people: people, order: night.stopIds)
+        }
+    }
+
+    /// Places just came off a night. Anyone who was only at those is at the ones left, or they'd be off the
+    /// night with them.
+    func keepOnNight(_ nightId: String, was: [String: Set<String>]?, fetch: NightTagFetch = .idle) {
+        guard let was, let night = db.evenings[nightId] else { return }
+        let alone = PlacePeople.stranded(was: was, left: night.stopIds)
+        guard !alone.isEmpty, !night.stopIds.isEmpty else { return }
+        let people = night.stopIds.filter { was[$0] != nil }
+            .map { OutboxStopPeople(stopId: $0, userIds: (was[$0] ?? []).union(alone).sorted()) }
+        if placeTags[nightId] == nil { placeTags[nightId] = tagsByPlace(nightId, fetch: fetch) }
+        note(people, nightId: nightId)
+        let service = overlapService
+        write(people, nightId: nightId, keepsAll: true) {
+            try await service.setStopPeople(nightId: nightId, people: people, order: night.stopIds)
+        }
+    }
+
+    private func note(_ people: [OutboxStopPeople], nightId: String) {
+        guard let night = db.evenings[nightId], var tags = tagsByPlace(nightId, fetch: .idle) else { return }
+        for p in people {
+            guard let stop = night.stopIds.first(where: { $0.lowercased() == p.stopId.lowercased() }) else { continue }
+            tags = PlacePeople.setting(Set(p.userIds), at: stop, of: night.stopIds, in: tags)
+        }
+        placeTags[nightId] = tags
+    }
+
+    /// Sends who was at each of a night's stops, once the night is on the server. `keepsAll`: every stop in it
+    /// has an id, so the phone can keep them until then.
+    private func write(_ people: [OutboxStopPeople], nightId: String, keepsAll: Bool, send: @escaping () async throws -> Void) {
         let owner = SupabaseAPI.shared.userId
-        if nightsNotYetSaved.contains(nightId), people.count == writes.count, let owner,
+        if nightsNotYetSaved.contains(nightId), keepsAll, let owner,
            outbox?.update(nightId, ownerId: owner, { $0.setStopPeople(people) }) != nil { return }
         let job: () async -> [String] = {
             do {
-                try await service.setStopPeople(nightId: nightId, stops: writes)
+                try await send()
                 return []
             } catch {
                 return [Self.stopPeopleLine]

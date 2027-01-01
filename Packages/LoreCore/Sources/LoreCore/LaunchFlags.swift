@@ -145,4 +145,9 @@ public enum LaunchFlags {
     /// A swipe across that photo goes through all of the night's (Noah, Jan 1 2027: "you should be able to scroll
     /// through pictures if you want"). Off would mean they only take turns. Nothing without `bigFeedPhotos`.
     public static let feedPhotoSwipe = true
+
+    /// A night's comments as a conversation (Noah, Jan 1 2027): faces and bubbles, yours on the right, in a
+    /// sheet that opens halfway with the night at its top. A comment shows as you send it, and one that
+    /// doesn't send stays. Off would mean the plain list, as in 1.0.
+    public static let commentBubbles = true
 }

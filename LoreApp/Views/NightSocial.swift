@@ -361,6 +361,15 @@ struct NightCommentsView: View {
     }
 
     var body: some View {
+        if LaunchFlags.commentBubbles {
+            CommentsSheet(post: $post, isPresented: $isPresented)
+        } else {
+            list
+        }
+    }
+
+    /// The plain list: `LaunchFlags.commentBubbles` off.
+    private var list: some View {
         NavigationStack {
             ScrollViewReader { proxy in
                 // The field is pinned under the thread at standard sizes. At accessibility sizes

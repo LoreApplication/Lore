@@ -72,6 +72,7 @@ explore-neighbourhood-focus explore-neighbourhood-focus-dark explore-sheet-mid e
 explore-place explore-place-dark feed-picks feed-picks-dark
 explore-try explore-try-dark explore-taller-night-dark explore-try-plan explore-try-plan-dark
 report-form report-sending report-failed report-sent
+comments-half comments-half-dark comments-full comments-full-dark comments-empty comments-empty-dark comments-sending-dark comments-failed comments-failed-dark
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search
 feed-own feed-own-night feed-own-first-run feed-own-first-run-night
 signed-photos-nights signed-photos-sharecard

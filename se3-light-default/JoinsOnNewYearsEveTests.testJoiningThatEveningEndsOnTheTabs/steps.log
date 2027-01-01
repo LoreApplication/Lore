@@ -1,0 +1,28 @@
+ 1550.4s start JoinsOnNewYearsEveTests.testJoiningThatEveningEndsOnTheTabs cell=se3-light-default
+ 1562.0s launch scenario=new args=-LoreFakeServer new -settings.appearance light -LoreNewYearsNow 2027-12-31T20:00:00
+ 1571.6s tap field 
+ 1574.8s type "Casey"
+ 1579.0s tap Use email instead
+ 1582.3s tap field you@email.com
+ 1584.2s type "casey@fake.lore"
+ 1588.5s tap field Password
+ 1590.4s type "lorefake1"
+ 1592.4s tap Sign up
+ 1594.7s tap I'm 18 or older
+ 1599.6s probe first-run: 19 elements, snapshot 0.2 s
+ 1600.0s screenshot 01-first-run
+ 1606.8s tap a first-run step
+ 1614.7s tap a first-run step
+ 1623.5s tap a first-run step
+ 1628.5s probe after-first-run: 60 elements, snapshot 0.1 s
+ 1628.8s screenshot 02-after-first-run
+ 1630.0s probe feed: 60 elements, snapshot 0.1 s
+ 1630.3s screenshot 03-feed
+ 1633.1s tap tab profile
+ 1637.5s tap the People tab
+ 1640.2s probe your-own-page: 99 elements, snapshot 0.1 s
+ 1640.5s screenshot 04-your-own-page
+ 1642.9s tap the profile's tip
+ 1649.1s tap tab feed
+ 1650.7s tap tab profile
+ 1650.9s app_errors reported by the app: 17

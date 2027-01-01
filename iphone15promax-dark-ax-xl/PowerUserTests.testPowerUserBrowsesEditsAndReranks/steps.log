@@ -1,0 +1,55 @@
+ 3847.9s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15promax-dark-ax-xl
+ 3860.0s launch scenario=power args=-LoreFakeServer power -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3867.7s probe feed: 108 elements, snapshot 1.1 s
+ 3868.3s screenshot 01-feed
+ 3879.7s tap React with a supernova on the top night
+ 3882.2s tap Supernova
+ 3903.0s scrolled the feed
+ 3903.3s probe feed-scrolled: 142 elements, snapshot 0.3 s
+ 3903.8s screenshot 02-feed-scrolled
+ 3907.3s tap tab profile
+ 3913.9s probe profile: 196 elements, snapshot 0.2 s
+ 3914.3s screenshot 03-profile
+ 3931.7s tap Profile's Nights tab
+ 3965.6s probe nights-list: 213 elements, snapshot 0.3 s
+ 3966.7s screenshot 04-nights-list
+ 3967.8s probe nights-list size: 213 elements, snapshot 1.1 s
+ 3994.3s slow: 18.2 s found Button (First Match)
+ 4011.6s tap Profile's Nights tab
+ 4028.6s dragged from 196 to 846: it was at -1476, and 176 to 856 shows
+ 4087.8s dragged from 196 to 846: it was at -874, and 176 to 856 shows
+ 4151.9s dragged from 196 to 846: it was at -234, and 176 to 856 shows
+ 4179.6s revealed "#1 all time, Dec 2026: Best night of the year" Button after 3 swipes
+ 4179.6s slow: 163.6 s scrolling to "#1 all time, Dec 2026: Best night of the year" Button
+ 4195.1s tap Best night of the year on the Nights tab
+ 4266.1s slow: 71.1 s found the night page's •••
+ 4280.1s tap •••
+ 4290.6s tap Edit night on Best night of the year
+ 4298.3s slow: 7.7 s found field "night.name"
+ 4308.3s tap field Type a name
+ 4320.7s type "Best night, edited"
+ 4348.6s revealed "Re-rank night" Button after 1 swipes
+ 4348.6s slow: 15.2 s scrolling to "Re-rank night" Button
+ 4350.1s tap Re-rank night
+ 4352.3s probe rerank: 31 elements, snapshot 0.9 s
+ 4352.9s screenshot 05-rerank
+ 4358.9s tap gut take rank.bucket.loved
+ 4364.7s tap compare rank.compare.new
+ 4370.5s tap compare rank.compare.new
+ 4375.9s tap compare rank.compare.new
+ 4382.5s tap compare rank.compare.new
+ 4388.3s tap compare rank.compare.new
+ 4389.1s ranking done after 6 answers
+ 4393.7s tap Save changes
+ 4396.3s probe nights-after-edit: 111 elements, snapshot 0.4 s
+ 4397.0s screenshot 06-nights-after-edit
+ 4397.1s app_errors reported by the app: 32
+ 4397.1s hangs: 2027-01-01T10:26:11.961Z main thread blocked 15.3 s
+2027-01-01T10:26:31.160Z main thread blocked 6.2 s
+2027-01-01T10:27:03.571Z main thread blocked 13.4 s
+2027-01-01T10:27:22.255Z main thread blocked 8.9 s
+2027-01-01T10:28:03.033Z main thread blocked 14.5 s
+2027-01-01T10:28:19.120Z main thread blocked 8.7 s
+2027-01-01T10:29:50.493Z main thread blocked 18.2 s
+2027-01-01T10:30:11.469Z main thread blocked 45.9 s
+

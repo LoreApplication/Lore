@@ -1,0 +1,57 @@
+ 3399.8s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=se3-dark-ax-xl
+ 3410.7s launch scenario=power args=-LoreFakeServer power -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3417.6s probe feed: 108 elements, snapshot 0.6 s
+ 3418.1s screenshot 01-feed
+ 3429.6s tap React with a supernova on the top night
+ 3438.3s dragged from 80 to 433: it was at 63, and 60 to 774 shows
+ 3442.1s dragged from 80 to 433: it was at 63, and 60 to 774 shows
+ 3445.7s dragged from 80 to 433: it was at 63, and 60 to 774 shows
+ 3449.3s dragged from 80 to 433: it was at 63, and 60 to 774 shows
+ 3452.9s dragged from 80 to 433: it was at 63, and 60 to 774 shows
+ 3456.7s dragged from 80 to 433: it was at 63, and 60 to 774 shows
+ 3460.5s dragged from 80 to 433: it was at 63, and 60 to 774 shows
+ 3464.1s dragged from 80 to 433: it was at 63, and 60 to 774 shows
+ 3468.0s dragged from 80 to 433: it was at 63, and 60 to 774 shows
+ 3471.6s dragged from 80 to 433: it was at 63, and 60 to 774 shows
+ 3475.6s dragged from 80 to 433: it was at 63, and 60 to 774 shows
+ 3479.2s dragged from 80 to 433: it was at 63, and 60 to 774 shows
+ 3482.7s dragged from 80 to 433: it was at 63, and 60 to 774 shows
+ 3483.8s slow: 52.6 s scrolling to "Supernova" Button
+ 3484.8s tap Supernova
+ 3503.3s scrolled the feed
+ 3503.4s probe feed-scrolled: 136 elements, snapshot 0.1 s
+ 3503.6s screenshot 02-feed-scrolled
+ 3506.4s tap tab profile
+ 3511.7s probe profile: 89 elements, snapshot 0.1 s
+ 3512.1s screenshot 03-profile
+ 3523.0s tap Profile's Nights tab
+ 3544.2s probe nights-list: 213 elements, snapshot 0.9 s
+ 3544.7s screenshot 04-nights-list
+ 3545.6s probe nights-list size: 213 elements, snapshot 0.8 s
+ 3556.5s tap Profile's Nights tab
+ 3567.4s dragged from 196 to 764: it was at -1339, and 176 to 774 shows
+ 3573.6s dragged from 196 to 764: it was at -781, and 176 to 774 shows
+ 3583.6s dragged from 196 to 764: it was at -224, and 176 to 774 shows
+ 3591.1s revealed "#1 all time, Dec 2026: Best night of the year" Button after 3 swipes
+ 3591.1s slow: 32.9 s scrolling to "#1 all time, Dec 2026: Best night of the year" Button
+ 3595.6s tap Best night of the year on the Nights tab
+ 3605.3s tap •••
+ 3619.5s tap Edit night on Best night of the year
+ 3629.6s tap field Type a name
+ 3636.5s type "Best night, edited"
+ 3653.5s revealed "Re-rank night" Button after 1 swipes
+ 3653.5s slow: 8.6 s scrolling to "Re-rank night" Button
+ 3654.8s tap Re-rank night
+ 3656.5s probe rerank: 31 elements, snapshot 0.3 s
+ 3656.9s screenshot 05-rerank
+ 3662.3s tap gut take rank.bucket.loved
+ 3667.7s tap compare rank.compare.new
+ 3673.0s tap compare rank.compare.new
+ 3679.5s tap compare rank.compare.new
+ 3685.2s tap compare rank.compare.new
+ 3690.3s tap compare rank.compare.new
+ 3690.9s ranking done after 6 answers
+ 3695.0s tap Save changes
+ 3697.2s probe nights-after-edit: 111 elements, snapshot 0.2 s
+ 3697.9s screenshot 06-nights-after-edit
+ 3698.1s app_errors reported by the app: 29

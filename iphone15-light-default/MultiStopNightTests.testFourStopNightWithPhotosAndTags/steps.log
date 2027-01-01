@@ -1,0 +1,171 @@
+ 1777.3s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=iphone15-light-default
+ 1789.2s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+ 1797.7s tap Add a night
+ 1806.8s tap Add a place
+ 1813.6s tap field Search a place
+ 1817.0s type "Ramen House"
+ 1824.2s tap add stop Ramen House
+ 1834.2s tap Add a place
+ 1839.2s tap field Search a place
+ 1842.1s type "Corner Bar"
+ 1850.4s tap add stop Corner Bar
+ 1861.8s tap Add a place
+ 1868.4s tap field Search a place
+ 1871.1s type "Jazz Cellar"
+ 1876.7s tap add stop Jazz Cellar
+ 1887.1s tap Add a place
+ 1891.4s tap field Search a place
+ 1894.7s type "Bagel Place"
+ 1899.8s tap add stop Bagel Place
+ 1901.2s probe four-stops: 57 elements, snapshot 0.2 s
+ 1901.6s screenshot 01-four-stops
+ 1905.9s tap stop 1
+ 1909.9s tap photos for stop 1
+ 1929.6s picked photo 1
+ 1933.9s picked photo 2
+ 1935.4s probe photo-picker: 108 elements, snapshot 1.0 s
+ 1935.8s screenshot 02-photo-picker
+ 1942.6s tap picker Done
+ 1949.4s tap Done on the stop's sheet
+ 1955.6s tap stop 2
+ 1959.8s tap photos for stop 2
+ 1971.5s picked photo 1
+ 1972.9s probe photo-picker: 108 elements, snapshot 0.9 s
+ 1973.3s screenshot 03-photo-picker
+ 1979.6s tap picker Done
+ 1986.2s tap Done on the stop's sheet
+ 1992.0s tap Next
+ 1995.9s tap Next
+ 2000.0s tap field Name the night
+ 2002.0s type "Four stop Friday"
+ 2004.6s probe photos-added: 47 elements, snapshot 0.1 s
+ 2004.9s screenshot 04-photos-added
+ 2011.9s tap Back
+ 2017.5s tap Find
+ 2026.1s tap field Search people
+ 2028.5s type "maya"
+ 2033.4s tap add Maya Chen (on Lore)
+ 2042.0s dragged from 500 to 140: it was at 656, and 60 to 533 shows
+ 2046.3s dragged from 500 to 140: it was at 656, and 60 to 533 shows
+ 2050.5s dragged from 500 to 140: it was at 656, and 60 to 533 shows
+ 2054.5s dragged from 500 to 140: it was at 656, and 60 to 533 shows
+ 2058.6s dragged from 500 to 140: it was at 656, and 60 to 533 shows
+ 2062.1s slow: 24.0 s scrolling to "Search friends or type a name" TextField
+ 2063.2s tap field Search people
+ 2065.2s type "Grandma Rose"
+ 2071.4s tap add Grandma Rose (not on Lore)
+ 2074.6s probe who-was-there: 70 elements, snapshot 0.2 s
+ 2074.9s screenshot 05-who-was-there
+ 2078.0s tap Save
+ 2078.3s probe one-page: 70 elements, snapshot 0.3 s
+ 2078.7s screenshot 06-one-page
+ 2087.0s tap Next
+ 2094.1s tap Rank it
+ 2102.0s tap gut take rank.bucket.loved
+ 2107.2s tap gut take rank.bucket.loved
+ 2112.2s tap gut take rank.bucket.loved
+ 2117.9s tap gut take rank.bucket.fine
+ 2123.3s tap compare rank.compare.new
+ 2128.4s tap compare rank.compare.new
+ 2134.2s tap compare rank.compare.new
+ 2140.5s tap compare rank.compare.new
+ 2146.0s tap compare rank.compare.new
+ 2151.0s tap compare rank.compare.new
+ 2157.1s tap compare rank.compare.new
+ 2164.4s tap compare rank.compare.new
+ 2171.5s tap compare rank.compare.new
+ 2171.9s ranking done after 13 answers
+ 2173.3s reveal: #1 your best night yet, Great night, Just ahead of Best night of the year
+ 2173.6s probe reveal: 70 elements, snapshot 0.1 s
+ 2173.9s screenshot 07-reveal
+ 2178.8s tap Done on the page after ranking
+ 2182.2s tap Done on the new tier's page
+ 2196.9s tap Profile's Nights tab
+ 2210.9s tap Four stop Friday on Profile's Nights
+ 2212.0s screen (the night's page):
+  2 id= "Lore" @0,0
+  9 id= "Cover photo" @16,130
+  1 id= "Vertical scroll bar, 3 pages" @353,130
+  1 id= "Vertical scroll bar, 3 pages" @353,130
+  48 id= "Thu, Dec 31 · 4 stops · your #1 of 9" @24,432
+  48 id= "Four stop Friday" @24,453
+  48 id= "Sky over Bagel Place at 11:30 PM: no moon yet, Jupiter." @24,492
+  9 id= "You, Maya and Grandma Rose" @24,510
+  48 id= "A" @30,521
+  48 id= "M" @55,521
+  48 id= "G" @86,524
+  48 id= "You, Maya and Grandma Rose" @24,510
+  9 id=night.audience "Your followers and Maya can see this." @24,586
+  9 id= "Your followers and Maya can see this.  Change" @24,586
+  43 id=eye "Show" @25,602
+  48 id= "Your followers and Maya can see this.  Change" @24,586
+  9 id=night.addPeople "Anyone else? Add people" @16,646
+  9 id= "Anyone else?, Add people" @16,646
+  43 id=plus "Add" @25,663
+  48 id= "Anyone else?" @58,657
+  48 id= "Add people" @320,660
+  9 id=night.replay "Replay the night" @342,702
+  48 id= "The route" @24,901
+  48 id= "4 stops" @323,901
+  9 id= "Ramen House, 7 PM · Restaurant · East Village, NY" @16,929
+  9 id= "Ramen House, 7 PM · Restaurant · East Village, NY" @16,929
+  48 id= "1" @98,950
+  48 id= "Ramen House" @128,949
+  48 id= "7 PM · Restaurant · East Village, NY" @98,976
+  9 id= "Corner Bar, 8:30 PM · Bar · Lower East Side, NY" @16,1023
+  9 id= "Corner Bar, 8:30 PM · Bar · Lower East Side, NY" @16,1023
+  48 id= "2" @98,1044
+  48 id= "Corner Bar" @128,1043
+  48 id= "8:30 PM · Bar · Lower East Side, NY" @98,1070
+  9 id= "Jazz Cellar, 10 PM · Live music · West Village, NY" @16,1117
+  9 id= "Jazz Cellar, 10 PM · Live music · West Village, NY" @16,1117
+  48 id= "3" @28,1128
+  48 id= "Jazz Cellar" @58,1127
+  48 id= "10 PM · Live music · West Village, NY" @28,1154
+  9 id= "Bagel Place, 11:30 PM · Cafe · Williamsburg, NY" @16,1191
+  9 id= "Bagel Place, 11:30 PM · Cafe · Williamsburg, NY" @16,1191
+  48 id= "4" @28,1203
+  48 id= "Bagel Place" @58,1202
+  48 id= "11:30 PM · Cafe · Williamsburg, NY" @28,1228
+  9 id=route.addStop "Add a stop" @24,1271
+  43 id=plus "Add" @26,1287
+  48 id= "Add a stop" @24,1271
+  48 id= "the details" @34,1345
+  1 id= "When, Thu, Dec 31" @34,1373
+  48 id= "when?" @34,1373
+  48 id= "Thu, Dec 31" @34,1391
+  1 id= "Where, East Village, NY" @208,1373
+  48 id= "where?" @208,1373
+  48 id= "East Village, NY" @208,1391
+  1 id= "First stop, Ramen House" @34,1423
+  48 id= "first stop?" @34,1423
+  48 id= "Ramen House" @34,1442
+  1 id= "Last stop, Bagel Place" @208,1423
+  48 id= "last stop?" @208,1423
+  48 id= "Bagel Place" @208,1442
+  1 id= "How many stops, 4" @34,1473
+  48 id= "how many stops?" @34,1473
+  48 id= "4" @34,1492
+  1 id= "Out at, 7 PM" @208,1473
+  48 id= "out at?" @208,1473
+  48 id= "7 PM" @208,1492
+  1 id= "Wrapped at, 11:30 PM" @34,1524
+  48 id= "wrapped at?" @34,1524
+  48 id= "11:30 PM" @34,1542
+  48 id= "Photos" @24,1619
+  9 id= "Add yours" @297,1604
+  48 id= "Comments" @24,2108
+  9 id= "Add a comment" @24,2133
+  1 id= "Vertical scroll bar, 3 pages" @369,100
+  1 id= "Vertical scroll bar, 3 pages" @369,100
+  9 id=chevron.left "Close" @16,68
+  9 id=square.and.arrow.up "Share this night" @288,68
+  9 id= "More" @342,68
+  43 id=ellipsis "More" @342,68
+  48 id= "Four stop Friday" @131,79
+ 2227.1s slow: 13.1 s found Maya's tag on the night
+ 2228.5s probe night-with-tags: 116 elements, snapshot 0.2 s
+ 2228.9s screenshot 08-night-with-tags
+ 2229.0s app_errors reported by the app: 29
+ 2229.0s hangs: 2027-01-01T07:01:50.549Z main thread blocked 10.6 s
+

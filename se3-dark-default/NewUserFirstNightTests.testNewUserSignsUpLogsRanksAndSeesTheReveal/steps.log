@@ -1,0 +1,67 @@
+ 2536.2s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=se3-dark-default
+ 2561.6s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+ 2573.5s slow: 7.4 s found Sign up as the first screen
+ 2594.8s tap field 
+ 2600.4s type "Casey"
+ 2603.0s probe sign-up-name: 97 elements, snapshot 0.2 s
+ 2603.3s screenshot 01-sign-up-name
+ 2616.4s tap Use email instead
+ 2623.3s tap field you@email.com
+ 2625.6s type "casey@fake.lore"
+ 2634.6s tap field Password
+ 2636.8s type "lorefake1"
+ 2637.0s probe sign-up-filled: 87 elements, snapshot 0.1 s
+ 2637.3s screenshot 02-sign-up-filled
+ 2644.5s slow: 7.3 s found Button (First Match)
+ 2645.1s tap Sign up
+ 2646.7s tap I'm 18 or older
+ 2649.8s probe onboarding: 19 elements, snapshot 0.1 s
+ 2650.1s screenshot 03-onboarding
+ 2656.2s tap a first-run step
+ 2670.5s tap a first-run step
+ 2685.0s tap a first-run step
+ 2692.7s tap Feed
+ 2697.4s tap +
+ 2716.8s slow: 19.4 s found the page to add a night
+ 2740.4s slow: 23.6 s found a first night can be any night
+ 2760.2s tap Add a place
+ 2773.7s tap field Search a place
+ 2777.8s type "Taco Spot"
+ 2784.8s tap add stop Taco Spot
+ 2792.6s tap Next
+ 2796.3s tap Next
+ 2801.5s slow: 5.0 s found field "night.name"
+ 2804.5s tap field Name the night
+ 2806.5s type "First night out"
+ 2816.2s tap Back
+ 2819.8s tap Back
+ 2823.6s tap Add a place
+ 2827.6s tap field Search a place
+ 2829.7s type "Corner Bar"
+ 2834.4s tap add stop Corner Bar
+ 2835.6s probe first-night-filled: 48 elements, snapshot 0.1 s
+ 2835.9s screenshot 04-first-night-filled
+ 2842.3s tap Next
+ 2846.8s tap Find
+ 2851.7s tap field Search people
+ 2853.4s type "maya"
+ 2859.0s probe who-was-there-search: 101 elements, snapshot 0.1 s
+ 2859.2s screenshot 05-who-was-there-search
+ 2861.3s tap Clear search
+ 2863.6s tap Cancel the search
+ 2867.4s tap Next
+ 2873.0s tap Rank it
+ 2878.5s tap gut take rank.bucket.loved
+ 2884.1s tap gut take rank.bucket.loved
+ 2884.4s ranking done after 2 answers
+ 2885.7s reveal: Your first night, Great night, It's in your lore now
+ 2886.0s probe reveal: 44 elements, snapshot 0.1 s
+ 2886.2s screenshot 06-reveal
+ 2892.0s tap Done on the page after ranking
+ 2902.0s probe nights-after-first-night: 152 elements, snapshot 0.2 s
+ 2902.4s screenshot 07-nights-after-first-night
+ 2902.5s app_errors reported by the app: 19
+ 2902.5s hangs: 2027-01-01T14:28:36.680Z main thread blocked 11.4 s
+2027-01-01T14:28:50.764Z main thread blocked 13.7 s
+2027-01-01T14:29:06.415Z main thread blocked 6.1 s
+

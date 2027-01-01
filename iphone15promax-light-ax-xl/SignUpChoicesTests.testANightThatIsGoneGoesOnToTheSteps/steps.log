@@ -1,0 +1,24 @@
+ 3882.2s start SignUpChoicesTests.testANightThatIsGoneGoesOnToTheSteps cell=iphone15promax-light-ax-xl
+ 3890.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 3913.2s tap field 
+ 3915.9s type "Riley"
+ 3921.4s dragged from 580 to 196: it was at 715, and 60 to 605 shows
+ 3922.8s revealed "firstRun.email" Button after 1 swipes
+ 3923.6s tap Use email instead
+ 3926.6s tap field you@email.com
+ 3928.3s type "riley@fake.lore"
+ 3933.7s dragged from 580 to 260: it was at 652, and 60 to 605 shows
+ 3935.1s revealed "Password" SecureTextField after 1 swipes
+ 3935.8s tap field Password
+ 3937.3s type "lorefake1"
+ 3938.9s tap Sign up
+ 3940.5s tap I'm 18 or older
+ 3943.6s probe night-gone: 62 elements, snapshot 0.1 s
+ 3943.9s screenshot 01-night-gone
+ 3947.3s probe steps-after-a-gone-night: 19 elements, snapshot 0.1 s
+ 3947.7s screenshot 02-steps-after-a-gone-night
+ 3953.8s tap a first-run step
+ 3956.4s system alert "“Lore” would like full access to your Photo Library.": tapped Allow Full Access
+ 3962.7s tap a first-run step
+ 3970.3s tap a first-run step
+ 3975.4s app_errors reported by the app: 15

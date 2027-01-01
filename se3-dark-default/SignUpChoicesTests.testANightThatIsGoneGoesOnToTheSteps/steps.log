@@ -1,0 +1,20 @@
+ 3993.8s start SignUpChoicesTests.testANightThatIsGoneGoesOnToTheSteps cell=se3-dark-default
+ 3998.3s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+ 4015.8s tap field 
+ 4018.2s type "Riley"
+ 4021.3s tap Use email instead
+ 4024.3s tap field you@email.com
+ 4025.9s type "riley@fake.lore"
+ 4029.1s tap field Password
+ 4030.7s type "lorefake1"
+ 4032.3s tap Sign up
+ 4035.3s tap I'm 18 or older
+ 4036.5s probe night-gone: 62 elements, snapshot 0.1 s
+ 4036.7s screenshot 01-night-gone
+ 4039.9s probe steps-after-a-gone-night: 19 elements, snapshot 0.1 s
+ 4040.2s screenshot 02-steps-after-a-gone-night
+ 4046.1s tap a first-run step
+ 4048.2s system alert "“Lore” would like full access to your Photo Library.": tapped Allow Full Access
+ 4054.4s tap a first-run step
+ 4061.6s tap a first-run step
+ 4066.5s app_errors reported by the app: 15

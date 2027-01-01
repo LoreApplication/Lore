@@ -1,0 +1,187 @@
+  312.9s start BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve cell=iphone15promax-dark-ax-xl
+  334.0s launch scenario=empty args=-LoreFakeServer empty -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreNewYearsNow 2028-01-01T11:00:00
+  340.0s probe opens-on-the-night: 38 elements, snapshot 0.3 s
+  340.4s screenshot 01-opens-on-the-night
+  346.8s tap Add a place
+  353.1s tap field Search a place
+  355.8s type "Ramen House"
+  362.3s tap add stop Ramen House
+  370.2s tap Add a place
+  376.9s tap field Search a place
+  379.1s type "Corner Bar"
+  384.4s tap add stop Corner Bar
+  395.6s revealed "log.addAStop" Button after 1 swipes
+  397.3s tap Add a place
+  403.3s tap field Search a place
+  405.2s type "Jazz Cellar"
+  410.2s tap add stop Jazz Cellar
+  419.7s tap Add a place
+  425.0s tap field Search a place
+  427.5s type "Wine Bar"
+  433.3s tap add stop Wine Bar
+  446.4s revealed "log.addAStop" Button after 1 swipes
+  447.9s tap Add a place
+  452.3s tap field Search a place
+  454.8s type "Rooftop party"
+  460.7s tap add stop Rooftop party
+  463.8s probe five-stops: 64 elements, snapshot 0.1 s
+  464.2s screenshot 02-five-stops
+  473.3s revealed "log.next" Button after 1 swipes
+  477.0s tap Next
+  490.7s tap Find
+  498.8s tap field Search people
+  501.8s type "maya"
+  509.2s tap add Maya Chen (on Lore)
+  519.3s dragged from 580 to 70: it was at 907, and 60 to 605 shows
+  521.5s revealed "Search or add" TextField after 1 swipes
+  521.5s slow: 6.5 s scrolling to "Search or add" TextField
+  522.3s tap field Search people
+  524.4s type "leo"
+  529.5s tap add Leo Park (on Lore)
+  538.0s dragged from 580 to 70: it was at 907, and 60 to 605 shows
+  540.1s revealed "Search or add" TextField after 1 swipes
+  540.1s slow: 6.1 s scrolling to "Search or add" TextField
+  540.9s tap field Search people
+  543.1s type "Sam Okafor"
+  548.5s tap add Sam Okafor (not on Lore)
+  556.5s dragged from 580 to 70: it was at 1051, and 60 to 605 shows
+  558.1s revealed "Search or add" TextField after 1 swipes
+  558.1s slow: 5.2 s scrolling to "Search or add" TextField
+  558.6s tap field Search people
+  560.6s type "Jess Lin"
+  565.0s tap add Jess Lin (not on Lore)
+  573.4s dragged from 580 to 70: it was at 1051, and 60 to 605 shows
+  575.1s revealed "Search or add" TextField after 1 swipes
+  575.1s slow: 5.5 s scrolling to "Search or add" TextField
+  575.9s tap field Search people
+  578.2s type "Theo Marsh"
+  583.0s tap add Theo Marsh (not on Lore)
+  592.1s dragged from 580 to 70: it was at 1196, and 60 to 605 shows
+  596.4s dragged from 580 to 216: it was at 696, and 60 to 605 shows
+  598.2s revealed "Search or add" TextField after 2 swipes
+  598.2s slow: 10.5 s scrolling to "Search or add" TextField
+  599.0s tap field Search people
+  601.1s type "Nia Cole"
+  607.1s tap add Nia Cole (not on Lore)
+  610.3s probe six-friends: 80 elements, snapshot 0.1 s
+  610.7s screenshot 03-six-friends
+  617.4s revealed "Save" Button after 1 swipes
+  617.4s slow: 5.2 s scrolling to "Save" Button
+  619.1s tap Save
+  625.9s tap Next
+  630.3s tap field Name the night
+  632.3s type "New Year's Eve"
+  643.4s tap Rank it
+  650.1s tap gut take rank.bucket.loved
+  654.7s tap gut take rank.bucket.loved
+  658.8s tap gut take rank.bucket.loved
+  662.9s tap gut take rank.bucket.fine
+  667.1s tap gut take rank.bucket.loved
+  673.3s tap compare rank.compare.new
+  673.6s ranking done after 6 answers
+  675.2s reveal: Your first night, Great night, It's in your lore now
+  675.5s probe reveal: 65 elements, snapshot 0.1 s
+  675.8s screenshot 04-reveal
+  678.9s tap Send the night
+  680.4s probe send-the-night: 65 elements, snapshot 0.1 s
+  680.8s screenshot 05-send-the-night
+  709.7s FAIL: Timed out after 20 s waiting for Button (First Match)
+  709.8s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "New Year's Eve, Dec 31, 2027, with Maya Chen, Leo Park, Sam Okafor, Jess Lin, Theo Marsh and Nia Cole, 5 stops" @22,178
+  48 id= "saved · fri, dec 31 · with maya chen, leo park, sam okafor, jess lin, theo marsh and nia cole" @22,178
+  48 id= "New Year's Eve" @22,320
+  48 id=reveal.rank "Your first night, Great night, It's in your lore now" @22,523
+  48 id= "Your first night" @22,523
+  48 id= "Great night" @22,576
+  48 id= "It's in your lore now" @22,628
+  9 id=reveal.who "Send the night to Sam, Jess, Theo and Nia, Aren’t on Lore yet" @22,681
+  48 id= "Send the night to Sam, Jess, Theo and Nia" @38,693
+  48 id= "Aren’t on Lore yet" @38,821
+  43 id=chevron.right "Forward" @394,788
+  48 id= "#1, Corner Bar, in your bars" @22,912
+  48 id= "#1" @22,912
+  48 id= "Corner Bar" @22,997
+  48 id= "in your bars" @22,1043
+  48 id= "#1, Jazz Cellar, first in your activities" @22,1080
+  48 id= "#1" @22,1080
+  48 id= "Jazz Cellar" @22,1165
+  48 id= "first in your activities" @22,1211
+  48 id= "#1, Rooftop party, in your restaurants" @22,1248
+  48 id= "#1" @22,1248
+  48 id= "Rooftop party" @22,1333
+  48 id= "in your restaurants" @22,1379
+  48 id= "#2, Ramen House, in your restaurants" @22,1416
+  48 id= "#2" @22,1416
+  48 id= "Ramen House" @22,1501
+  48 id= "in your restaurants" @22,1547
+  48 id= "#2, Wine Bar, in your bars" @22,1584
+  48 id= "#2" @22,1584
+  48 id= "Wine Bar" @22,1669
+  48 id= "in your bars" @22,1715
+  9 id=hof.ask "Hall of Fame?" @22,1770
+  9 id= "Hall of Fame?, The year's best nights, on your profile., Yes" @22,1770
+  48 id= "Hall of Fame?" @36,1856
+  48 id= "The year's best nights, on your profile." @36,1916
+  48 id= "Yes" @52,2048
+  48 id= "Your next night gets ranked against this one." @22,2118
+  9 id=reveal.share "Share this night" @16,2270
+  9 id=reveal.done "Done" @16,2328
+  1 id= "Vertical scroll bar, 4 pages" @407,100
+  1 id= "Vertical scroll bar, 4 pages" @407,100
+  48 id= "Want to know when Maya or Leo tags you?, You'd hear when someone tags or follows you. What they add here is in Activity." @30,686
+  48 id= "Want to know when Maya or Leo tags you?" @30,686
+  48 id= "You'd hear when someone tags or follows you. What they add here is in Activity." @30,770
+  9 id=nudge.button "Continue" @30,875
+  9 id=nudge.close "Not now" @380,673
+  711.3s screenshot failure
+  711.4s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "New Year's Eve, Dec 31, 2027, with Maya Chen, Leo Park, Sam Okafor, Jess Lin, Theo Marsh and Nia Cole, 5 stops" @22,178
+  48 id= "saved · fri, dec 31 · with maya chen, leo park, sam okafor, jess lin, theo marsh and nia cole" @22,178
+  48 id= "New Year's Eve" @22,320
+  48 id=reveal.rank "Your first night, Great night, It's in your lore now" @22,523
+  48 id= "Your first night" @22,523
+  48 id= "Great night" @22,576
+  48 id= "It's in your lore now" @22,628
+  9 id=reveal.who "Send the night to Sam, Jess, Theo and Nia, Aren’t on Lore yet" @22,681
+  48 id= "Send the night to Sam, Jess, Theo and Nia" @38,693
+  48 id= "Aren’t on Lore yet" @38,821
+  43 id=chevron.right "Forward" @394,788
+  48 id= "#1, Corner Bar, in your bars" @22,912
+  48 id= "#1" @22,912
+  48 id= "Corner Bar" @22,997
+  48 id= "in your bars" @22,1043
+  48 id= "#1, Jazz Cellar, first in your activities" @22,1080
+  48 id= "#1" @22,1080
+  48 id= "Jazz Cellar" @22,1165
+  48 id= "first in your activities" @22,1211
+  48 id= "#1, Rooftop party, in your restaurants" @22,1248
+  48 id= "#1" @22,1248
+  48 id= "Rooftop party" @22,1333
+  48 id= "in your restaurants" @22,1379
+  48 id= "#2, Ramen House, in your restaurants" @22,1416
+  48 id= "#2" @22,1416
+  48 id= "Ramen House" @22,1501
+  48 id= "in your restaurants" @22,1547
+  48 id= "#2, Wine Bar, in your bars" @22,1584
+  48 id= "#2" @22,1584
+  48 id= "Wine Bar" @22,1669
+  48 id= "in your bars" @22,1715
+  9 id=hof.ask "Hall of Fame?" @22,1770
+  9 id= "Hall of Fame?, The year's best nights, on your profile., Yes" @22,1770
+  48 id= "Hall of Fame?" @36,1856
+  48 id= "The year's best nights, on your profile." @36,1916
+  48 id= "Yes" @52,2048
+  48 id= "Your next night gets ranked against this one." @22,2118
+  9 id=reveal.share "Share this night" @16,2270
+  9 id=reveal.done "Done" @16,2328
+  1 id= "Vertical scroll bar, 4 pages" @407,100
+  1 id= "Vertical scroll bar, 4 pages" @407,100
+  48 id= "Want to know when Maya or Leo tags you?, You'd hear when someone tags or follows you. What they add here is in Activity." @30,686
+  48 id= "Want to know when Maya or Leo tags you?" @30,686
+  48 id= "You'd hear when someone tags or follows you. What they add here is in Activity." @30,770
+  9 id=nudge.button "Continue" @30,875
+  9 id=nudge.close "Not now" @380,673
+  711.4s FAILED
+  711.4s app_errors reported by the app: 18

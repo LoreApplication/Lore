@@ -1,0 +1,106 @@
+  265.1s start BuildsNewYearsEveTests.testTheFirstNightIsNewYearsEve cell=iphone15promax-dark-default
+  291.8s launch scenario=empty args=-LoreFakeServer empty -settings.appearance dark -LoreNewYearsNow 2028-01-01T11:00:00
+  299.0s probe opens-on-the-night: 42 elements, snapshot 0.7 s
+  299.5s screenshot 01-opens-on-the-night
+  309.8s tap Add a place
+  318.7s tap field Search a place
+  322.2s type "Ramen House"
+  328.4s tap add stop Ramen House
+  336.8s tap Add a place
+  342.2s tap field Search a place
+  344.9s type "Corner Bar"
+  351.6s tap add stop Corner Bar
+  361.0s tap Add a place
+  366.1s tap field Search a place
+  368.5s type "Jazz Cellar"
+  373.6s tap add stop Jazz Cellar
+  383.0s tap Add a place
+  388.7s tap field Search a place
+  390.9s type "Wine Bar"
+  396.1s tap add stop Wine Bar
+  405.8s tap Add a place
+  410.1s tap field Search a place
+  412.4s type "Rooftop party"
+  418.1s tap add stop Rooftop party
+  421.7s probe five-stops: 66 elements, snapshot 0.1 s
+  422.0s screenshot 02-five-stops
+  431.4s tap Next
+  437.5s tap Find
+  445.1s tap field Search people
+  447.8s type "maya"
+  456.0s tap add Maya Chen (on Lore)
+  464.2s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  467.5s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  471.6s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  475.9s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  481.9s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  485.8s slow: 24.9 s scrolling to "Search friends or type a name" TextField
+  487.1s tap field Search people
+  489.2s type "leo"
+  497.5s tap add Leo Park (on Lore)
+  507.3s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  512.0s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  516.9s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  522.4s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  526.9s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  530.2s slow: 27.3 s scrolling to "Search friends or type a name" TextField
+  531.4s tap field Search people
+  533.4s type "Sam Okafor"
+  540.3s tap add Sam Okafor (not on Lore)
+  548.3s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  552.2s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  556.6s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  560.8s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  565.1s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  568.3s slow: 23.4 s scrolling to "Search friends or type a name" TextField
+  569.5s tap field Search people
+  571.5s type "Jess Lin"
+  577.5s tap add Jess Lin (not on Lore)
+  586.6s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  591.1s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  595.2s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  599.1s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  603.4s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  606.8s slow: 23.9 s scrolling to "Search friends or type a name" TextField
+  607.8s tap field Search people
+  609.6s type "Theo Marsh"
+  614.6s tap add Theo Marsh (not on Lore)
+  623.5s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  626.7s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  629.9s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  633.5s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  637.3s dragged from 560 to 310: it was at 582, and 60 to 605 shows
+  640.3s slow: 20.9 s scrolling to "Search friends or type a name" TextField
+  641.4s tap field Search people
+  643.6s type "Nia Cole"
+  651.8s tap add Nia Cole (not on Lore)
+  655.6s probe six-friends: 80 elements, snapshot 0.2 s
+  656.3s screenshot 03-six-friends
+  659.4s tap Save
+  667.4s tap Next
+  673.2s tap field Name the night
+  675.4s type "New Year's Eve"
+  688.0s tap Rank it
+  694.3s tap gut take rank.bucket.loved
+  698.5s tap gut take rank.bucket.loved
+  703.2s tap gut take rank.bucket.loved
+  707.8s tap gut take rank.bucket.fine
+  712.1s tap gut take rank.bucket.loved
+  718.2s tap compare rank.compare.new
+  718.8s ranking done after 6 answers
+  720.2s reveal: Your first night, Great night, It's in your lore now
+  720.6s probe reveal: 66 elements, snapshot 0.2 s
+  721.1s screenshot 04-reveal
+  724.5s tap Send the night
+  725.8s probe send-the-night: 49 elements, snapshot 0.1 s
+  726.2s screenshot 05-send-the-night
+  727.8s tap Skip the invite step
+  737.1s tap Done on the page after ranking
+  741.3s tap Done on the new tier's page
+  747.8s probe on-profile: 151 elements, snapshot 0.2 s
+  748.3s screenshot 06-on-profile
+  751.2s tap tab feed
+  757.0s left Lore and came back
+  767.5s probe feed-after: 204 elements, snapshot 0.2 s
+  768.0s screenshot 07-feed-after
+  768.1s app_errors reported by the app: 33

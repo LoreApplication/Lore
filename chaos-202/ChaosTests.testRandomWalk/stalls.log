@@ -1,0 +1,2 @@
+STALL at step 9 (recovered): UI answered in 9.8 s, then 0.4 s; watchdog: ; after: tap "Hide from my profile" id=eye.slash
+STALL at step 15 (recovered): UI answered in 1.9 s, then 0.3 s; watchdog: 2027-01-01T05:27:23.777Z main thread blocked 10.1 s; after: tap "Quiet wine night, Leo, Tue, Corner Bar then Taco Spot then Rooftop Lounge" id=explore.card.0

@@ -1,0 +1,7 @@
+ 1812.0s start ListsPlaceJourneyTests.testImportFromMapsIsThereWithNothingSaved cell=iphone15promax-light-default
+ 1826.7s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+ 1835.6s tap tab lists
+ 1836.4s probe lists-import-row: 80 elements, snapshot 0.1 s
+ 1836.7s screenshot 01-lists-import-row
+ 1839.3s tap Import from Maps
+ 1840.7s app_errors reported by the app: 18

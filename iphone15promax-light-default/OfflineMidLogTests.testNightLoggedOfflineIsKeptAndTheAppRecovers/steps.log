@@ -1,0 +1,52 @@
+ 3110.3s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=iphone15promax-light-default
+ 3123.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+ 3135.6s tap Add a night
+ 3150.8s tap Add a place
+ 3156.1s tap field Search a place
+ 3159.8s type "Wine Bar"
+ 3167.9s tap add stop Wine Bar
+ 3174.4s tap Next
+ 3179.3s tap Next
+ 3183.5s tap field Name the night
+ 3185.7s type "Offline night"
+ 3188.8s network: OFFLINE
+ 3197.8s tap Back
+ 3202.3s tap Back
+ 3206.8s tap Add a place
+ 3213.2s tap field Search a place
+ 3216.1s type "Slice Shop"
+ 3224.8s tap add stop Slice Shop
+ 3226.1s probe logging-offline: 45 elements, snapshot 0.1 s
+ 3226.6s screenshot 01-logging-offline
+ 3232.5s tap Next
+ 3237.9s tap Next
+ 3244.9s tap Rank it
+ 3251.2s tap gut take rank.bucket.loved
+ 3256.7s tap gut take rank.bucket.loved
+ 3262.4s tap compare rank.compare.new
+ 3267.4s tap compare rank.compare.new
+ 3272.5s tap compare rank.compare.new
+ 3278.2s tap compare rank.compare.new
+ 3285.2s tap compare rank.compare.new
+ 3286.7s ranking done after 7 answers
+ 3289.1s reveal: #1 your best night yet, Great night, Just ahead of Best night of the year
+ 3294.8s tap Done on the page after ranking
+ 3316.5s probe offline-banner: 240 elements, snapshot 0.3 s
+ 3316.8s screenshot 02-offline-banner
+ 3316.8s network: online
+ 3318.8s tap dismiss the banner
+ 3320.9s tap tab feed
+ 3326.6s tap React with a supernova, back online
+ 3328.9s tap Supernova
+ 3333.4s probe back-online: 176 elements, snapshot 0.3 s
+ 3333.9s screenshot 03-back-online
+ 3335.9s tap tab profile
+ 3342.4s tap Profile's Nights tab
+ 3346.3s tap Offline night on the Nights tab
+ 3351.0s tap •••
+ 3357.2s tap Edit night on Offline night
+ 3373.7s offline night reached the server after reconnecting
+ 3374.0s probe offline-night-after-reconnect: 119 elements, snapshot 0.2 s
+ 3374.4s screenshot 04-offline-night-after-reconnect
+ 3378.2s tap Cancel
+ 3378.3s app_errors reported by the app: 25

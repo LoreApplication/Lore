@@ -1,0 +1,52 @@
+    0.7s start ChaosTests.testRandomWalk cell=chaos-202
+    0.7s chaos seed=202 minutes=10.0 scenario=private
+   31.6s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   56.8s 1: tap 9 "More options for @maya" id= @357,808
+   66.9s 2: swipe up
+   73.8s 3: tap 43 "Lock" id=lock @279,554
+   79.9s 4: back (Close/Cancel/Done)
+   85.9s 5: tap 9 "Nights" id= @156,279
+   94.1s 6: tap 9 "Options for your top night" id= @366,345
+  102.0s 7: swipe down (dismiss)
+  112.3s 8: tap 9 "Hide from my profile" id=eye.slash @263,354
+  131.4s STALL at step 9 (recovered): UI answered in 9.8 s, then 0.4 s; watchdog: ; after: tap "Hide from my profile" id=eye.slash
+  133.9s 9: tap 9 "Show your #1 night on your profile" id= @237,349
+  140.8s 10: tap 9 "Add" id= @338,55
+  149.3s 11: tap 9 "Explore" id=tab.explore @120,770
+  156.0s 12: swipe up
+  164.0s 13: tap 9 "Quiet wine night, Leo, Tue, Corner Bar then Taco Spot then Rooftop Lounge" id=explore.card.0 @152,237
+  182.9s 14: tap 9 "Quiet wine night, Leo, Tue, Corner Bar then Taco Spot then Rooftop Lounge" id=explore.card.0 @152,426
+  192.7s STALL at step 15 (recovered): UI answered in 1.9 s, then 0.3 s; watchdog: 2027-01-01T05:27:23.777Z main thread blocked 10.1 s; after: tap "Quiet wine night, Leo, Tue, Corner Bar then Taco Spot then Rooftop Lounge" id=explore.card.0
+  195.2s 15: swipe down
+  203.9s 16: tap 9 "Following" id= @324,323
+  211.4s 17: swipe up
+  220.0s 18: tap 9 "More options for @leo" id= @352,100
+  228.2s 19: tap 43 "person.badge.minus" id=person.badge.minus @185,109
+  235.3s 20: tap 9 "Sheet Grabber" id= @201,609
+  243.6s 21: tap 9 "Follow" id= @58,321
+  254.5s 22: swipe up
+  266.6s 23: tap 43 "More" id=ellipsis @352,100
+  279.1s 24: tap 9 "Report account" id=flag @269,148
+  288.4s 25: tap 9 "Cancel" id= @58,110
+  296.5s 26: swipe up
+  304.9s 27: tap 9 "Dec 23, 2026: Taco Tuesday" id= @200,3
+  312.7s 28: tap 9 "People" id= @59,487
+  321.1s 29: back (Done)
+  329.3s 30: tap 9 "East Village. Shows its nights." id= @211,233
+  336.7s 31: swipe up
+  343.8s 32: swipe down
+  352.0s 33: tap 9 "Midtown. Shows its nights." id= @281,202
+  360.4s 34: tap 9 "Ramen run, Maya, Dec 24, Comedy Cave then Bagel Place then Night Market" id= @166,763
+  370.9s 35: tap 9 "Search people, places, nights" id=explore.search @200,93
+  378.0s 36: swipe up
+  384.6s 37: swipe up
+  392.4s 38: tap 9 "Emoji" id= @42,840
+  401.1s 39: swipe down
+  528.5s 40: back (Close/Cancel/Done)
+  656.8s 41: swipe up
+  661.8s chaos finished: 41 steps, no crash, hang or blank screen
+  662.2s probe chaos-end: 425 elements, snapshot 0.4 s
+  663.9s screenshot 01-chaos-end
+  664.1s app_errors reported by the app: 33
+  664.1s hangs: 2027-01-01T05:27:23.777Z main thread blocked 10.1 s
+

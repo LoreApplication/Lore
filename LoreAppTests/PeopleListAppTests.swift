@@ -75,6 +75,38 @@ final class PeopleListAppTests: XCTestCase {
         XCTAssertEqual(model.sections.notOnLore.map(\.name), ["Leo"])
     }
 
+    /// One read failing while the circle answers took "Not on Lore yet" and its Invite buttons away.
+    func testOneFailedReadKeepsWhoIsntOnLore() async {
+        struct Dropped: Error {}
+        var works = true
+        let circle = CirclePayload(userId: me, members: [
+            CircleMember(userId: "0de00000-0000-4000-8000-0000000000a1", username: "ben", displayName: "Ben",
+                         nightsTogether: 12, weight: 6),
+        ], edges: [], privateCount: 0)
+        let model = OwnPeopleModel(userId: me, fetchOwn: { if works { return self.own }; throw Dropped() },
+                                   fetchCircle: { _ in circle }, fetchFollows: { [] }, hidden: { [] })
+        await model.load()
+        works = false
+        await model.load()
+        XCTAssertEqual(model.sections.notOnLore.map(\.name), ["Leo"])
+        XCTAssertEqual(model.sections.onLore.map(\.name), ["Ben", "Jake"])
+    }
+
+    /// The People tab's loader stood until the web's tiers had been read and saved, up to 110
+    /// seconds on dead Wi-Fi. Here they aren't done until your people show.
+    func testYourPeopleDontWaitForTheTiers() async {
+        let model = OwnPeopleModel(userId: me, fetchOwn: { self.own }, fetchCircle: { _ in nil }, fetchFollows: { [] })
+        /// `@unchecked`: only touched on the main actor.
+        final class Seen: @unchecked Sendable { var shownFirst = false }
+        let seen = Seen()
+        await model.load(beside: { @MainActor in
+            for _ in 0..<200 where !model.loaded { try? await Task.sleep(nanoseconds: 10_000_000) }
+            seen.shownFirst = model.loaded
+        })
+        XCTAssertTrue(seen.shownFirst)
+        XCTAssertTrue(model.loaded)
+    }
+
     func testFixtureNeverLoads() async {
         var calls = 0
         let model = OwnPeopleModel(userId: me, fixture: own,

@@ -150,4 +150,9 @@ public enum LaunchFlags {
     /// sheet that opens halfway with the night at its top. A comment shows as you send it, and one that
     /// doesn't send stays. Off would mean the plain list, as in 1.0.
     public static let commentBubbles = true
+
+    /// Who was at which place (Noah, Jan 1 2027): a tap on the faces at a place of your own night changes them.
+    /// Everyone is at every place until you say otherwise. Nothing on the server changes. Off would mean
+    /// "New group from here" in the people search, and no way to change it once the night is saved.
+    public static let peopleAtPlaces = true
 }

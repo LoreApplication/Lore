@@ -208,6 +208,14 @@ public struct OutboxNight: Codable, Identifiable {
         peopleAtStops = all.isEmpty ? nil : all
     }
 
+    /// Someone just added to the night is at every stop, so at the ones still waiting to be sent too.
+    public mutating func joinStopPeople(_ userIds: [String]) {
+        peopleAtStops = peopleAtStops?.map { p in
+            let here = Set(p.userIds.map { $0.lowercased() })
+            return OutboxStopPeople(stopId: p.stopId, userIds: p.userIds + userIds.filter { !here.contains($0.lowercased()) })
+        }
+    }
+
     /// These reached the server, or a newer write is on its way. A list changed since stays.
     public mutating func stopPeopleLanded(_ sent: [OutboxStopPeople]) {
         let left = (peopleAtStops ?? []).filter { !sent.contains($0) }

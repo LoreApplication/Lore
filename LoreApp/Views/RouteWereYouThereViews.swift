@@ -114,6 +114,8 @@ struct SharedRouteActions {
     /// Whether this row's stop is the one shown on the map, and a tap to show it there or not. Nil: it
     /// isn't on it.
     var onMap: (OverlapStop) -> (isOn: Bool, toggle: () -> Void)? = { _ in nil }
+    /// A tap on the faces at a stop of yours changes them. Nil: they can't be.
+    var onFaces: (OverlapStop) -> (() -> Void)? = { _ in nil }
 }
 
 /// Under a stop's name: "I was there", or Edit and Undo once it's yours (Undo until it's ranked or has

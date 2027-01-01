@@ -75,8 +75,9 @@ final class EditNightFacesTests: XCTestCase {
 
     private func spin(_ time: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(time)) }
 
+    /// Done as soon as it's true. The limit is for a slow Mac, where a sheet alone can take over eight seconds.
     private func wait(_ done: () -> Bool) {
-        let deadline = Date().addingTimeInterval(8)
+        let deadline = Date().addingTimeInterval(45)
         while !done() && Date() < deadline { spin(0.05) }
     }
 
@@ -95,6 +96,8 @@ final class EditNightFacesTests: XCTestCase {
         try tap(row, in: root)
         let titles = [FacesAsk.title, "Who was there?"]
         wait { sheet(over: root).map { labels($0).contains(where: titles.contains) } ?? false }
+        // Still on its way up, a slow Mac can lose the Cancel.
+        wait { root.window?.rootViewController?.presentedViewController?.isBeingPresented != true }
         let open = try XCTUnwrap(sheet(over: root), "the row opened nothing")
         let asked = labels(open).filter(titles.contains)
         try tap("Cancel", in: open)

@@ -266,7 +266,8 @@ struct AddFlowView: View {
                                 overlap: overlapSuggestions.suggestions, planJoiners: planJoiners,
                                 // Numbers picked earlier, and who has been sent the night already.
                                 pendingPeople: whoPending, onPending: keepPending,
-                                stops: StopPeopleDraft.from(flow.stops),
+                                // With `peopleAtPlaces` the faces at each place say it, here and on the night's page.
+                                stops: LaunchFlags.peopleAtPlaces ? [] : StopPeopleDraft.from(flow.stops),
                                 onStopPeople: { writes in
                                     guard let id = flow.result?.nightId else { return }
                                     model.setStopPeople(nightId: id, writes: writes)
@@ -481,7 +482,7 @@ struct AddFlowView: View {
 
     /// Find: the full search over the page. The night isn't saved yet, so nobody is sent anything from it.
     private var peopleSearch: some View {
-        let stops = StopPeopleDraft.from(flow.stops)
+        let stops = LaunchFlags.peopleAtPlaces ? [] : StopPeopleDraft.from(flow.stops)
         return WhoWasThereView(person: $flow.person, tagged: $flow.tagged,
                                onSave: { _, _, _ in findingPeople = false },
                                onSkip: {
@@ -512,6 +513,7 @@ struct AddFlowView: View {
         let people = WhoPeople(person: flow.person, tagged: tagged)
         guard !people.icons().isEmpty else { return }
         saveWho(id)
+        model.setStopPeople(nightId: id, writes: flow.stops.peopleWrites(tagged: tagged))
         if let groups = pageGroups, groups.people == people, groups.stops == StopPeopleDraft.from(flow.stops) {
             model.setStopPeople(nightId: id, writes: groups.writes)
         }
@@ -1059,8 +1061,11 @@ struct LogNightView: View {
 
     enum LogStopsSheet: Identifiable {
         case guess(String), add, replace(String), edit(String)
+        /// Who was at one place, or at each of them.
+        case who(String?)
         var id: String {
             switch self {
+            case .who(let t): return "who-\(t ?? "")"
             case .guess(let t): return "guess-\(t)"
             case .add: return "add"
             case .replace(let t): return "replace-\(t)"
@@ -1164,9 +1169,25 @@ struct LogNightView: View {
         LogNightSky(night: LogNightSkyNight(flow, shown: shownPins), height: skyHeight, waits: sheet != nil,
                     filling: shownPins != nil)
             .frame(height: CGFloat(skyHeight))
+            .modifier(WhoWhereTap(open: choosesPlaces ? { sheet = .who(nil) } : nil))
             .overlay(alignment: .top) { stepBar }
             .environment(\.colorScheme, .dark)
             .animation(MotionEnv.still || reduceMotion ? nil : Facelift.Motion.quick, value: skyHeight)
+    }
+
+    /// Someone on Lore is on the night, and it has places to choose between.
+    private var choosesPlaces: Bool {
+        LaunchFlags.peopleAtPlaces && whoFaces != nil && !flow.onlyMe && !flow.tagged.isEmpty && flow.stops.count > 1
+    }
+
+    /// Who was at a place, small at the end of its row.
+    private func faces(at stop: StopDraft) -> PlaceFaces? {
+        choosesPlaces ? placesNow.faces(at: stop.tmpId, person: flow.person) { sheet = .who(stop.tmpId) } : nil
+    }
+
+    private var placesNow: NightPlaces {
+        NightPlaces(places: ordered.map { .init(id: $0.tmpId, name: $0.name) }, people: flow.tagged,
+                    there: flow.stops.placePeople(tagged: flow.tagged))
     }
 
     /// Close is always one tap away, so Finish later is too.
@@ -1515,7 +1536,7 @@ struct LogNightView: View {
                 if removedRow == i { removedLine }
                 if shownPins.map({ i < $0 }) ?? true {
                     LNStopRow(stop: stop, number: i + 1, left: flow.stops.leftToSave(stop.tmpId),
-                              isFirst: i == 0, action: {
+                              isFirst: i == 0, faces: faces(at: stop), action: {
                         sheet = stop.bestGuess ? LogStopsSheet.guess(stop.tmpId) : LogStopsSheet.edit(stop.tmpId)
                     }, onRemove: {
                         FaceliftHaptics.answer(adds: false)
@@ -1652,6 +1673,13 @@ struct LogNightView: View {
             AddStopSheet(stops: $flow.stops, onDone: { sheet = nil })
         case .replace(let id):
             AddStopSheet(stops: $flow.stops, replacing: id, onDone: { sheet = nil })
+        case .who(let id):
+            WhoAtPlaceSheet(places: placesNow, only: id, person: flow.person) { there in
+                for i in flow.stops.indices {
+                    guard let here = there[flow.stops[i].tmpId] else { continue }
+                    flow.stops[i].notHere = Set(flow.tagged.map { $0.id.lowercased() }).subtracting(here)
+                }
+            }
         case .edit(let id):
             StopEditSheet(stops: $flow.stops, tmpId: id, onPhotosLoading: { photoLoads += $0 ? 1 : -1 },
                           onChangePlace: { changePlace(id) }, onRemove: remove, onDone: { sheet = nil })
@@ -3719,7 +3747,7 @@ final class LogDraftStore {
                              .compactMap { file(for: $0, keep: &keep) },
                          bestGuess: s.bestGuess ? true : nil,
                          photosInLibrary: s.photosInLibrary > 0 ? s.photosInLibrary : nil, fill: s.fill,
-                         leftMinutes: s.leftMinutes)
+                         leftMinutes: s.leftMinutes, notHere: s.notHere.isEmpty ? nil : s.notHere.sorted())
         }
         let draft = LogDraft(ownerId: ownerId(), title: flow.title, date: flow.date, stops: stops,
                              savedAt: now(), onlyMe: flow.onlyMe ? true : nil, filled: flow.filled,
@@ -3773,6 +3801,7 @@ final class LogDraftStore {
                                  photosInLibrary: max(0, s.photosInLibrary ?? 0))
             // Still a guess: put back as a sure stop, "Smalls?" would never be asked about again.
             stop.bestGuess = s.bestGuess ?? false
+            stop.notHere = Set(s.notHere ?? [])
             for name in s.photoFiles {
                 let file = (name as NSString).lastPathComponent
                 if let jpeg = try? Data(contentsOf: folder.appendingPathComponent(file)), let image = UIImage(data: jpeg) {
@@ -4029,6 +4058,7 @@ struct LogDraftSignature: Equatable {
         let longitude: Double?
         let photos: [ObjectIdentifier]
         let bestGuess: Bool
+        let notHere: Set<String>
         let fill: LogStopFill?
     }
     let title: String
@@ -4048,7 +4078,7 @@ struct LogDraftSignature: Equatable {
             Stop(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
                  subtype: s.subtype, area: s.area, price: s.price, timeMinutes: s.timeMinutes, leftMinutes: s.leftMinutes,
                  latitude: s.latitude, longitude: s.longitude, photos: s.photos.map(ObjectIdentifier.init),
-                 bestGuess: s.bestGuess, fill: s.fill)
+                 bestGuess: s.bestGuess, notHere: s.notHere, fill: s.fill)
         }
     }
 }

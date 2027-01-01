@@ -16,6 +16,8 @@ struct TimelineSection: View {
     var onRerank: (String) -> Void = { _ in }
     /// "Change place" on each stop's card (Edit night). Nil shows none.
     var onChangePlace: ((String) -> Void)? = nil
+    /// Who was at a stop, on its card (Edit night). Nil shows nobody.
+    var faces: (String) -> PlaceFaces? = { _ in nil }
     /// Photos already on the server, keyed by stop id (edit only).
     var savedPhotos: [String: [String]] = [:]
     /// false hides the per-stop photo picker, e.g. for a night that only exists on this phone.
@@ -57,7 +59,8 @@ struct TimelineSection: View {
                     onRemove: { removeStop(id: id) },
                     rankLabel: rerankable ? rankLabel(id) : nil,
                     onRerank: rerankable ? { onRerank(id) } : nil,
-                    onChangePlace: onChangePlace.map { change in { change(id) } }
+                    onChangePlace: onChangePlace.map { change in { change(id) } },
+                    faces: faces(id)
                 )
             }
         }
@@ -108,6 +111,7 @@ struct TimelineStopCard: View {
     var onRerank: (() -> Void)? = nil
     /// Nil hides "Change place".
     var onChangePlace: (() -> Void)? = nil
+    var faces: PlaceFaces? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     /// 1 at the default text size (the rail is as wide as its node).
     @ScaledMetric(relativeTo: .body) private var nodeScale: CGFloat = 1
@@ -211,6 +215,7 @@ struct TimelineStopCard: View {
                     if !stop.pending && (stop.area != nil || stop.price != nil) {
                         PlaceMeta(area: stop.area, price: stop.price, compact: true)
                     }
+                    faces
                     if let onChangePlace {
                         Button(action: { FaceliftHaptics.play(.open); onChangePlace() }) {
                             Text(StopEditSheet.changePlace)

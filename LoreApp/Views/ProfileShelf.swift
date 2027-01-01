@@ -128,7 +128,7 @@ struct OwnNightsTab: View {
                                              onShare: visibility.hidesSharing(top.id) ? nil : { share = ProfileV2NightID(value: $0) },
                                              onOnlyMe: { onlyMe = $0 }),
                              onOpen: open)
-                    .profileScrollTarget(.night(top.id))
+                    .id(ProfileScrollID.night(top.id))
             }
             if !store.shown, topEvening != nil {
                 HiddenTopNightLine { Task { await setShown(true) } }
@@ -480,13 +480,7 @@ struct LatelySection: View {
                     swipe
                 } else {
                     VStack(spacing: Theme.spaceMD) {
-                        ForEach(nights) { night in
-                            if typeSize.isAccessibilitySize, let landed, isLanded(night) {
-                                card(night, size: .wide).profileScrollTarget(.night(landed))
-                            } else {
-                                card(night, size: .wide)
-                            }
-                        }
+                        ForEach(nights) { night in card(night, size: .wide) }
                     }
                     .padding(.horizontal, NightsTabLook.edge)
                 }
@@ -495,12 +489,9 @@ struct LatelySection: View {
         }
     }
 
-    private func isLanded(_ night: ShelfNight) -> Bool { night.id.lowercased() == landed?.lowercased() }
-
-    /// The page scrolls to the whole section: the night is one of its cards. At the accessibility
-    /// sizes the cards stack taller than the screen, so there it scrolls to the night's own card.
+    /// The page scrolls to the whole section: the night is one of its cards.
     private var scrollID: ProfileScrollID {
-        if let landed, !typeSize.isAccessibilitySize, nights.contains(where: isLanded) { return .night(landed) }
+        if let landed, nights.contains(where: { $0.id.lowercased() == landed.lowercased() }) { return .night(landed) }
         return .lately
     }
 

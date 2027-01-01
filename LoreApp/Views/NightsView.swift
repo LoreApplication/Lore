@@ -284,9 +284,7 @@ struct NightsView: View {
             model.db.evenings[id].map { Listed(rank: rankOf[id] ?? 0, ev: $0) }
         }
         ForEach(items) { item in
-            // The page can scroll to one of these, clear of Profile's pinned tabs.
-            nightRow(item, showScores: showScores, scores: scores)
-                .profileScrollTarget(.night(item.ev.id))
+            nightCard(item, showScores: showScores, scores: scores)
         }
         if top.hasMore {
             AllNightsRow(count: countWord(top.total, "night"), onOpen: top.onAll)
@@ -316,12 +314,6 @@ struct NightsView: View {
     /// list's body stays quick to type-check. The card and the retry line are one view to the
     /// list (`NightListStack`): the line is usually nothing.
     private func nightCard(_ item: Listed, showScores: Bool, scores: [String: Double]) -> some View {
-        nightRow(item, showScores: showScores, scores: scores)
-            // On the whole row, so a scroll finds a night the lazy stack hasn't built yet.
-            .id(ProfileScrollID.night(item.ev.id))
-    }
-
-    private func nightRow(_ item: Listed, showScores: Bool, scores: [String: Double]) -> some View {
         let ev = item.ev
         let counts = social[ev.id.lowercased()]
         return VStack(alignment: .leading, spacing: Theme.spaceMD) {
@@ -335,6 +327,8 @@ struct NightsView: View {
             }
             StopPhotoRetryBanner(nightId: ev.id)
         }
+        // On the whole row, so a scroll finds a night the lazy stack hasn't built yet.
+        .id(ProfileScrollID.night(ev.id))
     }
 
     /// Profile v2: the short night card, with the night's Hall of Fame mark, "Who was there?",

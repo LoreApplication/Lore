@@ -809,6 +809,7 @@ final class WeekPlans: ObservableObject {
     func clear() {
         lists.clear()
         hasRead = false
+        newPlanUnsettled = false
     }
 
     /// For the Home Screen widget. Nil until they've been read.
@@ -864,23 +865,40 @@ final class WeekPlans: ObservableObject {
 
     // MARK: Nights people can join
 
+    /// The last try at a new plan failed without anyone knowing whether the server has it.
+    private var newPlanUnsettled = false
+
     /// Makes the plan, or changes one (`planId`). One made by a try whose answer never came back is
-    /// found again, so nobody gets two links. Throws a line to show.
+    /// found again, so nobody gets two links: right away if the server can be asked, or else before the
+    /// next try sends anything. Throws a line to show.
     func save(_ draft: PlanDraft, planId: String? = nil) async throws -> PlanInvite {
+        if planId == nil, newPlanUnsettled {
+            guard let now = try? await source.sent() else { throw PlanProblem(line: PlanInviteCopy.sendFailed) }
+            if let made = alreadyMade(draft, in: now) {
+                newPlanUnsettled = false
+                Task { await refresh() }
+                return made
+            }
+        }
         do {
             let made = try await source.save(draft, planId)
+            if planId == nil { newPlanUnsettled = false }
             Task { await refresh() }
             return made
         } catch {
             if planId == nil {
+                newPlanUnsettled = true
                 await refresh()
-                if let made = alreadyMade(draft) { return made }
+                if let made = alreadyMade(draft, in: sent) {
+                    newPlanUnsettled = false
+                    return made
+                }
             }
             throw PlanProblem(line: planId == nil ? PlanInviteCopy.sendFailed : PlanInviteCopy.saveFailed)
         }
     }
 
-    private func alreadyMade(_ draft: PlanDraft) -> PlanInvite? {
+    private func alreadyMade(_ draft: PlanDraft, in sent: [SentPlan]) -> PlanInvite? {
         let title = draft.title(calendar: .current)
         guard let plan = sent.first(where: { p in
             p.title == title && p.places == draft.stops.map(\.place)

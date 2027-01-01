@@ -875,14 +875,23 @@ final class AppModel: ObservableObject {
         takenOff[nightId] = (takenOff[nightId] ?? []).subtracting(now).union(gone)
         untagsToSend[nightId] = (untagsToSend[nightId] ?? []).subtracting(now).union(gone)
         NightTagQueue.shared.drop(friendIds: removed, nightId: nightId)
+        // On disk first, the name and the friends together: a connection that drops between the two, or
+        // closing Lore, must not leave a night with a friend's name and no friend.
+        let kept = save.person != nil ? keepEdit(nightId, ownerId: owner, removed: [], base: base) : 0
         if let store = outbox, let owner {
             let unsaved = nightsNotYetSaved.contains(nightId)
-            let record = !unsaved && !removed.isEmpty && isServerUUID(nightId)
-                ? OutboxNight.forUntag(nightId: nightId, in: db, ownerId: owner, now: Date()) : nil
+            var record: OutboxNight?
+            if !unsaved, isServerUUID(nightId) {
+                if !removed.isEmpty {
+                    record = .forUntag(nightId: nightId, in: db, ownerId: owner, now: Date())
+                } else if !ids.isEmpty {
+                    record = .forEdit(nightId: nightId, in: db, ownerId: owner, now: Date())
+                }
+            }
             store.update(nightId, ownerId: owner, creating: record) { n in
                 n.putBack(ids)
                 n.takeOff(removed)
-                if unsaved { n.addTags(ids.map { OutboxTag(taggedUserId: $0, stopId: nil) }) }
+                n.addTags(ids.map { OutboxTag(taggedUserId: $0, stopId: nil) })
             }
             refreshUnsent([nightId], ownerId: owner)
         }
@@ -892,8 +901,8 @@ final class AppModel: ObservableObject {
         let job: () async -> [String] = {
             var out: [String] = []
             let waits = await MainActor.run { () -> Bool in
-                guard who != nil, self.personWaits(nightId, counted: 0) else { return false }
-                _ = self.keepEdit(nightId, ownerId: owner, removed: [], base: base)
+                guard who != nil, self.personWaits(nightId, counted: kept) else { return false }
+                if kept == 0 { _ = self.keepEdit(nightId, ownerId: owner, removed: [], base: base) }
                 if let owner { self.finishSavedNight(nightId, owner: owner) }
                 return true
             }
@@ -901,12 +910,13 @@ final class AppModel: ObservableObject {
                 let current = (await MainActor.run { self.db.evenings[nightId]?.person }) ?? who
                 do {
                     try await SupabaseAPI.shared.updateNightPerson(id: nightId, person: current)
+                    await MainActor.run { self.editsLanded(nightId, ownerId: owner, count: kept) }
                 } catch {
                     let line = saveFailureMessage(error, lead: "Who you were with didn't save.")
                     let kind = sendFailureKind(error)
                     out.append(line)
                     await MainActor.run {
-                        _ = self.editFailed(nightId, ownerId: owner, removed: [], counted: 0, base: base,
+                        _ = self.editFailed(nightId, ownerId: owner, removed: [], counted: kept, base: base,
                                             reason: line, kind: kind)
                     }
                 }
@@ -926,6 +936,7 @@ final class AppModel: ObservableObject {
                 await before?.value
                 guard isStillSignedIn(as: owner) else { return }
                 var lines = await job()
+                self.tagsLanded(ids, nightId: nightId, owner: owner)
                 lines += await self.finishUntags(nightId, owner: owner)
                 self.keepTagsLeftAfterSave(nightId)
                 self.report(lines)
@@ -1046,22 +1057,33 @@ final class AppModel: ObservableObject {
             let random = Double.random(in: 0..<1)
             store.update(nightId, ownerId: owner) { $0.recordFailure(reason, at: Date(), random: random) }
             scheduleNightRetry()
-        } else if night.isOnlyUntags || night.isDone, !finishingNights.contains(nightId.lowercased()) {
+        } else if night.isDone, !finishingNights.contains(nightId.lowercased()) {
             store.remove(nightId, ownerId: owner)
         }
         return lines
     }
 
-    /// Who-was-there tags that didn't save on a new night already on the server go into its
-    /// outbox record (`keepSavedNightLeftovers`), and are sent again with the backoff. Only for a
-    /// night logged on this phone (saved this run, or still in the outbox); on any other night
-    /// the banner line is all there is, as before.
+    /// Friends tagged on a night already on the server, after their send: each one that landed leaves
+    /// its record, which goes if that was all. The others are still in `NightTagQueue`'s leftovers.
+    @MainActor
+    private func tagsLanded(_ ids: [String], nightId: String, owner: String?) {
+        guard !ids.isEmpty, let store = outbox, let owner, isStillSignedIn(as: owner) else { return }
+        let waiting = NightTagQueue.shared.takeLeft(nightId: nightId)
+        NightTagQueue.shared.keepLeft(waiting, nightId: nightId)
+        let left = Set(waiting.map { $0.taggedUserId.lowercased() })
+        let landed = ids.filter { !left.contains($0.lowercased()) }
+        let after = store.update(nightId, ownerId: owner) { n in landed.forEach { n.removeNightTag($0) } }
+        if after?.isDone == true, !finishingNights.contains(nightId.lowercased()) {
+            store.remove(nightId, ownerId: owner)
+        }
+    }
+
+    /// Who-was-there tags that didn't save on a night already on the server stay in its outbox
+    /// record (`keepSavedNightLeftovers`), and are sent again with the backoff.
     @MainActor
     private func keepTagsLeftAfterSave(_ nightId: String) {
         let left = withoutTakenOff(NightTagQueue.shared.takeLeft(nightId: nightId), nightId: nightId)
-        guard !left.isEmpty, let store = outbox, let owner = SupabaseAPI.shared.userId,
-              isStillSignedIn(as: owner),
-              syncedNights.contains(nightId) || store.night(nightId, ownerId: owner) != nil else { return }
+        guard !left.isEmpty, let owner = SupabaseAPI.shared.userId, isStillSignedIn(as: owner) else { return }
         keepSavedNightLeftovers(nightId, owner: owner, tags: left, stopIds: db.evenings[nightId]?.stopIds ?? [],
                                 reason: "Friend tags didn't save.")
     }
@@ -1135,7 +1157,7 @@ final class AppModel: ObservableObject {
                 try await service.setStopPeople(nightId: nightId, stops: writes)
                 return []
             } catch {
-                return ["Your night saved, but who was at each stop didn't."]
+                return [Self.stopPeopleLine]
             }
         }
         if syncingNights.contains(nightId) && !syncedNights.contains(nightId) {
@@ -1144,22 +1166,50 @@ final class AppModel: ObservableObject {
             // Its first save failed, so there are no stops to write to yet. Goes with Try again.
             afterSync[nightId, default: []].append(job)
         } else {
-            // An older list still waiting for these stops must not go over this one.
-            if let owner, let kept = outbox?.night(nightId, ownerId: owner)?.stopPeople, !kept.isEmpty {
-                let ids = Set(people.map(\.stopId))
-                outbox?.update(nightId, ownerId: owner) { n in
-                    n.stopPeopleLanded(kept.filter { ids.contains($0.stopId) })
-                }
-            }
+            // On disk until the server has it. It replaces an older list still waiting for these stops.
+            let keeps = keepStopPeople(people, nightId: nightId, owner: owner)
             // Behind any who-was-there write: someone taken off must not come back by a stop.
             let before = peopleWrites[nightId]
             peopleWrites[nightId] = Task { @MainActor in
                 await before?.value
                 // Another account now: this isn't its night to write, nor its banner to read.
                 guard owner == nil || isStillSignedIn(as: owner) else { return }
-                self.report(await job())
+                let lines = await job()
+                if keeps { self.stopPeopleSent(people, nightId: nightId, owner: owner, failure: lines.first) }
+                self.report(lines)
             }
         }
+    }
+
+    private static let stopPeopleLine = "Your night saved, but who was at each stop didn't."
+
+    /// Keeps who was at each stop of a night already on the server before it is sent. Returns whether
+    /// there is anywhere to keep it.
+    private func keepStopPeople(_ people: [OutboxStopPeople], nightId: String, owner: String?) -> Bool {
+        guard !people.isEmpty, let store = outbox, let owner, isServerUUID(nightId) else { return false }
+        let record = OutboxNight.forEdit(nightId: nightId, in: db, ownerId: owner, now: Date())
+        return store.update(nightId, ownerId: owner, creating: record) { $0.setStopPeople(people) } != nil
+    }
+
+    /// Who was at each stop reached the server, and its record goes if that was all. Or it didn't: it
+    /// stays kept and waits the backoff.
+    @MainActor
+    private func stopPeopleSent(_ people: [OutboxStopPeople], nightId: String, owner: String?, failure: String?) {
+        guard let store = outbox, let owner, isStillSignedIn(as: owner) else { return }
+        guard let failure else {
+            let after = store.update(nightId, ownerId: owner) { $0.stopPeopleLanded(people) }
+            if after?.isDone == true, !finishingNights.contains(nightId.lowercased()) {
+                store.remove(nightId, ownerId: owner)
+            }
+            return
+        }
+        // The night's own save ending meanwhile can have taken the record, and this list with it.
+        if store.night(nightId, ownerId: owner)?.stopPeople.isEmpty != false {
+            _ = keepStopPeople(people, nightId: nightId, owner: owner)
+        }
+        let random = Double.random(in: 0..<1)
+        store.update(nightId, ownerId: owner) { $0.recordFailure(failure, at: Date(), kind: .passing, random: random) }
+        scheduleNightRetry()
     }
 
     /// Sends who was at each stop, kept with the night until its stops were on the server. `order`
@@ -1171,7 +1221,7 @@ final class AppModel: ObservableObject {
         do {
             try await overlapService.setStopPeople(nightId: nightId, people: people, order: order)
         } catch {
-            return ["Your night saved, but who was at each stop didn't."]
+            return [Self.stopPeopleLine]
         }
         store.update(nightId, ownerId: owner) { $0.stopPeopleLanded(people) }
         return []
@@ -1577,14 +1627,29 @@ final class AppModel: ObservableObject {
     /// drops uploads, every answer looks like "back online": without a wait each one would start
     /// the same uploads again.
     static let stopPhotoRetryGap: TimeInterval = 120
+    /// The wait this model uses. Tests shorten it.
+    var stopPhotoRetryGap = AppModel.stopPhotoRetryGap
+
+    /// The try that comes once the wait is over, for a reconnect that came during it.
+    private var stopPhotoRetryLater: Task<Void, Never>?
 
     /// Stop photos that didn't upload go again on their own, as nights do. Not for a night whose
-    /// own save is still to come: that sends them.
+    /// own save is still to come: that sends them. Asked before the wait is over, they go when it is.
     @MainActor
     private func retryStopPhotos() {
         guard retriesOnItsOwn else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        if let last = stopPhotosRetriedAt, now - last < Self.stopPhotoRetryGap { return }
+        if let last = stopPhotosRetriedAt, now - last < stopPhotoRetryGap {
+            guard stopPhotoRetryLater == nil else { return }
+            let wait = last + stopPhotoRetryGap - now
+            stopPhotoRetryLater = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                self?.stopPhotoRetryLater = nil
+                // Only the signed-in account's photos are in the queue, and only they are sent.
+                self?.retryStopPhotos()
+            }
+            return
+        }
         stopPhotosRetriedAt = now
         StopPhotoUploads.shared.retryFailed(except: nightsNotYetSaved)
     }
@@ -1954,6 +2019,13 @@ final class AppModel: ObservableObject {
     func connectionCameBack() {
         retryLoadIfNeeded()
         retryUnsavedNightsQuietly()
+        // A night deleted with no connection may still be on the server, in friends' feeds.
+        let server = nightExitServer
+        let userId = SupabaseAPI.shared.userId
+        rankWrites.enqueue {
+            guard isStillSignedIn(as: userId) else { return }
+            await server.removeDeletedNightFiles()
+        }
     }
 
     /// The list is emptied first and a night is back in it only once its try has failed, so two
@@ -2022,7 +2094,10 @@ final class AppModel: ObservableObject {
                                          reason: String) {
         guard let store = outbox else { return }
         let left = outboxTags(tags, stopIds: stopIds)
-        let record = OutboxNight(nightId: id, in: db, ownerId: owner, createdAt: Date())
+        // A night saved on another day never goes as a new one: it may be deleted elsewhere since.
+        let record = syncedNights.contains(id)
+            ? OutboxNight(nightId: id, in: db, ownerId: owner, createdAt: Date())
+            : OutboxNight.forEdit(nightId: id, in: db, ownerId: owner, now: Date())
         let random = Double.random(in: 0..<1)
         store.update(id, ownerId: owner, creating: record) { n in
             if n.nightSaved {
@@ -2030,7 +2105,7 @@ final class AppModel: ObservableObject {
             } else {
                 n.markNightSaved(tagsLeft: left)
             }
-            n.recordFailure(reason, at: Date(), random: random)
+            n.recordFailure(reason, at: Date(), kind: .passing, random: random)
         }
         scheduleNightRetry()
     }

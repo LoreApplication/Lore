@@ -19,6 +19,9 @@ struct LoreApp: App {
         // Ends when RootView (or, signed out, LoginView) first appears.
         PerfSignpost.beginLaunch()
         #if DEBUG
+        // Unit tests and screenshots never reach the live project. First, so a stub or the fake
+        // server, registered later, is asked before it.
+        LiveServerBlock.installIfNeeded()
         // Simulator tests: `-LoreFakeServer <scenario>` swaps Supabase for an in-memory fake
         // before anything reads the session. Does nothing without that launch argument.
         FakeServer.activateFromLaunchArguments()

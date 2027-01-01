@@ -170,6 +170,12 @@ enum PhotoLoader {
             }
             try Task.checkCancellation()
         }
+        // Not on this phone, and no signed link for it: the server would only refuse. It fails here, so
+        // its placeholder shows and the screen signs it again (`SignedPhotoFailure`).
+        let api = SupabaseAPI.shared
+        guard ![api.base, SupabaseAPI.liveBase].contains(where: { StorageObjectRef.isUnsignedPrivate(url, base: $0) }) else {
+            throw URLError(.userAuthenticationRequired)
+        }
         let turn = cache?.turn
         let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: timeout))
         if let status = (response as? HTTPURLResponse)?.statusCode, status >= 400 { throw URLError(.badServerResponse) }

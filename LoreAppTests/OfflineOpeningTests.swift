@@ -403,7 +403,7 @@ final class OfflineOpeningTests: XCTestCase {
         }
         let post = try XCTUnwrap(SavedFeed.load()?.nights.first).night(base: base).toFeedPost()
         XCTAssertEqual(post.title, "Dante, then Smalls")
-        XCTAssertEqual(post.photoURLs, ["\(base)/storage/v1/object/public/night-photos/\(sam)/n/one.jpg"])
+        XCTAssertEqual(post.photoURLs, ["\(base)/storage/v1/object/authenticated/night-photos/\(sam)/n/one.jpg"])
     }
 
     func testBlockingSomeoneTakesTheirNightsPhotosAndTagsAtOnce() async throws {
@@ -432,8 +432,8 @@ final class OfflineOpeningTests: XCTestCase {
         SavedFeed.save([copy], followedIds: [sam, ava], owner: me)
         let kept = try XCTUnwrap(SavedFeed.load()?.nights.first)
         let post = kept.night(base: base).toFeedPost()
-        XCTAssertEqual(post.photoURLs, ["\(base)/storage/v1/object/public/night-photos/\(sam)/n/one.jpg"])
-        XCTAssertEqual(post.friendPhotoURLs, ["\(base)/storage/v1/object/public/night-photos/\(ava)/n/theirs.jpg"])
+        XCTAssertEqual(post.photoURLs, ["\(base)/storage/v1/object/authenticated/night-photos/\(sam)/n/one.jpg"])
+        XCTAssertEqual(post.friendPhotoURLs, ["\(base)/storage/v1/object/authenticated/night-photos/\(ava)/n/theirs.jpg"])
         XCTAssertFalse(String(decoding: try JSONEncoder().encode(kept), as: UTF8.self).contains("secret"))
 
         // Taken back, or made Only me: the server's next page comes without it.
@@ -553,7 +553,7 @@ final class OfflineOpeningTests: XCTestCase {
         let nights = try [XCTUnwrap(db.evenings[a])]
         let saved = await SupabaseAPI.shared.photoIndex(for: nights, db: db, perStop: false, covers: true, orSaved: true)
         XCTAssertTrue(saved.photosLoaded)
-        XCTAssertEqual(saved.refsByNight[a]?.map(\.url), ["\(base)/storage/v1/object/public/night-photos/\(me)/\(a)/one.jpg"])
+        XCTAssertEqual(saved.refsByNight[a]?.map(\.url), ["\(base)/storage/v1/object/authenticated/night-photos/\(me)/\(a)/one.jpg"])
         let plain = await SupabaseAPI.shared.photoIndex(for: nights, db: db, perStop: false, covers: true)
         XCTAssertFalse(plain.photosLoaded, "Edit night still knows it couldn't ask")
     }

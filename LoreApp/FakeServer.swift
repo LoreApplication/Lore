@@ -213,6 +213,35 @@ enum FakeServer {
     }
 }
 
+// MARK: - Keeping tests and screenshots off the live project
+
+/// Refuses every request to the live project, on the phone, while this process runs unit tests or
+/// takes screenshots (`-LoreShotScreen`, `-LorePhotoShots`). On from the app's launch, before anything
+/// can ask. A test that stubs the network registers its stub later, so the stub is asked first; so is
+/// the fake server.
+final class LiveServerBlock: URLProtocol {
+    static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    /// Read from the launch arguments, which don't change.
+    static let isOn: Bool = isTesting || ["LoreShotScreen", "LorePhotoShots"].contains {
+        UserDefaults.standard.string(forKey: $0) != nil
+    }
+    /// Not a connection error: nothing on screen says "offline" for it (`ConnectionWatch`).
+    static let refusal = URLError(.resourceUnavailable)
+
+    nonisolated(unsafe) private(set) static var isInstalled = false
+
+    static func installIfNeeded() {
+        if isOn, !isInstalled { isInstalled = URLProtocol.registerClass(LiveServerBlock.self) }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        request.url?.host?.lowercased() == FakeServer.liveHost
+    }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: Self.refusal) }
+    override func stopLoading() {}
+}
+
 // MARK: - URL protocol
 
 /// Answers every `URLSession.shared` request while the fake is on: the fake host from

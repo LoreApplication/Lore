@@ -47,7 +47,26 @@ final class WebTierStoreTests: XCTestCase {
         let other = store(server: 1, saved: saved)
         await other.load(userId: "you")
         XCTAssertEqual(other.seen, 4)
+        await other.sending?.value
         XCTAssertEqual(saved.values, [4], "a higher phone copy is sent up")
+    }
+
+    /// On dead Wi-Fi a save has iOS's whole minute, and Profile waited for it.
+    func testLoadingDoesntWaitForTheMarkToGoUp() async {
+        defaults.set(4, forKey: WebTierStore.seenKey("me"))
+        let started = expectation(description: "the save is on its way")
+        let saved = Saved()
+        let s = WebTierStore(defaults: defaults, fetchThresholds: { .standard }, fetchSeen: { nil }, saveSeen: {
+            started.fulfill()
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            saved.values.append($0)
+            return false
+        })
+        await s.load(userId: "me")
+        XCTAssertEqual(s.seen, 4)
+        XCTAssertTrue(saved.values.isEmpty, "loaded with the save still out")
+        await fulfillment(of: [started], timeout: 5)
+        s.sending?.cancel()
     }
 
     func testKeepNeverStepsBackDown() {

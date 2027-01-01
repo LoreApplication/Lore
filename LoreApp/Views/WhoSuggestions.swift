@@ -1182,7 +1182,8 @@ struct WhoToggleFace: View {
                     }
                 Text(face.person.icon.shortName).font(.system(.footnote, weight: .semibold))
                     .foregroundColor(Facelift.Colors.text)
-                    .fixedSize(horizontal: false, vertical: true)
+                    // One line, cut short: a long username broke into three with hyphens.
+                    .lineLimit(1).truncationMode(.tail)
                 if let caption = face.caption {
                     Text(caption).font(.system(.caption2)).foregroundColor(Facelift.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

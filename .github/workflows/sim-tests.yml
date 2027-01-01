@@ -173,7 +173,8 @@ jobs:
     needs: build
     if: github.event.inputs.suite != 'chaos'
     runs-on: macos-latest
-    timeout-minutes: 70
+    # The iPhone SE cells needed more than 70: they were stopped with every test but a few done.
+    timeout-minutes: 110
     strategy:
       fail-fast: false
       max-parallel: 3

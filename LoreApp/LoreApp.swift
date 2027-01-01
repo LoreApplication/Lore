@@ -251,6 +251,8 @@ struct LoreApp: App {
 /// - `log-discard`: the same, then the X is tapped, so "Finish this night later?" shows.
 /// - `log-reopen`: New night out opened empty, so it puts back the draft the last run saved.
 /// - `log-empty`: no draft on the phone, New night out opened empty.
+/// - `lognight-step-where`, `lognight-step-who`, `lognight-step-name` (`-dark`): the three screens of adding a night.
+/// - `lognight-sky-one`, `lognight-sky-full`, `lognight-sky-name` (`-dark`): the night on the sky over them.
 /// - `log-empty-dark`: the same empty name field, in Dark mode.
 /// - `log-draft-dark`: New night out with a named night, in Dark mode.
 /// - `log-empty-close`: the app's real tabs (`RootView`, on the feed, with made-up nights), New
@@ -694,6 +696,7 @@ struct ScreenshotHarness: View {
             case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
             // Log a night v2, every step of the approved mockup (LogNightRitual.swift).
             case let name where LogNightShotScreen.screens.contains(name): LogNightShotScreen(name: name)
+            case let name where LogStepShotScreen.screens.contains(name): LogStepShotScreen(name: name)
             case let name where name.hasPrefix("nav-"): NavV2ShotScreen(name: name, auth: auth)
             case "who", "who-search", "who-add":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},

@@ -105,6 +105,20 @@ final class WhoWasThereContactsTests: XCTestCase {
         XCTAssertEqual(s.results.map(\.outcome), [.tag(joFriend, following: false)], "and Follow is offered")
     }
 
+    /// Who you follow didn't load, so Jo came back as someone you don't. Nobody is offered Follow
+    /// until it's known.
+    func testFollowIsOnlyOfferedOnceItsKnownWhoYouFollow() {
+        let results = [ContactPickResult(contact: jordan, outcome: .tag(joFriend, following: false))]
+        func offered(_ followed: Set<String>?) -> [String] {
+            ContactPickResult.toFollow(results, onNight: ["jo-id"], followedIds: followed).map(\.id)
+        }
+        XCTAssertEqual(offered(nil), [])
+        XCTAssertEqual(offered(["jo-id"]), [], "it loaded since: you follow Jo")
+        XCTAssertEqual(offered(["sam-id"]), ["c-jordan"])
+        XCTAssertEqual(offered([]), ["c-jordan"], "you really follow nobody")
+        XCTAssertEqual(ContactPickResult.toFollow(results, onNight: [], followedIds: []).count, 0, "not on the night")
+    }
+
     func testSomeoneElseGoesOnByNameWithTheirNumber() async throws {
         serve(["5552010002": ("jo-id", "jo_r")])
         var s = WhoNightState(people: WhoPeople(person: "", tagged: []))

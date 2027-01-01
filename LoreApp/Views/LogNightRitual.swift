@@ -924,6 +924,8 @@ struct LNNightChoices: View {
     var openedOn: String? = nil
     /// Nothing is logged yet: last Friday and last Saturday too.
     var firstNight = false
+    /// True as the calendar opens; false once a night is picked, or the calendar is closed.
+    var onPicking: (Bool) -> Void = { _ in }
     @State private var picking = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -937,15 +939,18 @@ struct LNNightChoices: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(NightDate.accessibilityLabel)
         .sheet(isPresented: $picking) { NightDateSheet(date: $date) }
+        .onChange(of: picking) { _, open in onPicking(open) }
     }
 
     @ViewBuilder
     private func choices(_ quick: [LogNightChoice], fills: Bool) -> some View {
         ForEach(quick) { night in
             Button {
-                guard date != night.date else { return }
-                FaceliftHaptics.selection()
-                date = night.date
+                if date != night.date {
+                    FaceliftHaptics.selection()
+                    date = night.date
+                }
+                onPicking(false)
             } label: {
                 chip(night.label, night.day, on: date == night.date, fills: fills)
             }
@@ -997,20 +1002,25 @@ struct LNNightNameField: View {
     @FocusState.Binding var focused: Bool
     /// The name is being changed: its suggestions show.
     @Binding var naming: Bool
+    /// Off on a screen of its own, whose heading asks: no question, and no pencil.
+    var asks = true
     private let size: CGFloat = 27
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(NightNameField.question.lowercased()).lnMono(12.5).foregroundColor(LN.text2)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityHidden(true)
+            if asks {
+                Text(NightNameField.question.lowercased()).lnMono(12.5).foregroundColor(LN.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
+            }
             HStack(spacing: 8) {
                 ZStack(alignment: .topLeading) {
                     standIn
                     field
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                trailingButton
+                // Alone on its screen, the line says it can be typed on: only the clear button is needed.
+                if asks || (focused && !title.isEmpty) { trailingButton }
             }
             line
         }
@@ -1360,6 +1370,8 @@ struct LNPhotoSuggestions: View {
     var thumbnails: [String: UIImage] = [:]
     /// The night has stops, so these are the rest, and a day with nothing says nothing.
     var hasStops = false
+    /// "No photos from Wed, Dec 30." isn't worth a line.
+    var skipsNoPhotos = false
     let onAdd: (PhotoPlaceSuggestion) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -1386,7 +1398,7 @@ struct LNPhotoSuggestions: View {
                 .padding(.top, 6)
             } else if phase == .reading, !hasStops {
                 reading
-            } else if case .nothing(let why) = phase, !hasStops {
+            } else if case .nothing(let why) = phase, !hasStops, !(skipsNoPhotos && why == .noPhotos && !limited) {
                 Text(PhotoSuggestText.empty(why, date: date, limited: limited))
                     .ln(13.5).foregroundColor(LN.text2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1891,8 +1903,11 @@ struct LogNightShotScreen: View {
         case "first":
             LogNightView(flow: .constant(Self.first), auth: Self.auth, onClose: {}, firstNight: true, animatesIn: false,
                          clock: { Self.at(23, 11) }, whoFaces: [])
-        case "stops", "named":
+        case "stops":
             LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false, clock: Self.clock, whoFaces: Self.faces)
+        case "named":
+            LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false, clock: Self.clock,
+                         memory: .constant(LogStepShotScreen.memory(.name)), whoFaces: Self.faces)
         case "evening":
             LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false, clock: { Self.at(19, 23) })
         case "earlier":
@@ -1946,7 +1961,7 @@ struct LogNightShotScreen: View {
                        faces: result.isFirstLog ? [] : ["Sam", "Ava", "Jo"].map(ShareEndShotScreen.face), animatesIn: false)
     }
 
-    private static let faces = ["Ava", "Leo", "Mia", "Jo"].map(ShareEndShotScreen.face)
+    static let faces = ["Ava", "Leo", "Mia", "Jo"].map(ShareEndShotScreen.face)
 
     /// Nothing logged yet, on a Wednesday: last Friday and last Saturday are there too.
     private static var first: FlowState {
@@ -1965,7 +1980,7 @@ struct LogNightShotScreen: View {
     }
 
     /// The morning after: Dec 19 is last night.
-    private static let clock: () -> Date = { at(20, 11) }
+    static let clock: () -> Date = { at(20, 11) }
 
     private static func at(_ day: Int, _ hour: Int) -> Date {
         Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour)) ?? Date()
@@ -2004,7 +2019,7 @@ struct LogNightShotScreen: View {
         }, images: images)
     }()
 
-    private static let auth: AuthModel = {
+    static let auth: AuthModel = {
         let a = AuthModel()
         a.currentUsername = "noah"
         return a

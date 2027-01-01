@@ -19,6 +19,8 @@ final class TrendsStub: URLProtocol {
         var requests: [Seen] = []
         var status = 200
         var reply = "[]"
+        /// The request arrives and its reply never does.
+        var lost = false
     }
 
     private static let lock = NSLock()
@@ -41,6 +43,7 @@ final class TrendsStub: URLProtocol {
     override func startLoading() {
         var reply = "[]"
         var status = 200
+        var lost = false
         let url = request.url
         let path = url?.path ?? ""
         let items = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } ?? []
@@ -55,7 +58,12 @@ final class TrendsStub: URLProtocol {
                                        prefer: request.value(forHTTPHeaderField: "Prefer"), body: body))
                 reply = s.reply
                 status = s.status
+                lost = s.lost
             }
+        }
+        if lost {
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            return
         }
         let response = HTTPURLResponse(url: request.url!, statusCode: status,
                                        httpVersion: "HTTP/1.1", headerFields: nil)!
@@ -276,6 +284,50 @@ final class AnonymousTrendsTests: XCTestCase {
         XCTAssertTrue(m.isOn, "the switch goes back to what the server still has")
         XCTAssertEqual(m.failure, AnonymousTrendsModel.saveFailed)
         XCTAssertFalse(m.saving)
+    }
+
+    /// The change landed and only the reply was lost: the switch must not go back to On.
+    func testALostReplyShowsWhatTheServerHas() async {
+        var server = true
+        let m = AnonymousTrendsModel()
+        m.fetch = { server }
+        m.save = { server = $0; throw URLError(.networkConnectionLost) }
+        await m.load()
+        await m.set(false)
+        XCTAssertFalse(m.isOn)
+        XCTAssertNil(m.failure)
+        XCTAssertTrue(m.available)
+        XCTAssertFalse(TrendsPreference.isOn(userId: uid))
+    }
+
+    /// Nobody knows which it is: the switch says neither, as when the setting didn't load.
+    func testALostReplyThatCantBeCheckedSaysSo() async {
+        var online = true
+        let m = AnonymousTrendsModel()
+        m.fetch = { if online { return true }; throw URLError(.timedOut) }
+        m.save = { _ in online = false; throw URLError(.timedOut) }
+        await m.load()
+        await m.set(false)
+        XCTAssertFalse(m.available)
+        XCTAssertEqual(m.note, AnonymousTrendsModel.loadFailed)
+        XCTAssertFalse(m.saving)
+        online = true
+        await m.load()
+        XCTAssertTrue(m.available)
+        XCTAssertNil(m.note)
+    }
+
+    /// The server's own no is an answer: nothing more is asked.
+    func testARefusedSaveGoesBackWithoutAsking() async {
+        var reads = 0
+        let m = AnonymousTrendsModel()
+        m.fetch = { reads += 1; return true }
+        m.save = { _ in throw SupabaseAPI.Err.http(status: 403, code: "42501", message: "no") }
+        await m.load()
+        await m.set(false)
+        XCTAssertTrue(m.isOn)
+        XCTAssertEqual(m.failure, AnonymousTrendsModel.saveFailed)
+        XCTAssertEqual(reads, 1)
     }
 
     func testSettingTheSameValueSendsNothing() async {

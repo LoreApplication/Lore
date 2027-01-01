@@ -165,6 +165,23 @@ final class WhoSaveTests: XCTestCase {
         XCTAssertTrue(n.isDone)
     }
 
+    /// A removal and who was at each stop waiting in one record: taking them off doesn't finish it, or
+    /// the list would go with the record.
+    func testWhoWasAtEachStopOutlivesARemovalInTheSameRecord() throws {
+        var db = emptyDatabase()
+        db.items["s1"] = Venue(id: "s1", name: "Dante", category: .drinks, eveningId: "n1", bucket: .loved)
+        db.evenings["n1"] = Evening(id: "n1", title: "Friday", person: "", date: "2026-12-18", stopIds: ["s1"])
+        var n = try XCTUnwrap(OutboxNight.forUntag(nightId: "n1", in: db, ownerId: "me", now: Date()))
+        n.takeOff([sam.id])
+        let people = [OutboxStopPeople(stopId: "s1", userIds: ["ava"])]
+        n.setStopPeople(people)
+        XCTAssertFalse(n.isOnlyUntags)
+        n.untagsLanded([sam.id])
+        XCTAssertFalse(n.isDone)
+        n.stopPeopleLanded(people)
+        XCTAssertTrue(n.isDone, "nothing is left to send")
+    }
+
     /// A record from before this field reads as nobody taken off.
     func testAnOlderRecordHasNobodyToTakeOff() throws {
         let data = try JSONEncoder().encode(try record())

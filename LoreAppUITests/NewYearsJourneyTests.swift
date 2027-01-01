@@ -51,6 +51,8 @@ final class JoinsOnNewYearsEveTests: NewYearsJourney {
         goToTab("profile")
         // Casey's own page: what was just made, and nobody else's.
         wait(text(containing: "casey"), "casey's own page")
+        // A profile opens on Nights until your people are a table (`ownProfileOpening`).
+        tap(button("People"), "the People tab")
         wait(button("firstPerson"), "the one thing to do next")
         XCTAssertFalse(text(containing: "Riley").exists, "no made-up page first")
         let tip = button("tip.you")
@@ -105,6 +107,8 @@ final class BuildsNewYearsEveTests: NewYearsJourney {
         shot("six-friends")
         tap(button("Save"))
 
+        // Lore doesn't name a night by itself.
+        nameNight(Self.nightName)
         let rank = rankAndReveal()
         XCTAssertTrue(rank.contains("Your first night"), "A first night says so, got \"\(rank)\"")
         shot("reveal")

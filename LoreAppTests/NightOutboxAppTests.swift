@@ -537,7 +537,9 @@ final class NightOutboxAppTests: XCTestCase {
         rows.failTags = 1
         m.addPeople(nightId: night, person: "",
                     friends: [SBFriend(id: friend, username: "sam.k", displayName: "Sam", avatarUrl: nil)])
-        await waitUntil { store.night(night, ownerId: accountA)?.nightSaved == true }
+        // Kept before it is sent: wait for the try that failed.
+        await waitUntil { store.night(night, ownerId: accountA)?.attempts == 1 }
+        XCTAssertEqual(store.night(night, ownerId: accountA)?.nightSaved, true)
         let kept = try XCTUnwrap(store.night(night, ownerId: accountA))
         XCTAssertEqual(kept.tags, [OutboxTag(taggedUserId: friend, stopId: nil)])
         XCTAssertEqual(kept.state, .waiting)

@@ -379,11 +379,14 @@ extension SupabaseAPI {
             let chunk = ids[start..<min(start + 60, ids.count)]
             var params = ["night_id": "in.(\(chunk.joined(separator: ",")))", "select": "night_id,user_id,kind",
                           "order": "created_at.desc", "limit": "600"]
-            var data = try? await call("/rest/v1/night_likes", params: params)
-            if data == nil {
+            var data: Data?
+            do {
+                data = try await call("/rest/v1/night_likes", params: params)
+            } catch let error as Err where error.isMissingColumn {
+                // Only then: after a timeout or a busy server, everyone's star would turn into a supernova.
                 params["select"] = "night_id,user_id"
                 data = try? await call("/rest/v1/night_likes", params: params)
-            }
+            } catch {}
             guard let data, let page = try? decode([SBReactionRow].self, data) else { return nil }
             rows += page.filter { !isBlocked($0.userId) }
         }

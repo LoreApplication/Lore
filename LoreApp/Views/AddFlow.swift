@@ -2230,6 +2230,8 @@ struct WhoWasThereView: View {
 
     /// People you follow: "On Lore" results.
     @State private var friends: [SBFriend] = []
+    /// `friends` is the real list, empty or not. False until it has loaded.
+    @State private var followsKnown: Bool
     /// The night's title, date and stops, for the text a "Not on Lore yet" row's Text writes.
     var preview: InviteNightPreview? = nil
     /// Your contacts, and which of them are on Lore. Read only with Contacts access.
@@ -2311,6 +2313,8 @@ struct WhoWasThereView: View {
         _pendingPeople = State(initialValue: byKey)
         _openedInvited = State(initialValue: Set(byKey.values.filter(\.invited).map(\.key)))
         _friends = State(initialValue: friends)
+        // Opened part-way, with its results made up: it knows who's followed.
+        _followsKnown = State(initialValue: !friends.isEmpty || !contactResults.isEmpty)
         let fixed = !contacts.isEmpty || !contactsOnLore.isEmpty
         _book = StateObject(wrappedValue: book ?? (fixed ? WhoContactBook(fixed: contacts, accounts: contactsOnLore)
                                                          : WhoContactBook.shared))
@@ -2497,7 +2501,7 @@ struct WhoWasThereView: View {
         // On its own, so an offline phone can search its contacts at once.
         .task { await book.load() }
         .task {
-            if friends.isEmpty { friends = (try? await SupabaseAPI.shared.fetchTaggableFriends()) ?? [] }
+            await loadFriends()
             if myPhone == nil { myPhone = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone }
         }
     }
@@ -2799,8 +2803,15 @@ struct WhoWasThereView: View {
         .padding(.vertical, -Theme.spaceSM)
     }
 
+    /// Who you follow. When it can't be read, that isn't "nobody": it's asked again at the next lookup.
+    private func loadFriends() async {
+        guard friends.isEmpty, let mine = try? await SupabaseAPI.shared.fetchTaggableFriends() else { return }
+        friends = mine
+        followsKnown = true
+    }
+
     private func loadForMatching() async {
-        if friends.isEmpty { friends = (try? await SupabaseAPI.shared.fetchTaggableFriends()) ?? [] }
+        await loadFriends()
         if myPhone == nil { myPhone = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone }
     }
 
@@ -2884,18 +2895,10 @@ struct WhoWasThereView: View {
 
     // MARK: Follow (Lore users you don't follow yet)
 
-    /// Matched Lore users you don't follow yet: Follow is offered. One row per account.
+    /// Matched Lore users you don't follow yet: Follow is offered (`ContactPickResult.toFollow`).
     private var followRows: [ContactPickResult] {
-        var seen = Set<String>()
-        let onNight = Set(tagged.map(\.id))
-        return contactResults.filter { result in
-            switch result.outcome {
-            case .tag(_, following: true), .confirm, .invite: return false
-            default: break
-            }
-            guard let id = result.account?.id, onNight.contains(id) else { return false }
-            return seen.insert(id).inserted
-        }
+        ContactPickResult.toFollow(contactResults, onNight: Set(tagged.map(\.id)),
+                                   followedIds: followsKnown ? Set(friends.map(\.id)) : nil)
     }
 
     @ViewBuilder

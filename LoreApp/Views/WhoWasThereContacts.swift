@@ -55,6 +55,22 @@ struct ContactPickResult: Identifiable {
         case .invite: return nil
         }
     }
+
+    /// The accounts on the night you don't follow yet, which get Follow: one row per account.
+    /// `followedIds` is who you follow; nil when that didn't load, and then nobody is offered it.
+    static func toFollow(_ results: [ContactPickResult], onNight: Set<String>,
+                         followedIds: Set<String>?) -> [ContactPickResult] {
+        guard let followedIds else { return [] }
+        var seen = Set<String>()
+        return results.filter { result in
+            switch result.outcome {
+            case .tag(_, following: true), .confirm, .invite: return false
+            default: break
+            }
+            guard let id = result.account?.id, onNight.contains(id), !followedIds.contains(id) else { return false }
+            return seen.insert(id).inserted
+        }
+    }
 }
 
 // MARK: - Matching

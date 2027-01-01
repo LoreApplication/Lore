@@ -131,6 +131,31 @@ final class InviteLoopAppTests: XCTestCase {
         XCTAssertEqual(service.answers.map { $0.add }, [true, false])
     }
 
+    /// Hands over its list after `whileOut` has run, as a slow reply does.
+    private final class SlowAsks: NightAskService {
+        var asks: [NightAsk]
+        var whileOut: () async -> Void = {}
+        init(_ asks: [NightAsk]) { self.asks = asks }
+        func myAsks() async throws -> [NightAsk] {
+            let asked = asks
+            await whileOut()
+            return asked
+        }
+        func answer(id: String, add: Bool) async throws -> NightAskRules.AnswerResult { add ? .added : .ignored }
+        func ask(shareToken: String) async throws -> NightAskRules.AskResult { .asked }
+    }
+
+    func testAnAnsweredAskDoesntComeBackWithAnOlderList() async throws {
+        let now = Date()
+        let service = SlowAsks([ask("a", hoursAgo: 1, now: now), ask("b", hoursAgo: 2, now: now)])
+        let model = NightAsksModel(service: service, now: { now })
+        await model.load(blockedIds: [])
+        let first = try XCTUnwrap(model.asks.first)
+        service.whileOut = { await model.answer(first, add: false) }
+        await model.load(blockedIds: [])
+        XCTAssertEqual(model.asks.map(\.id), ["b"])
+    }
+
     func testAFailedAnswerKeepsTheRow() async {
         let now = Date()
         let service = FakeNightAskService(asks: [ask("a", hoursAgo: 1, now: now)])

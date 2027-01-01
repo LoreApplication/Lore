@@ -573,6 +573,8 @@ class SimTestCase: XCTestCase {
         guard app.keyboards.firstMatch.exists else { return }
         for key in ["Done", "done", "Return", "return"] where app.keyboards.buttons[key].exists {
             app.keyboards.buttons[key].tap()
+            // Gone before anything else looks: a second call found it half away and tapped a key that had left.
+            _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 3)
             return
         }
         app.swipeDown(velocity: .fast)

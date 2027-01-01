@@ -254,10 +254,10 @@ extension SupabaseAPI {
         return out
     }
 
-    /// Photo rows for these nights, oldest first. `withStops` also asks for `stop_id`; if that select
-    /// gets an error reply (42703 while the column is missing) it falls back to `night_id,url`, and
-    /// every `stopId` comes back nil. `url` is the stored value (a path, or an older row's public
-    /// URL): never show it as-is; `photoIndex` signs it.
+    /// Photo rows for these nights, oldest first. `withStops` also asks for `stop_id`; while that column
+    /// is missing (42703) it falls back to `night_id,url`, and every `stopId` comes back nil. Any other
+    /// failure is thrown: the rows are kept on the phone, and would lose their stops there too. `url` is
+    /// the stored value (a path, or an older row's public URL): never show it as-is; `photoIndex` signs it.
     func fetchNightPhotoRows(nightIds: [String], withStops: Bool) async throws -> [SBNightPhotoRow] {
         let ids = nightIds.filter { isServerUUID($0) }.map { $0.lowercased() }
         var out: [SBNightPhotoRow] = []
@@ -272,8 +272,8 @@ extension SupabaseAPI {
                 do {
                     out += try await rows("id,night_id,url,stop_id")
                     continue
-                } catch let e as Err {
-                    if e.isMissingColumn { stopColumnMissing = true }
+                } catch let e as Err where e.isMissingColumn {
+                    stopColumnMissing = true
                 }
             }
             out += try await rows("id,night_id,url")

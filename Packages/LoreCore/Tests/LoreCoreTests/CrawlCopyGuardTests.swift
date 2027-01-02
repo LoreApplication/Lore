@@ -66,12 +66,16 @@ final class CrawlCopyGuardTests: XCTestCase {
             throw XCTSkip("the app isn't reachable from this test run")
         }
         for name in ["LaunchFlags+BarCrawls.swift", "CrawlGate.swift", "CrawlModels.swift", "CrawlDraft.swift", "CrawlRoute.swift",
-                     "CrawlLink.swift", "CrawlVisibility.swift", "CrawlStore.swift", "CrawlSeed.swift"] {
+                     "CrawlLink.swift", "CrawlVisibility.swift", "CrawlStore.swift", "CrawlSeed.swift",
+                     "CrawlPageContent.swift", "CrawlHostRules.swift", "CrawlCopy.swift"] {
             XCTAssertTrue(Self.coreFiles.contains("Packages/LoreCore/Sources/LoreCore/\(name)"), "\(name) isn't read")
         }
         for name in ["CrawlServices.swift", "CrawlCenter.swift", "CrawlHooks.swift", "CrawlMorningFill.swift", "CrawlShot.swift",
                      "CrawlRSVPMount.swift", "CrawlLiveMount.swift", "CrawlRecapMount.swift",
-                     "CrawlPlanShots.swift", "CrawlRSVPShots.swift", "CrawlLiveShots.swift", "CrawlRecapShots.swift"] {
+                     "CrawlPlanShots.swift", "CrawlRSVPShots.swift", "CrawlLiveShots.swift", "CrawlRecapShots.swift",
+                     "CrawlMakerModel.swift", "CrawlMakerView.swift", "CrawlStopSheet.swift", "CrawlHostPicker.swift",
+                     "CrawlHostBadge.swift", "CrawlRouteMapView.swift", "MapKitCrawlRouteEstimator.swift", "CrawlPageView.swift",
+                     "CrawlExploreRows.swift"] {
             XCTAssertTrue(Self.appFiles.contains("LoreApp/Universe/BarCrawls/\(name)"), "\(name) isn't read")
         }
         // The seed is full of strings, so the lint has something to read.

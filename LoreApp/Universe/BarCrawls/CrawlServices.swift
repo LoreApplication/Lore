@@ -78,8 +78,9 @@ enum CrawlServices {
 
     static var plans: any CrawlPlanStoring = local
 
-    /// The grid rule in Part 1. Part 2 makes it the MapKit estimator (never under tests or screenshots).
-    static var routes: any CrawlRouteEstimating = GridWalkEstimator()
+    /// Apple Maps' own walks, falling back to the grid rule leg by leg (`MapKitCrawlRouteEstimator`).
+    /// Under tests and screenshots it's the grid rule alone, which never waits and never differs.
+    static var routes: any CrawlRouteEstimating = MapKitCrawlRouteEstimator.forLaunch()
 
     /// Whose phone this is, as someone on a crawl. Nil: nobody, and every crawl reads as signed out.
     ///

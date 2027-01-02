@@ -70,7 +70,7 @@ final class CrawlHooksAppTests: XCTestCase {
     func testWithTheFlagsOffNobodyIsLookingAndNothingIsKept() async {
         XCTAssertNil(CrawlServices.me())
         XCTAssertEqual(CrawlServices.viewer, .signedOut)
-        XCTAssertTrue(CrawlServices.routes is GridWalkEstimator, "the grid rule, until Part 2")
+        XCTAssertTrue(CrawlServices.routes is GridWalkEstimator, "the grid rule under tests: the map is never asked")
         XCTAssertTrue((CrawlServices.plans as? LocalCrawlStore) === CrawlServices.local)
         let world = await CrawlServices.local.world
         XCTAssertEqual(world, .empty, "no seed without the walk through")
@@ -121,7 +121,10 @@ final class CrawlHooksAppTests: XCTestCase {
 
     func testTheExploreSectionHasNothingToShow() {
         XCTAssertFalse(CrawlSwitch.isOn(.planning), "so Explore never makes it")
-        XCTAssertEqual(size(CrawlExploreSection()), size(EmptyView()))
+        // Part 1's stub was a literal EmptyView and this compared the two. Filled in, it's an `if`
+        // that's false, which asks for no room at all.
+        XCTAssertEqual(size(CrawlExploreSection()), .zero)
+        XCTAssertEqual(size(CrawlExploreSection(isOn: false)), .zero)
         XCTAssertEqual(added(CrawlExploreSection()), 0, "it adds nothing to the page it's on")
         XCTAssertGreaterThan(added(Text("Plan a crawl")), 10, "and the measure does see a row")
     }
@@ -144,18 +147,37 @@ final class CrawlHooksAppTests: XCTestCase {
         XCTAssertNil(CrawlRouter.shared.link, "nothing has been handed to the router")
     }
 
-    func testTheRouterHoldsALinkAndOpensNothing() throws {
+    func testTheRouterHoldsALinkUntilItsPageCloses() throws {
         let router = CrawlRouter()
         XCTAssertNil(router.link)
         let link = try XCTUnwrap(CrawlLink(token: token))
         router.open(link)
         XCTAssertEqual(router.link, link)
+        router.close()
+        XCTAssertNil(router.link)
+        XCTAssertNil(CrawlRouter.shared.link, "one of its own: the app's was never handed anything")
+    }
+
+    func testALinkThatOpensNothingSaysSoAndACrawlsLinkOpensItsPage() async throws {
+        let now = CrawlSeed.Moment.weekBefore.date
+        let store = LocalCrawlStore(world: CrawlSeed.world(now: now), now: { now })
+        let center = CrawlCenter(plans: { store }, viewer: { .signedOut })
+        // What the page is made from: the crawl as someone holding only the link may see it.
+        let opened = await center.open(try XCTUnwrap(CrawlLink(token: CrawlSeed.juniperToken)))
+        let snapshot = try XCTUnwrap(opened)
+        XCTAssertEqual(snapshot.people, [], "nobody's name")
+        XCTAssertNil(snapshot.mine)
+        XCTAssertFalse(snapshot.isHost)
+        XCTAssertNil(CrawlPageContent(snapshot, now: now).shareText, "and no link to pass on")
+        let nothing = await center.open(try XCTUnwrap(CrawlLink(token: String(repeating: "f", count: 32))))
+        XCTAssertNil(nothing, "the page says: This link isn't a crawl.")
+        XCTAssertEqual(CrawlCopy.notACrawl, "This link isn't a crawl.")
     }
 
     func testTheLinkHostIsTheContentUntouchedWhenOff() {
         let content = Text("Plan a night").padding(20)
         XCTAssertEqual(size(content.modifier(CrawlLinkHost(isOn: false))), size(content))
-        // On, in Part 1, it still draws nothing of its own: the pill is Part 4's.
+        // On, it still takes no room of its own: a crawl's page opens over the app, and the pill is Part 4's.
         XCTAssertEqual(size(content.modifier(CrawlLinkHost(isOn: true))), size(content))
         XCTAssertEqual(size(CrawlLiveMount.overTabBar()), size(EmptyView()))
     }
@@ -221,12 +243,14 @@ final class CrawlHooksAppTests: XCTestCase {
         }
     }
 
-    func testThereAreNoCrawlScreensToShootYet() {
-        XCTAssertEqual(CrawlPlanShots.names, [])
+    /// Part 1 pinned every list empty "until its part". Part 2 is in, so its list is the plan's twelve
+    /// (`CrawlPlanShotTests`); the other three stay empty until Parts 3, 4 and 5.
+    func testOnlyThePartsThatAreInHaveScreensToShoot() {
+        XCTAssertEqual(CrawlPlanShots.names.count, 12)
         XCTAssertEqual(CrawlRSVPShots.names, [])
         XCTAssertEqual(CrawlLiveShots.names, [])
         XCTAssertEqual(CrawlRecapShots.names, [])
-        XCTAssertEqual(CrawlShot.screens, [], "so the harness never takes a name for a crawl screen")
+        XCTAssertEqual(CrawlShot.screens, CrawlPlanShots.names, "so the harness takes no other name for a crawl screen")
         XCTAssertFalse(CrawlShot.screens.contains("plan-row-dark"))
         XCTAssertTrue(CrawlShot.isDark("crawl-page-dark"))
         XCTAssertFalse(CrawlShot.isDark("crawl-page"))

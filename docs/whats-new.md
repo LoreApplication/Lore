@@ -58,8 +58,8 @@ All three are for everyone, and none waits on a database file.
 | Highlight | What it is |
 |---|---|
 | **Reactions are stars** | Your reaction joins the constellation in the night's sky (`NightStars`). Without `20261229172000_star_reactions.sql` a new star is saved, and shown, as a supernova, so the copy doesn't promise a choice of five. |
-| **Add a night on one page** | The name, who was there and where you went, then Rank it |
-| **Rankings that feel right** | Up to five face-offs |
+| **A new way to add a night** | Three short screens (where you went, who was there, its name), then Rank it, with a sky that gains a star for each place. If `nightSkyBuilds` or `nightInSteps` is switched off, this line has to change: the words are beside it in `WhatsNew.swift` |
+| **Rankings that feel right** | A past night gets up to five face-offs, up from two. A new night asks as many as it needs, as before |
 | **Lore on your Home Screen** | The widget |
 | **Works with no signal** | Opening Lore and logging a night offline |
 
@@ -67,16 +67,16 @@ All five are for everyone, and none waits on a database file. Left out because t
 
 **App Store, "What's New in This Version":**
 
-> Quicker to add a night, and better at ranking it.
+> Adding a night is now three quick questions: where you went, who was there and what to call it. Every place you add lights up as a star.
 >
-> • Reactions are stars: react to a friend's night and your star joins its sky.
-> • Adding a night is one page: its name, who was there and where you went. Then you rank it.
-> • Rankings feel right: up to five face-offs, so your favorite night and bar land where they belong.
-> • Past nights are easier: swipe off a place, tap a photo to leave it out, and name the night yourself.
-> • Lore on your Home Screen, with one of your best nights and what's coming up.
-> • Works with no signal: add a night in a basement bar and it saves when you're back.
-> • Smoother all over: the feed holds still while it loads.
-> • Lots of small fixes.
+> • Night cards have a bigger photo, a map of the route, and the rest of the photos a swipe away.
+> • Say who was at which place.
+> • Comments look like a conversation.
+> • React to a friend's night and your star joins its sky.
+> • Past nights get up to five face-offs, so they rank better.
+> • Add a night with no signal. It saves when you're back.
+> • A Home Screen widget.
+> • Swipe down to close a night or a photo.
 
 ---
 

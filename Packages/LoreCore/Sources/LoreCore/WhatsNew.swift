@@ -195,16 +195,22 @@ public enum WhatsNewCatalog {
             id: "lore-1.1",
             version: "1.1",
             title: "What's new in Lore",
-            subtitle: "Quicker to add a night, and better at ranking it.",
+            subtitle: "Simpler to add a night, and better at ranking past ones.",
             features: [
                 // Any reaction draws a star; which five there are to pick from waits on the server, so
                 // that isn't said.
                 WhatsNewFeature(symbol: "sparkles", headline: "Reactions are stars",
                                 detail: "React to a friend's night and your star joins its sky."),
-                WhatsNewFeature(symbol: "square.and.pencil", headline: "Add a night on one page",
-                                detail: "Its name, who was there and where you went, together. Then you rank it."),
+                // With `LaunchFlags.nightSkyBuilds` off, the detail is "Three quick questions: where you went,
+                // who was there, and its name." With `nightInSteps` off too, this line is "square.and.pencil",
+                // "Add a night on one page", "Its name, who was there and where you went, together. Then you
+                // rank it." WhatsNewTests, docs/whats-new.md and docs/app-store.md say the same.
+                WhatsNewFeature(symbol: "moon.stars", headline: "A new way to add a night",
+                                detail: "Three quick questions, and every place you add lights up as a star."),
+                // Only past nights have the cap, and it went from two to five (`RankingConfig`). A new night
+                // asks as many as it needs, as before.
                 WhatsNewFeature(symbol: "arrow.up.arrow.down", headline: "Rankings that feel right",
-                                detail: "Up to five face-offs, so your favorite night and bar land where they belong."),
+                                detail: "Past nights get up to five face-offs now, so your favorites land where they belong."),
                 WhatsNewFeature(symbol: "rectangle.stack", headline: "Lore on your Home Screen",
                                 detail: "Add the widget to see one of your best nights, and what's coming up."),
                 WhatsNewFeature(symbol: "wifi.slash", headline: "Works with no signal",

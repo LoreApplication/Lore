@@ -91,11 +91,16 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 
 **Flags**
 1. In App Store Connect, add **Usage Data → Product Interaction** and tick **Product Personalization** on Other User Content. The app's manifest already has both.
-2. The live privacy page needs two changes: its Explore paragraph is out of date (it says Explore opens on Near me and follows the map; it now opens on your usual neighborhoods, and on where you are only after a tap), and the new "last opened your feed" line is missing. `docs/privacy-policy.md` is right on both.
+2. The live privacy page (read Jan 2) is behind `docs/privacy-policy.md`. Missing there: the check for two or more faces in a night's photos, photos you add to a friend's night, finding yours for a night you're tagged on, a sign-up photo waiting on the phone, the inviter being told you joined, today's notifications, and what waits on the phone to be sent. Publish it before 1.1 is out.
 3. `invite_activation_stats` (20261223120000, not applied) counts who invited whom and who became active, for payouts. If it's applied and used, tick **Analytics** on User ID and Other User Content.
 4. Night photos are stored privately and open through links that last an hour (`20261217220000_night_photos_bucket_private`). Profile photos still open for anyone with the exact link. The privacy page says both.
 
 ### Earlier checks
+
+**Checked Jan 2 for the last 1.1 changes. No new data types:**
+- A comment that hasn't sent, or is half typed, is kept on the phone until it's posted, and goes when you log out. Who was at which place is kept there until it's saved. Both go to the server as comments and tags: Other User Content, already declared. Comments are sent once posted, as before.
+- Private photos opening through links that last an hour: already in `docs/privacy-policy.md` and in Flags above.
+- `docs/privacy-policy.md` now says what waits on the phone to be sent, and that tags can be for one place. Update the published page before 1.1 ships.
 
 **Adding a profile photo at sign-up (Dec 29). No new data types:** the photo was already listed (Photos or Videos). It waits on the phone until the account is made. `docs/privacy-policy.md` changed, so update the published page before this ships.
 
@@ -151,7 +156,7 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 **Privacy manifest:** `LoreApp/PrivacyInfo.xcprivacy` declares no tracking, the collected types above, and the two required-reason APIs the app uses: `UserDefaults` (reason `CA92.1`) and system boot time (`ProcessInfo.systemUptime`, reason `35F9.1`: time between two events in the app). Apple rejects uploads that use required-reason APIs without it; `PrivacyManifestTests` (LoreCore) checks each target's code against its manifest.
 
 ## Review-readiness checklist (Apple commonly checks)
-- [ ] Public Privacy Policy URL live (loreapplication.github.io/Lore/privacy.html). It needs two changes to match: see "Flags" above.
+- [ ] Public Privacy Policy URL live (loreapplication.github.io/Lore/privacy.html). It is behind this repo: see "Flags" above.
 - [x] In-app **account deletion**: Profile → Settings (gear) → Delete account (`DeleteAccountView`, `delete_my_account`).
 - [x] **Report & block** (#37): the ••• menu on a friend's night (Feed, and the map's night sheet) has Report night and Block; the ••• on a person in Find Friends has Report account and Block. Unblock in Profile → Settings → Blocked people. Reports land in `public.reports`. (Corrected Dec 9: this line used to say comments could be reported and people could be blocked from profiles. Neither is in the app.)
 - [x] **Two more gaps closed (Dec 23).** A friend's night open on Explore and "Noah added you to a night" had no •••. Both have Report night and Block now.
@@ -162,7 +167,7 @@ App Store Connect → App Privacy. **Tracking: No** for every type: no advertisi
 - [x] App icon: 1024×1024 PNG, no transparency (#44).
 - [x] Export compliance: `ITSAppUsesNonExemptEncryption = NO` in Info.plist (HTTPS only), so App Store Connect won't ask on every upload.
 - [ ] Demo account for the reviewer. Noah creates it and puts the login in App Review → Sign-in information. Sign-up is open (20261220050000_open_signup.sql), so it needs no invite code: sign up in the app like anyone else. Have it follow two or three accounts that have nights, so the feed, a friend's profile and tagging all have content. Give it at least 10 ranked nights of its own from this year: scores and Year in review, both in the description, stay hidden until then.
-- [x] **Decide: "Always" location.** Decided (BB-25, Ben): ask for Always. Visits only arrive in the background with Always. Sign-up doesn't ask for location; iOS asks for While Using the first time someone searches for a place (Noah, Dec 30 2026). After the first saved night, once ever, one page explains Always and motion together, whose only button, Continue, opens iOS's two prompts one after the other; later, a small row on a night Lore couldn't fill in. Logic and tests: `PermissionNudgeRule` in LoreCore, `PermissionNudgeTests`.
+- [x] **Decide: "Always" location.** Decided (BB-25, Ben): ask for Always. Visits only arrive in the background with Always. Sign-up doesn't ask for location; iOS asks for While Using the first time someone searches for a place (Noah, Dec 30 2026). After a saved night at least a day later, once ever, one page explains Always and motion together, whose only button, Continue, opens iOS's two prompts one after the other; later, a small row on a night Lore couldn't fill in. Logic and tests: `PermissionNudgeRule` in LoreCore, `PermissionNudgeTests`.
 - [ ] **Still live as of Dec 23, evening:** support page (gh-pages `index.html`, not in this repo's `main`) says "open Profile and tap Delete account under Log out". The real path is Profile → gear (Settings) → Delete account. Fixed on gh-pages in PR `claude/pages-launch` (also fixes the same path on `privacy.html`); tick once it's merged.
 - [x] **Open sign-up** (`20261220050000_open_signup.sql`): applied, says Ben (Dec 22). The support page's "Joining Lore" still says invite-only; see the item above.
 - [ ] Screenshots: the seven in "Screenshots" below.
@@ -211,38 +216,63 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 | 6 | `nav-orbit-you-dark` | Your nights, all in one place. |
 | 7 | `lognight-end-dark` | Every place ranked, and who was there. |
 
-App Store Connect has no caption field: captions have to be drawn above the picture. Plain screens are fine to submit with. Look at all seven before uploading. #5 needs the network for its map.
+App Store Connect has no caption field: captions have to be drawn above the picture. Plain screens are fine to submit with. Look at all seven before uploading. #5 and, since 1.1, #6 (the night cards) need the network for their maps.
+
+**Checked in the code for 1.1 (Jan 2), not looked at:** all seven names still exist. #2 is now the first of the three screens, "Where did you go?", with the night sky over the stops and their photos, so its caption still holds. #6 is the profile's nights, whose cards have the bigger photo and a map.
+
+## What's New in This Version, 1.1 (541 characters)
+Paste into App Store Connect → 1.1 → What's New in This Version. Nothing in it waits on a database file. The first paragraph is only true with `LaunchFlags.nightInSteps` and `nightSkyBuilds` on.
+
+```
+Adding a night is now three quick questions: where you went, who was there and what to call it. Every place you add lights up as a star.
+
+• Night cards have a bigger photo, a map of the route, and the rest of the photos a swipe away.
+• Say who was at which place.
+• Comments look like a conversation.
+• React to a friend's night and your star joins its sky.
+• Past nights get up to five face-offs, so they rank better.
+• Add a night with no signal. It saves when you're back.
+• A Home Screen widget.
+• Swipe down to close a night or a photo.
+```
 
 ## Reviewer notes (paste into App Review → Notes)
-3870/4000 with the App Clip, 3562/4000 without. Every path was read in the code on Dec 23, not tapped through in a build: step 7 of [archived launch-friday.md](https://github.com/LoreApplication/Lore/blob/125d373d694b4bd0abec5bf21c7b27213853eb01/docs/launch-friday.md) does that.
+3688/4000 with the App Clip, 3447/4000 without. Written for 1.1. **Every path was read in the code on Jan 2, 2027. Nobody has tapped through them in a 1.1 build yet**: do it once on the demo account, signed out first, before submitting.
 
 ```
 Lore is an iPhone app for logging nights out with friends. One person adds each stop of a night and ranks it; friends tagged on it add their side. Sign-up is open, 18+, no invite code. The demo account in Sign-in Information follows accounts with nights and has nights of its own.
 
-FIRST SIGN-IN: tap "Already on Lore? Log in". The first time on a phone, a short setup follows: profile look, photos, who can follow you, contacts, location (While Using), notifications. Each explains itself, then iOS asks. Everything works after Don't Allow. A new account gets one small tip card the first time it opens Feed, Explore, Lists, its profile or the log; a tap closes it. From January 1 to 7 it ends on logging New Year's Eve; X closes that.
+FIRST SIGN-IN: after a short intro tap Let's go, then Log in, top right. The demo account has nights, so it opens on the feed with no setup. From January 1 to 7 the feed may ask about New Year's Eve; X closes that.
 
-SUGGESTED PATH: 1) Tap +, name the night, then Add a place: search a bar, add a second. 2) Rank it: a gut take per stop, then "Which was better?". 3) On the page after it, tap Done. 4) Feed: open a friend's night. 5) Explore: open a night > Try this night makes a plan to send. Scores and Year in review show from 10 nights.
+NEW ACCOUNT: name and username, then Apple or email. Lore offers to find one past night in recent photos; with none, it asks about last night, then offers to find friends from contacts. A page before an iOS prompt has one button, Continue, and everything works after Don't Allow.
+
+SUGGESTED PATH: 1) Tap +. Search a bar, add a second, Next. Pick who was there, or Just me. Name the night; Rank it asks for a name if it's blank. 2) A gut take per stop, then "Which was better?". Each place shows where it landed for about 2 seconds, then goes on by itself. 3) The last page has every rank: tap Done. 4) Feed: open a friend's night and its comments. 5) Explore: open a night > Try this night makes a plan to send. Scores and Year in review show from 10 nights.
 
 PERMISSIONS (all optional)
-- Photos: setup looks at when and where recent photos were taken to find past nights, on the phone; Apple Maps is asked if some spots were bars or restaurants. Add past nights and the morning draft also read signs and scenes in a few (Apple Vision, on the phone). A photo uploads only if the person adds it.
-- Contacts: to find friends. Setup sends SHA-256 hashes of numbers; Find friends and Who was there? send numbers. Neither is stored. If you add a contact who isn't on Lore to a night, we keep the name you added and a keyed hash of the number with that night.
-- Location: While Using in setup. After the first saved night, one page explains Always and Motion & Fitness, says no to either is fine, and its one button, Continue, goes to iOS's two prompts. Always lets Lore notice places you stop (visit detection, no route, no background mode) and draft the night for the next morning. The page comes once. The draft sends each stop's spot, rounded to about 11 m, to our server to compare with places logged on Lore; that check isn't stored. If the person keeps the night, the confirmed place and rounded spot are stored to improve guesses.
-- Motion: tells a stop from the ride there. Read on the phone only.
-- Calendar: asked only from Add past nights (also in Settings); once allowed, the morning draft reads it too. Read on the phone only.
-- Notifications: the morning after a night out, new followers, tags, and friends who have ranked a shared night, and an optional evening photo nudge with its own switch in Settings.
+- Photos: to find past nights, read on the phone; Apple Maps names the spots. Signs, scenes and whether a photo has two or more faces (only to word "Who was there?") are read on the phone with Apple Vision. No face recognition; nothing about faces is kept or sent. A photo uploads only if the person adds it.
+- Contacts: to find friends. Sign-up sends SHA-256 hashes of numbers; later checks send numbers. Neither is stored. Adding a contact who isn't on Lore to a night keeps the name and a keyed hash of the number.
+- Location: While Using, the first time you search for a place. Once, after a saved night at least a day later, a page explains Always and Motion, then iOS asks. Always notices places you stop (visit detection, no route, no background mode) to draft the night by morning. Each stop, rounded to about 11 m, is compared with places on our server; that check isn't stored. If the person keeps the night, the confirmed place and rounded spot are stored to improve guesses.
+- Motion: tells a stop from the ride there. On the phone only.
+- Calendar: asked only in Settings > Add past nights. On the phone only.
+- Notifications: asked the first time Lore is opened on a later evening, or after adding friends to a night.
 Explore and the feed send the usual area, rounded to about 1 km. Google Places gets a place's name and pin for opening hours, nothing about the person.
 
 SAFETY
 - 18+: sign-up asks Apple's Declared Age Range, or asks the person to confirm. Under 18 can't join.
-- Report and Block: ••• on a friend's night (Feed, Explore, its own page), on a comment (or press and hold it), and at the top right of a profile. Unblock: Profile > gear > Blocked people. Slurs are refused in comments, names and bios. Reports are reviewed within 24 hours. Contact: Profile > gear > Send feedback.
-- Delete account: Profile > gear > Delete account, the last row. Tap Delete my account, then Delete forever. It takes a few seconds. If the account uses Sign in with Apple, Apple's sheet comes up first so we can revoke the token.
+- Report and Block: ••• on a friend's night, on a comment (or press and hold it), and at the top right of a profile. Slurs are refused in comments, names and bios. Reports are reviewed within 24 hours.
+- Settings (Profile > gear): Blocked people, "People with my number can find me", Send feedback.
+- Delete account: Settings, last row > Delete my account > Delete forever. With Sign in with Apple, Apple's sheet comes first so we can revoke the token.
 
-SHARE EXTENSION: share a place from Apple Maps or Google Maps and pick Lore; it opens Lore on "Save to Want to try".
+SHARE EXTENSION: share a place from Apple Maps or Google Maps to Lore; it opens on "Save to Want to try".
 
-APP CLIP: a friend's night link opens the night with no install (use the link in App Clip URLs). Tap Loved, Fine or Meh, then Continue with Apple: this makes a Lore account, 18+ as above. All of it is in the app too. In the app, Log in > Continue with Apple opens the same account, where it can be deleted.
+WIDGET: a night you loved, or a plan the day before and the day of.
+
+APP CLIP: a friend's night link opens the night with no install (use the link in App Clip URLs). Tap the button on it, then Continue with Apple: this makes a Lore account, 18+. All of it is in the app too, where the account can be deleted.
 
 There are no purchases, ads or tracking.
 ```
+
+**Not seen working on a phone, so check these first:** the demo account going straight to the feed on a phone that has never had Lore, iOS's location prompt in the place search, the page about Always a day later, the widget, and the share extension. A night link opens the App Clip only with the link that is in App Clip URLs.
 
 **If the App Clip is left out**, delete the APP CLIP paragraph. If Sign in with Apple is left out too, also delete the last sentence of the Delete account line.
 

@@ -61,7 +61,7 @@ final class ScreenshotHarnessTests: XCTestCase {
                 // `ShotPage` scrolls the key window's page.
                 root.window?.makeKey()
                 var seen = "nothing"
-                func isPinnedOverANight() -> Bool {
+                @MainActor func isPinnedOverANight() -> Bool {
                     let elements = ScreenElements.elements(in: root)
                     guard let gallery = ScreenElements.button("Gallery", in: elements)?.accessibilityFrame else {
                         seen = "no Gallery tab: \(ScreenElements.labels(elements).prefix(12))"

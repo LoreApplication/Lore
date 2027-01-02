@@ -310,17 +310,24 @@ class SimTestCase: XCTestCase {
         app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", text, text)).firstMatch
     }
 
-    /// Reactions: opens the top card's react button, picks a star by its spoken name, and waits for the card to say it's yours. Fails if the save
+    /// Reactions: opens the first react button on screen, picks a star by its spoken name, and waits for the card to say it's yours. Fails if the save
     /// didn't stick ("Couldn't save your reaction").
     enum Star: String { case supernova = "Supernova" }
 
     func react(_ star: Star, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         // Monday to Wednesday the weekend recap leads. At large text it fills the screen, and the
         // lazy feed hasn't built the first card's react button yet.
-        let reactButton = button("feed.react")
-        if !reactButton.exists || !reactButton.isHittable {
-            scrollTo(reactButton, "the first card's reactions", swipes: 30, file: file, line: line)
+        // A card with its map is tall: one swipe can carry its button past the top, so any card's will do.
+        let all = app.buttons.matching(identifier: "feed.react")
+        func onScreen() -> XCUIElement? {
+            all.allElementsBoundByIndex.first { $0.isHittable }
         }
+        var found = onScreen()
+        for _ in 0..<30 where found == nil {
+            app.swipeUp(velocity: .slow)
+            found = onScreen()
+        }
+        let reactButton = found ?? button("feed.react")
         tap(reactButton, what, file: file, line: line)
         tap(app.buttons[star.rawValue].firstMatch, star.rawValue, file: file, line: line)
         _ = wait(app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "feed.react",

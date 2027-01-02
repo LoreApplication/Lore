@@ -667,6 +667,11 @@ class SimTestCase: XCTestCase {
             tap(button("Nights"), "Profile's Nights tab", file: file, line: line)
             let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                        ": ", title)).firstMatch
+            // At large text the tabs pin over a third of the screen: not a card whose middle is behind them.
+            if isLargeText {
+                wait(day, "\(title) on the Nights tab", file: file, line: line)
+                bringClearOfProfileHeader(day, file: file, line: line)
+            }
             tap(day, "\(title) on the Nights tab", file: file, line: line)
             tap(wait(button("More"), "the night page's •••", file: file, line: line), "•••", file: file, line: line)
             tap(button("Edit night"), "Edit night on \(title)", file: file, line: line)

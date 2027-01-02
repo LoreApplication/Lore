@@ -90,4 +90,31 @@ final class ProfileHeaderMotionTests: XCTestCase {
         XCTAssertEqual(ProfileHeaderPin.tabClearance(shown: true, cardHeight: 0), 0, "not measured yet")
         XCTAssertEqual(ProfileHeaderPin.tabClearance(shown: true, cardHeight: .nan), 0)
     }
+
+    // InvitedFriendJourneyTests at ax-xl: the nights showed through the pinned tabs.
+    func testTheTabsArePinnedOnlyOnceTheyReachTheTop() {
+        XCTAssertFalse(ProfileHeaderPin.isPinned(headerTop: 400), "in their place on the page")
+        XCTAssertFalse(ProfileHeaderPin.isPinned(headerTop: 1))
+        XCTAssertTrue(ProfileHeaderPin.isPinned(headerTop: 0), "stuck to the top")
+        XCTAssertTrue(ProfileHeaderPin.isPinned(headerTop: 1.0 / 3.0), "a rounded pixel is still the top")
+        XCTAssertTrue(ProfileHeaderPin.isPinned(headerTop: -20), "pushed off by the end of the page")
+        XCTAssertFalse(ProfileHeaderPin.isPinned(headerTop: .nan), "not measured yet")
+    }
+
+    func testANightLandsInTheMiddleOfWhatShowsUnderTheTabsAtLargeText() {
+        // As measured at ax-xl: a 637 pt page, 277 pt of slim card and stacked tabs, a 294 pt card.
+        let page = 637.0, header = 277.0, card = 294.0
+        let margin = ProfileHeaderPin.scrollMargin(headerHeight: header, largeText: true)
+        // The card and its margin together sit in the middle of the page.
+        let top = (page - (card + margin)) / 2 + margin
+        XCTAssertGreaterThanOrEqual(top, header, "all of it is under the tabs' bottom edge")
+        XCTAssertLessThanOrEqual(top + card, page)
+        XCTAssertLessThan((page - card) / 2, header, "the middle of the whole page was behind them")
+    }
+
+    func testOtherTextSizesLandWhereTheyDid() {
+        XCTAssertEqual(ProfileHeaderPin.scrollMargin(headerHeight: 114, largeText: false), 0)
+        XCTAssertEqual(ProfileHeaderPin.scrollMargin(headerHeight: 0, largeText: true), 0, "not measured yet")
+        XCTAssertEqual(ProfileHeaderPin.scrollMargin(headerHeight: .infinity, largeText: true), 0)
+    }
 }

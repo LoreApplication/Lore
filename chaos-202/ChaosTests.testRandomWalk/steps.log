@@ -1,0 +1,87 @@
+    1.4s start ChaosTests.testRandomWalk cell=chaos-202
+    1.5s chaos seed=202 minutes=10.0 scenario=private
+   52.6s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   69.4s 1: tap 43 "" id= @201,669
+   79.5s 2: swipe up
+  112.9s 3: tap 43 "Comment Left" id=bubble.left @119,158
+  123.1s STALL at step 4 (recovered): UI answered in 0.7 s, then 0.2 s; watchdog: 2027-01-02T09:14:35.376Z main thread blocked 21.4 s; after: tap "Comment Left" id=bubble.left
+  125.3s 4: back (Close/Cancel/Done)
+  131.7s 5: tap 9 "Stop 3, Disco Basement, 10 PM, the highlight" id= @201,608
+  138.5s 6: tap 9 "Photo 2 of 2" id= @291,871
+  144.6s 7: swipe down (dismiss)
+  151.5s 8: tap 43 "Favorite" id=star.fill @210,609
+  159.9s 9: tap 9 "More options for @maya" id= @375,159
+  170.1s 10: tap 75 "" id= @269,252
+  177.0s 11: tap 9 "Harassment" id= @127,204
+  184.2s 12: swipe up
+  191.4s 13: tap 9 "Send report" id= @201,467
+  198.7s 14: tap 43 "Selected" id=checkmark.circle.fill @201,197
+  206.6s 15: swipe down
+  214.8s 16: tap 9 "Done" id= @201,533
+  222.4s 17: swipe up
+  230.8s 18: tap 9 "Share this night" id=square.and.arrow.up @364,90
+  238.8s 19: tap 9 "Photo from Dumpling House" id= @58,769
+  245.5s 20: tap 43 "LoreWordmark" id= @109,228
+  252.4s 21: tap 9 "Add from your library" id= @119,869
+  263.2s 22: swipe up
+  287.5s screenshot no-elements-step-0023
+  288.4s screen (no elements at step 23):
+  2 id= "Lore" @0,0
+  288.4s 23: no accessibility elements but the screen shows content (spread 255); going back
+  291.8s 23: back (swipe down)
+  294.8s 23: tap 43 "LoreWordmark" id= @109,228
+  302.0s 24: tap 9 "Close" id=sharecard.close @34,106
+  313.3s 25: tap 9 "Share this night" id=square.and.arrow.up @364,90
+  321.5s 26: swipe up
+  330.2s 27: tap 9 "Add from your library" id= @119,725
+  345.4s 28: tap 9 "Sort and Filter" id=Sort and Filter @52,822
+  354.7s 29: back (swipe down)
+  361.2s 30: tap 43 "Share card: Dumplings, then dancing. Fri, Jan 1, Bushwick, NY. Dumpling House, 7 PM. Corner Bar, 8:30 PM. Disco Basement, 10 PM. 1 small photo" id= @200,262
+  367.2s 31: swipe up
+  373.8s 32: swipe down
+  379.4s 33: tap 43 "" id= @58,769
+  385.2s 34: tap 43 "LoreWordmark" id= @109,228
+  390.9s 35: tap 43 "Share card: Dumplings, then dancing. Fri, Jan 1, Bushwick, NY. Dumpling House, 7 PM. Corner Bar, 8:30 PM. Disco Basement, 10 PM" id= @201,406
+  396.9s 36: swipe up
+  403.3s 37: swipe up
+  409.2s 38: tap 43 "Share card: Dumplings, then dancing. Fri, Jan 1, Bushwick, NY. Dumpling House, 7 PM. Corner Bar, 8:30 PM. Disco Basement, 10 PM" id= @201,262
+  415.6s 39: swipe down
+  422.0s 40: back (Close/Cancel/Done)
+  428.3s 41: swipe up
+  436.0s 42: swipe down
+  443.1s 43: swipe down
+  448.9s 44: tap 9 "Cover photo" id= @201,385
+  454.4s 45: swipe down (dismiss)
+  462.6s 46: swipe up
+  468.7s 47: swipe up
+  476.3s 48: swipe down (dismiss)
+  482.2s 49: tap 75 "" id= @201,223
+  487.7s 50: swipe down (dismiss)
+  493.8s 51: tap 9 "I was there" id=night.wasThere @201,699
+  499.5s 52: tap 9 "Meh" id=rank.bucket.meh @327,740
+  505.3s 53: tap 9 "Dumplings, then dancing, Dumpling House, Corner Bar, Disco Basement" id=rank.compare.new @105,464
+  511.2s 54: swipe down
+  516.8s 55: tap 9 "Hall of Fame?, The year's best nights, on your profile., Yes" id= @201,600
+  522.5s 56: tap 43 "Selected" id=checkmark @347,600
+  528.0s 57: swipe left
+  534.1s 58: tap 9 "Done" id=reveal.done @201,806
+  542.5s 59: tap 9 "Robin Hale, 9 nights · 4 weeks in a row" id=profile.header.pinned @201,100
+  550.0s 60: tap 9 "Edit profile" id= @168,301
+  562.6s 61: tap 49 "Username" id=editProfile.username @201,620
+  578.1s 62: hide keyboard
+  586.8s 63: tap 43 "" id=AdditionalDimmingOverlay @201,61
+  594.6s 64: tap 9 "Hole-in-the-wall" id= @170,831
+  604.9s 65: tap 9 "Omakase" id= @245,780
+  613.9s 66: tap 9 "Lagoon" id= @161,437
+  624.6s 67: tap 9 "Cancel" id= @58,100
+  632.1s 68: tap 9 "Profile, 2 follow requests" id=tab.profile @357,782
+  641.0s 69: swipe left
+  649.2s 70: swipe down
+  657.4s 71: tap 43 "trophy.fill" id=trophy.fill @33,321
+  664.9s 72: swipe down
+  670.1s chaos finished: 72 steps, no crash, hang or blank screen
+  670.5s probe chaos-end: 62 elements, snapshot 0.3 s
+  670.8s screenshot 01-chaos-end
+  670.9s app_errors reported by the app: 31
+  670.9s hangs: 2027-01-02T09:14:35.376Z main thread blocked 21.4 s
+

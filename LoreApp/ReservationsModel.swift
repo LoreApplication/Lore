@@ -13,7 +13,13 @@ import LoreCore
 // Part 4 (group reservations, reminders, change and cancel): `Reservations` gains what a plan's page
 // needs (`sight(onPlan:)`, `markSeen`, `change`, `cancel`, `askToChange`), the one reminder a person can
 // ask for on a reservation (`setReminder`, `reconcileReminders`), and `listen()`, which follows the
-// store's `events()` so a change by the booker reaches everyone else's page. Part 5 adds the requests.
+// store's `events()` so a change by the booker reaches everyone else's page.
+//
+// Part 5 (Lore-native requests): `Reservations` gains asking a partner bar for a table (`ask`), the
+// asker's answers (`answer`), what a plan's page and a bar's page show of a request (`planAsk`,
+// `venueAsk`), and it follows the request store's `changes()`, so the bar's answer reaches the asker and
+// everyone on the plan as it is given. A confirmed request's table is kept as a reservation (`settle`).
+// The bar's side is made up in this phase: the shared model's request store has no bars in it.
 //
 // Nothing in this feature reaches the server or the network in this phase. A reservation only leaves
 // the phone as the stop of a plan the person chose to make, through the plan maker that is there today.
@@ -262,10 +268,16 @@ actor LocalReservationStore: ReservationStore, ReservationStoreClearing {
 /// flag off `Reservations.shared` is never made by anything a person can reach.
 @MainActor
 final class Reservations: ObservableObject {
-    static let shared = Reservations()
+    /// The app's own. Requests need a bar's side, and in this phase that side is made up: with the
+    /// requests flag on, the shared model's request store is an empty one, with no partner bars in it,
+    /// so no real venue's page ever offers a table. The store with bars in it comes with the schema.
+    static let shared = Reservations(requests: ReservationFlags.launch.requests ? InMemoryReservationRequestStore() : nil)
 
     /// Yours, and (once there is a server) the ones on plans you are on. Soonest first.
     @Published private(set) var mine: [Reservation] = []
+
+    /// What you have asked of partner bars, soonest first (Part 5).
+    @Published private(set) var asks: [ReservationRequest] = []
 
     /// Goes up each time the store says something changed (`listen()`): a page that shows a reservation
     /// reads it again, which is how a booker's change reaches everyone else on the plan.
@@ -274,9 +286,11 @@ final class Reservations: ObservableObject {
     let flags: ReservationFlags
     let calendar: Calendar
     private let store: any ReservationStore
-    /// Where a Lore table's request lives. Nil until Part 5 gives the app one: a Lore table is then just
-    /// a table, and asking to change it is a quiet no.
+    /// Where requests to partner bars live. With none, a Lore table is just a table, nothing can be
+    /// asked of a bar, and asking to change one is a quiet no.
     private let requests: (any ReservationRequestStore)?
+    /// Where a bar's set times come from (a crawl's stops). With none, a bar has only its hours.
+    private let slotSource: (any ReservableSlotSource)?
     private let reminders: any ReservationReminderScheduling
     private let wishes: ReservationReminderWishes
     private let me: () -> String?
@@ -286,24 +300,32 @@ final class Reservations: ObservableObject {
     private var turn = 0
     private let listening = Listening()
 
-    /// The task that follows the store's events. It ends with the model.
+    /// The tasks that follow the two stores. They end with the model.
     private final class Listening {
         var task: Task<Void, Never>?
-        deinit { task?.cancel() }
+        var requests: Task<Void, Never>?
+        deinit {
+            task?.cancel()
+            requests?.cancel()
+        }
     }
 
     /// - Parameters:
-    ///   - requests: the store a Lore table's request is in (Part 5). Tests pass a made-up one.
+    ///   - requests: the store requests to partner bars are in. Tests and screenshots pass one with
+    ///     made-up bars in it.
+    ///   - slots: a bar's set times. Tests and screenshots pass `SeedSlotSource`.
     ///   - reminders: the phone's notifications. Tests pass `FakeReservationReminderScheduler`.
     ///   - wishes: which reservations this person asked to be reminded of. Tests pass their own defaults.
     ///   - mine: what is shown before the first read. Screenshots and tests pass made-up ones.
     init(store: any ReservationStore = LocalReservationStore.shared, requests: (any ReservationRequestStore)? = nil,
+         slots: (any ReservableSlotSource)? = nil,
          reminders: any ReservationReminderScheduling = ReservationReminderScheduler(),
          wishes: ReservationReminderWishes = ReservationReminderWishes(), flags: ReservationFlags = .launch,
          me: @escaping () -> String? = { SupabaseAPI.shared.userId }, myName: @escaping () -> String? = { nil },
          now: @escaping () -> Date = Date.init, calendar: Calendar = .current, mine: [Reservation] = []) {
         self.store = store
         self.requests = requests
+        self.slotSource = slots
         self.reminders = reminders
         self.wishes = wishes
         self.flags = flags
@@ -421,9 +443,11 @@ final class Reservations: ObservableObject {
         }
     }
 
-    /// Takes a kept reservation off the phone.
+    /// Takes a kept reservation off the phone. A table asked for through Lore is the bar's to know
+    /// about: the bar is told first, and if it can't be told the table stays where it is.
     func remove(_ reservation: Reservation) async -> Bool {
-        guard flags.importing, let me = me(), (try? await store.remove(reservation.id, by: me)) != nil else { return false }
+        guard flags.importing, let me = me(), await tellVenue(isOff: reservation, me: me),
+              (try? await store.remove(reservation.id, by: me)) != nil else { return false }
         await dropReminder(for: reservation.id)
         await refresh()
         return true
@@ -480,14 +504,29 @@ final class Reservations: ObservableObject {
     /// reconciled and `changes` goes up. A plan's page calls it when it first shows a reservation. With
     /// every flag off nothing is listened to.
     func listen() {
-        guard flags.any, listening.task == nil else { return }
-        let events = store.events()
-        listening.task = Task { [weak self] in
-            for await _ in events {
-                guard let self else { return }
-                await self.refresh()
-                await self.reconcileReminders()
-                self.changes += 1
+        guard flags.any else { return }
+        if listening.task == nil {
+            let events = store.events()
+            listening.task = Task { [weak self] in
+                for await _ in events {
+                    guard let self else { return }
+                    await self.refresh()
+                    await self.reconcileReminders()
+                    self.changes += 1
+                }
+            }
+        }
+        // Part 5: the bar's answer, as it is given. The asker's phone keeps the table in step, and every
+        // page that shows the request reads it again.
+        if flags.requests, let requests, listening.requests == nil {
+            let steps = requests.changes()
+            listening.requests = Task { [weak self] in
+                for await request in steps {
+                    guard let self else { return }
+                    await self.settle(request)
+                    await self.refreshAsks()
+                    self.changes += 1
+                }
             }
         }
     }
@@ -498,7 +537,9 @@ final class Reservations: ObservableObject {
         guard flags.onPlans, let me = me(), let reservation = try? await store.reservation(onPlan: planId, viewer: me) else { return nil }
         let seen = await store.seenRevision(reservation.id, userId: me)
         var request: ReservationRequest?
-        if reservation.provider == .lore, let requests { request = try? await requests.request(onPlan: planId) }
+        if reservation.provider == .lore, flags.requests, let requests, let found = try? await requests.request(onPlan: planId) {
+            request = await lapsed(found)
+        }
         return ReservationSight(reservation: reservation, request: request, seenRevision: seen, viewer: me, now: clock(),
                                 calendar: shown ?? calendar)
     }
@@ -549,9 +590,17 @@ final class Reservations: ObservableObject {
     /// The booker cancels. The reservation stays on its plan, marked cancelled, for everyone's page to
     /// say so, and the plan and its stop are left alone: the night can still happen. Its reminder goes,
     /// and so do the number and the manage link (the store's rules). Nil when it couldn't be cancelled.
+    ///
+    /// A table asked for through Lore: the bar is told first ("Juniper Room is told"). If it can't be
+    /// told, nothing is cancelled.
     func cancel(_ reservation: Reservation) async -> Reservation? {
-        guard flags.onPlans, let me = me(),
-              let kept = try? await store.cancel(reservation.id, by: me, at: clock()) else { return nil }
+        guard flags.onPlans, let me = me(), await tellVenue(isOff: reservation, me: me) else { return nil }
+        var done = try? await store.cancel(reservation.id, by: me, at: clock())
+        if done == nil, reservation.provider == .lore {
+            // The bar was told, and `settle` (following the request) got to the table first.
+            done = (try? await store.reservations(for: me))?.first { $0.id == reservation.id && $0.status.isCancelled }
+        }
+        guard let kept = done else { return nil }
         await refresh()
         await reconcileReminders(knowing: [kept])
         return kept
@@ -567,15 +616,210 @@ final class Reservations: ObservableObject {
 
     /// A table asked for through Lore: the change is a new ask to the bar (`askToChange` on its request),
     /// and the confirmed table stays as it is until the bar answers. False when there is no request to
-    /// ask on, which is always until Part 5 gives the app a request store.
+    /// ask on, or the bar can't be asked for that (outside its hours, more than it takes).
     func askToChange(_ reservation: Reservation, startsAt: Date?, partySize: Int?) async -> Bool {
         guard flags.onPlans, flags.requests, let me = me(), reservation.provider == .lore,
-              ReservationStoreRules.isBooker(me, of: reservation), let requests, let planId = reservation.planId,
-              let request = try? await requests.request(onPlan: planId),
+              ReservationStoreRules.isBooker(me, of: reservation), let requests,
+              let request = await request(behind: reservation, me: me),
               (try? await requests.send(.askToChange(time: startsAt, partySize: partySize), on: request.id, draft: nil,
                                         by: .guest, at: clock())) != nil else { return false }
         changes += 1
         return true
+    }
+
+    // MARK: Asking a partner bar for a table (Part 5, behind the requests flag)
+
+    /// What a request page hands over.
+    struct Ask: Equatable {
+        var partner: ReservablePartner
+        var startsAt: Date
+        var partySize: Int
+        /// All the bar learns about who (decision D2).
+        var firstName: String
+        var note: String? = nil
+        /// A set time, when the ask is for one.
+        var slot: ReservableSlot? = nil
+        /// The plan the table is for, when it was asked from a plan's page.
+        var planId: String? = nil
+    }
+
+    /// Your own first name, when it is known: what the request page starts from.
+    var myFirstName: String? {
+        guard let name = myName()?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+        return inviteFirstName(name)
+    }
+
+    /// The bar with this venue id, when it takes requests. Nil for every venue while the flag is off.
+    func partner(venueId: String) async -> ReservablePartner? {
+        guard flags.requests, me() != nil, let requests else { return nil }
+        return await requests.partners().first { $0.id == venueId && $0.takesRequests }
+    }
+
+    /// A bar's set times that evening (a crawl's stop there), soonest first.
+    func slots(at partner: ReservablePartner, on day: Date) async -> [ReservableSlot] {
+        guard flags.requests, let slotSource else { return [] }
+        return await slotSource.slots(partnerId: partner.id, on: day)
+    }
+
+    /// Reads what you have asked again: what has lapsed is lapsed, and each table is kept in step.
+    func refreshAsks() async {
+        guard flags.requests, let me = me(), let requests else {
+            if !asks.isEmpty { asks = [] }
+            return
+        }
+        let read = turn
+        guard let found = try? await requests.requests(for: me), read == turn else { return }
+        var fresh: [ReservationRequest] = []
+        for request in found { fresh.append(await lapsed(request)) }
+        guard read == turn else { return }
+        if fresh != asks { asks = fresh }
+    }
+
+    /// Sends the ask. The bar gets a first name, the time, how many and the note, and nothing else
+    /// (`PartnerDeskRow`). A problem says why it couldn't go out as it was.
+    func ask(_ ask: Ask) async -> Result<ReservationRequest, ReservationRequestProblem> {
+        guard flags.requests, let me = me(), let requests else { return .failure(.notFound) }
+        let draft = ReservationRequestRules.draft(id: UUID().uuidString.lowercased(), partner: ask.partner, slot: ask.slot,
+                                                  planId: ask.planId, requestedBy: me, firstName: ask.firstName,
+                                                  partySize: ask.partySize, requestedFor: ask.startsAt, note: ask.note)
+        do {
+            let sent = try await requests.send(.request, on: nil, draft: draft, by: .guest, at: clock())
+            await refreshAsks()
+            changes += 1
+            return .success(sent)
+        } catch {
+            return .failure(error as? ReservationRequestProblem ?? .notFound)
+        }
+    }
+
+    /// The asker's own step on a request: "That works", "No thanks", taking it back, or asking for
+    /// something else. Only the person who asked can take one.
+    func answer(_ action: ReservationRequestAction, on request: ReservationRequest) async -> Result<ReservationRequest, ReservationRequestProblem> {
+        guard flags.requests, let me = me(), let requests else { return .failure(.notFound) }
+        guard ReservationRequestRules.side(of: action) == .guest, ReservationStoreRules.same(request.requestedBy, me) else {
+            return .failure(.notYourStep)
+        }
+        do {
+            let kept = try await requests.send(action, on: request.id, draft: nil, by: .guest, at: clock())
+            await settle(kept)
+            await refreshAsks()
+            changes += 1
+            return .success(kept)
+        } catch {
+            return .failure(error as? ReservationRequestProblem ?? .notFound)
+        }
+    }
+
+    /// What a plan's page shows where its table would be, when there is no table yet: where a request
+    /// stands, for everyone on the plan, or (for the plan's owner, when a stop is a partner bar) the
+    /// way to ask. Nil when there is neither, and always while the flag is off.
+    func planAsk(on plan: PlanInvite, calendar shown: Calendar? = nil) async -> ReservationPlanAsk? {
+        guard flags.requests, let me = me(), let requests else { return nil }
+        let bars = await requests.partners()
+        if let found = try? await requests.request(onPlan: plan.id) {
+            let request = await lapsed(found)
+            await settle(request)
+            if let partner = bars.first(where: { $0.id == request.partnerId }) {
+                let sight = ReservationRequestSight(request: request, partner: partner, viewer: me, calendar: shown ?? calendar)
+                if sight.card != nil { return .standing(sight) }
+            }
+        }
+        guard plan.isMine, !plan.isOver(now: clock()), let at = ReservationRequestRules.partner(for: plan.stops, in: bars) else { return nil }
+        return .open(partner: at.partner,
+                     startsAt: at.stop.at ?? plan.startsAt
+                        ?? ReservationRequestRules.suggested(now: clock(), at: at.partner, calendar: shown ?? calendar))
+    }
+
+    /// What a bar's page shows of your own asks there: the one still out, else the last one with
+    /// something to say about an evening still ahead. Nil when there is none.
+    func venueAsk(venueId: String, calendar shown: Calendar? = nil) async -> ReservationRequestSight? {
+        guard flags.requests, let me = me(), let requests else { return nil }
+        await refreshAsks()
+        guard let request = ReservationRequestRules.latest(of: asks, at: venueId, now: clock()),
+              let partner = await requests.partners().first(where: { $0.id == venueId }) else { return nil }
+        return ReservationRequestSight(request: request, partner: partner, viewer: me, calendar: shown ?? calendar)
+    }
+
+    /// A request as it stands now, for a page that is showing it.
+    func sight(of request: ReservationRequest, partner: ReservablePartner, calendar shown: Calendar? = nil) async -> ReservationRequestSight? {
+        guard flags.requests, let me = me(), let requests else { return nil }
+        let mine = (try? await requests.requests(for: me)) ?? []
+        var current = mine.first { $0.id == request.id }
+        if current == nil, let planId = request.planId, let onPlan = try? await requests.request(onPlan: planId), onPlan.id == request.id {
+            current = onPlan
+        }
+        guard let current else { return nil }
+        return ReservationRequestSight(request: await lapsed(current), partner: partner, viewer: me, calendar: shown ?? calendar)
+    }
+
+    /// The clock's step, taken by whoever reads a request whose time to answer has run out. On a server
+    /// this is the database's job; here the stores are on the phone, and so is the clock.
+    private func lapsed(_ request: ReservationRequest) async -> ReservationRequest {
+        guard let requests, ReservationRequestRules.isDue(request, at: clock()),
+              let kept = try? await requests.send(.expire, on: request.id, draft: nil, by: .clock, at: clock()) else { return request }
+        return kept
+    }
+
+    /// Keeps the table a request holds in step with the request, on the asker's phone: a confirmation
+    /// makes the reservation (provider `.lore`, on the request's plan), a confirmed change moves it, and
+    /// a request that ends takes its table with it, cancelled. The draft schema does this on the server
+    /// when a bar confirms. Nothing happens for a request that isn't yours, or holds no table and never did.
+    func settle(_ request: ReservationRequest) async {
+        guard flags.requests, let me = me(), let requests, ReservationStoreRules.same(request.requestedBy, me) else { return }
+        let existing = await table(of: request, me: me)
+        if let table = ReservationRequestRules.standingTable(request) {
+            if let existing {
+                guard existing.status.isBooked, existing.startsAt != table.startsAt || existing.partySize != table.partySize,
+                      (try? await store.change(existing.id, startsAt: table.startsAt, partySize: table.partySize, by: me, at: clock())) != nil
+                else { return }
+            } else {
+                guard let partner = await requests.partners().first(where: { $0.id == request.partnerId }),
+                      let new = ReservationRequestRules.reservation(from: request, partner: partner,
+                                                                    bookerName: myName() ?? request.firstName),
+                      (try? await store.save(new)) != nil else { return }
+            }
+        } else {
+            guard request.status.isClosed, let existing, existing.status.isBooked,
+                  (try? await store.cancel(existing.id, by: me, at: clock())) != nil else { return }
+        }
+        await refresh()
+        await reconcileReminders()
+    }
+
+    /// The reservation a request's table is kept as: by its own id, else the Lore table you booked on
+    /// the request's plan.
+    private func table(of request: ReservationRequest, me: String) async -> Reservation? {
+        let id = ReservationRequestRules.reservationId(for: request)
+        if let kept = (try? await store.reservations(for: me))?.first(where: { $0.id == id }) { return kept }
+        guard let planId = request.planId, let onPlan = try? await store.reservation(onPlan: planId, viewer: me),
+              onPlan.provider == .lore, onPlan.status.isBooked, ReservationStoreRules.isBooker(me, of: onPlan) else { return nil }
+        return onPlan
+    }
+
+    /// The request a Lore table came from, when it is yours.
+    private func request(behind reservation: Reservation, me: String) async -> ReservationRequest? {
+        guard reservation.provider == .lore, let requests else { return nil }
+        let mine = (try? await requests.requests(for: me)) ?? []
+        if let own = mine.first(where: { ReservationRequestRules.reservationId(for: $0) == reservation.id }) { return own }
+        guard let planId = reservation.planId, let onPlan = try? await requests.request(onPlan: planId),
+              ReservationStoreRules.same(onPlan.requestedBy, me) else { return nil }
+        return onPlan
+    }
+
+    /// Before a Lore table is cancelled or taken off: the bar is told, by withdrawing the request behind
+    /// it. True when there was nobody to tell (not a Lore table, no request store, a request that has
+    /// ended already) and when the bar was told. False only when it should have been told and wasn't.
+    private func tellVenue(isOff reservation: Reservation, me: String) async -> Bool {
+        guard reservation.provider == .lore, reservation.status.isBooked, flags.requests, let requests,
+              var request = await request(behind: reservation, me: me), !request.status.isClosed else { return true }
+        // With another time on offer the step is to turn it down. That ends a plain ask, and leaves a
+        // confirmed table standing, which is then withdrawn.
+        if request.status == .alternateOffered {
+            guard let next = try? await requests.send(.turnDownOffer, on: request.id, draft: nil, by: .guest, at: clock()) else { return false }
+            request = next
+        }
+        if request.status.isClosed { return true }
+        return (try? await requests.send(.withdraw, on: request.id, draft: nil, by: .guest, at: clock())) != nil
     }
 
     // MARK: The one reminder a person can ask for (Part 4, behind the reminders flag)
@@ -653,6 +897,7 @@ final class Reservations: ObservableObject {
     func clear() -> Task<Void, Never> {
         turn += 1
         mine = []
+        asks = []
         ReservationImportRouter.shared.request = nil
         // The phone is only asked about reminders when one was ever asked for here.
         let asked = flags.reminders && !wishes.all.isEmpty
@@ -689,6 +934,41 @@ struct ReservationSight: Equatable {
         self.card = ReservationGroup.card(reservation, request: request, viewer: viewer, seenRevision: seenRevision, now: now,
                                           calendar: calendar)
     }
+}
+
+// MARK: - A request as one person sees it (Part 5)
+
+/// A request to a partner bar as the person looking may see it. Everyone on its plan reads where it
+/// stands. Only the person who asked gets the buttons, the bar's deadline and their own note back.
+struct ReservationRequestSight: Equatable, Identifiable {
+    var request: ReservationRequest
+    var partner: ReservablePartner
+    /// The person looking is the one who asked.
+    var isAsker: Bool
+    /// Where it stands, in words: `requestStanding` for the asker, `requestLine` for everyone else.
+    var line: String?
+    /// The card a plan's page draws while there is no table yet. Nil when there is nothing to say to
+    /// this person.
+    var card: ReservationCard?
+
+    var id: String { request.id }
+
+    init(request: ReservationRequest, partner: ReservablePartner, viewer: String, calendar: Calendar) {
+        self.request = request
+        self.partner = partner
+        self.isAsker = ReservationStoreRules.same(viewer, request.requestedBy)
+        self.line = isAsker ? ReservationCopy.requestStanding(request, venue: partner.name, calendar: calendar)
+            : ReservationCopy.requestLine(request, venue: partner.name, calendar: calendar)
+        self.card = ReservationRequestRules.card(for: request, venue: partner.name, viewer: viewer, calendar: calendar)
+    }
+}
+
+/// What a plan's page shows where its table would be, before there is one.
+enum ReservationPlanAsk: Equatable {
+    /// A request is out, or has been answered: where it stands.
+    case standing(ReservationRequestSight)
+    /// The plan stops at a partner bar and nothing has been asked: "Request a table", for its owner.
+    case open(partner: ReservablePartner, startsAt: Date)
 }
 
 // MARK: - A shared reservation, waiting to be shown

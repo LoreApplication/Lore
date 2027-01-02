@@ -5,7 +5,9 @@ import Foundation
 /// of who is in, never who has or hasn't answered or seen, and a bar that can't take a table "can't do
 /// 10:30 PM": it is never a refusal aimed at the person.
 ///
-/// Part 1 holds the site names and the lines every part shares. Each later part adds its own.
+/// Part 1 holds the site names and the lines every part shares. Each later part adds its own. Part 5's
+/// are the request's words, and the words of the bar's side, which is made up in this phase: the Debug
+/// desk and the standalone partner page mock say the same ones (`ReservationPartnerPageTests`).
 public enum ReservationCopy {
 
     // MARK: The sites
@@ -274,6 +276,148 @@ public enum ReservationCopy {
         case .cantDo: return "\(venue) can't do \(asked)"
         case .cancelledByVenue: return "\(venue) had to cancel"
         case .withdrawn, .expired: return nil
+        }
+    }
+
+    // MARK: Asking a bar for a table (Part 5, behind the requests flag)
+
+    /// The row on a partner bar's page, and on a plan that stops at one.
+    public static let requestTable = "Request a table"
+    /// Over the request page's title, which is the bar's name.
+    public static let requestKicker = "request a table"
+    /// Said before anything is sent, and strictly true (decision D2): a note, when there is one, is named.
+    public static func venueSees(_ venue: String, withNote: Bool = false) -> String {
+        withNote ? "\(venue) sees your first name, the time, how many and your note. Nothing else."
+            : "\(venue) sees your first name, the time and how many. Nothing else."
+    }
+    public static let firstNameLabel = "first name"
+    public static let firstNamePlaceholder = "Your first name"
+    public static let noteLabel = "note"
+    /// "Anything Juniper Room should know".
+    public static func notePlaceholder(_ venue: String) -> String { "Anything \(venue) should know" }
+    /// Over the set times a bar has that evening.
+    public static let slotsLabel = "set times"
+
+    /// A minute of the day as a time: "5 PM", "5:30 PM", and "2 AM" for a bar that closes at 1,560.
+    public static func clock(minute: Int) -> String {
+        let inDay = ((minute % 1_440) + 1_440) % 1_440
+        let hour = inDay / 60, past = inDay % 60
+        let shown = hour % 12 == 0 ? 12 : hour % 12
+        return (past == 0 ? "\(shown)" : String(format: "%d:%02d", shown, past)) + (hour < 12 ? " AM" : " PM")
+    }
+
+    /// "5 PM to 2 AM".
+    public static func hours(_ partner: ReservablePartner) -> String {
+        "\(clock(minute: partner.opensAt)) to \(clock(minute: partner.closesAt))"
+    }
+
+    /// Under the bar's name on the request page: "Tables from 5 PM to 2 AM, for up to 10."
+    public static func takes(_ partner: ReservablePartner) -> String {
+        "Tables from \(hours(partner)), for up to \(partner.largestParty)."
+    }
+
+    /// "9:30 PM to 10:15 PM".
+    public static func span(_ slot: ReservableSlot, calendar: Calendar) -> String {
+        "\(PlanTime.label(slot.startsAt, calendar)) to \(PlanTime.label(slot.endsAt, calendar))"
+    }
+
+    /// Why an ask can't go out as it is. A plain fact about the bar, never a fault of the person's.
+    /// Nil for what only a retry mends: `askFailed` says that.
+    public static func line(for problem: ReservationRequestProblem, partner: ReservablePartner) -> String? {
+        switch problem {
+        case .notTaking: return "\(partner.name) isn't taking requests on Lore right now."
+        case .noName: return "\(partner.name) needs a first name for the table."
+        case .party: return "A table is for 1 to \(ReservationRules.maxParty)."
+        case .partyTooLarge(let largest): return "\(partner.name) takes tables of up to \(largest)."
+        case .outsideHours: return "\(partner.name) takes tables from \(hours(partner))."
+        case .outsideSlot: return "That's outside the set time."
+        case .tooSoon: return "That's less than 2 hours away, too close to ask."
+        case .tooFar: return "That's further ahead than \(partner.name) takes requests."
+        case .nothingNew: return "That's the time and the table already asked for."
+        case .notYourStep, .notNow, .closed, .alreadySent, .lapsed, .notDue, .notFound: return nil
+        }
+    }
+
+    // MARK: Where a request stands (Part 5)
+
+    /// Over the status page's title, which is the bar's name.
+    public static let requestStatusKicker = "your request"
+    /// "You asked", "Ben asked": who asked, on the plan's card, before there is a table.
+    public static func asked(by firstName: String, isYou: Bool) -> String {
+        let name = firstName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return isYou || name.isEmpty ? "You asked through Lore" : "\(name) asked through Lore"
+    }
+
+    /// Where a request stands, for the person who asked: `requestLine`, and the two things only they
+    /// are told. "No answer from Juniper Room about 10:30 PM" is said about the bar and the time, and
+    /// nobody is told they were ignored.
+    public static func requestStanding(_ request: ReservationRequest, venue: String, calendar: Calendar) -> String? {
+        switch request.status {
+        case .withdrawn: return "You took this one back"
+        case .expired: return "No answer from \(venue) about \(PlanTime.label(request.requestedFor, calendar))"
+        case .requested, .confirmed, .alternateOffered, .cantDo, .cancelledByVenue:
+            return requestLine(request, venue: venue, calendar: calendar)
+        }
+    }
+
+    /// Under the standing line, for the person who asked, when a confirmed table stands behind it:
+    /// "Your table for 10:30 PM stays until they answer.", or, once an ask to change it has ended
+    /// without the change, "Juniper Room can't do 11 PM. Your table is still 10:30 PM."
+    public static func requestKeeps(_ request: ReservationRequest, venue: String, calendar: Calendar) -> String? {
+        if let unmet = ReservationRequestRules.unmetChange(request) {
+            let still = "Your table is still \(PlanTime.label(request.requestedFor, calendar))."
+            switch (unmet.status, unmet.time) {
+            case (.cantDo, let time?): return "\(venue) can't do \(PlanTime.label(time, calendar)). \(still)"
+            case (.cantDo, nil): return "\(venue) can't do the change. \(still)"
+            case (.expired, let time?): return "No answer about \(PlanTime.label(time, calendar)). \(still)"
+            case (.expired, nil): return "No answer about the change. \(still)"
+            default: return nil
+            }
+        }
+        guard request.status != .confirmed, let table = ReservationRequestRules.standingTable(request) else { return nil }
+        return "Your table for \(PlanTime.label(table.startsAt, calendar)) stays until they answer."
+    }
+
+    /// "Juniper Room has until Wed, Jan 13 · 10 AM to answer.": while an ask is out, when it lapses.
+    public static func requestAnswerBy(_ request: ReservationRequest, venue: String, calendar: Calendar) -> String? {
+        guard request.status == .requested else { return nil }
+        return "\(venue) has until \(when(request.expiresAt, calendar: calendar)) to answer."
+    }
+
+    /// Over the bar's own note on the status page: "from juniper room".
+    public static func venueNoteLabel(_ venue: String) -> String { "from \(venue)".lowercased() }
+
+    /// The asker's answers to another time.
+    public static let thatWorks = "That works"
+    public static let noThanks = "No thanks"
+    /// After a bar can't, had to cancel, or didn't answer.
+    public static let askAnother = "Ask for another time"
+    /// Takes back an ask that is still out.
+    public static let takeBack = "Take it back"
+    public static let answerFailed = "Couldn't send that just now. Try again."
+
+    // MARK: The bar's side (made up in this phase: the Debug desk and the partner page mock)
+
+    public static let deskTitle = "Table requests"
+    /// What a bar is shown, and all it is shown (decision D2). Strictly true of `PartnerDeskRow`.
+    public static let deskSees = "You see a first name, the time, how many and a note. Lore never tells you who else is coming."
+    public static let deskMock = "A mock with made-up requests. Nothing here is sent anywhere."
+    public static let deskEmpty = "No requests right now."
+    public static let deskConfirm = "Confirm"
+    public static let deskOffer = "Offer another time"
+    public static let deskCantDo = "Can't do it"
+    public static let deskCancel = "Cancel the table"
+
+    /// Where a request stands, in the bar's words.
+    public static func deskStatus(_ status: ReservationRequestStatus) -> String {
+        switch status {
+        case .requested: return "New"
+        case .confirmed: return "Confirmed"
+        case .alternateOffered: return "Offered another time"
+        case .cantDo: return "Couldn't do it"
+        case .withdrawn: return "Taken back by the guest"
+        case .cancelledByVenue: return "Cancelled by you"
+        case .expired: return "Lapsed"
         }
     }
 

@@ -13,6 +13,12 @@ import LoreCore
 // (ReservationsModel.swift). Friends on a reservation never see the confirmation number or the manage
 // link: the store never hands them over, and these views draw them for the booker alone. Nothing here
 // reaches the network.
+//
+// Part 5: while a plan has no table yet, the strip draws the ask instead (`ReservationPlanAskStrip`,
+// ReservationRequestViews.swift, behind `LaunchFlags.reservationRequests`): "Request a table" for the
+// owner of a plan that stops at a partner bar, then where the request stands, for everyone on the plan.
+// And the details page gives the booker "That works" and "No thanks" when the bar offers another time
+// for a table that already stands.
 
 // MARK: - What the strip is given
 
@@ -26,6 +32,8 @@ struct ReservationPlanSetting {
     var plans: WeekPlans? = nil
     /// What is drawn before the first read.
     var known: ReservationSight? = nil
+    /// The same, for a plan with no table yet: the ask (Part 5).
+    var knownAsk: ReservationPlanAsk? = nil
 }
 
 private struct ReservationPlanSettingKey: EnvironmentKey {
@@ -47,7 +55,8 @@ extension ReservationSight: Identifiable {
 
 /// The plan's reservation, for everyone on the plan: where, when, for how many, and who booked. It
 /// draws the card, or nothing at all when the plan has no reservation. With the flag off it draws
-/// nothing, reads nothing and never makes the shared model.
+/// nothing, reads nothing and never makes the shared model. With requests on (their own flag), a plan
+/// with no table yet gets the ask in the same place.
 struct ReservationPlanStrip: View {
     let plan: PlanInvite
     var now: () -> Date = Date.init
@@ -57,9 +66,10 @@ struct ReservationPlanStrip: View {
     @Environment(\.reservationPlanSetting) private var setting
 
     var body: some View {
-        if setting.flags.onPlans {
+        if setting.flags.onPlans || setting.flags.requests {
             ReservationPlanStripBody(plan: plan, now: now, calendar: calendar, onPlanChanged: onPlanChanged,
-                                     model: setting.model ?? .shared, plans: setting.plans ?? .shared, known: setting.known)
+                                     model: setting.model ?? .shared, plans: setting.plans ?? .shared, known: setting.known,
+                                     asks: setting.flags.requests, knownAsk: setting.knownAsk)
         }
     }
 }
@@ -71,18 +81,26 @@ private struct ReservationPlanStripBody: View {
     let onPlanChanged: (PlanInvite) -> Void
     @ObservedObject var model: Reservations
     @ObservedObject var plans: WeekPlans
+    /// Requests are on: a plan with no table yet shows the ask.
+    let asks: Bool
+    let knownAsk: ReservationPlanAsk?
     @State private var sight: ReservationSight?
     @State private var open: ReservationSight?
+    /// The plan has been asked for its table at least once, so "no table" is known and not just not read yet.
+    @State private var hasRead: Bool
 
     init(plan: PlanInvite, now: @escaping () -> Date, calendar: Calendar, onPlanChanged: @escaping (PlanInvite) -> Void,
-         model: Reservations, plans: WeekPlans, known: ReservationSight?) {
+         model: Reservations, plans: WeekPlans, known: ReservationSight?, asks: Bool = false, knownAsk: ReservationPlanAsk? = nil) {
         self.plan = plan
         self.now = now
         self.calendar = calendar
         self.onPlanChanged = onPlanChanged
         self.model = model
         self.plans = plans
+        self.asks = asks
+        self.knownAsk = knownAsk
         _sight = State(initialValue: known)
+        _hasRead = State(initialValue: known != nil || knownAsk != nil)
     }
 
     var body: some View {
@@ -93,6 +111,9 @@ private struct ReservationPlanStripBody: View {
                     open = sight
                 }
                 .padding(.top, 14)
+            } else if asks, hasRead {
+                // No table yet: the ask, when there is one to make or to read.
+                ReservationPlanAskStrip(plan: plan, calendar: calendar, model: model, known: knownAsk)
             }
         }
         // Read as it shows, and again whenever the store says something changed: the booker's change
@@ -110,6 +131,7 @@ private struct ReservationPlanStripBody: View {
     @MainActor private func read() async {
         let fresh = await model.sight(onPlan: plan.id, calendar: calendar)
         if fresh != sight { sight = fresh }
+        if !hasRead { hasRead = true }
     }
 }
 
@@ -167,6 +189,8 @@ struct ReservationPlanCard: View {
 enum ReservationDetailIntent: Equatable {
     case maps, manage, send, change, cancel, takeOff
     case reminder(Bool)
+    /// The bar offered another time for a table asked for through Lore: "That works" or "No thanks".
+    case offer(accept: Bool)
 }
 
 /// The details, opened from the card: the card's words, the address with "Open in Apple Maps", the
@@ -207,6 +231,8 @@ struct ReservationDetailSheet: View {
     private var hasPlace: Bool {
         reservation.venue.address != nil || (reservation.venue.latitude != nil && reservation.venue.longitude != nil)
     }
+    /// The booker of a Lore table, with the bar's other time in hand.
+    private var answersOffer: Bool { card.canChange && sight.request?.status == .alternateOffered }
 
     var body: some View {
         ScrollView {
@@ -219,6 +245,17 @@ struct ReservationDetailSheet: View {
                     Text(line).scaledFont(size: 17, weight: .semibold).foregroundColor(LN.text)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 6).padding(.top, 10)
+                }
+                if answersOffer {
+                    // The bar's other time, for the person who asked. The table stays as it is either way
+                    // until one of these is tapped.
+                    WeekType.row(typeSize, spacing: 10) {
+                        WeekPill(title: ReservationCopy.noThanks, height: 54, horizontal: 20) { act(.offer(accept: false)) }
+                            .accessibilityIdentifier("reservation.offer.turnDown")
+                        LNButton(title: ReservationCopy.thatWorks, glow: false) { act(.offer(accept: true)) }
+                            .accessibilityIdentifier("reservation.offer.accept")
+                    }
+                    .padding(.top, 12)
                 }
                 summary.padding(.top, 16)
                 if let reminder {
@@ -687,6 +724,16 @@ private struct ReservationDetailHost: View {
         case .takeOff:
             Task { @MainActor in
                 if await model.takeOff(reservation) { onClose() } else { fail(ReservationCopy.changeFailed) }
+            }
+        case .offer(let accept):
+            guard let request = sight.request else { return }
+            FaceliftHaptics.answer()
+            Task { @MainActor in
+                guard case .success = await model.answer(accept ? .acceptOffer : .turnDownOffer, on: request) else {
+                    return fail(ReservationCopy.answerFailed)
+                }
+                await reread()
+                reminder = await model.reminderStanding(for: reservation)
             }
         case .reminder(let on):
             FaceliftHaptics.selection()

@@ -368,6 +368,9 @@ struct PlacePageView: View {
                         divider.padding(.horizontal, 16)
                         linkRow(link.title, icon: link.symbol) { openURL(link.url) }
                     }
+                    // Behind LaunchFlags.reservationRequests, off in every build: the row draws nothing and reads
+                    // nothing while it is off, and nothing unless the bar takes requests (universe/reservations).
+                    ReservationRequestRow(venueId: venue.id, name: venue.name)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))

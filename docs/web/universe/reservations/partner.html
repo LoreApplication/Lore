@@ -1,0 +1,196 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Table requests</title>
+<!-- The partner bar's desk, as a mock (universe/reservations, Part 5; docs/universe/reservations.md, section 12).
+Source: docs/web/universe/reservations/partner.html in the repo; its test is partner.test.mjs beside it, and
+ReservationPartnerPageTests in LoreCore reads this file too. NOT LIVE and never published: it is opened from
+disk. Every request below is made up and lives in this page. Nothing is asked of any server, nothing is kept,
+and no other file is loaded. A bar sees a first name, a party size, a time, a note, a set time's label and
+where the request stands (decision D2), so that is all a row here has. -->
+<style>
+*{box-sizing:border-box}
+html{background:#0E0716;color-scheme:dark}
+body{margin:0;min-height:100vh;background:#0E0716;color:#FBF5EC;font:16px/1.45 -apple-system,BlinkMacSystemFont,Inter,"Helvetica Neue",Arial,sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:520px;padding:calc(28px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom))}
+.kicker{font:14px ui-monospace,"SF Mono",Menlo,monospace;color:#F4DDE4;margin:0;overflow-wrap:anywhere}
+h1{font:italic 600 40px/1.05 Georgia,"Times New Roman",serif;letter-spacing:-.6px;margin:6px 0 10px}
+.sees{color:#D9CCD8;margin:0;font-size:15px}
+.empty{font-weight:600;margin:22px 0 0}
+.card{margin:14px 0 0;padding:16px 18px;border:1px solid #3A2C45;border-radius:24px;background:#160D20}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h2{font:600 18px/1.25 -apple-system,BlinkMacSystemFont,Inter,Arial,sans-serif;margin:0;overflow-wrap:anywhere}
+.status{font:12px ui-monospace,"SF Mono",Menlo,monospace;background:#2A1D36;border-radius:14px;padding:5px 11px;white-space:nowrap}
+.table{margin:5px 0 0}
+.slot{font:13px ui-monospace,"SF Mono",Menlo,monospace;color:#D9CCD8;margin:5px 0 0;overflow-wrap:anywhere}
+.note{color:#D9CCD8;margin:7px 0 0;font-size:15px;overflow-wrap:anywhere}
+.steps{display:flex;flex-wrap:wrap;gap:8px;margin:13px 0 0}
+button{font:600 15px -apple-system,BlinkMacSystemFont,Inter,Arial,sans-serif;color:#FBF5EC;background:#2A1D36;border:0;border-radius:22px;padding:11px 16px;min-height:44px;cursor:pointer}
+button.main{background:#FBF5EC;color:#1A1216}
+button.time{background:#4A2238}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.mock{font:12px ui-monospace,"SF Mono",Menlo,monospace;color:#A69C92;margin:20px 0 0}
+[hidden]{display:none!important}
+</style></head><body>
+<main>
+<p class="kicker" id="bar">juniper room</p>
+<h1 id="title">Table requests</h1>
+<p class="sees" id="sees">You see a first name, the time, how many and a note. Lore never tells you who else is coming.</p>
+<p class="empty" id="empty" hidden>No requests right now.</p>
+<div id="rows"></div>
+<p class="mock" id="mock">A mock with made-up requests. Nothing here is sent anywhere.</p>
+</main>
+<script>
+(function (root) {
+  "use strict";
+  // The words are ReservationCopy's (Packages/LoreCore/Sources/LoreCore/ReservationCopy.swift, "The bar's
+  // side"). ReservationPartnerPageTests fails when one of them drifts.
+  var WORDS = {
+    title: "Table requests",
+    sees: "You see a first name, the time, how many and a note. Lore never tells you who else is coming.",
+    mock: "A mock with made-up requests. Nothing here is sent anywhere.",
+    empty: "No requests right now.",
+    confirm: "Confirm",
+    offer: "Offer another time",
+    cantDo: "Can't do it",
+    cancel: "Cancel the table",
+    status: {
+      requested: "New",
+      confirmed: "Confirmed",
+      alternateOffered: "Offered another time",
+      cantDo: "Couldn't do it",
+      withdrawn: "Taken back by the guest",
+      cancelledByVenue: "Cancelled by you",
+      expired: "Lapsed"
+    }
+  };
+
+  // All a bar is handed about a request (LoreCore's PartnerDeskRow), and nothing else.
+  var FIELDS = ["id", "firstName", "partySize", "time", "note", "slotLabel", "status"];
+
+  // Made up, every one. The times are the bar's own wall clock.
+  var ROWS = [
+    { id: "mock-1", firstName: "Ben", partySize: 6, time: "2027-01-14T22:30", note: "A birthday, nothing fancy.", slotLabel: null, status: "requested" },
+    { id: "mock-2", firstName: "Ava", partySize: 8, time: "2027-01-16T21:30", note: null, slotLabel: "West Village crawl, stop 2", status: "requested" },
+    { id: "mock-3", firstName: "Sam", partySize: 2, time: "2027-01-15T19:15", note: "Two at the bar is fine.", slotLabel: null, status: "alternateOffered" },
+    { id: "mock-4", firstName: "Jo", partySize: 4, time: "2027-01-14T20:00", note: null, slotLabel: null, status: "confirmed" },
+    { id: "mock-5", firstName: "Leo", partySize: 10, time: "2027-01-13T21:00", note: null, slotLabel: null, status: "cantDo" },
+    { id: "mock-6", firstName: "Noah", partySize: 3, time: "2027-01-13T19:00", note: null, slotLabel: null, status: "withdrawn" },
+    { id: "mock-7", firstName: "Sol", partySize: 5, time: "2027-01-12T23:00", note: null, slotLabel: null, status: "expired" }
+  ];
+
+  // What a bar may do from where a request stands: the bar's column of the table in section 12
+  // (LoreCore's ReservationRequestRules). Everything else is the guest's step, or nobody's.
+  var STEPS = {
+    requested: ["confirm", "offer", "cantDo"],
+    alternateOffered: ["offer", "cantDo"],
+    confirmed: ["cancel"],
+    cantDo: [], withdrawn: [], cancelledByVenue: [], expired: []
+  };
+  var BECOMES = { confirm: "confirmed", offer: "alternateOffered", cantDo: "cantDo", cancel: "cancelledByVenue" };
+  // Another time: a quarter of an hour, half an hour, or three quarters later.
+  var LATER = [15, 30, 45];
+  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  // "2027-01-14T22:30" as its parts, or null. A wall clock: no time zone comes into it.
+  function parts(time) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(time));
+    if (!m) { return null; }
+    var at = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
+    return isNaN(at.getTime()) ? null : at;
+  }
+  function two(n) { return (n < 10 ? "0" : "") + n; }
+  function stamp(at) {
+    return at.getUTCFullYear() + "-" + two(at.getUTCMonth() + 1) + "-" + two(at.getUTCDate()) + "T" + two(at.getUTCHours()) + ":" + two(at.getUTCMinutes());
+  }
+  // "10:30 PM", "8 PM".
+  function clock(at) {
+    var hour = at.getUTCHours(), past = at.getUTCMinutes(), shown = hour % 12 === 0 ? 12 : hour % 12;
+    return shown + (past === 0 ? "" : ":" + two(past)) + (hour < 12 ? " AM" : " PM");
+  }
+  // "Thu, Jan 14 · 10:30 PM".
+  function when(time) {
+    var at = parts(time);
+    return at ? DAYS[at.getUTCDay()] + ", " + MONTHS[at.getUTCMonth()] + " " + at.getUTCDate() + " \u00B7 " + clock(at) : "";
+  }
+  function later(time, minutes) {
+    var at = parts(time);
+    return at ? stamp(new Date(at.getTime() + minutes * 60000)) : null;
+  }
+
+  function find(rows, id) {
+    for (var i = 0; i < rows.length; i++) { if (rows[i].id === id) { return rows[i]; } }
+    return null;
+  }
+
+  // One answer from the bar. True when it was taken. A step that can't follow where the request
+  // stands is not taken, and the row is left exactly as it was.
+  function answer(rows, id, step, time) {
+    var row = find(rows, id);
+    if (!row || !STEPS[row.status] || STEPS[row.status].indexOf(step) < 0) { return false; }
+    if (step === "offer") {
+      if (!parts(time) || time === row.time) { return false; }
+      row.time = time;
+    }
+    row.status = BECOMES[step];
+    return true;
+  }
+
+  function add(parent, tag, className, text) {
+    var el = document.createElement(tag);
+    if (className) { el.className = className; }
+    if (text !== undefined && text !== null) { el.textContent = String(text); }
+    parent.appendChild(el);
+    return el;
+  }
+
+  var offering = null;
+
+  function draw() {
+    var list = document.getElementById("rows");
+    while (list.firstChild) { list.removeChild(list.firstChild); }
+    document.getElementById("empty").hidden = ROWS.length > 0;
+    ROWS.forEach(function (row) {
+      var card = add(list, "section", "card");
+      var top = add(card, "div", "top");
+      add(top, "h2", "", row.firstName);
+      add(top, "span", "status", WORDS.status[row.status] || "");
+      add(card, "p", "table", "Table for " + row.partySize + " \u00B7 " + when(row.time));
+      if (row.slotLabel) { add(card, "p", "slot", row.slotLabel); }
+      if (row.note) { add(card, "p", "note", row.note); }
+      var steps = STEPS[row.status] || [];
+      if (!steps.length) { return; }
+      var buttons = add(card, "div", "steps");
+      steps.forEach(function (step) {
+        var button = add(buttons, "button", step === "confirm" ? "main" : "", WORDS[step]);
+        button.setAttribute("type", "button");
+        button.onclick = function () {
+          if (step === "offer") {
+            offering = offering === row.id ? null : row.id;
+          } else {
+            offering = null;
+            answer(ROWS, row.id, step);
+          }
+          draw();
+        };
+      });
+      if (offering === row.id) {
+        var times = add(card, "div", "steps");
+        LATER.forEach(function (minutes) {
+          var time = later(row.time, minutes);
+          var button = add(times, "button", "time", clock(parts(time)));
+          button.setAttribute("type", "button");
+          button.onclick = function () {
+            offering = null;
+            answer(ROWS, row.id, "offer", time);
+            draw();
+          };
+        });
+      }
+    });
+  }
+
+  // For partner.test.mjs.
+  root.desk = { WORDS: WORDS, FIELDS: FIELDS, ROWS: ROWS, STEPS: STEPS, answer: answer, when: when, later: later, draw: draw };
+  draw();
+})(this);
+</script>
+</body></html>

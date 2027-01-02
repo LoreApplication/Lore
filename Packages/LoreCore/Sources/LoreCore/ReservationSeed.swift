@@ -222,7 +222,10 @@ public enum ReservationSeed {
                                   offered: offered, note: "A birthday, nothing fancy.", venueNote: venueNote,
                                   status: status, history: history, revision: history.count,
                                   // 24 hours after it was made, which here comes before 2 hours ahead of the table.
-                                  expiresAt: requestedAt.addingTimeInterval(24 * 3600))
+                                  expiresAt: requestedAt.addingTimeInterval(24 * 3600),
+                                  // Confirmed: the table that stands (`seed-lore`).
+                                  confirmedFor: status == .confirmed ? asked : nil,
+                                  confirmedParty: status == .confirmed ? 6 : nil)
     }
 
     /// A request for the crawl's set time at Juniper Room, just made.
@@ -233,6 +236,20 @@ public enum ReservationSeed {
                                                              time: crawlSlot.startsAt, partySize: 8)],
                            expiresAt: requestedAt.addingTimeInterval(24 * 3600))
     }
+
+    /// Every set time there is: the one crawl stop.
+    public static let slots = [crawlSlot]
+
+    /// One request store with the invented bars, the crawl's set time and whatever requests are handed
+    /// in, on the seed's calendar. Guest and bar act on it together, as they do in the Debug demo.
+    public static func requestStore(_ requests: [ReservationRequest] = []) -> InMemoryReservationRequestStore {
+        InMemoryReservationRequestStore(partners: partners, slots: slots, requests: requests, calendar: calendar)
+    }
+
+    /// The night that stops at Juniper Room, as a plan's stops: the bar itself, on the map where the bar is.
+    public static let juniperStop = InviteStop(name: juniperRoom.name, at: at(14, 22, 30), area: juniperRoom.area,
+                                               latitude: juniperRoom.latitude, longitude: juniperRoom.longitude,
+                                               category: .drinks)
 }
 
 /// The rule every reservation screenshot screen's name follows, so the parts that add screens side by

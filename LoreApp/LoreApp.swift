@@ -206,6 +206,9 @@ struct LoreApp: App {
         } else if let plan = PlanPageLink.planId(from: url) {
             // A plan of yours, from the Home Screen widget.
             if auth.isLoggedIn { PlanPageRouter.shared.planId = plan }
+        } else if LaunchFlags.reservationImport, let shared = ReservationShareLink.parse(url) {
+            // A reservation shared into Lore (lore://reservation…, off in every build): its review page.
+            Task { @MainActor in ReservationImportRouter.shared.open(shared) }
         } else if let place = IncomingLinks.mapsPlace(url) {
             // A place shared from Maps (lore://save…): "Save to Want to try" once signed in.
             Task { @MainActor in MapsSaveRouter.shared.open(place) }

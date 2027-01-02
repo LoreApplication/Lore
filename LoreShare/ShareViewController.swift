@@ -17,7 +17,12 @@ final class ShareViewController: UIViewController {
 
     private func handOff() async {
         let shared = await sharedItems()
-        guard let link = MapsLink.saveLink(sharedURLs: shared.urls, texts: shared.texts) else {
+        // With `LaunchFlags.reservationImport` off (every build) this is `MapsLink.saveLink`'s answer and
+        // the words below are as they were. On, a reservation confirmation opens its review page.
+        let flag = LaunchFlags.reservationImport
+        guard let link = ReservationShareLink.handOff(sharedURLs: shared.urls, texts: shared.texts, flag: flag,
+                                                      now: Date(), calendar: .current) else {
+            if flag { return fail(ReservationCopy.notSharedTitle, ReservationCopy.notSharedLine) }
             return fail("Not a Maps link", "Share a place from Apple Maps or Google Maps to save it in Lore.")
         }
         guard await openApp(link) else {

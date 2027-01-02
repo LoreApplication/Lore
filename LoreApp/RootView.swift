@@ -3846,6 +3846,10 @@ struct RootView: View {
             }
             // A place shared from Maps (lore://save…): "Save to Want to try" (MapsImportViews.swift).
             .mapsSaveSheet(isBusy: { somethingOnScreen || openNight != nil })
+            // `LaunchFlags.reservationImport` (off in every build): the review page for one shared into Lore.
+            .reservationImportSheet(isBusy: {
+                somethingOnScreen || openNight != nil
+            })
             .task {
                 // The bell's dot: checked on launch, and again on coming back to Lore (below).
                 if mainNav.hasActivity { await activity.refreshForDot() }

@@ -832,10 +832,28 @@ One row per part, filled in by whoever builds it.
 
 | Part | Commit | LoreCore (B) | App (E) | Screens shot | Section 7 diff empty | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | | | | | | Did the synchronized `LoreApp/Universe` folder build? |
+| 1 | `49622f5a4` | 4,529 pass, 0 fail (the 10 `Crawl…` suites: 150) | 3,367 pass, 0 fail (`CrawlHooksAppTests` 16, `CrawlCenterAppTests` 12) | None of its own. `plan-row-dark`, `explore-friends-dark`, `plan-make-dark` at this commit and at `f817bb09f`: 3 unchanged. (A first pass shot this commit's Explore before its map had loaded and read as changed; both apps shot again back to back read as unchanged.) | Yes | **The synchronized `LoreApp/Universe` folder built first time**, with all 12 files in the app: later parts add files there with no project edit. No fallback was needed. Jan 1, 2027. Things later parts should know are listed under this table. |
 | 2 | | | | | | |
 | 3 | | | | | | |
 | 4 | | | | | | |
 | 5 | | | | | | |
 | 6 | | | | n/a | | |
 | Final pass | | | | | | |
+
+### Notes from Part 1, for Parts 2 to 6
+
+Where Part 1 had to decide something the sections above leave open. None changes a rule; each is a place to look before building on it.
+
+1. **`CrawlVisibility.snapshot(of:in:for:now:)` takes the time.** What's live, and whether a crawl is over or gone, depends on the clock, so the clock is passed in. `LocalCrawlStore` passes its own.
+2. **On a bar's crawl, the person who set it up sees what the bar sees:** friends by name, a headcount, and never who asked or who's waiting. That is one reading of G5. Ben and Noah should confirm it before Part 3 builds the roster.
+3. **`CrawlDraft` carries its time zone and the legs it was last timed with** (`timeZoneId`, `legs`), so `save(_:id:by:)` needs no legs passed in and a saved crawl can be changed without asking the map again.
+4. **The first stop is always the start.** Moving a stop to the front gives it the start time. Every other hand-set time stays with its stop.
+5. **Saving a bigger cap moves nobody up.** That is Part 3's engine (`CrawlRSVPEngine`). `problems()` already refuses a cap below the number going.
+6. **The two mounts that hooks reach are static functions in each part's own file:** `CrawlLiveMount.overTabBar()` (Part 4) and `CrawlRecapMount.morningSeed(for:)` (Part 5). Fill those in. `CrawlHooks.swift` doesn't need another edit for them.
+7. **Who's looking.** `CrawlServices.me` is the seed's Noah in a Debug walk through, and nobody otherwise: no crawl file may ask the server who is signed in. Screens get their viewer from `CrawlServices.viewer`, and shots pass their own.
+8. **`CrawlServices.signedOut()` is written and tested, and nothing calls it.** A call at sign-out would be a seventh hook in an existing file. It belongs to the day the flags turn on (section 11).
+9. **`CrawlVenue` has no link code of its own.** Part 6's bar page opens from a partner slot's code (`CrawlPartnerSlot.token`); a host bar that is not also a partner needs its own lookup there.
+10. **Added beside the plan's list:** `CrawlRules.keptFor` (2 days), `CrawlDraftProblem.capOutOfRange` and `.barHostNeedsLink`, `CrawlStoreError.closed`, and the Debug launch argument `-LoreUniverseBarCrawlsClock before|tonight|morning` (with `-LoreUniverseBarCrawls YES`) to stop the clock at one of the seed's three moments.
+11. **`0001_crawls.sql` also drafts `cancel_crawl` and `set_crawl_host`** (service role only, as `set_plan_host`), and `crawl_details.cancelled_at`. Its `crawl_page` returns no people and `"full": false`: `0002` replaces it. The draft has not been parsed against any Postgres (the throwaway local one from the Dec 22 audit is gone); do that before it graduates.
+12. **Measuring "draws nothing" in app tests:** a hosted `EmptyView` alone measures 393 by 10 in `XLLayoutProbe.fittingSize`. `CrawlHooksAppTests.added(_:)` measures what a view adds beside a line of text; use that for a mount that should be empty.
+13. **The heavy-work lock is not a queue.** On Jan 1 a wait ran anywhere from a minute to over an hour, and a waiter can be passed over. Running a part's commands as one script under one hold (compile, its own tests, then the full suites) costs far fewer waits than one hold per command.

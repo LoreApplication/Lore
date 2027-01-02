@@ -1,0 +1,17 @@
+# provider: opentable
+# kind: confirmed
+# venue: The Bar at Baccarat
+# day: 2027-01-15
+# time: 22:00
+# party: 2
+# confirmation: 2110045874
+# confidence: exact
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+Subject: Your reservation confirmation for The Bar at Baccarat
+From: OpenTable <no-reply@opentable.com>
+
+The Bar at Baccarat
+Table for 2 on Friday, January 15, 2027 at 10:00 PM
+Confirmation #: 2110045874

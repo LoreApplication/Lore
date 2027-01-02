@@ -1,0 +1,28 @@
+# provider: sevenrooms
+# kind: confirmed
+# venue: Dante
+# day: 2027-01-16
+# time: 21:15
+# party: 6
+# confirmation: SR-48213
+# name: Sam Rivera
+# slug: dante
+# manage: https://www.sevenrooms.com/reservations/dante/b3f9c2d4e5?utm_medium=email
+# confidence: exact
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+<html><body>
+<div style="text-align:center"><img src="https://www.sevenrooms.com/static/venues/dante/logo.png" alt="Dante"></div>
+<h2>Reservation Confirmation</h2>
+<p>Dear Sam,<br>We look forward to welcoming you to Dante.</p>
+<table>
+<tr><th>Date:</th><td>Saturday, January 16, 2027</td></tr>
+<tr><th>Time:</th><td>9:15&nbsp;PM</td></tr>
+<tr><th>Party Size:</th><td>6</td></tr>
+<tr><th>Reservation Name:</th><td>Sam Rivera</td></tr>
+<tr><th>Confirmation Number:</th><td>SR-48213</td></tr>
+</table>
+<p><a href="https://www.sevenrooms.com/reservations/dante/b3f9c2d4e5?utm_medium=email">Manage your reservation</a></p>
+<p style="font-size:11px">Powered by <a href="https://sevenrooms.com/?utm_source=conf">SevenRooms</a></p>
+</body></html>

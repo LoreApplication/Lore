@@ -1,0 +1,27 @@
+# provider: opentable
+# kind: confirmed
+# venue: Gramercy Tavern
+# day: 2027-01-15
+# time: 19:30
+# party: 2
+# confirmation: 2110045873
+# manage: https://www.opentable.com/booking/view?rid=942&confnumber=2110045873&token=01ABCdef
+# confidence: exact
+# missing:
+# received: 2027-01-04T12:00:00-05:00
+---
+---------- Forwarded message ---------
+From: OpenTable <no-reply@opentable.com>
+Date: Sat, Jan 2, 2027 at 3:04 PM
+Subject: Your reservation confirmation for Gramercy Tavern
+To: <sam@example.com>
+
+
+> Sam, your table is reserved.
+>
+> Gramercy Tavern
+> Table for 2 on Friday, January 15, 2027 at 7:30 PM
+> Confirmation #: 2110045873
+>
+> View or change your reservation:
+> https://www.opentable.com/booking/view?rid=942&confnumber=2110045873&token=01ABCdef

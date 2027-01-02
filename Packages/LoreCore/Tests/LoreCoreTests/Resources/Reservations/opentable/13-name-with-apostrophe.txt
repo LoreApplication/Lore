@@ -1,0 +1,17 @@
+# provider: opentable
+# kind: reminder
+# venue: Sardi's
+# day: 2027-01-15
+# time: 17:45
+# party: 4
+# confirmation: 2110045875
+# confidence: exact
+# missing:
+# received: 2027-01-14T09:00:00-05:00
+---
+Subject: Reservation reminder for Sardi's on Friday, January 15
+From: OpenTable <no-reply@opentable.com>
+
+Sardi's
+Table for 4 on Friday, January 15, 2027 at 5:45 PM
+Confirmation #: 2110045875

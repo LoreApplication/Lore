@@ -1,0 +1,20 @@
+# provider: opentable
+# kind: confirmed
+# venue: Smith & Wollensky
+# day: 2027-01-15
+# time: 19:00
+# party: 8
+# address: 797 3rd Ave, New York, NY 10022
+# confirmation: 2110045876
+# manage: https://www.opentable.com/booking/view?rid=311&confnumber=2110045876
+# confidence: likely
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+<html><body>
+<div><b>Smith &amp; Wollensky</b></div>
+<div>Table for 8 on Friday, January 15, 2027 at 7:00 PM</div>
+<div>Confirmation #: 2110045876</div>
+<div>797 3rd Ave, New York, NY 10022</div>
+<div><a href="https://www.opentable.com/booking/view?rid=311&amp;confnumber=2110045876">View reservation</a></div>
+</body></html>

@@ -1,0 +1,20 @@
+# provider: tock
+# kind: confirmed
+# venue: The Restaurant at Meadowood
+# day: 2027-01-23
+# time: 17:15
+# party: 4
+# experience: Dinner
+# confirmation: TK-400121
+# confidence: exact
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+Subject: Your reservation at The Restaurant at Meadowood is confirmed
+From: Tock <no-reply@exploretock.com>
+
+The Restaurant at Meadowood
+Dinner
+Sat, Jan 23, 2027 at 5:15 PM
+Party of 4
+Confirmation: TK-400121

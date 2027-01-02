@@ -1,0 +1,30 @@
+# provider: resy
+# kind: confirmed
+# venue: Carbone
+# day: 2027-01-14
+# time: 20:00
+# party: 4
+# experience: Patio
+# address: 181 Thompson St, New York, NY 10012
+# confirmation: RESY-7H2K9Q
+# confidence: exact
+# missing:
+# received: 2027-01-03T09:30:00-05:00
+---
+See you all there!
+
+Begin forwarded message:
+
+From: Resy <no-reply@resy.com>
+Subject: Your reservation at Carbone is confirmed
+Date: January 2, 2027 at 3:04:00 PM EST
+To: Sam Rivera <sam@example.com>
+
+Carbone
+Thu, Jan 14 · 8:00 PM
+4 Guests
+Patio
+
+181 Thompson St, New York, NY 10012
+
+Confirmation #: RESY-7H2K9Q

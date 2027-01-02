@@ -1,0 +1,17 @@
+# provider: opentable
+# kind: confirmed
+# venue: ABC KITCHEN
+# day: 2027-01-15
+# time: 20:45
+# party: 2
+# confirmation: 2110045878
+# confidence: exact
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+Subject: Your reservation confirmation for ABC KITCHEN
+From: OpenTable <no-reply@opentable.com>
+
+ABC KITCHEN
+TABLE FOR 2 ON FRIDAY, JANUARY 15, 2027 AT 8:45 PM
+CONFIRMATION #: 2110045878

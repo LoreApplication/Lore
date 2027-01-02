@@ -1,0 +1,35 @@
+# provider: tock
+# kind: confirmed
+# venue: Atomix
+# day: 2027-01-23
+# time: 18:00
+# party: 2
+# experience: Chef's Counter Tasting Menu
+# address: 104 E 30th St, New York, NY 10016
+# confirmation: TK-318842
+# slug: atomix
+# manage: https://www.exploretock.com/atomix/receipt?purchaseId=318842&utm_campaign=confirmation
+# prepaid: true
+# confidence: likely
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+<html><head><title>Your reservation at Atomix is confirmed</title></head><body>
+<div><img src="https://www.exploretock.com/images/tock-logo.png" alt="Tock"></div>
+<h1>Your reservation is confirmed</h1>
+<h2>Atomix</h2>
+<div>Chef&#39;s Counter Tasting Menu</div>
+<div>Sat, Jan 23, 2027 at 6:00 PM</div>
+<div>Party of 2</div>
+<div>Confirmation: TK-318842</div>
+<div>104 E 30th St<br/>New York, NY 10016</div>
+<h3>Receipt</h3>
+<table>
+<tr><td>2 x Chef&#39;s Counter Tasting Menu</td><td>$750.00</td></tr>
+<tr><td>Service charge (20%)</td><td>$150.00</td></tr>
+<tr><td>Tax</td><td>$79.88</td></tr>
+<tr><td><b>Total paid</b></td><td><b>$979.88</b></td></tr>
+</table>
+<p><a href="https://www.exploretock.com/atomix/receipt?purchaseId=318842&amp;utm_campaign=confirmation">View your reservation</a></p>
+<p>Sent by Tock on behalf of Atomix</p>
+</body></html>

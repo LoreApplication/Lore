@@ -1,0 +1,26 @@
+# provider: resy
+# kind: confirmed
+# venue: The Bar at Baccarat
+# day: 2027-01-14
+# time: 21:30
+# party: 2
+# experience: Bar
+# address: 28 W 53rd St, New York, NY 10019
+# slug: the-bar-at-baccarat
+# confidence: exact
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+Subject: Your reservation at The Bar at Baccarat is confirmed
+From: Resy <no-reply@resy.com>
+
+The Bar at Baccarat
+Thu, Jan 14
+9:30 PM
+Party of 2
+Bar
+
+28 W 53rd St
+New York, NY 10019
+
+Book again: https://resy.com/cities/ny/the-bar-at-baccarat

@@ -1,0 +1,20 @@
+# provider: sevenrooms
+# kind: confirmed
+# venue: Dante
+# day: 2027-01-16
+# time: 21:15
+# party: 6
+# confirmation: SR-48213
+# name: Sam Rivera
+# confidence: exact
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+Reservation Name: Sam Rivera
+Date: Saturday, January 16, 2027
+Time: 9:15 PM
+Guests: 6
+Venue: Dante
+Confirmation Number: SR-48213
+
+Powered by SevenRooms

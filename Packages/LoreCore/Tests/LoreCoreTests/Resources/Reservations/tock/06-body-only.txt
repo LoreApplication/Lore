@@ -1,0 +1,20 @@
+# provider: tock
+# kind: confirmed
+# venue: Atomix
+# day: 2027-01-23
+# time: 18:00
+# party: 2
+# experience: Chef's Counter Tasting Menu
+# confirmation: TK-318842
+# slug: atomix
+# confidence: likely
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+Atomix
+Chef's Counter Tasting Menu
+Sat, Jan 23, 2027 at 6:00 PM
+Party of 2
+Confirmation: TK-318842
+
+Questions? Visit https://www.exploretock.com/atomix

@@ -1,0 +1,18 @@
+# provider: sevenrooms
+# kind: cancelled
+# venue: Cathédrale
+# day: 2027-01-16
+# time: 20:00
+# party: 7
+# confirmation: SR-50080
+# confidence: exact
+# missing:
+# received: 2027-01-11T10:00:00-05:00
+---
+Subject: Your reservation at Cathédrale has been cancelled
+From: Cathédrale <reservations@sevenrooms.com>
+
+Date: Saturday, January 16, 2027
+Time: 8:00 PM
+Party Size: 7
+Confirmation Number: SR-50080

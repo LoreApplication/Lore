@@ -1,0 +1,18 @@
+# provider: tock
+# kind: cancelled
+# venue: Mélisse
+# day: 2027-01-23
+# time: 20:00
+# party: 2
+# confirmation: TK-400124
+# confidence: exact
+# missing:
+# received: 2027-01-12T14:00:00-05:00
+---
+Subject: Your reservation at Mélisse has been canceled
+From: Tock <no-reply@exploretock.com>
+
+Mélisse
+Sat, Jan 23, 2027 at 8:00 PM
+Party of 2
+Confirmation: TK-400124

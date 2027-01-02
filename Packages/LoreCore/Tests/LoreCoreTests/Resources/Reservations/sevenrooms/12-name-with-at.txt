@@ -1,0 +1,18 @@
+# provider: sevenrooms
+# kind: confirmed
+# venue: The Bar at Baccarat
+# day: 2027-01-16
+# time: 22:30
+# party: 4
+# confirmation: SR-50077
+# confidence: exact
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+Subject: Your reservation at The Bar at Baccarat is confirmed
+From: The Bar at Baccarat <reservations@sevenrooms.com>
+
+Date: Saturday, January 16, 2027
+Time: 10:30 PM
+Party Size: 4
+Confirmation Number: SR-50077

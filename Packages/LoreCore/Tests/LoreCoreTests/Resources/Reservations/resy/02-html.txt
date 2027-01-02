@@ -1,0 +1,46 @@
+# provider: resy
+# kind: confirmed
+# venue: Carbone
+# day: 2027-01-14
+# time: 20:00
+# party: 4
+# experience: Dining Room
+# address: 181 Thompson St, New York, NY 10012
+# confirmation: RESY-7H2K9Q
+# manage: https://resy.com/account/reservations-and-notify?ref=7H2K9Q&utm_source=confirmation
+# confidence: exact
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Your reservation at Carbone is confirmed</title>
+<style>
+  body { margin: 0; font-family: Helvetica, Arial, sans-serif; }
+  .when { font-size: 18px; }
+</style>
+</head>
+<body>
+<!-- preheader -->
+<div style="display:none;max-height:0;overflow:hidden">Your table at Carbone is booked.&zwnj;&nbsp;&zwnj;&nbsp;</div>
+<table role="presentation" width="100%">
+  <tr><td align="center"><img src="https://image.e.resy.com/lib/logo.png" alt="Resy" width="60"></td></tr>
+  <tr><td><h1>You&rsquo;re all set.</h1></td></tr>
+  <tr><td><h2>Carbone</h2></td></tr>
+  <tr><td class="when">Thursday, January&nbsp;14, 2027</td></tr>
+  <tr><td class="when">8:00&nbsp;PM</td></tr>
+  <tr><td>Party of 4</td></tr>
+  <tr><td>Dining Room</td></tr>
+  <tr><td>181 Thompson St<br>New York, NY 10012</td></tr>
+  <tr><td>Confirmation #: RESY-7H2K9Q</td></tr>
+  <tr><td>
+    <a href="https://click.e.resy.com/?qs=4f1a9c&amp;u=28">Add to calendar</a> &middot;
+    <a href="https://resy.com/account/reservations-and-notify?ref=7H2K9Q&amp;utm_source=confirmation">Manage reservation</a>
+  </td></tr>
+</table>
+<p style="color:#999">&copy; 2027 Resy Network, Inc. &bull; <a href="https://click.e.resy.com/?qs=unsub">Unsubscribe</a></p>
+<img src="https://click.e.resy.com/open.gif?m=881" width="1" height="1" alt="">
+</body>
+</html>

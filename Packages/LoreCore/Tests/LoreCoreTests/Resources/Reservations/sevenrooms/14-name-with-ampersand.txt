@@ -1,0 +1,22 @@
+# provider: sevenrooms
+# kind: confirmed
+# venue: Peak Restaurant & Bar
+# day: 2027-01-16
+# time: 18:00
+# party: 2
+# confirmation: SR-50079
+# confidence: exact
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+<html><body>
+<h2>Reservation Confirmation</h2>
+<table>
+<tr><th>Venue:</th><td>Peak Restaurant &amp; Bar</td></tr>
+<tr><th>Date:</th><td>Saturday, January 16, 2027</td></tr>
+<tr><th>Time:</th><td>6:00 PM</td></tr>
+<tr><th>Party Size:</th><td>2</td></tr>
+<tr><th>Confirmation Number:</th><td>SR-50079</td></tr>
+</table>
+<p>Powered by SevenRooms</p>
+</body></html>

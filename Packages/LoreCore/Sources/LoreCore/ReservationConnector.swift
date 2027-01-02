@@ -72,8 +72,10 @@ public protocol ReservationConnector: Sendable {
 }
 
 public enum ReservationConnectors {
-    /// Every site's parser. Empty until Part 2 adds Resy, OpenTable, SevenRooms and Tock.
-    public static let all: [any ReservationConnector] = []
+    /// Every site's parser, one per site: each in its own file, with its own fixtures under
+    /// `Tests/LoreCoreTests/Resources/Reservations/<site>/`. Lore is not a site to import from.
+    public static let all: [any ReservationConnector] = [ResyConnector(), OpenTableConnector(),
+                                                         SevenRoomsConnector(), TockConnector()]
 
     /// The best reading: the connector that is surest it is theirs, then the fullest parse. A connector
     /// that can't read the text is asked about each link instead.
@@ -499,5 +501,458 @@ enum ReservationText {
         let ns = text as NSString
         return regex(pattern, options).stringByReplacingMatches(in: text, range: NSRange(location: 0, length: ns.length),
                                                                 withTemplate: template)
+    }
+}
+
+// MARK: - What the four sites' parsers share
+
+/// One site's wording, as a table: its subjects, its labels, its links. A wording change is a one-line
+/// fix here with a new fixture. Each site's connector file holds its own table.
+///
+/// The shapes are modelled from memory of these sites' mail and links, and are not verified against
+/// today's mail (docs/universe/reservations.md, section 8). Real, redacted confirmations become
+/// fixtures before `LaunchFlags.reservationImport` turns on.
+struct ReservationSiteFormat: Sendable {
+    /// A subject, or a sentence in the body, that says what kind of mail this is. Group 1, when the
+    /// pattern has one, is the venue.
+    struct Shape: Sendable {
+        let pattern: String
+        let kind: ParsedReservation.Kind
+        init(_ pattern: String, _ kind: ParsedReservation.Kind) {
+            self.pattern = pattern
+            self.kind = kind
+        }
+    }
+
+    var provider: ReservationProvider
+    /// The site's name as mail writes it, as patterns ("Resy", "Powered by SevenRooms").
+    var names: [String]
+    var subjects: [Shape]
+    /// Sentences of the site's own, beside `ReservationSiteReader.commonPhrases`.
+    var phrases: [Shape] = []
+    var venueLabels: [String] = ["Restaurant", "Venue", "Restaurant Name", "Venue Name"]
+    /// The labels a seating type or an experience goes by.
+    var seatingLabels: [String] = []
+    /// Lines that are a seating type all by themselves ("Dining Room").
+    var seatings: [String] = []
+    var nameLabels: [String] = []
+    var notesLabels: [String] = []
+    /// True when the mail comes "on behalf of" the venue, with the venue's name as the sender's.
+    var senderIsVenue = false
+    /// A link's path and query, when it manages a booking. Only the booker ever keeps one (decision D3).
+    var manageLinks: [String]
+    /// Words that say the table is paid for already.
+    var prepaid: [String] = []
+    /// The keys of a booking link's query.
+    var dayKeys: [String]
+    var timeKeys: [String]
+    var dateTimeKeys: [String] = []
+    var partyKeys: [String]
+}
+
+/// Reads one site's mail and links with its table. Pure: only characters, and nothing is ever fetched
+/// (decision D7). What can't be read is left out, and the review page asks for it.
+struct ReservationSiteReader: Sendable {
+    let format: ReservationSiteFormat
+    /// The venue's slug in a link's path, and for a site that has them, the experience's.
+    let slug: @Sendable (_ path: [String]) -> (venue: String, experience: String?)?
+    /// A site's own way to find the seating or the experience, given the lines, the venue and the line the day is on.
+    var experience: (@Sendable (_ lines: [String], _ venue: String?, _ dayLine: Int?) -> String?)?
+
+    private var provider: ReservationProvider { format.provider }
+
+    // MARK: Whose is it
+
+    /// Theirs for sure: the sender is on the site, a link manages a booking there, or the site's link is
+    /// all that was shared. Maybe: some other link to the site, or its name in the words.
+    func recognizes(_ source: ReservationSource) -> ReservationMatch {
+        if provider.owns(host: source.senderDomain) { return .yes }
+        let own = source.urls.filter { provider.owns(host: $0.host) }
+        if own.contains(where: { manageLink($0) != nil }) { return .yes }
+        if !own.isEmpty {
+            let words = ReservationText.replace(Self.linkPattern, in: source.text, with: "")
+            return words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .yes : .maybe
+        }
+        let text = source.text + "\n" + (source.sender ?? "")
+        return format.names.contains { ReservationText.matches($0, in: text) } ? .maybe : .no
+    }
+
+    /// `url` when it manages a booking on this site: `https`, on the site's own hosts, and one of the
+    /// table's shapes. Anything else is dropped.
+    func manageLink(_ url: URL) -> URL? {
+        guard let kept = ReservationRules.manageURL(url, for: provider) else { return nil }
+        let tail = kept.path + "?" + (kept.query ?? "")
+        return format.manageLinks.contains { ReservationText.matches($0, in: tail) } ? kept : nil
+    }
+
+    // MARK: Mail
+
+    /// The reservation in a confirmation, a change, a cancellation or a reminder. Nil when the mail
+    /// isn't this site's, or isn't about a table.
+    func parse(_ source: ReservationSource, calendar: Calendar) -> ParsedReservation? {
+        guard recognizes(source) > .no else { return nil }
+        let subject = source.subject.map { ReservationText.replace(#"^(?:(?:fwd?|fw|re)\s*:\s*)+"#, in: $0, with: "") }
+        let lines = Self.lines(of: source.body)
+        let text = lines.joined(separator: "\n")
+
+        // What kind of mail, and the venue when the subject names it.
+        var kind: ParsedReservation.Kind?
+        var venue: String?
+        var venueIsWritten = true
+        if let subject, let found = Self.first(of: format.subjects, in: subject) {
+            kind = found.kind
+            venue = Self.venueName(found.venue)
+        }
+        if kind == nil { kind = Self.first(of: format.phrases + Self.commonPhrases, in: text)?.kind }
+
+        // The day and the time: a label first, then the first line a day is written on.
+        let when = Self.when(in: lines, reference: source.receivedAt, calendar: calendar)
+        let partySize = ReservationText.partySize(in: text) ?? subject.flatMap { ReservationText.partySize(in: $0) }
+
+        // The venue, from the surest place to the least sure.
+        if venue == nil, let labelled = Self.value(after: format.venueLabels, in: lines).flatMap(Self.venueName),
+           isNameLike(labelled, inASentence: true) {
+            venue = labelled
+        }
+        if venue == nil, format.senderIsVenue, provider.owns(host: source.senderDomain) { venue = senderVenue(source.sender) }
+        if venue == nil { venue = venueInASentence(text) ?? subject.flatMap(venueInASentence) }
+        if venue == nil, let heading = heading(in: lines, above: when.dayLine) {
+            venue = heading
+            venueIsWritten = false
+        }
+
+        // The site's own links: one that manages the booking, and the venue's slug.
+        let own = source.urls.filter { provider.owns(host: $0.host) }
+        let linked = own.compactMap { parse(link: $0)?.venue }
+        var slug = venue.flatMap { name in linked.first { PlaceGuess.sameName($0.name, name) }?.providerSlug }
+        var venueIsAGuess = false
+        if venue == nil, kind != nil, let first = linked.first {
+            venue = first.name
+            slug = first.providerSlug
+            venueIsAGuess = true
+        }
+
+        // Is it a reservation at all? Mail that says so needs a venue or a day. Mail that doesn't has
+        // to read like a booking's own block: a day on a short line, with the time and the party size
+        // beside it. A newsletter's paragraph with a date in it is not one.
+        if kind != nil {
+            guard venue != nil || when.day != nil else { return nil }
+        } else {
+            guard let dayLine = when.dayLine, when.timeIsBeside, lines[dayLine].count <= Self.blockLine else { return nil }
+            let beside = lines[max(0, dayLine - 4)...min(lines.count - 1, dayLine + 4)].joined(separator: "\n")
+            guard ReservationText.partySize(in: beside) != nil else { return nil }
+        }
+
+        // A seating type on a line of its own is kept as the table writes it, whatever the mail's capitals.
+        let seating = Self.value(after: format.seatingLabels, in: lines)
+            ?? lines.lazy.compactMap { line in format.seatings.first { $0.caseInsensitiveCompare(line) == .orderedSame } }.first
+            ?? experience?(lines, venue, when.dayLine)
+        let confirmation = ReservationConfirmation(
+            number: ReservationText.confirmationNumber(in: text),
+            manageURL: own.lazy.compactMap { manageLink($0) }.first,
+            nameOnBooking: Self.value(after: format.nameLabels + ["Name"], in: lines),
+            experience: seating.map { String($0.prefix(ReservationRules.maxDetail)) },
+            isPrepaid: format.prepaid.contains { ReservationText.firstMatch($0, in: source.body, [.caseInsensitive, .anchorsMatchLines]) != nil })
+
+        var parsed = ParsedReservation(
+            provider: provider, kind: kind ?? .confirmed,
+            venue: venue.map { ReservationVenue(name: $0, address: Self.address(in: lines), providerSlug: slug) },
+            day: when.day, time: when.time, partySize: partySize, confirmation: confirmation,
+            notes: ReservationRules.notes(Self.value(after: format.notesLabels, in: lines, limit: ReservationRules.maxNotes)))
+        if venueIsAGuess {
+            parsed.confidence = .guess
+        } else if kind != nil, venueIsWritten, parsed.missing.isEmpty {
+            parsed.confidence = .exact
+        } else {
+            parsed.confidence = .likely
+        }
+        return parsed
+    }
+
+    // MARK: Links
+
+    /// A booking link: the venue from its path, the day, the time and the party size from its query.
+    /// The name is the slug made readable, so it is only ever a guess. Nil for a link with no venue in it.
+    func parse(link url: URL) -> ParsedReservation? {
+        guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              provider.owns(host: url.host), url.absoluteString.count <= 2_000 else { return nil }
+        let path = url.pathComponents.filter { $0 != "/" }
+        // A logo or a tracking pixel on the site's host is not a venue's page.
+        guard !ReservationText.matches(#"\.(?:png|gif|jpe?g|svg|webp|ico|css|js)$"#, in: url.path),
+              let found = slug(path), let venueSlug = Self.cleanSlug(found.venue) else { return nil }
+        var query: [String: String] = [:]
+        for item in URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [] {
+            if let value = item.value, query[item.name.lowercased()] == nil { query[item.name.lowercased()] = value }
+        }
+        func value(_ keys: [String]) -> String? { keys.lazy.compactMap { query[$0.lowercased()] }.first }
+
+        let stamp = value(format.dateTimeKeys)
+        let day = value(format.dayKeys).flatMap(Self.linkDay) ?? stamp.flatMap(Self.linkDay)
+        let time = value(format.timeKeys).flatMap(Self.linkTime)
+            ?? stamp.flatMap { ReservationText.firstMatch(#"[T ](\d{1,2}:\d{2})"#, in: $0) }.flatMap { Self.linkTime($0[1]) }
+        let partySize = value(format.partyKeys).flatMap { Int($0) }.flatMap { ReservationRules.isValidParty($0) ? $0 : nil }
+        let experience = found.experience.flatMap(Self.cleanSlug).map(ReservationText.deslug)
+        return ParsedReservation(
+            provider: provider, kind: .confirmed,
+            venue: ReservationVenue(name: ReservationText.deslug(venueSlug), providerSlug: venueSlug),
+            day: day, time: time, partySize: partySize,
+            confirmation: ReservationConfirmation(manageURL: manageLink(url),
+                                                  experience: experience.map { String($0.prefix(ReservationRules.maxDetail)) }),
+            confidence: .guess)
+    }
+
+    /// A slug as the sites write them: letters, digits and hyphens, with a letter in it. Lowercased.
+    static func cleanSlug(_ raw: String) -> String? {
+        let slug = raw.lowercased()
+        guard (1...80).contains(slug.count), slug.contains(where: \.isLetter),
+              slug.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" || $0 == "." }) else { return nil }
+        return slug
+    }
+
+    /// "2027-01-14", or the front of "2027-01-15T19:30". A real day in a year near ours.
+    static func linkDay(_ value: String) -> DateComponents? {
+        guard let m = ReservationText.firstMatch(#"^(\d{4})-(\d{2})-(\d{2})(?!\d)"#, in: value),
+              let year = Int(m[1]), let month = Int(m[2]), let day = Int(m[3]), (2000...2100).contains(year) else { return nil }
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = .gmt
+        return ReservationText.resolve(year: year, month: month, day: day, weekday: nil, reference: .distantPast, calendar: utc)
+    }
+
+    /// "20:00", on a 24-hour clock as a link writes it.
+    static func linkTime(_ value: String) -> DateComponents? {
+        guard let m = ReservationText.firstMatch(#"^(\d{1,2}):(\d{2})(?::\d{2})?$"#, in: value),
+              let hour = Int(m[1]), let minute = Int(m[2]), (0...23).contains(hour), (0...59).contains(minute) else { return nil }
+        return DateComponents(hour: hour, minute: minute)
+    }
+
+    // MARK: The words every site uses
+
+    static let linkPattern = #"https?://[^\s<>"'()\[\]]+"#
+    private static let lineOptions: NSRegularExpression.Options = [.caseInsensitive, .anchorsMatchLines]
+    /// The lines of a mail that are read. Past this it is footer.
+    static let maxLines = 400
+    /// A line of a booking's own block ("Table for 2 on Friday, January 15, 2027 at 7:30 PM") is no
+    /// longer than this. A paragraph is.
+    static let blockLine = 64
+
+    /// " on Friday", " on Jan 15", " on 1/15": a day after a venue's name. Not the "on" in "Tavern on the Green".
+    static let onADay = #"(?:\s+on\s+(?:mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d).*)?"#
+
+    /// What kind of mail it is, from a body pasted with no subject. Surest first within each kind. Each
+    /// is about your table or stands at the head of a line, so a newsletter's "every table is booked"
+    /// is not a confirmation. A policy line ("if your reservation is cancelled late...") is not a
+    /// cancellation: it has to have happened.
+    static let commonPhrases: [ReservationSiteFormat.Shape] = [
+        .init(#"\b(?:your|this|the)\s+(?:reservation|booking|table)\b[^.\n]{0,80}?\b(?:has been|was|is now)\s+cancell?ed\b"#, .cancelled),
+        .init(#"\byou(?:['\x{2019}]ve| have)\s+cancell?ed\b"#, .cancelled),
+        .init(#"^\W*cancell?ation\s+(?:confirmation|confirmed|details)\b"#, .cancelled),
+        .init(#"\b(?:your|this|the)\s+(?:reservation|booking|table)\b[^.\n]{0,80}?\b(?:has been|was)\s+(?:updated|changed|modified|moved|rescheduled)\b"#, .changed),
+        .init(#"^\W*(?:updated|modified|new)\s+reservation\s+details\b"#, .changed),
+        .init(#"^\W*(?:a\s+)?(?:friendly\s+|quick\s+)?reminder\b"#, .reminder),
+        .init(#"\byour\s+(?:reservation|booking|table)\b[^.\n]{0,80}?\bis\s+(?:coming up|tomorrow|tonight|today)\b"#, .reminder),
+        .init(#"\byour\s+upcoming\s+reservation\b"#, .reminder),
+        .init(#"\b(?:your|this)\s+(?:reservation|booking|table)\b[^.\n]{0,80}?\b(?:is|has been)\s+(?:confirmed|booked|reserved|all set)\b"#, .confirmed),
+        .init(#"\byou(?:['\x{2019}]re| are)\s+(?:all set|confirmed|booked)\b"#, .confirmed),
+        .init(#"^\W*(?:reservation|booking)\s+(?:confirmation|confirmed)\b"#, .confirmed),
+        .init(#"^\W*(?:confirmation|reservation|booking)\s*(?:#|number|code|id|no\.?)?\s*:"#, .confirmed),
+        .init(#"\bthanks?(?: you)? for (?:booking|reserving|your reservation)\b"#, .confirmed),
+    ]
+
+    /// The first shape that matches, a cancellation before a change before a reminder before a
+    /// confirmation: "your reservation has been cancelled" in a mail outranks "reservation confirmation".
+    static func first(of shapes: [ReservationSiteFormat.Shape], in text: String) -> (kind: ParsedReservation.Kind, venue: String)? {
+        for kind in [ParsedReservation.Kind.cancelled, .changed, .reminder, .confirmed] {
+            for shape in shapes where shape.kind == kind {
+                if let m = ReservationText.firstMatch(shape.pattern, in: text, lineOptions) { return (kind, m[1]) }
+            }
+        }
+        return nil
+    }
+
+    /// Where a venue's name stops in a sentence: "...at Carbone is confirmed", "...at Carbone on Thursday",
+    /// "...at Carbone for 4", a comma, the end of the sentence or the line. The period in "St. Anselm"
+    /// and "Le B." is not the end of a sentence.
+    private static let nameEnd = #"(?=\s+(?:is|has been|was|tonight|tomorrow|today)\b"#
+        + #"|\s+on\s+(?:mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d)"#
+        + #"|\s+for\s+(?:\d|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|eight\b|a\s+party\b|tonight\b|tomorrow\b|today\b)"#
+        + #"|\s+at\s+\d{1,2}(?:[:.]\d{2}|\s*[ap]\.?m\b)"#
+        + #"|\s*[,!?]|(?<!\bst|\bmt|\bdr|\b\p{L})\.|\s*$)"#
+    /// "at" before a name, not before a time or the words of a policy ("at least 24 hours").
+    private static let at = #"at\s+(?!least\b|any\b|all\b|this\b|that\b|our\b|your\b|a\s|an\s|\d{1,2}[:.]\d{2}|\d{1,2}\s*[ap]\.?m\b)"#
+    /// A venue's name is at most `ReservationRules.maxVenueName` characters, so the search for its end is too.
+    private static let name = "(.{1,120}?)"
+    private static let venuePhrases = [
+        #"\b(?:reservation|booking|table|dinner|lunch|brunch|drinks|seats?|spot)\s+"# + at + name + nameEnd,
+        #"\bsee you (?:soon |tonight |tomorrow )?"# + at + name + nameEnd,
+        #"\b(?:booking|reserving|dining) (?:with|"# + at + ")" + name + nameEnd,
+        #"\bconfirmation for "# + name + nameEnd,
+        #"\b(?:welcom(?:e|ing) you|seeing you|hosting you) (?:back )?(?:to|"# + at + ")" + name + nameEnd,
+    ]
+    /// What a sentence puts where a name would go: "booking with us", "welcoming you to our restaurant".
+    private static let notANameInASentence = #"^(?:us|you|them|it|here|there|the (?:restaurant|venue|bar|team)|(?:our|your)\b.*)$"#
+
+    /// "Your reservation at Carbone is confirmed": the venue a sentence names.
+    private func venueInASentence(_ text: String) -> String? {
+        for pattern in Self.venuePhrases {
+            for m in ReservationText.allMatches(pattern, in: text, Self.lineOptions).prefix(5) {
+                if let name = Self.venueName(m[1]), isNameLike(name, inASentence: true) { return name }
+            }
+        }
+        return nil
+    }
+
+    /// A venue's name as it is kept: trimmed, out of its quotes, nil when empty or far too long to be one.
+    static func venueName(_ raw: String) -> String? {
+        var name = raw.trimmingCharacters(in: .whitespaces)
+        name = name.trimmingCharacters(in: CharacterSet(charactersIn: "\"\u{201C}\u{201D}"))
+        while name.hasSuffix("!") || name.hasSuffix(":") { name.removeLast() }
+        name = name.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty || name.count > ReservationRules.maxVenueName ? nil : name
+    }
+
+    /// "Dante", from "Dante <reservations@sevenrooms.com>" and "Dante via SevenRooms <...>". Nil when the
+    /// sender is the site itself, or a mailbox's name rather than a venue's.
+    private func senderVenue(_ sender: String?) -> String? {
+        guard let sender, let open = sender.firstIndex(of: "<") else { return nil }
+        var name = String(sender[..<open]).trimmingCharacters(in: CharacterSet(charactersIn: " \"'\u{201C}\u{201D}"))
+        // "Dante via SevenRooms" is Dante. "The Bar at Baccarat" keeps its "at".
+        let site = "(?:" + format.names.joined(separator: "|") + ")"
+        name = ReservationText.replace(#"\s+(?:via|on|at|through|by|powered by)\s+"# + site + #"\s*$"#, in: name, with: "")
+        guard !ReservationText.matches(#"\b(?:reservations?|bookings?|no-?reply|do-?not-?reply|team|support|notifications?)\b|@"#, in: name),
+              !format.names.contains(where: { ReservationText.matches($0, in: name) }) else { return nil }
+        return Self.venueName(name)
+    }
+
+    // MARK: The body
+
+    /// The value after the first of `labels` that heads a line ("Date: Saturday, January 16"): the rest
+    /// of the line, or the next line when the label has its line to itself, as a table cell does. Only
+    /// at the head of a line: "we sent this to your email address: ..." is not the venue's address, and
+    /// "call the restaurant: ..." is not its name.
+    static func value(after labels: [String], in lines: [String], limit: Int = ReservationRules.maxDetail) -> String? {
+        for label in labels {
+            let words = label.split(separator: " ").map { NSRegularExpression.escapedPattern(for: String($0)) }
+            let pattern = #"^\W*"# + words.joined(separator: #"\s+"#) + #"\s*:\s*(.*)$"#
+            for (i, line) in lines.enumerated() {
+                guard let m = ReservationText.firstMatch(pattern, in: line) else { continue }
+                let value = (m[1].isEmpty ? (lines[(i + 1)...].first { !$0.isEmpty } ?? "") : m[1]).trimmingCharacters(in: .whitespaces)
+                if !value.isEmpty { return String(value.prefix(limit)) }
+            }
+        }
+        return nil
+    }
+
+    /// The body as lines to read: links out (their characters hold dates of their own), what the table
+    /// was before a change out, the day it was booked out, a receipt's sums out, and no more than `maxLines`.
+    static func lines(of body: String) -> [String] {
+        var text = ReservationText.replace(linkPattern, in: body, with: "")
+        text = ReservationText.replace(#"\b(moved|changed|updated|rescheduled)\s+from\s+[^\n]{1,60}?\s+to\s+"#, in: text, with: "$1 to ")
+        var lines = text.components(separatedBy: "\n").prefix(maxLines * 2).map { $0.trimmingCharacters(in: .whitespaces) }
+        lines.removeAll { ReservationText.matches(notTheTable, in: $0) }
+        return Array(cuttingReceipt(lines).prefix(maxLines))
+    }
+
+    /// Lines that give a day and a time that are not the table's: what it was before a change
+    /// ("Previously: ...", "Was: ..."), and when the booking was made ("Booked on Jan 2", "Booking date: ...").
+    private static let notTheTable = #"^(?:previous(?:ly)?|was|old|original(?:ly)?|before|formerly)\b[^:]{0,30}:"#
+        + #"|^(?:booked|purchased|ordered|reserved|made|created|placed|sent)\s+on\b|^(?:booking|purchase|order)\s+date\b"#
+
+    private static let receiptHeading = #"^(?:your\s+)?(?:receipt|order summary|payment summary|payment details|purchase summary|payment)\s*:?$"#
+    private static let money = #"[$\x{20AC}\x{00A3}]\s?\d|\b(?:subtotal|total|tax|tip|gratuity|service charge|paid|deposit|visa|mastercard|amex|card ending)\b"#
+
+    /// A prepaid booking's receipt says it is prepaid and is otherwise ignored (decision D8): its
+    /// quantities and sums are not a party size. The block runs from its heading to the first gap that
+    /// isn't followed by more money.
+    static func cuttingReceipt(_ lines: [String]) -> [String] {
+        guard let start = lines.firstIndex(where: { ReservationText.matches(receiptHeading, in: $0) }) else { return lines }
+        var end = start + 1
+        while end < lines.count {
+            if lines[end].isEmpty {
+                guard let next = lines[end...].first(where: { !$0.isEmpty }), ReservationText.matches(money, in: next) else { break }
+            }
+            end += 1
+        }
+        return Array(lines[..<start] + lines[end...])
+    }
+
+    private static let dayLabels = ["Date", "Reservation Date", "Date & Time", "Date and Time", "When", "Day"]
+    private static let timeLabels = ["Time", "Reservation Time", "Arrival Time", "Date & Time", "Date and Time", "When"]
+
+    /// The day, the time and the line the day is on. A "Date:" and a "Time:" label are believed first.
+    /// Otherwise the day is the first one written, and the time is the one beside it: on its line, on
+    /// the lines just below, or on the line above. Failing that it is the first time anywhere, and
+    /// `timeIsBeside` is false.
+    static func when(in lines: [String], reference: Date, calendar: Calendar)
+        -> (day: DateComponents?, time: DateComponents?, dayLine: Int?, timeIsBeside: Bool) {
+        let text = lines.joined(separator: "\n")
+        func day(_ line: String) -> DateComponents? { ReservationText.day(in: line, reference: reference, calendar: calendar) }
+
+        var found = value(after: dayLabels, in: lines).flatMap(day)
+        var dayLine: Int?
+        // Only look line by line when there is a day to find.
+        if found != nil || day(text) != nil {
+            for (i, line) in lines.enumerated() where !line.isEmpty {
+                guard let here = day(line), found == nil || here == found else { continue }
+                found = here
+                dayLine = i
+                break
+            }
+        }
+        var time = value(after: timeLabels, in: lines).flatMap { ReservationText.time(in: $0) }
+        if time == nil, let dayLine {
+            let below = lines[(dayLine + 1)...].filter { !$0.isEmpty }.prefix(3)
+            let above = lines[..<dayLine].last { !$0.isEmpty }
+            time = ([lines[dayLine]] + below + [above].compactMap { $0 }).lazy.compactMap { ReservationText.time(in: $0) }.first
+        }
+        if let time { return (found, time, dayLine, true) }
+        return (found, ReservationText.time(in: text), dayLine, false)
+    }
+
+    /// Words a venue's heading never has: the mail's own.
+    private static let notAName = #"\b(?:reservation|reserved|confirm\w*|booking|booked|cancel\w*|reminder|updated?|changed|modified|"#
+        + #"manage|modify|directions|calendar|unsubscribe|details|receipt|privacy|terms|help|view|click|download|hello|thanks?|"#
+        + #"welcome|dear|all set|see you|your|you|we|our|us)\b|^(?:hi|hey)\b|\x{00A9}|[@$:]"#
+
+    /// True when `line` could be a venue's name on a line of its own: short, no label, none of the
+    /// mail's own words, and not a day, a time, a party size, an address, a phone number or the site.
+    func isNameLike(_ line: String, inASentence: Bool = false) -> Bool {
+        let words = line.split(separator: " ")
+        guard (1...60).contains(line.count), words.count <= 8, line.contains(where: \.isLetter) else { return false }
+        if !inASentence {
+            if ReservationText.matches(Self.notAName, in: line) { return false }
+            if line.hasSuffix(",") || line.hasSuffix("?") || (line.hasSuffix(".") && words.count > 3) { return false }
+            if format.seatings.contains(where: { $0.caseInsensitiveCompare(line) == .orderedSame }) { return false }
+        } else if ReservationText.matches(Self.notANameInASentence, in: line) {
+            return false
+        }
+        if format.names.contains(where: { ReservationText.matches($0, in: line) }) { return false }
+        if ReservationText.time(in: line) != nil || ReservationText.partySize(in: line) != nil { return false }
+        if ReservationText.matches(#"\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,|\b\d{4}\b|^[\d\s().+\-]{7,}$"#, in: line) { return false }
+        return !Self.isStreet(line)
+    }
+
+    /// The venue as a heading: the first name-like line above the day, or anywhere near the top when
+    /// there is no day. The least sure way to read a venue from mail, so it is never `exact`.
+    private func heading(in lines: [String], above dayLine: Int?) -> String? {
+        let top = lines.prefix(dayLine ?? 40).prefix(60)
+        return top.first { isNameLike($0) }.flatMap(Self.venueName)
+    }
+
+    private static let street = #"^\d{1,5}(?:-\d{1,5})?\s+(?:[\p{L}\d.'\-]+\s+){0,5}?(?:st|street|ave|avenue|blvd|boulevard|rd|road|pl|place|"#
+        + #"ln|lane|dr|drive|way|sq|square|broadway|bowery|pkwy|parkway|ct|court|ter|terrace|hwy|highway|row|alley|plaza|pier)\b\.?(?:[,\s].*)?$"#
+    private static let cityLine = #"^[\p{L} .'\-]+,\s*[a-z]{2}\.?\s+\d{5}(?:-\d{4})?$"#
+
+    static func isStreet(_ line: String) -> Bool { ReservationText.matches(street, in: line) }
+
+    /// The venue's address: an "Address:" label, or the first line that is a street address, with the
+    /// city line under it. Capped at `ReservationRules.maxAddress` characters.
+    static func address(in lines: [String]) -> String? {
+        if let labelled = value(after: ["Address", "Venue Address", "Restaurant Address"], in: lines, limit: ReservationRules.maxAddress) {
+            return labelled
+        }
+        guard let i = lines.firstIndex(where: { isStreet($0) && ReservationText.time(in: $0) == nil }) else { return nil }
+        var address = lines[i]
+        if lines.indices.contains(i + 1), ReservationText.matches(cityLine, in: lines[i + 1]) { address += ", " + lines[i + 1] }
+        return String(address.prefix(ReservationRules.maxAddress))
     }
 }

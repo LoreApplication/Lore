@@ -1,0 +1,20 @@
+# provider: tock
+# kind: confirmed
+# venue: ALINEA
+# day: 2027-01-23
+# time: 21:00
+# party: 4
+# experience: THE GALLERY
+# confirmation: TK-400125
+# confidence: exact
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+Subject: Your reservation at ALINEA is confirmed
+From: Tock <no-reply@exploretock.com>
+
+ALINEA
+THE GALLERY
+SAT, JAN 23, 2027 AT 9:00 PM
+PARTY OF 4
+CONFIRMATION: TK-400125

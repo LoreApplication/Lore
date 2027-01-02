@@ -1,0 +1,17 @@
+# provider: resy
+# kind: cancelled
+# venue: Café Carmellini
+# day: 2027-01-14
+# time: 20:00
+# party: 4
+# confidence: exact
+# missing:
+# received: 2027-01-06T08:45:00-05:00
+---
+Subject: Your reservation at Café Carmellini has been cancelled
+From: Resy <no-reply@resy.com>
+
+Café Carmellini
+Thursday, January 14, 2027
+8:00 PM
+Party of 4

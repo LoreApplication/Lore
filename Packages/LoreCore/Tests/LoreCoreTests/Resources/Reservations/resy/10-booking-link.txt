@@ -1,0 +1,11 @@
+# provider: resy
+# kind: confirmed
+# venue: Carbone
+# day: 2027-01-14
+# party: 4
+# slug: carbone
+# confidence: guess
+# missing: time
+# received: 2027-01-02T15:04:00-05:00
+---
+https://resy.com/cities/ny/carbone?date=2027-01-14&seats=4

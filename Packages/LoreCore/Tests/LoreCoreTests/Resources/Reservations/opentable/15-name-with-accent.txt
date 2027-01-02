@@ -1,0 +1,17 @@
+# provider: opentable
+# kind: cancelled
+# venue: Café Luxembourg
+# day: 2027-01-15
+# time: 12:30
+# party: 3
+# confirmation: 2110045877
+# confidence: exact
+# missing:
+# received: 2027-01-06T08:45:00-05:00
+---
+Subject: Your reservation at Café Luxembourg has been cancelled
+From: OpenTable <no-reply@opentable.com>
+
+Café Luxembourg
+Table for 3 on Friday, January 15, 2027 at 12:30 PM
+Confirmation #: 2110045877

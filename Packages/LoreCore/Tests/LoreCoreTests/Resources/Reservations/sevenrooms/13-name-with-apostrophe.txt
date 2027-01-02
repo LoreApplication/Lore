@@ -1,0 +1,18 @@
+# provider: sevenrooms
+# kind: changed
+# venue: Sadelle's
+# day: 2027-01-16
+# time: 11:30
+# party: 5
+# confirmation: SR-50078
+# confidence: exact
+# missing:
+# received: 2027-01-11T18:00:00-05:00
+---
+Subject: Your reservation has been updated
+From: "Sadelle's" <reservations@sevenrooms.com>
+
+Date: Saturday, January 16, 2027
+Time: 11:30 AM
+Party Size: 5
+Confirmation Number: SR-50078

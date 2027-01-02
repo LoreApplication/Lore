@@ -1,0 +1,21 @@
+# provider: opentable
+# kind: reminder
+# venue: Gramercy Tavern
+# day: 2027-01-15
+# time: 19:30
+# party: 2
+# confirmation: 2110045873
+# confidence: exact
+# missing:
+# received: 2027-01-14T09:00:00-05:00
+---
+Subject: Reservation reminder for Gramercy Tavern
+From: OpenTable <no-reply@opentable.com>
+
+Sam, your table is coming up.
+
+Gramercy Tavern
+Friday, January 15, 2027
+7:30 PM
+Table for 2
+Confirmation #: 2110045873

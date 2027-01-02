@@ -834,7 +834,7 @@ One row per part, filled in by whoever builds it.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `49622f5a4` | 4,529 pass, 0 fail (the 10 `Crawl…` suites: 150) | 3,367 pass, 0 fail (`CrawlHooksAppTests` 16, `CrawlCenterAppTests` 12) | None of its own. `plan-row-dark`, `explore-friends-dark`, `plan-make-dark` at this commit and at `f817bb09f`: 3 unchanged. (A first pass shot this commit's Explore before its map had loaded and read as changed; both apps shot again back to back read as unchanged.) | Yes | **The synchronized `LoreApp/Universe` folder built first time**, with all 12 files in the app: later parts add files there with no project edit. No fallback was needed. Jan 1, 2027. Things later parts should know are listed under this table. |
 | 2 | | | | | | |
-| 3 | | | | | | |
+| 3 | `0b390967b` | 4,624 pass, 0 fail (the `Crawl…` suites: 245; Part 3's six new suites: 57) | 3,434 pass, 0 fail (`CrawlRSVPAppTests` 11, `CrawlRSVPShotTests` 8, `CrawlHooksAppTests` 17) | The plan's thirteen plus `crawl-host-row-dark`, at standard and XL text: 28 images, all looked at, nothing clipped or overlapping. | Yes | The host-visibility rule for a bar's crawl is one value, `CrawlVisibility.organizerOfABarsCrawlSees`. Who hosts can't change once someone else is on the crawl. `0002_crawl_rsvps.sql` is a draft that was never run through Postgres. Jan 2, 2027. See "Notes from Part 3" under this table. |
 | 4 | | | | | | |
 | 5 | | | | | | |
 | 6 | | | | n/a | | |

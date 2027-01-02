@@ -25,7 +25,7 @@ final class LogAndRankXLTests: XCTestCase {
                           stop("High Line", .activity, 21 * 60 + 15, area: "Chelsea"),
                           stop("Dante", .drinks, 22 * 60 + 30, area: "West Village", highlight: true)]
         }
-        return XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {}))
+        return XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {}, inSteps: false))
     }
 
     /// "Rank this night" covered the second stop's photo tile at normal text. At standard sizes

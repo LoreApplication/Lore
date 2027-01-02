@@ -454,6 +454,11 @@ final class ScreenshotTourTests: XCTestCase {
         for light in ["stops", "photos", "gut", "landed", "reveal", "end"] {
             XCTAssertTrue(screens.contains("lognight-\(light)"), "lognight-\(light) isn't shot on PRs")
         }
+        // Its three short screens, in both.
+        XCTAssertTrue(harness.contains("LogStepShotScreen.screens.contains(name)"), "not in the harness")
+        for step in ["where", "who", "name"].flatMap({ [$0, "\($0)-dark"] }) {
+            XCTAssertTrue(screens.contains("lognight-step-\(step)"), "lognight-step-\(step) isn't shot on PRs")
+        }
     }
 
     /// The week's rhythm (Dec 19 mockup): every screen the mockup shows is shot on PRs, and each

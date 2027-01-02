@@ -573,6 +573,8 @@ class SimTestCase: XCTestCase {
         guard app.keyboards.firstMatch.exists else { return }
         for key in ["Done", "done", "Return", "return"] where app.keyboards.buttons[key].exists {
             app.keyboards.buttons[key].tap()
+            // Gone before anything else looks: a second call found it half away and tapped a key that had left.
+            _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 3)
             return
         }
         app.swipeDown(velocity: .fast)
@@ -689,13 +691,53 @@ class SimTestCase: XCTestCase {
     /// From Profile, the night's own page: the #1 card, or its row in Your nights. On Profile v2
     /// (People · Nights · Gallery) the Nights tab's #1 card, a Lately card or the calendar's day
     /// ("Dec 17, 2026: West Village crawl") opens it.
-    func openNightFromProfile(_ title: String) {
+    /// At accessibility sizes XCTest can call a partly covered card hittable while its middle is
+    /// under Profile's pinned header. Tapping that header goes back to the top of Profile.
+    private func clearProfileHeader(for night: XCUIElement) {
+        wait(night, "the night on Profile's Nights")
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        for attempt in 0...8 {
+            let frame = night.frame
+            let valid = !frame.isEmpty && frame.midY.isFinite
+            var top: CGFloat = 60
+            let pin = app.buttons["profile.header.pinned"]
+            if pin.exists { top = max(top, pin.frame.maxY + 8) }
+            // People, Nights and Gallery stack at accessibility sizes and stick under the header.
+            let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
+            if gallery.exists {
+                let g = gallery.frame
+                if !g.isEmpty && g.maxY.isFinite && g.maxY < app.frame.midY {
+                    top = max(top, g.maxY + 8)
+                }
+            }
+            let bottom = app.frame.maxY - 164
+            if valid && frame.midY > top && frame.midY < bottom {
+                log("the night's middle clears Profile's header: \(Int(frame.midY))")
+                return
+            }
+            if attempt == 8 { break }
+            let down = valid && frame.midY <= top
+            let from = app.frame.height * (down ? 0.48 : 0.70)
+            let wanted = valid ? abs((top + bottom) / 2 - frame.midY) : 160
+            let move = max(80, min(200, wanted))
+            let to = from + (down ? move : -move)
+            origin.withOffset(CGVector(dx: app.frame.midX, dy: from))
+                .press(forDuration: 0.05,
+                       thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: to)),
+                       withVelocity: .slow, thenHoldForDuration: 0.3)
+            Thread.sleep(forTimeInterval: 0.8)
+        }
+        fail("The night's middle stayed under Profile's header or navigation")
+    }
+
+    func openNightFromProfile(_ title: String, clearingHeader: Bool = false) {
         let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
         if exists(gallery, within: 3) {
             scrollToProfileNightsTab()
             tap(button("Nights"), "Profile's Nights tab")
             let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                        ": ", title)).firstMatch
+            if clearingHeader { clearProfileHeader(for: day) }
             tap(day, "\(title) on Profile's Nights")
             return
         }
@@ -710,11 +752,61 @@ class SimTestCase: XCTestCase {
         tap(row, "\(title) in Your nights")
     }
 
-    /// Adds a typed stop on New night out.
+    /// The three short screens of adding a night: where you went, who was there, its name.
+    enum NightStep: Int { case places = 1, people, name }
+
+    /// The one that's up. Nil anywhere else.
+    private func nightStep() -> NightStep? {
+        if fieldIfThere("night.name").exists { return .name }
+        if button("who.search").exists { return .people }
+        return button("log.addAStop").exists ? .places : nil
+    }
+
+    /// Goes there with Next and Back, as a person would.
+    func goToNightStep(_ step: NightStep, file: StaticString = #filePath, line: UInt = #line) {
+        dismissKeyboard()
+        for _ in 0..<4 {
+            let deadline = Date().addingTimeInterval(20)
+            var up = nightStep()
+            while up == nil && Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.5)
+                up = nightStep()
+            }
+            guard let up else { break }
+            if up == step { return }
+            let next = up.rawValue < step.rawValue
+            let way = button(next ? "log.next" : "Back")
+            reveal(way, above: !next, file: file, line: line)
+            tapWhenSettled(way, next ? "Next" : "Back")
+        }
+        fail("Never got to step \(step.rawValue) of adding a night", file: file, line: line)
+    }
+
+    /// Names the night, on its own screen.
+    func nameNight(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        goToNightStep(.name, file: file, line: line)
+        type(name, into: field("night.name"))
+        dismissKeyboard()
+    }
+
+    /// Rank it, on the last screen. While a stop's place is still being looked up it says so and stays.
+    func tapRankIt(file: StaticString = #filePath, line: UInt = #line) {
+        goToNightStep(.name, file: file, line: line)
+        let rank = button("Rank it")
+        reveal(rank, file: file, line: line)
+        let deadline = Date().addingTimeInterval(20)
+        repeat {
+            tapWhenSettled(rank, "Rank it")
+            Thread.sleep(forTimeInterval: 1)
+        } while rank.exists && Date() < deadline
+        XCTAssertFalse(rank.exists, "Rank it didn't go on to ranking", file: file, line: line)
+    }
+
+    /// Adds a typed stop on the first screen.
     func addStop(_ name: String) {
         // Log a night v2: the search is in "Add a place".
         if !exists(fieldIfThere("log.stopSearch"), within: 2) {
-            dismissKeyboard()
+            goToNightStep(.places)
             tap(wait(button("log.addAStop"), "Add a place"), "Add a place")
         }
         let search = field("log.stopSearch")
@@ -771,17 +863,13 @@ class SimTestCase: XCTestCase {
 
     /// The add flow after the details: ranking, then the one page after it.
     func rankAndReveal(file: StaticString = #filePath, line: UInt = #line) -> String {
-        let rankButton = button("Rank it")
+        goToNightStep(.name, file: file, line: line)
         // A night isn't ranked without a name (Dec 28 2026).
         let name = field("night.name")
-        reveal(name, above: true, file: file, line: line)
-        if (name.value as? String ?? "").isEmpty { type("A night out", into: name) }
-        // The bar steps aside while the keyboard is up (New night out), so put it down first.
+        let value = name.value as? String ?? ""
+        if value.isEmpty || value == "Type a name" { type("A night out", into: name) }
         dismissKeyboard()
-        reveal(rankButton, file: file, line: line)
-        let deadline = Date().addingTimeInterval(20)
-        while !rankButton.isEnabled && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
-        tap(rankButton, "Rank it", file: file, line: line)
+        tapRankIt(file: file, line: line)
         rankUntil({ $0.contains("reveal.done") })
         let rank = wait(element("reveal.rank"), "the reveal's rank")
         log("reveal: \(rank.label)")
@@ -822,11 +910,12 @@ class SimTestCase: XCTestCase {
         }
     }
 
-    /// Find, under "Who was there?" on the night's page: the full search (people you follow, past nights,
+    /// Find, on "Who was there?", the second screen: the full search (people you follow, past nights,
     /// contacts). Its Save or Cancel comes back to the page.
     /// Already on the search (a second person added in a row): nothing to open.
     func openWhoSearch(file: StaticString = #filePath, line: UInt = #line) {
         if exists(fieldIfThere("Search people"), within: 2) { return }
+        goToNightStep(.people, file: file, line: line)
         let search = wait(button("who.search"), "Find", timeout: 20, file: file, line: line)
         reveal(search, file: file, line: line)
         tap(search, "Find", file: file, line: line)

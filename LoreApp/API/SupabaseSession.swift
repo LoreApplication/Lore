@@ -73,6 +73,7 @@ extension SupabaseAPI {
             ud.removeObject(forKey: kInviteCode)
             ud.removeObject(forKey: SupabaseAPI.kBlocked)
             ud.removeObject(forKey: SupabaseAPI.kCommentSendIds)
+            rankRecordLock.withLock { rankRecord.clear() }
         }
         ud.set(username, forKey: kUsername)
         vault.save(Self.tokens(auth))
@@ -121,6 +122,7 @@ extension SupabaseAPI {
             .forEach { UserDefaults.standard.removeObject(forKey: $0) }
         clearSignedURLCache()
         contactMatchLock.withLock { contactMatchMemo.clear() }
+        rankRecordLock.withLock { rankRecord.clear() }
     }
 
     /// The session log out has taken off this phone, held in memory only for the push-token

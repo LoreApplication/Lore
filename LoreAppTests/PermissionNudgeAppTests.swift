@@ -36,7 +36,7 @@ final class PermissionNudgeAppTests: XCTestCase {
         var flow = FlowState()
         flow.date = AutoDraftShots.nightDate
         return XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {},
-                                                   photoSource: from, animatesIn: false))
+                                                   photoSource: from, animatesIn: false, inSteps: false))
     }
 
     // MARK: New night out

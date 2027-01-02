@@ -25,6 +25,7 @@ protocol EditNightServer {
     /// The same, deleting only the stops in `removed`: one the server has that is in neither was
     /// added elsewhere, and stays.
     func saveEditedStops(nightId: String, ordered: [SyncStop], removed: Set<String>) async throws
+    /// Takes the whole order every time. `SupabaseAPI` sends only the rows the server doesn't have.
     func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws
     func saveRankedNewStop(_ params: AddStopWithRankParams) async throws
     /// The night doesn't end at this stop any more: a new one comes after it.

@@ -199,9 +199,11 @@ final class CrawlStoreTests: XCTestCase {
         d.spotCap = 14
         let saved = try await store.save(d, id: S.juniperId, by: S.noah)
         XCTAssertEqual(saved.spotCap, 14)
-        // Who moves up into the room is Part 3's engine. Nobody is moved by saving.
+        // Part 1 pinned "nobody is moved by saving" until Part 3's engine was in. It is: more room
+        // moves up whoever has waited longest (`CrawlRSVPEngine.settle`, `CrawlRSVPStoreTests`).
         let world = await store.world
-        XCTAssertEqual(world.roster(of: S.juniperId).waitlist.count, 2)
+        XCTAssertEqual(world.roster(of: S.juniperId).waitlist.count, 0)
+        XCTAssertEqual(world.roster(of: S.juniperId).going.count, 14)
     }
 
     // MARK: Cancel

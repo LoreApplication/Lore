@@ -233,24 +233,27 @@ final class CrawlHooksAppTests: XCTestCase {
 
     // MARK: The mounts and the screens
 
+    /// Part 3 filled the RSVP mount in. With the shipping flags it still adds nothing to the page: the
+    /// switch is off and nobody's signed in (`CrawlRSVPAppTests` has what it draws when it's on).
     func testTheMountsDrawNothingYet() throws {
         let center = CrawlCenter(plans: { FailingCrawlStore() }, viewer: { .signedOut })
         for moment in CrawlSeed.Moment.allCases {
             let snapshot = try seen(at: moment)
-            XCTAssertEqual(size(CrawlRSVPMount(snapshot: snapshot, center: center)), size(EmptyView()), "\(moment)")
+            XCTAssertEqual(added(CrawlRSVPMount(snapshot: snapshot, center: center)), 0, "\(moment)")
             XCTAssertEqual(size(CrawlLiveMount(snapshot: snapshot, center: center)), size(EmptyView()), "\(moment)")
             XCTAssertEqual(size(CrawlRecapMount(snapshot: snapshot, center: center)), size(EmptyView()), "\(moment)")
         }
     }
 
-    /// Part 1 pinned every list empty "until its part". Part 2 is in, so its list is the plan's twelve
-    /// (`CrawlPlanShotTests`); the other three stay empty until Parts 3, 4 and 5.
+    /// Part 1 pinned every list empty "until its part". Parts 2 and 3 are in, so theirs are the plan's
+    /// (`CrawlPlanShotTests`, `CrawlRSVPShotTests`); the other two stay empty until Parts 4 and 5.
     func testOnlyThePartsThatAreInHaveScreensToShoot() {
         XCTAssertEqual(CrawlPlanShots.names.count, 12)
-        XCTAssertEqual(CrawlRSVPShots.names, [])
+        XCTAssertEqual(CrawlRSVPShots.names.count, 14, "the plan's thirteen, and the host's own row")
         XCTAssertEqual(CrawlLiveShots.names, [])
         XCTAssertEqual(CrawlRecapShots.names, [])
-        XCTAssertEqual(CrawlShot.screens, CrawlPlanShots.names, "so the harness takes no other name for a crawl screen")
+        XCTAssertEqual(CrawlShot.screens, CrawlPlanShots.names + CrawlRSVPShots.names,
+                       "so the harness takes no other name for a crawl screen")
         XCTAssertFalse(CrawlShot.screens.contains("plan-row-dark"))
         XCTAssertTrue(CrawlShot.isDark("crawl-page-dark"))
         XCTAssertFalse(CrawlShot.isDark("crawl-page"))

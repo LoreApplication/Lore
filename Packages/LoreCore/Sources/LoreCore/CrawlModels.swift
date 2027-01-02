@@ -600,12 +600,14 @@ public struct CrawlSnapshot: Identifiable, Equatable, Sendable {
     public var live: CrawlLiveState?
     /// How many are coming: for a bar on the route (and whoever speaks for a bar that hosts). Never who.
     public var headcount: Int?
+    /// The viewer is waiting, and first in line ("You're next"). Their place is words, never a number (G1).
+    public var isNext: Bool
 
     public var id: String { plan.id }
 
     public init(plan: CrawlPlan, mine: CrawlRSVP? = nil, isHost: Bool = false, people: [CrawlPerson] = [],
                 asked: [CrawlRSVP] = [], waitlist: [CrawlRSVP] = [], isFull: Bool = false, live: CrawlLiveState? = nil,
-                headcount: Int? = nil) {
+                headcount: Int? = nil, isNext: Bool = false) {
         self.plan = plan
         self.mine = mine
         self.isHost = isHost
@@ -615,6 +617,7 @@ public struct CrawlSnapshot: Identifiable, Equatable, Sendable {
         self.isFull = isFull
         self.live = live
         self.headcount = headcount
+        self.isNext = isNext
     }
 
     /// The crawl as a `PlanInvite`, with what this viewer may see filled in: for the views that draw one.

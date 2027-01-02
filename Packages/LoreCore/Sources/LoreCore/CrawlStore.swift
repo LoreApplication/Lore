@@ -127,6 +127,15 @@ public actor LocalCrawlStore: CrawlPlanStoring {
         }
         // Nobody names a bar as host unless they may speak for it.
         if let venue = draft.host.venue, !world.speaks(organizer.id, for: venue.id) { throw CrawlStoreError.notYours }
+        // Who hosts can't change once anyone else is on it. Each of them joined knowing who'd see: on a
+        // bar's crawl that's friends and a number, and whoever set it up sees no more than the bar
+        // (`CrawlVisibility.organizerOfABarsCrawlSees`). Handing the crawl to "You" would show them everyone.
+        if let existing, !CrawlHostRules.sameHost(existing.host, draft.host),
+           world.roster(of: existing.id).rsvps.contains(where: { rsvp in
+               !crawlSameId(rsvp.person.id, existing.organizerId) && rsvp.status != .left && rsvp.status != .takenOff
+           }) {
+            throw CrawlStoreError.problems([.hostIsSet])
+        }
 
         let stops = draft.crawlStops
         // The walks the draft was timed with, or the grid rule's when it has none for the route as it is.
@@ -150,6 +159,8 @@ public actor LocalCrawlStore: CrawlPlanStoring {
         change { world in
             if let at = world.plans.firstIndex(where: { crawlSameId($0.id, saved.id) }) {
                 world.plans[at] = saved
+                // More room, or no limit now: whoever has waited longest moves up (`CrawlRSVPEngine`, Part 3).
+                world.setRoster(CrawlRSVPEngine.settle(world.roster(of: saved.id), plan: saved, now: now).roster, of: saved.id)
             } else {
                 world.plans.append(saved)
                 // Whoever makes it is going, first in line. Making it is their own yes to 21 and over.

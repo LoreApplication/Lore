@@ -139,7 +139,8 @@ struct CrawlPageView: View {
             if let status = content.status { quiet(status).padding(.top, 16) }
             // Joining, the night itself and the morning after: each part's own, empty until it lands.
             VStack(alignment: .leading, spacing: 0) {
-                CrawlRSVPMount(snapshot: snapshot, center: center)
+                // A change made there shows on the rest of the page too ("who's in", the menu).
+                CrawlRSVPMount(snapshot: snapshot, center: center, now: now, me: me, onChange: { snapshot = $0 })
                 CrawlLiveMount(snapshot: snapshot, center: center)
                 CrawlRecapMount(snapshot: snapshot, center: center)
             }

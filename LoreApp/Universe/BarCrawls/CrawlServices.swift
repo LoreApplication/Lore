@@ -120,9 +120,12 @@ enum CrawlServices {
     ///
     /// Nothing calls this yet. Part 1's hooks are the only edits to existing files, and none of
     /// them is at sign-out; it's here, tested, for the day the flags turn on (section 11).
-    static func signedOut(store: LocalCrawlStore = CrawlServices.local, file: CrawlWorldFile = CrawlServices.file) async {
+    static func signedOut(store: LocalCrawlStore = CrawlServices.local, file: CrawlWorldFile = CrawlServices.file,
+                          seen: CrawlSeenPlaces = CrawlServices.seenPlaces) async {
         await store.replace(with: .empty)
         file.remove()
+        // And where they stood on each crawl (Part 3, CrawlCenter+RSVP.swift).
+        seen.clear()
     }
 }
 

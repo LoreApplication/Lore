@@ -63,6 +63,7 @@ final class CrawlCopyTests: XCTestCase {
             (.capOutOfRange(cap: 1), "Room is for 2 to 60."),
             (.hostNotOnRoute, "Juniper Room hosts this crawl, so it has to be one of the stops."),
             (.barHostNeedsLink, "A bar's crawl is joined from the link."),
+            (.hostIsSet, "People are on this crawl already, so who hosts it stays as it is."),
         ]
         for (problem, line) in lines {
             XCTAssertEqual(CrawlCopy.line(for: problem, in: draft), line)

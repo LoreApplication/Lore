@@ -153,6 +153,8 @@ public enum CrawlCopy {
             return "\(draft.host.name) hosts this crawl, so it has to be one of the stops."
         case .barHostNeedsLink:
             return "A bar's crawl is joined from the link."
+        case .hostIsSet:
+            return "People are on this crawl already, so who hosts it stays as it is."
         }
     }
 

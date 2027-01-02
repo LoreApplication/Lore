@@ -178,6 +178,65 @@ final class CrawlVisibilityTests: XCTestCase {
         XCTAssertTrue(s.isFull)
     }
 
+    /// The host-visibility rule for a bar's crawl lives in one place, `organizerOfABarsCrawlSees`,
+    /// and is kept as built: whoever set the crawl up sees what the bar sees. Changing the reading is
+    /// changing that one value; this is the test that then has to change, on purpose.
+    func testTheHostVisibilityRuleForABarsCrawlIsOneValue() throws {
+        XCTAssertEqual(CrawlVisibility.organizerOfABarsCrawlSees, .asTheBar, "Ben's decision: keep as built")
+        XCTAssertEqual(CrawlVisibility.organizerSees(S.juniper), .asTheBar)
+        XCTAssertEqual(CrawlVisibility.organizerSees(S.westVillage), .everyone, "a person's own crawl: everyone, whatever the rule")
+        XCTAssertEqual(CrawlVisibility.organizerSees(S.birthday), .everyone)
+        XCTAssertEqual(CrawlVisibility.organizerSees(S.westVillage, onABarsCrawl: .asTheBar), .everyone)
+        XCTAssertEqual(CrawlVisibility.organizerSees(S.juniper, onABarsCrawl: .everyone), .everyone)
+
+        // As built: friends by name, the number, and never who asked or who's waiting.
+        let world = S.world(now: before)
+        let built = try XCTUnwrap(CrawlVisibility.snapshot(of: S.juniper, in: world, for: .person(S.noah.id), now: before))
+        XCTAssertEqual(built, try XCTUnwrap(CrawlVisibility.snapshot(of: S.juniper, in: world, for: .person(S.noah.id), now: before,
+                                                                     onABarsCrawl: .asTheBar)))
+        XCTAssertEqual(names(built.people), ["Noah", "Sam", "Ava", "Jo", "Leo", "Maya"])
+        XCTAssertEqual(built.waitlist, [])
+        XCTAssertEqual(built.asked, [])
+        XCTAssertEqual(built.headcount, 12)
+
+        // The other reading, so that changing the value is known to work: every name, and the line.
+        let other = try XCTUnwrap(CrawlVisibility.snapshot(of: S.juniper, in: world, for: .person(S.noah.id), now: before,
+                                                           onABarsCrawl: .everyone))
+        XCTAssertEqual(other.people.count, 12)
+        XCTAssertEqual(names(other.waitlist.map(\.person)), ["Morgan", "Ben"])
+        XCTAssertEqual(other.headcount, 12, "they still speak for the bar")
+
+        // The rule is about whoever set it up, and nobody else: for everyone else nothing moves with it.
+        for viewer in [CrawlViewer.signedOut, .person(S.sam.id), .person(S.morgan.id), .person(S.theo.id), .venue(S.juniperRoom.id),
+                       .venue(S.theLantern.id)] {
+            XCTAssertEqual(CrawlVisibility.snapshot(of: S.juniper, in: world, for: viewer, now: before, onABarsCrawl: .everyone),
+                           CrawlVisibility.snapshot(of: S.juniper, in: world, for: viewer, now: before, onABarsCrawl: .asTheBar),
+                           "\(viewer)")
+        }
+        // And it changes nothing on a crawl a person hosts.
+        for plan in [S.westVillage, S.birthday, S.eightStop] {
+            let host = CrawlViewer.person(plan.organizerId)
+            XCTAssertEqual(CrawlVisibility.snapshot(of: plan, in: world, for: host, now: before, onABarsCrawl: .everyone),
+                           CrawlVisibility.snapshot(of: plan, in: world, for: host, now: before, onABarsCrawl: .asTheBar), plan.name)
+        }
+    }
+
+    func testSomeoneWaitingIsToldWhenTheyAreFirstInLineAndNothingElse() throws {
+        XCTAssertTrue(try see(S.juniper, as: .person(S.morgan.id)).isNext)
+        XCTAssertFalse(try see(S.juniper, as: .person(S.ben.id)).isNext)
+        // Only someone waiting is ever "next".
+        for viewer in [CrawlViewer.signedOut, .person(S.noah.id), .person(S.sam.id), .person(S.theo.id), .venue(S.juniperRoom.id)] {
+            XCTAssertFalse(try see(S.juniper, as: viewer).isNext, "\(viewer)")
+        }
+        XCTAssertFalse(try see(S.birthday, as: .person(S.theo.id)).isNext, "asking isn't waiting")
+        // Morgan leaves: Ben is next.
+        XCTAssertTrue(try see(S.juniper, as: .person(S.ben.id), in: world(S.juniperId, S.morgan, is: .left)).isNext)
+        // A cancelled crawl has no line.
+        var off = S.world(now: before)
+        off.plans[1].cancelledAt = before
+        XCTAssertFalse(try see(off.plans[1], as: .person(S.morgan.id), in: off).isNext)
+    }
+
     func testSomeoneWaitingSeesTheirOwnPlaceAndNobodyElse() throws {
         let first = try see(S.juniper, as: .person(S.morgan.id))
         XCTAssertEqual(first.mine?.status, .waitlisted)

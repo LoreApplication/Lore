@@ -24,6 +24,9 @@ public enum CrawlDraftProblem: Equatable, Hashable, Sendable {
     case hostNotOnRoute
     /// A bar's crawl is always a link crawl: a bar never sees who asks, so it can't say yes to anyone.
     case barHostNeedsLink
+    /// Who hosts can't change once anyone else is on the crawl: each of them joined knowing who'd
+    /// see (a bar's crawl shows names to friends only). Only the store can tell (`LocalCrawlStore.save`).
+    case hostIsSet
 }
 
 /// A crawl being made: a name, when it starts, 3 to 8 bars in order with a time at each, who hosts

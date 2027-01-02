@@ -11,13 +11,48 @@ import Foundation
 // - Waiting, asked, left, or just holding the link: their own place, and nobody else.
 // - Turned down: reads as still asked. A no is silent.
 // - A bar on the route (host or partner): a number. Never a name, a face or a list. Not the organizer either.
-// - Whoever speaks for a bar that hosts: what the bar sees, plus the friends anyone going would see.
+// - Whoever speaks for a bar that hosts: what the bar sees, plus the friends anyone going would see
+//   (`organizerOfABarsCrawlSees`, below: the one place that reading lives).
+// - Someone waiting is told when they're first in line, in words. Nobody but the host sees the line.
 // - Where the crawl is, and who tapped "I'm here": only for people going, only while it's on.
 // - A partner bar's own link code: the host and that bar. A bar that's only been asked shows to nobody else.
+
+/// How much of who's coming the person who set a crawl up may see.
+public enum CrawlOrganizerView: Equatable, Sendable {
+    /// Everyone by name, in Going, Waitlist and Asked.
+    case everyone
+    /// What the bar sees, a headcount, plus the friends anyone going would see. Never who asked to
+    /// join, and never who's waiting.
+    case asTheBar
+}
+
 public enum CrawlVisibility {
 
+    // MARK: The host-visibility rule for a bar's crawl (G5)
+
+    /// THE ONE PLACE THIS RULE LIVES. On a crawl hosted by a bar, the host (the person who set it
+    /// up, who speaks for the bar) sees what the bar sees: friends by name plus a headcount, and
+    /// never join requests or the waitlist. Ben's decision, kept as built (Jan 2 2027).
+    ///
+    /// To change the reading, change this one value to `.everyone`: the snapshot, the roster
+    /// sheet (`CrawlRosterSheet`), the page's first look (`CrawlRSVPEngine.preview`) and the copy
+    /// (`CrawlRosterContent`) all ask `organizerSees(_:)`. The draft SQL's `crawl_page`
+    /// (0002_crawl_rsvps.sql, "v_sees_all") is its written twin, and says so.
+    public static let organizerOfABarsCrawlSees: CrawlOrganizerView = .asTheBar
+
+    /// What whoever set this crawl up may see of who's coming. A person's own crawl: everyone.
+    /// A bar's crawl: `organizerOfABarsCrawlSees`.
+    public static func organizerSees(_ plan: CrawlPlan,
+                                     onABarsCrawl rule: CrawlOrganizerView = organizerOfABarsCrawlSees) -> CrawlOrganizerView {
+        plan.host.venue == nil ? .everyone : rule
+    }
+
+    // MARK: The crawl, as each viewer may see it
+
     /// The crawl as `viewer` may see it at `now`. Nil for a bar that has nothing to do with it.
-    public static func snapshot(of plan: CrawlPlan, in world: CrawlWorld, for viewer: CrawlViewer, now: Date) -> CrawlSnapshot? {
+    /// `onABarsCrawl` is the host-visibility rule above, passed in only so a test can see both sides.
+    public static func snapshot(of plan: CrawlPlan, in world: CrawlWorld, for viewer: CrawlViewer, now: Date,
+                                onABarsCrawl rule: CrawlOrganizerView = organizerOfABarsCrawlSees) -> CrawlSnapshot? {
         let roster = world.roster(of: plan.id)
         let going = roster.going
         let isFull = plan.spotCap.map { going.count >= $0 } ?? false
@@ -36,21 +71,27 @@ public enum CrawlVisibility {
             let mine = roster.rsvp(for: personId).map(masked)
             let isGoing = roster.isGoing(personId)
             let byBar = plan.host.venue != nil
+            // Nil for anyone but whoever set it up.
+            let organizer = isHost ? organizerSees(plan, onABarsCrawl: rule) : nil
             var snapshot = CrawlSnapshot(plan: shown(plan, to: isHost ? .host : .guest), mine: mine, isHost: isHost,
                                          isFull: isFull)
             guard !plan.isCancelled else { return snapshot }
+            // First in line is said in words. It tells nothing about anyone else.
+            snapshot.isNext = mine?.status == .waitlisted
+                && (roster.waitlist.first.map { crawlSameId($0.person.id, personId) } ?? false)
             if isHost || isGoing {
-                // On a bar's crawl, who's in stays private: friends only, for the organizer too.
-                let seen = byBar
+                // On a bar's crawl, who's in stays private: friends only, for the organizer too
+                // (unless the rule above says the organizer sees everyone).
+                let seen = byBar && organizer != .everyone
                     ? going.filter { crawlSameId($0.person.id, personId) || world.follows(personId, $0.person.id) }
                     : going
                 snapshot.people = seen.map(\.person)
                 snapshot.live = live(of: plan, in: world, seenIds: seen.map(\.person.id), now: now)
             }
-            if isHost {
-                if byBar {
-                    snapshot.headcount = CrawlRules.headcount(going.count)
-                } else {
+            if let organizer {
+                // Whoever speaks for a bar that hosts gets the number the bar gets.
+                if byBar { snapshot.headcount = CrawlRules.headcount(going.count) }
+                if organizer == .everyone {
                     snapshot.asked = roster.asked
                     snapshot.waitlist = roster.waitlist
                 }

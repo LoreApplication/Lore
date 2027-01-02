@@ -205,6 +205,105 @@ public enum ReservationCopy {
         return [table(for: reservation.partySize), site].compactMap { $0 }.joined(separator: " \u{00B7} ")
     }
 
+    // MARK: On a plan (Part 4: the group's page, the details, changing and cancelling)
+
+    /// Over the details page's title.
+    public static let detailKicker = "the reservation"
+    public static let openInMaps = "Open in Apple Maps"
+    /// "Manage on Resy": opens the site's own page for the booking, in the browser.
+    public static func manage(on provider: ReservationProvider) -> String { "Manage on \(provider.name)" }
+    public static let sendDetails = "Send the details"
+    public static let change = "Change it"
+    public static let cancelIt = "Cancel it"
+    /// VoiceOver's hint on the plan page's card.
+    public static let cardHint = "Shows the reservation"
+
+    /// "Dining Room · Prepaid": facts about the table, from the confirmation. Nil when there are none.
+    public static func facts(_ confirmation: ReservationConfirmation) -> String? {
+        let seating = confirmation.experience?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = [seating?.isEmpty == false ? seating : nil, confirmation.isPrepaid ? prepaid : nil].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " \u{00B7} ")
+    }
+
+    /// "Booked by Ben", in the text that goes out with "Send the details".
+    public static func bookedBy(_ name: String) -> String { "Booked by \(name)" }
+    /// The plan's link, under the details, as a plan's own share text says it.
+    public static func joinLink(_ link: String) -> String { "Join: " + link }
+
+    /// Over the change page's title.
+    public static let changeKicker = "change it"
+    /// Lore can't change a booking made on one of the sites, and says so in one line.
+    public static func changeFirst(on provider: ReservationProvider) -> String {
+        "Change it on \(provider.name) first, then tell Lore."
+    }
+    /// "Open Resy".
+    public static func open(_ provider: ReservationProvider) -> String { "Open \(provider.name)" }
+    /// A table asked for through Lore: the change is a new ask, and the table stays until the bar answers.
+    public static func changeAsksVenue(_ venue: String) -> String {
+        "\(venue) gets your new ask. The table stays as it is until they answer."
+    }
+    /// "Ask Juniper Room".
+    public static func ask(venue: String) -> String { "Ask \(venue)" }
+    public static let newTime = "new time"
+    /// The table moved, and the plan's own time couldn't follow it just now.
+    public static let planNotMoved = "The table is updated. The plan's time couldn't be: change it on the plan."
+    /// A Lore table's new ask couldn't go out.
+    public static let askFailed = "Couldn't ask just now. Try again."
+
+    /// The one dialog before a cancellation, saying what happens.
+    public static let cancelTitle = "Cancel this reservation?"
+    public static func cancelMessage(_ provider: ReservationProvider, venue: String) -> String {
+        let everyone = "The plan shows it as cancelled for everyone."
+        return provider == .lore ? "\(everyone) \(venue) is told."
+            : "\(everyone) Cancel it on \(provider.name) too, Lore can't."
+    }
+    public static let cancelFailed = "Couldn't cancel that. Try again."
+
+    // MARK: A table asked for through Lore, on the card
+
+    /// Where a Lore request stands, as everyone on the plan reads it: "Asked Juniper Room for 10:30 PM",
+    /// "Confirmed for 10:30 PM", "Juniper Room can do 10:45 PM instead", "Juniper Room can't do 10:30 PM".
+    /// A bar that can't is never a refusal aimed at the person. Nil once there is nothing to say.
+    public static func requestLine(_ request: ReservationRequest, venue: String, calendar: Calendar) -> String? {
+        let asked = PlanTime.label(request.requestedFor, calendar)
+        switch request.status {
+        case .requested: return "Asked \(venue) for \(asked)"
+        case .confirmed: return "Confirmed for \(asked)"
+        case .alternateOffered:
+            return request.offered.map { "\(venue) can do \(PlanTime.label($0, calendar)) instead" }
+        case .cantDo: return "\(venue) can't do \(asked)"
+        case .cancelledByVenue: return "\(venue) had to cancel"
+        case .withdrawn, .expired: return nil
+        }
+    }
+
+    // MARK: The reminder (Part 4, behind the reminders flag)
+
+    /// The switch on the details page. One reminder, asked for on that reservation, on this phone.
+    public static let remindMe = "Remind me 2 hours before"
+    /// "Table at 8 PM": the notification's title.
+    public static func reminderTitle(_ startsAt: Date, calendar: Calendar) -> String {
+        "Table at \(PlanTime.label(startsAt, calendar))"
+    }
+    /// "Carbone, for 4.": the notification's body. Where and for how many, and nothing else: never
+    /// anyone's name, never a confirmation detail.
+    public static func reminderBody(venue: String, partySize: Int) -> String { "\(venue), for \(partySize)." }
+    /// The action on the notification itself, as every kind of push has.
+    public static let reminderTurnOff = "Turn off this reminder"
+
+    /// "Set for 6 PM", "Set for Thu, Jan 14 · 6 PM". Said only when it is set.
+    public static func reminderSet(for fireDate: Date, now: Date, calendar: Calendar) -> String {
+        let sameDay = calendar.isDate(fireDate, inSameDayAs: now)
+        return "Set for " + (sameDay ? PlanTime.label(fireDate, calendar) : when(fireDate, calendar: calendar))
+    }
+    /// Another notification from Lore is on that day, and Lore sends one a day. The ask stands, and the
+    /// row says plainly that nothing is set.
+    public static let reminderNotThatDay = "Lore sends one notification a day, and that day has one already. This reminder isn't set."
+    /// The two-hour mark has gone by.
+    public static let reminderTooClose = "It's less than 2 hours away."
+    /// Notifications are off for Lore. The row says so and does nothing else.
+    public static let reminderNotAllowed = "Notifications are off for Lore. You can turn them on in Settings."
+
     // MARK: The share sheet
 
     /// Shared to Lore, and neither a place from Maps nor a reservation.

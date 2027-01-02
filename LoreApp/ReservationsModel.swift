@@ -8,7 +8,12 @@ import LoreCore
 // Part 3 (share a reservation, and it becomes a planned night): `LocalReservationStore` (the signed-in
 // person's own reservations, on the phone only, with the confirmation details in the Keychain),
 // `Reservations` (the @MainActor model, in the style of `WeekPlans`), `ReservationImportRouter` and
-// `FlowState.fill(from: Reservation)`. Part 4 adds the group's side and reminders, Part 5 the requests.
+// `FlowState.fill(from: Reservation)`.
+//
+// Part 4 (group reservations, reminders, change and cancel): `Reservations` gains what a plan's page
+// needs (`sight(onPlan:)`, `markSeen`, `change`, `cancel`, `askToChange`), the one reminder a person can
+// ask for on a reservation (`setReminder`, `reconcileReminders`), and `listen()`, which follows the
+// store's `events()` so a change by the booker reaches everyone else's page. Part 5 adds the requests.
 //
 // Nothing in this feature reaches the server or the network in this phase. A reservation only leaves
 // the phone as the stop of a plan the person chose to make, through the plan maker that is there today.
@@ -262,20 +267,45 @@ final class Reservations: ObservableObject {
     /// Yours, and (once there is a server) the ones on plans you are on. Soonest first.
     @Published private(set) var mine: [Reservation] = []
 
+    /// Goes up each time the store says something changed (`listen()`): a page that shows a reservation
+    /// reads it again, which is how a booker's change reaches everyone else on the plan.
+    @Published private(set) var changes = 0
+
     let flags: ReservationFlags
     let calendar: Calendar
     private let store: any ReservationStore
+    /// Where a Lore table's request lives. Nil until Part 5 gives the app one: a Lore table is then just
+    /// a table, and asking to change it is a quiet no.
+    private let requests: (any ReservationRequestStore)?
+    private let reminders: any ReservationReminderScheduling
+    private let wishes: ReservationReminderWishes
     private let me: () -> String?
     private let myName: () -> String?
     private let clock: () -> Date
     /// Goes up at log out, so a read that was under way can't bring the last account's back.
     private var turn = 0
+    private let listening = Listening()
 
-    /// - Parameter mine: what is shown before the first read. Screenshots and tests pass made-up ones.
-    init(store: any ReservationStore = LocalReservationStore.shared, flags: ReservationFlags = .launch,
+    /// The task that follows the store's events. It ends with the model.
+    private final class Listening {
+        var task: Task<Void, Never>?
+        deinit { task?.cancel() }
+    }
+
+    /// - Parameters:
+    ///   - requests: the store a Lore table's request is in (Part 5). Tests pass a made-up one.
+    ///   - reminders: the phone's notifications. Tests pass `FakeReservationReminderScheduler`.
+    ///   - wishes: which reservations this person asked to be reminded of. Tests pass their own defaults.
+    ///   - mine: what is shown before the first read. Screenshots and tests pass made-up ones.
+    init(store: any ReservationStore = LocalReservationStore.shared, requests: (any ReservationRequestStore)? = nil,
+         reminders: any ReservationReminderScheduling = ReservationReminderScheduler(),
+         wishes: ReservationReminderWishes = ReservationReminderWishes(), flags: ReservationFlags = .launch,
          me: @escaping () -> String? = { SupabaseAPI.shared.userId }, myName: @escaping () -> String? = { nil },
          now: @escaping () -> Date = Date.init, calendar: Calendar = .current, mine: [Reservation] = []) {
         self.store = store
+        self.requests = requests
+        self.reminders = reminders
+        self.wishes = wishes
         self.flags = flags
         self.me = me
         self.myName = myName
@@ -384,6 +414,7 @@ final class Reservations: ObservableObject {
                 if target.planId == nil { try await store.remove(target.id, by: me) }
             }
             await refresh()
+            await reconcileReminders()
             return true
         } catch {
             return false
@@ -393,6 +424,7 @@ final class Reservations: ObservableObject {
     /// Takes a kept reservation off the phone.
     func remove(_ reservation: Reservation) async -> Bool {
         guard flags.importing, let me = me(), (try? await store.remove(reservation.id, by: me)) != nil else { return false }
+        await dropReminder(for: reservation.id)
         await refresh()
         return true
     }
@@ -426,6 +458,7 @@ final class Reservations: ObservableObject {
         guard !done.isEmpty else { return }
         for (reservation, nightId) in done { try? await store.markLogged(reservation.id, nightId: nightId) }
         await refresh()
+        await reconcileReminders()
     }
 
     /// The reservation you booked for the evening dated `nightDate`, now that it is over and isn't a
@@ -441,17 +474,220 @@ final class Reservations: ObservableObject {
                                               ownerId: model.me(), now: model.clock(), calendar: model.calendar)
     }
 
+    // MARK: On a plan, for everyone on it (Part 4)
+
+    /// Follows the store's `events()`: after each one your reservations are read again, reminders are
+    /// reconciled and `changes` goes up. A plan's page calls it when it first shows a reservation. With
+    /// every flag off nothing is listened to.
+    func listen() {
+        guard flags.any, listening.task == nil else { return }
+        let events = store.events()
+        listening.task = Task { [weak self] in
+            for await _ in events {
+                guard let self else { return }
+                await self.refresh()
+                await self.reconcileReminders()
+                self.changes += 1
+            }
+        }
+    }
+
+    /// The reservation on a plan as you see it, with its card. Nil when the plan has none, when you
+    /// aren't on the plan, and when reservations on plans are off.
+    func sight(onPlan planId: String, calendar shown: Calendar? = nil) async -> ReservationSight? {
+        guard flags.onPlans, let me = me(), let reservation = try? await store.reservation(onPlan: planId, viewer: me) else { return nil }
+        let seen = await store.seenRevision(reservation.id, userId: me)
+        var request: ReservationRequest?
+        if reservation.provider == .lore, let requests { request = try? await requests.request(onPlan: planId) }
+        return ReservationSight(reservation: reservation, request: request, seenRevision: seen, viewer: me, now: clock(),
+                                calendar: shown ?? calendar)
+    }
+
+    /// You have opened it: "Moved to 8:30 PM" has been said, and is now just the time.
+    func markSeen(_ reservation: Reservation) async {
+        guard flags.onPlans, let me = me() else { return }
+        await store.markSeen(reservation.id, revision: reservation.revision, userId: me)
+    }
+
+    /// What a change from the plan's page came to.
+    struct ChangeOutcome {
+        /// The reservation as it is kept now.
+        var reservation: Reservation
+        var effects: ReservationEffects
+        /// The plan as it was saved, when its first stop followed the table.
+        var savedPlan: PlanInvite?
+        /// The plan's stop should have followed and couldn't be saved. The table itself is updated.
+        var planNotMoved = false
+    }
+
+    /// The booker's new time, new party size, or both, for a table booked on one of the sites (they
+    /// change the real booking there first: Lore can't). Everything that follows is
+    /// `ReservationGroup.effects`: the revision goes up and everyone else's card says so once, the plan's
+    /// first stop follows the table when the plan is yours, and a reminder moves with it. Nil when it
+    /// couldn't be changed.
+    /// - Parameter plan: the plan it is on, as the page that shows it has it.
+    func change(_ reservation: Reservation, startsAt: Date?, partySize: Int?, plan: PlanInvite? = nil,
+                plans: WeekPlans? = nil) async -> ChangeOutcome? {
+        guard flags.onPlans, let me = me(),
+              let kept = try? await store.change(reservation.id, startsAt: startsAt, partySize: partySize, by: me, at: clock())
+        else { return nil }
+        var outcome = ChangeOutcome(reservation: kept, effects: ReservationGroup.effects(of: kept, plan: plan, viewer: me, calendar: calendar))
+        // Nothing new is no change: nothing follows.
+        if kept != reservation, outcome.effects.planStopMovesTo != nil, let plan, let plans,
+           let draft = ReservationGroup.planDraft(following: kept, plan: plan, now: clock(), calendar: calendar) {
+            if let saved = try? await plans.save(draft, planId: plan.id) {
+                outcome.savedPlan = saved
+            } else {
+                outcome.planNotMoved = true
+            }
+        }
+        await refresh()
+        await reconcileReminders(knowing: [kept])
+        return outcome
+    }
+
+    /// The booker cancels. The reservation stays on its plan, marked cancelled, for everyone's page to
+    /// say so, and the plan and its stop are left alone: the night can still happen. Its reminder goes,
+    /// and so do the number and the manage link (the store's rules). Nil when it couldn't be cancelled.
+    func cancel(_ reservation: Reservation) async -> Reservation? {
+        guard flags.onPlans, let me = me(),
+              let kept = try? await store.cancel(reservation.id, by: me, at: clock()) else { return nil }
+        await refresh()
+        await reconcileReminders(knowing: [kept])
+        return kept
+    }
+
+    /// Takes a cancelled reservation off its plan and off the phone: only its booker can.
+    func takeOff(_ reservation: Reservation) async -> Bool {
+        guard flags.onPlans, let me = me(), (try? await store.remove(reservation.id, by: me)) != nil else { return false }
+        await dropReminder(for: reservation.id)
+        await refresh()
+        return true
+    }
+
+    /// A table asked for through Lore: the change is a new ask to the bar (`askToChange` on its request),
+    /// and the confirmed table stays as it is until the bar answers. False when there is no request to
+    /// ask on, which is always until Part 5 gives the app a request store.
+    func askToChange(_ reservation: Reservation, startsAt: Date?, partySize: Int?) async -> Bool {
+        guard flags.onPlans, flags.requests, let me = me(), reservation.provider == .lore,
+              ReservationStoreRules.isBooker(me, of: reservation), let requests, let planId = reservation.planId,
+              let request = try? await requests.request(onPlan: planId),
+              (try? await requests.send(.askToChange(time: startsAt, partySize: partySize), on: request.id, draft: nil,
+                                        by: .guest, at: clock())) != nil else { return false }
+        changes += 1
+        return true
+    }
+
+    // MARK: The one reminder a person can ask for (Part 4, behind the reminders flag)
+
+    /// Where this reservation's reminder stands, for the row that holds its switch. Nil when there is no
+    /// row to show: reminders are off, nobody is signed in, or the table is cancelled or has been.
+    func reminderStanding(for reservation: Reservation) async -> ReservationReminderRules.Standing? {
+        guard flags.reminders, me() != nil, reservation.status.isBooked, !reservation.isOver(now: clock()) else { return nil }
+        return ReservationReminderRules.standing(of: reservation, isWanted: wishes.contains(reservation.id),
+                                                 pending: await reminders.pending(),
+                                                 authorization: await reminders.authorization(), now: clock())
+    }
+
+    /// The switch "Remind me 2 hours before", turned on or off by the person, for themselves, on this
+    /// phone. Turning it on when iOS hasn't asked yet brings iOS's own prompt. If notifications are off
+    /// the answer says so, and nothing else happens. Returns where it stands afterwards.
+    @discardableResult
+    func setReminder(_ on: Bool, for reservation: Reservation) async -> ReservationReminderRules.Standing? {
+        guard flags.reminders, me() != nil, reservation.status.isBooked, !reservation.isOver(now: clock()) else { return nil }
+        guard on else {
+            await dropReminder(for: reservation.id)
+            return await reminderStanding(for: reservation)
+        }
+        guard ReservationReminderRules.fireDate(for: reservation, now: clock()) != nil else { return .tooClose }
+        var allowed = await reminders.authorization()
+        if allowed == .notAsked { allowed = await reminders.ask() }
+        guard allowed == .allowed else {
+            wishes.set(reservation.id, wanted: false)
+            return .notAllowed
+        }
+        wishes.set(reservation.id, wanted: true)
+        await reconcileReminders(knowing: [reservation])
+        return await reminderStanding(for: reservation)
+    }
+
+    /// The wish for one reservation's reminder goes, and so does the reminder if it was set.
+    private func dropReminder(for reservationId: String) async {
+        guard flags.reminders, wishes.contains(reservationId) else { return }
+        wishes.set(reservationId, wanted: false)
+        await reminders.cancel(ids: [ReservationReminder.id(for: reservationId)])
+    }
+
+    /// Sets what should be set and takes away what should go (`ReservationReminderRules.reconcile`): a
+    /// change moves a reminder, a cancellation removes it, and under one push a day a day that has
+    /// another Lore notification gets none. Runs after every change, and whenever the store says
+    /// something changed. While nothing has been asked for it asks the phone nothing: whatever drops a
+    /// wish takes its reminder with it (`dropReminder`).
+    /// - Parameter known: reservations as they stand now, in case the store's list is a step behind.
+    func reconcileReminders(knowing known: [Reservation] = []) async {
+        guard flags.reminders, let me = me(), !wishes.all.isEmpty else { return }
+        let read = turn
+        let pending = await reminders.pending()
+        // A store that can't be read says nothing about what is gone: leave what is set alone.
+        guard var all = try? await store.reservations(for: me), read == turn else { return }
+        for reservation in known {
+            all.removeAll { $0.id == reservation.id }
+            all.append(reservation)
+        }
+        let now = clock()
+        // A wish for a table that is gone, cancelled or over is no longer a wish.
+        wishes.keep(only: Set(all.filter { $0.status.isBooked && !$0.isOver(now: now) }.map(\.id)))
+        let plan = ReservationReminderRules.reconcile(reservations: all, wanted: wishes.all, pending: pending,
+                                                      others: await reminders.otherLorePushes(), now: now, calendar: calendar)
+        if !plan.cancel.isEmpty { await reminders.cancel(ids: plan.cancel) }
+        guard !plan.schedule.isEmpty, await reminders.authorization() == .allowed else { return }
+        for reminder in plan.schedule { try? await reminders.schedule(reminder) }
+    }
+
     // MARK: Log out
 
     /// Signed out: nothing here is the next account's. The list empties at once, a shared reservation
-    /// that was still waiting to be shown is forgotten, and the store's files and Keychain entries go.
+    /// that was still waiting to be shown is forgotten, the store's files and Keychain entries go, and
+    /// so does every reminder that was asked for.
     @discardableResult
     func clear() -> Task<Void, Never> {
         turn += 1
         mine = []
         ReservationImportRouter.shared.request = nil
-        let store = self.store
-        return Task { await (store as? ReservationStoreClearing)?.clear(userId: nil) }
+        // The phone is only asked about reminders when one was ever asked for here.
+        let asked = flags.reminders && !wishes.all.isEmpty
+        wishes.clear()
+        let store = self.store, reminders = self.reminders
+        return Task {
+            await (store as? ReservationStoreClearing)?.clear(userId: nil)
+            guard asked else { return }
+            let set = await reminders.pending().map(\.id)
+            if !set.isEmpty { await reminders.cancel(ids: set) }
+        }
+    }
+}
+
+// MARK: - A reservation as one person sees it on a plan
+
+/// The reservation on a plan as the person looking may see it, and the card the page draws for it.
+struct ReservationSight: Equatable {
+    var reservation: Reservation
+    /// The Lore request behind it, when it was asked for through Lore.
+    var request: ReservationRequest?
+    /// The revision this person has seen.
+    var seenRevision: Int
+    /// The person looking booked it.
+    var isBooker: Bool
+    var card: ReservationCard
+
+    init(reservation: Reservation, request: ReservationRequest? = nil, seenRevision: Int, viewer: String, now: Date,
+         calendar: Calendar) {
+        self.reservation = reservation
+        self.request = request
+        self.seenRevision = seenRevision
+        self.isBooker = ReservationStoreRules.isBooker(viewer, of: reservation)
+        self.card = ReservationGroup.card(reservation, request: request, viewer: viewer, seenRevision: seenRevision, now: now,
+                                          calendar: calendar)
     }
 }
 

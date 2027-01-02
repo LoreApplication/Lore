@@ -160,6 +160,10 @@ struct PlanInviteView: View {
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
             }
             if typeSize.isAccessibilitySize { PlanStopList(stops: invite.stops, ink: .white).padding(.top, 14) }
+            // Behind LaunchFlags.reservationOnPlans, off in every build: the strip draws nothing and reads nothing
+            // while it is off (universe/reservations). On, it is the plan's table, for everyone on the plan.
+            ReservationPlanStrip(plan: invite, now: now, calendar: calendar,
+                                 onPlanChanged: { saved in Task { @MainActor in await reload(orElse: saved) } })
             whosIn.padding(.top, 18)
             if let problem {
                 Text(problem).scaledFont(size: 14, weight: .semibold).foregroundColor(.white)

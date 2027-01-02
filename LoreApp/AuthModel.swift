@@ -823,6 +823,12 @@ final class AuthModel: ObservableObject {
         DrawnNightsStore.shared.clear()
         // The plans you sent and joined.
         WeekPlans.shared.clear()
+        // ReservationFlags.launch is all off in every build (universe/reservations). With one on: the tables
+        // kept on this phone, their confirmation numbers in the Keychain, and any reminder set for one.
+        if ReservationFlags.launch.any {
+            ReservationReminderScheduler.cancelAll()
+            Reservations.shared.clear()
+        }
         // The nights and plans the Home Screen widget draws.
         HomeWidget.clear()
         // A place shared from Maps that was still waiting to be shown.

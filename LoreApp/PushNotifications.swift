@@ -20,6 +20,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // The evening photo nudge's "Turn off photo nudges" action, and "Turn off On this day".
         UNUserNotificationCenter.current().setNotificationCategories([EveningNudgeScheduler.category,
                                                                        OnThisDayScheduler.category])
+        // Behind LaunchFlags.reservationReminders, off in every build (universe/reservations): "Turn off
+        // this reminder" on a reservation's reminder, beside the two categories above.
+        if LaunchFlags.reservationReminders {
+            UNUserNotificationCenter.current().setNotificationCategories([EveningNudgeScheduler.category, OnThisDayScheduler.category,
+                                                                           ReservationReminderScheduler.category])
+        }
         // The Keychain outlives deleting the app. Only while the phone is unlocked: before its
         // first unlock the saved user id can't be read, and would look like a new install.
         if application.isProtectedDataAvailable { SupabaseAPI.shared.vault.discardLeftovers() }
@@ -466,6 +472,13 @@ extension PushManager: UNUserNotificationCenterDelegate {
         // "Turn off On this day": the same, for the Hall of Fame anniversary.
         if response.actionIdentifier == OnThisDayScheduler.turnOffActionId {
             OnThisDayScheduler.turnOff()
+            completionHandler()
+            return
+        }
+        // Behind LaunchFlags.reservationReminders, off in every build (universe/reservations): "Turn off this
+        // reminder" runs in the background and opens nothing, and a tap on the reminder opens its plan's page.
+        if LaunchFlags.reservationReminders,
+           ReservationReminderScheduler.handle(actionIdentifier: response.actionIdentifier, request: response.notification.request) {
             completionHandler()
             return
         }

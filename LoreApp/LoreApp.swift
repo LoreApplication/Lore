@@ -690,6 +690,8 @@ struct ScreenshotHarness: View {
             case let name where name.hasPrefix("week-"): WeekShotScreen(name: name)
             // Nights people can join (PlanInviteView.swift).
             case let name where PlanShot.screens.contains(name): PlanShot(name: name)
+            // Reservations (universe/reservations, not for 1.1): Debug-only screens, shot by name.
+            case let name where ReservationShot.screens.contains(name): ReservationShot(name: name)
             // What's mixed in among the feed's nights (FeedMixViews.swift).
             case let name where FeedMixShot.screens.contains(name): FeedMixShot()
             case let name where NightsTogetherShot.screens.contains(name): NightsTogetherShot()

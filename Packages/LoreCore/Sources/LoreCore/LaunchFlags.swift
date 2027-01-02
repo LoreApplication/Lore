@@ -132,4 +132,26 @@ public enum LaunchFlags {
     /// A feed card's photo fills the card's width (Noah, Dec 31 2026: "they're a bit small"). The map stays on
     /// the night's page, and leads the card of a night with no photo. Off would mean them side by side.
     public static let bigFeedPhotos = true
+
+    /// Sharing a reservation into Lore (universe/reservations, docs/universe/reservations.md): a Resy,
+    /// OpenTable, SevenRooms or Tock confirmation shared or pasted becomes a plan of yours. Off in every
+    /// build. Nothing is sent anywhere: the details stay on the phone. Off means the share sheet takes
+    /// only Maps links and Explore has no "Add a reservation", as in 1.1.
+    public static let reservationImport = false
+
+    /// A reservation on a plan: everyone on the plan sees where, when and for how many, and the booker
+    /// can change or cancel it. Off in every build. Needs the draft schema in
+    /// supabase/drafts/universe/reservations before friends can see anything. Off means a plan's page
+    /// is as in 1.1.
+    public static let reservationOnPlans = false
+
+    /// One local reminder for a reservation, asked for on that reservation. Off in every build, and it
+    /// needs Ben and Noah's call on the one-push-a-day rule first (decision D1). Off means nothing is
+    /// ever scheduled.
+    public static let reservationReminders = false
+
+    /// Asking a partner bar for a table from Lore, and the bar's answer. Off in every build. The bar's
+    /// side is made up in this phase. It is a new data type sent to a venue (decision D2). Off means a
+    /// venue's page has only its links, as in 1.1.
+    public static let reservationRequests = false
 }

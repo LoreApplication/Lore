@@ -134,6 +134,12 @@
 		CB2D2F042FF7504400395BE1 /* ExplorePlaceCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D2F032FF7504400395BE1 /* ExplorePlaceCard.swift */; };
 		CB2D2F062FF7504400395BE1 /* TryNightPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D2F052FF7504400395BE1 /* TryNightPlan.swift */; };
 		9A11C0010000000000000003 /* PlanInviteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A11C0020000000000000003 /* PlanInviteView.swift */; };
+		2E5E7A010000000000000001 /* ReservationsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E5E7A020000000000000001 /* ReservationsModel.swift */; };
+		2E5E7A010000000000000002 /* ReservationReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E5E7A020000000000000002 /* ReservationReminders.swift */; };
+		2E5E7A010000000000000003 /* ReservationImportViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E5E7A020000000000000003 /* ReservationImportViews.swift */; };
+		2E5E7A010000000000000004 /* ReservationPlanViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E5E7A020000000000000004 /* ReservationPlanViews.swift */; };
+		2E5E7A010000000000000005 /* ReservationRequestViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E5E7A020000000000000005 /* ReservationRequestViews.swift */; };
+		2E5E7A010000000000000006 /* ReservationShots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E5E7A020000000000000006 /* ReservationShots.swift */; };
 		9A11C0010000000000000002 /* PlanMakerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A11C0020000000000000002 /* PlanMakerView.swift */; };
 		9A11C0010000000000000001 /* PlanSkyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A11C0020000000000000001 /* PlanSkyView.swift */; };
 		CB2400042FF7504400395BE1 /* OnboardingBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2400032FF7504400395BE1 /* OnboardingBackdrop.swift */; };
@@ -427,6 +433,12 @@
 		CB2D2F032FF7504400395BE1 /* ExplorePlaceCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorePlaceCard.swift; sourceTree = "<group>"; };
 		CB2D2F052FF7504400395BE1 /* TryNightPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TryNightPlan.swift; sourceTree = "<group>"; };
 		9A11C0020000000000000003 /* PlanInviteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanInviteView.swift; sourceTree = "<group>"; };
+		2E5E7A020000000000000001 /* ReservationsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReservationsModel.swift; sourceTree = "<group>"; };
+		2E5E7A020000000000000002 /* ReservationReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReservationReminders.swift; sourceTree = "<group>"; };
+		2E5E7A020000000000000003 /* ReservationImportViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReservationImportViews.swift; sourceTree = "<group>"; };
+		2E5E7A020000000000000004 /* ReservationPlanViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReservationPlanViews.swift; sourceTree = "<group>"; };
+		2E5E7A020000000000000005 /* ReservationRequestViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReservationRequestViews.swift; sourceTree = "<group>"; };
+		2E5E7A020000000000000006 /* ReservationShots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReservationShots.swift; sourceTree = "<group>"; };
 		9A11C0020000000000000002 /* PlanMakerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanMakerView.swift; sourceTree = "<group>"; };
 		9A11C0020000000000000001 /* PlanSkyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanSkyView.swift; sourceTree = "<group>"; };
 		CB2400032FF7504400395BE1 /* OnboardingBackdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingBackdrop.swift; sourceTree = "<group>"; };
@@ -796,6 +808,10 @@
 				CB2D2F032FF7504400395BE1 /* ExplorePlaceCard.swift */,
 				CB2D2F052FF7504400395BE1 /* TryNightPlan.swift */,
 				9A11C0020000000000000003 /* PlanInviteView.swift */,
+				2E5E7A020000000000000003 /* ReservationImportViews.swift */,
+				2E5E7A020000000000000004 /* ReservationPlanViews.swift */,
+				2E5E7A020000000000000005 /* ReservationRequestViews.swift */,
+				2E5E7A020000000000000006 /* ReservationShots.swift */,
 				9A11C0020000000000000002 /* PlanMakerView.swift */,
 				9A11C0020000000000000001 /* PlanSkyView.swift */,
 				CB2400032FF7504400395BE1 /* OnboardingBackdrop.swift */,
@@ -949,6 +965,8 @@
 				7C3E58A1D94B4F2B8E61A0D5 /* WantToTryModel.swift */,
 				CB2F70012FF7504400395BE1 /* PlaceNights.swift */,
 				CE1100012FF7504400395BE1 /* VenueStore.swift */,
+				2E5E7A020000000000000001 /* ReservationsModel.swift */,
+				2E5E7A020000000000000002 /* ReservationReminders.swift */,
 				2C1D44F9780A45FDBEA9805B /* Views */,
 				FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */,
 			);
@@ -1497,6 +1515,12 @@
 				B41F9D72E6A84C0D9A35C7E8 /* WantToTryModel.swift in Sources */,
 				CB2F70022FF7504400395BE1 /* PlaceNights.swift in Sources */,
 				CE1100022FF7504400395BE1 /* VenueStore.swift in Sources */,
+				2E5E7A010000000000000001 /* ReservationsModel.swift in Sources */,
+				2E5E7A010000000000000002 /* ReservationReminders.swift in Sources */,
+				2E5E7A010000000000000003 /* ReservationImportViews.swift in Sources */,
+				2E5E7A010000000000000004 /* ReservationPlanViews.swift in Sources */,
+				2E5E7A010000000000000005 /* ReservationRequestViews.swift in Sources */,
+				2E5E7A010000000000000006 /* ReservationShots.swift in Sources */,
 				3D8B71E0C5F24A69B07E2C46 /* WantToTryView.swift in Sources */,
 				CB3700010000000000000001 /* Leaderboard.swift in Sources */,
 				CB3700010000000000000002 /* FriendLeaderboardView.swift in Sources */,

@@ -1,0 +1,38 @@
+# provider: opentable
+# kind: confirmed
+# venue: Gramercy Tavern
+# day: 2027-01-15
+# time: 19:30
+# party: 2
+# address: 42 E 20th St, New York, NY 10003
+# confirmation: 2110045873
+# name: Sam Rivera
+# notes: A quiet table if there is one.
+# manage: https://www.opentable.com/booking/view?rid=942&confnumber=2110045873&token=01ABCdef
+# confidence: exact
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+Subject: Your reservation confirmation for Gramercy Tavern
+From: OpenTable <no-reply@opentable.com>
+
+Sam, your table is reserved.
+
+Gramercy Tavern
+Table for 2 on Friday, January 15, 2027 at 7:30 PM
+Name: Sam Rivera
+Confirmation #: 2110045873
+
+42 E 20th St
+New York, NY 10003
+(212) 477-0777
+
+Special request: A quiet table if there is one.
+
+View or change your reservation:
+https://www.opentable.com/booking/view?rid=942&confnumber=2110045873&token=01ABCdef
+
+Get directions:
+https://www.google.com/maps/search/?api=1&query=Gramercy+Tavern+42+E+20th+St
+
+Earn 100 points when you dine. OpenTable, 1 Montgomery St, San Francisco, CA 94104

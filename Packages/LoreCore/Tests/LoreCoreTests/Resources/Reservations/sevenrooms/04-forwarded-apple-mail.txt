@@ -1,0 +1,26 @@
+# provider: sevenrooms
+# kind: confirmed
+# venue: Dante
+# day: 2027-01-16
+# time: 21:15
+# party: 6
+# confirmation: SR-48213
+# name: Sam Rivera
+# confidence: exact
+# missing:
+# received: 2027-01-05T19:10:00-05:00
+---
+Saturday is on
+
+Begin forwarded message:
+
+From: Dante <reservations@sevenrooms.com>
+Subject: Your reservation at Dante is confirmed
+Date: January 4, 2027 at 6:00:12 PM EST
+To: Sam Rivera <sam@example.com>
+
+Reservation Name: Sam Rivera
+Date: Saturday, January 16, 2027
+Time: 9:15 PM
+Party Size: 6
+Confirmation Number: SR-48213

@@ -1,0 +1,9 @@
+# provider: sevenrooms
+# kind: confirmed
+# venue: Dante
+# slug: dante
+# confidence: guess
+# missing: day, time, partySize
+# received: 2027-01-02T15:04:00-05:00
+---
+https://www.sevenrooms.com/explore/dante/reservations/create/search

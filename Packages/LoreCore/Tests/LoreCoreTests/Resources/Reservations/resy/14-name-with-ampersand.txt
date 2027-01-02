@@ -1,0 +1,24 @@
+# provider: resy
+# kind: confirmed
+# venue: Gage & Tollner
+# day: 2027-01-14
+# time: 18:45
+# party: 5
+# experience: Dining Room
+# address: 372 Fulton St, Brooklyn, NY 11201
+# manage: https://resy.com/account/reservations-and-notify?ref=GT5519
+# confidence: likely
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+<html><body>
+<table>
+<tr><td><h2>Gage &amp; Tollner</h2></td></tr>
+<tr><td>Thu, Jan 14, 2027</td></tr>
+<tr><td>6:45&nbsp;PM</td></tr>
+<tr><td>Party of 5</td></tr>
+<tr><td>Dining Room</td></tr>
+<tr><td>372 Fulton St<br>Brooklyn, NY 11201</td></tr>
+<tr><td><a href="https://resy.com/account/reservations-and-notify?ref=GT5519">Manage reservation</a></td></tr>
+</table>
+</body></html>

@@ -1,0 +1,15 @@
+# provider: none
+# recognized: resy
+# received: 2027-01-02T15:04:00-05:00
+---
+Subject: Five tables worth the wait this January
+From: The Table Sheet <hello@tablesheet.example>
+
+Happy new year. Here is where we are eating this month.
+
+Carbone is still the hardest table in town, and every table is booked through February. Reservations open on Resy 30 days out at 10:00 AM, so set an alarm if you want a Thursday, January 14 dinner for two.
+
+Gage & Tollner has walk-in seats at the bar most nights before 6:00 PM. Go on a Tuesday.
+
+Read the full list: https://click.tablesheet.example/c/9f31a?u=2201
+Unsubscribe: https://click.tablesheet.example/u/9f31a

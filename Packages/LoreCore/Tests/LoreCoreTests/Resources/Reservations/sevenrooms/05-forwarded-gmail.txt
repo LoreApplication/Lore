@@ -1,0 +1,26 @@
+# provider: sevenrooms
+# kind: confirmed
+# venue: Dante
+# day: 2027-01-16
+# time: 21:15
+# party: 6
+# confirmation: SR-48213
+# slug: dante
+# manage: https://www.sevenrooms.com/reservations/dante/b3f9c2d4e5
+# confidence: exact
+# missing:
+# received: 2027-01-05T19:10:00-05:00
+---
+---------- Forwarded message ---------
+From: Dante <reservations@sevenrooms.com>
+Date: Mon, Jan 4, 2027 at 6:00 PM
+Subject: Reservation Confirmation for Dante
+To: Sam Rivera <sam@example.com>
+
+
+> Date: Saturday, January 16, 2027
+> Time: 9:15 PM
+> Guests: 6
+> Confirmation Number: SR-48213
+>
+> https://www.sevenrooms.com/reservations/dante/b3f9c2d4e5

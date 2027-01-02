@@ -1,0 +1,21 @@
+# provider: tock
+# kind: confirmed
+# venue: Smyth & The Loyalist
+# day: 2027-01-23
+# time: 18:30
+# party: 6
+# experience: Smyth Tasting Menu
+# confirmation: TK-400123
+# confidence: likely
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+<html><body>
+<h1>Your reservation is confirmed</h1>
+<h2>Smyth &amp; The Loyalist</h2>
+<div>Smyth Tasting Menu</div>
+<div>Sat, Jan 23, 2027 at 6:30 PM</div>
+<div>Party of 6</div>
+<div>Confirmation: TK-400123</div>
+<p>Sent by Tock</p>
+</body></html>

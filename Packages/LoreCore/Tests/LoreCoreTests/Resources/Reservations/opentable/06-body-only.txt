@@ -1,0 +1,18 @@
+# provider: opentable
+# kind: confirmed
+# venue: Gramercy Tavern
+# day: 2027-01-15
+# time: 19:30
+# party: 2
+# confirmation: 2110045873
+# name: Sam Rivera
+# confidence: likely
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+Gramercy Tavern
+Table for 2 on Friday, January 15, 2027 at 7:30 PM
+Confirmation #: 2110045873
+Name: Sam Rivera
+
+Booked on OpenTable

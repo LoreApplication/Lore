@@ -1,0 +1,24 @@
+# provider: resy
+# kind: confirmed
+# venue: Carbone
+# day: 2027-01-14
+# time: 20:00
+# party: 4
+# experience: Dining Room
+# address: 181 Thompson St, New York, NY 10012
+# manage: https://resy.com/account/reservations-and-notify?ref=7H2K9Q
+# confidence: likely
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+Carbone
+Thu, Jan 14, 2027
+8:00 PM
+Party of 4
+Dining Room
+
+181 Thompson St
+New York, NY 10012
+
+Manage reservation: https://resy.com/account/reservations-and-notify?ref=7H2K9Q
+Sent by Resy

@@ -1,0 +1,20 @@
+# provider: tock
+# kind: cancelled
+# venue: Atomix
+# day: 2027-01-23
+# time: 18:00
+# party: 2
+# confirmation: TK-318842
+# confidence: exact
+# missing:
+# received: 2027-01-12T14:00:00-05:00
+---
+Subject: Your reservation has been canceled
+From: Tock <no-reply@exploretock.com>
+
+Your reservation at Atomix on Sat, Jan 23, 2027 at 6:00 PM has been canceled.
+
+Party of 2
+Confirmation: TK-318842
+
+A refund of $979.88 is on its way back to your Visa.

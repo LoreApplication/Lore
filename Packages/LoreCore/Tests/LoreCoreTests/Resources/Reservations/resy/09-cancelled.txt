@@ -1,0 +1,24 @@
+# provider: resy
+# kind: cancelled
+# venue: Carbone
+# day: 2027-01-14
+# time: 20:00
+# party: 4
+# confirmation: RESY-7H2K9Q
+# confidence: exact
+# missing:
+# received: 2027-01-06T08:45:00-05:00
+---
+Subject: Your reservation at Carbone has been canceled
+From: Resy <no-reply@resy.com>
+
+Your reservation has been canceled. We hope to see you another night.
+
+Carbone
+Thu, Jan 14
+8:00 PM
+Party of 4
+
+Confirmation #: RESY-7H2K9Q
+
+Book another table: https://resy.com/cities/ny

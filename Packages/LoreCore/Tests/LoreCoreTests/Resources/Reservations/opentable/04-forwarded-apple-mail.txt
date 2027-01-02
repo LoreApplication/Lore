@@ -1,0 +1,32 @@
+# provider: opentable
+# kind: confirmed
+# venue: Gramercy Tavern
+# day: 2027-01-15
+# time: 19:30
+# party: 2
+# address: 42 E 20th St, New York, NY 10003
+# confirmation: 2110045873
+# name: Sam Rivera
+# confidence: exact
+# missing:
+# received: 2027-01-04T12:00:00-05:00
+---
+Booked us in for Friday
+
+Begin forwarded message:
+
+From: OpenTable <no-reply@opentable.com>
+Subject: Your reservation confirmation for Gramercy Tavern
+Date: January 2, 2027 at 3:04:00 PM EST
+To: Sam Rivera <sam@example.com>
+Reply-To: OpenTable <no-reply@opentable.com>
+
+Sam, your table is reserved.
+
+Gramercy Tavern
+Table for 2 on Friday, January 15, 2027 at 7:30 PM
+Name: Sam Rivera
+Confirmation #: 2110045873
+
+42 E 20th St
+New York, NY 10003

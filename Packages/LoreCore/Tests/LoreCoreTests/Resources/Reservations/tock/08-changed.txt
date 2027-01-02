@@ -1,0 +1,24 @@
+# provider: tock
+# kind: changed
+# venue: Atomix
+# day: 2027-01-23
+# time: 20:30
+# party: 2
+# experience: Chef's Counter Tasting Menu
+# confirmation: TK-318842
+# confidence: exact
+# missing:
+# received: 2027-01-12T14:00:00-05:00
+---
+Subject: Your reservation has been changed
+From: Tock <no-reply@exploretock.com>
+
+Your reservation at Atomix has been changed.
+
+Atomix
+Chef's Counter Tasting Menu
+Sat, Jan 23, 2027 at 8:30 PM
+Party of 2
+Confirmation: TK-318842
+
+Was: Sat, Jan 23, 2027 at 6:00 PM

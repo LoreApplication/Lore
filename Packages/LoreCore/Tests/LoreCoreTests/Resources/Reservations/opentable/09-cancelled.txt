@@ -1,0 +1,22 @@
+# provider: opentable
+# kind: cancelled
+# venue: Gramercy Tavern
+# day: 2027-01-15
+# time: 19:30
+# party: 2
+# confirmation: 2110045873
+# slug: gramercy-tavern-new-york
+# confidence: exact
+# missing:
+# received: 2027-01-06T08:45:00-05:00
+---
+Subject: Your reservation at Gramercy Tavern has been cancelled
+From: OpenTable <no-reply@opentable.com>
+
+Your reservation has been cancelled.
+
+Gramercy Tavern
+Table for 2 on Friday, January 15, 2027 at 7:30 PM
+Confirmation #: 2110045873
+
+Plans changed again? Book a new table: https://www.opentable.com/r/gramercy-tavern-new-york

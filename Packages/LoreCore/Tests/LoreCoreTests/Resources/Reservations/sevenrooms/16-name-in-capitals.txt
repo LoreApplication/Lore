@@ -1,0 +1,18 @@
+# provider: sevenrooms
+# kind: confirmed
+# venue: LAVO
+# day: 2027-01-16
+# time: 23:00
+# party: 10
+# confirmation: SR-50081
+# confidence: exact
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+Subject: RESERVATION CONFIRMATION FOR LAVO
+From: LAVO <reservations@sevenrooms.com>
+
+DATE: SATURDAY, JANUARY 16, 2027
+TIME: 11:00 PM
+PARTY SIZE: 10
+CONFIRMATION NUMBER: SR-50081

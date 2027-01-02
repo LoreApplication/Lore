@@ -1,0 +1,18 @@
+# provider: none
+# received: 2027-01-02T15:04:00-05:00
+---
+Subject: Your order from Joe's Pizza is confirmed
+From: Dashdrop <receipts@dashdrop.example>
+
+Thanks for your order, Sam.
+
+Joe's Pizza
+Thursday, January 14, 2027
+Delivered at 8:14 PM
+
+2 x Plain slice $8.00
+1 x Garlic knots $6.50
+Delivery fee $2.99
+Total paid $19.06
+
+Order #: DD-5518203

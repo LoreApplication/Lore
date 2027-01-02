@@ -1,0 +1,41 @@
+# provider: sevenrooms
+# kind: confirmed
+# venue: Dante
+# day: 2027-01-16
+# time: 21:15
+# party: 6
+# address: 79-81 MacDougal St, New York, NY 10012
+# confirmation: SR-48213
+# name: Sam Rivera
+# notes: Birthday drinks, a corner if you have one.
+# slug: dante
+# manage: https://www.sevenrooms.com/reservations/dante/b3f9c2d4e5
+# confidence: exact
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+Subject: Your reservation at Dante is confirmed
+From: Dante <reservations@sevenrooms.com>
+
+Hi Sam,
+
+Thank you for booking with us. Your reservation is confirmed.
+
+Reservation Name: Sam Rivera
+Date: Saturday, January 16, 2027
+Time: 9:15 PM
+Party Size: 6
+Confirmation Number: SR-48213
+
+Dante
+79-81 MacDougal St
+New York, NY 10012
+
+Notes: Birthday drinks, a corner if you have one.
+
+We hold tables for 15 minutes. Parties of 6 or more may have a 20% service charge added.
+
+View or change your reservation:
+https://www.sevenrooms.com/reservations/dante/b3f9c2d4e5
+
+Powered by SevenRooms

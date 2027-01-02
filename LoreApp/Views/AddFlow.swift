@@ -158,6 +158,11 @@ struct AddFlowView: View {
            store.restorableDraft == nil {
             start.date = auth.prefillNightDate ?? start.date
             start.fill(from: plan)
+        } else if LaunchFlags.reservationImport, prefill == nil, store.restorableDraft == nil,
+                  let table = Reservations.lastNights(for: auth.prefillNightDate ?? start.date, in: model.db) {
+            // (Off in every build.) The morning after a table of yours with no plan: its venue, at its time.
+            start.date = auth.prefillNightDate ?? start.date
+            start.fill(from: table)
         }
         if prefill != nil, Self.keepsOnlyMe(start, typed: (draftStore ?? LogDraftStore.shared).restorableDraft) {
             start.onlyMe = true

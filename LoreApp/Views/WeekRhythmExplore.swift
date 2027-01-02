@@ -981,6 +981,7 @@ struct WeekPlansSection: View {
                                 line: PlanCopy.fromLine(p), faces: p.ownerName.map { [$0] } ?? []) { FaceliftHaptics.play(.open); onOpen(.joined(p.id)) }
                 }
                 if canMake { PlanMakeRow() }
+                if LaunchFlags.reservationImport { ReservationRows() }
             }
             .padding(.horizontal, 16).padding(.bottom, 8)
         }

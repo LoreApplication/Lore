@@ -1,0 +1,19 @@
+# provider: resy
+# kind: reminder
+# venue: Rolo’s
+# day: 2027-01-14
+# time: 19:15
+# party: 3
+# experience: Counter
+# confidence: exact
+# missing:
+# received: 2027-01-13T10:00:00-05:00
+---
+Subject: Reminder: your reservation at Rolo’s
+From: Resy <no-reply@resy.com>
+
+Rolo’s
+Thu, Jan 14
+7:15 PM
+Party of 3
+Counter

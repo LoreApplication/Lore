@@ -1,0 +1,26 @@
+# provider: opentable
+# kind: confirmed
+# venue: Gramercy Tavern
+# day: 2027-01-15
+# time: 19:30
+# party: 2
+# address: 42 E 20th St, New York, NY 10003
+# confirmation: 2110045873
+# manage: https://www.opentable.com/booking/view?rid=942&confnumber=2110045873&token=01ABCdef
+# confidence: likely
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+<html><body>
+<table cellpadding="0" cellspacing="0">
+<tr><td><img alt="OpenTable" src="https://cdn.otstatic.com/email/logo.png"></td></tr>
+<tr><td><h1>Your reservation is confirmed</h1></td></tr>
+<tr><td><strong>Gramercy Tavern</strong></td></tr>
+<tr><td>Table for 2 on Friday, January 15, 2027 at 7:30&nbsp;PM</td></tr>
+<tr><td>Confirmation #: 2110045873</td></tr>
+<tr><td>42 E 20th St, New York, NY 10003</td></tr>
+<tr><td><a href="https://www.opentable.com/booking/view?rid=942&amp;confnumber=2110045873&amp;token=01ABCdef">Modify</a> | <a href="https://www.opentable.com/booking/view?rid=942&amp;confnumber=2110045873&amp;token=01ABCdef&amp;cancel=1">Cancel</a></td></tr>
+<tr><td><a href="https://links.opentable.com/c/eJx1kE9">View menu</a></td></tr>
+</table>
+<p>You received this email because you booked on OpenTable.</p>
+</body></html>

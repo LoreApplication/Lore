@@ -1,0 +1,26 @@
+# provider: resy
+# kind: confirmed
+# venue: COTE
+# day: 2027-01-14
+# time: 17:30
+# party: 6
+# experience: Dining Room
+# address: 16 W 22nd St, New York, NY 10010
+# notes: Anniversary
+# confidence: exact
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+Subject: Your reservation at COTE is confirmed
+From: Resy <no-reply@resy.com>
+
+COTE
+THU, JAN 14
+5:30 PM
+PARTY OF 6
+DINING ROOM
+
+16 W 22nd St
+New York, NY 10010
+
+Occasion: Anniversary

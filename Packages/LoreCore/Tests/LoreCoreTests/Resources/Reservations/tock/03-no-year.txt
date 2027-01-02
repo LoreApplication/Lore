@@ -1,0 +1,20 @@
+# provider: tock
+# kind: confirmed
+# venue: Atomix
+# day: 2027-01-23
+# time: 18:00
+# party: 2
+# experience: Chef's Counter Tasting Menu
+# confirmation: TK-318842
+# confidence: exact
+# missing:
+# received: 2026-12-27T20:05:00-05:00
+---
+Subject: Your reservation at Atomix is confirmed
+From: Tock <no-reply@exploretock.com>
+
+Atomix
+Chef's Counter Tasting Menu
+Sat, Jan 23 at 6:00 PM
+Party of 2
+Confirmation: TK-318842

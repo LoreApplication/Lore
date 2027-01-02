@@ -1,0 +1,30 @@
+# provider: tock
+# kind: confirmed
+# venue: Atomix
+# day: 2027-01-23
+# time: 18:00
+# party: 2
+# experience: Chef's Counter Tasting Menu
+# confirmation: TK-318842
+# slug: atomix
+# manage: https://www.exploretock.com/atomix/receipt?purchaseId=318842
+# prepaid: true
+# confidence: exact
+# missing:
+# received: 2027-01-06T21:00:00-05:00
+---
+---------- Forwarded message ---------
+From: Tock <no-reply@exploretock.com>
+Date: Tue, Jan 5, 2027 at 11:00 AM
+Subject: Your reservation at Atomix is confirmed
+To: Sam Rivera <sam@example.com>
+
+
+> Atomix
+> Chef's Counter Tasting Menu
+> Sat, Jan 23, 2027 at 6:00 PM
+> Party of 2
+> Confirmation: TK-318842
+>
+> This reservation is prepaid.
+> View your reservation: https://www.exploretock.com/atomix/receipt?purchaseId=318842

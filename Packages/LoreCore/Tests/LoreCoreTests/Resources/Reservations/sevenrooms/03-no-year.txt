@@ -1,0 +1,18 @@
+# provider: sevenrooms
+# kind: confirmed
+# venue: Dante
+# day: 2027-01-16
+# time: 21:15
+# party: 6
+# confirmation: SR-48213
+# confidence: exact
+# missing:
+# received: 2026-12-30T13:25:00-05:00
+---
+Subject: Reservation Confirmation for Dante
+From: Dante <reservations@sevenrooms.com>
+
+Date: Saturday, January 16
+Time: 9:15 PM
+Party Size: 6
+Confirmation Number: SR-48213

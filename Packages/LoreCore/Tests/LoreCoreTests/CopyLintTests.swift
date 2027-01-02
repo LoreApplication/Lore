@@ -98,6 +98,12 @@ final class CopyLintTests: XCTestCase {
                   literal: "Until then it's only yours.",
                   reason: "Privacy reassurance under \"Asked Noah.\" in the App Clip: nothing about the asker "
                       + "shows until the owner adds them. Not a comparison with others."),
+        // Reservations (universe/reservations, not for 1.1, behind LaunchFlags.reservationImport): the line
+        // under a confirmation number on the review page (docs/universe/reservations.md, section 11).
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/ReservationCopy.swift", phrase: "only you",
+                  literal: "Only you see this.",
+                  reason: "Privacy reassurance under a reservation's confirmation number, which stays on the "
+                      + "booker's phone and is never shown to friends (decision D3). Not a comparison with others."),
         // "Only you see their number" (WhoWasTherePeople.swift) had an entry tagged pendingPR 205.
         // That line left the app on Dec 13 (91d528ff, one search on Who was there), so with #205
         // merged the entry matched nothing and would fail testAllowlistEntriesAreUsedAndExplained.

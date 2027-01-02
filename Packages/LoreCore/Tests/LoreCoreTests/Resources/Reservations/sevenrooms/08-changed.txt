@@ -1,0 +1,23 @@
+# provider: sevenrooms
+# kind: changed
+# venue: Dante
+# day: 2027-01-16
+# time: 21:45
+# party: 8
+# confirmation: SR-48213
+# confidence: exact
+# missing:
+# received: 2027-01-11T18:00:00-05:00
+---
+Subject: Your reservation has been updated
+From: Dante <reservations@sevenrooms.com>
+
+Your reservation has been updated.
+
+Date: Saturday, January 16, 2027
+Time: 9:45 PM
+Party Size: 8
+Confirmation Number: SR-48213
+
+Previous time: 9:15 PM
+Previous party size: 6

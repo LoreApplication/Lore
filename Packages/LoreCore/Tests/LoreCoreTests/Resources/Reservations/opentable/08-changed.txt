@@ -1,0 +1,22 @@
+# provider: opentable
+# kind: changed
+# venue: Gramercy Tavern
+# day: 2027-01-15
+# time: 20:15
+# party: 4
+# confirmation: 2110045873
+# confidence: exact
+# missing:
+# received: 2027-01-05T11:20:00-05:00
+---
+Subject: Your reservation at Gramercy Tavern has been modified
+From: OpenTable <no-reply@opentable.com>
+
+Your reservation has been modified.
+
+New details
+Gramercy Tavern
+Table for 4 on Friday, January 15, 2027 at 8:15 PM
+Confirmation #: 2110045873
+
+Previous: Table for 2 on Friday, January 15, 2027 at 7:30 PM

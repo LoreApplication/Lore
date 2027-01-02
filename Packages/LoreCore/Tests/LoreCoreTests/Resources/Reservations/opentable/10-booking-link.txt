@@ -1,0 +1,12 @@
+# provider: opentable
+# kind: confirmed
+# venue: Gramercy Tavern New York
+# day: 2027-01-15
+# time: 19:30
+# party: 2
+# slug: gramercy-tavern-new-york
+# confidence: guess
+# missing:
+# received: 2027-01-02T15:04:00-05:00
+---
+https://www.opentable.com/r/gramercy-tavern-new-york?dateTime=2027-01-15T19%3A30&covers=2

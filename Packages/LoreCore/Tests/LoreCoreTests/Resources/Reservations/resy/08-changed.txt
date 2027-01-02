@@ -1,0 +1,28 @@
+# provider: resy
+# kind: changed
+# venue: Carbone
+# day: 2027-01-14
+# time: 20:30
+# party: 6
+# experience: Dining Room
+# confirmation: RESY-7H2K9Q
+# manage: https://resy.com/account/reservations-and-notify?ref=7H2K9Q
+# confidence: exact
+# missing:
+# received: 2027-01-05T11:20:00-05:00
+---
+Subject: Your reservation at Carbone has been updated
+From: Resy <no-reply@resy.com>
+
+Your reservation at Carbone has been updated. Here are the new details.
+
+Carbone
+Thu, Jan 14
+8:30 PM
+Party of 6
+Dining Room
+
+Previously: Thu, Jan 14 at 8:00 PM, party of 4
+
+Confirmation #: RESY-7H2K9Q
+Manage reservation: https://resy.com/account/reservations-and-notify?ref=7H2K9Q

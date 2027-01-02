@@ -1,0 +1,13 @@
+# provider: none
+# recognized: resy
+# received: 2027-01-02T15:04:00-05:00
+---
+Subject: New on Resy this week
+From: Resy <hello@resy.com>
+
+The Hit List is out. Ten new openings, three neighborhood spots and one very good martini.
+
+Notify opens for Valentine's week on Friday, January 15 at 10:00 AM. Turn it on now and you'll hear first.
+
+See the list: https://click.e.resy.com/?qs=77ac01
+Manage your email: https://click.e.resy.com/?qs=77ac02

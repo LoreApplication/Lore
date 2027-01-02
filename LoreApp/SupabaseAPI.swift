@@ -456,6 +456,13 @@ final class SupabaseAPI {
     /// answer may still have landed.
     var nightWrites: Int { nightWritesLock.withLock { nightWritesDone } }
 
+    private var badgeWritesDone = 0
+
+    /// A recount of your badges asked for now, to compare with the last one (`BadgeRecount`).
+    func badgeRecount() -> BadgeRecount {
+        BadgeRecount(account: userId, activity: nightWritesLock.withLock { badgeWritesDone })
+    }
+
     /// A read of your nights made now, to compare with the last one (`OwnNightsRead`).
     func ownNightsRead(now: Date = Date(), calendar: Calendar = .current) -> OwnNightsRead {
         OwnNightsRead(account: userId, writes: nightWrites, now: now, calendar: calendar)
@@ -469,8 +476,12 @@ final class SupabaseAPI {
         // An error report or its refresh (neither uploads a file): nothing else is told how it went.
         guard Self.reportsFailures else { return try await URLSession.shared.data(for: rq) }
         defer {
-            if OwnNightsRead.mayChange(method: rq.httpMethod ?? "GET", path: rq.url?.path ?? "") {
-                nightWritesLock.withLock { nightWritesDone += 1 }
+            let method = rq.httpMethod ?? "GET", path = rq.url?.path ?? ""
+            if OwnNightsRead.mayChange(method: method, path: path) {
+                nightWritesLock.withLock {
+                    nightWritesDone += 1
+                    if BadgeRecount.mayEarn(method: method, path: path) { badgeWritesDone += 1 }
+                }
             }
         }
         let result: (Data, URLResponse)

@@ -120,6 +120,15 @@ public enum LaunchFlags {
     /// mean the six steps, as before.
     public static let simpleSignUp = true
 
+    /// Adding a night is three short screens (Noah, Dec 31 2026): where you went, who was there, its name.
+    /// What's saved, the draft and ranking don't change. Off would mean the one page that asks all of it.
+    public static let nightInSteps = true
+
+    /// On those three screens, one night sky across the top fills in as you answer (`NightSkyBuild`): a star
+    /// for each place, the faces, then the name. Nothing new is saved. Off would mean the ribbon of times
+    /// over the places, as `nightInSteps` had it.
+    public static let nightSkyBuilds = true
+
     /// A feed card's photo fills the card's width (Noah, Dec 31 2026: "they're a bit small"). The map stays on
     /// the night's page, and leads the card of a night with no photo. Off would mean them side by side.
     public static let bigFeedPhotos = true

@@ -617,7 +617,17 @@ final class AnonymousTrendsModel: ObservableObject {
         }
     }
 
+    /// The server read the change and said no, so it still has the old value. Anything else (no
+    /// answer, a gateway's error, a reply that can't be read) says nothing about whether it landed.
+    private static func isRefusal(_ error: Error) -> Bool {
+        guard let error = error as? SupabaseAPI.Err else { return false }
+        if case .http(let status, _, _) = error { return status < 500 }
+        return true
+    }
+
     /// Shows the new value straight away, and puts the old one back if the server didn't take it.
+    /// When only the answer was lost, the server is asked what it has. If that can't be read either,
+    /// the switch is as it is when the setting didn't load: it can't be used, and the note says why.
     func set(_ on: Bool) async {
         guard available, !saving, on != isOn else { return }
         let before = isOn
@@ -629,8 +639,18 @@ final class AnonymousTrendsModel: ObservableObject {
             // The phone's copy, which the feed's trend hints read (#198, `TrendsPreference`).
             TrendsPreference.set(isOn)
         } catch {
-            isOn = before
-            failure = Self.saveFailed
+            if Self.isRefusal(error) {
+                isOn = before
+                failure = Self.saveFailed
+            } else if let kept = (try? await fetch()) ?? nil {
+                isOn = kept
+                TrendsPreference.set(kept)
+                if kept != on { failure = Self.saveFailed }
+            } else {
+                isOn = true
+                available = false
+                note = Self.loadFailed
+            }
         }
         saving = false
     }

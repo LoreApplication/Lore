@@ -13,7 +13,8 @@ final class ListsPlaceJourneyTests: SimTestCase {
 
         // In Maya's headline night (FakeSeed.addHeadline).
         let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Corner Bar, Place")).firstMatch
-        wait(tile, "Corner Bar on Want to try")
+        // On a small phone at the largest text it's under the fold.
+        scrollTo(tile, "Corner Bar on Want to try")
         tap(tile, "Corner Bar on Want to try")
 
         wait(app.navigationBars["Place"], "the place page")

@@ -243,21 +243,6 @@ func stagedPhotosBySavedStop(_ staged: [PendingStopPhoto], stops: [SyncStop],
     return (upload, failed)
 }
 
-/// Rank fields for a night that already exists on the server.
-struct NightRankRow {
-    let id: String
-    let bucket: Bucket
-    let rankIndex: Int
-    let score: Double?
-}
-
-/// Rank fields for a stop that already exists on the server.
-struct StopRankRow {
-    let id: String
-    let bucket: Bucket
-    let categoryRank: Int
-}
-
 /// The night (or stop) saved, but the server has no ranking columns yet.
 struct RankingColumnsMissingError: LocalizedError {
     /// Other things that didn't save alongside, e.g. tagged friends. Shown after the main line.

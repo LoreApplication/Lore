@@ -238,7 +238,7 @@ New file `supabase/migrations/20261208043000_rank_bucket_and_order.sql` with the
 Client behavior in `SupabaseAPI`:
 
 - Extend night sync so each stop sends its id, `bucket` (`loved` / `fine` / `meh` or omit if nil), and `category_rank` (0-based index in that category list). The night sends `bucket` and `rank_index` the same way, plus the score it already sends.
-- `syncRankPositions` PATCHes every other ranked night's `bucket`, `rank_index`, and `score`, and every ranked stop's `bucket` and `category_rank`, so an insert that shifts neighbors updates them.
+- `syncRankPositions` PATCHes every other ranked night's `bucket`, `rank_index`, and `score`, and every ranked stop's `bucket` and `category_rank`, so an insert that shifts neighbors updates them. It sends only the rows the server isn't known to have (`RankRecord`), and all of them after a write that may or may not have landed.
 - If a write fails because `bucket`, `rank_index`, or `category_rank` is missing from the schema cache, retry that write without those fields so the night itself still saves, then throw a clear error: the night saved, but rankings are not stored on the server until the migration is applied.
 - Any other error is thrown, not ignored.
 - `uploadNightPhotos` returns the error strings instead of swallowing them.

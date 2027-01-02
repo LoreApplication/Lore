@@ -402,14 +402,14 @@ final class LogDraftAutosaveTests: XCTestCase {
 
     /// Shows New night out for real, in a window, on `store`'s draft, and lets it settle.
     private func show(_ store: LogDraftStore, prefill: FlowState? = nil, size: DynamicTypeSize = .large,
-                      style: UIUserInterfaceStyle = .light,
+                      style: UIUserInterfaceStyle = .light, inSteps: Bool = LaunchFlags.nightInSteps,
                       isPresented: Binding<Bool> = .constant(true)) -> UIWindow {
         // The add flow loads your nights as it opens. Signed out, it never tries the network, even
         // on a simulator where someone is signed in.
         let model = AppModel()
         model.isSignedIn = { false }
         let view = AddFlowView(model: model, auth: AuthModel(), isPresented: isPresented,
-                               didLogNight: .constant(false), prefill: prefill, draftStore: store)
+                               didLogNight: .constant(false), prefill: prefill, draftStore: store, inSteps: inSteps)
             .environment(\.dynamicTypeSize, size)
         let frame = CGRect(origin: .zero, size: XLLayoutProbe.phone)
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
@@ -493,7 +493,7 @@ final class LogDraftAutosaveTests: XCTestCase {
         for size in [DynamicTypeSize.large, .accessibility3] {
             var flow = FlowState()
             flow.title = "Tacos"
-            let window = show(store(), prefill: flow, size: size)
+            let window = show(store(), prefill: flow, size: size, inSteps: false)
             defer { close(window) }
             func field(in view: UIView) -> UIView? {
                 if view is UITextField || view is UITextView { return view }

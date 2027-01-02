@@ -1,0 +1,82 @@
+    1.2s start ChaosTests.testRandomWalk cell=chaos-101
+    1.2s chaos seed=101 minutes=10.0 scenario=power
+   28.0s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   52.3s 1: swipe up
+   62.6s 2: swipe down
+   70.3s 3: tap 43 "" id= @201,461
+   78.5s 4: back (Close/Cancel/Done)
+   85.4s 5: tap 9 "Comments" id= @147,816
+   92.3s 6: tap 9 "Feed" id=tab.feed @44,782
+  101.4s 7: tap 43 "" id= @201,466
+  109.0s 8: back (Close/Cancel/Done)
+  114.9s 9: tap 9 "Dumplings, then dancing" id= @121,650
+  122.0s 10: tap 9 "Close" id=xmark @38,90
+  127.2s 11: swipe left
+  133.4s 12: back (swipe down)
+  139.3s 13: tap 9 "Dumplings, then dancing" id= @121,716
+  148.3s 14: swipe up
+  155.1s 15: tap 9 "maya, maya with Leo" id= @240,165
+  164.5s 16: swipe up
+  171.2s 17: tap 43 "" id= @138,225
+  200.7s 18: tap 9 "Share this night" id=square.and.arrow.up @364,90
+  217.1s STALL at step 19 (recovered): UI answered in 0.7 s, then 0.4 s; watchdog: 2027-01-02T09:24:28.908Z main thread blocked 21.6 s; after: tap "Share this night" id=square.and.arrow.up
+  222.5s 19: swipe up
+  236.2s 20: tap 9 "More options for @maya" id= @375,57
+  249.9s 21: tap 9 "I was there" id=night.wasThere @201,737
+  256.8s 22: tap 43 "" id= @200,259
+  262.7s 23: back (Close/Cancel/Done)
+  268.8s 24: tap 43 "" id= @201,492
+  276.0s 25: tap 9 "I was there" id=night.wasThere @201,861
+  282.0s 26: tap 9 "Loved it" id=rank.bucket.loved @74,740
+  290.4s 27: tap 43 "" id= @107,395
+  298.9s 28: back (Close/Cancel/Done)
+  313.8s STALL at step 29 (recovered): UI answered in 7.0 s, then 0.3 s; watchdog: 2027-01-02T09:26:30.146Z main thread blocked 9.3 s; after: back (button)
+  317.4s 29: tap 9 "Share night" id=square.and.arrow.up @302,782
+  323.9s 30: tap 9 "Jules Moreau, 61 nights · 26 weeks in a row" id=profile.header.pinned @201,100
+  329.6s 31: swipe down
+  341.2s 32: tap 9 "2, Rooftop Lounge, 9.7, Midtown, NY · 7 nights, last Dec 26, 2026" id= @201,785
+  347.2s 33: tap 9 "When" id=log.night @87,340
+  353.2s 34: swipe up
+  359.4s 35: tap 9 "Add Comedy Cave, comedy · 15 nights" id= @303,638
+  365.3s 36: tap 9 "Remove Comedy Cave" id=xmark @362,431
+  371.1s 37: tap 9 "Next" id=log.next @201,804
+  376.8s 38: swipe down
+  382.7s 39: swipe up
+  388.5s 40: swipe down (dismiss)
+  394.6s 41: back (Close/Cancel/Done)
+  402.4s 42: tap 9 "1, Corner Bar, 10.0, Lower East Side, NY · 10 nights, last Jan 1" id= @201,725
+  413.2s 43: tap 9 "Save" id=place.save @201,563
+  422.6s 44: tap 9 "Couldn't load your lists, Couldn't load your lists. Try again." id= @201,556
+  430.6s 45: back (Done)
+  437.5s 46: tap 9 "Oysters and a ferry ride, Dec 17, 2026" id= @201,792
+  446.5s 47: tap 43 "More" id=ellipsis @364,100
+  456.8s 48: tap 75 "" id= @261,298
+  463.3s 49: swipe up
+  469.3s 50: swipe up
+  476.1s 51: back (Close/Cancel/Done)
+  483.5s 52: swipe down
+  490.7s 53: swipe down (dismiss)
+  497.7s 54: tap 9 "Save" id=place.save @201,563
+  510.9s 55: tap 49 "" id= @172,617
+  520.1s 56: tap 75 "" id= @201,277
+  528.1s 57: tap 9 "Done" id= @349,110
+  536.8s 58: tap 9 "Done" id= @349,100
+  543.0s 59: back (swipe down)
+  549.5s 60: tap 9 "Profile, 2 follow requests" id=tab.profile @357,782
+  558.2s 61: tap 9 "Best night of the year, Dec 2026 · 2 stops · Chinatown, NY, #1 all time" id= @201,646
+  568.8s 62: tap 9 "Your followers can see this.  Change" id= @201,613
+  578.5s 63: back (Close/Cancel/Done)
+  585.9s 64: tap 75 "" id= @201,271
+  594.2s 65: tap 43 "" id= @201,451
+  600.8s 66: swipe left
+  608.2s 67: tap 9 "Close" id=xmark @364,92
+  617.1s 68: swipe up
+  625.5s 69: tap 9 "Add a stop" id=route.addStop @74,534
+  635.0s 70: tap 9 "Cancel" id= @58,110
+  639.8s chaos finished: 70 steps, no crash, hang or blank screen
+  640.0s probe chaos-end: 111 elements, snapshot 0.2 s
+  640.5s screenshot 01-chaos-end
+  640.6s app_errors reported by the app: 47
+  640.6s hangs: 2027-01-02T09:24:28.908Z main thread blocked 21.6 s
+2027-01-02T09:26:30.146Z main thread blocked 9.3 s
+

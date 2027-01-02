@@ -1,0 +1,3 @@
+cell: chaos-101
+PASS ChaosTests.testRandomWalk
+result: 1 passed, 0 failed (TEST SUCCEEDED)

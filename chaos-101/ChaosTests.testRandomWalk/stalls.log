@@ -1,0 +1,2 @@
+STALL at step 19 (recovered): UI answered in 0.7 s, then 0.4 s; watchdog: 2027-01-02T09:24:28.908Z main thread blocked 21.6 s; after: tap "Share this night" id=square.and.arrow.up
+STALL at step 29 (recovered): UI answered in 7.0 s, then 0.3 s; watchdog: 2027-01-02T09:26:30.146Z main thread blocked 9.3 s; after: back (button)

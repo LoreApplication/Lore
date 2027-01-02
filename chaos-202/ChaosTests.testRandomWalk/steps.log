@@ -1,0 +1,5 @@
+    3.4s start ChaosTests.testRandomWalk cell=chaos-202
+    3.5s chaos seed=202 minutes=10.0 scenario=private
+   85.6s screenshot failure
+   85.6s screen (at failure): app not answering, state 1
+   85.6s FAILED

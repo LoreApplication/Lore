@@ -1,0 +1,86 @@
+    1.7s start ChaosTests.testRandomWalk cell=chaos-303
+    1.8s chaos seed=303 minutes=10.0 scenario=empty
+   44.6s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   58.2s 1: swipe up
+   65.7s 2: tap 43 "Comment Left" id=bubble.left @137,326
+   73.4s 3: back (Done)
+  103.5s STALL at step 4 (recovered): UI answered in 19.3 s, then 1.4 s; watchdog: 2027-01-02T10:05:21.379Z main thread blocked 12.8 s; after: back (Done)
+  122.8s 4: tap 9 "Comments" id=bubble.left @146,812
+  135.2s STALL at step 5 (recovered): UI answered in 3.1 s, then 0.3 s; watchdog: 2027-01-02T10:05:43.003Z main thread blocked 16.7 s; after: tap "Comments" id=bubble.left
+  140.8s 5: swipe up
+  147.9s 6: swipe down
+  155.8s 7: tap 43 "" id= @344,636
+  164.2s 8: tap 9 "Add a night" id=tab.add @201,795
+  170.1s 9: tap 9 "Saturday" id= @276,482
+  176.9s 10: swipe down
+  194.7s 11: swipe left
+  200.6s 12: swipe left
+  207.3s 13: tap 9 "Continue" id=nudge.button @114,654
+  224.5s 14: tap 9 "Close" id=xmark @34,88
+  231.1s 15: tap 9 "Quiet wine night, Leo, Wed, Rooftop Lounge then Wine Bar then Espresso Stand" id=explore.card.0 @152,426
+  253.8s 16: tap 9 "Leave this night" id=night.leave @70,825
+  269.3s STALL at step 17 (recovered): UI answered in 5.5 s, then 0.2 s; watchdog: 2027-01-02T10:07:58.656Z main thread blocked 12.3 s; after: tap "Leave this night" id=night.leave
+  271.6s 17: tap 9 "I was there" id=night.wasThere @201,737
+  279.0s 18: swipe up
+  285.8s 19: tap 9 "OK" id= @201,487
+  294.2s 20: swipe up
+  300.4s 21: swipe left
+  306.9s 22: tap 9 "Close" id=xmark @38,90
+  313.6s 23: swipe left
+  322.0s 24: tap 9 "Activity" id= @364,95
+  328.9s 25: back (swipe down)
+  334.9s 26: tap 9 "Near me" id=explore.locate @362,497
+  337.3s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+  339.3s 27: back (swipe down)
+  345.5s 28: tap 42 "Legal" id= @92,517
+  374.1s 29: swipe left
+  381.9s STALL at step 30 (recovered): UI answered in 0.2 s, then 0.1 s; watchdog: 2027-01-02T10:09:50.645Z main thread blocked 15.2 s; after: tap "Legal" id=
+  388.8s 30: back (swipe down)
+  397.4s 31: tap 9 "Show more" id=explore.handle @201,542
+  406.7s 32: tap 9 "Lists" id=tab.lists @281,770
+  412.0s 33: tap 43 "Close" id=xmark @371,291
+  417.5s 34: tap 9 "Feed" id=tab.feed @44,782
+  423.2s 35: swipe left
+  428.9s 36: tap 9 "Feed" id=tab.feed @44,782
+  434.5s 37: tap 9 "React" id=feed.react @75,859
+  442.5s 38: swipe up
+  449.1s 39: tap 9 "Add a night" id=tab.add @201,795
+  455.7s 40: tap 43 "Add" id=plus @356,444
+  462.6s 41: type "tacos"
+  471.7s 42: hide keyboard
+  478.1s 43: swipe up
+  484.7s 44: tap 9 "Remove tacos" id=xmark @362,402
+  490.6s 45: tap 9 "Undo, put tacos back" id= @355,505
+  497.0s 46: swipe up
+  503.2s 47: tap 9 "Next" id=log.next @201,804
+  511.7s 48: tap 9 "Close" id=xmark @368,88
+  518.9s 49: tap 9 "Discard" id= @201,471
+  526.5s 50: tap 9 "Add a night" id=tab.add @201,795
+  533.1s 51: tap 43 "Search" id=magnifyingglass @44,444
+  539.6s 52: type "late night"
+  546.6s 53: back (swipe down)
+  554.0s 54: tap 9 "Add a place" id=log.addAStop @201,444
+  559.6s 55: swipe left
+  566.0s 56: tap 9 "Sheet Grabber" id= @201,79
+  573.8s 57: tap 9 "Add someone's place, like a friend's apartment" id= @79,243
+  579.9s 58: tap 9 "Stop 1: Someone's place, 7:00 PM. Change" id= @178,402
+  586.5s 59: tap 9 "Done with this stop" id=stop.done @357,449
+  592.9s 60: tap 9 "Stop 1: Someone's place, 7:00 PM. Change" id= @178,402
+  599.8s 61: tap 9 "Change place" id=stop.changePlace @201,560
+  605.9s 62: tap 9 "Sheet Grabber" id= @201,79
+  613.3s 63: tap 43 "party.popper" id=party.popper @25,243
+  619.7s 64: swipe down
+  625.6s 65: tap 9 "Remove Someone's place" id=xmark @362,402
+  631.7s 66: tap 9 "Thursday" id= @125,378
+  637.8s 67: swipe up
+  644.7s 68: tap 9 "Next" id=log.next @201,804
+  651.0s 69: tap 9 "When" id=log.night @78,340
+  655.4s chaos finished: 69 steps, no crash, hang or blank screen
+  655.5s probe chaos-end: 47 elements, snapshot 0.1 s
+  656.1s screenshot 01-chaos-end
+  656.2s app_errors reported by the app: 35
+  656.2s hangs: 2027-01-02T10:05:21.379Z main thread blocked 12.8 s
+2027-01-02T10:05:43.003Z main thread blocked 16.7 s
+2027-01-02T10:07:58.656Z main thread blocked 12.3 s
+2027-01-02T10:09:50.645Z main thread blocked 15.2 s
+

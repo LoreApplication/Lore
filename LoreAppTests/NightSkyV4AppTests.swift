@@ -166,9 +166,13 @@ final class NightSkyV4AppTests: XCTestCase {
     func testTheCardKeepsWhatPeopleDoFromIt() throws {
         try ScreenElements.read(FeedPostCard(post: .constant(post(photos: ["file:///a.png", "file:///b.png"])))) { elements in
             let labels = ScreenElements.labels(elements)
-            for button in ["WV Holiday Bar Crawl", "Photos, 2", Reactions.buttonLabel(mine: nil), "Comments",
+            let photos = LaunchFlags.bigFeedPhotos && LaunchFlags.feedPhotoSwipe ? "Photo" : "Photos, 2"
+            for button in ["WV Holiday Bar Crawl", photos, Reactions.buttonLabel(mine: nil), "Comments",
                            "More options"] {
                 XCTAssertTrue(labels.contains { $0.hasPrefix(button) }, "no \"\(button)\" in \(labels)")
+            }
+            if photos == "Photo" {
+                XCTAssertEqual(elements.first { $0.accessibilityLabel == "Photo" }?.accessibilityValue, "1 of 2")
             }
         }
     }

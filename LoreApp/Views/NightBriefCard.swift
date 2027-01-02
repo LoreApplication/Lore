@@ -482,7 +482,6 @@ struct SidewaysPan: UIViewRepresentable {
 
     func makeUIView(context: Context) -> ProbeView {
         let view = ProbeView()
-        view.isUserInteractionEnabled = false
         view.onDrag = onDrag
         return view
     }
@@ -495,6 +494,14 @@ struct SidewaysPan: UIViewRepresentable {
     final class ProbeView: UIView, UIGestureRecognizerDelegate {
         var onDrag: ((Phase) -> Void)?
         private(set) var pan: UIPanGestureRecognizer?
+
+        /// Taps and stars go through it: the drag is on the list.
+        init() {
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+        }
+
+        required init?(coder: NSCoder) { nil }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()

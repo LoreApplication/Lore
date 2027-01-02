@@ -220,8 +220,8 @@ wait_for() {
     *@*) echo 7 ;;
     # Scrolls to the Hall of Fame shelf, again and again for 5 s after it appears.
     hof-profile|hof-profile-dark) echo 7 ;;
-    # Scrolls the nights under the pinned tabs, again and again for 4 s after it appears.
-    profile-v2-nights-pinned*) echo 7 ;;
+    # Scrolls down bit by bit until the nights are under the pinned tabs (about 6 s at the largest text).
+    profile-v2-nights-pinned*) echo 15 ;;
     # The form opens, fills in and closes again.
     log-*-close) echo 11 ;;
     log-*) echo 8 ;;

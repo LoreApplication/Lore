@@ -1,4 +1,6 @@
 import XCTest
+import SwiftUI
+import UIKit
 import LoreCore
 @testable import LoreApp
 
@@ -44,5 +46,45 @@ final class ScreenshotHarnessTests: XCTestCase {
         let nightStep = try XCTUnwrap(night.ranker?.step)
         guard case .night = nightStep else { return XCTFail("night opens on \(nightStep)") }
         XCTAssertNil(RankShotScreen.demoRanking(view: "recap", db: db))
+    }
+
+    /// `profile-v2-nights-pinned-dark` stayed at the top of Profile at XL: the nights start below the first
+    /// screen there, and scrolling to one that isn't built does nothing. The real screen, at the sizes that
+    /// broke, ends with the slim card and the tabs at the top and one of Lately's nights part way behind them.
+    func testThePinnedTabsShotReachesTheNightsAtLargeText() throws {
+        let before = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first(where: \.isKeyWindow)
+        defer { before?.makeKey() }
+        for size in [DynamicTypeSize.accessibility3, .accessibility5] {
+            let shot = ProfileV2ShotScreen(name: "profile-v2-nights-pinned-dark", auth: AuthModel())
+            try ScreenElements.onScreen(shot, size: size, height: XLLayoutProbe.phone.height) { root in
+                // `ShotPage` scrolls the key window's page.
+                root.window?.makeKey()
+                var seen = "nothing"
+                func isPinnedOverANight() -> Bool {
+                    let elements = ScreenElements.elements(in: root)
+                    guard let gallery = ScreenElements.button("Gallery", in: elements)?.accessibilityFrame else {
+                        seen = "no Gallery tab: \(ScreenElements.labels(elements).prefix(12))"
+                        return false
+                    }
+                    let slim = elements.contains { $0.accessibilityHint == "Back to the top" }
+                    let nights = elements.filter { ($0.accessibilityLabel ?? "").hasPrefix("Lately, ") }
+                        .map(\.accessibilityFrame)
+                    seen = "slim card \(slim), Gallery \(gallery), nights \(nights)"
+                    return slim && nights.contains { $0.minY < gallery.maxY - 1 && $0.maxY > gallery.maxY + 1 }
+                }
+                // There, and still there a second and a half later: it ends here.
+                let deadline = Date().addingTimeInterval(20)
+                var since: Date?
+                while Date() < deadline {
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+                    guard isPinnedOverANight() else { since = nil; continue }
+                    let start = since ?? Date()
+                    since = start
+                    if Date().timeIntervalSince(start) >= 1.5 { return }
+                }
+                XCTFail("\(size): the shot isn't scrolled to the pinned tabs (\(seen))")
+            }
+        }
     }
 }

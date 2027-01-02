@@ -284,14 +284,14 @@ struct ProfileV2ShotScreen: View {
             }
             }
         }
-        // Every half second for 4 s, as it takes two at large text (to the nights, then to Lately) and one
-        // can miss a slow start. `wait_for` in ci-screenshots.sh allows 7 s.
+        // To Lately, which at large text is a few screens down and not built yet. Takes a second or two, or
+        // about 6 at the largest text: `wait_for` in ci-screenshots.sh allows 15.
         .task {
             guard name.hasPrefix("profile-v2-nights-pinned"), ScreenshotHarness.page == 1 else { return }
-            for _ in 0..<8 {
-                try? await Task.sleep(nanoseconds: 500_000_000)
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            await ShotPage.scroll(toLazy: {
                 NotificationCenter.default.post(name: ScreenshotHarness.scrollUnderProfileTabsNotification, object: nil)
-            }
+            })
         }
         .onAppear {
             var db = ProfileShots.rileyDatabase

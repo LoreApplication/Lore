@@ -93,7 +93,7 @@ final class ExploreBrowseAuditTests: XCTestCase {
                 window.rootViewController = nil
             }
             host.view.layoutIfNeeded()
-            func cards() -> UIScrollView? {
+            @MainActor func cards() -> UIScrollView? {
                 all(host.view).compactMap { $0 as? UIScrollView }
                     .first { $0.contentSize.width > $0.bounds.width * 2 && $0.bounds.width > 0 }
             }

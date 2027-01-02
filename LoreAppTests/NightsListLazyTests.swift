@@ -112,7 +112,7 @@ final class NightsListLazyTests: XCTestCase {
         func all(_ v: UIView) -> [UIView] { [v] + v.subviews.flatMap(all) }
         let scroll = try XCTUnwrap(all(host.view).compactMap { $0 as? UIScrollView }
             .max { $0.contentSize.height < $1.contentSize.height })
-        func scrollOn() {
+        @MainActor func scrollOn() {
             let bottom = max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
             scroll.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
             host.view.layoutIfNeeded()

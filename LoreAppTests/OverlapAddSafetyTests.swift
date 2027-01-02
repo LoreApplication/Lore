@@ -33,8 +33,9 @@ final class OverlapAddSafetyTests: XCTestCase {
         outbox.store?.adds(for: me).map(\.stopId) ?? []
     }
 
-    /// Lets the banner's main-actor hop run.
-    private func settle() async throws {
+    /// Lets the banner's main-actor hop run: until `done`, and a moment more for anything that shouldn't come.
+    private func settle(until done: () -> Bool = { true }) async throws {
+        await Until.eventually(done)
         try await Task.sleep(nanoseconds: 100_000_000)
     }
 
@@ -48,7 +49,7 @@ final class OverlapAddSafetyTests: XCTestCase {
         model.undoWindow = 300_000_000
         model.retryDelays = []
         let first = Task { await model.accept(OverlapDemo.suggestion) }
-        for _ in 0..<100 where model.done == nil { await Task.yield() }
+        await Until.eventually { model.done != nil }
         let second = Task { await model.accept(lebain) }
         await first.value
         await second.value
@@ -89,7 +90,7 @@ final class OverlapAddSafetyTests: XCTestCase {
         model.undoWindow = 300_000_000
         model.retryDelays = []
         let adding = Task { await model.accept(OverlapDemo.suggestion) }
-        for _ in 0..<100 where model.done == nil { await Task.yield() }
+        await Until.eventually { model.done != nil }
         model.dismiss(lebain)
         await adding.value
         XCTAssertEqual(service.added.map { $0.stopId }, ["s-pisellino"])
@@ -102,9 +103,9 @@ final class OverlapAddSafetyTests: XCTestCase {
         model.undoWindow = 300_000_000
         model.retryDelays = []
         let first = Task { await model.accept(OverlapDemo.suggestion) }
-        for _ in 0..<100 where model.done == nil { await Task.yield() }
+        await Until.eventually { model.done != nil }
         let second = Task { await model.accept(lebain) }
-        for _ in 0..<100 where model.done?.suggestion != lebain { await Task.yield() }
+        await Until.eventually { model.done?.suggestion == lebain }
         model.undo()
         await first.value
         await second.value
@@ -118,7 +119,7 @@ final class OverlapAddSafetyTests: XCTestCase {
         model.undoWindow = 300_000_000
         model.retryDelays = []
         let first = Task { await model.accept(OverlapDemo.suggestion) }
-        for _ in 0..<100 where model.done == nil { await Task.yield() }
+        await Until.eventually { model.done != nil }
         model.undo()
         let again = Task { await model.accept(OverlapDemo.suggestion) }
         await first.value
@@ -136,7 +137,7 @@ final class OverlapAddSafetyTests: XCTestCase {
         model.undoWindow = 300_000_000
         model.retryDelays = []
         let adding = Task { await model.accept(OverlapDemo.suggestion) }
-        for _ in 0..<100 where model.done == nil { await Task.yield() }
+        await Until.eventually { model.done != nil }
         XCTAssertEqual(kept(outbox), ["s-pisellino"], "on disk before the Undo window ends")
         await adding.value
         XCTAssertEqual(service.added.map { $0.stopId }, ["s-pisellino"])
@@ -150,7 +151,7 @@ final class OverlapAddSafetyTests: XCTestCase {
                                             meId: { self.me }, outbox: outbox)
         model.undoWindow = 300_000_000
         let adding = Task { await model.accept(OverlapDemo.suggestion) }
-        for _ in 0..<100 where model.done == nil { await Task.yield() }
+        await Until.eventually { model.done != nil }
         model.undo()
         await adding.value
         XCTAssertTrue(service.added.isEmpty)
@@ -167,7 +168,7 @@ final class OverlapAddSafetyTests: XCTestCase {
         model.undoWindow = 0
         model.retryDelays = [0]
         await model.accept(OverlapDemo.suggestion)
-        try await settle()
+        try await settle { app.syncMessage != nil }
         XCTAssertEqual(app.syncMessage, "Bar Pisellino didn't save to your night. offline",
                        "shown on the app's banner, not only on the debrief")
         XCTAssertTrue(app.bannerRetriesNights, "with Try again")
@@ -177,7 +178,7 @@ final class OverlapAddSafetyTests: XCTestCase {
         service.failAdds = false
         let landed = await outbox.retryKept(ownerId: me, service: service, announce: true, retryDelays: [],
                                             isSignedIn: { _ in true })
-        try await settle()
+        try await settle { landed == 1 && app.syncMessage == nil }
         XCTAssertEqual(landed, 1)
         XCTAssertEqual(service.added.map { $0.stopId }, ["s-pisellino"])
         XCTAssertTrue(kept(outbox).isEmpty)
@@ -195,12 +196,12 @@ final class OverlapAddSafetyTests: XCTestCase {
         model?.retryDelays = [0]
         await model?.load()
         let adding = Task { [model] in await model?.addAll() }
-        for _ in 0..<100 where model?.phase != .added { await Task.yield() }
+        await Until.eventually { model?.phase == .added }
         XCTAssertEqual(Set(kept(outbox)), ["s-pisellino", "s-lebain"], "kept from the tap")
         // Done: the sheet closes while the write waits out its window.
         model = nil
         await adding.value
-        try await settle()
+        try await settle { app.syncMessage?.components(separatedBy: "\n").count == 2 }
         let lines = app.syncMessage?.components(separatedBy: "\n") ?? []
         XCTAssertEqual(Set(lines), ["Bar Pisellino didn't save to your night. offline",
                                     "Le Bain didn't save to your night. offline"])
@@ -277,7 +278,7 @@ final class OverlapAddSafetyTests: XCTestCase {
         model.retryDelays = []
         await model.load()
         let adding = Task { await model.addAll() }
-        for _ in 0..<100 where model.phase != .added { await Task.yield() }
+        await Until.eventually { model.phase == .added }
         account = OverlapDemo.sam
         await adding.value
         XCTAssertTrue(service.added.isEmpty, "never sent as the next account")
@@ -310,9 +311,9 @@ final class OverlapAddSafetyTests: XCTestCase {
         model.undoWindow = 0
         model.retryDelays = []
         await model.accept(OverlapDemo.suggestion)
-        try await settle()
+        try await settle { app.syncMessage != nil }
         await model.accept(lebain)
-        try await settle()
+        try await settle { app.syncMessage?.components(separatedBy: "\n").count == 2 }
         XCTAssertTrue(app.bannerRetriesNights)
         XCTAssertEqual(app.syncMessage?.components(separatedBy: "\n"),
                        ["Bar Pisellino didn't save to your night. offline",
@@ -322,7 +323,7 @@ final class OverlapAddSafetyTests: XCTestCase {
         service.failAdds = false
         let landed = await outbox.retryKept(ownerId: me, service: service, announce: true, retryDelays: [],
                                             isSignedIn: { _ in true })
-        try await settle()
+        try await settle { landed == 2 && app.syncMessage == nil }
         XCTAssertEqual(landed, 2)
         XCTAssertNil(app.syncMessage)
         XCTAssertFalse(outbox.hasFailures)

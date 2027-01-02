@@ -36,12 +36,8 @@ final class StopSearchMapAppTests: XCTestCase {
         PlaceResult(name: name, category: .other, tag: nil, area: nil, price: nil, completion: nil)
     }
 
-    /// Waits (briefly) for the searcher's tasks to run.
-    private func settle(until done: () -> Bool) async {
-        for _ in 0..<100 where !done() {
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-    }
+    /// Waits for the searcher's tasks to run.
+    private func settle(until done: () -> Bool) async { await Until.eventually(done) }
 
     func testMapSearchResultsReplaceSuggestions() async {
         let finder = RecordingFinder(places: [dante("79 MacDougal St", lat: 40.73), dante("551 Hudson St", lat: 40.736)])

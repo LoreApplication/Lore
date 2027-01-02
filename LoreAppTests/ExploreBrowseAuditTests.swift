@@ -51,7 +51,12 @@ final class ExploreBrowseAuditTests: XCTestCase {
         }
         host.view.frame = window.bounds
         host.view.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        Until.spin {
+            let drawn = all(host.view).compactMap { $0 as? UIScrollView }
+            guard let row = drawn.first(where: { $0.contentSize.width > $0.bounds.width * 2 && $0.bounds.width > 0 }),
+                  let sheet = drawn.first(where: { $0 !== row && $0.bounds.height > 400 }) else { return false }
+            return canScroll(row) && !canScroll(sheet)
+        }
 
         let scrolls = all(host.view).compactMap { $0 as? UIScrollView }
         let row = try XCTUnwrap(scrolls.first { $0.contentSize.width > $0.bounds.width * 2 && $0.bounds.width > 0 },
@@ -88,9 +93,14 @@ final class ExploreBrowseAuditTests: XCTestCase {
                 window.rootViewController = nil
             }
             host.view.layoutIfNeeded()
+            @MainActor func cards() -> UIScrollView? {
+                all(host.view).compactMap { $0 as? UIScrollView }
+                    .first { $0.contentSize.width > $0.bounds.width * 2 && $0.bounds.width > 0 }
+            }
+            // Where it ends up, not a height it passes through: a while to lay out, and longer if it isn't there.
             RunLoop.main.run(until: Date().addingTimeInterval(0.8))
-            let row = try XCTUnwrap(all(host.view).compactMap { $0 as? UIScrollView }
-                .first { $0.contentSize.width > $0.bounds.width * 2 && $0.bounds.width > 0 })
+            Until.spin { (cards()?.bounds.height ?? 0) >= tall - 1 }
+            let row = try XCTUnwrap(cards())
             XCTAssertGreaterThanOrEqual(row.bounds.height, tall - 1, "night \(open)")
         }
     }

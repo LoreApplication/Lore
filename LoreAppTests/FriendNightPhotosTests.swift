@@ -209,7 +209,7 @@ final class FriendNightPhotosTests: XCTestCase {
     // MARK: On their way
 
     private func settle(_ store: FriendNightPhotos, until done: () -> Bool) async {
-        for _ in 0..<200 where !done() { try? await Task.sleep(for: .milliseconds(20)) }
+        await Until.eventually(done)
     }
 
     func testTheyLandOneByOne() async {
@@ -354,6 +354,7 @@ final class FriendNightPhotosTests: XCTestCase {
         await settle(store) { slow.written.contains(first) }
         XCTAssertTrue(slow.written.contains(first))
         try? await Task.sleep(for: .milliseconds(100))
+        await settle(store) { self.kept.isEmpty }
         XCTAssertEqual(sent, theirs)
         XCTAssertTrue(kept.isEmpty, "nothing of the last account's is left")
     }

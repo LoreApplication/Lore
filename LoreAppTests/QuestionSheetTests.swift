@@ -92,8 +92,7 @@ final class QuestionSheetTests: XCTestCase {
     }
 
     private func wait(_ done: () -> Bool) {
-        let deadline = Date().addingTimeInterval(5)
-        while !done() && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        Until.spin(done)
     }
 
     /// The "More" bar can show while the sheet is still opening. It must go once the sheet has grown
@@ -121,7 +120,7 @@ final class QuestionSheetTests: XCTestCase {
     }
 
     /// Shows the question, taps `label`, and says how often the action ran and if the sheet closed.
-    private func answer(_ label: String) throws -> (ran: Int, closed: Bool) {
+    private func answer(_ label: String, acts: Bool) throws -> (ran: Int, closed: Bool) {
         var ran = 0
         let (window, host) = try present(onConfirm: { ran += 1 })
         defer {
@@ -134,19 +133,20 @@ final class QuestionSheetTests: XCTestCase {
         }
         wait { button() != nil }
         _ = try XCTUnwrap(button(), label).accessibilityActivate()
-        wait { host.presentedViewController == nil }
+        wait { host.presentedViewController == nil && (ran > 0 || !acts) }
+        // And it doesn't run (again).
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         return (ran, host.presentedViewController == nil)
     }
 
     func testCancelClosesWithoutDoingAnything() throws {
-        let result = try answer("Cancel")
+        let result = try answer("Cancel", acts: false)
         XCTAssertEqual(result.ran, 0)
         XCTAssertTrue(result.closed)
     }
 
     func testTheActionRunsOnceTheSheetHasClosed() throws {
-        let result = try answer("Delete night")
+        let result = try answer("Delete night", acts: true)
         XCTAssertEqual(result.ran, 1)
         XCTAssertTrue(result.closed)
     }

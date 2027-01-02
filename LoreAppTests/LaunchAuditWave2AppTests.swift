@@ -196,7 +196,7 @@ final class LaunchAuditWave2AppTests: XCTestCase {
         let m = ProfileModel()
         let first = Task { await m.load() }
         let second = Task { await m.load() }
-        for _ in 0..<300 where !m.loaded { try? await Task.sleep(nanoseconds: 10_000_000) }
+        await Until.eventually { m.loaded }
         XCTAssertTrue(m.loaded)
         m.beginEditing()
         m.displayName = "Typed Name"

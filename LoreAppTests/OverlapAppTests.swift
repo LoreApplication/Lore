@@ -238,9 +238,7 @@ final class OverlapAppTests: XCTestCase {
         let model = AppModel()
         let writes = [StopPeopleWrite(sortOrder: 1, userIds: [OverlapDemo.ben])]
         model.setStopPeople(nightId: "n1", writes: writes, service: service)
-        for _ in 0..<50 where service.stopPeople["n1"] == nil {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        await Until.eventually { service.stopPeople["n1"] != nil }
         XCTAssertEqual(service.stopPeople["n1"], writes)
         model.setStopPeople(nightId: "n2", writes: [], service: service)
         try await Task.sleep(nanoseconds: 50_000_000)
@@ -305,7 +303,7 @@ final class OverlapAppTests: XCTestCase {
         model.undoWindow = 300_000_000
         await model.load()
         let adding = Task { await model.addAll() }
-        for _ in 0..<100 where model.phase != .added { await Task.yield() }
+        await Until.eventually { model.phase == .added }
         XCTAssertEqual(model.phase, .added, "shown as added straight away")
         XCTAssertTrue(model.canUndo)
         model.undo()
@@ -323,7 +321,7 @@ final class OverlapAppTests: XCTestCase {
         model.undoWindow = 300_000_000
         await model.load()
         let adding = Task { await model.addAll() }
-        for _ in 0..<100 where model.phase != .added { await Task.yield() }
+        await Until.eventually { model.phase == .added }
         XCTAssertNil(model.myNightId)
         await model.addNow()
         XCTAssertEqual(service.added.map { $0.stopId }, ["s-pisellino", "s-lebain"])
@@ -537,7 +535,7 @@ final class OverlapAppTests: XCTestCase {
         let model = MorningSuggestionsModel(service: service, preloaded: [OverlapDemo.suggestion], seen: freshSeen())
         model.undoWindow = 300_000_000
         let adding = Task { await model.accept(OverlapDemo.suggestion) }
-        for _ in 0..<100 where model.done == nil { await Task.yield() }
+        await Until.eventually { model.done != nil }
         XCTAssertTrue(model.suggestions.isEmpty, "gone at once")
         model.undo()
         await adding.value
@@ -950,7 +948,7 @@ final class OverlapAppTests: XCTestCase {
                     return false
                 }, flag: true)
         }
-        for _ in 0..<1000 where gate.release == nil { await Task.yield() }
+        await Until.eventually { gate.release != nil }
         XCTAssertNotNil(gate.release, "the refresh is out")
         let use = Task {
             gate.answer = await AutoLinkNightsModel.valueForLinking(
@@ -1233,7 +1231,7 @@ final class OverlapAppTests: XCTestCase {
         let model = await sharedModel(service)
         model.undoWindow = 300_000_000
         let leaving = Task { await model.leave(nightId: OverlapDemo.diverging.nightId) }
-        for _ in 0..<100 where !model.canUndoLeave { await Task.yield() }
+        await Until.eventually { model.canUndoLeave }
         XCTAssertNil(model.display, "gone at once")
         model.undoLeave()
         await leaving.value
@@ -1286,16 +1284,12 @@ final class OverlapAppTests: XCTestCase {
         let box = SheetBox()
         defer { RankTooRouter.shared.request = nil }
         try ScreenElements.onScreen(SheetHost(box: box)) { view in
-            func spin(until done: () -> Bool) {
-                let end = Date().addingTimeInterval(5)
-                while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
-            }
             let root = try XCTUnwrap(view.window?.rootViewController)
-            spin { root.presentedViewController?.isBeingPresented == false }
+            Until.spin { root.presentedViewController?.isBeingPresented == false }
             XCTAssertNotNil(root.presentedViewController, "the sheet is up")
             XCTAssertTrue(box.shown)
             RankTooRouter.shared.request = AddedNightShots.demo.rankPost
-            spin { !box.shown && root.presentedViewController == nil }
+            Until.spin { !box.shown && root.presentedViewController == nil }
             XCTAssertFalse(box.shown)
             XCTAssertNil(root.presentedViewController)
         }

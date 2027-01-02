@@ -18,13 +18,11 @@ final class AgeGateModelTests: XCTestCase {
         return (m, defaults)
     }
 
-    /// Waits (briefly) for the model to show a dialog.
+    /// Waits for the model to show a dialog.
     private func waitForDialog(_ m: AgeGateModel, file: StaticString = #filePath, line: UInt = #line) async
         -> AgeGateDialog? {
-        for _ in 0..<200 {
-            if let d = m.dialog { return d }
-            try? await Task.sleep(nanoseconds: 5_000_000)
-        }
+        await Until.eventually { m.dialog != nil }
+        if let d = m.dialog { return d }
         XCTFail("no dialog", file: file, line: line)
         return nil
     }

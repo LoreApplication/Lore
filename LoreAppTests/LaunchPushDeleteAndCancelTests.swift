@@ -263,7 +263,7 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
         XCTAssertEqual(registers().last?.body.contains(token), true)
 
         // And only once more: the second started after the deadline, so it stands.
-        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        await PushManager.shared.settleForTesting()
         XCTAssertEqual(registers().count, 2)
         XCTAssertTrue(row.isPresent, "the phone's row is on the server")
     }
@@ -283,7 +283,7 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
         PushManager.lateReleaseSettle = 0.3
         await signInAfterALaunchRelease(answered: .init(status: 204))
 
-        try? await Task.sleep(nanoseconds: 800_000_000)
+        await PushManager.shared.settleForTesting()
         XCTAssertEqual(registers().count, 1)
     }
 
@@ -292,7 +292,7 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
         PushManager.lateReleaseSettle = 0.3
         await signInAfterALaunchRelease(answered: .init(status: 404, body: #"{"code":"PGRST202","message":"not found"}"#))
 
-        try? await Task.sleep(nanoseconds: 800_000_000)
+        await PushManager.shared.settleForTesting()
         XCTAssertEqual(registers().count, 1)
     }
 
@@ -303,8 +303,11 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
         await signInAfterALaunchRelease(answered: .init(status: 504))
         XCTAssertEqual(registers().count, 1)
 
+        await waitUntil { PushManager.shared.secondRegisterForTesting != nil }
+        let waiting = PushManager.shared.secondRegisterForTesting
         await PushManager.shared.sessionWillEnd()
-        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        await waiting?.value   // ends at once: log out cancelled it
+        await PushManager.shared.settleForTesting()
 
         XCTAssertEqual(registers().count, 1, "the session it was for has ended")
     }

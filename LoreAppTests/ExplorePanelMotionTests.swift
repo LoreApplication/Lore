@@ -166,7 +166,9 @@ final class ExplorePanelMotionTests: XCTestCase {
         }
         host.view.frame = window.bounds
         host.view.layoutIfNeeded()
+        // A while for every build that's coming (they're counted from here), and longer if the list isn't there.
         RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        Until.spin { p.list?.scrollView != nil && builds.count > 0 }
 
         let scroll = try XCTUnwrap(p.list?.scrollView, "the panel found its list's scroll view")
         XCTAssertTrue(scroll.isScrollEnabled)

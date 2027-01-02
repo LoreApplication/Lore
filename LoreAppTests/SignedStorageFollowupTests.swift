@@ -135,7 +135,7 @@ final class SignedStorageFollowupTests: XCTestCase {
             failing.n += 1
             _ = await SupabaseAPI.shared.resolveNightPhotoURLs([p])
         }) {
-            try await Task.sleep(for: .milliseconds(700))
+            await Until.eventually { failing.n > 1 }
         }
         XCTAssertGreaterThan(failing.n, 1, "Signing failed, so the screen tried again within the second.")
 
@@ -145,10 +145,14 @@ final class SignedStorageFollowupTests: XCTestCase {
         }
         SupabaseAPI.shared.clearSignedURLCache()
         let working = Counter()
+        var signed = false
         try await onScreen(Color.clear.signedPhotoReload(id: 0, every: 600, retry: 0.05, inFront: { true }) {
             working.n += 1
             _ = await SupabaseAPI.shared.resolveNightPhotoURLs([p])
+            signed = true
         }) {
+            await Until.eventually { signed }
+            // Long past `retry`: a second load would have come.
             try await Task.sleep(for: .milliseconds(700))
         }
         XCTAssertEqual(working.n, 1, "Signing worked, so the next load waits for the timer.")
@@ -169,13 +173,17 @@ final class SignedStorageFollowupTests: XCTestCase {
             }
         }
         let loads = Counter()
+        var loaded = false
         try await onScreen(Color.clear.signedPhotoReload(id: 0, every: 600, retry: 0.05, inFront: { true }) {
             loads.n += 1
             _ = await SupabaseAPI.shared.resolveNightPhotoURLs([p])
             // Another screen's load (its own task, not this one's) fails to sign while this load
             // is still running.
             await Task.detached { _ = await SupabaseAPI.shared.resolveNightCardURLs([card]) }.value
+            loaded = true
         }) {
+            await Until.eventually { loaded }
+            // Long past `retry`: a second load would have come.
             try await Task.sleep(for: .milliseconds(700))
         }
         XCTAssertEqual(requests("POST", "/storage/v1/object/sign/night-cards").count, loads.n,
@@ -193,8 +201,11 @@ final class SignedStorageFollowupTests: XCTestCase {
         try await onScreen(Color.clear.signedPhotoReload(id: 0, every: 600, imageFailureGap: 0, inFront: { true }) {
             reloads.n += 1
         }) {
+            await Until.eventually { reloads.n == 1 }
             try await Task.sleep(for: .milliseconds(200))
             SignedPhotoFailure.report(link)
+            await Until.eventually { reloads.n > 1 }
+            // And no third.
             try await Task.sleep(for: .milliseconds(300))
         }
         XCTAssertEqual(reloads.n, 2, "The first load, then one reload for the photo that didn't load.")
@@ -203,6 +214,7 @@ final class SignedStorageFollowupTests: XCTestCase {
         try await onScreen(Color.clear.signedPhotoReload(id: 0, every: 600, imageFailureGap: 0, inFront: { true }) {
             other.n += 1
         }) {
+            await Until.eventually { other.n == 1 }
             try await Task.sleep(for: .milliseconds(200))
             SignedPhotoFailure.report("https://example.invalid/a.jpg")
             SignedPhotoFailure.report(nil)
@@ -214,6 +226,7 @@ final class SignedStorageFollowupTests: XCTestCase {
         try await onScreen(Color.clear.signedPhotoReload(id: 0, every: 600, imageFailureGap: 60, inFront: { true }) {
             soon.n += 1
         }) {
+            await Until.eventually { soon.n == 1 }
             try await Task.sleep(for: .milliseconds(200))
             SignedPhotoFailure.report(link)
             try await Task.sleep(for: .milliseconds(300))
@@ -235,6 +248,8 @@ final class SignedStorageFollowupTests: XCTestCase {
                                              repeatCount: 1, photoURLs: [signedURL(p, token: "old")])],
                             photoURLs: [], rankContext: "", comments: 0)
         try await onScreen(LastNightSheet(nightDate: "2026-12-11", posts: [post], showScores: true, onClose: {})) {
+            await Until.eventually { !signedPaths().isEmpty }
+            // Once, not again and again.
             try await Task.sleep(for: .milliseconds(600))
         }
         XCTAssertEqual(signedPaths(), [p], "The sheet asked for a new link for its card's photo.")

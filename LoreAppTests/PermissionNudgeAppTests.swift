@@ -43,12 +43,14 @@ final class PermissionNudgeAppTests: XCTestCase {
 
     func testANightWithNothingInItsPhotosAsksForLocationOnce() throws {
         let from = sources(location: .notAsked)
-        try ScreenElements.read(logScreen(from)) { elements in
+        try ScreenElements.read(logScreen(from), once: {
+            ScreenElements.button(PermissionNudgeCopy.locationButton, in: $0) != nil
+        }) { elements in
             let labels = ScreenElements.labels(elements)
             let button = try XCTUnwrap(ScreenElements.button(PermissionNudgeCopy.locationButton, in: elements), "\(labels)")
             XCTAssertEqual(from.nudgeAsks, [], "it never asks by itself")
             XCTAssertTrue(button.accessibilityActivate())
-            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            Until.spin { !from.nudgeAsks.isEmpty }
             XCTAssertEqual(from.nudgeAsks, [.location])
         }
         // iOS heard a no: the next look at the screen doesn't ask again.
@@ -60,14 +62,16 @@ final class PermissionNudgeAppTests: XCTestCase {
 
     func testAfterANoItOpensSettingsAndClosingStaysClosed() throws {
         let from = sources(location: .denied)
-        try ScreenElements.read(logScreen(from)) { elements in
+        try ScreenElements.onScreen(logScreen(from)) { root in
+            Until.spin { ScreenElements.button("Open Settings", in: ScreenElements.elements(in: root)) != nil }
+            let elements = ScreenElements.elements(in: root)
             let settings = try XCTUnwrap(ScreenElements.button("Open Settings", in: elements))
             let close = try XCTUnwrap(ScreenElements.button(PermissionNudgeCopy.close, in: elements))
             XCTAssertTrue(settings.accessibilityActivate())
             XCTAssertEqual(from.settingsOpened, 1)
             XCTAssertEqual(from.nudgeAsks, [])
             XCTAssertTrue(close.accessibilityActivate())
-            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            Until.spin { ScreenElements.button("Open Settings", in: ScreenElements.elements(in: root)) == nil }
         }
         try ScreenElements.read(logScreen(from)) { elements in
             XCTAssertNil(ScreenElements.button("Open Settings", in: elements))

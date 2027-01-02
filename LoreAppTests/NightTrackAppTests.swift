@@ -83,7 +83,7 @@ final class NightTrackAppTests: XCTestCase {
             told.append($0)
         }
         XCTAssertEqual(driver.drag?.minutes, 2 * 60)
-        try await Task.sleep(for: .seconds(1.5))
+        await Until.eventually { (driver.drag?.key ?? 0) > 26 * 60 }
         XCTAssertGreaterThan(try XCTUnwrap(driver.drag).key, 26 * 60)
         driver.move(to: 0.5)
         let there = driver.drag

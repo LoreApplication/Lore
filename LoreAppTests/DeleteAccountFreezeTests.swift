@@ -8,7 +8,9 @@ import XCTest
 final class DeleteAccountFreezeTests: XCTestCase {
     /// How many times a 50 ms timer fires in `seconds` with `view` on screen. A freeze never comes
     /// back, so after 30 seconds the test process stops itself and the run says which test it was.
-    private func ticks<V: View>(_ view: V, seconds: Double = 2, onASheet: Bool = true) -> Int {
+    /// The view stays up after them until `done`, which adds nothing to the count.
+    private func ticks<V: View>(_ view: V, seconds: Double = 2, onASheet: Bool = true,
+                                until done: () -> Bool = { true }) -> Int {
         let flag = DoneFlag()
         DispatchQueue.global().asyncAfter(deadline: .now() + 30) {
             flag.lock.lock(); defer { flag.lock.unlock() }
@@ -25,6 +27,7 @@ final class DeleteAccountFreezeTests: XCTestCase {
         let timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in count += 1 }
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
         timer.invalidate()
+        Until.spin(limit: 15, done)
         window.isHidden = true
         window.rootViewController = nil
         flag.lock.lock(); flag.done = true; flag.lock.unlock()
@@ -47,7 +50,8 @@ final class DeleteAccountFreezeTests: XCTestCase {
     /// Settings with the delete page on top, over the app: both close, then the login screen comes.
     func testTheLoginScreenComesOnlyAfterBothSheetsHaveGone() {
         LeavesTheApp.sheetsUpAtTheSwap = nil
-        XCTAssertGreaterThan(ticks(LeavesTheApp(), seconds: 6, onASheet: false), 30)
+        XCTAssertGreaterThan(ticks(LeavesTheApp(), seconds: 6, onASheet: false,
+                                   until: { LeavesTheApp.sheetsUpAtTheSwap != nil }), 30)
         XCTAssertEqual(LeavesTheApp.sheetsUpAtTheSwap, false)
     }
 

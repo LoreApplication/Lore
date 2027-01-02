@@ -33,7 +33,7 @@ final class FindableByNumberTests: XCTestCase {
     }
 
     private func settle(until done: () -> Bool) async {
-        for _ in 0..<300 where !done() { try? await Task.sleep(nanoseconds: 10_000_000) }
+        await Until.eventually(done)
     }
 
     override func tearDown() async throws {

@@ -112,9 +112,7 @@ final class EditProfilePhonePhotoTests: XCTestCase {
         XCTAssertNil(problem)
         m.endEditing()
         XCTAssertTrue((sent("PATCH", "/rest/v1/users").first?.json as? [String: Any])?["avatar_url"] is NSNull)
-        for _ in 0..<100 where sent("DELETE", "/storage/v1/object/avatars").isEmpty {
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
+        await Until.eventually { !sent("DELETE", "/storage/v1/object/avatars").isEmpty }
         let deleted = sent("DELETE", "/storage/v1/object/avatars").first?.json as? [String: Any]
         XCTAssertEqual(deleted?["prefixes"] as? [String], ["\(uid)/avatar_1.jpg"])
     }
